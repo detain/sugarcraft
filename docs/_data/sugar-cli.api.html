@@ -178,6 +178,9 @@
 <tr><td><code>withKeptSpellings(bool $on = true): self</code></td><td>Short spelling kept: record the spelling argv typed for each option.</td></tr>
 <tr><td><code>withTypedErrors(bool $on = true): self</code></td><td>Typed error kinds: every error carries the option&#039;s long name and typed spelling.</td></tr>
 <tr><td><code>withContinueAfterMissingValue(bool $on = true): self</code></td><td>Continue after a missing value: with collect errors, judge the token after a missing value.</td></tr>
+<tr><td><code>withAttachedShortValuesOff(bool $on = true): self</code></td><td>Attached short values off: <code>-mgpt</code> and <code>-m=gpt</code> are one unknown option; <code>-m gpt</code> still passes a value.</td></tr>
+<tr><td><code>withRawUnknownTokens(bool $on = true): self</code></td><td>Raw unknown tokens: an unknown option&#039;s error carries its whole argv token, <code>=value</code> included.</td></tr>
+<tr><td><code>withLoneDashUnknown(bool $on = true): self</code></td><td>Lone dash unknown: a lone <code>-</code> on its own is an unknown option, not a positional (it is still a value).</td></tr>
 <tr><td><code>collectErrors(): bool</code></td><td></td></tr>
 <tr><td><code>dashValuesAsOptions(): bool</code></td><td></td></tr>
 <tr><td><code>verbsAnywhere(): bool</code></td><td></td></tr>
@@ -185,6 +188,9 @@
 <tr><td><code>keptSpellings(): bool</code></td><td></td></tr>
 <tr><td><code>typedErrors(): bool</code></td><td></td></tr>
 <tr><td><code>continueAfterMissingValue(): bool</code></td><td></td></tr>
+<tr><td><code>attachedShortValuesOff(): bool</code></td><td></td></tr>
+<tr><td><code>rawUnknownTokens(): bool</code></td><td></td></tr>
+<tr><td><code>loneDashUnknown(): bool</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-parsedargs"><code>ParsedArgs</code> <small>final class</small></h4>
@@ -192,7 +198,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(array $command, array $values, array $sources, array $arguments, array $spellings = []): self</code></td><td></td></tr>
+<tr><td><code>static new(array $command, array $values, array $sources, array $arguments, array $spellings = [], ?array $argumentPositions = null, ?array $commandPositions = null): self</code></td><td></td></tr>
 <tr><td><code>command(): array</code></td><td>Selected command path, root first (<code>[&#039;git&#039;, &#039;remote&#039;, &#039;add&#039;]</code>).</td></tr>
 <tr><td><code>has(string $name): bool</code></td><td>True when the option came from argv or its env variable (a default does not count).</td></tr>
 <tr><td><code>value(string $name): mixed</code></td><td>Resolved value of an option by long name.</td></tr>
@@ -200,6 +206,9 @@
 <tr><td><code>values(): array</code></td><td>Resolved value of every option in this command&#039;s parse (see the class docblock), keyed by long name. PHP turns an all-digit name such as <code>5</code> into an int key; cast it with <code>(string)</code> before passing it on as a name.</td></tr>
 <tr><td><code>arguments(): array</code></td><td>Positional arguments in order, including everything after <code>--</code>.</td></tr>
 <tr><td><code>spellings(): array</code></td><td>The spellings argv typed, recorded only under ParseOptions::withKeptSpellings() (empty otherwise): typed spelling (<code>-n</code>, <code>--dry-run</code>) =&gt; the values it gave, in argv order (a flag records true, or its switch word&#039;s bool; an optional value given bare records null). Two spellings of one option stay distinct keys. Only options in this command&#039;s parse are listed. PHP turns a digit short spelling such as <code>-5</code> into an int key; cast it with <code>(string)</code>.</td></tr>
+<tr><td><code>argumentPositions(): array</code></td><td>The argv index of each positional, in the order of arguments(): entry <code>k</code> is where <code>arguments()[k]</code> stood in the <code>$argv</code> handed to CommandSpec::parse() (0 is its first element; a positional after <code>--</code> counts the <code>--</code> too). Empty for a result built by new() without positions.</td></tr>
+<tr><td><code>commandPositions(): array</code></td><td>The argv index of each subcommand on the selected path, root excluded: entry <code>k</code> is where <code>command()[k + 1]</code> stood in argv. Empty when the root command was selected, or for a result built by new() without positions.</td></tr>
+<tr><td><code>verbPosition(): ?int</code></td><td>The argv index of the selected subcommand (the verb), or null when the root command was selected or the result was built without positions.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-section"><code>Section</code> <small>final class</small></h4>
@@ -280,6 +289,7 @@
 <tr><td><code>option(): ?string</code></td><td>The option the error is about as <code>--name</code> (an unknown short option keeps its <code>-x</code> spelling), or null for a command or argument error.</td></tr>
 <tr><td><code>optionName(): ?string</code></td><td>The option&#039;s long name without dashes, or null when the error is about no declared option. Set only under ParseOptions::withTypedErrors().</td></tr>
 <tr><td><code>spelling(): ?string</code></td><td>The option as argv typed it (<code>-m</code>, <code>--model</code>), or null when argv did not type it. Set only under ParseOptions::withTypedErrors().</td></tr>
+<tr><td><code>token(): ?string</code></td><td>The whole argv token an unknown option came from, as typed (<code>--bogus=1</code>, or <code>-vxz</code> for its unknown letter <code>-x</code>), or null for any other error. Set only under ParseOptions::withRawUnknownTokens().</td></tr>
 <tr><td><code>errors(): array</code></td><td>Every error of the parse, this one first. A default parse stops at the first error, so this is <code>[$this]</code>; a collect-errors parse (ParseOptions::withCollectErrors()) lists all of them in the order found.</td></tr>
 <tr><td><code>partial(): ?ParsedArgs</code></td><td>What a collect-errors parse resolved despite its errors: the command path, the options that parsed and the positionals. Null for a default parse, which stops at the first error.</td></tr>
 <tr><td><code>suggestion(): ?string</code></td><td>The did-you-mean candidate, or null when nothing was close enough.</td></tr>
