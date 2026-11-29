@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'das einzugebende Bestätigungswort darf nicht leer sein',
     'confirm.affirmatives_empty' => 'die Menge der Bestätigungstasten muss mindestens eine nicht leere Taste enthalten',
+    'confirm.affirmative_not_string' => 'Bestätigungstasten müssen Zeichenketten sein, erhalten: {type}',
+    'confirm.affirmative_not_single_key' => 'die Bestätigungstaste „{key}“ ist länger als ein Zeichen, daher kann ein einzelner Tastendruck sie nie treffen',
 ];

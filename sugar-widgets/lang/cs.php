@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'potvrzovací slovo k napsání nesmí být prázdné',
     'confirm.affirmatives_empty' => 'sada potvrzovacích kláves musí obsahovat alespoň jednu neprázdnou klávesu',
+    'confirm.affirmative_not_string' => 'potvrzovací klávesy musí být řetězce, přijato {type}',
+    'confirm.affirmative_not_single_key' => 'potvrzovací klávesa „{key}“ je delší než jeden znak, takže jediný stisk jí nikdy neodpovídá',
 ];

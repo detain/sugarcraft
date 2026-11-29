@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'le mot de confirmation à saisir ne doit pas être vide',
     'confirm.affirmatives_empty' => 'l\'ensemble des touches affirmatives doit contenir au moins une touche non vide',
+    'confirm.affirmative_not_string' => 'les touches affirmatives doivent être des chaînes, reçu {type}',
+    'confirm.affirmative_not_single_key' => 'la touche affirmative « {key} » dépasse un caractère, donc une seule frappe ne peut jamais la reconnaître',
 ];

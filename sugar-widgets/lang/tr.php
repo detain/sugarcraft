@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'yazılacak onay sözcüğü boş olamaz',
     'confirm.affirmatives_empty' => 'onay tuşu kümesi en az bir boş olmayan tuş içermelidir',
+    'confirm.affirmative_not_string' => 'onay tuşları dize olmalıdır, alınan {type}',
+    'confirm.affirmative_not_single_key' => '"{key}" onay tuşu bir karakterden uzun, bu yüzden tek bir tuş basışı onunla asla eşleşemez',
 ];

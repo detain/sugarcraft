@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => '입력할 확인 단어는 비어 있을 수 없습니다',
     'confirm.affirmatives_empty' => '긍정 키 집합에는 비어 있지 않은 키가 하나 이상 있어야 합니다',
+    'confirm.affirmative_not_string' => '긍정 키는 문자열이어야 합니다. 받은 형식: {type}',
+    'confirm.affirmative_not_single_key' => '긍정 키 "{key}"는 한 글자보다 길어서 키 한 번 입력으로는 일치할 수 없습니다',
 ];

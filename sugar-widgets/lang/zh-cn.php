@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => '需要输入的确认词不能为空',
     'confirm.affirmatives_empty' => '确认键集合必须至少包含一个非空按键',
+    'confirm.affirmative_not_string' => '确认键必须是字符串，收到 {type}',
+    'confirm.affirmative_not_single_key' => '确认键“{key}”超过一个字符，单次按键永远无法与之匹配',
 ];

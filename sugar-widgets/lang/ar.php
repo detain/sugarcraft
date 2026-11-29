@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'يجب ألا تكون كلمة التأكيد المكتوبة فارغة',
     'confirm.affirmatives_empty' => 'يجب أن تحتوي مجموعة مفاتيح التأكيد على مفتاح واحد غير فارغ على الأقل',
+    'confirm.affirmative_not_string' => 'يجب أن تكون مفاتيح التأكيد سلاسل نصية، تم استلام {type}',
+    'confirm.affirmative_not_single_key' => 'مفتاح التأكيد "{key}" أطول من حرف واحد، لذا لا يمكن لضغطة مفتاح واحدة أن تطابقه أبدًا',
 ];

@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'a palavra de confirmação a escrever não pode estar vazia',
     'confirm.affirmatives_empty' => 'o conjunto de teclas afirmativas deve conter pelo menos uma tecla não vazia',
+    'confirm.affirmative_not_string' => 'as teclas afirmativas devem ser strings, recebido {type}',
+    'confirm.affirmative_not_single_key' => 'a tecla afirmativa "{key}" tem mais de um caractere, por isso um único toque nunca a pode corresponder',
 ];

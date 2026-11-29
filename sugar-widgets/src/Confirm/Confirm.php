@@ -284,16 +284,27 @@ final class Confirm implements Model
      * ignores the set. An answered prompt becomes pending again.
      *
      * @param list<string> $keys
-     * @throws \InvalidArgumentException when no key is left once sanitized, or a key is not a string
+     * @throws \InvalidArgumentException when no key is left once sanitized, a key is not a string,
+     *         or a key is longer than one character (a single key press can never equal it)
      */
     public function withAffirmatives(array $keys): self
     {
         $set = [];
         foreach ($keys as $key) {
             if (!\is_string($key)) {
-                throw new \InvalidArgumentException(Lang::t('confirm.affirmatives_empty'));
+                throw new \InvalidArgumentException(
+                    Lang::t('confirm.affirmative_not_string', ['type' => \get_debug_type($key)]),
+                );
             }
-            $clean = mb_strtolower(self::cleanLine($key));
+            $line = self::cleanLine($key);
+            // Length is checked before lower-casing: mb_strtolower('İ') is two
+            // code points, yet the key press it matches is one.
+            if (mb_strlen($line) > 1) {
+                throw new \InvalidArgumentException(
+                    Lang::t('confirm.affirmative_not_single_key', ['key' => $line]),
+                );
+            }
+            $clean = mb_strtolower($line);
             if ($clean !== '' && !\in_array($clean, $set, true)) {
                 $set[] = $clean;
             }

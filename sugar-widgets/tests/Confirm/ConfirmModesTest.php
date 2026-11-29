@@ -119,7 +119,6 @@ final class ConfirmModesTest extends TestCase
     {
         yield 'empty list' => [[]];
         yield 'only empty strings' => [['', "\x1b[31m"]];
-        yield 'a non-string key' => [['y', 1]];
     }
 
     /** @param list<mixed> $set */
@@ -127,7 +126,39 @@ final class ConfirmModesTest extends TestCase
     public function testWithAffirmativesRejectsAnEmptyOrInvalidSet(array $set): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('the affirmative key set must hold at least one non-empty key');
         Confirm::new('Sure?')->withAffirmatives($set);
+    }
+
+    public function testANonStringKeyIsReportedAsATypeErrorNotAnEmptySet(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('affirmative keys must be strings, got int');
+        Confirm::new('Sure?')->withAffirmatives(['y', 1]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function multiCharacterKeys(): iterable
+    {
+        yield 'ascii word' => ['ja'];
+        yield 'cyrillic word' => ['да'];
+        yield 'escape left two letters' => ["j\x1b[31ma"];
+    }
+
+    /** A single key press can never equal a multi-character entry, so it would silently never confirm. */
+    #[DataProvider('multiCharacterKeys')]
+    public function testAMultiCharacterKeyIsRejected(string $key): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('is longer than one character');
+        Confirm::new('Sure?')->withAffirmatives(['y', $key]);
+    }
+
+    public function testASingleCharacterThatLowerCasesToTwoCodePointsIsAccepted(): void
+    {
+        $c = Confirm::new('Sure?')->withAffirmatives(['İ']);
+        [$next] = $c->update(self::char('İ'));
+        self::assertTrue($next->isConfirmed());
     }
 
     public function testWithAffirmativesIsImmutableAndRearmsAnAnsweredPrompt(): void

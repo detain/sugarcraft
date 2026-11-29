@@ -54,4 +54,6 @@ return [
     // Confirm/Confirm.php
     'confirm.word_empty' => 'la parola di conferma da digitare non deve essere vuota',
     'confirm.affirmatives_empty' => 'l\'insieme dei tasti affermativi deve contenere almeno un tasto non vuoto',
+    'confirm.affirmative_not_string' => 'i tasti affermativi devono essere stringhe, ricevuto {type}',
+    'confirm.affirmative_not_single_key' => 'il tasto affermativo "{key}" è più lungo di un carattere, quindi una singola pressione non può mai corrispondere',
 ];
