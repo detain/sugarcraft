@@ -293,6 +293,12 @@ final class CommandSpec
      * this order: argv tokens left to right, environment values, conflicts,
      * required options, requirements, argument counts.
      *
+     * `$options` turns on opt-in parser modes ({@see ParseOptions}): collect
+     * errors, option-like values are not values, verbs anywhere, short
+     * grouping off, short spelling kept, typed error kinds and continue
+     * after a missing value. Null, like `ParseOptions::new()`, keeps every
+     * rule above unchanged.
+     *
      * @param list<string> $argv
      * @param array<string, string>|null $env
      * @throws \LogicException when the spec itself is inconsistent (a rule
@@ -300,8 +306,8 @@ final class CommandSpec
      *         command path, or the minimum exceeds the effective maximum,
      *         including the implicit 0 of a command with subcommands)
      */
-    public function parse(array $argv, ?array $env = null): ParsedArgs|UsageError
+    public function parse(array $argv, ?array $env = null, ?ParseOptions $options = null): ParsedArgs|UsageError
     {
-        return SpecParser::parse($this, array_values($argv), $env ?? getenv());
+        return SpecParser::parse($this, array_values($argv), $env ?? getenv(), $options);
     }
 }

@@ -266,6 +266,65 @@ params. A malformed spec (duplicate names, a rule naming an undeclared
 option, a required option with a default) throws instead, since it is a
 programmer error.
 
+### Parse modes
+
+The rules above are the default. A CLI that already has its own argv
+contract opts into other behaviors, one mode at a time; with none turned on
+(no third argument, or `ParseOptions::new()`) nothing changes.
+
+```php
+use SugarCraft\Cli\{ParseOptions, UsageError};
+
+$result = $spec->parse(array_slice($argv, 1), null, ParseOptions::new()
+    ->withCollectErrors()
+    ->withTypedErrors());
+if ($result instanceof UsageError) {
+    foreach ($result->errors() as $error) {      // every error, not just the first
+        render($error->kind(), $error->optionName(), $error->spelling(), $error->params());
+    }
+    $partial = $result->partial();               // what parsed despite the errors
+}
+```
+
+Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
+
+- **Collect errors** — `withCollectErrors()`. Parsing goes on after an
+  error. The returned `UsageError` is the first; `errors()` lists every one
+  (argv tokens left to right, then the rule checks) and `partial()` is the
+  `ParsedArgs` of what did parse. An unknown short option ends its group.
+- **Option-like values are not values** — `withDashValuesAsOptions()`. A
+  dash-leading token is never taken as a value, negative numbers included:
+  `--max-cost -5` is a missing value and `-5` is never a positional.
+  `--max-cost=-5` still passes one.
+- **Verbs anywhere** — `withVerbsAnywhere()`. A subcommand is recognized
+  after other positionals: `foo doctor` selects `doctor` with the positional
+  `foo` (the command before the verb must accept positionals).
+- **Short grouping off** — `withShortGroupingOff()`. A short option stands
+  alone as `-x`: `-pv` is one unknown option, not `-p -v`, and `-mgpt` is
+  not an attached value.
+- **Short spelling kept** — `withKeptSpellings()`. `ParsedArgs::spellings()`
+  maps each spelling argv typed to its values, so `-n` and `--dry-run` stay
+  distinct keys though both set `dry-run`.
+- **Typed error kinds** — `withTypedErrors()`. Every error's params also
+  carry `name` (the long name, `optionName()`) and `spelling` (as typed,
+  `spelling()`), and a missing value carries `next`, the token in its place,
+  so a caller renders its own message per `UsageErrorKind`.
+- **Continue after a missing value** — `withContinueAfterMissingValue()`.
+  With collect errors, the option-shaped token after a missing value is
+  judged on its own instead of skipped as the value's stand-in.
+
+Per-option modes on `Option`:
+
+- **Optional value** — `Option::value('resume')->withOptionalValue()`. Bare,
+  or followed by another option, the option is given (`has()` is true) with
+  a null value; `--resume abc` still takes `abc`.
+- **Reject empty values** — `withNonEmpty()`. `--model=` or `--model ''` is
+  a `UsageErrorKind::EmptyValue` error instead of the empty string.
+- **Boolean switch values** — `Option::flag('safe-mode')->withSwitchValues()`.
+  `--safe-mode=true|yes|1` and `=false|no|0` (any case) are accepted as a
+  bool; any other word is an invalid value. An explicit off still counts as
+  given.
+
 ### Generated from the spec
 
 ```php

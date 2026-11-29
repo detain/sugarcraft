@@ -7,7 +7,11 @@ namespace SugarCraft\Cli;
 /**
  * Which parse rule a {@see UsageError} broke. Callers that localize their
  * CLI switch on this and {@see UsageError::params()} instead of the
- * English {@see UsageError::message()}.
+ * English {@see UsageError::message()}. Under
+ * {@see ParseOptions::withTypedErrors()} every kind's params also carry
+ * `name` (the option's long name, or null when the error is about no
+ * declared option) and `spelling` (the option as argv typed it, or null
+ * when argv did not type it).
  *
  * Original work: no charmbracelet upstream parses argv.
  */
@@ -19,8 +23,16 @@ enum UsageErrorKind
     /** A positional where only a subcommand may stand (params: command, given, suggestion). */
     case UnknownCommand;
 
-    /** A value option at the end of argv or followed by another option (params: option). */
+    /**
+     * A value option at the end of argv or followed by another option
+     * (params: option; under {@see ParseOptions::withTypedErrors()} also
+     * next, the option-shaped token that stood in the value's place, or null
+     * at the end of argv).
+     */
     case MissingValue;
+
+    /** An empty argv value on an option declared {@see Option::withNonEmpty()} (params: option). */
+    case EmptyValue;
 
     /** `--flag=value` on a flag (params: option, value). */
     case UnexpectedValue;

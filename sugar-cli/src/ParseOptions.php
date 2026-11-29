@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Cli;
+
+use SugarCraft\Core\Concerns\Mutable;
+
+/**
+ * Opt-in parser modes for {@see CommandSpec::parse()}. `ParseOptions::new()`
+ * has every mode off, and a parse given it (or given no options at all)
+ * behaves exactly as the default rules in the {@see CommandSpec} docblock.
+ * Each `with*()` turns on one mode:
+ *
+ * - **Collect errors** ({@see withCollectErrors()}): keep parsing after an
+ *   error. The returned {@see UsageError} is the first one, and
+ *   {@see UsageError::errors()} lists every error in the order found
+ *   (argv tokens left to right, then the rule checks);
+ *   {@see UsageError::partial()} carries the values that did parse.
+ * - **Option-like values are not values** ({@see withDashValuesAsOptions()}):
+ *   a token that starts with `-` is never taken as an option's value, and a
+ *   negative number is option-shaped too, so `--max-cost -5` is a missing
+ *   value and `-5` is never a positional. `--name=-5` still passes one.
+ * - **Verbs anywhere** ({@see withVerbsAnywhere()}): a subcommand is
+ *   recognized after other positionals, so `foo doctor` selects `doctor`
+ *   with the positional `foo`. The command before the verb must accept the
+ *   positional ({@see CommandSpec::withMaxArguments()}).
+ * - **Short grouping off** ({@see withShortGroupingOff()}): a short option
+ *   must stand alone as `-x`. `-pv` is not split into `-p -v`, and `-mgpt`
+ *   or `-m=gpt` is not an attached value: the whole token is an unknown
+ *   option.
+ * - **Short spelling kept** ({@see withKeptSpellings()}): the result records
+ *   the spelling argv typed for every option ({@see ParsedArgs::spellings()}),
+ *   so `-n` and `--dry-run` stay distinct keys even though both set
+ *   `dry-run`.
+ * - **Typed error kinds** ({@see withTypedErrors()}): every error also
+ *   carries the option's long name and its typed spelling
+ *   ({@see UsageError::optionName()}, {@see UsageError::spelling()}), and a
+ *   missing value names the token that stood in its place, so a caller can
+ *   render its own message per {@see UsageErrorKind}.
+ * - **Continue after a missing value** ({@see withContinueAfterMissingValue()}):
+ *   with collect errors, the option-shaped token after a missing value is
+ *   judged on its own instead of skipped as the value's stand-in. Without
+ *   collect errors the first error ends the parse, so this mode changes
+ *   nothing on its own.
+ *
+ * The per-option modes live on {@see Option}: an optional value
+ * ({@see Option::withOptionalValue()}), a rejected empty value
+ * ({@see Option::withNonEmpty()}) and boolean switch values
+ * ({@see Option::withSwitchValues()}).
+ *
+ * Immutable: every `with*()` returns a new instance.
+ *
+ * Original work: no charmbracelet upstream parses argv.
+ */
+final class ParseOptions
+{
+    use Mutable;
+
+    private function __construct(
+        private readonly bool $collectErrors,
+        private readonly bool $dashValuesAsOptions,
+        private readonly bool $verbsAnywhere,
+        private readonly bool $shortGroupingOff,
+        private readonly bool $keptSpellings,
+        private readonly bool $typedErrors,
+        private readonly bool $continueAfterMissingValue,
+    ) {}
+
+    /** Every mode off: the default parse rules. */
+    public static function new(): self
+    {
+        return new self(false, false, false, false, false, false, false);
+    }
+
+    /** Collect errors: keep parsing after an error and report every one. */
+    public function withCollectErrors(bool $on = true): self
+    {
+        return $this->mutate(['collectErrors' => $on]);
+    }
+
+    /** Option-like values are not values: a dash-leading token, a negative number included, is never a value. */
+    public function withDashValuesAsOptions(bool $on = true): self
+    {
+        return $this->mutate(['dashValuesAsOptions' => $on]);
+    }
+
+    /** Verbs anywhere: a subcommand is recognized after other positionals. */
+    public function withVerbsAnywhere(bool $on = true): self
+    {
+        return $this->mutate(['verbsAnywhere' => $on]);
+    }
+
+    /** Short grouping off: `-pv` is one unknown option, not `-p -v`. */
+    public function withShortGroupingOff(bool $on = true): self
+    {
+        return $this->mutate(['shortGroupingOff' => $on]);
+    }
+
+    /** Short spelling kept: record the spelling argv typed for each option. */
+    public function withKeptSpellings(bool $on = true): self
+    {
+        return $this->mutate(['keptSpellings' => $on]);
+    }
+
+    /** Typed error kinds: every error carries the option's long name and typed spelling. */
+    public function withTypedErrors(bool $on = true): self
+    {
+        return $this->mutate(['typedErrors' => $on]);
+    }
+
+    /** Continue after a missing value: with collect errors, judge the token after a missing value. */
+    public function withContinueAfterMissingValue(bool $on = true): self
+    {
+        return $this->mutate(['continueAfterMissingValue' => $on]);
+    }
+
+    public function collectErrors(): bool
+    {
+        return $this->collectErrors;
+    }
+
+    public function dashValuesAsOptions(): bool
+    {
+        return $this->dashValuesAsOptions;
+    }
+
+    public function verbsAnywhere(): bool
+    {
+        return $this->verbsAnywhere;
+    }
+
+    public function shortGroupingOff(): bool
+    {
+        return $this->shortGroupingOff;
+    }
+
+    public function keptSpellings(): bool
+    {
+        return $this->keptSpellings;
+    }
+
+    public function typedErrors(): bool
+    {
+        return $this->typedErrors;
+    }
+
+    public function continueAfterMissingValue(): bool
+    {
+        return $this->continueAfterMissingValue;
+    }
+}

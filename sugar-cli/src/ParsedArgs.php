@@ -26,12 +26,14 @@ final class ParsedArgs
      * @param array<string, mixed> $values
      * @param array<string, ValueSource> $sources
      * @param list<string> $arguments
+     * @param array<array-key, list<mixed>> $spellings
      */
     private function __construct(
         private readonly array $command,
         private readonly array $values,
         private readonly array $sources,
         private readonly array $arguments,
+        private readonly array $spellings,
     ) {}
 
     /**
@@ -39,10 +41,11 @@ final class ParsedArgs
      * @param array<string, mixed> $values  long name => resolved value, for every option in the command's parse
      * @param array<string, ValueSource> $sources  long name => source, for options that resolved one
      * @param list<string> $arguments  positionals in order
+     * @param array<array-key, list<mixed>> $spellings  typed spelling => values in argv order (see {@see spellings()})
      */
-    public static function new(array $command, array $values, array $sources, array $arguments): self
+    public static function new(array $command, array $values, array $sources, array $arguments, array $spellings = []): self
     {
-        return new self(array_values($command), $values, $sources, array_values($arguments));
+        return new self(array_values($command), $values, $sources, array_values($arguments), $spellings);
     }
 
     /**
@@ -103,6 +106,22 @@ final class ParsedArgs
     public function arguments(): array
     {
         return $this->arguments;
+    }
+
+    /**
+     * The spellings argv typed, recorded only under
+     * {@see ParseOptions::withKeptSpellings()} (empty otherwise): typed
+     * spelling (`-n`, `--dry-run`) => the values it gave, in argv order (a
+     * flag records true, or its switch word's bool; an optional value given
+     * bare records null). Two spellings of one option stay distinct keys.
+     * Only options in this command's parse are listed. PHP turns a digit
+     * short spelling such as `-5` into an int key; cast it with `(string)`.
+     *
+     * @return array<array-key, list<mixed>>
+     */
+    public function spellings(): array
+    {
+        return $this->spellings;
     }
 
     private function assertKnown(string $name): void

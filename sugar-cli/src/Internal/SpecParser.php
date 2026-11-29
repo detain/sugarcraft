@@ -7,6 +7,7 @@ namespace SugarCraft\Cli\Internal;
 use SugarCraft\Cli\CommandSpec;
 use SugarCraft\Cli\Option;
 use SugarCraft\Cli\OptionKind;
+use SugarCraft\Cli\ParseOptions;
 use SugarCraft\Cli\ParsedArgs;
 use SugarCraft\Cli\UsageError;
 use SugarCraft\Cli\UsageErrorKind;
@@ -23,17 +24,42 @@ final class SpecParser
 {
     private const TRUE_WORDS = ['1', 'true', 'yes', 'on'];
     private const FALSE_WORDS = ['0', 'false', 'no', 'off'];
+    private const SWITCH_TRUE_WORDS = ['1', 'true', 'yes'];
+    private const SWITCH_FALSE_WORDS = ['0', 'false', 'no'];
+
+    /** @var list<UsageError> errors kept by a collect-errors parse */
+    private array $errors = [];
+
+    /** @var array<array-key, list<mixed>> typed spelling => values, under kept spellings (`-5` is an int key) */
+    private array $spelled = [];
+
+    /** @var array<array-key, string> typed spelling => long name, under kept spellings */
+    private array $spelledName = [];
+
+    /** @var array<string, string> long name => the spelling argv first typed */
+    private array $firstSpelling = [];
+
+    private function __construct(private readonly ParseOptions $mode) {}
 
     /**
      * @param list<string> $argv
      * @param array<string, string> $env
      */
-    public static function parse(CommandSpec $root, array $argv, array $env): ParsedArgs|UsageError
+    public static function parse(CommandSpec $root, array $argv, array $env, ?ParseOptions $mode = null): ParsedArgs|UsageError
     {
         // Validate every command path up front, so a malformed spec throws
         // whatever argv says instead of only once argv parses cleanly.
         self::assertTree([$root]);
 
+        return (new self($mode ?? ParseOptions::new()))->run($root, $argv, $env);
+    }
+
+    /**
+     * @param list<string> $argv
+     * @param array<string, string> $env
+     */
+    private function run(CommandSpec $root, array $argv, array $env): ParsedArgs|UsageError
+    {
         /** @var list<CommandSpec> $path */
         $path = [$root];
         $names = [$root->name()];
@@ -62,73 +88,122 @@ final class SpecParser
                 $eq = strpos($token, '=');
                 $name = $eq === false ? substr($token, 2) : substr($token, 2, $eq - 2);
                 $inline = $eq === false ? null : substr($token, $eq + 1);
+                $spelling = '--' . $name;
                 $option = $long[$name] ?? null;
                 if ($option === null) {
                     $suggestion = Suggest::closest($name, array_keys($long));
-                    return self::error(UsageErrorKind::UnknownOption, [
+                    $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
                         'option' => '--' . $name,
                         'suggestion' => $suggestion === null ? null : '--' . $suggestion,
-                    ], $names);
-                }
-                if (!$option->takesValue()) {
-                    if ($inline !== null) {
-                        return self::error(UsageErrorKind::UnexpectedValue, [
-                            'option' => $option->display(),
-                            'value' => $inline,
-                        ], $names);
+                    ], $names, null, $spelling));
+                    if ($stop !== null) {
+                        return $stop;
                     }
-                    self::record($given, $firstSeen, $option, true, $i);
                     continue;
                 }
-                if ($inline === null) {
-                    if ($i + 1 >= $count || self::looksLikeOption($argv[$i + 1])) {
-                        return self::error(UsageErrorKind::MissingValue, ['option' => $option->display()], $names);
+                if (!$option->takesValue()) {
+                    $value = true;
+                    if ($inline !== null) {
+                        $value = $option->switchValues() ? self::switchWord($inline) : null;
+                        if ($value === null) {
+                            $stop = $this->fail($option->switchValues()
+                                ? $this->invalid($option, $inline, 'one of ' . implode(', ', [...self::SWITCH_TRUE_WORDS, ...self::SWITCH_FALSE_WORDS]), null, $names, $spelling)
+                                : $this->error(UsageErrorKind::UnexpectedValue, [
+                                    'option' => $option->display(),
+                                    'value' => $inline,
+                                ], $names, $option->name(), $spelling));
+                            if ($stop !== null) {
+                                return $stop;
+                            }
+                            continue;
+                        }
                     }
-                    $inline = $argv[++$i];
+                    $this->record($given, $firstSeen, $option, $value, $i, $spelling);
+                    continue;
                 }
-                $value = self::convert($option, $inline, null, $names);
-                if ($value instanceof UsageError) {
-                    return $value;
+                $taken = $this->takeValue($option, $inline, $argv, $i, $names, $spelling);
+                if ($taken instanceof UsageError) {
+                    return $taken;
                 }
-                self::record($given, $firstSeen, $option, $value, $i);
+                if ($taken !== null) {
+                    $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling);
+                }
                 continue;
             }
 
-            if (strlen($token) > 1 && $token[0] === '-' && !(is_numeric($token) && !isset($short[$token[1]]))) {
+            if (
+                strlen($token) > 1
+                && $token[0] === '-'
+                && ($this->mode->dashValuesAsOptions() || !(is_numeric($token) && !isset($short[$token[1]])))
+            ) {
+                if ($this->mode->shortGroupingOff()) {
+                    // Only `-x` names a short option; anything longer is one
+                    // unknown token, never a group or an attached value.
+                    $option = strlen($token) === 2 ? ($short[$token[1]] ?? null) : null;
+                    if ($option === null) {
+                        $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
+                            'option' => $token,
+                            'suggestion' => null,
+                        ], $names, null, $token));
+                        if ($stop !== null) {
+                            return $stop;
+                        }
+                        continue;
+                    }
+                    if (!$option->takesValue()) {
+                        $this->record($given, $firstSeen, $option, true, $i, $token);
+                        continue;
+                    }
+                    $taken = $this->takeValue($option, null, $argv, $i, $names, $token);
+                    if ($taken instanceof UsageError) {
+                        return $taken;
+                    }
+                    if ($taken !== null) {
+                        $this->record($given, $firstSeen, $option, $taken[0], $i, $token);
+                    }
+                    continue;
+                }
+
                 $cluster = substr($token, 1);
                 $length = strlen($cluster);
                 for ($j = 0; $j < $length; $j++) {
                     $char = $cluster[$j];
+                    $spelling = '-' . $char;
                     $option = $short[$char] ?? null;
                     if ($option === null) {
-                        return self::error(UsageErrorKind::UnknownOption, ['option' => '-' . $char, 'suggestion' => null], $names);
+                        $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
+                            'option' => $spelling,
+                            'suggestion' => null,
+                        ], $names, null, $spelling));
+                        if ($stop !== null) {
+                            return $stop;
+                        }
+                        // The rest of the group cannot be read past an
+                        // unknown option: it may have been a value.
+                        break;
                     }
                     if (!$option->takesValue()) {
-                        self::record($given, $firstSeen, $option, true, $i);
+                        $this->record($given, $firstSeen, $option, true, $i, $spelling);
                         continue;
                     }
                     // A value option ends the cluster: the rest of it is the
                     // value (`-mgpt`, `-m=gpt`), else the next token is.
                     $rest = substr($cluster, $j + 1);
-                    if ($rest !== '') {
-                        $raw = $rest[0] === '=' ? substr($rest, 1) : $rest;
-                    } elseif ($i + 1 >= $count || self::looksLikeOption($argv[$i + 1])) {
-                        return self::error(UsageErrorKind::MissingValue, ['option' => $option->display()], $names);
-                    } else {
-                        $raw = $argv[++$i];
+                    $raw = $rest === '' ? null : ($rest[0] === '=' ? substr($rest, 1) : $rest);
+                    $taken = $this->takeValue($option, $raw, $argv, $i, $names, $spelling);
+                    if ($taken instanceof UsageError) {
+                        return $taken;
                     }
-                    $value = self::convert($option, $raw, null, $names);
-                    if ($value instanceof UsageError) {
-                        return $value;
+                    if ($taken !== null) {
+                        $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling);
                     }
-                    self::record($given, $firstSeen, $option, $value, $i);
                     break;
                 }
                 continue;
             }
 
             $current = $path[count($path) - 1];
-            if ($arguments === [] && $current->subcommands() !== []) {
+            if (($arguments === [] || $this->mode->verbsAnywhere()) && $current->subcommands() !== []) {
                 $sub = $current->subcommand($token);
                 if ($sub !== null) {
                     $path[] = $sub;
@@ -137,17 +212,64 @@ final class SpecParser
                     continue;
                 }
                 if ($current->effectiveMaxArguments() === 0) {
-                    return self::error(UsageErrorKind::UnknownCommand, [
+                    $stop = $this->fail($this->error(UsageErrorKind::UnknownCommand, [
                         'command' => implode(' ', $names),
                         'given' => $token,
                         'suggestion' => Suggest::closest($token, array_keys($current->subcommands())),
-                    ], $names);
+                    ], $names));
+                    if ($stop !== null) {
+                        return $stop;
+                    }
+                    continue;
                 }
             }
             $arguments[] = $token;
         }
 
-        return self::resolve($path, $names, $given, $firstSeen, $arguments, $env);
+        return $this->resolve($path, $names, $given, $firstSeen, $arguments, $env);
+    }
+
+    /**
+     * The value of a value option: `$raw` when argv attached one, else the
+     * next token, which `$i` then moves past.
+     *
+     * @param list<string> $argv
+     * @param list<string> $names
+     * @return array{0: mixed}|UsageError|null  [value] when it parsed; the
+     *         error to stop the parse with; null when an error was collected
+     */
+    private function takeValue(Option $option, ?string $raw, array $argv, int &$i, array $names, string $spelling): array|UsageError|null
+    {
+        if ($raw === null) {
+            $next = $argv[$i + 1] ?? null;
+            if ($next === null || $this->looksLikeOption($next)) {
+                if ($option->optionalValue()) {
+                    return [null];
+                }
+                $params = ['option' => $option->display()];
+                if ($this->mode->typedErrors()) {
+                    $params['next'] = $next;
+                }
+                // The option-shaped token stood where the value belonged, so
+                // a collecting parse takes it as the value's stand-in and
+                // moves on, unless it is told to judge that token too.
+                if ($next !== null && $this->mode->collectErrors() && !$this->mode->continueAfterMissingValue()) {
+                    $i++;
+                }
+                return $this->fail($this->error(UsageErrorKind::MissingValue, $params, $names, $option->name(), $spelling));
+            }
+            $raw = $argv[++$i];
+        }
+        if ($raw === '' && $option->nonEmpty()) {
+            return $this->fail($this->error(UsageErrorKind::EmptyValue, [
+                'option' => $option->display(),
+            ], $names, $option->name(), $spelling));
+        }
+        $value = $this->convert($option, $raw, null, $names, $spelling);
+        if ($value instanceof UsageError) {
+            return $this->fail($value);
+        }
+        return [$value];
     }
 
     /**
@@ -158,7 +280,7 @@ final class SpecParser
      * @param list<string> $arguments
      * @param array<string, string> $env
      */
-    private static function resolve(
+    private function resolve(
         array $path,
         array $names,
         array $given,
@@ -196,9 +318,12 @@ final class SpecParser
                     continue;
                 }
                 $occurrences = $given[$name];
+                // A flag's occurrence is true, or false from a switch word
+                // (Option::withSwitchValues()): the last one decides, and a
+                // repeatable flag counts the true ones.
                 $values[$name] = match (true) {
-                    !$option->takesValue() && $option->repeatable() => count($occurrences),
-                    !$option->takesValue() => true,
+                    !$option->takesValue() && $option->repeatable() => count(array_filter($occurrences, static fn (mixed $on): bool => $on === true)),
+                    !$option->takesValue() => $occurrences[count($occurrences) - 1],
                     $option->repeatable() => $occurrences,
                     default => $occurrences[count($occurrences) - 1],
                 };
@@ -214,9 +339,14 @@ final class SpecParser
             $envName = $option->env();
             $raw = $envName === null || isset($suppressed[$name]) ? null : ($env[$envName] ?? null);
             if (is_string($raw) && $raw !== '') {
-                $value = self::convertEnv($option, $raw, $envName, $names);
+                $value = $this->convertEnv($option, $raw, $envName, $names);
                 if ($value instanceof UsageError) {
-                    return $value;
+                    $stop = $this->fail($value);
+                    if ($stop !== null) {
+                        return $stop;
+                    }
+                    $values[$name] = self::emptyValue($option);
+                    continue;
                 }
                 if ($value === null) {
                     // A falsy flag variable switches the flag off over its
@@ -260,7 +390,7 @@ final class SpecParser
         // option the environment already supplies. A variable that fails
         // conversion comes back as the InvalidValue the ancestor itself
         // would report.
-        $suppliedAbove = static function (string $name) use ($leafOptions, $given, $suppressed, $options, $env, $names): bool|UsageError {
+        $suppliedAbove = function (string $name) use ($leafOptions, $given, $suppressed, $options, $env, $names): bool|UsageError {
             if (isset($leafOptions[$name]) || isset($given[$name]) || isset($suppressed[$name])) {
                 return false;
             }
@@ -269,7 +399,7 @@ final class SpecParser
             if ($envName === null || $raw === '') {
                 return false;
             }
-            $value = self::convertEnv($options[$name], $raw, $envName, $names);
+            $value = $this->convertEnv($options[$name], $raw, $envName, $names);
             return $value instanceof UsageError ? $value : $value !== null;
         };
 
@@ -289,12 +419,15 @@ final class SpecParser
                     continue;
                 }
                 usort($hits, static fn (string $a, string $b): int => ($firstSeen[$a] ?? PHP_INT_MAX) <=> ($firstSeen[$b] ?? PHP_INT_MAX));
-                return self::error(UsageErrorKind::ConflictingOptions, [
+                $stop = $this->fail($this->error(UsageErrorKind::ConflictingOptions, [
                     'option' => '--' . $hits[0],
                     'other' => '--' . $hits[1],
                     'env' => $hitEnv[$hits[0]],
                     'otherEnv' => $hitEnv[$hits[1]],
-                ], $names);
+                ], $names, $hits[0], $this->firstSpelling[$hits[0]] ?? null));
+                if ($stop !== null) {
+                    return $stop;
+                }
             }
         }
 
@@ -304,10 +437,13 @@ final class SpecParser
                 // to set it would be wrong, since it already is.
                 $envName = $option->env();
                 $silenced = $envName !== null && isset($suppressed[$option->name()]) && ($env[$envName] ?? '') !== '';
-                return self::error(UsageErrorKind::MissingOption, [
+                $stop = $this->fail($this->error(UsageErrorKind::MissingOption, [
                     'option' => $option->display(),
                     'env' => $silenced ? null : $envName,
-                ], $names);
+                ], $names, $option->name()));
+                if ($stop !== null) {
+                    return $stop;
+                }
             }
         }
 
@@ -328,14 +464,21 @@ final class SpecParser
                     }
                     $above = $suppliedAbove($need);
                     if ($above instanceof UsageError) {
-                        return $above;
+                        $stop = $this->fail($above);
+                        if ($stop !== null) {
+                            return $stop;
+                        }
+                        continue;
                     }
                     if (!$above) {
-                        return self::error(UsageErrorKind::MissingRequirement, [
+                        $stop = $this->fail($this->error(UsageErrorKind::MissingRequirement, [
                             'option' => '--' . $name,
                             'requires' => '--' . $need,
                             'env' => $triggerEnv,
-                        ], $names);
+                        ], $names, $name, $this->firstSpelling[$name] ?? null));
+                        if ($stop !== null) {
+                            return $stop;
+                        }
                     }
                 }
             }
@@ -344,22 +487,76 @@ final class SpecParser
         $leaf = $path[count($path) - 1];
         $argumentCount = count($arguments);
         if ($argumentCount < $leaf->minArguments()) {
-            return self::error(UsageErrorKind::TooFewArguments, [
+            $stop = $this->fail($this->error(UsageErrorKind::TooFewArguments, [
                 'command' => implode(' ', $names),
                 'min' => $leaf->minArguments(),
                 'given' => $argumentCount,
-            ], $names);
+            ], $names));
+            if ($stop !== null) {
+                return $stop;
+            }
         }
         $max = $leaf->effectiveMaxArguments();
         if ($max !== null && $argumentCount > $max) {
-            return self::error(UsageErrorKind::TooManyArguments, [
+            $stop = $this->fail($this->error(UsageErrorKind::TooManyArguments, [
                 'command' => implode(' ', $names),
                 'max' => $max,
                 'given' => $argumentCount,
-            ], $names);
+            ], $names));
+            if ($stop !== null) {
+                return $stop;
+            }
         }
 
-        return ParsedArgs::new($names, $values, array_intersect_key($sources, $leafOptions), $arguments);
+        $parsed = ParsedArgs::new(
+            $names,
+            $values,
+            array_intersect_key($sources, $leafOptions),
+            $arguments,
+            $this->leafSpellings($leafOptions),
+        );
+        return $this->errors === [] ? $parsed : UsageError::collected($this->errors, $parsed);
+    }
+
+    /**
+     * The kept spellings of the options in the leaf's parse.
+     *
+     * @param array<array-key, Option> $leafOptions
+     * @return array<array-key, list<mixed>>
+     */
+    private function leafSpellings(array $leafOptions): array
+    {
+        $spellings = [];
+        foreach ($this->spelled as $spelling => $values) {
+            if (isset($leafOptions[$this->spelledName[$spelling]])) {
+                $spellings[$spelling] = $values;
+            }
+        }
+        return $spellings;
+    }
+
+    /**
+     * Keep an error and go on when collecting errors; otherwise hand it back
+     * as the parse's answer.
+     */
+    private function fail(UsageError $error): ?UsageError
+    {
+        if (!$this->mode->collectErrors()) {
+            return $error;
+        }
+        $this->errors[] = $error;
+        return null;
+    }
+
+    /** The bool a switch word stands for, or null for any other word. */
+    private static function switchWord(string $raw): ?bool
+    {
+        $word = strtolower($raw);
+        return match (true) {
+            in_array($word, self::SWITCH_TRUE_WORDS, true) => true,
+            in_array($word, self::SWITCH_FALSE_WORDS, true) => false,
+            default => null,
+        };
     }
 
     /**
@@ -472,37 +669,42 @@ final class SpecParser
      * @param array<string, list<mixed>> $given
      * @param array<string, int> $firstSeen
      */
-    private static function record(array &$given, array &$firstSeen, Option $option, mixed $value, int $index): void
+    private function record(array &$given, array &$firstSeen, Option $option, mixed $value, int $index, string $spelling): void
     {
         $given[$option->name()][] = $value;
         $firstSeen[$option->name()] ??= $index;
+        $this->firstSpelling[$option->name()] ??= $spelling;
+        if ($this->mode->keptSpellings()) {
+            $this->spelled[$spelling][] = $value;
+            $this->spelledName[$spelling] = $option->name();
+        }
     }
 
     /**
      * A token that cannot be a value: anything option-shaped except `-`
-     * (stdin by convention) and negative numbers. `--name=-x` passes a
-     * dash-leading value explicitly.
+     * (stdin by convention) and, unless dash values count as options,
+     * negative numbers. `--name=-x` passes a dash-leading value explicitly.
      */
-    private static function looksLikeOption(string $token): bool
+    private function looksLikeOption(string $token): bool
     {
-        return strlen($token) > 1 && $token[0] === '-' && !is_numeric($token);
+        return strlen($token) > 1 && $token[0] === '-' && ($this->mode->dashValuesAsOptions() || !is_numeric($token));
     }
 
     /**
      * @param list<string> $names
      */
-    private static function convert(Option $option, string $raw, ?string $env, array $names): mixed
+    private function convert(Option $option, string $raw, ?string $env, array $names, ?string $spelling = null): mixed
     {
         $choices = $option->choices();
         if ($choices !== []) {
             if (!in_array($raw, $choices, true)) {
-                return self::error(UsageErrorKind::InvalidChoice, [
+                return $this->error(UsageErrorKind::InvalidChoice, [
                     'option' => $option->display(),
                     'value' => $raw,
                     'choices' => $choices,
                     'suggestion' => Suggest::closest($raw, $choices),
                     'env' => $env,
-                ], $names);
+                ], $names, $option->name(), $spelling);
             }
             $enum = $option->enum();
             if ($enum !== null) {
@@ -520,14 +722,14 @@ final class SpecParser
             // overflow is rejected instead of saturating like `(int)` does.
             ValueType::Int => preg_match('/^[+-]?\d+\z/', $raw) === 1 && is_int(0 + $raw)
                 ? 0 + $raw
-                : self::invalid($option, $raw, 'an integer', $env, $names),
+                : $this->invalid($option, $raw, 'an integer', $env, $names, $spelling),
             // is_numeric() without its surrounding whitespace, so ` 1.5` is
             // rejected as Int rejects ` 5`. `1e400` matches but casts to INF;
             // reject it like Int overflow.
             ValueType::Float => preg_match('/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z/', $raw) === 1
                 && is_finite((float) $raw)
                 ? (float) $raw
-                : self::invalid($option, $raw, 'a number', $env, $names),
+                : $this->invalid($option, $raw, 'a number', $env, $names, $spelling),
         };
     }
 
@@ -537,7 +739,7 @@ final class SpecParser
      *
      * @param list<string> $names
      */
-    private static function convertEnv(Option $option, string $raw, string $env, array $names): mixed
+    private function convertEnv(Option $option, string $raw, string $env, array $names): mixed
     {
         if ($option->kind() === OptionKind::Flag) {
             $word = strtolower(trim($raw));
@@ -547,9 +749,9 @@ final class SpecParser
             if (in_array($word, self::FALSE_WORDS, true)) {
                 return null;
             }
-            return self::invalid($option, $raw, 'one of ' . implode(', ', [...self::TRUE_WORDS, ...self::FALSE_WORDS]), $env, $names);
+            return $this->invalid($option, $raw, 'one of ' . implode(', ', [...self::TRUE_WORDS, ...self::FALSE_WORDS]), $env, $names);
         }
-        $value = self::convert($option, $raw, $env, $names);
+        $value = $this->convert($option, $raw, $env, $names);
         if ($value instanceof UsageError) {
             return $value;
         }
@@ -557,22 +759,29 @@ final class SpecParser
     }
 
     /** @param list<string> $names */
-    private static function invalid(Option $option, string $raw, string $expected, ?string $env, array $names): UsageError
+    private function invalid(Option $option, string $raw, string $expected, ?string $env, array $names, ?string $spelling = null): UsageError
     {
-        return self::error(UsageErrorKind::InvalidValue, [
+        return $this->error(UsageErrorKind::InvalidValue, [
             'option' => $option->display(),
             'value' => $raw,
             'expected' => $expected,
             'env' => $env,
-        ], $names);
+        ], $names, $option->name(), $spelling);
     }
 
     /**
+     * Under typed errors, every error also names the option's long name and
+     * the spelling argv typed (each null when there is none).
+     *
      * @param array<string, mixed> $params
      * @param list<string> $names
      */
-    private static function error(UsageErrorKind $kind, array $params, array $names): UsageError
+    private function error(UsageErrorKind $kind, array $params, array $names, ?string $name = null, ?string $spelling = null): UsageError
     {
+        if ($this->mode->typedErrors()) {
+            $params['name'] = $name;
+            $params['spelling'] = $spelling;
+        }
         return UsageError::new($kind, $params, $names);
     }
 

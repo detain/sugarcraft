@@ -42,6 +42,9 @@ final class Option
         private readonly string $group,
         private readonly string $valueName,
         private readonly bool $persistent,
+        private readonly bool $optionalValue,
+        private readonly bool $nonEmpty,
+        private readonly bool $switchValues,
     ) {}
 
     /**
@@ -194,6 +197,53 @@ final class Option
         return $this->mutate(['persistent' => $persistent]);
     }
 
+    /**
+     * Optional value (a per-option parse mode): the value may be absent.
+     * Bare at the end of argv, or followed by an option-shaped token, the
+     * option is still given ({@see ParsedArgs::has()} is true) with the
+     * value null; a following plain token is its value, and `--name=` gives
+     * the empty string. Only meaningful on a value option.
+     *
+     * @throws \LogicException on a flag
+     */
+    public function withOptionalValue(bool $optional = true): self
+    {
+        $this->assertTakesValue('withOptionalValue');
+        return $this->mutate(['optionalValue' => $optional]);
+    }
+
+    /**
+     * Reject empty values (a per-option parse mode): `--name=` or `--name ''`
+     * on argv is a {@see UsageErrorKind::EmptyValue} error instead of the
+     * empty string. An empty env variable already counts as unset, and a
+     * default is taken as given. Only meaningful on a value option.
+     *
+     * @throws \LogicException on a flag
+     */
+    public function withNonEmpty(bool $nonEmpty = true): self
+    {
+        $this->assertTakesValue('withNonEmpty');
+        return $this->mutate(['nonEmpty' => $nonEmpty]);
+    }
+
+    /**
+     * Boolean switch values (a per-option parse mode): `--name=true|yes|1`
+     * sets the flag and `--name=false|no|0` (any letter case) sets it off, an
+     * explicit off that still counts as given; any other word is an
+     * {@see UsageErrorKind::InvalidValue} error. Without it a flag rejects
+     * `=value` as {@see UsageErrorKind::UnexpectedValue}. A repeatable flag
+     * counts only its true occurrences. Only meaningful on a flag.
+     *
+     * @throws \LogicException on a value option
+     */
+    public function withSwitchValues(bool $switchValues = true): self
+    {
+        if ($this->kind !== OptionKind::Flag) {
+            throw new \LogicException(sprintf('withSwitchValues() applies to flags; "--%s" is a value option.', $this->name));
+        }
+        return $this->mutate(['switchValues' => $switchValues]);
+    }
+
     /** Long name, without the leading `--`. */
     public function name(): string
     {
@@ -285,6 +335,24 @@ final class Option
         return $this->persistent;
     }
 
+    /** True when the value may be absent ({@see withOptionalValue()}). */
+    public function optionalValue(): bool
+    {
+        return $this->optionalValue;
+    }
+
+    /** True when an empty argv value is an error ({@see withNonEmpty()}). */
+    public function nonEmpty(): bool
+    {
+        return $this->nonEmpty;
+    }
+
+    /** True when the flag accepts `=true`/`=false` words ({@see withSwitchValues()}). */
+    public function switchValues(): bool
+    {
+        return $this->switchValues;
+    }
+
     /** `--name`, the spelling used in usage errors and help. */
     public function display(): string
     {
@@ -314,6 +382,9 @@ final class Option
             group: '',
             valueName: strtoupper(str_replace('-', '_', $name)),
             persistent: false,
+            optionalValue: false,
+            nonEmpty: false,
+            switchValues: false,
         );
     }
 
