@@ -14,6 +14,13 @@ use SugarCraft\Core\Msg;
  * `$label` is its sanitized label; `$path` is the index path from the root
  * level down to the leaf, the same shape as {@see MenuCursor::path()}.
  *
+ * `$rootTitle` is the label of the root item the leaf sits under (on the
+ * bar, the menu title) when the root-title mode of {@see MenuOptions} is on,
+ * and null otherwise. `$checked` is the toggle row's new checked flag when
+ * the toggle-row mode flipped it, and null for every other choice. Together
+ * with `$label` and `$id` (a command or pane id) the message names the menu,
+ * the row and the action, as an application menu bar dispatches them.
+ *
  * Original SugarCraft work: charmbracelet/bubbles has no menu component,
  * so there is no upstream Mirrors citation.
  */
@@ -26,6 +33,8 @@ final class MenuSelectedMsg implements Msg
         public readonly ?string $id,
         public readonly string $label,
         public readonly array $path,
+        public readonly ?string $rootTitle = null,
+        public readonly ?bool $checked = null,
     ) {
     }
 }

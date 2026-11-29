@@ -289,21 +289,29 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(array $tree): self</code></td><td></td></tr>
+<tr><td><code>static new(array $tree, ?MenuOptions $options = null): self</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
+<tr><td><code>step(Msg $msg): MenuStep</code></td><td>The consumed-key result: update() with the answer it cannot give, whether the menu consumed the key. The key map, the next menu and the Cmd are the same as update()&#039;s.</td></tr>
 <tr><td><code>view(): string</code></td><td></td></tr>
 <tr><td><code>__toString(): string</code></td><td></td></tr>
 <tr><td><code>items(): array</code></td><td></td></tr>
 <tr><td><code>cursor(): MenuCursor</code></td><td></td></tr>
+<tr><td><code>options(): MenuOptions</code></td><td>The opt-in modes; every mode is off unless set through new() or withOptions().</td></tr>
 <tr><td><code>isDropdown(): bool</code></td><td>True when view() draws the root level as a bar with dropdowns.</td></tr>
 <tr><td><code>depth(): int</code></td><td>0 on the root level, 1 inside the first cascade, and so on.</td></tr>
-<tr><td><code>isOpen(): bool</code></td><td>True while a cascade is open.</td></tr>
+<tr><td><code>isOpen(): bool</code></td><td>True while a cascade is open (never while the menu is closed).</td></tr>
+<tr><td><code>isClosed(): bool</code></td><td>True when the menu is closed: the closed-state mode is on and either a key or closeAll() closed it, or the tree is empty. Always false with the mode off.</td></tr>
+<tr><td><code>preview(): ?array</code></td><td>The hover preview: the cursor path of the branch whose cascade is shown without being entered, or null when nothing is previewed. Only hover() under the hover-preview mode starts one.</td></tr>
 <tr><td><code>level(): array</code></td><td></td></tr>
 <tr><td><code>current(): ?MenuItem</code></td><td>The item under the cursor, or null for an empty menu.</td></tr>
-<tr><td><code>withItems(array $tree): self</code></td><td>A new tree, with the cursor back on the first root item and every cascade closed, since the old path may not exist in the new tree.</td></tr>
+<tr><td><code>withItems(array $tree): self</code></td><td>A new tree, with the cursor back on the first root item and every cascade closed, since the old path may not exist in the new tree. Any hover preview ends.</td></tr>
 <tr><td><code>withDropdown(bool $dropdown = true): self</code></td><td>Draw the root level as a menu bar and the open cascade as a dropdown below it.</td></tr>
+<tr><td><code>withOptions(MenuOptions $options): self</code></td><td>Set the opt-in modes. The cursor stays where it is; turning the closed state off reopens a closed menu, and turning the hover preview off ends a preview.</td></tr>
+<tr><td><code>openAt(int $index): self</code></td><td>Open the root item at $index (0-based): the cursor moves to it, and when it is a branch its cascade opens, landing on its first row (or, under the skip modes, its first row the cursor may rest on). This reopens a closed menu; an index outside the root level returns closeAll() instead.</td></tr>
+<tr><td><code>closeAll(): self</code></td><td>Close every cascade and end any preview, the cursor back on its root item. Under the closed-state mode the menu is closed as well.</td></tr>
+<tr><td><code>hover(array $path): self</code></td><td>The hover preview, as a pointer hovering a row would drive it: the cursor moves to $path (a full index path from the root level, the shape of MenuCursor::path()), and when that row is a branch its cascade is previewed without being entered. Right and Enter enter the preview; Up and Down end it; Left and Escape end it before any level closes.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-widgets-menu-menucursor"><code>MenuCursor</code> <small>final class</small></h4>
@@ -328,14 +336,56 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(string $label, ?string $id = null, array $children = []): self</code></td><td></td></tr>
+<tr><td><code>static separator(): self</code></td><td>A divider row: no label, no id, never opened or chosen.</td></tr>
+<tr><td><code>static toggle(string $label, ?string $id = null, bool $checked = false): self</code></td><td>A leaf with a checked flag, drawn with a check column.</td></tr>
 <tr><td><code>label(): string</code></td><td></td></tr>
 <tr><td><code>id(): ?string</code></td><td></td></tr>
 <tr><td><code>children(): array</code></td><td></td></tr>
 <tr><td><code>hasChildren(): bool</code></td><td>True when the item opens a cascade rather than being selectable.</td></tr>
+<tr><td><code>kind(): MenuItemKind</code></td><td></td></tr>
+<tr><td><code>isSeparator(): bool</code></td><td></td></tr>
+<tr><td><code>isToggle(): bool</code></td><td></td></tr>
+<tr><td><code>isEnabled(): bool</code></td><td>False for a disabled row, which is never opened or chosen. True by default.</td></tr>
+<tr><td><code>isChecked(): bool</code></td><td>The checked flag; only a MenuItemKind::Toggle row draws it.</td></tr>
+<tr><td><code>isSelectable(): bool</code></td><td>True when the row may be opened or chosen: not a separator and not disabled. A leaf or a branch, it says nothing about which.</td></tr>
+<tr><td><code>withEnabled(bool $enabled = true): self</code></td><td></td></tr>
+<tr><td><code>withChecked(bool $checked = true): self</code></td><td></td></tr>
 <tr><td><code>withLabel(string $label): self</code></td><td></td></tr>
 <tr><td><code>withId(?string $id): self</code></td><td></td></tr>
 <tr><td><code>withChildren(array $children): self</code></td><td></td></tr>
 <tr><td><code>static listOf(array $items): array</code></td><td>Reindexes to a list and lets the variadic type check reject anything that is not a MenuItem with a \TypeError naming the bad argument.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-widgets-menu-menuitemkind"><code>MenuItemKind</code> <small>enum</small></h4>
+<p>What a MenuItem row is to a Menu. Every row built by MenuItem::new() is an MenuItemKind::Item, so a tree that never names a kind behaves exactly as it did before kinds existed.</p>
+<p>Cases: <code>Item</code> · <code>Separator</code> · <code>Toggle</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
+<h4 id="api-sugarcraft-widgets-menu-menuoptions"><code>MenuOptions</code> <small>final class</small></h4>
+<p>The opt-in modes of a Menu. new() turns every mode off, and a menu with every mode off behaves exactly as Menu always has; each <code>with*()</code> turns one mode on (or, given false, off again). The modes:</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td>Every mode off: the behavior of a plain Menu.</td></tr>
+<tr><td><code>static menuBar(): self</code></td><td>Every mode on: an application menu bar.</td></tr>
+<tr><td><code>skipSeparators(): bool</code></td><td></td></tr>
+<tr><td><code>skipDisabled(): bool</code></td><td></td></tr>
+<tr><td><code>skipLeadingSeparator(): bool</code></td><td></td></tr>
+<tr><td><code>barWalk(): bool</code></td><td></td></tr>
+<tr><td><code>closable(): bool</code></td><td></td></tr>
+<tr><td><code>vimKeys(): bool</code></td><td></td></tr>
+<tr><td><code>toggleRows(): bool</code></td><td></td></tr>
+<tr><td><code>hoverPreview(): bool</code></td><td></td></tr>
+<tr><td><code>rootTitle(): bool</code></td><td></td></tr>
+<tr><td><code>withSkipSeparators(bool $on = true): self</code></td><td>Separator skip: Up, Down and an opening level never rest on a separator.</td></tr>
+<tr><td><code>withSkipDisabled(bool $on = true): self</code></td><td>Disabled skip: Up, Down and an opening level never rest on a disabled row.</td></tr>
+<tr><td><code>withSkipLeadingSeparator(bool $on = true): self</code></td><td>Leading-separator skip: an opening level lands past its leading separators.</td></tr>
+<tr><td><code>withBarWalk(bool $on = true): self</code></td><td>Bar walk: Right on a row that opens nothing and Left on the first level move along the bar.</td></tr>
+<tr><td><code>withClosable(bool $on = true): self</code></td><td>Closed state: Escape on the first level closes the menu, and an empty tree is closed.</td></tr>
+<tr><td><code>withVimKeys(bool $on = true): self</code></td><td>Vim keys: k, j, l, h, o and q act as Up, Down, Right, Left, Enter and Escape.</td></tr>
+<tr><td><code>withToggleRows(bool $on = true): self</code></td><td>Toggle rows: choosing a toggle row flips it and keeps the menu open.</td></tr>
+<tr><td><code>withHoverPreview(bool $on = true): self</code></td><td>Hover preview: Menu::hover() previews a branch&#039;s cascade without entering it.</td></tr>
+<tr><td><code>withRootTitle(bool $on = true): self</code></td><td>Root title: the selection message carries the root item&#039;s label.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-widgets-menu-menuselectedmsg"><code>MenuSelectedMsg</code> <small>final class</small></h4>
@@ -343,7 +393,19 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly ?string $id, public readonly string $label, public readonly array $path)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly ?string $id, public readonly string $label, public readonly array $path, public readonly ?string $rootTitle = null, public readonly ?bool $checked = null)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-widgets-menu-menustep"><code>MenuStep</code> <small>final class</small></h4>
+<p>The result of feeding one message to Menu::step(): the next menu, the Cmd the key returned (only a choice returns one), and whether the menu consumed the key.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(Menu $menu, ?\Closure $cmd, bool $consumed, bool $changed): self</code></td><td></td></tr>
+<tr><td><code>menu(): Menu</code></td><td></td></tr>
+<tr><td><code>cmd(): ?\Closure</code></td><td></td></tr>
+<tr><td><code>consumed(): bool</code></td><td>True when the menu answered the key, even when nothing changed.</td></tr>
+<tr><td><code>changed(): bool</code></td><td>True when the key produced a new menu instance.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-widgets-menu-optionrow"><code>OptionRow</code> <small>final class</small></h4>

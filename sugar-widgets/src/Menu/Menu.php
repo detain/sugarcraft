@@ -47,6 +47,23 @@ use SugarCraft\Core\Util\Width;
  * through `mutate()` from sugar-core `Concerns\Mutable`; a key that changes
  * nothing returns the same instance.
  *
+ * Opt-in modes. Everything above is the default, and stays exactly so until
+ * a {@see MenuOptions} with a mode on is passed to {@see new()} or
+ * {@see withOptions()}. The modes are separator skip, disabled skip,
+ * leading-separator skip, bar walk, closed state ({@see openAt()},
+ * {@see closeAll()}, {@see isClosed()}), vim keys, toggle rows, hover preview
+ * ({@see hover()}, {@see preview()}) and root title; {@see MenuOptions}
+ * spells out each one, and {@see MenuOptions::menuBar()} turns them all on.
+ * Beside them, {@see step()} is the consumed-key result: the same key map
+ * as {@see update()}, returning a {@see MenuStep} that says whether the key
+ * was consumed, so a host can tell a key that did nothing from a key the
+ * menu does not handle.
+ *
+ * Row kinds hold in every mode: a {@see MenuItemKind::Separator} row is
+ * drawn as a rule and a {@see MenuItemKind::Toggle} row with a check
+ * column, and neither a separator nor a disabled row is ever opened or
+ * chosen. A tree built only with {@see MenuItem::new()} has neither.
+ *
  * Original SugarCraft work: charmbracelet/bubbles has no menu component,
  * so there is no upstream Mirrors citation.
  */
@@ -57,6 +74,19 @@ final class Menu implements Model
     private const MARK = '> ';
     private const NO_MARK = '  ';
     private const BRANCH = ' ▸';
+    private const CHECKED = '✓ ';
+    private const UNCHECKED = '  ';
+    private const RULE = '─';
+
+    /** Vim key => the named key it acts as, under the vim-key mode. */
+    private const VIM = [
+        'k' => KeyType::Up,
+        'j' => KeyType::Down,
+        'l' => KeyType::Right,
+        'h' => KeyType::Left,
+        'o' => KeyType::Enter,
+        'q' => KeyType::Escape,
+    ];
 
     /**
      * @param list<MenuItem> $items
@@ -65,15 +95,21 @@ final class Menu implements Model
         public readonly array $items,
         public readonly MenuCursor $cursor,
         public readonly bool $dropdown,
+        public readonly MenuOptions $options,
+        public readonly bool $closed,
+        public readonly bool $previewing,
     ) {
     }
 
     /**
-     * @param array<MenuItem> $tree the root level; non-MenuItem entries throw a \TypeError
+     * @param array<MenuItem> $tree    the root level; non-MenuItem entries throw a \TypeError
+     * @param ?MenuOptions    $options the opt-in modes; null is {@see MenuOptions::new()}, every mode off
      */
-    public static function new(array $tree): self
+    public static function new(array $tree, ?MenuOptions $options = null): self
     {
-        return new self(MenuItem::listOf($tree), MenuCursor::new(), false);
+        $items = MenuItem::listOf($tree);
+        $options ??= MenuOptions::new();
+        return new self($items, self::landOn(MenuCursor::new(), $items, $options), false, $options, false, false);
     }
 
     public function init(): ?\Closure
@@ -91,17 +127,30 @@ final class Menu implements Model
      */
     public function update(Msg $msg): array
     {
-        if (!$msg instanceof KeyMsg || $msg instanceof KeyReleaseMsg || $msg->ctrl || $msg->alt) {
-            return [$this, null];
+        $step = $this->step($msg);
+        return [$step->menu, $step->cmd];
+    }
+
+    /**
+     * The consumed-key result: {@see update()} with the answer it cannot
+     * give, whether the menu consumed the key. The key map, the next menu
+     * and the Cmd are the same as {@see update()}'s.
+     */
+    public function step(Msg $msg): MenuStep
+    {
+        $key = $this->keyOf($msg);
+        if ($key === null || $this->items === [] || $this->isClosed()) {
+            return MenuStep::new($this, null, false, false);
         }
-        return match ($msg->type) {
+        [$next, $cmd] = match ($key) {
             KeyType::Up => [$this->move(-1), null],
             KeyType::Down => [$this->move(1), null],
-            KeyType::Right => [$this->open(), null],
+            KeyType::Right => [$this->right(), null],
             KeyType::Enter => $this->activate(),
-            KeyType::Left, KeyType::Escape => [$this->close(), null],
-            default => [$this, null],
+            KeyType::Left => [$this->left(), null],
+            default => [$this->escape(), null],
         };
+        return MenuStep::new($next, $cmd, true, $next !== $this);
     }
 
     public function view(): string
@@ -109,8 +158,12 @@ final class Menu implements Model
         if ($this->items === []) {
             return '';
         }
+        $closed = $this->isClosed();
         $path = $this->cursor->path;
-        $levels = $this->levels();
+        $levels = $closed ? [$this->items] : $this->levels();
+        if (!$closed && $this->previewing) {
+            $levels[] = $this->current()?->children ?? [];
+        }
         /** @var array<int, string> $rows */
         $rows = [];
 
@@ -118,7 +171,7 @@ final class Menu implements Model
             $bar = '';
             $x = 0;
             foreach ($this->items as $i => $item) {
-                if ($i === $path[0]) {
+                if (!$closed && $i === $path[0]) {
                     $x = Width::string($bar);
                     $bar .= '[' . $item->label . ']';
                 } else {
@@ -135,12 +188,8 @@ final class Menu implements Model
         }
 
         for ($depth = $first, $n = count($levels); $depth < $n; $depth++) {
-            $cells = [];
-            foreach ($levels[$depth] as $i => $item) {
-                $cells[] = ($i === $path[$depth] ? self::MARK : self::NO_MARK)
-                    . $item->label
-                    . ($item->hasChildren() ? self::BRANCH : '');
-            }
+            $marked = $closed ? -1 : ($path[$depth] ?? -1);
+            $cells = self::cells($levels[$depth], $marked);
             $width = 0;
             foreach ($cells as $row => $cell) {
                 $line = $rows[$y + $row] ?? '';
@@ -148,7 +197,7 @@ final class Menu implements Model
                 $width = max($width, Width::string($cell));
             }
             $x += $width + 1;
-            $y += $path[$depth];
+            $y += $path[$depth] ?? 0;
         }
 
         $out = [];
@@ -174,6 +223,12 @@ final class Menu implements Model
         return $this->cursor;
     }
 
+    /** The opt-in modes; every mode is off unless set through {@see new()} or {@see withOptions()}. */
+    public function options(): MenuOptions
+    {
+        return $this->options;
+    }
+
     /** True when {@see view()} draws the root level as a bar with dropdowns. */
     public function isDropdown(): bool
     {
@@ -186,10 +241,32 @@ final class Menu implements Model
         return $this->cursor->depth();
     }
 
-    /** True while a cascade is open. */
+    /** True while a cascade is open (never while the menu is closed). */
     public function isOpen(): bool
     {
-        return $this->cursor->depth() > 0;
+        return !$this->isClosed() && $this->cursor->depth() > 0;
+    }
+
+    /**
+     * True when the menu is closed: the closed-state mode is on and either a
+     * key or {@see closeAll()} closed it, or the tree is empty. Always false
+     * with the mode off.
+     */
+    public function isClosed(): bool
+    {
+        return $this->options->closable && ($this->closed || $this->items === []);
+    }
+
+    /**
+     * The hover preview: the cursor path of the branch whose cascade is
+     * shown without being entered, or null when nothing is previewed. Only
+     * {@see hover()} under the hover-preview mode starts one.
+     *
+     * @return ?non-empty-list<int>
+     */
+    public function preview(): ?array
+    {
+        return $this->previewing ? $this->cursor->path : null;
     }
 
     /** @return list<MenuItem> the active level, the one Up and Down move in */
@@ -208,18 +285,132 @@ final class Menu implements Model
     /**
      * A new tree, with the cursor back on the first root item and every
      * cascade closed, since the old path may not exist in the new tree.
+     * Any hover preview ends.
      *
      * @param array<MenuItem> $tree non-MenuItem entries throw a \TypeError
      */
     public function withItems(array $tree): self
     {
-        return $this->mutate(['items' => MenuItem::listOf($tree), 'cursor' => MenuCursor::new()]);
+        $items = MenuItem::listOf($tree);
+        return $this->mutate([
+            'items' => $items,
+            'cursor' => self::landOn(MenuCursor::new(), $items, $this->options),
+            'previewing' => false,
+        ]);
     }
 
     /** Draw the root level as a menu bar and the open cascade as a dropdown below it. */
     public function withDropdown(bool $dropdown = true): self
     {
         return $this->mutate(['dropdown' => $dropdown]);
+    }
+
+    /**
+     * Set the opt-in modes. The cursor stays where it is; turning the
+     * closed state off reopens a closed menu, and turning the hover preview
+     * off ends a preview.
+     */
+    public function withOptions(MenuOptions $options): self
+    {
+        return $this->mutate([
+            'options' => $options,
+            'closed' => $options->closable && $this->closed,
+            'previewing' => $options->hoverPreview && $this->previewing,
+        ]);
+    }
+
+    /**
+     * Open the root item at $index (0-based): the cursor moves to it, and
+     * when it is a branch its cascade opens, landing on its first row (or,
+     * under the skip modes, its first row the cursor may rest on). This
+     * reopens a closed menu; an index outside the root level returns
+     * {@see closeAll()} instead.
+     */
+    public function openAt(int $index): self
+    {
+        if ($index < 0 || $index >= count($this->items)) {
+            return $this->closeAll();
+        }
+        $cursor = MenuCursor::new()->withIndex($index);
+        if ($this->opens($this->items[$index])) {
+            $cursor = self::landOn($cursor->descend(), $this->items[$index]->children, $this->options);
+        }
+        return $this->mutate(['cursor' => $cursor, 'closed' => false, 'previewing' => false]);
+    }
+
+    /**
+     * Close every cascade and end any preview, the cursor back on its root
+     * item. Under the closed-state mode the menu is closed as well.
+     */
+    public function closeAll(): self
+    {
+        $root = $this->cursor->depth() === 0 ? $this->cursor : MenuCursor::new()->withIndex($this->cursor->path[0]);
+        $closed = $this->options->closable;
+        if ($root === $this->cursor && $closed === $this->closed && !$this->previewing) {
+            return $this;
+        }
+        return $this->mutate(['cursor' => $root, 'closed' => $closed, 'previewing' => false]);
+    }
+
+    /**
+     * The hover preview, as a pointer hovering a row would drive it: the
+     * cursor moves to $path (a full index path from the root level, the
+     * shape of {@see MenuCursor::path()}), and when that row is a branch its
+     * cascade is previewed without being entered. Right and Enter enter the
+     * preview; Up and Down end it; Left and Escape end it before any level
+     * closes.
+     *
+     * Returns the same instance when the hover-preview mode is off, the
+     * menu is closed, or the path names no row, crosses a row that is not
+     * an openable branch, or ends on a separator or disabled row.
+     *
+     * @param list<int> $path
+     */
+    public function hover(array $path): self
+    {
+        if (!$this->options->hoverPreview || $this->isClosed() || $path === [] || !array_is_list($path)) {
+            return $this;
+        }
+        $level = $this->items;
+        $cursor = null;
+        $item = null;
+        foreach ($path as $depth => $index) {
+            if ($item !== null) {
+                if (!$this->opens($item)) {
+                    return $this;
+                }
+                $level = $item->children;
+            }
+            $item = $level[$index] ?? null;
+            if (!$item instanceof MenuItem || !$item->isSelectable()) {
+                return $this;
+            }
+            $cursor = $depth === 0 ? MenuCursor::new()->withIndex($index) : $cursor?->descend()->withIndex($index);
+        }
+        $previewing = $item !== null && $this->opens($item);
+        if ($cursor === null || ($cursor->path === $this->cursor->path && $previewing === $this->previewing)) {
+            return $this;
+        }
+        return $this->mutate(['cursor' => $cursor, 'previewing' => $previewing]);
+    }
+
+    /**
+     * The named key $msg acts as, or null when the menu ignores it: key
+     * releases, Ctrl and Alt chords, and non-key messages. A Char key is a
+     * vim key only under the vim-key mode.
+     */
+    private function keyOf(Msg $msg): ?KeyType
+    {
+        if (!$msg instanceof KeyMsg || $msg instanceof KeyReleaseMsg || $msg->ctrl || $msg->alt) {
+            return null;
+        }
+        if ($msg->type === KeyType::Char) {
+            return $this->options->vimKeys ? (self::VIM[strtolower($msg->rune)] ?? null) : null;
+        }
+        return match ($msg->type) {
+            KeyType::Up, KeyType::Down, KeyType::Right, KeyType::Enter, KeyType::Left, KeyType::Escape => $msg->type,
+            default => null,
+        };
     }
 
     /**
@@ -240,26 +431,131 @@ final class Menu implements Model
         return $levels;
     }
 
+    /**
+     * One drawn cell per row of a level: the cursor mark, the check column
+     * of a toggle, the label and the branch arrow; a separator is a rule as
+     * wide as the level's widest label.
+     *
+     * @param list<MenuItem> $level
+     * @return array<int, string>
+     */
+    private static function cells(array $level, int $marked): array
+    {
+        $cells = [];
+        $width = 0;
+        foreach ($level as $i => $item) {
+            if ($item->isSeparator()) {
+                continue;
+            }
+            $text = ($item->isToggle() ? ($item->checked ? self::CHECKED : self::UNCHECKED) : '')
+                . $item->label
+                . ($item->hasChildren() ? self::BRANCH : '');
+            $cells[$i] = $text;
+            $width = max($width, Width::string($text));
+        }
+        $out = [];
+        foreach ($level as $i => $item) {
+            $out[$i] = ($i === $marked ? self::MARK : self::NO_MARK)
+                . ($cells[$i] ?? str_repeat(self::RULE, max(1, $width)));
+        }
+        return $out;
+    }
+
+    /** May Up and Down rest on $item under the current modes? */
+    private function rests(MenuItem $item): bool
+    {
+        return !($item->isSeparator() && $this->options->skipSeparators)
+            && !(!$item->enabled && $this->options->skipDisabled);
+    }
+
+    /** Does Right or Enter on $item open its cascade? */
+    private function opens(MenuItem $item): bool
+    {
+        return $item->hasChildren() && $item->isSelectable();
+    }
+
+    /**
+     * $cursor with its active index on the row a freshly opened $level lands
+     * on: the first row, or under the skip modes the first row they allow.
+     * A level with no such row lands on its first row.
+     *
+     * @param list<MenuItem> $level
+     */
+    private static function landOn(MenuCursor $cursor, array $level, MenuOptions $options): MenuCursor
+    {
+        foreach ($level as $i => $item) {
+            if ($item->isSeparator() && ($options->skipSeparators || $options->skipLeadingSeparator)) {
+                continue;
+            }
+            if (!$item->enabled && $options->skipDisabled) {
+                continue;
+            }
+            return $i === $cursor->index() ? $cursor : $cursor->withIndex($i);
+        }
+        return $cursor;
+    }
+
     private function move(int $delta): self
     {
-        $count = count($this->level());
+        $level = $this->level();
+        $count = count($level);
         if ($count === 0) {
             return $this;
         }
         $index = $this->cursor->index();
-        $next = (($index + $delta) % $count + $count) % $count;
-        if ($next === $index) {
-            return $this;
+        $next = $index;
+        for ($hop = 1; $hop <= $count; $hop++) {
+            $candidate = (($index + $delta * $hop) % $count + $count) % $count;
+            if ($this->rests($level[$candidate])) {
+                $next = $candidate;
+                break;
+            }
         }
-        return $this->mutate(['cursor' => $this->cursor->withIndex($next)]);
+        if ($next === $index) {
+            return $this->previewing ? $this->mutate(['previewing' => false]) : $this;
+        }
+        return $this->mutate(['cursor' => $this->cursor->withIndex($next), 'previewing' => false]);
+    }
+
+    private function right(): self
+    {
+        $item = $this->current();
+        if ($item !== null && $this->opens($item)) {
+            return $this->open();
+        }
+        return $this->options->barWalk ? $this->walk(1) : $this;
+    }
+
+    private function left(): self
+    {
+        if ($this->previewing) {
+            return $this->mutate(['previewing' => false]);
+        }
+        if ($this->cursor->depth() > 1 || !$this->options->barWalk) {
+            return $this->close();
+        }
+        return $this->walk(-1);
+    }
+
+    private function escape(): self
+    {
+        if ($this->previewing) {
+            return $this->mutate(['previewing' => false]);
+        }
+        if ($this->cursor->depth() > 1 || !$this->options->closable) {
+            return $this->close();
+        }
+        return $this->closeAll();
     }
 
     private function open(): self
     {
-        if ($this->current()?->hasChildren() !== true) {
+        $item = $this->current();
+        if ($item === null || !$this->opens($item)) {
             return $this;
         }
-        return $this->mutate(['cursor' => $this->cursor->descend()]);
+        $cursor = self::landOn($this->cursor->descend(), $item->children, $this->options);
+        return $this->mutate(['cursor' => $cursor, 'previewing' => false]);
     }
 
     private function close(): self
@@ -268,6 +564,33 @@ final class Menu implements Model
             return $this;
         }
         return $this->mutate(['cursor' => $this->cursor->ascend()]);
+    }
+
+    /**
+     * The bar walk: the next ($delta 1) or previous ($delta -1) root item
+     * the cursor may rest on, wrapping. Coming from a dropdown, that item's
+     * cascade opens when it is a branch; on the bar the cursor just moves.
+     */
+    private function walk(int $delta): self
+    {
+        $count = count($this->items);
+        $root = $this->cursor->path[0];
+        $next = $root;
+        for ($hop = 1; $hop <= $count; $hop++) {
+            $candidate = (($root + $delta * $hop) % $count + $count) % $count;
+            if ($this->rests($this->items[$candidate])) {
+                $next = $candidate;
+                break;
+            }
+        }
+        $cursor = MenuCursor::new()->withIndex($next);
+        if ($this->cursor->depth() > 0 && $this->opens($this->items[$next])) {
+            $cursor = self::landOn($cursor->descend(), $this->items[$next]->children, $this->options);
+        }
+        if ($cursor->path === $this->cursor->path) {
+            return $this;
+        }
+        return $this->mutate(['cursor' => $cursor, 'previewing' => false]);
     }
 
     /**
@@ -282,6 +605,37 @@ final class Menu implements Model
         if ($item->hasChildren()) {
             return [$this->open(), null];
         }
-        return [$this, Cmd::send(new MenuSelectedMsg($item->id, $item->label, $this->cursor->path))];
+        if (!$item->isSelectable()) {
+            return [$this, null];
+        }
+        $path = $this->cursor->path;
+        $checked = null;
+        $next = $this;
+        if ($this->options->toggleRows && $item->isToggle()) {
+            $flipped = $item->withChecked(!$item->checked);
+            $checked = $flipped->checked;
+            $next = $this->mutate(['items' => self::replaceAt($this->items, $path, $flipped)]);
+        } elseif ($this->options->closable) {
+            $next = $this->closeAll();
+        }
+        $root = $this->options->rootTitle ? $this->items[$path[0]]->label : null;
+        return [$next, Cmd::send(new MenuSelectedMsg($item->id, $item->label, $path, $root, $checked))];
+    }
+
+    /**
+     * $level with the row at $path replaced by $item, every branch on the
+     * way rebuilt through {@see MenuItem::withChildren()}.
+     *
+     * @param list<MenuItem> $level
+     * @param non-empty-list<int> $path
+     * @return list<MenuItem>
+     */
+    private static function replaceAt(array $level, array $path, MenuItem $item): array
+    {
+        $index = $path[0];
+        $level[$index] = count($path) === 1
+            ? $item
+            : $level[$index]->withChildren(self::replaceAt($level[$index]->children, array_slice($path, 1), $item));
+        return $level;
     }
 }

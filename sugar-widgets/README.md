@@ -77,7 +77,7 @@ The counted inventory lives once, in the intro at the top of this file.
 | `Disclosure\Disclosure` | Titled section that shows or hides its body — a SugarCraft original (bubbles has no disclosure; antecedent: HTML `<details>`). `Disclosure::new($title, $body)`, `withOpen()` / `toggle()` / `withTitle()` / `withBody()` / `withIndicators($open, $closed)` (`▾`/`▸` by default) / `withIndent()` / `withTitleStyle()` / `withFocusedStyle()`; starts closed and blurred. The title is sanitized to one line; the body keeps its SGR, but every other escape, C0 control and C1 introducer is removed (as `Sanitize::untrusted()` does) and zone sentinels are stripped, so model or tool output is safe to pass as the body | `DisclosureToggledMsg` (via Cmd when a key changes the state) |
 | `Disclosure\CollapsibleList` | A vertical stack of `Disclosure` items under one cursor; each item opens and closes on its own. `CollapsibleList::new($items)`, `focus()` / `blur()`; the list owns item focus and paints the item under the cursor focused only while the list is focused | `DisclosureToggledMsg` (carries the item index) |
 | `Confirm\Confirm` | Yes/no prompt with an optional typed confirmation word — a SugarCraft original (bubbles has no confirm; huh's form toggle is sugar-forms `Field\Confirm`). `Confirm::new($prompt)`, `withTypedConfirm($word)` (throws on a word that is empty once sanitized) / `withoutTypedConfirm()` / `withPrompt()` / `reset()`; `isConfirmed()` / `isCancelled()` / `isPending()` / `isRejected()`. With a word set, only the exact word (case-sensitive, untrimmed) submitted with Enter confirms; a wrong word stays pending with the text kept. A `with*()` setter on an answered prompt makes it pending again with no typed text. The prompt, word and typed keys are sanitized to one line | `ConfirmResolvedMsg` (via Cmd from the key that answers) |
-| `Menu\Menu` | Keyboard menu over a tree of `Menu\MenuItem`s with cascades — a SugarCraft original (bubbles has no menu). `Menu::new($tree)` with `MenuItem::new($label, $id = null, $children = [])` entries (a non-`MenuItem` entry throws a `\TypeError`), `withItems()` (resets the cursor) / `withDropdown()`; `cursor()` (an immutable `Menu\MenuCursor` index path, no statics) / `depth()` / `isOpen()` / `level()` / `current()`. The default layout draws each open level as a column beside its parent row; `withDropdown()` draws the root as a one-line bar and the open cascade as a dropdown under its bar item. Labels are sanitized to one line | `MenuSelectedMsg` (via Cmd from `Enter` on a leaf; carries the leaf id, label and index path) |
+| `Menu\Menu` | Keyboard menu over a tree of `Menu\MenuItem`s with cascades — a SugarCraft original (bubbles has no menu). `Menu::new($tree)` with `MenuItem::new($label, $id = null, $children = [])` entries (a non-`MenuItem` entry throws a `\TypeError`), `withItems()` (resets the cursor) / `withDropdown()`; `cursor()` (an immutable `Menu\MenuCursor` index path, no statics) / `depth()` / `isOpen()` / `level()` / `current()`. The default layout draws each open level as a column beside its parent row; `withDropdown()` draws the root as a one-line bar and the open cascade as a dropdown under its bar item. Labels are sanitized to one line. Row kinds: `MenuItem::separator()` (drawn as a rule) and `MenuItem::toggle($label, $id, $checked)` (drawn with a check column), plus `withEnabled(false)`; a separator or disabled row is never opened or chosen. Opt-in modes through `Menu::new($tree, $options)` / `withOptions()` with a `Menu\MenuOptions` (all off by default; see [Menu modes](#menu--opt-in-modes)) | `MenuSelectedMsg` (via Cmd from `Enter` on a leaf; carries the leaf id, label and index path, plus the root title and the toggled flag when those modes are on) |
 | `Paginator\Paginator` | Dot / arabic page indicator; nav gated on focus — `focus()` / `blur()` like the family; BLURRED by default (call `focus()` for key routing, as with Table/Tabs/Tree) | — |
 | `ItemList\ItemList` | Selectable / scrollable / filterable list with status messages; items are `ItemList\Item` / `ItemList\StringItem` values — `list<Item>` is a phpdoc contract, there is no runtime element guard _(deprecated alias — re-exported from `SugarCraft\Forms\ItemList` — depend on `sugarcraft/sugar-forms` directly)_ | — |
 | `Tree\Tree` | Interactive tree — cursor, expand/collapse, viewport scroll. Roots are `Tree\Node` values: `Node::branch($label, ...$children)` / `Node::leaf($label)`. Mind the raw constructor — its second parameter is `$value`, not children, so a 2-arg `new Node(...)` parks the child list in the value slot and renders flat; prefer the factories. Chrome glyphs and prefixes are immutable via `withStyle(...)`, checked at ingress; node labels are sanitised at RENDER (control characters stripped, `Sanitize::untrustedForMarkedFrames()` applied). | — |
@@ -102,7 +102,7 @@ The first-party widgets below decode these keys inside their own
 | `Disclosure` | `Enter`/`Space` toggles, `→`/`l` opens, `←`/`h` closes; only decoded while focused, key releases ignored |
 | `CollapsibleList` | `↑`/`k`, `↓`/`j` move the cursor (clamped, no wrap), `Home`/`g`, `End`/`G` jump, and the `Disclosure` keys act on the item under the cursor; only decoded while focused |
 | `Confirm` | `y`/`Y` confirms, `n`/`N` or `Esc` cancels, other keys are ignored (Enter never confirms); with `withTypedConfirm($word)`, printable keys and `Space` type, `Backspace` deletes, `Enter` submits, `Esc` cancels. Decoded while pending, with no focus gate (the host routes keys to it while shown); key releases and Ctrl/Alt chords ignored |
-| `Menu` | `↑`/`↓` move within the active level (wraps at both ends), `→` or `Enter` opens a branch's cascade, `Enter` on a leaf selects it, `←` or `Esc` closes the active cascade back to its parent (a no-op with no Cmd at the root); the same keys in the dropdown layout. No focus gate (the host routes keys to it while shown); key releases and Ctrl/Alt chords ignored |
+| `Menu` | `↑`/`↓` move within the active level (wraps at both ends), `→` or `Enter` opens a branch's cascade, `Enter` on a leaf selects it, `←` or `Esc` closes the active cascade back to its parent (a no-op with no Cmd at the root); the same keys in the dropdown layout. No focus gate (the host routes keys to it while shown); key releases and Ctrl/Alt chords ignored. The opt-in modes add `k`/`j`/`l`/`h`/`o`/`q` (vim keys), `→`/`←` along the bar (bar walk) and `Esc` to a closed state (closed state) |
 | `Help` | no hardcoded key — `updateWithBinding($msg, $toggle)` flips the full view when `$msg` matches whatever `Binding` the host wires in (the bubbles convention is `?`); plain `update()` is a pass-through |
 | `Menu\OptionRow` | renders the `←`/`→`/`↵` control glyphs on the selected row but decodes nothing itself — the consumer's keymap drives the actions |
 
@@ -561,6 +561,49 @@ profile inside your closure.
 re-composition. Partial `Table\Styles` objects no longer delete the
 cursor either — unset slots fall back to the same defaults the
 no-styles path renders (header underline, selected reverse).
+
+## Menu — opt-in modes
+
+`Menu` keeps one default behavior (the key table above) and adds ten modes a
+host turns on one by one, so an application menu bar can run on `Menu` with
+no visible change. Every mode is off unless named; `MenuOptions::menuBar()`
+turns them all on.
+
+```php
+use SugarCraft\Widgets\Menu\Menu;
+use SugarCraft\Widgets\Menu\MenuItem;
+use SugarCraft\Widgets\Menu\MenuOptions;
+
+$menu = Menu::new([
+    MenuItem::new('File', 'file', [
+        MenuItem::separator(),
+        MenuItem::new('Save', 'cmd:save')->withEnabled(false),
+        MenuItem::new('Quit', 'cmd:quit'),
+    ]),
+    MenuItem::new('View', 'view', [MenuItem::toggle('Git', 'pane:git')]),
+], MenuOptions::new()->withSkipSeparators()->withSkipDisabled()->withClosable())
+    ->withDropdown()
+    ->openAt(0);              // lands on Quit
+
+$step = $menu->step($keyMsg); // MenuStep: menu(), cmd(), consumed(), changed()
+```
+
+| Mode | Turn on | What changes |
+| ---- | ------- | ------------ |
+| Separator skip | `withSkipSeparators()` | `↑`/`↓` never rest on a `MenuItem::separator()` row, and a level that opens lands on its first row that is not one |
+| Disabled skip | `withSkipDisabled()` | `↑`/`↓` never rest on a `withEnabled(false)` row, and a level that opens lands on its first enabled row |
+| Leading-separator skip | `withSkipLeadingSeparator()` | a level that opens (and a new menu's root) lands past its leading separators; moving still steps onto later ones |
+| Bar walk | `withBarWalk()` | `→` on a row that opens nothing moves to the next root item, `←` on the first dropdown level (or the bar) to the previous one, both wrapping; from a dropdown the new root's cascade opens |
+| Closed state | `withClosable()` | `Esc` on the first dropdown level or the bar closes the menu (`isClosed()`), choosing a leaf closes it, and an empty tree is closed; a closed menu answers no key until `openAt($index)` reopens it; `closeAll()` closes it |
+| Vim keys | `withVimKeys()` | the Char keys `k`, `j`, `l`, `h`, `o`, `q` (either case) act as `↑`, `↓`, `→`, `←`, `Enter`, `Esc` |
+| Toggle rows | `withToggleRows()` | `Enter` on a `MenuItem::toggle()` row flips its checked flag in the tree, keeps the menu open (even under the closed state), and the `MenuSelectedMsg` carries the new flag in `checked` |
+| Hover preview | `withHoverPreview()` | `hover($path)` moves the cursor to a full index path and, on a branch, previews its cascade without entering it; `preview()` reads the previewed path for a renderer and `view()` draws it unmarked; `→`/`Enter` enter it, `↑`/`↓` end it, and `←`/`Esc` end it before any level closes |
+| Consumed-key result | call `step($msg)` | the same key map as `update()`, returning a `Menu\MenuStep` whose `consumed()` tells a key the menu answered without changing anything from a key it does not handle (unbound keys, releases, chords, and any key to a closed or empty menu) |
+| Root title | `withRootTitle()` | every `MenuSelectedMsg` carries the root item's label in `rootTitle` beside the row `label` and the command or pane `id` |
+
+`update()` keeps its `[Menu, ?Cmd]` shape in every mode. Without the modes,
+`openAt($index)` opens a root item's cascade and `closeAll()` closes every
+cascade back to its root item.
 
 ## btop helpers — TextEdit, OptionRow, position-coloured Progress
 
