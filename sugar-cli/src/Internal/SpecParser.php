@@ -39,7 +39,7 @@ final class SpecParser
      */
     private array $spelled = [];
 
-    /** @var array<string, true> long names whose argv occurrence already failed */
+    /** @var array<string, true> long names whose argv occurrence failed or was skipped as a missing value's stand-in */
     private array $failed = [];
 
     /** @var array<string, string> long name => the spelling argv first typed */
@@ -135,7 +135,7 @@ final class SpecParser
                     $this->record($given, $firstSeen, $option, $value, $i, $spelling);
                     continue;
                 }
-                $taken = $this->takeValue($option, $inline, $argv, $i, $names, $spelling);
+                $taken = $this->takeValue($option, $inline, $argv, $i, $names, $spelling, $long, $short);
                 if ($taken instanceof UsageError) {
                     return $taken;
                 }
@@ -168,7 +168,7 @@ final class SpecParser
                         $this->record($given, $firstSeen, $option, true, $i, $token);
                         continue;
                     }
-                    $taken = $this->takeValue($option, null, $argv, $i, $names, $token);
+                    $taken = $this->takeValue($option, null, $argv, $i, $names, $token, $long, $short);
                     if ($taken instanceof UsageError) {
                         return $taken;
                     }
@@ -204,7 +204,7 @@ final class SpecParser
                     // value (`-mgpt`, `-m=gpt`), else the next token is.
                     $rest = substr($cluster, $j + 1);
                     $raw = $rest === '' ? null : ($rest[0] === '=' ? substr($rest, 1) : $rest);
-                    $taken = $this->takeValue($option, $raw, $argv, $i, $names, $spelling);
+                    $taken = $this->takeValue($option, $raw, $argv, $i, $names, $spelling, $long, $short);
                     if ($taken instanceof UsageError) {
                         return $taken;
                     }
@@ -251,10 +251,12 @@ final class SpecParser
      *
      * @param list<string> $argv
      * @param list<string> $names
+     * @param array<string, Option> $long  the options visible here, by long name
+     * @param array<string, Option> $short  the options visible here, by short char
      * @return array{0: mixed}|UsageError|null  [value] when it parsed; the
      *         error to stop the parse with; null when an error was collected
      */
-    private function takeValue(Option $option, ?string $raw, array $argv, int &$i, array $names, string $spelling): array|UsageError|null
+    private function takeValue(Option $option, ?string $raw, array $argv, int &$i, array $names, string $spelling, array $long, array $short): array|UsageError|null
     {
         if ($raw === null) {
             $next = $argv[$i + 1] ?? null;
@@ -272,6 +274,7 @@ final class SpecParser
                 // A bare `--` is never skipped: it still ends the options.
                 if ($next !== null && $next !== '--' && $this->mode->collectErrors() && !$this->mode->continueAfterMissingValue()) {
                     $i++;
+                    $this->markStandIn($next, $long, $short);
                 }
                 $this->failed[$option->name()] = true;
                 return $this->fail($this->error(UsageErrorKind::MissingValue, $params, $names, $option->name(), $spelling));
@@ -614,6 +617,47 @@ final class SpecParser
         self::assertRules($path, self::pathOptions($path));
         foreach ($path[count($path) - 1]->subcommands() as $sub) {
             self::assertTree([...$path, $sub]);
+        }
+    }
+
+    /**
+     * Records the options a skipped stand-in token names as typed: the user
+     * did type them, so a required or requires() check must not report them
+     * missing on top of the missing value the stand-in already caused.
+     *
+     * @param array<string, Option> $long
+     * @param array<string, Option> $short
+     */
+    private function markStandIn(string $token, array $long, array $short): void
+    {
+        if (str_starts_with($token, '--')) {
+            $eq = strpos($token, '=');
+            $option = $long[$eq === false ? substr($token, 2) : substr($token, 2, $eq - 2)] ?? null;
+            if ($option !== null) {
+                $this->failed[$option->name()] = true;
+            }
+            return;
+        }
+        if ($this->mode->shortGroupingOff()) {
+            $option = strlen($token) === 2 ? ($short[$token[1]] ?? null) : null;
+            if ($option !== null) {
+                $this->failed[$option->name()] = true;
+            }
+            return;
+        }
+        // Read the group as the parse would have: up to an unknown character,
+        // or through the first value option, whose value the rest would be.
+        $cluster = substr($token, 1);
+        $length = strlen($cluster);
+        for ($j = 0; $j < $length; $j++) {
+            $option = $short[$cluster[$j]] ?? null;
+            if ($option === null) {
+                return;
+            }
+            $this->failed[$option->name()] = true;
+            if ($option->takesValue()) {
+                return;
+            }
         }
     }
 

@@ -505,6 +505,54 @@ final class ParseModesTest extends TestCase
         self::assertFalse($error->partial()?->value('verbose'));
     }
 
+    public function testCollectErrorsDoesNotReportARequiredStandInMissing(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::value('name'))
+            ->withOption(Option::value('model')->withShort('m')->withRequired())
+            ->withMaxArguments(0);
+        $collect = ParseOptions::new()->withCollectErrors();
+
+        foreach ([['--name', '--model', 'gpt'], ['--name', '--model=gpt'], ['--name', '-m', 'gpt']] as $argv) {
+            $error = $this->error($spec, $argv, $collect);
+            $kinds = array_map(static fn (UsageError $e): UsageErrorKind => $e->kind(), $error->errors());
+            self::assertNotContains(UsageErrorKind::MissingOption, $kinds, implode(' ', $argv));
+            self::assertSame(UsageErrorKind::MissingValue, $kinds[0], implode(' ', $argv));
+        }
+    }
+
+    public function testCollectErrorsDoesNotReportARequiresStandInMissing(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::value('a'))
+            ->withOption(Option::value('b'))
+            ->withOption(Option::flag('x')->withShort('x'))
+            ->withOption(Option::flag('y')->withShort('y'))
+            ->requires('a', 'x', 'y');
+        $collect = ParseOptions::new()->withCollectErrors();
+
+        foreach ([['--a', '1', '--b', '--x', '--y'], ['--a', '1', '--b', '-xy']] as $argv) {
+            $error = $this->error($spec, $argv, $collect);
+            $kinds = array_map(static fn (UsageError $e): UsageErrorKind => $e->kind(), $error->errors());
+            self::assertNotContains(UsageErrorKind::MissingRequirement, $kinds, implode(' ', $argv));
+            self::assertContains(UsageErrorKind::MissingValue, $kinds, implode(' ', $argv));
+        }
+    }
+
+    public function testCollectErrorsStillReportsARequiredOptionTheStandInDidNotName(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::value('name'))
+            ->withOption(Option::flag('verbose'))
+            ->withOption(Option::value('model')->withRequired());
+        $error = $this->error($spec, ['--name', '--verbose'], ParseOptions::new()->withCollectErrors());
+
+        self::assertSame(
+            [UsageErrorKind::MissingValue, UsageErrorKind::MissingOption],
+            array_map(static fn (UsageError $e): UsageErrorKind => $e->kind(), $error->errors()),
+        );
+    }
+
     public function testCollectErrorsNeverSkipsTheEndOfOptionsMarkerAsAStandIn(): void
     {
         $spec = CommandSpec::new('app')
