@@ -146,19 +146,29 @@ final readonly class LogReader
      * whole file was read and a caller after more lines has to look in
      * another file. A missing file answers no records and an uncut window.
      *
+     * The path is checked with lstat, as candy-code's audit log reader and
+     * {@see LogTailWindow} check it: a symlink at the path is refused, even
+     * one to a regular file, so the read never follows a link out of the
+     * directory that holds the log. {@see tail()} and {@see follow()} still
+     * follow links.
+     *
      * With {@see LineMode::Raw} and the default {@see ByteWindow::new()},
      * the lines are the ones candy-code's audit log reader takes from one
-     * file before it parses them.
+     * file before it parses them. Where that reader answers a file it
+     * refuses (a symlink, a directory, a fifo, a file it cannot open) as
+     * unreadable with no rows, this throws a \RuntimeException, so a caller
+     * standing in for it catches the exception and answers unreadable; a
+     * missing file is no records, not unreadable, in both.
      *
      * @throws \InvalidArgumentException When $n is negative.
-     * @throws \RuntimeException         When the path exists but is not a readable regular file.
+     * @throws \RuntimeException         When something other than a readable regular file is at the path, a symlink included.
      */
     public function tailWindow(int $n, ByteWindow $window): WindowTail
     {
         if ($n < 0) {
             throw new \InvalidArgumentException(Lang::t('reader.negative_count', ['count' => (string) $n]));
         }
-        $handle = $this->open();
+        $handle = $this->openNoFollow();
         if ($handle === null) {
             return new WindowTail([], 0);
         }
@@ -255,6 +265,37 @@ final readonly class LogReader
             return null;
         }
         $handle = \is_file($this->path) ? @\fopen($this->path, 'rb') : false;
+        if ($handle === false) {
+            throw new \RuntimeException(Lang::t('reader.unreadable', ['path' => $this->path]));
+        }
+
+        return $handle;
+    }
+
+    /**
+     * As {@see open()}, but the shape is checked with lstat, never stat, so a
+     * symlink at the path is refused rather than followed and a fifo is never
+     * opened. The handle is checked again, so a directory swapped in between
+     * the check and the open is caught; a symlink to a regular file swapped
+     * in inside that window is not, since fopen() has no O_NOFOLLOW (the
+     * residual race {@see LogTailWindow} accepts too).
+     *
+     * @return resource|null null when nothing exists at the path
+     *
+     * @throws \RuntimeException When something other than a readable regular file is at the path.
+     */
+    private function openNoFollow(): mixed
+    {
+        \clearstatcache(true, $this->path);
+        $stat = @\lstat($this->path);
+        if ($stat === false) {
+            return null;
+        }
+        $handle = ((int) $stat['mode'] & 0o170000) === 0o100000 ? @\fopen($this->path, 'rb') : false;
+        if ($handle !== false && ((int) (\fstat($handle)['mode'] ?? 0) & 0o170000) !== 0o100000) {
+            \fclose($handle);
+            $handle = false;
+        }
         if ($handle === false) {
             throw new \RuntimeException(Lang::t('reader.unreadable', ['path' => $this->path]));
         }

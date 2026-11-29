@@ -298,6 +298,30 @@ final class LogReaderByteWindowTest extends TestCase
         LogReader::new($this->dir . '/a-directory')->tailWindow(10, ByteWindow::new());
     }
 
+    public function testASymlinkToARegularFileIsRefusedNotFollowed(): void
+    {
+        $target = $this->file('target.log', "r1\nr2\n");
+        $link = $this->dir . '/audit.log';
+        \symlink($target, $link);
+
+        // The audit log reader answers this path unreadable; tailWindow()
+        // throws so the caller can say the same, where tail() follows it.
+        self::assertSame(['r1', 'r2'], self::lines(LogReader::new($link)->tail(10)));
+        $this->expectException(\RuntimeException::class);
+
+        LogReader::new($link)->tailWindow(10, ByteWindow::new());
+    }
+
+    public function testADanglingSymlinkIsRefusedNotMissing(): void
+    {
+        $link = $this->dir . '/audit.log';
+        \symlink($this->dir . '/absent.log', $link);
+
+        $this->expectException(\RuntimeException::class);
+
+        LogReader::new($link)->tailWindow(10, ByteWindow::new());
+    }
+
     public function testANegativeCountThrows(): void
     {
         $this->expectException(\InvalidArgumentException::class);

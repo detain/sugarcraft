@@ -547,12 +547,15 @@ unlink($path);
 ```
 
 The byte-window mode, `tailWindow($n, ByteWindow::new())`, is the opt-in
-for a reader that must stay bounded however the file looks. It reads only a
-window at the end of the file: the last 64 KiB first
+for a reader that reads back by bytes rather than by lines asked for. It
+reads only a window at the end of the file: the last 64 KiB first
 (`ByteWindow::FIRST_BYTES`, `withFirstBytes()`), and, while the window does
 not start at offset 0 or just after a newline (`WindowBoundary::LineStart`,
 `withBoundary()`), a window 4 times as long (`ByteWindow::GROWTH`,
-`withGrowth()`), so its first line is always whole. It returns a
+`withGrowth()`), so its first line is always whole. The read is not
+bounded: a file with no newline near its end (one very long last line) grows
+the window until it starts after a newline or at offset 0, so that line, or
+the whole file, is read. It returns a
 `WindowTail`: the last `$n` complete lines inside the window as records
 (`->records`), the offset the window began at (`->start`), and `->cut()`,
 which says whether the file holds older bytes the window left out. Fewer
@@ -561,7 +564,11 @@ was read, and older lines can only be in another file, such as a rotated
 generation. A final line still missing its newline is dropped, the line
 mode applies as in `tail()`, and `tail()` and `follow()` never use the
 window. With `LineMode::Raw` and the defaults it takes the lines
-candy-code's audit log reader takes from one file.
+candy-code's audit log reader takes from one file. Like that reader it
+checks the path with lstat and refuses a symlink, even one to a regular
+file, where `tail()` and `follow()` follow it; where that reader answers a
+refused path (a symlink, a directory, a fifo) unreadable, `tailWindow()`
+throws a `RuntimeException`, and a missing file is no records in both.
 
 ```php
 use SugarCraft\Log\ByteWindow;
