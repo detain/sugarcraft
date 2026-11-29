@@ -11,6 +11,7 @@ use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\ExecMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
@@ -30,6 +31,7 @@ use SugarCraft\Files\Support\ArchiveExtractor;
 use SugarCraft\Files\Support\Bookmarks;
 use SugarCraft\Files\Support\Home;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
+use SugarCraft\Widgets\Confirm\Confirm;
 
 /**
  * The dual-pane file manager `Model`.
@@ -1772,20 +1774,31 @@ final class Manager implements Model
             return [$restate($this, $promptText($this), $this->inputBuffer), null];
         }
 
-        // Single-key y/n confirmation for delete/copy/move. M-7: the prompt
-        // teaches a localized affirmative (de "(j/n)", ru "(д/н)", tr "(e/h)",
-        // …), so the gate honors 'y' AND the active catalogue's taught letter
-        // — case-insensitive single rune, multibyte-safe (mb_* compare; the
-        // KeyMsg rune for Char is one UTF-8 codepoint string). Every other
-        // answer still cancels; the rename submode above is untouched.
-        $rune = mb_strtolower($msg->rune);
-        // CF-05: the affirmative is a bare keypress only. Ctrl+Y is REDO
-        // outside a prompt — letting it answer "y" here silently confirmed
-        // destructive operations through an unrelated chord.
-        $confirmed = $msg->type === KeyType::Char
-            && !$msg->ctrl && !$msg->alt
-            && ($rune === 'y' || $rune === mb_strtolower(Lang::t('confirm.affirmative')));
-        if (!$confirmed) {
+        // Single-key y/n confirmation for delete/copy/move, answered by
+        // sugar-widgets Confirm in its opt-in modes. M-7: the prompt teaches
+        // a localized affirmative (de "(j/n)", ru "(д/н)", tr "(e/h)", …), so
+        // the affirmative set is 'y' AND the active catalogue's taught letter
+        // — matched case-insensitively and multibyte-safe by Confirm. The
+        // locale list stays a candy-files concern and is passed in here.
+        // Cancel-on-other-key keeps "every other answer cancels"; CF-05: that
+        // mode also cancels on Ctrl and Alt chords, so Ctrl+Y (REDO outside a
+        // prompt) never confirms a destructive operation. The status line
+        // carries the localized prompt and its own hint, so Confirm's
+        // ` [y/n]` suffix is off, and the answer is read from the returned
+        // model (silent resolution). The rename submode above is untouched.
+        $gate = Confirm::new($this->status)
+            ->withAffirmatives(['y', Lang::t('confirm.affirmative')])
+            ->withCancelOnOtherKey()
+            ->withHint(false)
+            ->withResolvedCmd(false);
+        // Confirm ignores key releases; this gate has always answered on any
+        // KeyMsg, so a release is presented as the plain key it reports to
+        // keep that answer unchanged.
+        $key = $msg instanceof KeyReleaseMsg
+            ? new KeyMsg($msg->type, $msg->rune, alt: $msg->alt, ctrl: $msg->ctrl, shift: $msg->shift)
+            : $msg;
+        [$answered] = $gate->update($key);
+        if ($answered->answer() !== true) {
             return [$this->withConfirm(ConfirmState::None, Lang::t('status.cancelled'))
                 ->withInputBuffer(null), null];
         }
