@@ -201,8 +201,11 @@ final class Option
      * Optional value (a per-option parse mode): the value may be absent.
      * Bare at the end of argv, or followed by an option-shaped token, the
      * option is still given ({@see ParsedArgs::has()} is true) with the
-     * value null; a following plain token is its value, and `--name=` gives
-     * the empty string. Only meaningful on a value option.
+     * value null; a following plain token is its value, and `--name=` passes
+     * the empty string as the value: a string option without choices gets
+     * `''`, while a typed or choice-restricted option validates it as it
+     * would any empty value (and rejects it). Only meaningful on a value
+     * option.
      *
      * @throws \LogicException on a flag
      */

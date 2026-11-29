@@ -16,7 +16,11 @@ use SugarCraft\Core\Concerns\Mutable;
  *   error. The returned {@see UsageError} is the first one, and
  *   {@see UsageError::errors()} lists every error in the order found
  *   (argv tokens left to right, then the rule checks);
- *   {@see UsageError::partial()} carries the values that did parse.
+ *   {@see UsageError::partial()} carries the values that did parse. An
+ *   option-shaped token that stands where a missing value belonged is
+ *   skipped as that value's stand-in and not judged, so an unknown option
+ *   in that place is not reported unless
+ *   {@see withContinueAfterMissingValue()} is on too.
  * - **Option-like values are not values** ({@see withDashValuesAsOptions()}):
  *   a token that starts with `-` is never taken as an option's value, and a
  *   negative number is option-shaped too, so `--max-cost -5` is a missing

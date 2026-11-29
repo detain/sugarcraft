@@ -292,6 +292,10 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
   error. The returned `UsageError` is the first; `errors()` lists every one
   (argv tokens left to right, then the rule checks) and `partial()` is the
   `ParsedArgs` of what did parse. An unknown short option ends its group.
+  An option-shaped token in a missing value's place is skipped as the
+  value's stand-in, not judged: `--model --bogus` reports only the missing
+  value, not the unknown `--bogus`, unless continue after a missing value
+  (below) is on too.
 - **Option-like values are not values** — `withDashValuesAsOptions()`. A
   dash-leading token is never taken as a value, negative numbers included:
   `--max-cost -5` is a missing value and `-5` is never a positional.
