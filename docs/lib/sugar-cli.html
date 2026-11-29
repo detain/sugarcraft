@@ -311,7 +311,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>minArguments(): int</code></td><td></td></tr>
 <tr><td><code>maxArguments(): ?int</code></td><td>The configured maximum, or null when unbounded or never set (see effectiveMaxArguments()).</td></tr>
 <tr><td><code>effectiveMaxArguments(): ?int</code></td><td>The maximum parse() enforces: the configured one, else 0 with subcommands, else unbounded (null).</td></tr>
-<tr><td><code>parse(array $argv, ?array $env = null): ParsedArgs|UsageError</code></td><td>Parse an argument list against this spec.</td></tr>
+<tr><td><code>parse(array $argv, ?array $env = null, ?ParseOptions $options = null): ParsedArgs|UsageError</code></td><td>Parse an argument list against this spec.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-completion"><code>Completion</code> <small>final class</small></h4>
@@ -408,6 +408,9 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>withGroup(string $group): self</code></td><td>Help-page section this option is listed under; <code>&#039;&#039;</code> is the ungrouped section.</td></tr>
 <tr><td><code>withValueName(string $valueName): self</code></td><td>Placeholder for the value in help output, e.g. <code>--model &lt;MODEL&gt;</code>.</td></tr>
 <tr><td><code>withPersistent(bool $persistent = true): self</code></td><td>Also accept this option after any subcommand of the command that declares it.</td></tr>
+<tr><td><code>withOptionalValue(bool $optional = true): self</code></td><td>Optional value (a per-option parse mode): the value may be absent. Bare at the end of argv, or followed by an option-shaped token, the option is still given (ParsedArgs::has() is true) with the value null; a following plain token is its value, and <code>--name=</code> gives the empty string. Only meaningful on a value option.</td></tr>
+<tr><td><code>withNonEmpty(bool $nonEmpty = true): self</code></td><td>Reject empty values (a per-option parse mode): <code>--name=</code> or <code>--name &#039;&#039;</code> on argv is a UsageErrorKind::EmptyValue error instead of the empty string. An empty env variable already counts as unset, and a default is taken as given. Only meaningful on a value option.</td></tr>
+<tr><td><code>withSwitchValues(bool $switchValues = true): self</code></td><td>Boolean switch values (a per-option parse mode): <code>--name=true|yes|1</code> sets the flag and <code>--name=false|no|0</code> (any letter case) sets it off, an explicit off that still counts as given; any other word is an UsageErrorKind::InvalidValue error. Without it a flag rejects <code>=value</code> as UsageErrorKind::UnexpectedValue. A repeatable flag counts only its true occurrences. Only meaningful on a flag.</td></tr>
 <tr><td><code>name(): string</code></td><td>Long name, without the leading <code>--</code>.</td></tr>
 <tr><td><code>kind(): OptionKind</code></td><td></td></tr>
 <tr><td><code>takesValue(): bool</code></td><td>True for a value option, false for a flag.</td></tr>
@@ -423,6 +426,9 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>group(): string</code></td><td></td></tr>
 <tr><td><code>valueName(): string</code></td><td>Value placeholder for help output; defaults to the upper-cased name.</td></tr>
 <tr><td><code>persistent(): bool</code></td><td></td></tr>
+<tr><td><code>optionalValue(): bool</code></td><td>True when the value may be absent (withOptionalValue()).</td></tr>
+<tr><td><code>nonEmpty(): bool</code></td><td>True when an empty argv value is an error (withNonEmpty()).</td></tr>
+<tr><td><code>switchValues(): bool</code></td><td>True when the flag accepts <code>=true</code>/<code>=false</code> words (withSwitchValues()).</td></tr>
 <tr><td><code>display(): string</code></td><td><code>--name</code>, the spelling used in usage errors and help.</td></tr>
 </tbody>
 </table>
@@ -430,18 +436,42 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <p>Whether an Option is a bare switch or carries a value.</p>
 <p>Cases: <code>Flag</code> · <code>Value</code></p>
 <p>PHP also provides <code>cases()</code>.</p>
+<h4 id="api-sugarcraft-cli-parseoptions"><code>ParseOptions</code> <small>final class</small></h4>
+<p>Opt-in parser modes for CommandSpec::parse(). <code>ParseOptions::new()</code> has every mode off, and a parse given it (or given no options at all) behaves exactly as the default rules in the CommandSpec docblock. Each <code>with*()</code> turns on one mode:</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td>Every mode off: the default parse rules.</td></tr>
+<tr><td><code>withCollectErrors(bool $on = true): self</code></td><td>Collect errors: keep parsing after an error and report every one.</td></tr>
+<tr><td><code>withDashValuesAsOptions(bool $on = true): self</code></td><td>Option-like values are not values: a dash-leading token, a negative number included, is never a value.</td></tr>
+<tr><td><code>withVerbsAnywhere(bool $on = true): self</code></td><td>Verbs anywhere: a subcommand is recognized after other positionals.</td></tr>
+<tr><td><code>withShortGroupingOff(bool $on = true): self</code></td><td>Short grouping off: <code>-pv</code> is one unknown option, not <code>-p -v</code>.</td></tr>
+<tr><td><code>withKeptSpellings(bool $on = true): self</code></td><td>Short spelling kept: record the spelling argv typed for each option.</td></tr>
+<tr><td><code>withTypedErrors(bool $on = true): self</code></td><td>Typed error kinds: every error carries the option&#039;s long name and typed spelling.</td></tr>
+<tr><td><code>withContinueAfterMissingValue(bool $on = true): self</code></td><td>Continue after a missing value: with collect errors, judge the token after a missing value.</td></tr>
+<tr><td><code>collectErrors(): bool</code></td><td></td></tr>
+<tr><td><code>dashValuesAsOptions(): bool</code></td><td></td></tr>
+<tr><td><code>verbsAnywhere(): bool</code></td><td></td></tr>
+<tr><td><code>shortGroupingOff(): bool</code></td><td></td></tr>
+<tr><td><code>keptSpellings(): bool</code></td><td></td></tr>
+<tr><td><code>typedErrors(): bool</code></td><td></td></tr>
+<tr><td><code>continueAfterMissingValue(): bool</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-cli-parsedargs"><code>ParsedArgs</code> <small>final class</small></h4>
 <p>The successful result of CommandSpec::parse(): the selected command path, the resolved value and source of every option in that command&#039;s parse, and the positional arguments.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(array $command, array $values, array $sources, array $arguments): self</code></td><td></td></tr>
+<tr><td><code>static new(array $command, array $values, array $sources, array $arguments, array $spellings = []): self</code></td><td></td></tr>
 <tr><td><code>command(): array</code></td><td>Selected command path, root first (<code>[&#039;git&#039;, &#039;remote&#039;, &#039;add&#039;]</code>).</td></tr>
 <tr><td><code>has(string $name): bool</code></td><td>True when the option came from argv or its env variable (a default does not count).</td></tr>
 <tr><td><code>value(string $name): mixed</code></td><td>Resolved value of an option by long name.</td></tr>
 <tr><td><code>source(string $name): ?ValueSource</code></td><td>Where the value came from, or null when nothing (not even a default) supplied one.</td></tr>
 <tr><td><code>values(): array</code></td><td>Resolved value of every option in this command&#039;s parse (see the class docblock), keyed by long name. PHP turns an all-digit name such as <code>5</code> into an int key; cast it with <code>(string)</code> before passing it on as a name.</td></tr>
 <tr><td><code>arguments(): array</code></td><td>Positional arguments in order, including everything after <code>--</code>.</td></tr>
+<tr><td><code>spellings(): array</code></td><td>The spellings argv typed, recorded only under ParseOptions::withKeptSpellings() (empty otherwise): typed spelling (<code>-n</code>, <code>--dry-run</code>) =&gt; the values it gave, in argv order (a flag records true, or its switch word&#039;s bool; an optional value given bare records null). Two spellings of one option stay distinct keys. Only options in this command&#039;s parse are listed. PHP turns a digit short spelling such as <code>-5</code> into an int key; cast it with <code>(string)</code>.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-section"><code>Section</code> <small>final class</small></h4>
@@ -515,17 +545,22 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(UsageErrorKind $kind, array $params, array $command): self</code></td><td></td></tr>
+<tr><td><code>static collected(array $errors, ParsedArgs $partial): self</code></td><td>The result of a collect-errors parse (ParseOptions::withCollectErrors()): the first error, carrying every error and the values that did parse.</td></tr>
 <tr><td><code>kind(): UsageErrorKind</code></td><td></td></tr>
 <tr><td><code>params(): array</code></td><td></td></tr>
 <tr><td><code>command(): array</code></td><td>Command path the error was raised in, root first (<code>[&#039;git&#039;, &#039;remote&#039;]</code>).</td></tr>
 <tr><td><code>option(): ?string</code></td><td>The option the error is about as <code>--name</code> (an unknown short option keeps its <code>-x</code> spelling), or null for a command or argument error.</td></tr>
+<tr><td><code>optionName(): ?string</code></td><td>The option&#039;s long name without dashes, or null when the error is about no declared option. Set only under ParseOptions::withTypedErrors().</td></tr>
+<tr><td><code>spelling(): ?string</code></td><td>The option as argv typed it (<code>-m</code>, <code>--model</code>), or null when argv did not type it. Set only under ParseOptions::withTypedErrors().</td></tr>
+<tr><td><code>errors(): array</code></td><td>Every error of the parse, this one first. A default parse stops at the first error, so this is <code>[$this]</code>; a collect-errors parse (ParseOptions::withCollectErrors()) lists all of them in the order found.</td></tr>
+<tr><td><code>partial(): ?ParsedArgs</code></td><td>What a collect-errors parse resolved despite its errors: the command path, the options that parsed and the positionals. Null for a default parse, which stops at the first error.</td></tr>
 <tr><td><code>suggestion(): ?string</code></td><td>The did-you-mean candidate, or null when nothing was close enough.</td></tr>
 <tr><td><code>message(): string</code></td><td>One-line English description of the error, without a trailing period.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-usageerrorkind"><code>UsageErrorKind</code> <small>enum</small></h4>
-<p>Which parse rule a UsageError broke. Callers that localize their CLI switch on this and UsageError::params() instead of the English UsageError::message().</p>
-<p>Cases: <code>UnknownOption</code> · <code>UnknownCommand</code> · <code>MissingValue</code> · <code>UnexpectedValue</code> · <code>InvalidValue</code> · <code>InvalidChoice</code> · <code>MissingOption</code> · <code>MissingRequirement</code> · <code>ConflictingOptions</code> · <code>TooFewArguments</code> · <code>TooManyArguments</code></p>
+<p>Which parse rule a UsageError broke. Callers that localize their CLI switch on this and UsageError::params() instead of the English UsageError::message(). Under ParseOptions::withTypedErrors() every kind&#039;s params also carry <code>name</code> (the option&#039;s long name, or null when the error is about no declared option) and <code>spelling</code> (the option as argv typed it, or null when argv did not type it).</p>
+<p>Cases: <code>UnknownOption</code> · <code>UnknownCommand</code> · <code>MissingValue</code> · <code>EmptyValue</code> · <code>UnexpectedValue</code> · <code>InvalidValue</code> · <code>InvalidChoice</code> · <code>MissingOption</code> · <code>MissingRequirement</code> · <code>ConflictingOptions</code> · <code>TooFewArguments</code> · <code>TooManyArguments</code></p>
 <p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-cli-valuesource"><code>ValueSource</code> <small>enum</small></h4>
 <p>Where a resolved option value in ParsedArgs came from.</p>
