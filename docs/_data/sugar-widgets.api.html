@@ -50,6 +50,11 @@
 <tr><td><code>prompt(): string</code></td><td></td></tr>
 <tr><td><code>typedConfirm(): string</code></td><td>The word that must be typed to confirm, or <code>&#039;&#039;</code> in single-key mode.</td></tr>
 <tr><td><code>typed(): string</code></td><td>The text typed so far in typed-word mode.</td></tr>
+<tr><td><code>answer(): ?bool</code></td><td>The resolution result: true once confirmed, false once cancelled, null while pending. The way to read the answer in silent-resolution mode, where the resolving key returns no Cmd.</td></tr>
+<tr><td><code>affirmatives(): array</code></td><td>The keys that confirm in single-key mode, lower-cased; <code>[&#039;y&#039;]</code> by default, which matches <code>y</code> and <code>Y</code>.</td></tr>
+<tr><td><code>cancelsOnOtherKey(): bool</code></td><td>True in cancel-on-other-key mode.</td></tr>
+<tr><td><code>showsHint(): bool</code></td><td>True while view() adds the <code> [y/n]</code> hint in single-key mode (the default).</td></tr>
+<tr><td><code>sendsResolvedCmd(): bool</code></td><td>True while the resolving key returns a ConfirmResolvedMsg Cmd (the default).</td></tr>
 <tr><td><code>isConfirmed(): bool</code></td><td></td></tr>
 <tr><td><code>isCancelled(): bool</code></td><td></td></tr>
 <tr><td><code>isPending(): bool</code></td><td></td></tr>
@@ -57,11 +62,15 @@
 <tr><td><code>withTypedConfirm(string $word): self</code></td><td>Require <code>$word</code> to be typed and submitted with Enter before the prompt confirms. Clears any typed text and makes an answered prompt pending again, since the new word was never typed. A word that is empty once sanitized throws rather than silently falling back to a single <code>y</code>.</td></tr>
 <tr><td><code>withoutTypedConfirm(): self</code></td><td>Back to single-key mode; clears any typed text and makes an answered prompt pending again.</td></tr>
 <tr><td><code>withPrompt(string $prompt): self</code></td><td>A new prompt is a new question, so an answered prompt becomes pending again with no typed text; a pending prompt keeps what was typed.</td></tr>
+<tr><td><code>withAffirmatives(array $keys): self</code></td><td>Affirmative-set mode: the keys that confirm in single-key mode, matched case-insensitively and multibyte-safe, for a locale&#039;s taught affirmative (<code>[&#039;y&#039;, &#039;j&#039;]</code> for German, <code>[&#039;y&#039;, &#039;д&#039;]</code> for Russian). The set replaces the default <code>[&#039;y&#039;]</code>, so keep <code>&#039;y&#039;</code> in it to go on accepting <code>y</code>. Each key is sanitized like the prompt and lower-cased; duplicates collapse. An affirmative wins over <code>n</code>/<code>N</code>. Typed-word mode ignores the set. An answered prompt becomes pending again.</td></tr>
+<tr><td><code>withCancelOnOtherKey(bool $cancel = true): self</code></td><td>Cancel-on-other-key mode: in single-key mode, any key press that is not an affirmative cancels (Enter, Space, <code>x</code>, Ctrl and Alt chords such as Ctrl+Y) instead of leaving the prompt pending; <code>false</code> restores the default. Key releases and non-key messages are still ignored, and typed-word mode is unaffected. An answered prompt becomes pending again.</td></tr>
+<tr><td><code>withHint(bool $show = true): self</code></td><td>No-hint mode: <code>false</code> makes view() print the single-key prompt without the <code> [y/n]</code> suffix, for a host whose localized prompt teaches its own keys; <code>true</code> (the default) restores it. Typed-word mode shows no hint either way. An answered prompt becomes pending again.</td></tr>
+<tr><td><code>withResolvedCmd(bool $send = true): self</code></td><td>Silent-resolution mode: <code>false</code> makes the resolving key return a null Cmd instead of the ConfirmResolvedMsg Cmd, so a host that handles the key synchronously reads the result from the returned model through answer(); <code>true</code> (the default) restores the Cmd. An answered prompt becomes pending again.</td></tr>
 <tr><td><code>reset(): self</code></td><td>Pending again, with no typed text, keeping the prompt and the word.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-widgets-confirm-confirmresolvedmsg"><code>ConfirmResolvedMsg</code> <small>final class</small></h4>
-<p>Sent through a Cmd when a key resolves a pending Confirm: <code>true</code> after the confirm key (or the exact typed word, submitted), <code>false</code> after a cancel. Only the resolving key sends it; every key before and after returns a null Cmd, so a host can treat each message as the single edge from pending to answered.</p>
+<p>Sent through a Cmd when a key resolves a pending Confirm: <code>true</code> after the confirm key (or the exact typed word, submitted), <code>false</code> after a cancel. Only the resolving key sends it; every key before and after returns a null Cmd, so a host can treat each message as the single edge from pending to answered. In silent-resolution mode (<code>Confirm::withResolvedCmd(false)</code>) it is not sent at all, and the host reads <code>Confirm::answer()</code> from the returned model instead.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

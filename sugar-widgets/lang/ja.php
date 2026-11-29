@@ -53,4 +53,8 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => '入力する確認語は空にできません',
+    'confirm.affirmatives_empty' => '肯定キーの集合には空でないキーが少なくとも 1 つ必要です',
+    'confirm.affirmative_not_string' => '肯定キーは文字列でなければなりません（受け取った型: {type}）',
+    'confirm.affirmative_not_single_key' => '肯定キー「{key}」は 1 文字より長いため、1 回のキー入力では一致しません',
+    'confirm.affirmative_whitespace' => '肯定キーに空白は使えません。Space、Enter、Tab は文字キーではないため、キー入力と一致することはありません',
 ];

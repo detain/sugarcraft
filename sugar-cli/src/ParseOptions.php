@@ -52,6 +52,23 @@ use SugarCraft\Core\Concerns\Mutable;
  *   judged on its own instead of skipped as the value's stand-in. Without
  *   collect errors the first error ends the parse, so this mode changes
  *   nothing on its own.
+ * - **Attached short values off** ({@see withAttachedShortValuesOff()}): a
+ *   short value option takes its value only from the next token, never from
+ *   the rest of its own. `-mgpt`, `-m=gpt` and a group such as `-vmgpt` are
+ *   each one unknown option, named as the whole token. `-m gpt` and a group
+ *   that ends in the value option (`-vm gpt`) still pass `gpt`.
+ * - **Raw unknown tokens** ({@see withRawUnknownTokens()}): an unknown
+ *   option's error also carries the whole argv token it came from, as typed
+ *   ({@see UsageError::token()}): `--bogus=1` keeps its `=1`, and an unknown
+ *   letter of a short group names the group's token.
+ * - **Lone dash unknown** ({@see withLoneDashUnknown()}): a lone `-`
+ *   standing on its own is an unknown option instead of a positional. It is
+ *   still taken as an option's value (`--input -`), and after `--` it is a
+ *   positional like any other token.
+ *
+ * Whatever the modes, the result records where argv placed each positional
+ * and each subcommand ({@see ParsedArgs::argumentPositions()},
+ * {@see ParsedArgs::commandPositions()}).
  *
  * The per-option modes live on {@see Option}: an optional value
  * ({@see Option::withOptionalValue()}), a rejected empty value
@@ -74,12 +91,15 @@ final class ParseOptions
         private readonly bool $keptSpellings,
         private readonly bool $typedErrors,
         private readonly bool $continueAfterMissingValue,
+        private readonly bool $attachedShortValuesOff,
+        private readonly bool $rawUnknownTokens,
+        private readonly bool $loneDashUnknown,
     ) {}
 
     /** Every mode off: the default parse rules. */
     public static function new(): self
     {
-        return new self(false, false, false, false, false, false, false);
+        return new self(false, false, false, false, false, false, false, false, false, false);
     }
 
     /** Collect errors: keep parsing after an error and report every one. */
@@ -124,6 +144,24 @@ final class ParseOptions
         return $this->mutate(['continueAfterMissingValue' => $on]);
     }
 
+    /** Attached short values off: `-mgpt` and `-m=gpt` are one unknown option; `-m gpt` still passes a value. */
+    public function withAttachedShortValuesOff(bool $on = true): self
+    {
+        return $this->mutate(['attachedShortValuesOff' => $on]);
+    }
+
+    /** Raw unknown tokens: an unknown option's error carries its whole argv token, `=value` included. */
+    public function withRawUnknownTokens(bool $on = true): self
+    {
+        return $this->mutate(['rawUnknownTokens' => $on]);
+    }
+
+    /** Lone dash unknown: a lone `-` on its own is an unknown option, not a positional (it is still a value). */
+    public function withLoneDashUnknown(bool $on = true): self
+    {
+        return $this->mutate(['loneDashUnknown' => $on]);
+    }
+
     public function collectErrors(): bool
     {
         return $this->collectErrors;
@@ -157,5 +195,20 @@ final class ParseOptions
     public function continueAfterMissingValue(): bool
     {
         return $this->continueAfterMissingValue;
+    }
+
+    public function attachedShortValuesOff(): bool
+    {
+        return $this->attachedShortValuesOff;
+    }
+
+    public function rawUnknownTokens(): bool
+    {
+        return $this->rawUnknownTokens;
+    }
+
+    public function loneDashUnknown(): bool
+    {
+        return $this->loneDashUnknown;
     }
 }

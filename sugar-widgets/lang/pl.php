@@ -53,4 +53,8 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'słowo potwierdzenia do wpisania nie może być puste',
+    'confirm.affirmatives_empty' => 'zestaw klawiszy potwierdzenia musi zawierać co najmniej jeden niepusty klawisz',
+    'confirm.affirmative_not_string' => 'klawisze potwierdzenia muszą być ciągami znaków, otrzymano {type}',
+    'confirm.affirmative_not_single_key' => 'klawisz potwierdzenia „{key}” ma więcej niż jeden znak, więc pojedyncze naciśnięcie nigdy go nie dopasuje',
+    'confirm.affirmative_whitespace' => 'klawisze potwierdzenia nie mogą być białymi znakami: Spacja, Enter i Tab nie są klawiszami znakowymi, więc naciśnięcie nigdy ich nie dopasuje',
 ];

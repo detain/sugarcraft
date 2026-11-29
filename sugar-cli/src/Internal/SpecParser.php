@@ -76,6 +76,10 @@ final class SpecParser
         /** @var array<string, int> $firstSeen  long name => argv index of first occurrence */
         $firstSeen = [];
         $arguments = [];
+        /** @var list<int> $positions  argv index of each entry of $arguments */
+        $positions = [];
+        /** @var list<int> $verbPositions  argv index of each subcommand on $path after the root */
+        $verbPositions = [];
         // Verbs anywhere: the positionals typed before a verb belong to the
         // command they follow, so each command on the path counts its own
         // against its own limits. $owned[k] is $path[k]'s count; the leaf
@@ -90,10 +94,18 @@ final class SpecParser
             $token = $argv[$i];
             if ($endOfOptions) {
                 $arguments[] = $token;
+                $positions[] = $i;
                 continue;
             }
             if ($token === '--') {
                 $endOfOptions = true;
+                continue;
+            }
+            if ($token === '-' && $this->mode->loneDashUnknown()) {
+                $stop = $this->fail($this->unknownOption('-', null, $token, $names));
+                if ($stop !== null) {
+                    return $stop;
+                }
                 continue;
             }
 
@@ -105,10 +117,7 @@ final class SpecParser
                 $option = $long[$name] ?? null;
                 if ($option === null) {
                     $suggestion = Suggest::closest($name, array_keys($long));
-                    $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
-                        'option' => '--' . $name,
-                        'suggestion' => $suggestion === null ? null : '--' . $suggestion,
-                    ], $names, null, $spelling));
+                    $stop = $this->fail($this->unknownOption('--' . $name, $suggestion === null ? null : '--' . $suggestion, $token, $names, $spelling));
                     if ($stop !== null) {
                         return $stop;
                     }
@@ -154,15 +163,14 @@ final class SpecParser
                     // `-x` names a short option and is never split into a
                     // group; only a value option takes the rest of the token
                     // as its attached value (`-mgpt`, `-m=gpt`).
+                    // Attached short values off: no value rides in the
+                    // token, so anything past `-x` makes it unknown.
                     $option = $short[$token[1]] ?? null;
-                    if ($option !== null && strlen($token) > 2 && !$option->takesValue()) {
+                    if ($option !== null && strlen($token) > 2 && (!$option->takesValue() || $this->mode->attachedShortValuesOff())) {
                         $option = null;
                     }
                     if ($option === null) {
-                        $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
-                            'option' => $token,
-                            'suggestion' => null,
-                        ], $names, null, $token));
+                        $stop = $this->fail($this->unknownOption($token, null, $token, $names, $token));
                         if ($stop !== null) {
                             return $stop;
                         }
@@ -186,16 +194,24 @@ final class SpecParser
                 }
 
                 $cluster = substr($token, 1);
+                // Attached short values off: a value option the group does
+                // not end with would take the rest as its value, so the
+                // whole token is one unknown option, judged before any of
+                // its letters is recorded.
+                if ($this->mode->attachedShortValuesOff() && self::attachesShortValue($cluster, $short)) {
+                    $stop = $this->fail($this->unknownOption($token, null, $token, $names, $token));
+                    if ($stop !== null) {
+                        return $stop;
+                    }
+                    continue;
+                }
                 $length = strlen($cluster);
                 for ($j = 0; $j < $length; $j++) {
                     $char = $cluster[$j];
                     $spelling = '-' . $char;
                     $option = $short[$char] ?? null;
                     if ($option === null) {
-                        $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
-                            'option' => $spelling,
-                            'suggestion' => null,
-                        ], $names, null, $spelling));
+                        $stop = $this->fail($this->unknownOption($spelling, null, $token, $names, $spelling));
                         if ($stop !== null) {
                             return $stop;
                         }
@@ -228,6 +244,7 @@ final class SpecParser
             if (($arguments === [] || $this->mode->verbsAnywhere()) && $current->subcommands() !== []) {
                 $sub = $current->subcommand($token);
                 if ($sub !== null) {
+                    $verbPositions[] = $i;
                     $owned[] = count($arguments) - $leafStart;
                     $leafStart = count($arguments);
                     $path[] = $sub;
@@ -248,9 +265,10 @@ final class SpecParser
                 }
             }
             $arguments[] = $token;
+            $positions[] = $i;
         }
 
-        return $this->resolve($path, $names, $given, $firstSeen, $arguments, $owned, $leafStart, $env);
+        return $this->resolve($path, $names, $given, $firstSeen, $arguments, $positions, $verbPositions, $owned, $leafStart, $env);
     }
 
     /**
@@ -309,6 +327,8 @@ final class SpecParser
      * @param array<string, list<mixed>> $given
      * @param array<string, int> $firstSeen
      * @param list<string> $arguments
+     * @param list<int> $positions  argv index of each entry of $arguments
+     * @param list<int> $verbPositions  argv index of each subcommand on $path after the root
      * @param list<int> $owned  the positional count of each command before the leaf
      * @param int $leafStart  the index in $arguments where the leaf's own begin
      * @param array<string, string> $env
@@ -319,6 +339,8 @@ final class SpecParser
         array $given,
         array $firstSeen,
         array $arguments,
+        array $positions,
+        array $verbPositions,
         array $owned,
         int $leafStart,
         array $env,
@@ -586,6 +608,8 @@ final class SpecParser
             array_intersect_key($sources, $leafOptions),
             $arguments,
             $this->leafSpellings($leafOptions),
+            $positions,
+            $verbPositions,
         );
         return $this->errors === [] ? $parsed : UsageError::collected($this->errors, $parsed);
     }
@@ -666,14 +690,18 @@ final class SpecParser
         }
         if ($this->mode->shortGroupingOff()) {
             $option = $short[$token[1]] ?? null;
-            if ($option !== null && (strlen($token) === 2 || $option->takesValue())) {
+            if ($option !== null && (strlen($token) === 2 || ($option->takesValue() && !$this->mode->attachedShortValuesOff()))) {
                 $this->failed[$option->name()] = true;
             }
             return;
         }
+        $cluster = substr($token, 1);
+        // The parse would have read this whole token as one unknown option.
+        if ($this->mode->attachedShortValuesOff() && self::attachesShortValue($cluster, $short)) {
+            return;
+        }
         // Read the group as the parse would have: past an unknown character,
         // through the first value option, whose value the rest would be.
-        $cluster = substr($token, 1);
         $length = strlen($cluster);
         for ($j = 0; $j < $length; $j++) {
             $option = $short[$cluster[$j]] ?? null;
@@ -685,6 +713,40 @@ final class SpecParser
                 return;
             }
         }
+    }
+
+    /**
+     * Whether a short group carries an attached value: a value option in it
+     * is followed by more of the token, which the default parse would take
+     * as that option's value (`-mgpt`, `-m=gpt`, `-vmgpt`).
+     *
+     * @param array<string, Option> $short
+     */
+    private static function attachesShortValue(string $cluster, array $short): bool
+    {
+        $last = strlen($cluster) - 1;
+        for ($j = 0; $j < $last; $j++) {
+            $option = $short[$cluster[$j]] ?? null;
+            if ($option !== null && $option->takesValue()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * An unknown-option error. Under raw unknown tokens its params also
+     * carry `token`, the whole argv token the option came from as typed.
+     *
+     * @param list<string> $names
+     */
+    private function unknownOption(string $option, ?string $suggestion, string $token, array $names, ?string $spelling = null): UsageError
+    {
+        $params = ['option' => $option, 'suggestion' => $suggestion];
+        if ($this->mode->rawUnknownTokens()) {
+            $params['token'] = $token;
+        }
+        return $this->error(UsageErrorKind::UnknownOption, $params, $names, null, $spelling ?? $option);
     }
 
     /**

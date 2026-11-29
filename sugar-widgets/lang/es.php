@@ -53,4 +53,8 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'la palabra de confirmación que se debe escribir no puede estar vacía',
+    'confirm.affirmatives_empty' => 'el conjunto de teclas afirmativas debe contener al menos una tecla no vacía',
+    'confirm.affirmative_not_string' => 'las teclas afirmativas deben ser cadenas, se recibió {type}',
+    'confirm.affirmative_not_single_key' => 'la tecla afirmativa "{key}" tiene más de un carácter, así que una sola pulsación nunca puede coincidir con ella',
+    'confirm.affirmative_whitespace' => 'las teclas afirmativas no pueden ser espacios en blanco: Espacio, Enter y Tab no son teclas de carácter, así que una pulsación nunca puede coincidir con ellas',
 ];

@@ -53,4 +53,8 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'the typed confirmation word must not be empty',
+    'confirm.affirmatives_empty' => 'the affirmative key set must hold at least one non-empty key',
+    'confirm.affirmative_not_string' => 'affirmative keys must be strings, got {type}',
+    'confirm.affirmative_not_single_key' => 'affirmative key "{key}" is longer than one character, so a single key press can never match it',
+    'confirm.affirmative_whitespace' => 'affirmative keys must not be whitespace: Space, Enter and Tab are not character keys, so a key press can never match them',
 ];
