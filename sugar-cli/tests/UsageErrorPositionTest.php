@@ -112,6 +112,41 @@ final class UsageErrorPositionTest extends TestCase
         self::assertNull($tooFew->position());
     }
 
+    public function testTooManyArgumentsPointsAtTheFirstExtraPositional(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::value('model'))
+            ->withMaxArguments(2);
+
+        $error = self::error($spec, ['a', '--model', 'm', 'b', 'c', 'd']);
+        self::assertSame(UsageErrorKind::TooManyArguments, $error->kind());
+        self::assertSame(4, $error->position());
+
+        $collected = self::error($spec, ['a', 'b', 'c', '--model'], ParseOptions::new()->withCollectErrors());
+        self::assertSame(
+            [[UsageErrorKind::MissingValue, 3], [UsageErrorKind::TooManyArguments, 2]],
+            array_map(static fn (UsageError $e): array => [$e->kind(), $e->position()], $collected->errors()),
+        );
+    }
+
+    public function testTooManyArgumentsBeforeAVerbPointsAtThatCommandsFirstExtraPositional(): void
+    {
+        $spec = CommandSpec::new('tool')
+            ->withMaxArguments(1)
+            ->withSubcommand(CommandSpec::new('doctor')->withMaxArguments(1));
+        $anywhere = ParseOptions::new()->withVerbsAnywhere();
+
+        $before = self::error($spec, ['foo', 'bar', 'doctor', 'x'], $anywhere);
+        self::assertSame(UsageErrorKind::TooManyArguments, $before->kind());
+        self::assertSame('tool', $before->params()['command']);
+        self::assertSame(1, $before->position());
+
+        $leaf = self::error($spec, ['foo', 'doctor', 'x', 'y'], $anywhere);
+        self::assertSame(UsageErrorKind::TooManyArguments, $leaf->kind());
+        self::assertSame('tool doctor', $leaf->params()['command']);
+        self::assertSame(3, $leaf->position());
+    }
+
     public function testEachCollectedErrorCarriesItsOwnPosition(): void
     {
         $spec = CommandSpec::new('app')

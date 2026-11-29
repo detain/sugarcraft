@@ -133,7 +133,8 @@ final class UsageError
      * {@see ParsedArgs::argumentPositions()} (0 is the first element of the
      * `$argv` handed to {@see CommandSpec::parse()}), or null when no single
      * argv token is: an error from an environment variable, a required
-     * option nobody gave, or a positional count.
+     * option nobody gave, or too few positionals. Too many positionals
+     * point at the first extra one.
      *
      * An error about an option occurrence points at the option's own token,
      * not at a value that followed it: `--model` for a missing value,

@@ -592,18 +592,23 @@ final class SpecParser
         // A command before the verb takes only the positionals typed before
         // it, so only its maximum applies: its minimum is for a run that
         // stops at it, and with no positionals it was never asked for any.
+        // Each level's positionals sit together in $arguments, so the error
+        // points at the first one past the maximum.
+        $levelStart = 0;
         foreach ($owned as $level => $ownCount) {
             $max = $path[$level]->effectiveMaxArguments();
             if ($max !== null && $ownCount > $max) {
+                $levelNames = array_slice($names, 0, $level + 1);
                 $stop = $this->fail($this->error(UsageErrorKind::TooManyArguments, [
-                    'command' => implode(' ', array_slice($names, 0, $level + 1)),
+                    'command' => implode(' ', $levelNames),
                     'max' => $max,
                     'given' => $ownCount,
-                ], array_slice($names, 0, $level + 1)));
+                ], $levelNames, null, null, $positions[$levelStart + $max]));
                 if ($stop !== null) {
                     return $stop;
                 }
             }
+            $levelStart += $ownCount;
         }
 
         $leaf = $path[count($path) - 1];
@@ -624,7 +629,7 @@ final class SpecParser
                 'command' => implode(' ', $names),
                 'max' => $max,
                 'given' => $argumentCount,
-            ], $names));
+            ], $names, null, null, $positions[$leafStart + $max]));
             if ($stop !== null) {
                 return $stop;
             }

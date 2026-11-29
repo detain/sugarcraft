@@ -276,7 +276,8 @@ Parse rules:
   carries `position()` too: the argv index of the token it is about (an
   option's own token, an unknown command's positional, a conflict's or
   requirement's first argv occurrence), or null when no single token is (an
-  environment value, a missing required option, a positional count). Each
+  environment value, a missing required option, too few positionals; too
+  many points at the first extra positional). Each
   entry of `errors()` has its own, so a caller can merge them with its own
   errors in argv order. The positions are additive: every other accessor,
   `params()` included, answers as before.
@@ -360,7 +361,9 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
 - **Short flag values unexpected** — `withShortFlagValuesUnexpected()`. A
   short flag directly followed by `=` is a `UsageErrorKind::UnexpectedValue`
   error for that flag, with the text after `=` as its value, as
-  `--force=x` is: `gc -f=x` reports that `-f` takes no value. In a group,
+  `--force=x` is: `gc -f=x` reports that `--force` takes no value, the
+  error naming the long flag as every option error does (`spelling()` gives
+  `-f` under typed errors). In a group,
   `-vf=x` records `-v` first. A switch word is rejected too (`-f=yes`), as
   `withSwitchValues()` covers the long spelling only. Without the mode, a
   group reads the `=` as an unknown option `-=`, and short grouping off

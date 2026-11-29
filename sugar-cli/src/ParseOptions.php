@@ -69,8 +69,10 @@ use SugarCraft\Core\Concerns\Mutable;
  *   a short flag directly followed by `=` is a
  *   {@see UsageErrorKind::UnexpectedValue} error for that flag, the text
  *   after the `=` as its value, the way `--force=x` is for a long flag. So
- *   `-f=x` reports that `-f` takes no value instead of reading `=` and `x`
- *   as more short options; in a group, `-vf=x` records `-v` first. A switch
+ *   `-f=x` reports that `--force` takes no value (the error names the long
+ *   flag as every option error does; {@see UsageError::spelling()} gives
+ *   `-f` under typed errors) instead of reading `=` and `x` as more short
+ *   options; in a group, `-vf=x` records `-v` first. A switch
  *   word is still rejected (`-f=yes`): {@see Option::withSwitchValues()}
  *   covers the long spelling only. Without the mode, a group reads the `=`
  *   as one more short option, an unknown `-=`, and short grouping off
