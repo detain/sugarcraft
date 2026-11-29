@@ -519,8 +519,9 @@ unlink($path);
 
 Reading across rotation is not part of the reader yet.
 
-The reader drops a carriage return before the newline and skips blank and
-whitespace-only lines by default (`LineMode::Trimmed`). The raw-line mode,
+The reader drops every carriage return at the end of a line, before its
+newline, and skips blank and whitespace-only lines by default
+(`LineMode::Trimmed`). The raw-line mode,
 `withLineMode(LineMode::Raw)`, is the opt-in for a reader that must answer
 the lines exactly as written: every line keeps its carriage return, and a
 whitespace-only line is a record that counts toward `tail()`'s `$n` and

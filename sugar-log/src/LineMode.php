@@ -22,9 +22,9 @@ namespace SugarCraft\Log;
 enum LineMode: string
 {
     /**
-     * A carriage return before the newline is dropped from the line, and a
-     * line that is empty or whitespace only is not a record: it is skipped
-     * and does not count toward the reader's $n or $limit.
+     * Every carriage return at the end of the line, before its newline, is
+     * dropped, and a line that is empty or whitespace only is not a record:
+     * it is skipped and does not count toward the reader's $n or $limit.
      */
     case Trimmed = 'trimmed';
 

@@ -16,9 +16,9 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * {@see follow()} reads on from a {@see LogCursor}, so a follower takes
  * every line written since its last read, not just the newest few.
  *
- * Lines are read in {@see LineMode::Trimmed} by default: a carriage return
- * before the newline is dropped, and blank or whitespace-only lines are not
- * records. The raw-line mode, `withLineMode(LineMode::Raw)`, keeps the
+ * Lines are read in {@see LineMode::Trimmed} by default: every carriage
+ * return at the end of a line, before its newline, is dropped, and blank or
+ * whitespace-only lines are not records. The raw-line mode, `withLineMode(LineMode::Raw)`, keeps the
  * carriage return on every line and counts whitespace-only lines toward $n
  * and $limit; everything else (the torn final line, the chunked backwards
  * read, the cursor) is the same in both modes.
