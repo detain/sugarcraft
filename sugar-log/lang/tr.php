@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'satır sayısı sıfır veya daha fazla olmalı; alınan {count}',
     'reader.unreadable' => 'günlük dosyası \'{path}\' okunamıyor',
     'viewer.not_positive' => '{name} sıfırdan büyük olmalı; alınan {value}',
+    'window.growth_too_small' => '{name} en az 2 olmalı; alınan {value}',
 ];

@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'يجب أن يكون عدد الأسطر صفرًا أو أكثر؛ القيمة {count}',
     'reader.unreadable' => 'لا يمكن قراءة ملف السجل \'{path}\'',
     'viewer.not_positive' => 'يجب أن تكون قيمة {name} أكبر من صفر؛ القيمة {value}',
+    'window.growth_too_small' => 'يجب أن تكون قيمة {name} 2 أو أكثر؛ القيمة {value}',
 ];

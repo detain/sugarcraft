@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => '行数は 0 以上である必要があります（{count} が指定されました）',
     'reader.unreadable' => 'ログファイル \'{path}\' を読み取れません',
     'viewer.not_positive' => '{name} は 0 より大きい必要があります（{value} が指定されました）',
+    'window.growth_too_small' => '{name} は 2 以上である必要があります（{value} が指定されました）',
 ];

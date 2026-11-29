@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'Zeilenanzahl muss null oder mehr sein; erhalten {count}',
     'reader.unreadable' => 'Protokolldatei \'{path}\' kann nicht gelesen werden',
     'viewer.not_positive' => '{name} muss größer als null sein; erhalten {value}',
+    'window.growth_too_small' => '{name} muss 2 oder größer sein; erhalten {value}',
 ];

@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'le nombre de lignes doit être nul ou positif ; reçu {count}',
     'reader.unreadable' => 'impossible de lire le fichier de journal \'{path}\'',
     'viewer.not_positive' => '{name} doit être supérieur à zéro ; reçu {value}',
+    'window.growth_too_small' => '{name} doit valoir 2 ou plus ; reçu {value}',
 ];

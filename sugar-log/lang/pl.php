@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'liczba wierszy musi wynosić zero lub więcej; otrzymano {count}',
     'reader.unreadable' => 'nie można odczytać pliku dziennika \'{path}\'',
     'viewer.not_positive' => '{name} musi być większe od zera; otrzymano {value}',
+    'window.growth_too_small' => '{name} musi wynosić co najmniej 2; otrzymano {value}',
 ];

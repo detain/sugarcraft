@@ -23,6 +23,12 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * and $limit; everything else (the torn final line, the chunked backwards
  * read, the cursor) is the same in both modes.
  *
+ * The byte-window mode, `tailWindow($n, ByteWindow::new())`, is an opt-in
+ * read beside {@see tail()}: it reads only a bounded window at the end of
+ * the file, grown until it starts on a whole line, drops a final line still
+ * missing its newline, and says whether the window was cut
+ * ({@see WindowTail}). tail() and follow() never use it.
+ *
  * Immutable: every with*() returns a new reader through mutate(). Rotation
  * (following a log across a rename to `.1`) is not handled here; it waits on
  * plan decision D6. {@see follow()} only notices that the file under the
@@ -120,6 +126,65 @@ final readonly class LogReader
         } finally {
             \fclose($handle);
         }
+    }
+
+    /**
+     * The byte-window mode: the last $n complete lines inside a bounded
+     * backward window at the end of the file, oldest first, read as
+     * {@see ByteWindow} describes. {@see tail()} and {@see follow()} are
+     * untouched by it; this is a separate read.
+     *
+     * The window starts at the last {@see ByteWindow::$firstBytes} bytes
+     * and grows by {@see ByteWindow::$growth} until it meets its
+     * {@see ByteWindow::$boundary} (offset 0 or just after a newline), so
+     * its first line is whole. Only lines ending in a newline are read: a
+     * final line still missing its newline is dropped, where {@see tail()}
+     * returns it. The line mode ({@see withLineMode()}) decides which lines
+     * are records, as in {@see tail()}. Lines past the window are never
+     * read, so fewer than $n may come back; {@see WindowTail::cut()} then
+     * says whether the file holds older bytes the window left out, or the
+     * whole file was read and a caller after more lines has to look in
+     * another file. A missing file answers no records and an uncut window.
+     *
+     * With {@see LineMode::Raw} and the default {@see ByteWindow::new()},
+     * the lines are the ones candy-code's audit log reader takes from one
+     * file before it parses them.
+     *
+     * @throws \InvalidArgumentException When $n is negative.
+     * @throws \RuntimeException         When the path exists but is not a readable regular file.
+     */
+    public function tailWindow(int $n, ByteWindow $window): WindowTail
+    {
+        if ($n < 0) {
+            throw new \InvalidArgumentException(Lang::t('reader.negative_count', ['count' => (string) $n]));
+        }
+        $handle = $this->open();
+        if ($handle === null) {
+            return new WindowTail([], 0);
+        }
+
+        try {
+            $size = (int) (\fstat($handle)['size'] ?? 0);
+            $start = self::windowStart($handle, $size, $window);
+            if ($n === 0) {
+                return new WindowTail([], $start);
+            }
+            \fseek($handle, $start);
+            $lines = \explode("\n", self::readExactly($handle, $size - $start));
+        } finally {
+            \fclose($handle);
+        }
+
+        // The piece after the last newline is '' (a clean end) or a line
+        // still being written: either way it is not a complete line.
+        \array_pop($lines);
+        /** @var list<LogRecord> $newestFirst */
+        $newestFirst = [];
+        for ($i = \count($lines) - 1; $i >= 0 && \count($newestFirst) < $n; --$i) {
+            $this->keep($lines[$i], $newestFirst, null);
+        }
+
+        return new WindowTail(\array_reverse($newestFirst), $start);
     }
 
     /**
@@ -307,6 +372,38 @@ final readonly class LogReader
         }
 
         return 0;
+    }
+
+    /**
+     * Where a {@see ByteWindow} over a file of $size bytes begins: the first
+     * window, grown until it meets the window's boundary or the file start.
+     *
+     * @param resource $handle
+     */
+    private static function windowStart(mixed $handle, int $size, ByteWindow $window): int
+    {
+        $span = \min($size, $window->firstBytes);
+        $start = $size - $span;
+        while ($start > 0 && !self::atBoundary($handle, $start, $window->boundary)) {
+            // Past $size / $growth the next span is the whole file; checking
+            // first keeps the product from overflowing for a huge factor.
+            $span = $span > \intdiv($size, $window->growth) ? $size : $span * $window->growth;
+            $start = $size - $span;
+        }
+
+        return $start;
+    }
+
+    /**
+     * Whether a window beginning at $start (past offset 0) meets $boundary.
+     *
+     * @param resource $handle
+     */
+    private static function atBoundary(mixed $handle, int $start, WindowBoundary $boundary): bool
+    {
+        return match ($boundary) {
+            WindowBoundary::LineStart => \fseek($handle, $start - 1) === 0 && self::readExactly($handle, 1) === "\n",
+        };
     }
 
     /**

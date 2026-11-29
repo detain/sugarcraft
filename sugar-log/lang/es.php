@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'el número de líneas debe ser cero o más; se recibió {count}',
     'reader.unreadable' => 'no se puede leer el archivo de registro \'{path}\'',
     'viewer.not_positive' => '{name} debe ser mayor que cero; se recibió {value}',
+    'window.growth_too_small' => '{name} debe ser 2 o más; se recibió {value}',
 ];

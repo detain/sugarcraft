@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'число строк должно быть нулём или больше; получено {count}',
     'reader.unreadable' => 'не удалось прочитать файл журнала \'{path}\'',
     'viewer.not_positive' => '{name} должно быть больше нуля; получено {value}',
+    'window.growth_too_small' => '{name} должно быть не меньше 2; получено {value}',
 ];

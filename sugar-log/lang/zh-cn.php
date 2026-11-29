@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => '行数必须为零或更大；收到 {count}',
     'reader.unreadable' => '无法读取日志文件 \'{path}\'',
     'viewer.not_positive' => '{name} 必须大于零；收到 {value}',
+    'window.growth_too_small' => '{name} 必须不小于 2；收到 {value}',
 ];

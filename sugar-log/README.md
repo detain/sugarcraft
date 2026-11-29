@@ -546,6 +546,39 @@ assert($trimmed[0]->line === 'boot' && $trimmed[1]->line === 'ready');
 unlink($path);
 ```
 
+The byte-window mode, `tailWindow($n, ByteWindow::new())`, is the opt-in
+for a reader that must stay bounded however the file looks. It reads only a
+window at the end of the file: the last 64 KiB first
+(`ByteWindow::FIRST_BYTES`, `withFirstBytes()`), and, while the window does
+not start at offset 0 or just after a newline (`WindowBoundary::LineStart`,
+`withBoundary()`), a window 4 times as long (`ByteWindow::GROWTH`,
+`withGrowth()`), so its first line is always whole. It returns a
+`WindowTail`: the last `$n` complete lines inside the window as records
+(`->records`), the offset the window began at (`->start`), and `->cut()`,
+which says whether the file holds older bytes the window left out. Fewer
+than `$n` lines may come back; when the window was not cut, the whole file
+was read, and older lines can only be in another file, such as a rotated
+generation. A final line still missing its newline is dropped, the line
+mode applies as in `tail()`, and `tail()` and `follow()` never use the
+window. With `LineMode::Raw` and the defaults it takes the lines
+candy-code's audit log reader takes from one file.
+
+```php
+use SugarCraft\Log\ByteWindow;
+use SugarCraft\Log\LineMode;
+use SugarCraft\Log\LogReader;
+
+$path = tempnam(sys_get_temp_dir(), 'sugar-log-');
+file_put_contents($path, "a long first line\nboot\nready\nwrite");
+
+$window = ByteWindow::new()->withFirstBytes(8)->withGrowth(2);
+$tail = LogReader::new($path)->withLineMode(LineMode::Raw)->tailWindow(5, $window);
+
+assert(array_map(fn ($r) => $r->line, $tail->records) === ['boot', 'ready']);
+assert($tail->start === 18 && $tail->cut());
+unlink($path);
+```
+
 `LogTailWindow::new($path)->lines($n)` is the raw-line tail for a surface
 that hands lines on unparsed: it returns `[$lines, $offset]`, the last `$n`
 lines as written and the file's size, read through the same handle. It never

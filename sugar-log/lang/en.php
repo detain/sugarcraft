@@ -24,4 +24,5 @@ return [
     'reader.negative_count' => 'tail count must be zero or more; got {count}',
     'reader.unreadable' => 'cannot read log file \'{path}\'',
     'viewer.not_positive' => '{name} must be greater than zero; got {value}',
+    'window.growth_too_small' => '{name} must be 2 or more; got {value}',
 ];

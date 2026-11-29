@@ -15,7 +15,10 @@ namespace SugarCraft\Log;
  * (no newline yet) is still answered by tail(), where that reader drops it,
  * and the backwards read has no fixed window, where LogTailWindow drops a
  * first line its window cut. Moving such a reader onto Raw changes what it
- * answers for an in-flight write.
+ * answers for an in-flight write. The byte-window mode,
+ * `LogReader::tailWindow($n, ByteWindow::new())`, is the read that drops
+ * the torn line and bounds the read the way that reader does; with Raw it
+ * takes the same lines that reader takes from one file.
  *
  * Original SugarCraft read side: charmbracelet/log has no reader.
  */

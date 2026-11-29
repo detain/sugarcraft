@@ -25,4 +25,5 @@ return [
     'reader.negative_count' => 'o número de linhas deve ser zero ou mais; recebido {count}',
     'reader.unreadable' => 'não é possível ler o arquivo de log \'{path}\'',
     'viewer.not_positive' => '{name} deve ser maior que zero; recebido {value}',
+    'window.growth_too_small' => '{name} deve ser 2 ou mais; recebido {value}',
 ];
