@@ -9,9 +9,13 @@ namespace SugarCraft\Log;
  * `LogReader::new($path)->withLineMode(LineMode::Raw)`.
  *
  * Trimmed is the default and what a log viewer wants. Raw, the raw-line mode,
- * is for a reader that must answer the same lines another tail of the same
- * file answers byte for byte (candy-code's audit log reader keeps both rules
- * below), so the two never disagree on what the last $n lines are.
+ * is for a reader that must answer each line exactly as written. It shares
+ * only its per-line rules below with candy-code's audit log reader, not the
+ * choice of which lines are the last $n: in both modes a torn final line
+ * (no newline yet) is still answered by tail(), where that reader drops it,
+ * and the backwards read has no fixed window, where LogTailWindow drops a
+ * first line its window cut. Moving such a reader onto Raw changes what it
+ * answers for an in-flight write.
  *
  * Original SugarCraft read side: charmbracelet/log has no reader.
  */
