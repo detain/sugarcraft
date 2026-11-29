@@ -453,6 +453,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>withAttachedShortValuesOff(bool $on = true): self</code></td><td>Attached short values off: <code>-mgpt</code> and <code>-m=gpt</code> are one unknown option; <code>-m gpt</code> still passes a value.</td></tr>
 <tr><td><code>withRawUnknownTokens(bool $on = true): self</code></td><td>Raw unknown tokens: an unknown option&#039;s error carries its whole argv token, <code>=value</code> included.</td></tr>
 <tr><td><code>withLoneDashUnknown(bool $on = true): self</code></td><td>Lone dash unknown: a lone <code>-</code> on its own is an unknown option, not a positional (it is still a value).</td></tr>
+<tr><td><code>withShortFlagValuesUnexpected(bool $on = true): self</code></td><td>Short flag values unexpected: <code>-f=x</code> on a short flag is an unexpected value, not an unknown option.</td></tr>
 <tr><td><code>collectErrors(): bool</code></td><td></td></tr>
 <tr><td><code>dashValuesAsOptions(): bool</code></td><td></td></tr>
 <tr><td><code>verbsAnywhere(): bool</code></td><td></td></tr>
@@ -463,6 +464,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>attachedShortValuesOff(): bool</code></td><td></td></tr>
 <tr><td><code>rawUnknownTokens(): bool</code></td><td></td></tr>
 <tr><td><code>loneDashUnknown(): bool</code></td><td></td></tr>
+<tr><td><code>shortFlagValuesUnexpected(): bool</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-parsedargs"><code>ParsedArgs</code> <small>final class</small></h4>
@@ -470,7 +472,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(array $command, array $values, array $sources, array $arguments, array $spellings = [], ?array $argumentPositions = null, ?array $commandPositions = null): self</code></td><td></td></tr>
+<tr><td><code>static new(array $command, array $values, array $sources, array $arguments, array $spellings = [], ?array $argumentPositions = null, ?array $commandPositions = null, ?array $optionPositions = null): self</code></td><td></td></tr>
 <tr><td><code>command(): array</code></td><td>Selected command path, root first (<code>[&#039;git&#039;, &#039;remote&#039;, &#039;add&#039;]</code>).</td></tr>
 <tr><td><code>has(string $name): bool</code></td><td>True when the option came from argv or its env variable (a default does not count).</td></tr>
 <tr><td><code>value(string $name): mixed</code></td><td>Resolved value of an option by long name.</td></tr>
@@ -481,6 +483,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>argumentPositions(): array</code></td><td>The argv index of each positional, in the order of arguments(): entry <code>k</code> is where <code>arguments()[k]</code> stood in the <code>$argv</code> handed to CommandSpec::parse() (0 is its first element; a positional after <code>--</code> counts the <code>--</code> too). Empty for a result built by new() without positions.</td></tr>
 <tr><td><code>commandPositions(): array</code></td><td>The argv index of each subcommand on the selected path, root excluded: entry <code>k</code> is where <code>command()[k + 1]</code> stood in argv. Empty when the root command was selected, or for a result built by new() without positions.</td></tr>
 <tr><td><code>verbPosition(): ?int</code></td><td>The argv index of the selected subcommand (the verb), or null when the root command was selected or the result was built without positions.</td></tr>
+<tr><td><code>optionPositions(): array</code></td><td>Every option occurrence the parse accepted, in argv order: <code>index</code> is the argv index of the option&#039;s token, counted like argumentPositions(); <code>name</code> is the option&#039;s long name without dashes, whatever spelling argv used; <code>token</code> is the whole argv token as typed (<code>--model=gpt</code>, <code>-m</code>, or <code>-vm</code> for each of its two letters). A value given in the next token is not an occurrence of its own: the entry points at the option before it.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-cli-section"><code>Section</code> <small>final class</small></h4>
@@ -553,7 +556,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(UsageErrorKind $kind, array $params, array $command): self</code></td><td></td></tr>
+<tr><td><code>static new(UsageErrorKind $kind, array $params, array $command, ?int $position = null): self</code></td><td></td></tr>
 <tr><td><code>static collected(array $errors, ParsedArgs $partial): self</code></td><td>The result of a collect-errors parse (ParseOptions::withCollectErrors()): the first error, carrying every error and the values that did parse.</td></tr>
 <tr><td><code>kind(): UsageErrorKind</code></td><td></td></tr>
 <tr><td><code>params(): array</code></td><td></td></tr>
@@ -562,6 +565,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tr><td><code>optionName(): ?string</code></td><td>The option&#039;s long name without dashes, or null when the error is about no declared option. Set only under ParseOptions::withTypedErrors().</td></tr>
 <tr><td><code>spelling(): ?string</code></td><td>The option as argv typed it (<code>-m</code>, <code>--model</code>), or null when argv did not type it. Set only under ParseOptions::withTypedErrors().</td></tr>
 <tr><td><code>token(): ?string</code></td><td>The whole argv token an unknown option came from, as typed (<code>--bogus=1</code>, or <code>-vxz</code> for its unknown letter <code>-x</code>), or null for any other error. Set only under ParseOptions::withRawUnknownTokens().</td></tr>
+<tr><td><code>position(): ?int</code></td><td>The argv index of the token this error is about, counted like ParsedArgs::argumentPositions() (0 is the first element of the <code>$argv</code> handed to CommandSpec::parse()), or null when no single argv token is: an error from an environment variable, a required option nobody gave, or too few positionals. Too many positionals point at the first extra one.</td></tr>
 <tr><td><code>errors(): array</code></td><td>Every error of the parse, this one first. A default parse stops at the first error, so this is <code>[$this]</code>; a collect-errors parse (ParseOptions::withCollectErrors()) lists all of them in the order found.</td></tr>
 <tr><td><code>partial(): ?ParsedArgs</code></td><td>What a collect-errors parse resolved despite its errors: the command path, the options that parsed and the positionals. Null for a default parse, which stops at the first error.</td></tr>
 <tr><td><code>suggestion(): ?string</code></td><td>The did-you-mean candidate, or null when nothing was close enough.</td></tr>

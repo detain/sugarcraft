@@ -38,7 +38,11 @@ enum UsageErrorKind
     /** An empty argv value on an option declared {@see Option::withNonEmpty()} (params: option). */
     case EmptyValue;
 
-    /** `--flag=value` on a flag (params: option, value). */
+    /**
+     * `--flag=value` on a flag, or `-f=value` under
+     * {@see ParseOptions::withShortFlagValuesUnexpected()} (params: option,
+     * value).
+     */
     case UnexpectedValue;
 
     /** A value that does not convert to the option's type (params: option, value, expected, env). */

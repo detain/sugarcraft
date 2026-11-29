@@ -65,10 +65,25 @@ use SugarCraft\Core\Concerns\Mutable;
  *   standing on its own is an unknown option instead of a positional. It is
  *   still taken as an option's value (`--input -`), and after `--` it is a
  *   positional like any other token.
+ * - **Short flag values unexpected** ({@see withShortFlagValuesUnexpected()}):
+ *   a short flag directly followed by `=` is a
+ *   {@see UsageErrorKind::UnexpectedValue} error for that flag, the text
+ *   after the `=` as its value, the way `--force=x` is for a long flag. So
+ *   `-f=x` reports that `--force` takes no value (the error names the long
+ *   flag as every option error does; {@see UsageError::spelling()} gives
+ *   `-f` under typed errors) instead of reading `=` and `x` as more short
+ *   options; in a group, `-vf=x` records `-v` first. A switch
+ *   word is still rejected (`-f=yes`): {@see Option::withSwitchValues()}
+ *   covers the long spelling only. Without the mode, a group reads the `=`
+ *   as one more short option, an unknown `-=`, and short grouping off
+ *   reports the whole `-f=x` as unknown.
  *
- * Whatever the modes, the result records where argv placed each positional
- * and each subcommand ({@see ParsedArgs::argumentPositions()},
- * {@see ParsedArgs::commandPositions()}).
+ * Whatever the modes, the result records where argv placed each positional,
+ * each subcommand and each option occurrence
+ * ({@see ParsedArgs::argumentPositions()},
+ * {@see ParsedArgs::commandPositions()}, {@see ParsedArgs::optionPositions()}),
+ * and each usage error records the argv index of its token
+ * ({@see UsageError::position()}).
  *
  * The per-option modes live on {@see Option}: an optional value
  * ({@see Option::withOptionalValue()}), a rejected empty value
@@ -94,12 +109,13 @@ final class ParseOptions
         private readonly bool $attachedShortValuesOff,
         private readonly bool $rawUnknownTokens,
         private readonly bool $loneDashUnknown,
+        private readonly bool $shortFlagValuesUnexpected,
     ) {}
 
     /** Every mode off: the default parse rules. */
     public static function new(): self
     {
-        return new self(false, false, false, false, false, false, false, false, false, false);
+        return new self(false, false, false, false, false, false, false, false, false, false, false);
     }
 
     /** Collect errors: keep parsing after an error and report every one. */
@@ -162,6 +178,12 @@ final class ParseOptions
         return $this->mutate(['loneDashUnknown' => $on]);
     }
 
+    /** Short flag values unexpected: `-f=x` on a short flag is an unexpected value, not an unknown option. */
+    public function withShortFlagValuesUnexpected(bool $on = true): self
+    {
+        return $this->mutate(['shortFlagValuesUnexpected' => $on]);
+    }
+
     public function collectErrors(): bool
     {
         return $this->collectErrors;
@@ -210,5 +232,10 @@ final class ParseOptions
     public function loneDashUnknown(): bool
     {
         return $this->loneDashUnknown;
+    }
+
+    public function shortFlagValuesUnexpected(): bool
+    {
+        return $this->shortFlagValuesUnexpected;
     }
 }

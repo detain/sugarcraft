@@ -45,6 +45,12 @@ final class SpecParser
     /** @var array<string, string> long name => the spelling argv first typed */
     private array $firstSpelling = [];
 
+    /** @var list<array{index: int, name: string, token: string}> every accepted option occurrence, in argv order */
+    private array $optionPositions = [];
+
+    /** @var array<string, int> long name => argv index of the token of its first accepted occurrence */
+    private array $firstToken = [];
+
     private function __construct(private readonly ParseOptions $mode) {}
 
     /**
@@ -102,7 +108,7 @@ final class SpecParser
                 continue;
             }
             if ($token === '-' && $this->mode->loneDashUnknown()) {
-                $stop = $this->fail($this->unknownOption('-', null, $token, $names));
+                $stop = $this->fail($this->unknownOption('-', null, $token, $names, null, $i));
                 if ($stop !== null) {
                     return $stop;
                 }
@@ -117,7 +123,7 @@ final class SpecParser
                 $option = $long[$name] ?? null;
                 if ($option === null) {
                     $suggestion = Suggest::closest($name, array_keys($long));
-                    $stop = $this->fail($this->unknownOption('--' . $name, $suggestion === null ? null : '--' . $suggestion, $token, $names, $spelling));
+                    $stop = $this->fail($this->unknownOption('--' . $name, $suggestion === null ? null : '--' . $suggestion, $token, $names, $spelling, $i));
                     if ($stop !== null) {
                         return $stop;
                     }
@@ -130,26 +136,27 @@ final class SpecParser
                         if ($value === null) {
                             $this->failed[$option->name()] = true;
                             $stop = $this->fail($option->switchValues()
-                                ? $this->invalid($option, $inline, 'one of ' . implode(', ', [...self::SWITCH_TRUE_WORDS, ...self::SWITCH_FALSE_WORDS]), null, $names, $spelling)
+                                ? $this->invalid($option, $inline, 'one of ' . implode(', ', [...self::SWITCH_TRUE_WORDS, ...self::SWITCH_FALSE_WORDS]), null, $names, $spelling, $i)
                                 : $this->error(UsageErrorKind::UnexpectedValue, [
                                     'option' => $option->display(),
                                     'value' => $inline,
-                                ], $names, $option->name(), $spelling));
+                                ], $names, $option->name(), $spelling, $i));
                             if ($stop !== null) {
                                 return $stop;
                             }
                             continue;
                         }
                     }
-                    $this->record($given, $firstSeen, $option, $value, $i, $spelling);
+                    $this->record($given, $firstSeen, $option, $value, $i, $spelling, $token);
                     continue;
                 }
+                $at = $i;
                 $taken = $this->takeValue($option, $inline, $argv, $i, $names, $spelling, $long, $short);
                 if ($taken instanceof UsageError) {
                     return $taken;
                 }
                 if ($taken !== null) {
-                    $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling);
+                    $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling, $token, $at);
                 }
                 continue;
             }
@@ -166,29 +173,37 @@ final class SpecParser
                     // Attached short values off: no value rides in the
                     // token, so anything past `-x` makes it unknown.
                     $option = $short[$token[1]] ?? null;
+                    if ($option !== null && $this->flagGivenEqualsValue($option, $token, 2)) {
+                        $stop = $this->fail($this->unexpectedShortValue($option, $token, 2, $names, $i));
+                        if ($stop !== null) {
+                            return $stop;
+                        }
+                        continue;
+                    }
                     if ($option !== null && strlen($token) > 2 && (!$option->takesValue() || $this->mode->attachedShortValuesOff())) {
                         $option = null;
                     }
                     if ($option === null) {
-                        $stop = $this->fail($this->unknownOption($token, null, $token, $names, $token));
+                        $stop = $this->fail($this->unknownOption($token, null, $token, $names, $token, $i));
                         if ($stop !== null) {
                             return $stop;
                         }
                         continue;
                     }
                     if (!$option->takesValue()) {
-                        $this->record($given, $firstSeen, $option, true, $i, $token);
+                        $this->record($given, $firstSeen, $option, true, $i, $token, $token);
                         continue;
                     }
                     $spelling = substr($token, 0, 2);
                     $rest = substr($token, 2);
                     $raw = $rest === '' ? null : ($rest[0] === '=' ? substr($rest, 1) : $rest);
+                    $at = $i;
                     $taken = $this->takeValue($option, $raw, $argv, $i, $names, $spelling, $long, $short);
                     if ($taken instanceof UsageError) {
                         return $taken;
                     }
                     if ($taken !== null) {
-                        $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling);
+                        $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling, $token, $at);
                     }
                     continue;
                 }
@@ -199,7 +214,7 @@ final class SpecParser
                 // whole token is one unknown option, judged before any of
                 // its letters is recorded.
                 if ($this->mode->attachedShortValuesOff() && self::attachesShortValue($cluster, $short)) {
-                    $stop = $this->fail($this->unknownOption($token, null, $token, $names, $token));
+                    $stop = $this->fail($this->unknownOption($token, null, $token, $names, $token, $i));
                     if ($stop !== null) {
                         return $stop;
                     }
@@ -211,7 +226,7 @@ final class SpecParser
                     $spelling = '-' . $char;
                     $option = $short[$char] ?? null;
                     if ($option === null) {
-                        $stop = $this->fail($this->unknownOption($spelling, null, $token, $names, $spelling));
+                        $stop = $this->fail($this->unknownOption($spelling, null, $token, $names, $spelling, $i));
                         if ($stop !== null) {
                             return $stop;
                         }
@@ -220,20 +235,30 @@ final class SpecParser
                         // `-xz` is reported, not just the first.
                         continue;
                     }
+                    if ($this->flagGivenEqualsValue($option, $token, $j + 2)) {
+                        // The rest of the token is the flag's value, so it
+                        // ends the group like a value option's would.
+                        $stop = $this->fail($this->unexpectedShortValue($option, $token, $j + 2, $names, $i));
+                        if ($stop !== null) {
+                            return $stop;
+                        }
+                        break;
+                    }
                     if (!$option->takesValue()) {
-                        $this->record($given, $firstSeen, $option, true, $i, $spelling);
+                        $this->record($given, $firstSeen, $option, true, $i, $spelling, $token);
                         continue;
                     }
                     // A value option ends the cluster: the rest of it is the
                     // value (`-mgpt`, `-m=gpt`), else the next token is.
                     $rest = substr($cluster, $j + 1);
                     $raw = $rest === '' ? null : ($rest[0] === '=' ? substr($rest, 1) : $rest);
+                    $at = $i;
                     $taken = $this->takeValue($option, $raw, $argv, $i, $names, $spelling, $long, $short);
                     if ($taken instanceof UsageError) {
                         return $taken;
                     }
                     if ($taken !== null) {
-                        $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling);
+                        $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling, $token, $at);
                     }
                     break;
                 }
@@ -257,7 +282,7 @@ final class SpecParser
                         'command' => implode(' ', $names),
                         'given' => $token,
                         'suggestion' => Suggest::closest($token, array_keys($current->subcommands())),
-                    ], $names));
+                    ], $names, null, null, $i));
                     if ($stop !== null) {
                         return $stop;
                     }
@@ -284,6 +309,9 @@ final class SpecParser
      */
     private function takeValue(Option $option, ?string $raw, array $argv, int &$i, array $names, string $spelling, array $long, array $short): array|UsageError|null
     {
+        // Every error points at the option's own token, even once `$i` has
+        // moved past it to the value or the value's stand-in.
+        $at = $i;
         if ($raw === null) {
             $next = $argv[$i + 1] ?? null;
             if ($next === null || $this->looksLikeOption($next)) {
@@ -303,7 +331,7 @@ final class SpecParser
                     $this->markStandIn($next, $long, $short);
                 }
                 $this->failed[$option->name()] = true;
-                return $this->fail($this->error(UsageErrorKind::MissingValue, $params, $names, $option->name(), $spelling));
+                return $this->fail($this->error(UsageErrorKind::MissingValue, $params, $names, $option->name(), $spelling, $at));
             }
             $raw = $argv[++$i];
         }
@@ -311,9 +339,9 @@ final class SpecParser
             $this->failed[$option->name()] = true;
             return $this->fail($this->error(UsageErrorKind::EmptyValue, [
                 'option' => $option->display(),
-            ], $names, $option->name(), $spelling));
+            ], $names, $option->name(), $spelling, $at));
         }
-        $value = $this->convert($option, $raw, null, $names, $spelling);
+        $value = $this->convert($option, $raw, null, $names, $spelling, $at);
         if ($value instanceof UsageError) {
             $this->failed[$option->name()] = true;
             return $this->fail($value);
@@ -499,7 +527,7 @@ final class SpecParser
                     'other' => '--' . $hits[1],
                     'env' => $hitEnv[$hits[0]],
                     'otherEnv' => $hitEnv[$hits[1]],
-                ], $names, $hits[0], $this->firstSpelling[$hits[0]] ?? null));
+                ], $names, $hits[0], $this->firstSpelling[$hits[0]] ?? null, $this->firstToken[$hits[0]] ?? null));
                 if ($stop !== null) {
                     return $stop;
                 }
@@ -552,7 +580,7 @@ final class SpecParser
                             'option' => '--' . $name,
                             'requires' => '--' . $need,
                             'env' => $triggerEnv,
-                        ], $names, $name, $this->firstSpelling[$name] ?? null));
+                        ], $names, $name, $this->firstSpelling[$name] ?? null, $this->firstToken[$name] ?? null));
                         if ($stop !== null) {
                             return $stop;
                         }
@@ -564,18 +592,23 @@ final class SpecParser
         // A command before the verb takes only the positionals typed before
         // it, so only its maximum applies: its minimum is for a run that
         // stops at it, and with no positionals it was never asked for any.
+        // Each level's positionals sit together in $arguments, so the error
+        // points at the first one past the maximum.
+        $levelStart = 0;
         foreach ($owned as $level => $ownCount) {
             $max = $path[$level]->effectiveMaxArguments();
             if ($max !== null && $ownCount > $max) {
+                $levelNames = array_slice($names, 0, $level + 1);
                 $stop = $this->fail($this->error(UsageErrorKind::TooManyArguments, [
-                    'command' => implode(' ', array_slice($names, 0, $level + 1)),
+                    'command' => implode(' ', $levelNames),
                     'max' => $max,
                     'given' => $ownCount,
-                ], array_slice($names, 0, $level + 1)));
+                ], $levelNames, null, null, $positions[$levelStart + $max]));
                 if ($stop !== null) {
                     return $stop;
                 }
             }
+            $levelStart += $ownCount;
         }
 
         $leaf = $path[count($path) - 1];
@@ -596,7 +629,7 @@ final class SpecParser
                 'command' => implode(' ', $names),
                 'max' => $max,
                 'given' => $argumentCount,
-            ], $names));
+            ], $names, null, null, $positions[$leafStart + $max]));
             if ($stop !== null) {
                 return $stop;
             }
@@ -610,6 +643,7 @@ final class SpecParser
             $this->leafSpellings($leafOptions),
             $positions,
             $verbPositions,
+            $this->optionPositions,
         );
         return $this->errors === [] ? $parsed : UsageError::collected($this->errors, $parsed);
     }
@@ -690,7 +724,7 @@ final class SpecParser
         }
         if ($this->mode->shortGroupingOff()) {
             $option = $short[$token[1]] ?? null;
-            if ($option !== null && (strlen($token) === 2 || ($option->takesValue() && !$this->mode->attachedShortValuesOff()))) {
+            if ($option !== null && (strlen($token) === 2 || $this->flagGivenEqualsValue($option, $token, 2) || ($option->takesValue() && !$this->mode->attachedShortValuesOff()))) {
                 $this->failed[$option->name()] = true;
             }
             return;
@@ -709,10 +743,36 @@ final class SpecParser
                 continue;
             }
             $this->failed[$option->name()] = true;
-            if ($option->takesValue()) {
+            if ($option->takesValue() || $this->flagGivenEqualsValue($option, $token, $j + 2)) {
                 return;
             }
         }
+    }
+
+    /**
+     * Whether, under short flag values unexpected, a short flag is given an
+     * equals value: `$token[$at]` is the `=` right after its letter.
+     */
+    private function flagGivenEqualsValue(Option $option, string $token, int $at): bool
+    {
+        return $this->mode->shortFlagValuesUnexpected()
+            && !$option->takesValue()
+            && ($token[$at] ?? '') === '=';
+    }
+
+    /**
+     * The unexpected-value error of a short flag given an equals value: the
+     * value is the rest of the token after the `=` at `$token[$at]`.
+     *
+     * @param list<string> $names
+     */
+    private function unexpectedShortValue(Option $option, string $token, int $at, array $names, int $position): UsageError
+    {
+        $this->failed[$option->name()] = true;
+        return $this->error(UsageErrorKind::UnexpectedValue, [
+            'option' => $option->display(),
+            'value' => substr($token, $at + 1),
+        ], $names, $option->name(), '-' . $token[$at - 1], $position);
     }
 
     /**
@@ -740,13 +800,13 @@ final class SpecParser
      *
      * @param list<string> $names
      */
-    private function unknownOption(string $option, ?string $suggestion, string $token, array $names, ?string $spelling = null): UsageError
+    private function unknownOption(string $option, ?string $suggestion, string $token, array $names, ?string $spelling, int $position): UsageError
     {
         $params = ['option' => $option, 'suggestion' => $suggestion];
         if ($this->mode->rawUnknownTokens()) {
             $params['token'] = $token;
         }
-        return $this->error(UsageErrorKind::UnknownOption, $params, $names, null, $spelling ?? $option);
+        return $this->error(UsageErrorKind::UnknownOption, $params, $names, null, $spelling ?? $option, $position);
     }
 
     /**
@@ -841,12 +901,19 @@ final class SpecParser
     }
 
     /**
+     * `$index` orders conflicts as it always has: for a value taken from the
+     * next token it is that token's index. `$at`, where the option's own
+     * token stood, is what the option positions and the errors report.
+     *
      * @param array<string, list<mixed>> $given
      * @param array<string, int> $firstSeen
      */
-    private function record(array &$given, array &$firstSeen, Option $option, mixed $value, int $index, string $spelling): void
+    private function record(array &$given, array &$firstSeen, Option $option, mixed $value, int $index, string $spelling, string $token, ?int $at = null): void
     {
+        $at ??= $index;
         $given[$option->name()][] = $value;
+        $this->optionPositions[] = ['index' => $at, 'name' => $option->name(), 'token' => $token];
+        $this->firstToken[$option->name()] ??= $at;
         $firstSeen[$option->name()] ??= $index;
         $this->firstSpelling[$option->name()] ??= $spelling;
         if ($this->mode->keptSpellings()) {
@@ -867,7 +934,7 @@ final class SpecParser
     /**
      * @param list<string> $names
      */
-    private function convert(Option $option, string $raw, ?string $env, array $names, ?string $spelling = null): mixed
+    private function convert(Option $option, string $raw, ?string $env, array $names, ?string $spelling = null, ?int $position = null): mixed
     {
         $choices = $option->choices();
         if ($choices !== []) {
@@ -878,7 +945,7 @@ final class SpecParser
                     'choices' => $choices,
                     'suggestion' => Suggest::closest($raw, $choices),
                     'env' => $env,
-                ], $names, $option->name(), $spelling);
+                ], $names, $option->name(), $spelling, $position);
             }
             $enum = $option->enum();
             if ($enum !== null) {
@@ -896,14 +963,14 @@ final class SpecParser
             // overflow is rejected instead of saturating like `(int)` does.
             ValueType::Int => preg_match('/^[+-]?\d+\z/', $raw) === 1 && is_int(0 + $raw)
                 ? 0 + $raw
-                : $this->invalid($option, $raw, 'an integer', $env, $names, $spelling),
+                : $this->invalid($option, $raw, 'an integer', $env, $names, $spelling, $position),
             // is_numeric() without its surrounding whitespace, so ` 1.5` is
             // rejected as Int rejects ` 5`. `1e400` matches but casts to INF;
             // reject it like Int overflow.
             ValueType::Float => preg_match('/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z/', $raw) === 1
                 && is_finite((float) $raw)
                 ? (float) $raw
-                : $this->invalid($option, $raw, 'a number', $env, $names, $spelling),
+                : $this->invalid($option, $raw, 'a number', $env, $names, $spelling, $position),
         };
     }
 
@@ -933,30 +1000,32 @@ final class SpecParser
     }
 
     /** @param list<string> $names */
-    private function invalid(Option $option, string $raw, string $expected, ?string $env, array $names, ?string $spelling = null): UsageError
+    private function invalid(Option $option, string $raw, string $expected, ?string $env, array $names, ?string $spelling = null, ?int $position = null): UsageError
     {
         return $this->error(UsageErrorKind::InvalidValue, [
             'option' => $option->display(),
             'value' => $raw,
             'expected' => $expected,
             'env' => $env,
-        ], $names, $option->name(), $spelling);
+        ], $names, $option->name(), $spelling, $position);
     }
 
     /**
      * Under typed errors, every error also names the option's long name and
-     * the spelling argv typed (each null when there is none).
+     * the spelling argv typed (each null when there is none). Every error
+     * records the argv index of its token, outside the params so they stay
+     * as they were.
      *
      * @param array<string, mixed> $params
      * @param list<string> $names
      */
-    private function error(UsageErrorKind $kind, array $params, array $names, ?string $name = null, ?string $spelling = null): UsageError
+    private function error(UsageErrorKind $kind, array $params, array $names, ?string $name = null, ?string $spelling = null, ?int $position = null): UsageError
     {
         if ($this->mode->typedErrors()) {
             $params['name'] = $name;
             $params['spelling'] = $spelling;
         }
-        return UsageError::new($kind, $params, $names);
+        return UsageError::new($kind, $params, $names, $position);
     }
 
     /** @param list<CommandSpec> $path */
