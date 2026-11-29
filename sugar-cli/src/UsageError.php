@@ -31,15 +31,18 @@ final class UsageError
         private readonly array $command,
         private readonly array $others = [],
         private readonly ?ParsedArgs $partial = null,
+        private readonly ?int $position = null,
     ) {}
 
     /**
      * @param array<string, mixed> $params  see each {@see UsageErrorKind} case for its keys
      * @param list<string> $command  command path, root first
+     * @param int|null $position  argv index of the token the error is about
+     *        (see {@see position()}); null when no single token is
      */
-    public static function new(UsageErrorKind $kind, array $params, array $command): self
+    public static function new(UsageErrorKind $kind, array $params, array $command, ?int $position = null): self
     {
-        return new self($kind, $params, array_values($command));
+        return new self($kind, $params, array_values($command), [], null, $position);
     }
 
     /**
@@ -57,10 +60,10 @@ final class UsageError
         }
         $first = $errors[0];
         $others = array_map(
-            static fn (UsageError $error): UsageError => new self($error->kind, $error->params, $error->command),
+            static fn (UsageError $error): UsageError => new self($error->kind, $error->params, $error->command, [], null, $error->position),
             array_slice($errors, 1),
         );
-        return new self($first->kind, $first->params, $first->command, $others, $partial);
+        return new self($first->kind, $first->params, $first->command, $others, $partial, $first->position);
     }
 
     public function kind(): UsageErrorKind
@@ -123,6 +126,30 @@ final class UsageError
     {
         $token = $this->params['token'] ?? null;
         return is_string($token) ? $token : null;
+    }
+
+    /**
+     * The argv index of the token this error is about, counted like
+     * {@see ParsedArgs::argumentPositions()} (0 is the first element of the
+     * `$argv` handed to {@see CommandSpec::parse()}), or null when no single
+     * argv token is: an error from an environment variable, a required
+     * option nobody gave, or a positional count.
+     *
+     * An error about an option occurrence points at the option's own token,
+     * not at a value that followed it: `--model` for a missing value,
+     * `--max-turns` in `--max-turns abc` for an invalid one, the group `-vxz`
+     * for its unknown letter `-x`. An unknown command points at the
+     * positional that named it. A conflict or a requirement points at the
+     * first argv occurrence of the option it names first, or is null when
+     * that option came from its variable. Every parse records it, whatever
+     * the modes; {@see params()} and every other accessor answer as they
+     * would without it. Each entry of {@see errors()} carries its own, so a
+     * collect-errors caller can merge these errors with its own in argv
+     * order.
+     */
+    public function position(): ?int
+    {
+        return $this->position;
     }
 
     /**

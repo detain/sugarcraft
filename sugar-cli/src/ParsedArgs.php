@@ -21,8 +21,11 @@ namespace SugarCraft\Cli;
  * ({@see argumentPositions()}) and each subcommand ({@see commandPositions()},
  * {@see verbPosition()}), so a caller can tell `foo doctor bar` from
  * `foo bar doctor` under {@see ParseOptions::withVerbsAnywhere()}, or a
- * positional typed before an option from one typed after it. The positions
- * are additive: every other accessor answers as it would without them.
+ * positional typed before an option from one typed after it. It records
+ * each option occurrence too ({@see optionPositions()}): its argv index, its
+ * long name and its token, so `-p --version` is told from `--version -p`.
+ * The positions are additive: every other accessor answers as it would
+ * without them.
  *
  * Original work: no charmbracelet upstream parses argv.
  */
@@ -36,6 +39,7 @@ final class ParsedArgs
      * @param array<array-key, list<mixed>> $spellings
      * @param list<int> $argumentPositions
      * @param list<int> $commandPositions
+     * @param list<array{index: int, name: string, token: string}> $optionPositions
      */
     private function __construct(
         private readonly array $command,
@@ -45,6 +49,7 @@ final class ParsedArgs
         private readonly array $spellings,
         private readonly array $argumentPositions,
         private readonly array $commandPositions,
+        private readonly array $optionPositions,
     ) {}
 
     /**
@@ -55,7 +60,10 @@ final class ParsedArgs
      * @param array<array-key, list<mixed>> $spellings  typed spelling => values in argv order (see {@see spellings()})
      * @param list<int>|null $argumentPositions  argv index of each positional, one per argument; null when unknown
      * @param list<int>|null $commandPositions  argv index of each subcommand, one per command after the root; null when unknown
-     * @throws \InvalidArgumentException when a position list does not have one entry per argument or per subcommand
+     * @param list<array{index: int, name: string, token: string}>|null $optionPositions  each option occurrence in argv order
+     *        (see {@see optionPositions()}); null when unknown
+     * @throws \InvalidArgumentException when a position list does not have one entry per argument or per subcommand,
+     *         or an option position is not an int index with string name and token
      */
     public static function new(
         array $command,
@@ -65,6 +73,7 @@ final class ParsedArgs
         array $spellings = [],
         ?array $argumentPositions = null,
         ?array $commandPositions = null,
+        ?array $optionPositions = null,
     ): self {
         $command = array_values($command);
         $arguments = array_values($arguments);
@@ -82,6 +91,18 @@ final class ParsedArgs
                 count($commandPositions),
             ));
         }
+        $occurrences = [];
+        foreach ($optionPositions ?? [] as $entry) {
+            if (
+                !is_array($entry)
+                || !is_int($entry['index'] ?? null)
+                || !is_string($entry['name'] ?? null)
+                || !is_string($entry['token'] ?? null)
+            ) {
+                throw new \InvalidArgumentException('Each option position needs an int "index" and a string "name" and "token".');
+            }
+            $occurrences[] = ['index' => $entry['index'], 'name' => $entry['name'], 'token' => $entry['token']];
+        }
         return new self(
             $command,
             $values,
@@ -90,6 +111,7 @@ final class ParsedArgs
             $spellings,
             array_values($argumentPositions ?? []),
             array_values($commandPositions ?? []),
+            $occurrences,
         );
     }
 
@@ -203,6 +225,31 @@ final class ParsedArgs
     public function verbPosition(): ?int
     {
         return $this->commandPositions === [] ? null : $this->commandPositions[count($this->commandPositions) - 1];
+    }
+
+    /**
+     * Every option occurrence the parse accepted, in argv order: `index` is
+     * the argv index of the option's token, counted like
+     * {@see argumentPositions()}; `name` is the option's long name without
+     * dashes, whatever spelling argv used; `token` is the whole argv token as
+     * typed (`--model=gpt`, `-m`, or `-vm` for each of its two letters). A
+     * value given in the next token is not an occurrence of its own: the
+     * entry points at the option before it.
+     *
+     * Unlike {@see spellings()} this is recorded by every parse, whatever the
+     * modes, and lists every command level: an ancestor option typed before
+     * the subcommand is listed even when it takes no part in the
+     * subcommand's parse, so a caller can tell `-p x doctor` from
+     * `doctor -p x`. An occurrence that failed (a missing or invalid value,
+     * an unknown option) is not listed; its {@see UsageError::position()}
+     * says where it stood. Empty for a result built by {@see new()} without
+     * option positions.
+     *
+     * @return list<array{index: int, name: string, token: string}>
+     */
+    public function optionPositions(): array
+    {
+        return $this->optionPositions;
     }
 
     private function assertKnown(string $name): void

@@ -232,6 +232,7 @@ $result->value('verbose');   // -vv => 2
 $result->arguments();        // positionals, including everything after --
 $result->argumentPositions(); // argv index of each positional
 $result->verbPosition();     // argv index of the subcommand, or null at the root
+$result->optionPositions();  // [['index' => 0, 'name' => 'verbose', 'token' => '-v'], ...]
 ```
 
 Parse rules:
@@ -265,8 +266,20 @@ Parse rules:
   root; `verbPosition()` is the last, or null at the root). Indexes count
   every argv element, option values and `--` included, so a caller can tell
   `foo doctor bar` from `foo bar doctor`, or a positional typed before an
-  option from one typed after it. The positions are additive: every other
-  accessor answers as before.
+  option from one typed after it. `ParsedArgs::optionPositions()` lists every
+  accepted option occurrence in argv order as `index` (the argv index of the
+  option's own token, not of a value after it), `name` (the long name,
+  whatever the spelling) and `token` (the whole token as typed, so both
+  letters of `-vm` name `-vm`). It covers every command level, an ancestor
+  option before the subcommand included, so `-p --version` is told from
+  `--version -p` and `-p x doctor` from `doctor -p x`. Every `UsageError`
+  carries `position()` too: the argv index of the token it is about (an
+  option's own token, an unknown command's positional, a conflict's or
+  requirement's first argv occurrence), or null when no single token is (an
+  environment value, a missing required option, a positional count). Each
+  entry of `errors()` has its own, so a caller can merge them with its own
+  errors in argv order. The positions are additive: every other accessor,
+  `params()` included, answers as before.
 - **Groups.** `withGroup('Model')` sorts options into help sections;
   `CommandSpec::groups()` returns them in first-appearance order.
 
@@ -344,6 +357,14 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
 - **Lone dash unknown** — `withLoneDashUnknown()`. A lone `-` on its own is
   an unknown option instead of a positional. It is still taken as an
   option's value (`--input -`), and after `--` it is a positional.
+- **Short flag values unexpected** — `withShortFlagValuesUnexpected()`. A
+  short flag directly followed by `=` is a `UsageErrorKind::UnexpectedValue`
+  error for that flag, with the text after `=` as its value, as
+  `--force=x` is: `gc -f=x` reports that `-f` takes no value. In a group,
+  `-vf=x` records `-v` first. A switch word is rejected too (`-f=yes`), as
+  `withSwitchValues()` covers the long spelling only. Without the mode, a
+  group reads the `=` as an unknown option `-=`, and short grouping off
+  reports the whole `-f=x` as unknown.
 
 Per-option modes on `Option`:
 
