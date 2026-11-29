@@ -20,7 +20,8 @@ use SugarCraft\Core\Concerns\Mutable;
  * - **Option-like values are not values** ({@see withDashValuesAsOptions()}):
  *   a token that starts with `-` is never taken as an option's value, and a
  *   negative number is option-shaped too, so `--max-cost -5` is a missing
- *   value and `-5` is never a positional. `--name=-5` still passes one.
+ *   value and `-5` is never a positional. `--name=-5` still passes one. A
+ *   lone `-` (stdin by convention) is the exception: it is still a value.
  * - **Verbs anywhere** ({@see withVerbsAnywhere()}): a subcommand is
  *   recognized after other positionals, so `foo doctor` selects `doctor`
  *   with the positional `foo`. The command before the verb must accept the
@@ -79,7 +80,7 @@ final class ParseOptions
         return $this->mutate(['collectErrors' => $on]);
     }
 
-    /** Option-like values are not values: a dash-leading token, a negative number included, is never a value. */
+    /** Option-like values are not values: a dash-leading token, a negative number included, is never a value (a lone `-` still is). */
     public function withDashValuesAsOptions(bool $on = true): self
     {
         return $this->mutate(['dashValuesAsOptions' => $on]);

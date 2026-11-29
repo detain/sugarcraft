@@ -444,7 +444,7 @@ echo $logo->render(ColorProfile::detectTerminal(null, STDOUT));</code></pre>
 <tbody>
 <tr><td><code>static new(): self</code></td><td>Every mode off: the default parse rules.</td></tr>
 <tr><td><code>withCollectErrors(bool $on = true): self</code></td><td>Collect errors: keep parsing after an error and report every one.</td></tr>
-<tr><td><code>withDashValuesAsOptions(bool $on = true): self</code></td><td>Option-like values are not values: a dash-leading token, a negative number included, is never a value.</td></tr>
+<tr><td><code>withDashValuesAsOptions(bool $on = true): self</code></td><td>Option-like values are not values: a dash-leading token, a negative number included, is never a value (a lone <code>-</code> still is).</td></tr>
 <tr><td><code>withVerbsAnywhere(bool $on = true): self</code></td><td>Verbs anywhere: a subcommand is recognized after other positionals.</td></tr>
 <tr><td><code>withShortGroupingOff(bool $on = true): self</code></td><td>Short grouping off: <code>-pv</code> is one unknown option, not <code>-p -v</code>.</td></tr>
 <tr><td><code>withKeptSpellings(bool $on = true): self</code></td><td>Short spelling kept: record the spelling argv typed for each option.</td></tr>

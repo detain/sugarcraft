@@ -376,6 +376,28 @@ final class ParseModesTest extends TestCase
         self::assertSame('6', $parsed->value('limit'));
     }
 
+    public function testKeptSpellingsDropAnOutsideOptionSharingTheLeafsSpelling(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::value('name')->withShort('n'))
+            ->withSubcommand(
+                CommandSpec::new('doctor')
+                    ->withOption(Option::value('number')->withShort('n')->withType(ValueType::Int)),
+            );
+
+        $parsed = $this->ok($spec, ['-n', 'a', 'doctor', '-n', '3'], ParseOptions::new()->withKeptSpellings());
+
+        self::assertSame(['-n' => [3]], $parsed->spellings());
+        self::assertSame(3, $parsed->value('number'));
+    }
+
+    public function testDashValuesAsOptionsStillTakesALoneDashAsAValue(): void
+    {
+        $parsed = $this->ok(self::spec(), ['--model', '-'], ParseOptions::new()->withDashValuesAsOptions());
+
+        self::assertSame('-', $parsed->value('model'));
+    }
+
     public function testParsedArgsCarriesSpellingsItWasBuiltWith(): void
     {
         $args = ParsedArgs::new(['app'], ['force' => true], ['force' => ValueSource::Argv], [], ['-f' => [true]]);
@@ -445,6 +467,41 @@ final class ParseModesTest extends TestCase
             array_map(static fn (UsageError $e): UsageErrorKind => $e->kind(), $error->errors()),
         );
         self::assertFalse($error->partial()?->value('verbose'));
+    }
+
+    public function testCollectErrorsNeverSkipsTheEndOfOptionsMarkerAsAStandIn(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::value('name'))
+            ->withMaxArguments(1);
+        $error = $this->error($spec, ['--name', '--', '--weird'], ParseOptions::new()->withCollectErrors());
+
+        self::assertSame(
+            [UsageErrorKind::MissingValue],
+            array_map(static fn (UsageError $e): UsageErrorKind => $e->kind(), $error->errors()),
+        );
+        self::assertSame(['--weird'], $error->partial()?->arguments());
+    }
+
+    public function testCollectErrorsDoesNotReportATypedRequiredOptionMissing(): void
+    {
+        $required = CommandSpec::new('app')
+            ->withOption(Option::value('count')->withType(ValueType::Int)->withRequired());
+        $requiredBy = CommandSpec::new('app')
+            ->withOption(Option::value('count')->withType(ValueType::Int))
+            ->withOption(Option::flag('all'))
+            ->requires('all', 'count');
+        $collect = ParseOptions::new()->withCollectErrors();
+        $kinds = fn (CommandSpec $spec, array $argv): array => array_map(
+            static fn (UsageError $e): UsageErrorKind => $e->kind(),
+            $this->error($spec, $argv, $collect)->errors(),
+        );
+
+        self::assertSame([UsageErrorKind::InvalidValue], $kinds($required, ['--count', 'abc']));
+        self::assertSame([UsageErrorKind::MissingValue], $kinds($required, ['--count']));
+        self::assertSame([UsageErrorKind::MissingOption], $kinds($required, []), 'an untyped required option is still missing');
+        self::assertSame([UsageErrorKind::InvalidValue], $kinds($requiredBy, ['--all', '--count', 'abc']), 'nor missing as a requirement');
+        self::assertSame([UsageErrorKind::MissingRequirement], $kinds($requiredBy, ['--all']));
     }
 
     public function testContinueAfterMissingValueJudgesTheNextToken(): void

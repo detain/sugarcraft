@@ -295,7 +295,8 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
 - **Option-like values are not values** — `withDashValuesAsOptions()`. A
   dash-leading token is never taken as a value, negative numbers included:
   `--max-cost -5` is a missing value and `-5` is never a positional.
-  `--max-cost=-5` still passes one.
+  `--max-cost=-5` still passes one. A lone `-` (stdin by convention) is the
+  exception: it is still taken as a value.
 - **Verbs anywhere** — `withVerbsAnywhere()`. A subcommand is recognized
   after other positionals: `foo doctor` selects `doctor` with the positional
   `foo` (the command before the verb must accept positionals).

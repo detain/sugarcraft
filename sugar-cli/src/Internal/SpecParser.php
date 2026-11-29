@@ -30,11 +30,17 @@ final class SpecParser
     /** @var list<UsageError> errors kept by a collect-errors parse */
     private array $errors = [];
 
-    /** @var array<array-key, list<mixed>> typed spelling => values, under kept spellings (`-5` is an int key) */
+    /**
+     * Every recorded occurrence under kept spellings, in argv order. The long
+     * name rides along because one spelling can name two options: a
+     * non-persistent ancestor's `-n` before the subcommand, the leaf's after.
+     *
+     * @var list<array{0: string, 1: string, 2: mixed}>  [typed spelling, long name, value]
+     */
     private array $spelled = [];
 
-    /** @var array<array-key, string> typed spelling => long name, under kept spellings */
-    private array $spelledName = [];
+    /** @var array<string, true> long names whose argv occurrence already failed */
+    private array $failed = [];
 
     /** @var array<string, string> long name => the spelling argv first typed */
     private array $firstSpelling = [];
@@ -106,6 +112,7 @@ final class SpecParser
                     if ($inline !== null) {
                         $value = $option->switchValues() ? self::switchWord($inline) : null;
                         if ($value === null) {
+                            $this->failed[$option->name()] = true;
                             $stop = $this->fail($option->switchValues()
                                 ? $this->invalid($option, $inline, 'one of ' . implode(', ', [...self::SWITCH_TRUE_WORDS, ...self::SWITCH_FALSE_WORDS]), null, $names, $spelling)
                                 : $this->error(UsageErrorKind::UnexpectedValue, [
@@ -253,20 +260,24 @@ final class SpecParser
                 // The option-shaped token stood where the value belonged, so
                 // a collecting parse takes it as the value's stand-in and
                 // moves on, unless it is told to judge that token too.
-                if ($next !== null && $this->mode->collectErrors() && !$this->mode->continueAfterMissingValue()) {
+                // A bare `--` is never skipped: it still ends the options.
+                if ($next !== null && $next !== '--' && $this->mode->collectErrors() && !$this->mode->continueAfterMissingValue()) {
                     $i++;
                 }
+                $this->failed[$option->name()] = true;
                 return $this->fail($this->error(UsageErrorKind::MissingValue, $params, $names, $option->name(), $spelling));
             }
             $raw = $argv[++$i];
         }
         if ($raw === '' && $option->nonEmpty()) {
+            $this->failed[$option->name()] = true;
             return $this->fail($this->error(UsageErrorKind::EmptyValue, [
                 'option' => $option->display(),
             ], $names, $option->name(), $spelling));
         }
         $value = $this->convert($option, $raw, null, $names, $spelling);
         if ($value instanceof UsageError) {
+            $this->failed[$option->name()] = true;
             return $this->fail($value);
         }
         return [$value];
@@ -431,8 +442,10 @@ final class SpecParser
             }
         }
 
+        // An option whose argv occurrence already failed was typed: its own
+        // error says what is wrong, so it is not also reported missing.
         foreach ($leafOptions as $option) {
-            if ($option->required() && !$present($option->name())) {
+            if ($option->required() && !$present($option->name()) && !isset($this->failed[$option->name()])) {
                 // A conflict set silenced this env variable: telling the user
                 // to set it would be wrong, since it already is.
                 $envName = $option->env();
@@ -459,7 +472,7 @@ final class SpecParser
                 }
                 $triggerEnv = $envSource($name);
                 foreach ($needs as $need) {
-                    if ($present($need)) {
+                    if ($present($need) || isset($this->failed[$need])) {
                         continue;
                     }
                     $above = $suppliedAbove($need);
@@ -527,9 +540,9 @@ final class SpecParser
     private function leafSpellings(array $leafOptions): array
     {
         $spellings = [];
-        foreach ($this->spelled as $spelling => $values) {
-            if (isset($leafOptions[$this->spelledName[$spelling]])) {
-                $spellings[$spelling] = $values;
+        foreach ($this->spelled as [$spelling, $name, $value]) {
+            if (isset($leafOptions[$name])) {
+                $spellings[$spelling][] = $value;
             }
         }
         return $spellings;
@@ -675,8 +688,7 @@ final class SpecParser
         $firstSeen[$option->name()] ??= $index;
         $this->firstSpelling[$option->name()] ??= $spelling;
         if ($this->mode->keptSpellings()) {
-            $this->spelled[$spelling][] = $value;
-            $this->spelledName[$spelling] = $option->name();
+            $this->spelled[] = [$spelling, $option->name(), $value];
         }
     }
 
