@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'le mot de confirmation à saisir ne doit pas être vide',
+    'confirm.affirmatives_empty' => 'l\'ensemble des touches affirmatives doit contenir au moins une touche non vide',
 ];

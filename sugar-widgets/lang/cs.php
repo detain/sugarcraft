@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'potvrzovací slovo k napsání nesmí být prázdné',
+    'confirm.affirmatives_empty' => 'sada potvrzovacích kláves musí obsahovat alespoň jednu neprázdnou klávesu',
 ];

@@ -46,6 +46,31 @@ use SugarCraft\Widgets\Lang;
  * pending with no typed text, so a stale answer never stands for a question
  * or word that was not answered.
  *
+ * Four opt-in modes let a host keep its own single-key gate on Confirm; each
+ * is off by default, so `Confirm::new()` behaves as described above:
+ *
+ * - **Affirmative set** ({@see withAffirmatives()}): the keys that confirm,
+ *   as a list of strings matched case-insensitively and multibyte-safe
+ *   (`mb_strtolower` on both sides), for a localized affirmative such as
+ *   German `j` or Russian `д`. The default set is `y`, which covers `y` and
+ *   `Y`. An affirmative wins over `n`/`N`.
+ * - **Cancel on other key** ({@see withCancelOnOtherKey()}): any key press
+ *   that is not an affirmative cancels, Enter, Space, Ctrl and Alt chords
+ *   (Ctrl+Y included) among them, instead of leaving the prompt pending.
+ *   Key releases are still ignored.
+ * - **No hint** ({@see withHint()} given false): view() prints the prompt
+ *   without the ` [y/n]` suffix, for a host whose localized prompt carries
+ *   its own hint.
+ * - **Silent resolution** ({@see withResolvedCmd()} given false): the
+ *   resolving key returns a null Cmd instead of the ConfirmResolvedMsg
+ *   Cmd; the result is read from the returned model through
+ *   {@see answer()} (true confirmed, false cancelled, null pending) or
+ *   {@see isConfirmed()} and {@see isCancelled()}.
+ *
+ * The affirmative set and cancel on other key shape the single-key mode
+ * only; with a typed word set, keys type into the buffer as before. The hint
+ * belongs to the single-key view only. Silent resolution covers both modes.
+ *
  * Original SugarCraft work: charmbracelet/bubbles has no confirm component,
  * so there is no upstream Mirrors citation (huh's Confirm field is ported
  * separately as sugar-forms `Field\Confirm`, a form toggle with no typed
@@ -55,8 +80,12 @@ final class Confirm implements Model
 {
     use Mutable;
 
+    /** The default affirmative set: `y`, matched case-insensitively, so `Y` too. */
+    private const DEFAULT_AFFIRMATIVES = ['y'];
+
     /**
      * @param ?bool $answer null while pending, true once confirmed, false once cancelled
+     * @param list<string> $affirmatives lower-cased keys that confirm in single-key mode
      */
     private function __construct(
         public readonly string $prompt,
@@ -64,6 +93,10 @@ final class Confirm implements Model
         public readonly string $typed,
         public readonly ?bool $answer,
         public readonly bool $rejected,
+        public readonly array $affirmatives,
+        public readonly bool $cancelOnOtherKey,
+        public readonly bool $hint,
+        public readonly bool $resolvedCmd,
     ) {
     }
 
@@ -75,6 +108,10 @@ final class Confirm implements Model
             typed: '',
             answer: null,
             rejected: false,
+            affirmatives: self::DEFAULT_AFFIRMATIVES,
+            cancelOnOtherKey: false,
+            hint: true,
+            resolvedCmd: true,
         );
     }
 
@@ -96,10 +133,13 @@ final class Confirm implements Model
         if ($this->answer !== null
             || !$msg instanceof KeyMsg
             || $msg instanceof KeyReleaseMsg
-            || $msg->ctrl
-            || $msg->alt
         ) {
             return [$this, null];
+        }
+        if ($msg->ctrl || $msg->alt) {
+            // A chord never answers yes (Ctrl+Y is redo in many hosts); in
+            // cancel-on-other-key mode it is just another non-affirmative key.
+            return $this->word === '' && $this->cancelOnOtherKey ? $this->resolve(false) : [$this, null];
         }
         if ($msg->type === KeyType::Escape) {
             return $this->resolve(false);
@@ -111,7 +151,7 @@ final class Confirm implements Model
     public function view(): string
     {
         if ($this->word === '') {
-            return $this->prompt . ' [y/n]';
+            return $this->hint ? $this->prompt . ' [y/n]' : $this->prompt;
         }
         return $this->prompt . "\n> " . $this->typed;
     }
@@ -136,6 +176,45 @@ final class Confirm implements Model
     public function typed(): string
     {
         return $this->typed;
+    }
+
+    /**
+     * The resolution result: true once confirmed, false once cancelled, null
+     * while pending. The way to read the answer in silent-resolution mode,
+     * where the resolving key returns no Cmd.
+     */
+    public function answer(): ?bool
+    {
+        return $this->answer;
+    }
+
+    /**
+     * The keys that confirm in single-key mode, lower-cased; `['y']` by
+     * default, which matches `y` and `Y`.
+     *
+     * @return list<string>
+     */
+    public function affirmatives(): array
+    {
+        return $this->affirmatives;
+    }
+
+    /** True in cancel-on-other-key mode. */
+    public function cancelsOnOtherKey(): bool
+    {
+        return $this->cancelOnOtherKey;
+    }
+
+    /** True while view() adds the ` [y/n]` hint in single-key mode (the default). */
+    public function showsHint(): bool
+    {
+        return $this->hint;
+    }
+
+    /** True while the resolving key returns a ConfirmResolvedMsg Cmd (the default). */
+    public function sendsResolvedCmd(): bool
+    {
+        return $this->resolvedCmd;
     }
 
     public function isConfirmed(): bool
@@ -195,6 +274,71 @@ final class Confirm implements Model
         return $this->mutate(['prompt' => $clean, 'typed' => '', 'answer' => null, 'rejected' => false]);
     }
 
+    /**
+     * Affirmative-set mode: the keys that confirm in single-key mode, matched
+     * case-insensitively and multibyte-safe, for a locale's taught
+     * affirmative (`['y', 'j']` for German, `['y', 'д']` for Russian). The
+     * set replaces the default `['y']`, so keep `'y'` in it to go on
+     * accepting `y`. Each key is sanitized like the prompt and lower-cased;
+     * duplicates collapse. An affirmative wins over `n`/`N`. Typed-word mode
+     * ignores the set. An answered prompt becomes pending again.
+     *
+     * @param list<string> $keys
+     * @throws \InvalidArgumentException when no key is left once sanitized, or a key is not a string
+     */
+    public function withAffirmatives(array $keys): self
+    {
+        $set = [];
+        foreach ($keys as $key) {
+            if (!\is_string($key)) {
+                throw new \InvalidArgumentException(Lang::t('confirm.affirmatives_empty'));
+            }
+            $clean = mb_strtolower(self::cleanLine($key));
+            if ($clean !== '' && !\in_array($clean, $set, true)) {
+                $set[] = $clean;
+            }
+        }
+        if ($set === []) {
+            throw new \InvalidArgumentException(Lang::t('confirm.affirmatives_empty'));
+        }
+        return $this->rearmWith(['affirmatives' => $set]);
+    }
+
+    /**
+     * Cancel-on-other-key mode: in single-key mode, any key press that is not
+     * an affirmative cancels (Enter, Space, `x`, Ctrl and Alt chords such as
+     * Ctrl+Y) instead of leaving the prompt pending; `false` restores the
+     * default. Key releases and non-key messages are still ignored, and
+     * typed-word mode is unaffected. An answered prompt becomes pending again.
+     */
+    public function withCancelOnOtherKey(bool $cancel = true): self
+    {
+        return $this->rearmWith(['cancelOnOtherKey' => $cancel]);
+    }
+
+    /**
+     * No-hint mode: `false` makes view() print the single-key prompt without
+     * the ` [y/n]` suffix, for a host whose localized prompt teaches its own
+     * keys; `true` (the default) restores it. Typed-word mode shows no hint
+     * either way. An answered prompt becomes pending again.
+     */
+    public function withHint(bool $show = true): self
+    {
+        return $this->rearmWith(['hint' => $show]);
+    }
+
+    /**
+     * Silent-resolution mode: `false` makes the resolving key return a null
+     * Cmd instead of the {@see ConfirmResolvedMsg} Cmd, so a host that
+     * handles the key synchronously reads the result from the returned model
+     * through {@see answer()}; `true` (the default) restores the Cmd. An
+     * answered prompt becomes pending again.
+     */
+    public function withResolvedCmd(bool $send = true): self
+    {
+        return $this->rearmWith(['resolvedCmd' => $send]);
+    }
+
     /** Pending again, with no typed text, keeping the prompt and the word. */
     public function reset(): self
     {
@@ -206,14 +350,15 @@ final class Confirm implements Model
      */
     private function updateSingleKey(KeyMsg $msg): array
     {
-        if ($msg->type !== KeyType::Char) {
-            return [$this, null];
+        if ($msg->type === KeyType::Char) {
+            if (\in_array(mb_strtolower($msg->rune), $this->affirmatives, true)) {
+                return $this->resolve(true);
+            }
+            if ($msg->rune === 'n' || $msg->rune === 'N') {
+                return $this->resolve(false);
+            }
         }
-        return match ($msg->rune) {
-            'y', 'Y' => $this->resolve(true),
-            'n', 'N' => $this->resolve(false),
-            default => [$this, null],
-        };
+        return $this->cancelOnOtherKey ? $this->resolve(false) : [$this, null];
     }
 
     /**
@@ -246,12 +391,30 @@ final class Confirm implements Model
     }
 
     /**
-     * @return array{0: Confirm, 1: \Closure}
+     * @return array{0: Confirm, 1: ?\Closure}
      */
     private function resolve(bool $confirmed): array
     {
         $next = $this->mutate(['answer' => $confirmed, 'rejected' => false]);
+        if (!$this->resolvedCmd) {
+            return [$next, null];
+        }
         return [$next, Cmd::send(new ConfirmResolvedMsg($next->prompt, $confirmed))];
+    }
+
+    /**
+     * A mode change on an answered prompt re-arms it, as withPrompt() does,
+     * since the answer was given under the old rules; a pending prompt keeps
+     * what was typed.
+     *
+     * @param array<string, mixed> $changes
+     */
+    private function rearmWith(array $changes): self
+    {
+        if ($this->answer === null) {
+            return $this->mutate($changes);
+        }
+        return $this->mutate([...$changes, 'typed' => '', 'answer' => null, 'rejected' => false]);
     }
 
     /**

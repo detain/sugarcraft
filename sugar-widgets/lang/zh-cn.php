@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => '需要输入的确认词不能为空',
+    'confirm.affirmatives_empty' => '确认键集合必须至少包含一个非空按键',
 ];

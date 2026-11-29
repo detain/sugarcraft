@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => '입력할 확인 단어는 비어 있을 수 없습니다',
+    'confirm.affirmatives_empty' => '긍정 키 집합에는 비어 있지 않은 키가 하나 이상 있어야 합니다',
 ];

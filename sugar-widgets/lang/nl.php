@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'het te typen bevestigingswoord mag niet leeg zijn',
+    'confirm.affirmatives_empty' => 'de set bevestigingstoetsen moet ten minste één niet-lege toets bevatten',
 ];

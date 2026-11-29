@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'słowo potwierdzenia do wpisania nie może być puste',
+    'confirm.affirmatives_empty' => 'zestaw klawiszy potwierdzenia musi zawierać co najmniej jeden niepusty klawisz',
 ];

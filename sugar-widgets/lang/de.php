@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'das einzugebende Bestätigungswort darf nicht leer sein',
+    'confirm.affirmatives_empty' => 'die Menge der Bestätigungstasten muss mindestens eine nicht leere Taste enthalten',
 ];

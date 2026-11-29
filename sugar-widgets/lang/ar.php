@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'يجب ألا تكون كلمة التأكيد المكتوبة فارغة',
+    'confirm.affirmatives_empty' => 'يجب أن تحتوي مجموعة مفاتيح التأكيد على مفتاح واحد غير فارغ على الأقل',
 ];

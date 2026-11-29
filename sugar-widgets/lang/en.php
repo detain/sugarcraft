@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'the typed confirmation word must not be empty',
+    'confirm.affirmatives_empty' => 'the affirmative key set must hold at least one non-empty key',
 ];

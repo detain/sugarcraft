@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'la parola di conferma da digitare non deve essere vuota',
+    'confirm.affirmatives_empty' => 'l\'insieme dei tasti affermativi deve contenere almeno un tasto non vuoto',
 ];

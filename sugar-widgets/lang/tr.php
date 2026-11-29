@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'yazılacak onay sözcüğü boş olamaz',
+    'confirm.affirmatives_empty' => 'onay tuşu kümesi en az bir boş olmayan tuş içermelidir',
 ];

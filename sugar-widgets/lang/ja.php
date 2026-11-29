@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => '入力する確認語は空にできません',
+    'confirm.affirmatives_empty' => '肯定キーの集合には空でないキーが少なくとも 1 つ必要です',
 ];

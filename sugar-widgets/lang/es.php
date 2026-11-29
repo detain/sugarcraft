@@ -53,4 +53,5 @@ return [
 
     // Confirm/Confirm.php
     'confirm.word_empty' => 'la palabra de confirmación que se debe escribir no puede estar vacía',
+    'confirm.affirmatives_empty' => 'el conjunto de teclas afirmativas debe contener al menos una tecla no vacía',
 ];
