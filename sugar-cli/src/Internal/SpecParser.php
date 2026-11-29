@@ -76,6 +76,13 @@ final class SpecParser
         /** @var array<string, int> $firstSeen  long name => argv index of first occurrence */
         $firstSeen = [];
         $arguments = [];
+        // Verbs anywhere: the positionals typed before a verb belong to the
+        // command they follow, so each command on the path counts its own
+        // against its own limits. $owned[k] is $path[k]'s count; the leaf
+        // owns the arguments from $leafStart on.
+        /** @var list<int> $owned */
+        $owned = [];
+        $leafStart = 0;
         $endOfOptions = false;
         $count = count($argv);
 
@@ -213,6 +220,8 @@ final class SpecParser
             if (($arguments === [] || $this->mode->verbsAnywhere()) && $current->subcommands() !== []) {
                 $sub = $current->subcommand($token);
                 if ($sub !== null) {
+                    $owned[] = count($arguments) - $leafStart;
+                    $leafStart = count($arguments);
                     $path[] = $sub;
                     $names[] = $sub->name();
                     [$long, $short] = self::visible($path);
@@ -233,7 +242,7 @@ final class SpecParser
             $arguments[] = $token;
         }
 
-        return $this->resolve($path, $names, $given, $firstSeen, $arguments, $env);
+        return $this->resolve($path, $names, $given, $firstSeen, $arguments, $owned, $leafStart, $env);
     }
 
     /**
@@ -289,6 +298,8 @@ final class SpecParser
      * @param array<string, list<mixed>> $given
      * @param array<string, int> $firstSeen
      * @param list<string> $arguments
+     * @param list<int> $owned  the positional count of each command before the leaf
+     * @param int $leafStart  the index in $arguments where the leaf's own begin
      * @param array<string, string> $env
      */
     private function resolve(
@@ -297,6 +308,8 @@ final class SpecParser
         array $given,
         array $firstSeen,
         array $arguments,
+        array $owned,
+        int $leafStart,
         array $env,
     ): ParsedArgs|UsageError {
         $options = self::pathOptions($path);
@@ -497,8 +510,25 @@ final class SpecParser
             }
         }
 
+        // A command before the verb takes only the positionals typed before
+        // it, so only its maximum applies: its minimum is for a run that
+        // stops at it, and with no positionals it was never asked for any.
+        foreach ($owned as $level => $ownCount) {
+            $max = $path[$level]->effectiveMaxArguments();
+            if ($max !== null && $ownCount > $max) {
+                $stop = $this->fail($this->error(UsageErrorKind::TooManyArguments, [
+                    'command' => implode(' ', array_slice($names, 0, $level + 1)),
+                    'max' => $max,
+                    'given' => $ownCount,
+                ], array_slice($names, 0, $level + 1)));
+                if ($stop !== null) {
+                    return $stop;
+                }
+            }
+        }
+
         $leaf = $path[count($path) - 1];
-        $argumentCount = count($arguments);
+        $argumentCount = count($arguments) - $leafStart;
         if ($argumentCount < $leaf->minArguments()) {
             $stop = $this->fail($this->error(UsageErrorKind::TooFewArguments, [
                 'command' => implode(' ', $names),

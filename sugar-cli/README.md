@@ -299,7 +299,10 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
   exception: it is still taken as a value.
 - **Verbs anywhere** — `withVerbsAnywhere()`. A subcommand is recognized
   after other positionals: `foo doctor` selects `doctor` with the positional
-  `foo` (the command before the verb must accept positionals).
+  `foo`. A positional belongs to the command it follows: the command before
+  the verb must accept it and its `withMaxArguments()` caps how many, while
+  the subcommand's minimum and maximum count only the positionals after the
+  verb. `arguments()` still lists them all in argv order.
 - **Short grouping off** — `withShortGroupingOff()`. A short option stands
   alone as `-x`: `-pv` is one unknown option, not `-p -v`, and `-mgpt` is
   not an attached value.

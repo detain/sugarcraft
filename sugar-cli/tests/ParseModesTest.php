@@ -322,6 +322,42 @@ final class ParseModesTest extends TestCase
         self::assertSame(UsageErrorKind::UnknownCommand, $error->kind());
     }
 
+    public function testVerbsAnywhereHoldsPositionalsBeforeTheVerbToTheirOwnCommandsMaximum(): void
+    {
+        $spec = CommandSpec::new('tool')
+            ->withMaxArguments(1)
+            ->withSubcommand(CommandSpec::new('doctor')->withMaxArguments(null));
+        $anywhere = ParseOptions::new()->withVerbsAnywhere();
+
+        $error = $this->error($spec, ['foo', 'bar', 'doctor'], $anywhere);
+        self::assertSame(UsageErrorKind::TooManyArguments, $error->kind());
+        self::assertSame('tool', $error->params()['command']);
+        self::assertSame(1, $error->params()['max']);
+        self::assertSame(2, $error->params()['given']);
+
+        $parsed = $this->ok($spec, ['foo', 'doctor', 'x', 'y'], $anywhere);
+        self::assertSame(['tool', 'doctor'], $parsed->command());
+        self::assertSame(['foo', 'x', 'y'], $parsed->arguments());
+    }
+
+    public function testVerbsAnywhereCountsOnlyPositionalsAfterTheVerbAgainstTheSubcommand(): void
+    {
+        $anywhere = ParseOptions::new()->withVerbsAnywhere();
+
+        $noneAllowed = CommandSpec::new('tool')
+            ->withMaxArguments(1)
+            ->withSubcommand(CommandSpec::new('doctor')->withMaxArguments(0));
+        self::assertSame(['foo'], $this->ok($noneAllowed, ['foo', 'doctor'], $anywhere)->arguments());
+
+        $oneNeeded = CommandSpec::new('tool')
+            ->withMaxArguments(1)
+            ->withSubcommand(CommandSpec::new('doctor')->withMinArguments(1));
+        $error = $this->error($oneNeeded, ['target', 'doctor'], $anywhere);
+        self::assertSame(UsageErrorKind::TooFewArguments, $error->kind());
+        self::assertSame('tool doctor', $error->params()['command']);
+        self::assertSame(0, $error->params()['given']);
+    }
+
     // ---- (7) short grouping off ----
 
     public function testShortGroupingOffDoesNotSplitAGroup(): void

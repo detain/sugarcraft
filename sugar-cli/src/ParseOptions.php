@@ -24,8 +24,12 @@ use SugarCraft\Core\Concerns\Mutable;
  *   lone `-` (stdin by convention) is the exception: it is still a value.
  * - **Verbs anywhere** ({@see withVerbsAnywhere()}): a subcommand is
  *   recognized after other positionals, so `foo doctor` selects `doctor`
- *   with the positional `foo`. The command before the verb must accept the
- *   positional ({@see CommandSpec::withMaxArguments()}).
+ *   with the positional `foo`. A positional belongs to the command it
+ *   follows: the command before the verb must accept it, and its
+ *   {@see CommandSpec::withMaxArguments()} limits how many it takes, while
+ *   the subcommand's minimum and maximum count only the positionals after
+ *   the verb. {@see ParsedArgs::arguments()} still lists them all in argv
+ *   order.
  * - **Short grouping off** ({@see withShortGroupingOff()}): a short option
  *   must stand alone as `-x`. `-pv` is not split into `-p -v`, and `-mgpt`
  *   or `-m=gpt` is not an attached value: the whole token is an unknown
