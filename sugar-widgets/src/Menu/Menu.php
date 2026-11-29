@@ -375,13 +375,24 @@ final class Menu implements Model
      *
      * Returns the same instance when the hover-preview mode is off, the
      * menu is closed, or the path names no row, crosses a row that is not
-     * an openable branch, or ends on a separator or disabled row.
+     * an openable branch, or ends on a separator or disabled row. It does
+     * the same for a row a pointer could not reach: one whose level is
+     * neither open on the cursor path nor the previewed cascade, so a hover
+     * never opens the ancestor levels it would otherwise have to cross.
      *
      * @param list<int> $path
      */
     public function hover(array $path): self
     {
         if (!$this->options->hoverPreview || $this->isClosed() || $path === [] || !array_is_list($path)) {
+            return $this;
+        }
+        $parent = array_slice($path, 0, -1);
+        $open = $this->cursor->path;
+        $shown = count($parent) < count($open)
+            ? array_slice($open, 0, count($parent)) === $parent
+            : $this->previewing && $parent === $open;
+        if (!$shown) {
             return $this;
         }
         $level = $this->items;

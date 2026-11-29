@@ -605,6 +605,28 @@ final class MenuModesTest extends TestCase
         self::assertSame($same, $same->hover([0, 1]), 'hovering where the cursor already is changes nothing');
     }
 
+    public function testHoverRefusesARowWhoseLevelIsNotOnScreen(): void
+    {
+        $bar = self::menu(MenuOptions::new()->withHoverPreview())->withDropdown();
+        self::assertSame($bar, $bar->hover([0, 4]), 'File is neither open nor previewed');
+        self::assertFalse($bar->isOpen());
+        self::assertNull($bar->preview());
+
+        $open = $bar->openAt(0);
+        self::assertSame($open, $open->hover([0, 4, 0]), 'Recent is not previewed yet');
+        self::assertSame($open, $open->hover([1, 0]), 'View is not open');
+
+        $previewed = $open->hover([0, 4]);
+        $inside = $previewed->hover([0, 4, 1]);
+        self::assertSame([0, 4, 1], $inside->cursor()->path(), 'a row of the previewed cascade is on screen');
+
+        $root = $open->hover([1]);
+        self::assertSame([1], $root->cursor()->path(), 'the root level is always on screen');
+        self::assertSame([1], $root->preview());
+        [$left] = $root->update(self::key(KeyType::Left));
+        self::assertFalse($left->isOpen(), 'ending the preview leaves no hover-opened level behind');
+    }
+
     public function testHoverIsANoOpWithoutTheModeOrOnAClosedMenu(): void
     {
         $plain = self::menu()->openAt(0);
