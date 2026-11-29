@@ -55,4 +55,16 @@ final class ManpageTest extends TestCase
         self::assertStringContainsString("\\&.so /etc/passwd \\efBbold", $page);
         self::assertStringNotContainsString("\x1b", $page);
     }
+
+    public function testOptionalValueRendersAsOptional(): void
+    {
+        $spec = CommandSpec::new('tool')
+            ->withOption(Option::value('resume')->withOptionalValue())
+            ->withOption(Option::value('model'));
+
+        $page = Manpage::render($spec);
+
+        self::assertStringContainsString('\fB\-\-resume\fR[=\fIRESUME\fR]', $page);
+        self::assertStringContainsString('\fB\-\-model\fR \fIMODEL\fR', $page);
+    }
 }

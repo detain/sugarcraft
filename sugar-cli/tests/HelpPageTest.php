@@ -201,6 +201,24 @@ final class HelpPageTest extends TestCase
         ], $rows);
     }
 
+    public function testOptionalValueRendersAsOptionalInRowsAndSynopsis(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withMaxArguments(0)
+            ->withOption(Option::value('resume')->withShort('r')->withOptionalValue())
+            ->withOption(Option::value('mode')->withOptionalValue()->withRequired())
+            ->withOption(Option::value('tag')->withOptionalValue()->withRepeatable());
+
+        $help = HelpText::fromSpec($spec);
+
+        self::assertSame([
+            '-r, --resume[=<RESUME>]',
+            '    --mode[=<MODE>]',
+            '    --tag[=<TAG>]...',
+        ], array_keys($help->sections()['options']));
+        self::assertSame('app [options] --mode[=<MODE>]', $help->usage());
+    }
+
     public function testArgumentCountsShapeTheSynopsis(): void
     {
         $usage = static fn (CommandSpec $spec): string => HelpText::fromSpec($spec)->usage();

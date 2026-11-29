@@ -326,7 +326,8 @@ Per-option modes on `Option`:
 
 - **Optional value** — `Option::value('resume')->withOptionalValue()`. Bare,
   or followed by another option, the option is given (`has()` is true) with
-  a null value; `--resume abc` still takes `abc`.
+  a null value; `--resume abc` still takes `abc`. Help, usage and the
+  manpage show it as `--resume[=<RESUME>]`.
 - **Reject empty values** — `withNonEmpty()`. `--model=` or `--model ''` is
   a `UsageErrorKind::EmptyValue` error instead of the empty string.
 - **Boolean switch values** — `Option::flag('safe-mode')->withSwitchValues()`.

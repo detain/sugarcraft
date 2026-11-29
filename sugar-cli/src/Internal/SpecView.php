@@ -99,7 +99,7 @@ final class SpecView
         }
         foreach ($visible as $option) {
             if ($option->required()) {
-                $parts[] = $option->display() . ($option->takesValue() ? ' <' . $option->valueName() . '>' : '');
+                $parts[] = $option->display() . self::valueSuffix($option);
             }
         }
         $max = $leaf->effectiveMaxArguments();
@@ -125,11 +125,23 @@ final class SpecView
     {
         $short = $option->short();
         $key = $short !== null ? '-' . $short . ', ' : ($alignShort ? '    ' : '');
-        $key .= $option->display();
-        if ($option->takesValue()) {
-            $key .= ' <' . $option->valueName() . '>';
-        }
+        $key .= $option->display() . self::valueSuffix($option);
         return $option->repeatable() ? $key . '...' : $key;
+    }
+
+    /**
+     * The value placeholder after an option's name: ` <NAME>` for a required
+     * value, `[=<NAME>]` for an optional one so the help does not read as if
+     * the bare option were an error, and nothing for a flag.
+     */
+    public static function valueSuffix(Option $option): string
+    {
+        if (!$option->takesValue()) {
+            return '';
+        }
+        return $option->optionalValue()
+            ? '[=<' . $option->valueName() . '>]'
+            : ' <' . $option->valueName() . '>';
     }
 
     /**

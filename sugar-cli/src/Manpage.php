@@ -125,7 +125,9 @@ final class Manpage
                 $term = '\fB\-' . self::escape($option->short()) . '\fR, ' . $term;
             }
             if ($option->takesValue()) {
-                $term .= ' \fI' . self::escape($option->valueName()) . '\fR';
+                $term .= $option->optionalValue()
+                    ? '[=\fI' . self::escape($option->valueName()) . '\fR]'
+                    : ' \fI' . self::escape($option->valueName()) . '\fR';
             }
             if ($option->repeatable()) {
                 $term .= '...';
