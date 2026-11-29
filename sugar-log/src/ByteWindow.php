@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace SugarCraft\Log;
 
 /**
- * The byte-window mode of {@see LogReader}: a bounded backward read,
+ * The byte-window mode of {@see LogReader}: a backward read of a growing
+ * window at the end of the file,
  * `LogReader::new($path)->tailWindow(200, ByteWindow::new())`.
  *
  * {@see LogReader::tail()} reads back as far as it takes to find $n lines.
  * This reads only a window at the end of the file: the last
  * {@see $firstBytes} bytes first, and, while the window does not meet its
  * {@see $boundary}, a window {@see $growth} times as long, until it does or
- * reaches the file start. A single line longer than the window is then read
- * in full, because no shorter window begins on a whole line. The lines
+ * reaches the file start. The growth has no cap, so the read is not
+ * bounded: a single line longer than the window is read in full, because
+ * no shorter window begins on a whole line, and a file with no newline
+ * near its end is read whole. The lines
  * answered are the last $n complete lines inside the window, however many
  * fewer than $n that is.
  *

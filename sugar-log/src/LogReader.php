@@ -24,8 +24,9 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * read, the cursor) is the same in both modes.
  *
  * The byte-window mode, `tailWindow($n, ByteWindow::new())`, is an opt-in
- * read beside {@see tail()}: it reads only a bounded window at the end of
- * the file, grown until it starts on a whole line, drops a final line still
+ * read beside {@see tail()}: it reads a window at the end of the file,
+ * grown with no cap until it starts on a whole line (a line longer than the
+ * window is read whole, so the read is not bounded), drops a final line still
  * missing its newline, and says whether the window was cut
  * ({@see WindowTail}). tail() and follow() never use it.
  *
@@ -129,15 +130,16 @@ final readonly class LogReader
     }
 
     /**
-     * The byte-window mode: the last $n complete lines inside a bounded
-     * backward window at the end of the file, oldest first, read as
+     * The byte-window mode: the last $n complete lines inside a backward
+     * window at the end of the file, oldest first, read as
      * {@see ByteWindow} describes. {@see tail()} and {@see follow()} are
      * untouched by it; this is a separate read.
      *
      * The window starts at the last {@see ByteWindow::$firstBytes} bytes
      * and grows by {@see ByteWindow::$growth} until it meets its
      * {@see ByteWindow::$boundary} (offset 0 or just after a newline), so
-     * its first line is whole. Only lines ending in a newline are read: a
+     * its first line is whole. The growth has no cap: a line longer than
+     * the window is read in full, up to the whole file. Only lines ending in a newline are read: a
      * final line still missing its newline is dropped, where {@see tail()}
      * returns it. The line mode ({@see withLineMode()}) decides which lines
      * are records, as in {@see tail()}. Lines past the window are never

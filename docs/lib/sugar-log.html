@@ -302,7 +302,7 @@ $log-&gt;info('where am I');</code></pre>
 <p>Only methods declared in <code>sugar-log/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
 <h3 id="sugarcraft-log">SugarCraft\Log</h3>
 <h4 id="api-sugarcraft-log-bytewindow"><code>ByteWindow</code> <small>final readonly class</small></h4>
-<p>The byte-window mode of LogReader: a bounded backward read, <code>LogReader::new($path)-&gt;tailWindow(200, ByteWindow::new())</code>.</p>
+<p>The byte-window mode of LogReader: a backward read of a growing window at the end of the file, <code>LogReader::new($path)-&gt;tailWindow(200, ByteWindow::new())</code>.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -418,7 +418,7 @@ $log-&gt;info('where am I');</code></pre>
 <tr><td><code>withPartsOrder(PartsOrder $partsOrder): self</code></td><td>The PartsOrder the text lines were written with; JSON and logfmt ignore it.</td></tr>
 <tr><td><code>withLineMode(LineMode $lineMode): self</code></td><td>How each line&#039;s bytes are treated before it is parsed: LineMode::Trimmed (the default) or the raw-line mode, LineMode::Raw, which keeps the carriage return before the newline and counts whitespace-only lines as records.</td></tr>
 <tr><td><code>tail(int $n, ?LogFilter $filter = null): array</code></td><td>The last $n records of the file, oldest first. With a $filter, the last $n records the filter keeps: the scan goes on back through the file until it has them, so matches far from the end are found too, at the cost of reading back to them.</td></tr>
-<tr><td><code>tailWindow(int $n, ByteWindow $window): WindowTail</code></td><td>The byte-window mode: the last $n complete lines inside a bounded backward window at the end of the file, oldest first, read as ByteWindow describes. tail() and follow() are untouched by it; this is a separate read.</td></tr>
+<tr><td><code>tailWindow(int $n, ByteWindow $window): WindowTail</code></td><td>The byte-window mode: the last $n complete lines inside a backward window at the end of the file, oldest first, read as ByteWindow describes. tail() and follow() are untouched by it; this is a separate read.</td></tr>
 <tr><td><code>follow(?LogCursor $from, int $n, ?LogFilter $filter = null, ?int $limit = null): LogChunk</code></td><td>Follow the file from $from: the records written since that cursor, or, with no cursor or when the file was truncated or replaced since it was taken, the last $n records as tail() finds them ($fresh then says to replace rather than extend). Either way only records $filter keeps come back, and the returned cursor resumes the next read. A file truncated in place and regrown past the cursor before this read is caught by the cursor&#039;s fingerprint (LogCursor).</td></tr>
 </tbody>
 </table>
