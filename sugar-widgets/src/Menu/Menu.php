@@ -41,7 +41,11 @@ use SugarCraft\Core\Util\Width;
  * level as a one-line bar instead, the item under the cursor in brackets,
  * and the open cascade as a dropdown starting on the line below, under its
  * bar item, with deeper cascades to its right. The view is a pure function
- * of the tree, the cursor and the layout flag, with trailing spaces trimmed.
+ * of the tree, the cursor and the layout flag, with trailing spaces trimmed;
+ * with the opt-in modes below it also depends on the options, the closed
+ * state ({@see isClosed()} drops the bar brackets and every cursor mark) and
+ * the hover preview ({@see preview()} draws one more level), so a host that
+ * caches a frame keys it on all of them.
  *
  * Immutable: every `with*()` and {@see update()} returns a new instance
  * through `mutate()` from sugar-core `Concerns\Mutable`; a key that changes
