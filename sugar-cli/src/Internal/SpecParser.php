@@ -389,6 +389,9 @@ final class SpecParser
             if (is_string($raw) && $raw !== '') {
                 $value = $this->convertEnv($option, $raw, $envName, $names);
                 if ($value instanceof UsageError) {
+                    // The variable is set: its own error says what is wrong,
+                    // so the option is not also reported missing.
+                    $this->failed[$name] = true;
                     $stop = $this->fail($value);
                     if ($stop !== null) {
                         return $stop;

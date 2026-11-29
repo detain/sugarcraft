@@ -631,6 +631,25 @@ final class ParseModesTest extends TestCase
         self::assertSame([UsageErrorKind::MissingRequirement], $kinds($requiredBy, ['--all']));
     }
 
+    public function testCollectErrorsDoesNotReportAnOptionWithAnInvalidEnvValueMissing(): void
+    {
+        $required = CommandSpec::new('app')
+            ->withOption(Option::value('max')->withType(ValueType::Int)->withRequired()->withEnv('APP_MAX'));
+        $requiredBy = CommandSpec::new('app')
+            ->withOption(Option::value('key')->withType(ValueType::Int)->withEnv('APP_KEY'))
+            ->withOption(Option::flag('model'))
+            ->requires('model', 'key');
+        $collect = ParseOptions::new()->withCollectErrors();
+        $kinds = fn (CommandSpec $spec, array $argv, array $env): array => array_map(
+            static fn (UsageError $e): UsageErrorKind => $e->kind(),
+            $this->error($spec, $argv, $collect, $env)->errors(),
+        );
+
+        self::assertSame([UsageErrorKind::InvalidValue], $kinds($required, [], ['APP_MAX' => 'abc']));
+        self::assertSame([UsageErrorKind::InvalidValue], $kinds($requiredBy, ['--model'], ['APP_KEY' => 'abc']), 'nor missing as a requirement');
+        self::assertSame([UsageErrorKind::MissingOption], $kinds($required, [], []), 'an unset variable is still missing');
+    }
+
     public function testContinueAfterMissingValueJudgesTheNextToken(): void
     {
         $continue = ParseOptions::new()->withCollectErrors()->withContinueAfterMissingValue();
