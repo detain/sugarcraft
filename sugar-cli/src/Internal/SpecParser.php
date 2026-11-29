@@ -151,9 +151,13 @@ final class SpecParser
                 && ($this->mode->dashValuesAsOptions() || !(is_numeric($token) && !isset($short[$token[1]])))
             ) {
                 if ($this->mode->shortGroupingOff()) {
-                    // Only `-x` names a short option; anything longer is one
-                    // unknown token, never a group or an attached value.
-                    $option = strlen($token) === 2 ? ($short[$token[1]] ?? null) : null;
+                    // `-x` names a short option and is never split into a
+                    // group; only a value option takes the rest of the token
+                    // as its attached value (`-mgpt`, `-m=gpt`).
+                    $option = $short[$token[1]] ?? null;
+                    if ($option !== null && strlen($token) > 2 && !$option->takesValue()) {
+                        $option = null;
+                    }
                     if ($option === null) {
                         $stop = $this->fail($this->error(UsageErrorKind::UnknownOption, [
                             'option' => $token,
@@ -168,12 +172,15 @@ final class SpecParser
                         $this->record($given, $firstSeen, $option, true, $i, $token);
                         continue;
                     }
-                    $taken = $this->takeValue($option, null, $argv, $i, $names, $token, $long, $short);
+                    $spelling = substr($token, 0, 2);
+                    $rest = substr($token, 2);
+                    $raw = $rest === '' ? null : ($rest[0] === '=' ? substr($rest, 1) : $rest);
+                    $taken = $this->takeValue($option, $raw, $argv, $i, $names, $spelling, $long, $short);
                     if ($taken instanceof UsageError) {
                         return $taken;
                     }
                     if ($taken !== null) {
-                        $this->record($given, $firstSeen, $option, $taken[0], $i, $token);
+                        $this->record($given, $firstSeen, $option, $taken[0], $i, $spelling);
                     }
                     continue;
                 }
@@ -192,9 +199,10 @@ final class SpecParser
                         if ($stop !== null) {
                             return $stop;
                         }
-                        // The rest of the group cannot be read past an
-                        // unknown option: it may have been a value.
-                        break;
+                        // Only a collecting parse gets here: it judges the
+                        // rest of the group too, so every unknown letter of
+                        // `-xz` is reported, not just the first.
+                        continue;
                     }
                     if (!$option->takesValue()) {
                         $this->record($given, $firstSeen, $option, true, $i, $spelling);
@@ -325,10 +333,23 @@ final class SpecParser
         // can only meet a requirement a leaf-parse option triggers.
         [$leafOptions] = self::visible($path);
 
+        // A flag argv switched off (`--json=no`, Option::withSwitchValues())
+        // is still given, but it is off: it triggers no requires(), meets no
+        // requirement, joins no conflict and silences no partner's variable.
+        $switchedOff = [];
+        foreach ($given as $name => $occurrences) {
+            $option = $options[$name];
+            if (!$option->takesValue() && ($option->repeatable()
+                ? !in_array(true, $occurrences, true)
+                : $occurrences[count($occurrences) - 1] === false)) {
+                $switchedOff[$name] = true;
+            }
+        }
+
         $suppressed = [];
         foreach ($path as $spec) {
             foreach ($spec->conflictSets() as $set) {
-                if (array_intersect($set, array_keys(array_intersect_key($given, $leafOptions))) !== []) {
+                if (array_intersect($set, array_keys(array_diff_key(array_intersect_key($given, $leafOptions), $switchedOff))) !== []) {
                     foreach ($set as $member) {
                         $suppressed[$member] = true;
                     }
@@ -404,6 +425,8 @@ final class SpecParser
 
         $present = static fn (string $name): bool => ($sources[$name] ?? null) === ValueSource::Argv
             || ($sources[$name] ?? null) === ValueSource::Env;
+        // What the rules see: given and not switched off.
+        $on = static fn (string $name): bool => $present($name) && !isset($switchedOff[$name]);
         // The variable an option's value came from, so a rule error can name
         // it: the user typed neither option when both came from the env.
         $envSource = static fn (string $name): ?string => ($sources[$name] ?? null) === ValueSource::Env
@@ -437,7 +460,7 @@ final class SpecParser
                 foreach ($set as $member) {
                     // A member outside the leaf's parse is not part of the
                     // subcommand, so it cannot make the subcommand conflict.
-                    if (isset($leafOptions[$member]) && $present($member)) {
+                    if (isset($leafOptions[$member]) && $on($member)) {
                         $hits[] = $member;
                         $hitEnv[$member] = $envSource($member);
                     }
@@ -483,12 +506,12 @@ final class SpecParser
                 // A trigger outside the leaf's parse is not part of the
                 // subcommand, whether argv typed it before the subcommand or
                 // its variable is set, so it enforces nothing there.
-                if (!isset($leafOptions[$name]) || !$present($name)) {
+                if (!isset($leafOptions[$name]) || !$on($name)) {
                     continue;
                 }
                 $triggerEnv = $envSource($name);
                 foreach ($needs as $need) {
-                    if ($present($need) || isset($this->failed[$need])) {
+                    if ($on($need) || isset($this->failed[$need])) {
                         continue;
                     }
                     $above = $suppliedAbove($need);
@@ -639,20 +662,20 @@ final class SpecParser
             return;
         }
         if ($this->mode->shortGroupingOff()) {
-            $option = strlen($token) === 2 ? ($short[$token[1]] ?? null) : null;
-            if ($option !== null) {
+            $option = $short[$token[1]] ?? null;
+            if ($option !== null && (strlen($token) === 2 || $option->takesValue())) {
                 $this->failed[$option->name()] = true;
             }
             return;
         }
-        // Read the group as the parse would have: up to an unknown character,
-        // or through the first value option, whose value the rest would be.
+        // Read the group as the parse would have: past an unknown character,
+        // through the first value option, whose value the rest would be.
         $cluster = substr($token, 1);
         $length = strlen($cluster);
         for ($j = 0; $j < $length; $j++) {
             $option = $short[$cluster[$j]] ?? null;
             if ($option === null) {
-                return;
+                continue;
             }
             $this->failed[$option->name()] = true;
             if ($option->takesValue()) {

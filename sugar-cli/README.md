@@ -291,7 +291,8 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
 - **Collect errors** — `withCollectErrors()`. Parsing goes on after an
   error. The returned `UsageError` is the first; `errors()` lists every one
   (argv tokens left to right, then the rule checks) and `partial()` is the
-  `ParsedArgs` of what did parse. An unknown short option ends its group.
+  `ParsedArgs` of what did parse. A short group is judged to its end, so
+  `-xz` reports both unknown letters.
   An option-shaped token in a missing value's place is skipped as the
   value's stand-in, not judged: `--model --bogus` reports only the missing
   value, not the unknown `--bogus`, unless continue after a missing value
@@ -308,8 +309,8 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
   the subcommand's minimum and maximum count only the positionals after the
   verb. `arguments()` still lists them all in argv order.
 - **Short grouping off** — `withShortGroupingOff()`. A short option stands
-  alone as `-x`: `-pv` is one unknown option, not `-p -v`, and `-mgpt` is
-  not an attached value.
+  alone as `-x`: `-pv` is one unknown option, not `-p -v`. A value option
+  still takes an attached value: `-mgpt` and `-m=gpt` set `model`.
 - **Short spelling kept** — `withKeptSpellings()`. `ParsedArgs::spellings()`
   maps each spelling argv typed to its values, so `-n` and `--dry-run` stay
   distinct keys though both set `dry-run`.
@@ -330,8 +331,9 @@ Per-option modes on `Option`:
   a `UsageErrorKind::EmptyValue` error instead of the empty string.
 - **Boolean switch values** — `Option::flag('safe-mode')->withSwitchValues()`.
   `--safe-mode=true|yes|1` and `=false|no|0` (any case) are accepted as a
-  bool; any other word is an invalid value. An explicit off still counts as
-  given.
+  bool; any other word is an invalid value. An explicit off is still given
+  (`has()` is true), but it is off for the rules: it triggers no `requires()`
+  and joins no conflict.
 
 ### Generated from the spec
 

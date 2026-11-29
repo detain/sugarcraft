@@ -35,9 +35,9 @@ use SugarCraft\Core\Concerns\Mutable;
  *   the verb. {@see ParsedArgs::arguments()} still lists them all in argv
  *   order.
  * - **Short grouping off** ({@see withShortGroupingOff()}): a short option
- *   must stand alone as `-x`. `-pv` is not split into `-p -v`, and `-mgpt`
- *   or `-m=gpt` is not an attached value: the whole token is an unknown
- *   option.
+ *   must stand alone as `-x`. `-pv` is not split into `-p -v`: the whole
+ *   token is an unknown option. A value option still takes an attached
+ *   value, so `-mgpt` and `-m=gpt` pass `gpt` to `-m`.
  * - **Short spelling kept** ({@see withKeptSpellings()}): the result records
  *   the spelling argv typed for every option ({@see ParsedArgs::spellings()}),
  *   so `-n` and `--dry-run` stay distinct keys even though both set

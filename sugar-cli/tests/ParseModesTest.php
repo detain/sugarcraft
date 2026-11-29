@@ -109,6 +109,18 @@ final class ParseModesTest extends TestCase
         self::assertSame(['pos'], $partial->arguments());
     }
 
+    public function testCollectErrorsReportsEveryUnknownLetterOfAShortGroup(): void
+    {
+        $options = ParseOptions::new()->withCollectErrors();
+        $error = $this->error(self::spec(), ['-xpz'], $options);
+
+        self::assertSame(
+            ['-x', '-z'],
+            array_map(static fn (UsageError $e): ?string => $e->option(), $error->errors()),
+        );
+        self::assertSame('-x', $this->error(self::spec(), ['-xpz'])->option(), 'the default still stops at the first');
+    }
+
     public function testCollectErrorsGathersRuleErrorsAfterTokenErrors(): void
     {
         $spec = CommandSpec::new('app')
@@ -288,6 +300,34 @@ final class ParseModesTest extends TestCase
         self::assertSame(2, $this->ok($spec, ['--verbose', '--verbose=no', '--verbose=yes'])->value('verbose'));
     }
 
+    public function testASwitchedOffFlagTriggersNoRequirement(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::flag('verbose')->withSwitchValues())
+            ->withOption(Option::value('log-file'))
+            ->requires('verbose', 'log-file');
+
+        $parsed = $this->ok($spec, ['--verbose=no']);
+        self::assertFalse($parsed->value('verbose'));
+        self::assertTrue($parsed->has('verbose'));
+        self::assertSame(UsageErrorKind::MissingRequirement, $this->error($spec, ['--verbose=no', '--verbose=yes'])->kind(), 'the last one decides');
+    }
+
+    public function testASwitchedOffFlagJoinsNoConflictAndMeetsNoRequirement(): void
+    {
+        $spec = CommandSpec::new('app')
+            ->withOption(Option::flag('json')->withSwitchValues())
+            ->withOption(Option::flag('text')->withEnv('APP_TEXT'))
+            ->withOption(Option::flag('pretty'))
+            ->conflicts('json', 'text')
+            ->requires('pretty', 'json');
+
+        self::assertTrue($this->ok($spec, ['--json=no', '--text'])->value('text'));
+        self::assertTrue($this->ok($spec, ['--json=false'], null, ['APP_TEXT' => '1'])->value('text'), 'an off flag silences no partner variable');
+        self::assertSame(UsageErrorKind::ConflictingOptions, $this->error($spec, ['--json=yes', '--text'])->kind());
+        self::assertSame(UsageErrorKind::MissingRequirement, $this->error($spec, ['--pretty', '--json=0'])->kind());
+    }
+
     public function testSwitchValuesApplyToFlagsOnly(): void
     {
         self::assertFalse(Option::flag('verbose')->switchValues());
@@ -378,12 +418,15 @@ final class ParseModesTest extends TestCase
         self::assertSame('gpt', $parsed->value('model'));
     }
 
-    public function testShortGroupingOffTakesNoAttachedValue(): void
+    public function testShortGroupingOffStillTakesAValueOptionsAttachedValue(): void
     {
-        $options = ParseOptions::new()->withShortGroupingOff();
+        $options = ParseOptions::new()->withShortGroupingOff()->withKeptSpellings();
 
-        self::assertSame('-mgpt', $this->error(self::spec(), ['-mgpt'], $options)->option());
-        self::assertSame('-m=gpt', $this->error(self::spec(), ['-m=gpt'], $options)->option());
+        $attached = $this->ok(self::spec(), ['-mgpt'], $options);
+        self::assertSame('gpt', $attached->value('model'));
+        self::assertSame(['-m' => ['gpt']], $attached->spellings());
+        self::assertSame('gpt', $this->ok(self::spec(), ['-m=gpt'], $options)->value('model'));
+        self::assertSame('-vx', $this->error(self::spec(), ['-vx'], $options)->option(), 'a flag takes no attached tail');
     }
 
     // ---- (8) short spelling kept ----

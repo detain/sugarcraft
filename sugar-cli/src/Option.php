@@ -232,7 +232,8 @@ final class Option
     /**
      * Boolean switch values (a per-option parse mode): `--name=true|yes|1`
      * sets the flag and `--name=false|no|0` (any letter case) sets it off, an
-     * explicit off that still counts as given; any other word is an
+     * explicit off that still counts as given but triggers no
+     * {@see CommandSpec::requires()} and joins no conflict; any other word is an
      * {@see UsageErrorKind::InvalidValue} error. Without it a flag rejects
      * `=value` as {@see UsageErrorKind::UnexpectedValue}. A repeatable flag
      * counts only its true occurrences. Only meaningful on a flag.
