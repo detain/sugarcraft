@@ -564,10 +564,14 @@ no-styles path renders (header underline, selected reverse).
 
 ## Menu — opt-in modes
 
-`Menu` keeps one default behavior (the key table above) and adds ten modes a
-host turns on one by one, so an application menu bar can run on `Menu` with
-no visible change. Every mode is off unless named; `MenuOptions::menuBar()`
-turns them all on.
+`Menu` keeps one default behavior (the key table above) and adds ten
+behaviors for an application menu bar. Nine are `MenuOptions` flags a host
+turns on one by one, so the menu bar can run on `Menu` with no visible
+change; every flag is off unless named, and `MenuOptions::menuBar()` turns
+all nine on. The tenth, the consumed-key result, is not a flag: it is always
+available by calling `step($msg)` instead of `update($msg)`. Modes switched
+on later through `withOptions()` take effect at once: a cursor resting on a
+row the new modes skip re-lands as if its level had just opened.
 
 ```php
 use SugarCraft\Widgets\Menu\Menu;

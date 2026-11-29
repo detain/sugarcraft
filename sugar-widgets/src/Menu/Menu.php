@@ -306,14 +306,18 @@ final class Menu implements Model
     }
 
     /**
-     * Set the opt-in modes. The cursor stays where it is; turning the
-     * closed state off reopens a closed menu, and turning the hover preview
-     * off ends a preview.
+     * Set the opt-in modes. The cursor stays where it is unless the new
+     * modes skip its row: a row before the active level's first landing
+     * row, or a separator or disabled row the skip modes no longer let it
+     * rest on, re-lands it on that level's landing row, as if the level had
+     * just opened. Turning the closed state off reopens a closed menu, and
+     * turning the hover preview off ends a preview.
      */
     public function withOptions(MenuOptions $options): self
     {
         return $this->mutate([
             'options' => $options,
+            'cursor' => self::settle($this->cursor, $this->level(), $options),
             'closed' => $options->closable && $this->closed,
             'previewing' => $options->hoverPreview && $this->previewing,
         ]);
@@ -464,8 +468,35 @@ final class Menu implements Model
     /** May Up and Down rest on $item under the current modes? */
     private function rests(MenuItem $item): bool
     {
-        return !($item->isSeparator() && $this->options->skipSeparators)
-            && !(!$item->enabled && $this->options->skipDisabled);
+        return self::restsUnder($item, $this->options);
+    }
+
+    private static function restsUnder(MenuItem $item, MenuOptions $options): bool
+    {
+        return !($item->isSeparator() && $options->skipSeparators)
+            && !(!$item->enabled && $options->skipDisabled);
+    }
+
+    /**
+     * $cursor kept when $options still let it rest where it is, otherwise
+     * moved to the row $level lands on under $options, so modes switched on
+     * after construction skip a leading separator or a disabled row exactly
+     * as an opening level does.
+     *
+     * @param list<MenuItem> $level
+     */
+    private static function settle(MenuCursor $cursor, array $level, MenuOptions $options): MenuCursor
+    {
+        $item = $level[$cursor->index()] ?? null;
+        if ($item === null) {
+            return $cursor;
+        }
+        $landing = self::landOn($cursor->withIndex(0), $level, $options);
+        if ($landing->index() === $cursor->index()
+            || ($cursor->index() > $landing->index() && self::restsUnder($item, $options))) {
+            return $cursor;
+        }
+        return $landing;
     }
 
     /** Does Right or Enter on $item open its cascade? */

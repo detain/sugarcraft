@@ -190,6 +190,40 @@ final class MenuModesTest extends TestCase
         self::assertSame([1], Menu::new([], MenuOptions::new()->withSkipLeadingSeparator())->withItems($tree)->cursor()->path());
     }
 
+    public function testWithOptionsReLandsACursorOnALeadingSeparator(): void
+    {
+        $m = Menu::new([MenuItem::separator(), MenuItem::new('A', 'a'), MenuItem::new('B', 'b')])
+            ->withOptions(MenuOptions::menuBar());
+        self::assertSame([1], $m->cursor()->path(), 'modes switched on later skip the leading separator');
+        self::assertSame(['  ─', '> A', '  B'], explode("\n", $m->view()));
+        self::assertNotNull($m->step(self::key(KeyType::Enter))->cmd(), 'Enter chooses A, not the rule');
+
+        $leading = Menu::new([MenuItem::separator(), MenuItem::new('A', 'a')])
+            ->withOptions(MenuOptions::new()->withSkipLeadingSeparator());
+        self::assertSame([1], $leading->cursor()->path());
+    }
+
+    public function testWithOptionsReLandsACursorOnADisabledRow(): void
+    {
+        $m = Menu::new([MenuItem::new('Off', 'off')->withEnabled(false), MenuItem::new('On', 'on')])
+            ->withOptions(MenuOptions::new()->withSkipDisabled());
+        self::assertSame([1], $m->cursor()->path());
+
+        [$open] = self::feed(self::menu()->openAt(0), [KeyType::Down, KeyType::Down]);
+        self::assertSame([0, 2], $open->cursor()->path(), 'resting on the disabled Save row');
+        self::assertSame([0, 0], $open->withOptions(MenuOptions::new()->withSkipDisabled())->cursor()->path(), 're-lands on the open level\'s landing row');
+        $skips = MenuOptions::new()->withSkipDisabled()->withSkipSeparators();
+        self::assertSame([0, 1], $open->withOptions($skips)->cursor()->path(), 'the landing row past the separator');
+    }
+
+    public function testWithOptionsKeepsACursorTheNewModesStillLetRest(): void
+    {
+        [$m] = self::feed(self::menu()->openAt(0), [KeyType::Down, KeyType::Down, KeyType::Down]);
+        self::assertSame([0, 3], $m->cursor()->path(), 'on the separator after the leading rows');
+        $o = $m->withOptions(MenuOptions::new()->withSkipLeadingSeparator());
+        self::assertSame($m->cursor(), $o->cursor(), 'a later separator is not leading, so the cursor stays');
+    }
+
     // ---- mode 4: bar walk ------------------------------------------------
 
     public function testBarWalkRightOnALeafOpensTheNextRootMenu(): void
