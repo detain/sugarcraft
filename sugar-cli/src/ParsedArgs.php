@@ -17,6 +17,13 @@ namespace SugarCraft\Cli;
  * value (`false` or `0` for a flag, `null` or `[]` for a value option). Any
  * other name, a non-persistent ancestor option included, throws.
  *
+ * A parse also records where argv placed each positional
+ * ({@see argumentPositions()}) and each subcommand ({@see commandPositions()},
+ * {@see verbPosition()}), so a caller can tell `foo doctor bar` from
+ * `foo bar doctor` under {@see ParseOptions::withVerbsAnywhere()}, or a
+ * positional typed before an option from one typed after it. The positions
+ * are additive: every other accessor answers as it would without them.
+ *
  * Original work: no charmbracelet upstream parses argv.
  */
 final class ParsedArgs
@@ -27,6 +34,8 @@ final class ParsedArgs
      * @param array<string, ValueSource> $sources
      * @param list<string> $arguments
      * @param array<array-key, list<mixed>> $spellings
+     * @param list<int> $argumentPositions
+     * @param list<int> $commandPositions
      */
     private function __construct(
         private readonly array $command,
@@ -34,6 +43,8 @@ final class ParsedArgs
         private readonly array $sources,
         private readonly array $arguments,
         private readonly array $spellings,
+        private readonly array $argumentPositions,
+        private readonly array $commandPositions,
     ) {}
 
     /**
@@ -42,10 +53,44 @@ final class ParsedArgs
      * @param array<string, ValueSource> $sources  long name => source, for options that resolved one
      * @param list<string> $arguments  positionals in order
      * @param array<array-key, list<mixed>> $spellings  typed spelling => values in argv order (see {@see spellings()})
+     * @param list<int>|null $argumentPositions  argv index of each positional, one per argument; null when unknown
+     * @param list<int>|null $commandPositions  argv index of each subcommand, one per command after the root; null when unknown
+     * @throws \InvalidArgumentException when a position list does not have one entry per argument or per subcommand
      */
-    public static function new(array $command, array $values, array $sources, array $arguments, array $spellings = []): self
-    {
-        return new self(array_values($command), $values, $sources, array_values($arguments), $spellings);
+    public static function new(
+        array $command,
+        array $values,
+        array $sources,
+        array $arguments,
+        array $spellings = [],
+        ?array $argumentPositions = null,
+        ?array $commandPositions = null,
+    ): self {
+        $command = array_values($command);
+        $arguments = array_values($arguments);
+        if ($argumentPositions !== null && count($argumentPositions) !== count($arguments)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Expected %d argument positions, got %d.',
+                count($arguments),
+                count($argumentPositions),
+            ));
+        }
+        if ($commandPositions !== null && count($commandPositions) !== max(0, count($command) - 1)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Expected %d command positions, got %d.',
+                max(0, count($command) - 1),
+                count($commandPositions),
+            ));
+        }
+        return new self(
+            $command,
+            $values,
+            $sources,
+            $arguments,
+            $spellings,
+            array_values($argumentPositions ?? []),
+            array_values($commandPositions ?? []),
+        );
     }
 
     /**
@@ -122,6 +167,42 @@ final class ParsedArgs
     public function spellings(): array
     {
         return $this->spellings;
+    }
+
+    /**
+     * The argv index of each positional, in the order of {@see arguments()}:
+     * entry `k` is where `arguments()[k]` stood in the `$argv` handed to
+     * {@see CommandSpec::parse()} (0 is its first element; a positional
+     * after `--` counts the `--` too). Empty for a result built by
+     * {@see new()} without positions.
+     *
+     * @return list<int>
+     */
+    public function argumentPositions(): array
+    {
+        return $this->argumentPositions;
+    }
+
+    /**
+     * The argv index of each subcommand on the selected path, root excluded:
+     * entry `k` is where `command()[k + 1]` stood in argv. Empty when the
+     * root command was selected, or for a result built by {@see new()}
+     * without positions.
+     *
+     * @return list<int>
+     */
+    public function commandPositions(): array
+    {
+        return $this->commandPositions;
+    }
+
+    /**
+     * The argv index of the selected subcommand (the verb), or null when the
+     * root command was selected or the result was built without positions.
+     */
+    public function verbPosition(): ?int
+    {
+        return $this->commandPositions === [] ? null : $this->commandPositions[count($this->commandPositions) - 1];
     }
 
     private function assertKnown(string $name): void

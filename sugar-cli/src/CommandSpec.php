@@ -295,9 +295,12 @@ final class CommandSpec
      *
      * `$options` turns on opt-in parser modes ({@see ParseOptions}): collect
      * errors, option-like values are not values, verbs anywhere, short
-     * grouping off, short spelling kept, typed error kinds and continue
-     * after a missing value. Null, like `ParseOptions::new()`, keeps every
-     * rule above unchanged.
+     * grouping off, short spelling kept, typed error kinds, continue after
+     * a missing value, attached short values off, raw unknown tokens and
+     * lone dash unknown. Null, like `ParseOptions::new()`, keeps every rule
+     * above unchanged. Whatever the modes, a result records the argv index
+     * of each positional and subcommand ({@see ParsedArgs::argumentPositions()},
+     * {@see ParsedArgs::commandPositions()}).
      *
      * @param list<string> $argv
      * @param array<string, string>|null $env

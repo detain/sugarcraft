@@ -230,6 +230,8 @@ $result->command();          // ['candy-code', 'run']
 $result->value('model');     // from argv, else CANDY_CODE_MODEL, else null
 $result->value('verbose');   // -vv => 2
 $result->arguments();        // positionals, including everything after --
+$result->argumentPositions(); // argv index of each positional
+$result->verbPosition();     // argv index of the subcommand, or null at the root
 ```
 
 Parse rules:
@@ -257,6 +259,14 @@ Parse rules:
   with subcommands takes no positionals unless `withMaxArguments()` says
   so, which is what turns a typo into `unknown command "rnu" for
   "candy-code" (did you mean "run"?)`. Only `withPersistent()` options carry into subcommands.
+- **Argv positions.** Every result records where argv placed each
+  positional (`ParsedArgs::argumentPositions()`, parallel to `arguments()`)
+  and each subcommand (`commandPositions()`, one per command after the
+  root; `verbPosition()` is the last, or null at the root). Indexes count
+  every argv element, option values and `--` included, so a caller can tell
+  `foo doctor bar` from `foo bar doctor`, or a positional typed before an
+  option from one typed after it. The positions are additive: every other
+  accessor answers as before.
 - **Groups.** `withGroup('Model')` sorts options into help sections;
   `CommandSpec::groups()` returns them in first-appearance order.
 
@@ -321,6 +331,19 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
 - **Continue after a missing value** — `withContinueAfterMissingValue()`.
   With collect errors, the option-shaped token after a missing value is
   judged on its own instead of skipped as the value's stand-in.
+- **Attached short values off** — `withAttachedShortValuesOff()`. A short
+  value option takes its value only from the next token: `-mgpt`, `-m=gpt`
+  and a group such as `-vmgpt` are each one unknown option, named as the
+  whole token. `-m gpt` and a group ending in the value option (`-vm gpt`)
+  still pass `gpt`.
+- **Raw unknown tokens** — `withRawUnknownTokens()`. An unknown option's
+  params also carry `token`, the whole argv token as typed
+  (`UsageError::token()`): `--bogus=1` keeps its `=1`, and an unknown letter
+  of a short group names the group's token. `option()` and `message()` are
+  unchanged.
+- **Lone dash unknown** — `withLoneDashUnknown()`. A lone `-` on its own is
+  an unknown option instead of a positional. It is still taken as an
+  option's value (`--input -`), and after `--` it is a positional.
 
 Per-option modes on `Option`:
 

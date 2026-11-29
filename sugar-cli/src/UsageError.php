@@ -115,6 +115,17 @@ final class UsageError
     }
 
     /**
+     * The whole argv token an unknown option came from, as typed
+     * (`--bogus=1`, or `-vxz` for its unknown letter `-x`), or null for any
+     * other error. Set only under {@see ParseOptions::withRawUnknownTokens()}.
+     */
+    public function token(): ?string
+    {
+        $token = $this->params['token'] ?? null;
+        return is_string($token) ? $token : null;
+    }
+
+    /**
      * Every error of the parse, this one first. A default parse stops at
      * the first error, so this is `[$this]`; a collect-errors parse
      * ({@see ParseOptions::withCollectErrors()}) lists all of them in the

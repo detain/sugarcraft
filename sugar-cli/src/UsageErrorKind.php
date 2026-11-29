@@ -17,7 +17,11 @@ namespace SugarCraft\Cli;
  */
 enum UsageErrorKind
 {
-    /** `--name` or `-x` is not declared on the command (params: option, suggestion). */
+    /**
+     * `--name` or `-x` is not declared on the command (params: option,
+     * suggestion; under {@see ParseOptions::withRawUnknownTokens()} also
+     * token, the whole argv token as typed, `=value` included).
+     */
     case UnknownOption;
 
     /** A positional where only a subcommand may stand (params: command, given, suggestion). */
