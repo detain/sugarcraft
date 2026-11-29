@@ -154,6 +154,28 @@ final class ConfirmModesTest extends TestCase
         Confirm::new('Sure?')->withAffirmatives(['y', $key]);
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function whitespaceKeys(): iterable
+    {
+        yield 'space' => [' '];
+        yield 'line feed' => ["\n"];
+        yield 'carriage return' => ["\r"];
+        yield 'tab' => ["\t"];
+        yield 'crlf' => ["\r\n"];
+    }
+
+    /**
+     * Space, Enter and Tab arrive as their own KeyType, never as a Char rune,
+     * so a whitespace entry would be stored as ' ' and silently never confirm.
+     */
+    #[DataProvider('whitespaceKeys')]
+    public function testAWhitespaceKeyIsRejected(string $key): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('affirmative keys must not be whitespace');
+        Confirm::new('Sure?')->withAffirmatives(['y', $key]);
+    }
+
     public function testASingleCharacterThatLowerCasesToTwoCodePointsIsAccepted(): void
     {
         $c = Confirm::new('Sure?')->withAffirmatives(['İ']);

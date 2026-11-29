@@ -56,4 +56,5 @@ return [
     'confirm.affirmatives_empty' => 'onay tuşu kümesi en az bir boş olmayan tuş içermelidir',
     'confirm.affirmative_not_string' => 'onay tuşları dize olmalıdır, alınan {type}',
     'confirm.affirmative_not_single_key' => '"{key}" onay tuşu bir karakterden uzun, bu yüzden tek bir tuş basışı onunla asla eşleşemez',
+    'confirm.affirmative_whitespace' => 'onay tuşları boşluk olamaz: Boşluk, Enter ve Tab karakter tuşu değildir, bu yüzden bir tuş basışı onlarla asla eşleşemez',
 ];

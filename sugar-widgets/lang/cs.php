@@ -56,4 +56,5 @@ return [
     'confirm.affirmatives_empty' => 'sada potvrzovacích kláves musí obsahovat alespoň jednu neprázdnou klávesu',
     'confirm.affirmative_not_string' => 'potvrzovací klávesy musí být řetězce, přijato {type}',
     'confirm.affirmative_not_single_key' => 'potvrzovací klávesa „{key}“ je delší než jeden znak, takže jediný stisk jí nikdy neodpovídá',
+    'confirm.affirmative_whitespace' => 'potvrzovací klávesy nesmí být bílé znaky: Mezerník, Enter a Tab nejsou znakové klávesy, takže je stisk klávesy nikdy nemůže odpovídat',
 ];

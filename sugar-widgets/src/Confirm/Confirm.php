@@ -28,11 +28,13 @@ use SugarCraft\Widgets\Lang;
  * set until the next edit. Esc cancels in both modes.
  *
  * The key that resolves the prompt returns a Cmd that sends a
- * {@see ConfirmResolvedMsg}; every other key returns a null Cmd, and once
- * answered the prompt ignores keys until {@see reset()}. Unlike Tabs or
- * Disclosure there is no focus gate: a confirm is modal, so the host routes
- * keys to it only while it is shown. Key releases and Ctrl or Alt chords are
- * ignored, so a terminal reporting press and release answers once.
+ * {@see ConfirmResolvedMsg} (none in silent-resolution mode, below); every
+ * other key returns a null Cmd, and once answered the prompt ignores keys
+ * until {@see reset()}. Unlike Tabs or Disclosure there is no focus gate: a
+ * confirm is modal, so the host routes keys to it only while it is shown.
+ * Key releases are ignored, so a terminal reporting press and release
+ * answers once; Ctrl or Alt chords are ignored by default and cancel in
+ * cancel-on-other-key mode (below).
  *
  * The prompt and the word are sanitized to one line and stripped of zone
  * sentinels, as Disclosure does for its title, and typed keys are cleaned
@@ -285,7 +287,8 @@ final class Confirm implements Model
      *
      * @param list<string> $keys
      * @throws \InvalidArgumentException when no key is left once sanitized, a key is not a string,
-     *         or a key is longer than one character (a single key press can never equal it)
+     *         a key is longer than one character (a single key press can never equal it), or a
+     *         key is whitespace (Space, Enter and Tab are not character keys, so they never match)
      */
     public function withAffirmatives(array $keys): self
     {
@@ -303,6 +306,12 @@ final class Confirm implements Model
                 throw new \InvalidArgumentException(
                     Lang::t('confirm.affirmative_not_single_key', ['key' => $line]),
                 );
+            }
+            // Sanitizing strips control characters and folds \n, \r and \t to
+            // a space; Space, Enter and Tab arrive as their own KeyType, never
+            // as a Char rune, so a space here could never confirm.
+            if ($line === ' ') {
+                throw new \InvalidArgumentException(Lang::t('confirm.affirmative_whitespace'));
             }
             $clean = mb_strtolower($line);
             if ($clean !== '' && !\in_array($clean, $set, true)) {

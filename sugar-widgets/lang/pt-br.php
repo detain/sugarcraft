@@ -56,4 +56,5 @@ return [
     'confirm.affirmatives_empty' => 'o conjunto de teclas afirmativas deve conter pelo menos uma tecla não vazia',
     'confirm.affirmative_not_string' => 'as teclas afirmativas devem ser strings, recebido {type}',
     'confirm.affirmative_not_single_key' => 'a tecla afirmativa "{key}" tem mais de um caractere, então um único toque nunca pode corresponder a ela',
+    'confirm.affirmative_whitespace' => 'as teclas afirmativas não podem ser espaços em branco: Espaço, Enter e Tab não são teclas de caractere, então um toque nunca pode corresponder a elas',
 ];

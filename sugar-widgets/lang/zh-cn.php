@@ -56,4 +56,5 @@ return [
     'confirm.affirmatives_empty' => '确认键集合必须至少包含一个非空按键',
     'confirm.affirmative_not_string' => '确认键必须是字符串，收到 {type}',
     'confirm.affirmative_not_single_key' => '确认键“{key}”超过一个字符，单次按键永远无法与之匹配',
+    'confirm.affirmative_whitespace' => '确认键不能是空白字符：空格、Enter 和 Tab 不是字符键，按键永远无法与之匹配',
 ];
