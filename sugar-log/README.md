@@ -566,9 +566,13 @@ mode applies as in `tail()`, and `tail()` and `follow()` never use the
 window. With `LineMode::Raw` and the defaults it takes the lines
 candy-code's audit log reader takes from one file. Like that reader it
 checks the path with lstat and refuses a symlink, even one to a regular
-file, where `tail()` and `follow()` follow it; where that reader answers a
-refused path (a symlink, a directory, a fifo) unreadable, `tailWindow()`
-throws a `RuntimeException`, and a missing file is no records in both.
+file, where `tail()` and `follow()` follow it. `tailWindow()` throws a
+`RuntimeException` for every path it refuses, but that reader sizes the file
+through any link first and answers unreadable only when the size is not
+zero: a symlink to a non-empty file, a directory, or a non-empty file it
+cannot open. For a fifo, a dangling symlink, a symlink to an empty file, or
+an empty file it cannot open, it answers no rows, not unreadable. A missing
+file is no records in both.
 
 ```php
 use SugarCraft\Log\ByteWindow;

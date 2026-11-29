@@ -317,9 +317,37 @@ final class LogReaderByteWindowTest extends TestCase
         $link = $this->dir . '/audit.log';
         \symlink($this->dir . '/absent.log', $link);
 
+        // The audit log reader answers this path no rows, not unreadable:
+        // it sizes the file through the link and finds nothing there.
         $this->expectException(\RuntimeException::class);
 
         LogReader::new($link)->tailWindow(10, ByteWindow::new());
+    }
+
+    public function testASymlinkToAnEmptyFileIsRefused(): void
+    {
+        $link = $this->dir . '/audit.log';
+        \symlink($this->file('empty.log', ''), $link);
+
+        // The audit log reader answers this path no rows, not unreadable.
+        $this->expectException(\RuntimeException::class);
+
+        LogReader::new($link)->tailWindow(10, ByteWindow::new());
+    }
+
+    public function testAFifoIsRefused(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            self::markTestSkipped('posix_mkfifo() is not available.');
+        }
+        $fifo = $this->dir . '/audit.log';
+        self::assertTrue(\posix_mkfifo($fifo, 0o600));
+
+        // The audit log reader answers this path no rows, not unreadable;
+        // the refusal comes before any open, so this never blocks.
+        $this->expectException(\RuntimeException::class);
+
+        LogReader::new($fifo)->tailWindow(10, ByteWindow::new());
     }
 
     public function testANegativeCountThrows(): void

@@ -154,11 +154,15 @@ final readonly class LogReader
      *
      * With {@see LineMode::Raw} and the default {@see ByteWindow::new()},
      * the lines are the ones candy-code's audit log reader takes from one
-     * file before it parses them. Where that reader answers a file it
-     * refuses (a symlink, a directory, a fifo, a file it cannot open) as
-     * unreadable with no rows, this throws a \RuntimeException, so a caller
-     * standing in for it catches the exception and answers unreadable; a
-     * missing file is no records, not unreadable, in both.
+     * file before it parses them. The answers for a refused path differ:
+     * that reader sizes the file through any link before its lstat check,
+     * so it answers unreadable only when that size is not zero: a symlink to
+     * a non-empty file, a directory, a non-empty file it cannot open. A
+     * fifo, a dangling symlink, a symlink to an empty file and an empty file
+     * it cannot open are no rows, not unreadable, there. This throws a
+     * \RuntimeException for all of them, so a caller standing in for that
+     * reader cannot answer unreadable on every throw. A missing file is no
+     * records, not unreadable, in both.
      *
      * @throws \InvalidArgumentException When $n is negative.
      * @throws \RuntimeException         When something other than a readable regular file is at the path, a symlink included.
