@@ -723,13 +723,6 @@ final class ReadPathCensusTest extends TestCase
                 . '$path)`, size-capped at `FormatRunner::MAX_SOURCE_BYTES` like the runner\'s own '
                 . 'baseline read; the bytes feed only `ReadLedger::staleness()` evidence',
         ],
-        'Hooks/BuiltIn/AuditLogReader.php|fopen' => [
-            'SELF_LOCATED — window(): the `audit.log` (and its rotated `audit.log.1`) inside the per-uid '
-                . 'audit directory `AuditHook::defaultLogDirectory()` names, which AuditHook creates and '
-                . 'appends; lstat refuses anything but a regular file before the open, and every read is '
-                . 'a bounded tail window. A serve under a different HOME/TMPDIR simply finds no file — '
-                . '`filesize()` false answers as the empty trail the class note promises',
-        ],
         // C-EXT-6.b: the hook log reader. The WRITER is not a row because
         // `file_put_contents()` is not a read sink; this single `fopen` is the
         // one read door, and `tail()` is the only caller.

@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Hooks\BuiltIn;
 
+use SugarCraft\Log\ByteWindow;
+use SugarCraft\Log\LineMode;
+use SugarCraft\Log\LogReader;
+use SugarCraft\Log\LogRecord;
+
 /**
  * Reads the tail of the audit log {@see AuditHook} writes (C-SEC-6.d).
  *
@@ -26,7 +31,10 @@ namespace SugarCraft\Code\Hooks\BuiltIn;
  * reason field is uncapped) is read in full, because that IS the bounded
  * window by then. A last line torn by a crash between the write and its
  * newline is dropped — the record is incomplete and the log carries no
- * checksum to trust it by.
+ * checksum to trust it by. The walk itself is sugar-log's byte-window mode,
+ * `LogReader::tailWindow()` over a {@see ByteWindow} of {@see WINDOW_BYTES}
+ * growing by 4 to a line start, in {@see LineMode::Raw} so a carriage return
+ * stays on its line and a whitespace-only line counts toward the limit.
  *
  * ROTATION: {@see AuditHook} keeps exactly one rolled generation,
  * `audit.log.1`. Freshly started or freshly rotated logs are short, so the
@@ -174,7 +182,7 @@ final class AuditLogReader
 
     /**
      * The last $count complete (newline-terminated) lines of $path, oldest
-     * first, read from a bounded backward window.
+     * first, read from a backward window by sugar-log's byte-window mode.
      *
      * @return ?list<string> null when the path exists but could not be opened
      */
@@ -190,72 +198,37 @@ final class AuditLogReader
         // this path before asking how big the file is.
         \clearstatcache(true, $path);
         $size = @\filesize($path);
-        if ($size === false) {
-            return []; // absent: an empty trail, not a failure
+        if ($size === false || $size === 0) {
+            // Absent (a dangling link too): an empty trail, not a failure.
+            // Zero bytes through any link (a fifo, a link to an empty file)
+            // holds no record either, so it is never opened.
+            return [];
         }
 
-        // Walk back in growing windows until the window either reaches the
-        // file start or begins just after a newline — only then does it hold
-        // whole records from its first byte, which is the law LogTail::tail()
-        // enforces by dropping what its fixed window cut.
-        $start = \max(0, $size - self::WINDOW_BYTES);
-        $span = \min($size, self::WINDOW_BYTES);
-        while ($start > 0 && self::window($path, $start - 1, 1) !== "\n") {
-            $span = \min($size, $span * 4);
-            $start = $size - $span;
-        }
-
-        $text = self::window($path, $start, (int) $size - $start);
-        if ($text === null) {
-            return null;
-        }
-
-        // explode() on text ending at EOF: the piece after the last newline
-        // is either '' (the file ended cleanly) or a torn half-record — both
-        // go, and only newline-terminated records survive.
-        $lines = \explode("\n", $text);
-        \array_pop($lines);
-
-        $complete = [];
-        foreach ($lines as $line) {
-            if ($line !== '') {
-                $complete[] = $line;
-            }
-        }
-
-        return \array_slice($complete, -$count);
-    }
-
-    /**
-     * $length bytes of $path from $offset, or null when the file could not
-     * be opened. A directory or symlink is refused before it is opened, the
-     * way `LogTail::answer()` refuses anything but a regular file.
-     */
-    private static function window(string $path, int $offset, int $length): ?string
-    {
-        if ($offset < 0 || $length <= 0) {
-            return '';
-        }
-
+        // tailWindow() throws for every refused shape, but only a non-empty
+        // path refused here is unreadable — the zero-size answers above stay
+        // empty — so the lstat refusal is decided here, before the read, the
+        // way `LogTail::answer()` refuses anything but a regular file.
         $stat = @\lstat($path);
-        if ($stat === false || ((int) $stat['mode'] & 0o170000) !== 0o100000) {
-            return $stat === false ? '' : null;
+        if ($stat === false) {
+            return [];
         }
-
-        $handle = @\fopen($path, 'rb');
-        if ($handle === false) {
+        if (((int) $stat['mode'] & 0o170000) !== 0o100000) {
             return null;
         }
 
+        // Raw lines: a carriage return stays in the reason it ends, and a
+        // whitespace-only line counts toward $count before parseLine()
+        // discards it, as the records were always counted.
         try {
-            if (\fseek($handle, $offset) !== 0) {
-                return null;
-            }
-
-            return (string) \stream_get_contents($handle, $length);
-        } finally {
-            \fclose($handle);
+            $window = LogReader::new($path)
+                ->withLineMode(LineMode::Raw)
+                ->tailWindow($count, ByteWindow::new()->withFirstBytes(self::WINDOW_BYTES));
+        } catch (\RuntimeException) {
+            return null;
         }
+
+        return \array_map(static fn (LogRecord $record): string => $record->line, $window->records);
     }
 
     /**
