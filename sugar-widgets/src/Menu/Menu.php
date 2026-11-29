@@ -607,7 +607,9 @@ final class Menu implements Model
      * the cursor may rest on, wrapping. Coming from a dropdown, that item's
      * cascade opens when it is a branch; on the bar the cursor just moves.
      * When no other root item rests, the walk wraps back to the current one
-     * and returns the same instance rather than re-landing its cascade.
+     * and, from a dropdown, re-lands its cascade on its landing row, as
+     * candy-code's MenuCursor::openSibling() reopens a lone menu; a cursor
+     * already on that row, or on the bar, returns the same instance.
      */
     private function walk(int $delta): self
     {
@@ -620,9 +622,6 @@ final class Menu implements Model
                 $next = $candidate;
                 break;
             }
-        }
-        if ($next === $root) {
-            return $this;
         }
         $cursor = MenuCursor::new()->withIndex($next);
         if ($this->cursor->depth() > 0 && $this->opens($this->items[$next])) {

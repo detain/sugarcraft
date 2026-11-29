@@ -271,23 +271,30 @@ final class MenuModesTest extends TestCase
         self::assertSame([0, 0], $m->cursor()->path(), 'Right on a root branch still opens it');
     }
 
-    public function testBarWalkWithNoOtherRestableRootLeavesTheCursorAlone(): void
+    public function testBarWalkWithNoOtherRestableRootReLandsTheSameCascade(): void
     {
+        // candy-code's MenuCursor::openSibling() with one menu reopens it at its first selectable row.
         $file = MenuItem::new('File', 'f', [MenuItem::new('A', 'a'), MenuItem::new('B', 'b'), MenuItem::new('C', 'c')]);
         $m = Menu::new([$file], MenuOptions::new()->withBarWalk())->withDropdown();
         [$m] = self::feed($m, [KeyType::Enter, KeyType::Down, KeyType::Down]);
         self::assertSame([0, 2], $m->cursor()->path());
         [$left] = $m->update(self::key(KeyType::Left));
-        self::assertSame($m, $left, 'Left does not re-land the only root cascade');
+        self::assertSame([0, 0], $left->cursor()->path(), 'Left re-lands the only root cascade on its first row');
         [$right] = $m->update(self::key(KeyType::Right));
-        self::assertSame($m, $right, 'Right on a leaf does not re-land it either');
+        self::assertSame([0, 0], $right->cursor()->path(), 'Right on a leaf re-lands it too');
+        [$again] = $left->update(self::key(KeyType::Left));
+        self::assertSame($left, $again, 'already on the landing row, the walk returns the same instance');
+
+        $bar = Menu::new([$file], MenuOptions::new()->withBarWalk())->withDropdown();
+        [$barLeft] = $bar->update(self::key(KeyType::Left));
+        self::assertSame($bar, $barLeft, 'on the bar the lone root stays put');
 
         $opts = MenuOptions::new()->withBarWalk()->withSkipSeparators()->withSkipDisabled();
         $m = Menu::new([$file, MenuItem::separator(), MenuItem::new('Off', 'off')->withEnabled(false)], $opts)->openAt(0);
         [$m] = self::feed($m, [KeyType::Down]);
         self::assertSame([0, 1], $m->cursor()->path());
         [$left] = $m->update(self::key(KeyType::Left));
-        self::assertSame($m, $left, 'every other root row is skipped, so the walk stays put');
+        self::assertSame([0, 0], $left->cursor()->path(), 'every other root row is skipped, so the walk re-lands the same cascade');
     }
 
     public function testWithoutBarWalkLeftOnTheFirstLevelReturnsToTheBar(): void
