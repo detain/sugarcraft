@@ -271,6 +271,25 @@ final class MenuModesTest extends TestCase
         self::assertSame([0, 0], $m->cursor()->path(), 'Right on a root branch still opens it');
     }
 
+    public function testBarWalkWithNoOtherRestableRootLeavesTheCursorAlone(): void
+    {
+        $file = MenuItem::new('File', 'f', [MenuItem::new('A', 'a'), MenuItem::new('B', 'b'), MenuItem::new('C', 'c')]);
+        $m = Menu::new([$file], MenuOptions::new()->withBarWalk())->withDropdown();
+        [$m] = self::feed($m, [KeyType::Enter, KeyType::Down, KeyType::Down]);
+        self::assertSame([0, 2], $m->cursor()->path());
+        [$left] = $m->update(self::key(KeyType::Left));
+        self::assertSame($m, $left, 'Left does not re-land the only root cascade');
+        [$right] = $m->update(self::key(KeyType::Right));
+        self::assertSame($m, $right, 'Right on a leaf does not re-land it either');
+
+        $opts = MenuOptions::new()->withBarWalk()->withSkipSeparators()->withSkipDisabled();
+        $m = Menu::new([$file, MenuItem::separator(), MenuItem::new('Off', 'off')->withEnabled(false)], $opts)->openAt(0);
+        [$m] = self::feed($m, [KeyType::Down]);
+        self::assertSame([0, 1], $m->cursor()->path());
+        [$left] = $m->update(self::key(KeyType::Left));
+        self::assertSame($m, $left, 'every other root row is skipped, so the walk stays put');
+    }
+
     public function testWithoutBarWalkLeftOnTheFirstLevelReturnsToTheBar(): void
     {
         [$m] = self::feed(self::menu()->openAt(1), [KeyType::Left]);
@@ -347,6 +366,21 @@ final class MenuModesTest extends TestCase
     {
         self::assertTrue(self::menu(MenuOptions::new()->withClosable())->openAt(3)->isClosed());
         self::assertTrue(self::menu(MenuOptions::new()->withClosable())->openAt(-1)->isClosed());
+    }
+
+    public function testOpenAtRefusesARootRowTheSkipModesNeverRestOn(): void
+    {
+        $sep = Menu::new([MenuItem::new('A', 'a'), MenuItem::separator(), MenuItem::new('B', 'b')], MenuOptions::new()->withSkipSeparators());
+        self::assertSame($sep, $sep->openAt(1));
+        self::assertSame([2], $sep->openAt(2)->cursor()->path());
+
+        $off = Menu::new([MenuItem::new('A', 'a'), MenuItem::new('X', 'x')->withEnabled(false)], MenuOptions::new()->withSkipDisabled());
+        self::assertSame($off, $off->openAt(1));
+
+        $closed = $off->withOptions($off->options()->withClosable())->closeAll();
+        self::assertTrue($closed->openAt(1)->isClosed(), 'a refused openAt does not reopen a closed menu');
+
+        self::assertSame([1], Menu::new([MenuItem::new('A', 'a'), MenuItem::separator()])->openAt(1)->cursor()->path(), 'without the skip modes a separator still opens');
     }
 
     public function testOpenAtAndCloseAllWithoutTheMode(): void

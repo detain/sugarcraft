@@ -328,12 +328,17 @@ final class Menu implements Model
      * when it is a branch its cascade opens, landing on its first row (or,
      * under the skip modes, its first row the cursor may rest on). This
      * reopens a closed menu; an index outside the root level returns
-     * {@see closeAll()} instead.
+     * {@see closeAll()} instead, and a root row the skip modes never let
+     * the cursor rest on (a separator or a disabled row) returns the same
+     * instance.
      */
     public function openAt(int $index): self
     {
         if ($index < 0 || $index >= count($this->items)) {
             return $this->closeAll();
+        }
+        if (!$this->rests($this->items[$index])) {
+            return $this;
         }
         $cursor = MenuCursor::new()->withIndex($index);
         if ($this->opens($this->items[$index])) {
@@ -601,6 +606,8 @@ final class Menu implements Model
      * The bar walk: the next ($delta 1) or previous ($delta -1) root item
      * the cursor may rest on, wrapping. Coming from a dropdown, that item's
      * cascade opens when it is a branch; on the bar the cursor just moves.
+     * When no other root item rests, the walk wraps back to the current one
+     * and returns the same instance rather than re-landing its cascade.
      */
     private function walk(int $delta): self
     {
@@ -613,6 +620,9 @@ final class Menu implements Model
                 $next = $candidate;
                 break;
             }
+        }
+        if ($next === $root) {
+            return $this;
         }
         $cursor = MenuCursor::new()->withIndex($next);
         if ($this->cursor->depth() > 0 && $this->opens($this->items[$next])) {

@@ -25,8 +25,9 @@ use SugarCraft\Core\Concerns\Mutable;
  *    wrapping; coming from a dropdown, the new root item's cascade opens;
  *  - closed state ({@see withClosable()}): Escape on the first dropdown
  *    level, or on the bar, closes the menu instead of stopping on the bar
- *    title; a closed menu, and an empty tree, answers no key until
- *    {@see Menu::openAt()} reopens it, and choosing a leaf closes it;
+ *    title; a closed menu answers no key until {@see Menu::openAt()}
+ *    reopens it, an empty tree answers none until {@see Menu::withItems()}
+ *    gives it rows, and choosing a leaf closes it;
  *  - vim keys ({@see withVimKeys()}): the Char keys k, j, l, h, o and q act
  *    as Up, Down, Right, Left, Enter and Escape, in either case;
  *  - toggle rows ({@see withToggleRows()}): choosing a
