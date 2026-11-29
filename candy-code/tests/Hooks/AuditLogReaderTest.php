@@ -290,6 +290,35 @@ final class AuditLogReaderTest extends TestCase
         self::assertSame(['s-1', 's-2'], array_column($rows, 'session'));
     }
 
+    public function testACarriageReturnBeforeTheNewlineStaysInTheReason(): void
+    {
+        // AuditHook escapes a CR it writes, so a raw one only arrives with a
+        // CRLF line ending (a log copied through a Windows editor). The reader
+        // reads lines raw: the CR is part of the record, not trimmed away.
+        file_put_contents($this->log, "[2026-10-28 09:00:00] s-1 Write {} =! DENY refused: why\r\n", LOCK_EX);
+
+        $rows = AuditLogReader::tail(logFile: $this->log)['rows'];
+
+        self::assertCount(1, $rows);
+        self::assertSame("why\r", $rows[0]['reason']);
+    }
+
+    public function testAWhitespaceOnlyLineCountsTowardTheLimit(): void
+    {
+        // Raw lines count every newline-terminated line toward the limit,
+        // blank or not; parseLine() then drops the blank one. A trimming read
+        // would skip it and reach one record further back.
+        $hook = new AuditHook($this->log);
+        $hook->execute($this->context(sessionId: 's-1'));
+        $hook->execute($this->context(sessionId: 's-2'));
+        file_put_contents($this->log, "   \n", FILE_APPEND | LOCK_EX);
+        $hook->execute($this->context(sessionId: 's-3'));
+
+        $rows = AuditLogReader::tail(limit: 2, logFile: $this->log)['rows'];
+
+        self::assertSame(['s-3'], array_column($rows, 'session'));
+    }
+
     public function testTheDefaultPathFollowsTheAuditHookDefaultLogFileSeam(): void
     {
         // No explicit path anywhere in this test: a default AuditHook writes
