@@ -519,6 +519,32 @@ unlink($path);
 
 Reading across rotation is not part of the reader yet.
 
+The reader drops a carriage return before the newline and skips blank and
+whitespace-only lines by default (`LineMode::Trimmed`). The raw-line mode,
+`withLineMode(LineMode::Raw)`, is the opt-in for a reader that must answer
+the lines exactly as written: every line keeps its carriage return, and a
+whitespace-only line is a record that counts toward `tail()`'s `$n` and
+`follow()`'s `$n` and `$limit`, so a log ending in a blank line answers that
+line. Only a line with no bytes at all is still skipped. The rest is the same
+in both modes: `tail()` returns a final line still missing its newline,
+`follow()` leaves it for the next read, and the read stays bounded by the
+lines asked for.
+
+```php
+use SugarCraft\Log\LineMode;
+use SugarCraft\Log\LogReader;
+
+$path = tempnam(sys_get_temp_dir(), 'sugar-log-');
+file_put_contents($path, "boot\r\nready\r\n  \n");
+
+$raw = LogReader::new($path)->withLineMode(LineMode::Raw)->tail(2);
+$trimmed = LogReader::new($path)->tail(2);
+
+assert($raw[0]->line === "ready\r" && $raw[1]->line === '  ');
+assert($trimmed[0]->line === 'boot' && $trimmed[1]->line === 'ready');
+unlink($path);
+```
+
 `LogTailWindow::new($path)->lines($n)` is the raw-line tail for a surface
 that hands lines on unparsed: it returns `[$lines, $offset]`, the last `$n`
 lines as written and the file's size, read through the same handle. It never

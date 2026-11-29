@@ -9,6 +9,7 @@ use SugarCraft\Log\Formatter\JsonFormatter;
 use SugarCraft\Log\Formatter\LogfmtFormatter;
 use SugarCraft\Log\Formatter\TextFormatter;
 use SugarCraft\Log\Level;
+use SugarCraft\Log\LineMode;
 use SugarCraft\Log\LogCursor;
 use SugarCraft\Log\LogFilter;
 use SugarCraft\Log\LogFormat;
@@ -453,5 +454,118 @@ final class LogReaderTest extends TestCase
         $this->assertSame($syslog, $reordered->partsOrder);
         $this->assertEquals(PartsOrder::new(), $reader->partsOrder, 'withPartsOrder must not touch the original');
         $this->assertSame($syslog, LogReader::new('/c.log', LogFormat::Text, $syslog)->partsOrder);
+    }
+
+    public function testTheDefaultLineModeIsTrimmedAndWithLineModeReturnsANewReader(): void
+    {
+        $reader = LogReader::new('/a.log');
+        $this->assertSame(LineMode::Trimmed, $reader->lineMode);
+
+        $raw = $reader->withLineMode(LineMode::Raw);
+        $this->assertNotSame($reader, $raw);
+        $this->assertSame(LineMode::Raw, $raw->lineMode);
+        $this->assertSame(LineMode::Trimmed, $reader->lineMode, 'withLineMode must not touch the original');
+        $this->assertSame('/a.log', $raw->path);
+        $this->assertSame(LineMode::Raw, $raw->withPath('/b.log')->lineMode, 'other withers keep the mode');
+    }
+
+    public function testTheDefaultFollowDropsCarriageReturnsAndSkipsWhitespaceOnlyLines(): void
+    {
+        $path = $this->file('app.log', "INF a\r\n");
+        $reader = LogReader::new($path);
+        $cursor = $reader->follow(null, 5)->cursor;
+
+        \file_put_contents($path, "  \n\r\nINF b\r\n \t\n", \FILE_APPEND);
+        $this->assertSame(['INF b'], self::lines($reader->follow($cursor, 5, null, 1)->records));
+        $this->assertSame(['INF a', 'INF b'], self::lines($reader->follow(null, 2)->records));
+    }
+
+    public function testRawLineModeKeepsTheCarriageReturnOnEveryLine(): void
+    {
+        $path = $this->file('crlf.log', "INF a\r\nINF b\nINF c\r\n");
+        $reader = LogReader::new($path)->withLineMode(LineMode::Raw);
+
+        $this->assertSame(["INF a\r", 'INF b', "INF c\r"], self::lines($reader->tail(5)));
+
+        $first = $reader->follow(null, 1);
+        $this->assertSame(["INF c\r"], self::lines($first->records));
+        \file_put_contents($path, "ERR d\r\n", \FILE_APPEND);
+        $next = $reader->follow($first->cursor, 1);
+        $this->assertFalse($next->fresh);
+        $this->assertSame(["ERR d\r"], self::lines($next->records));
+        $this->assertSame(Level::Error, $next->records[0]->level, 'the level is still lifted past the carriage return');
+    }
+
+    public function testRawLineModeParsesStructuredLinesThatKeepTheirCarriageReturn(): void
+    {
+        $path = $this->file('crlf.json', "{\"level\":\"warn\",\"msg\":\"hot\",\"t\":1}\r\n");
+
+        $records = LogReader::new($path, LogFormat::Json)->withLineMode(LineMode::Raw)->tail(1);
+
+        $this->assertCount(1, $records);
+        $this->assertSame("{\"level\":\"warn\",\"msg\":\"hot\",\"t\":1}\r", $records[0]->line);
+        $this->assertSame(Level::Warn, $records[0]->level);
+        $this->assertSame('hot', $records[0]->message);
+        $this->assertSame(['t' => 1], $records[0]->fields);
+    }
+
+    public function testRawLineModeCountsWhitespaceOnlyLinesTowardTheLimit(): void
+    {
+        $path = $this->file('blank-end.log', "INF a\nINF b\n  \n\r\n");
+        $reader = LogReader::new($path)->withLineMode(LineMode::Raw);
+
+        $this->assertSame(["\r"], self::lines($reader->tail(1)), 'a log ending in a blank line answers that line');
+        $this->assertSame(['INF b', '  ', "\r"], self::lines($reader->tail(3)));
+
+        $first = $reader->follow(null, 2);
+        $this->assertSame(['  ', "\r"], self::lines($first->records));
+        \file_put_contents($path, "INF c\n \t\n", \FILE_APPEND);
+        $this->assertSame([" \t"], self::lines($reader->follow($first->cursor, 2, null, 1)->records));
+        $this->assertSame(['INF c', " \t"], self::lines($reader->follow($first->cursor, 2)->records));
+    }
+
+    public function testRawLineModeStillSkipsLinesWithNoBytes(): void
+    {
+        $path = $this->file('gaps.log', "INF a\n\n\nINF b\n\n");
+        $reader = LogReader::new($path)->withLineMode(LineMode::Raw);
+
+        $this->assertSame(['INF a', 'INF b'], self::lines($reader->tail(2)));
+        $this->assertSame(['INF a', 'INF b'], self::lines($reader->follow(null, 5)->records));
+    }
+
+    public function testRawLineModeKeepsTheTornFinalLineHandling(): void
+    {
+        $path = $this->file('torn.log', "INF a\r\nINF in-fli");
+        $reader = LogReader::new($path)->withLineMode(LineMode::Raw);
+
+        $this->assertSame(["INF a\r", 'INF in-fli'], self::lines($reader->tail(5)), 'tail returns a line in flight');
+
+        $first = $reader->follow(null, 5);
+        $this->assertSame(["INF a\r"], self::lines($first->records), 'follow leaves it for the next read');
+        $this->assertSame(7, $first->cursor?->offset);
+        \file_put_contents($path, "ght\r\n", \FILE_APPEND);
+        $this->assertSame(["INF in-flight\r"], self::lines($reader->follow($first->cursor, 5)->records));
+    }
+
+    public function testRawLineModeKeepsTheByteBound(): void
+    {
+        $line = \str_repeat('y', 98) . "\r\n";
+        $path = $this->file('huge.log', \str_repeat($line, 20000) . " \r\n"); // ~2 MB
+        CountingReadStream::register();
+
+        $records = LogReader::new(CountingReadStream::PROTOCOL . '://' . $path)->withLineMode(LineMode::Raw)->tail(3);
+
+        $this->assertSame([\rtrim($line, "\n"), \rtrim($line, "\n"), " \r"], self::lines($records));
+        $this->assertLessThan(4 * LogReader::CHUNK_BYTES, CountingReadStream::$bytesRead);
+    }
+
+    public function testRawLineModeJoinsLinesAcrossChunkBoundaries(): void
+    {
+        $long = \str_repeat('L', LogReader::CHUNK_BYTES * 2 + 5) . "\r";
+        $path = $this->file('long.log', "INF a\r\n" . $long . "\n \n");
+        $reader = LogReader::new($path)->withLineMode(LineMode::Raw);
+
+        $this->assertSame([$long, ' '], self::lines($reader->tail(2)));
+        $this->assertSame(["INF a\r", $long, ' '], self::lines($reader->follow(null, 5)->records));
     }
 }

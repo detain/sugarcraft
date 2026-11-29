@@ -22,7 +22,9 @@ namespace SugarCraft\Log;
 final readonly class LogRecord
 {
     /**
-     * @param string               $line    The physical line, without its terminator.
+     * @param string               $line    The physical line, without its newline. A carriage
+     *                                      return before it is dropped, except in
+     *                                      {@see LineMode::Raw}, the raw-line mode, which keeps it.
      * @param array<string, mixed> $fields  Context entries in written order.
      */
     public function __construct(

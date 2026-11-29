@@ -16,6 +16,13 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * {@see follow()} reads on from a {@see LogCursor}, so a follower takes
  * every line written since its last read, not just the newest few.
  *
+ * Lines are read in {@see LineMode::Trimmed} by default: a carriage return
+ * before the newline is dropped, and blank or whitespace-only lines are not
+ * records. The raw-line mode, `withLineMode(LineMode::Raw)`, keeps the
+ * carriage return on every line and counts whitespace-only lines toward $n
+ * and $limit; everything else (the torn final line, the chunked backwards
+ * read, the cursor) is the same in both modes.
+ *
  * Immutable: every with*() returns a new reader through mutate(). Rotation
  * (following a log across a rename to `.1`) is not handled here; it waits on
  * plan decision D6. {@see follow()} only notices that the file under the
@@ -35,6 +42,7 @@ final readonly class LogReader
         public string $path,
         public LogFormat $format,
         public PartsOrder $partsOrder,
+        public LineMode $lineMode = LineMode::Trimmed,
     ) {
     }
 
@@ -66,12 +74,25 @@ final readonly class LogReader
     }
 
     /**
+     * How each line's bytes are treated before it is parsed:
+     * {@see LineMode::Trimmed} (the default) or the raw-line mode,
+     * {@see LineMode::Raw}, which keeps the carriage return before the
+     * newline and counts whitespace-only lines as records.
+     */
+    public function withLineMode(LineMode $lineMode): self
+    {
+        return $this->mutate(['lineMode' => $lineMode]);
+    }
+
+    /**
      * The last $n records of the file, oldest first. With a $filter, the last
      * $n records the filter keeps: the scan goes on back through the file
      * until it has them, so matches far from the end are found too, at the
      * cost of reading back to them.
      *
-     * Blank lines are not records and do not count toward $n. A final line
+     * Blank lines are not records and do not count toward $n; in the
+     * raw-line mode ({@see withLineMode()}) a whitespace-only line is a
+     * record and counts, and only an empty line is skipped. A final line
      * without its newline (a write in flight) is returned like any other —
      * the same answer `tail(1)` gives. A file that does not exist yet has no
      * records: a log nobody has written to is an answer, not an error.
@@ -115,6 +136,9 @@ final readonly class LogReader
      * torn in two. $limit caps the records a resumed read returns, keeping
      * the newest, so a reader that fell far behind does not hold them all;
      * null takes every one.
+     * In the raw-line mode ({@see withLineMode()}) a whitespace-only line
+     * is a record and counts toward $n and $limit, and every line keeps the
+     * carriage return before its newline.
      *
      * @throws \InvalidArgumentException When $n or $limit is negative.
      * @throws \RuntimeException         When the path exists but is not a readable regular file.
@@ -307,14 +331,22 @@ final readonly class LogReader
 
     /**
      * Parses $piece onto $into when it is a line and $filter keeps it.
+     * What counts as a line follows {@see $lineMode}.
      *
      * @param list<LogRecord> $into
      */
     private function keep(string $piece, array &$into, ?LogFilter $filter): void
     {
-        $line = \rtrim($piece, "\r");
-        if (\trim($line) === '') {
-            return;
+        if ($this->lineMode === LineMode::Raw) {
+            if ($piece === '') {
+                return;
+            }
+            $line = $piece;
+        } else {
+            $line = \rtrim($piece, "\r");
+            if (\trim($line) === '') {
+                return;
+            }
         }
         $record = $this->parse($line);
         if ($filter === null || $filter->matches($record)) {
