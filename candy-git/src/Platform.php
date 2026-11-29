@@ -39,27 +39,110 @@ final class Platform
             // Git-for-Windows bash first: its fork emulation leaves backgrounded
             // children with no living Windows parent, so taskkill's tree walk
             // cannot reach them; the MSYS process-group kill does (it runs the
-            // taskkill walk itself first). A pid that is no MSYS process falls
-            // through to the plain walk below.
+            // taskkill walk itself first). The pid may be Git's native
+            // bin\bash.exe launcher, so the script also looks one Windows level
+            // down for the MSYS bash it started. A pid with no MSYS process at
+            // or under it falls through to the plain walk below.
             $bash = self::msysBash();
-            if ($bash !== '' && self::runBounded([$bash, '-c', self::MSYS_GROUP_KILL_SCRIPT, 'msys-group-kill', (string) $pid])) {
+            if ($bash !== '' && self::runBounded(
+                [$bash, '-c', self::MSYS_GROUP_KILL_SCRIPT, 'msys-group-kill', (string) $pid],
+                self::msysStepBoundSeconds(),
+            )) {
                 return;
             }
             self::runBounded(['taskkill', '/F', '/T', '/PID', (string) $pid]);
         };
     }
 
-    /** Run under Git-for-Windows bash with $1 = the Windows pid; exit 0 = the group was found and killed. */
-    private const MSYS_GROUP_KILL_SCRIPT = 'w=$1; for d in /proc/[0-9]*; do '
+    /**
+     * Run under Git-for-Windows bash with $1 = the Windows pid. Finds the MSYS
+     * process carrying that winpid and records its process group BEFORE
+     * anything dies, because the /proc entry goes with the process. It then
+     * runs taskkill's tree walk (natives still linked to a living parent) and
+     * SIGKILLs the MSYS group (members whose Windows parent is a dead fork
+     * stub). Exit 0 means the group was found and signalled; exit 1 means
+     * neither the pid nor any Windows child of it is an MSYS process.
+     *
+     * The child step exists because the pid is often not the MSYS bash. The
+     * bash.exe a plain Windows PATH finds is Git for Windows' `bin\bash.exe`,
+     * a native launcher that starts `usr\bin\bash.exe` as its child and
+     * waits; the launcher has no /proc winpid entry, so a pid-only lookup
+     * exited 1, the plain `taskkill /T /F` walk answered 0, and the
+     * backgrounded children survived. MSYS /proc carries no Windows parent
+     * pid, so the launcher's children are asked of Windows (a PowerShell CIM
+     * query) once. Ported from candy-code's `WindowsTaskKill` (CIF-9), sync
+     * only.
+     *
+     * The query is a cold powershell.exe and WMI start, so it runs only when
+     * the pid is a native `bash.exe`: MSYS `ps -W` lists every Windows process
+     * with its image path, matched in the WINPID column (the fourth number,
+     * after an optional status letter); a pid listed under any other image,
+     * or not listed at all (already gone), exits 1 without starting
+     * powershell.exe. A line whose image carries argv after it is first cut
+     * at its first `.exe `, so a bash.exe launcher matches with or without
+     * argv. The gate fails toward the kill: a missing or different `ps -W`
+     * header, or no `ps -W` output at all, runs the query for every pid. The
+     * query also runs under `timeout -s KILL` at
+     * {@see KILLER_QUERY_BOUND_SECONDS}, because PHP's bound reaches only
+     * this bash on Windows, never its powershell.exe grandchild.
+     *
+     * UNVERIFIED on Windows: no `ps -W` output from a Git for Windows host is
+     * recorded in this repo, so the column layout and the image spelling are
+     * assumptions taken from Cygwin's ps (a `PID PPID PGID WINPID ...`
+     * header, the image path last).
+     */
+    private const MSYS_GROUP_KILL_SCRIPT = 'w=$1; g=; '
+        . 'lookup() { for d in /proc/[0-9]*; do '
         . 'read -r x < "$d/winpid" 2>/dev/null || continue; '
-        . '[ "$x" = "$w" ] || continue; '
-        . 'read -r g < "$d/pgid" 2>/dev/null || exit 1; '
+        . '[ "$x" = "$1" ] || continue; '
+        . 'read -r g < "$d/pgid" 2>/dev/null; return; done; }; '
+        . 'lookup "$w"; '
+        . 'if [ -z "$g" ]; then n=; h=; '
+        . 'while IFS= read -r l; do l=${l%$\'\r\'}; '
+        . 'read -r -a f <<< "$l"; '
+        . 'if [ "${f[0]}" = PID ]; then [ "${f[3]}" = WINPID ] && h=1; continue; fi; '
+        . 'case ${f[0]} in *[!0-9]*) f=("${f[@]:1}");; esac; '
+        . '[ "${f[3]}" = "$w" ] || continue; '
+        . 'i=${l,,}; [[ $i == *\'.exe \'* ]] && i=${i%%.exe *}.exe; '
+        . 'case $i in *\'\\bash.exe\'|*\'\\bash\'|*/bash.exe|*/bash|*\' bash.exe\'|*\' bash\') n=1;; esac; break; '
+        . 'done <<< "$(ps -W 2>/dev/null)"; '
+        . '[ -n "$h" ] || n=1; '
+        . 'if [ -n "$n" ]; then '
+        . 'for c in $(MSYS_NO_PATHCONV=1 timeout -s KILL ' . self::KILLER_QUERY_BOUND_SECONDS . ' '
+        . 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command '
+        . '"Get-CimInstance Win32_Process -Filter \'ParentProcessId=$w\' | ForEach-Object ProcessId" '
+        . '</dev/null 2>/dev/null); do '
+        . 'lookup "${c%$\'\r\'}"; [ -n "$g" ] && break; done; fi; fi; '
+        . '[ -n "$g" ] || exit 1; '
         . 'MSYS_NO_PATHCONV=1 taskkill /T /F /PID "$w" >/dev/null 2>&1; '
         . 'kill -9 -- "-$g" 2>/dev/null; '
-        . 'exit 0; done; exit 1';
+        . 'exit 0';
 
     /** How long a killer child may run before it is itself stopped. */
     private const KILLER_BOUND_SECONDS = 10.0;
+
+    /**
+     * Bound on the MSYS script's PowerShell child query, enforced inside the
+     * script by MSYS timeout(1). A cold powershell.exe and WMI start can run
+     * past a few seconds on a loaded host, and a query killed by this bound
+     * prints nothing, so the step exits 1 and the plain walk leaves the
+     * backgrounded children alive; the bound is generous because it costs
+     * time only when the query is that slow, and only for a native bash.exe
+     * pid.
+     */
+    private const KILLER_QUERY_BOUND_SECONDS = 15;
+
+    /**
+     * The bound on the MSYS group-kill bash: the query bound plus one
+     * {@see KILLER_BOUND_SECONDS} before it (bash startup, `ps -W`) and one
+     * after it (the taskkill walk, the group kill), so a query that answers
+     * late or runs to its timeout still leaves the script time to kill
+     * instead of being stopped and falling back to the plain walk.
+     */
+    private static function msysStepBoundSeconds(): float
+    {
+        return 2 * self::KILLER_BOUND_SECONDS + self::KILLER_QUERY_BOUND_SECONDS;
+    }
 
     /**
      * A Git/MSYS bash.exe — never System32's WSL launcher — or '' when the host
@@ -85,8 +168,9 @@ final class Platform
      * pipes + polling (never a blocking read), and report exit status 0.
      *
      * @param non-empty-list<string> $argv
+     * @param float                  $bound seconds the child may live before it is stopped
      */
-    private static function runBounded(array $argv): bool
+    private static function runBounded(array $argv, float $bound = self::KILLER_BOUND_SECONDS): bool
     {
         $proc = @proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) {
@@ -96,7 +180,7 @@ final class Platform
         $drained = \SugarCraft\Core\Util\Proc\WindowsPipes::drainUntilExit(
             [1 => $pipes[1], 2 => $pipes[2]],
             \SugarCraft\Core\Util\Proc\WindowsPipes::runningProbe($proc),
-            microtime(true) + self::KILLER_BOUND_SECONDS,
+            microtime(true) + $bound,
             0,
         );
         if ($drained['timedOut']) {
