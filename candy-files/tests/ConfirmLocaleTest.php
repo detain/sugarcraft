@@ -8,9 +8,11 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Files\ConfirmState;
 use SugarCraft\Files\FsLister;
 use SugarCraft\Files\Manager;
+use SugarCraft\Widgets\Confirm\Confirm;
 
 /**
  * M-7 (step 14): the y/n gate must honor the affirmative each locale's
@@ -166,6 +168,44 @@ final class ConfirmLocaleTest extends TestCase
         [$armed, $file] = $this->armDeleteOnVictim();
         [$done] = $armed->update(new KeyMsg(KeyType::Char, 'y'));
         $this->assertFileDoesNotExist($file);
+    }
+
+    /**
+     * The gate hands the catalogue's confirm.affirmative to
+     * Confirm::withAffirmatives(), which throws on a multi-character or
+     * whitespace key. A translator edit like 'ja' would then make every
+     * delete/copy/move keystroke under that locale throw, so every shipped
+     * catalogue value must be one key Confirm accepts.
+     */
+    public function testEveryCatalogueAffirmativeIsASingleKeyConfirmAccepts(): void
+    {
+        $files = glob(dirname(__DIR__) . '/lang/*.php') ?: [];
+        $this->assertNotSame([], $files, 'the catalogues must be found to be checked');
+        foreach ($files as $file) {
+            $catalogue = require $file;
+            $this->assertIsArray($catalogue, basename($file));
+            $this->assertArrayHasKey('confirm.affirmative', $catalogue, basename($file));
+            $value = $catalogue['confirm.affirmative'];
+            $this->assertIsString($value, basename($file));
+            $this->assertSame(1, mb_strlen($value), basename($file) . ' confirm.affirmative must be one key');
+            $this->assertDoesNotMatchRegularExpression('/^[\s\p{C}]$/u', $value, basename($file));
+            Confirm::new('')->withAffirmatives(['y', $value]);
+        }
+    }
+
+    /**
+     * The gate has always answered on any KeyMsg, a key release included;
+     * Confirm ignores releases, so Manager presents one as the plain key.
+     * A release of a non-affirmative key cancels instead of leaving the
+     * prompt pending.
+     */
+    public function testKeyReleaseCancelsThePendingGate(): void
+    {
+        [$armed, $file] = $this->armDeleteOnVictim();
+        [$done] = $armed->update(new KeyReleaseMsg(KeyType::Char, 'd'));
+        $this->assertSame(ConfirmState::None, $done->confirm, 'a release must not leave the gate pending');
+        $this->assertFileExists($file);
+        $this->assertFalse($done->canUndo());
     }
 
     /**
