@@ -442,121 +442,101 @@ final class ArgvParser
                 // A flag the verb owns: read from the kept spellings below.
                 continue;
             }
-            switch ($name) {
-                case 'help':
-                    $help = true;
-                    break;
-                case 'version':
-                    $version = true;
-                    break;
-                case 'prompt':
-                    $promptRequested = true;
-                    if ($inline || $value !== null) {
-                        $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed); // 1021 INFO-4
-                        $prompt = $value;
-                        if (!$inline) {
-                            $pendingPrompt = null;
-                        }
-                        break;
-                    }
-                    $next = $tokens[$index + 1] ?? null;
-                    if ($next === null || \str_starts_with($next, '--prompt=')) {
-                        // `-p --prompt=<text>`: the `=` form is the documented
-                        // escape for a dash-leading prompt, so it IS the value;
-                        // refusing it told the user to type the very token
-                        // that was just rejected.
-                        $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed);
-                        $prompt = $next === null ? null : \substr($next, 9);
+            // Each arm reads the option by its long spelling, whatever argv
+            // typed (`-p` arrives here as `--prompt`, `--model=x` as `--model`).
+            $arg = '--' . $name;
+            if ($arg === '--help') {
+                $help = true;
+            } elseif ($arg === '--version') {
+                $version = true;
+            } elseif ($arg === '--prompt') {
+                $promptRequested = true;
+                if ($inline || $value !== null) {
+                    $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed); // 1021 INFO-4
+                    $prompt = $value;
+                    if (!$inline) {
                         $pendingPrompt = null;
-                        $consumed[$index + 1] = true;
-                    } elseif ($next === '--') {
-                        // The end-of-options marker is not a prompt and not an
-                        // option either; say so instead of calling it "the option --".
-                        if ($usageError === null) {
-                            $usageError = 'candy-code: ' . Lang::t('cli.argv.prompt_is_separator', ['option' => $token]);
-                            $usageHint = Lang::t('cli.argv.hint.prompt_separator');
-                        }
-                    } elseif ($next === '--version' || $next === '-v') {
-                        // bin/candy-code prints the version before it looks at
-                        // the usage error, so `-p --version` exited 0 having
-                        // silently lost its prompt: refuse and swallow the token.
-                        if ($usageError === null) {
-                            $usageError = self::flagAsPromptError($token, $next);
-                            $usageHint = self::promptDashHint();
-                        }
-                        $consumed[$index + 1] = true;
-                    } else {
-                        $pendingPrompt ??= [$token, $next];
                     }
-                    break;
-                case 'output-format':
-                    $outputFormat = $value;
-                    break;
-                case 'input-format':
-                    $inputFormat = $value;
-                    break;
-                case 'root':
-                    $root = $value;
-                    break;
-                case 'config':
-                    $configPath = $value;
-                    break;
-                case 'model':
-                    $model = $value;
-                    break;
-                case 'agent':
-                    $agent = $value;
-                    break;
-                case 'permission-mode':
-                    $permissionMode = $value;
-                    break;
-                case 'max-cost':
-                    $maxCost = $value;
-                    break;
-                case 'max-turns':
-                    $maxTurns = $value;
-                    break;
-                case 'json-schema':
-                    $jsonSchema = $value;
-                    break;
-                case 'append-system-prompt':
-                    $appendSystemPrompt = $value;
-                    break;
-                case 'session-id':
-                    $sessionId = $value;
-                    break;
-                case 'continue':
-                    $continueSession = true;
-                    break;
-                case 'resume':
-                    // The value is OPTIONAL: bare, or before another option, it
-                    // opens the session picker at launch. `--resume=` is bare;
-                    // a bare `--resume` keeps a session an earlier one named.
-                    $resumeRequested = true;
-                    if ($inline || ($value !== null && $value !== '')) {
-                        $resumeSession = $value === '' ? null : $value;
+                    continue;
+                }
+                $next = $tokens[$index + 1] ?? null;
+                if ($next === null || \str_starts_with($next, '--prompt=')) {
+                    // `-p --prompt=<text>`: the `=` form is the documented
+                    // escape for a dash-leading prompt, so it IS the value;
+                    // refusing it told the user to type the very token
+                    // that was just rejected.
+                    $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed);
+                    $prompt = $next === null ? null : \substr($next, 9);
+                    $pendingPrompt = null;
+                    $consumed[$index + 1] = true;
+                } elseif ($next === '--') {
+                    // The end-of-options marker is not a prompt and not an
+                    // option either; say so instead of calling it "the option --".
+                    if ($usageError === null) {
+                        $usageError = 'candy-code: ' . Lang::t('cli.argv.prompt_is_separator', ['option' => $token]);
+                        $usageHint = Lang::t('cli.argv.hint.prompt_separator');
                     }
-                    break;
-                case 'worktree':
-                    // C-AGT-6.c: --resume's optional-value shape; which name
-                    // is LEGAL is judged by MainWorktree::enter().
-                    $worktreeRequested = true;
-                    if ($inline || ($value !== null && $value !== '')) {
-                        $worktreeName = $value === '' ? null : $value;
+                } elseif ($next === '--version' || $next === '-v') {
+                    // bin/candy-code prints the version before it looks at
+                    // the usage error, so `-p --version` exited 0 having
+                    // silently lost its prompt: refuse and swallow the token.
+                    if ($usageError === null) {
+                        $usageError = self::flagAsPromptError($token, $next);
+                        $usageHint = self::promptDashHint();
                     }
-                    break;
-                case 'incognito':
-                    $incognito = true;
-                    break;
-                case 'batch':
-                    $batch = true;
-                    break;
-                case 'restricted':
-                    $restricted = $value;
-                    break;
-                case 'safe-mode':
-                    $safeMode = $value;
-                    break;
+                    $consumed[$index + 1] = true;
+                } else {
+                    $pendingPrompt ??= [$token, $next];
+                }
+            } elseif ($arg === '--output-format') {
+                $outputFormat = $value;
+            } elseif ($arg === '--input-format') {
+                $inputFormat = $value;
+            } elseif ($arg === '--root') {
+                $root = $value;
+            } elseif ($arg === '--config') {
+                $configPath = $value;
+            } elseif ($arg === '--model') {
+                $model = $value;
+            } elseif ($arg === '--agent') {
+                $agent = $value;
+            } elseif ($arg === '--permission-mode') {
+                $permissionMode = $value;
+            } elseif ($arg === '--max-cost') {
+                $maxCost = $value;
+            } elseif ($arg === '--max-turns') {
+                $maxTurns = $value;
+            } elseif ($arg === '--json-schema') {
+                $jsonSchema = $value;
+            } elseif ($arg === '--append-system-prompt') {
+                $appendSystemPrompt = $value;
+            } elseif ($arg === '--session-id') {
+                $sessionId = $value;
+            } elseif ($arg === '--continue') {
+                $continueSession = true;
+            } elseif ($arg === '--resume') {
+                // The value is OPTIONAL: bare, or before another option, it
+                // opens the session picker at launch. `--resume=` is bare;
+                // a bare `--resume` keeps a session an earlier one named.
+                $resumeRequested = true;
+                if ($inline || ($value !== null && $value !== '')) {
+                    $resumeSession = $value === '' ? null : $value;
+                }
+            } elseif ($arg === '--worktree') {
+                // C-AGT-6.c: --resume's optional-value shape; which name
+                // is LEGAL is judged by MainWorktree::enter().
+                $worktreeRequested = true;
+                if ($inline || ($value !== null && $value !== '')) {
+                    $worktreeName = $value === '' ? null : $value;
+                }
+            } elseif ($arg === '--incognito') {
+                $incognito = true;
+            } elseif ($arg === '--batch') {
+                $batch = true;
+            } elseif ($arg === '--restricted') {
+                $restricted = $value;
+            } elseif ($arg === '--safe-mode') {
+                $safeMode = $value;
             }
         }
 
@@ -949,11 +929,6 @@ final class ArgvParser
         };
 
         switch ($name) {
-            case 'output-format':
-                return [
-                    'candy-code: ' . Lang::t('cli.argv.output_format.' . $shape, ['option' => (string) $next]),
-                    Lang::t('cli.argv.hint.output_format_value'),
-                ];
             case 'input-format':
                 return [
                     'candy-code: --input-format expects a format, but '
@@ -969,25 +944,36 @@ final class ArgvParser
                     },
                     self::sessionIdValueHint(),
                 ];
+            case 'output-format':
+                // Both shapes name the token, the missing one as ''.
+                return [
+                    'candy-code: ' . Lang::t($shape === 'missing' ? 'cli.argv.output_format.missing' : 'cli.argv.output_format.flag', ['option' => (string) $next]),
+                    Lang::t('cli.argv.hint.output_format_value'),
+                ];
         }
 
-        [$key, $hint] = match ($name) {
-            'root' => ['root', self::rootValueHint()],
-            'config' => ['config', self::configValueHint()],
-            'model' => ['model', self::modelValueHint()],
-            'agent' => ['agent', Lang::t('cli.argv.hint.agent_value')],
-            'permission-mode' => ['mode_flag', self::permissionModeValueHint()],
-            'max-cost' => ['max_cost', self::maxCostValueHint()],
-            'max-turns' => ['max_turns', self::maxTurnsValueHint()],
-            'json-schema' => ['json_schema', self::jsonSchemaValueHint()],
-            'append-system-prompt' => ['append_system_prompt', self::appendSystemPromptValueHint()],
+        // [missing, flag-shaped, empty] catalogue keys and the hint; root and
+        // config take an empty value (rootError()/configError() judge it).
+        [$keys, $hint] = match ($name) {
+            'root' => [['cli.argv.root.missing', 'cli.argv.root.flag', null], self::rootValueHint()],
+            'config' => [['cli.argv.config.missing', 'cli.argv.config.flag', null], self::configValueHint()],
+            'model' => [['cli.argv.model.missing', 'cli.argv.model.flag', 'cli.argv.model.empty'], self::modelValueHint()],
+            'agent' => [['cli.argv.agent.missing', 'cli.argv.agent.flag', 'cli.argv.agent.empty'], Lang::t('cli.argv.hint.agent_value')],
+            'permission-mode' => [['cli.argv.mode_flag.missing', 'cli.argv.mode_flag.flag', 'cli.argv.mode_flag.empty'], self::permissionModeValueHint()],
+            'max-cost' => [['cli.argv.max_cost.missing', 'cli.argv.max_cost.flag', 'cli.argv.max_cost.empty'], self::maxCostValueHint()],
+            'max-turns' => [['cli.argv.max_turns.missing', 'cli.argv.max_turns.flag', 'cli.argv.max_turns.empty'], self::maxTurnsValueHint()],
+            'json-schema' => [['cli.argv.json_schema.missing', 'cli.argv.json_schema.flag', 'cli.argv.json_schema.empty'], self::jsonSchemaValueHint()],
+            'append-system-prompt' => [['cli.argv.append_system_prompt.missing', 'cli.argv.append_system_prompt.flag', 'cli.argv.append_system_prompt.empty'], self::appendSystemPromptValueHint()],
             default => throw new \LogicException("no value error is defined for --{$name}"),
         };
+        [$missing, $flagShaped, $empty] = $keys;
+        $key = match ($shape) {
+            'missing' => $missing,
+            'flag' => $flagShaped,
+            default => $empty ?? throw new \LogicException("--{$name} takes an empty value"),
+        };
 
-        return [
-            'candy-code: ' . Lang::t('cli.argv.' . $key . '.' . $shape, $shape === 'flag' ? ['option' => $next] : []),
-            $hint,
-        ];
+        return ['candy-code: ' . Lang::t($key, $shape === 'flag' ? ['option' => $next] : []), $hint];
     }
 
     /**
