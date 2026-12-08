@@ -232,11 +232,10 @@ final class PermissionFirstWinsTest extends TestCase
         // fixed stop timer fall due in the same loop tick, stopping the loop
         // before the armed timeout can fire. The note below still proves the
         // timeout, not some other path, is what answered.
-        $this->runUntil(static fn (): bool => $ask->isSettled());
         // Settling the ask and delivering permission.resolved to the client are
         // two hops: the event waits for the dispatcher's next pump tick and
-        // then crosses the client's socket, so wait for it too.
-        $this->runUntil(static fn (): bool => $a->events('permission.resolved') !== []);
+        // then crosses the client's socket, so wait for both under one bound.
+        $this->runUntil(static fn (): bool => $ask->isSettled() && $a->events('permission.resolved') !== []);
 
         self::assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
         self::assertSame('timed out after 0.05 s', $ask->resolution()?->note);
@@ -244,10 +243,14 @@ final class PermissionFirstWinsTest extends TestCase
     }
 
     /**
-     * Runs the loop in short slices until $done holds or $timeout passes.
-     * Events reach a client only on the dispatcher's next pump tick, so one
-     * fixed window can end before they arrive under a loaded parallel run.
-     * When the deadline passes the caller's assertions fail as before.
+     * Runs the loop in short slices until $done holds or $timeout passes,
+     * then one more settle window. Events reach a client only on the
+     * dispatcher's next pump tick, so one fixed window can end before they
+     * arrive under a loaded parallel run. The settle window keeps the
+     * exactly-one and exact-sequence checks honest: a duplicate or extra
+     * event that lands a tick after the awaited one is still collected and
+     * still fails them. When the deadline passes the caller's assertions
+     * fail as before.
      *
      * @param \Closure(): bool $done
      */
@@ -257,6 +260,7 @@ final class PermissionFirstWinsTest extends TestCase
         while (!$done() && \microtime(true) < $deadline) {
             $this->fixture->run(0.05);
         }
+        $this->fixture->run(0.08);
     }
 
     /**
