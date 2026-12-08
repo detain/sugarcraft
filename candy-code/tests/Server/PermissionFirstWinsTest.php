@@ -228,7 +228,13 @@ final class PermissionFirstWinsTest extends TestCase
         while (!$ask->isSettled() && \microtime(true) < $deadline) {
             $this->fixture->run(0.05);
         }
-        $this->fixture->run();
+        // Settling the ask and delivering permission.resolved to the client are
+        // two hops: the event still has to cross the client's socket. One fixed
+        // 0.02 s window can end before it arrives under a loaded parallel run,
+        // so wait for the event the same bounded way.
+        while ($a->events('permission.resolved') === [] && \microtime(true) < $deadline) {
+            $this->fixture->run(0.05);
+        }
 
         self::assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
         self::assertSame('timed out after 0.05 s', $ask->resolution()?->note);
