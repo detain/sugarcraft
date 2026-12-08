@@ -374,4 +374,56 @@ final class MenuNavigationTest extends TestCase
         self::assertSame(count($painted), MenuBar::activeMenu(), 'left from the first title wraps to the `»` title');
         self::assertNotNull(MenuBar::tree()->node(MenuBar::path()), 'the cursor names a row of the painted tree');
     }
+
+    public function testADownPastAFoldShortenedPanelFallsThroughAndKeepsTheCursor(): void
+    {
+        // Opened on the full tree, the cursor sits on row four of title
+        // three; the fold makes title three the `»` title, whose panel has
+        // three rows. The row is stale: Down is not the menu's to answer, and
+        // the cursor is not reset to the `»` panel's first row.
+        MenuBar::openMenu(3);
+        for ($i = 0; $i < 3; $i++) {
+            MenuBar::handleKey('down');
+        }
+        self::assertSame([2, 3], MenuBar::path(), 'fixture: row four of title three');
+        self::narrowFrame();
+        self::assertSame(3, count(MenuBar::tree()->rows([2])), 'fixture: the folded panel has three rows');
+
+        self::assertFalse(MenuBar::hover(MenuBar::MENU_ITEM_ZONE_PREFIX . '9'), 'a hover onto no row is refused');
+        self::assertSame([2, 3], MenuBar::path(), 'a refused hover keeps the stale cursor');
+
+        $step = MenuBar::handleKey('down');
+
+        self::assertFalse($step->consumed(), 'down from a row the folded panel lacks falls through');
+        self::assertSame([2, 3], MenuBar::path(), 'the stale cursor stays where it was');
+    }
+
+    public function testEscapeAfterAFoldShedTheOpenTitleClosesTheMenu(): void
+    {
+        MenuBar::openMenu(5);
+        self::narrowFrame();
+        self::assertLessThan(5, count(MenuBar::tree()->menus), 'fixture: the fold shed title five');
+
+        self::assertTrue(MenuBar::handleKey('escape')->consumed(), 'escape is the open menu\'s key');
+        self::assertSame(0, MenuBar::activeMenu());
+    }
+
+    public function testRightAfterAFoldShedTheOpenTitleWalksFromItsPosition(): void
+    {
+        MenuBar::openMenu(5);
+        self::narrowFrame();
+        $titles = count(MenuBar::tree()->menus);
+
+        self::assertTrue(MenuBar::handleKey('right')->consumed(), 'right is the open menu\'s key');
+        self::assertSame((5 % $titles) + 1, MenuBar::activeMenu(), 'the shed index walks on, wrapping over the painted titles');
+        self::assertNotNull(MenuBar::tree()->node(MenuBar::path()), 'the cursor names a row of the painted tree');
+    }
+
+    private static function narrowFrame(): void
+    {
+        MenuBar::render(
+            App::new(new EchoProvider(), 'test-model')->withChat((new Chat(history: [Message::user('hi')]))->withSize(30, 20)),
+            30,
+        );
+    }
 }

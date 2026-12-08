@@ -16,6 +16,7 @@ use SugarCraft\Code\App\App;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Menu\MenuCascade;
 use SugarCraft\Code\Tui\Menu\MenuNode;
+use SugarCraft\Code\Tui\Menu\MenuNodeKind;
 use SugarCraft\Code\Tui\Menu\MenuPanel;
 use SugarCraft\Code\Tui\Menu\MenuTree;
 use SugarCraft\Code\Tui\Menu\ShellMenu;
@@ -510,11 +511,11 @@ final class MenuBar
     public static function handleKey(string $key): MenuStep
     {
         $menu = self::live();
-        if ($menu === null) {
+        if ($menu === null && self::$cursor === null) {
             return self::keyOn(Menu::new([], MenuOptions::menuBar()), $key);
         }
 
-        $step = self::keyOn($menu, $key);
+        $step = $menu === null ? self::staleKey(self::$cursor, self::tree(), $key) : self::keyOn($menu, $key);
         if ($step->cmd() !== null && $step->menu()->isClosed()) {
             // R-MENU-3 (P-MENU.e): a TOGGLE row's choice flips its check in
             // place and leaves the menu open — the list of panes is read one
@@ -626,7 +627,7 @@ final class MenuBar
      */
     public static function selectItem(int|string $row): ?MenuSelectedMsg
     {
-        $menu = self::live();
+        $menu = self::pointable();
         if ($menu === null) {
             return null;
         }
@@ -657,7 +658,7 @@ final class MenuBar
         // R-MENU-3: a clicked toggle flips its check in place and the
         // submenu stays open — the same law handleKey() applies to the
         // keyboard's Enter; a clicked submenu row enters it.
-        self::keep($step->menu());
+        self::keepPointed($step->menu());
 
         return $msg;
     }
@@ -677,7 +678,7 @@ final class MenuBar
      */
     public static function hover(string $zoneId): bool
     {
-        $menu = self::live();
+        $menu = self::pointable();
         if ($menu === null) {
             return false;
         }
@@ -711,7 +712,7 @@ final class MenuBar
             return false;
         }
 
-        self::keep($hovered);
+        self::keepPointed($hovered);
 
         return true;
     }
@@ -1037,6 +1038,13 @@ final class MenuBar
      * since it was built (a frame recorded a different `»` fold), keeping the
      * same title, rows and preview — the positions a key or click names are
      * the painted tree's, and the menu must navigate that tree.
+     *
+     * Null when the menu is shut, and also when the current tree cannot hold
+     * the stored position (the fold shed the open title, or a row the cursor
+     * names, or the previewed submenu): the stored menu is then left exactly
+     * as it was, and {@see staleKey()} reads it positionally against the
+     * current tree, as the positional cursor this state replaced did, rather
+     * than resetting it to the title's first row or closing it.
      */
     private static function live(): ?Menu
     {
@@ -1051,18 +1059,170 @@ final class MenuBar
             return $menu;
         }
 
-        self::$shape = $shape;
-        $fresh = self::openOn($tree, $menu->cursor->path[0] + 1);
-        $hovered = self::hoverOn($fresh, self::rowsOf($menu));
-        if ($hovered !== null) {
-            $fresh = $hovered;
-            if ($menu->preview() === null && $fresh->preview() !== null) {
-                $fresh = self::keyOn($fresh, 'left')->menu();
-            }
+        $fresh = self::hoverOn(self::openOn($tree, $menu->cursor->path[0] + 1), self::rowsOf($menu));
+        if ($fresh === null || ($menu->preview() !== null && $fresh->preview() === null)) {
+            return null;
         }
 
+        if ($menu->preview() === null && $fresh->preview() !== null) {
+            $fresh = self::keyOn($fresh, 'left')->menu();
+        }
+
+        self::$shape = $shape;
         self::keep($fresh);
 
         return self::$cursor;
+    }
+
+    /**
+     * The menu a hover or click lands in: the live menu, or — when the
+     * stored position is stale ({@see live()}) — its title freshly opened
+     * over the current tree (closed when the fold shed that title, so the
+     * hover is refused and the stored menu kept). Null when shut.
+     */
+    private static function pointable(): ?Menu
+    {
+        $menu = self::live();
+        if ($menu !== null || self::$cursor === null) {
+            return $menu;
+        }
+
+        return self::openOn(self::tree(), self::$cursor->cursor->path[0] + 1);
+    }
+
+    /**
+     * Persist a hover or click result: it was built over the current tree,
+     * so that tree's shape is now the one the stored menu speaks.
+     */
+    private static function keepPointed(Menu $menu): void
+    {
+        self::$shape = self::tree()->shape();
+        self::keep($menu);
+    }
+
+    /**
+     * One key for a stored menu whose position $tree cannot hold
+     * ({@see live()}), read positionally against $tree the way the
+     * positional cursor this state replaced read it: Up and Down move in the
+     * panel at the cursor's parent path and fall through when that panel is
+     * missing or shorter than the cursor's row; Right enters a submenu the
+     * path still names, otherwise opens the next painted title; Left and
+     * Escape end a preview or pop a level of the stored menu, Left at the
+     * first level opening the previous painted title and Escape closing;
+     * Enter chooses or enters only a row the path still names. A step whose
+     * destination the widgets menu cannot hold falls through unchanged.
+     */
+    private static function staleKey(Menu $menu, MenuTree $tree, string $key): MenuStep
+    {
+        $path = $menu->cursor->path;
+        $rows = array_slice($path, 1);
+        $declined = MenuStep::new($menu, null, false, false);
+        $lower = strtolower($key);
+
+        switch ($lower) {
+            case 'up':
+            case 'k':
+            case 'down':
+            case 'j':
+                $panel = $tree->rows(array_slice($path, 0, -1));
+                $count = count($panel);
+                $current = $path[count($path) - 1];
+                if ($current >= $count) {
+                    return $declined;
+                }
+                $direction = $lower === 'up' || $lower === 'k' ? -1 : 1;
+                for ($hop = 1; $hop <= $count; $hop++) {
+                    $index = ((($current + $direction * $hop) % $count) + $count) % $count;
+                    if ($panel[$index]->selectable()) {
+                        return self::reland($tree, $path[0], [...array_slice($rows, 0, -1), $index]) ?? $declined;
+                    }
+                }
+
+                return $declined;
+            case 'right':
+            case 'l':
+                $tail = $tree->node($path);
+                if ($tail !== null && $tail->kind === MenuNodeKind::Submenu && $tail->enabled && $tail->children !== []) {
+                    $first = 0;
+                    foreach ($tail->children as $index => $child) {
+                        if ($child->selectable()) {
+                            $first = $index;
+                            break;
+                        }
+                    }
+
+                    return self::reland($tree, $path[0], [...$rows, $first]) ?? $declined;
+                }
+
+                return self::sibling($tree, $path[0], 1, $menu);
+            case 'left':
+            case 'h':
+                if ($menu->preview() !== null || count($rows) > 1) {
+                    return MenuStep::new(self::keyOn($menu, 'left')->menu(), null, true, true);
+                }
+
+                return self::sibling($tree, $path[0], -1, $menu);
+            case 'escape':
+            case 'q':
+                return MenuStep::new(self::keyOn($menu, 'escape')->menu(), null, true, true);
+            case 'enter':
+            case 'o':
+                $tail = $tree->node($path);
+                if ($tail === null || !$tail->selectable()) {
+                    return $declined;
+                }
+                if ($tail->kind === MenuNodeKind::Submenu) {
+                    return self::staleKey($menu, $tree, 'right');
+                }
+                $landed = self::reland($tree, $path[0], $rows);
+
+                return $landed === null ? $declined : self::keyOn($landed->menu(), 'enter');
+            default:
+                return $declined;
+        }
+    }
+
+    /**
+     * $tree's title $title (0-based) opened with the cursor on $rows and no
+     * preview, recorded as the shape the stored menu speaks; null when the
+     * widgets menu cannot rest there.
+     *
+     * @param list<int> $rows
+     */
+    private static function reland(MenuTree $tree, int $title, array $rows): ?MenuStep
+    {
+        $menu = self::hoverOn(self::openOn($tree, $title + 1), $rows);
+        if ($menu === null) {
+            return null;
+        }
+        if ($menu->preview() !== null) {
+            $menu = self::keyOn($menu, 'left')->menu();
+        }
+
+        self::$shape = $tree->shape();
+
+        return MenuStep::new($menu, null, true, true);
+    }
+
+    /**
+     * The painted title next to 0-based $title ($direction 1) or before it
+     * (-1), wrapping, opened fresh over $tree; $menu unchanged and the key
+     * not consumed when that title has no dropdown.
+     */
+    private static function sibling(MenuTree $tree, int $title, int $direction, Menu $menu): MenuStep
+    {
+        $total = count($tree->menus);
+        if ($total === 0) {
+            return MenuStep::new($menu->closeAll(), null, true, true);
+        }
+
+        $index = ((($title + $direction) % $total) + $total) % $total;
+        if ($tree->rows([$index]) === []) {
+            return MenuStep::new($menu, null, false, false);
+        }
+
+        self::$shape = $tree->shape();
+
+        return MenuStep::new(self::openOn($tree, $index + 1), null, true, true);
     }
 }
