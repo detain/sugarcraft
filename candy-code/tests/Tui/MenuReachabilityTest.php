@@ -125,10 +125,10 @@ final class MenuReachabilityTest extends TestCase
                 }
 
                 if ($d === count($path) - 1) {
-                    $step = MenuBar::handleKey('enter');
-                    self::assertNotNull($step->chosen, "Enter on {$leaf->id} at {$cols} cols must choose it");
-                    self::assertSame($leaf->id, $step->chosen->id);
-                    if ($step->chosen->kind === MenuNodeKind::Toggle) {
+                    $chosen = MenuBar::chosen(MenuBar::handleKey('enter'));
+                    self::assertNotNull($chosen, "Enter on {$leaf->id} at {$cols} cols must choose it");
+                    self::assertSame($leaf->id, $chosen->action);
+                    if ($leaf->kind === MenuNodeKind::Toggle) {
                         // R-MENU-3: a View ▸ Panes toggle flips its check in
                         // place and keeps the submenu open.
                         self::assertSame($path[0] + 1, MenuBar::getActiveMenu(), "toggling {$leaf->id} at {$cols} cols keeps its menu open");
@@ -137,7 +137,7 @@ final class MenuReachabilityTest extends TestCase
                     }
                 } else {
                     MenuBar::handleKey('right');
-                    self::assertCount($d + 1, MenuBar::cursor()->rows, "entering the submenu at depth {$d} for {$leaf->id}");
+                    self::assertCount($d + 1, MenuBar::rows(), "entering the submenu at depth {$d} for {$leaf->id}");
                 }
             }
 
@@ -276,7 +276,7 @@ final class MenuReachabilityTest extends TestCase
 
         [$app] = $app->update(new KeyMsg(KeyType::Right));
         self::assertSame(3, MenuBar::getActiveMenu(), 'two rights land on Tools directly — there is no fold to enter');
-        $under = MenuBar::tree()->node(MenuBar::cursor()->absolutePath());
+        $under = MenuBar::tree()->node(MenuBar::path());
         self::assertNotNull($under, 'the Tools menu has a highlighted row');
         self::assertSame('cmd:generate-form', $under->id, 'Tools row 0 is Generate image');
 

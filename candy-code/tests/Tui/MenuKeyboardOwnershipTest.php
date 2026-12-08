@@ -24,9 +24,10 @@ use SugarCraft\Code\Tui\Pane;
  * dashboard (which moves its selected row), the open skill picker (which moves
  * its cursor) or the generic pane navigation, so one press of ↓ while a menu
  * hovered the screen scrolled two widgets at once. The fix returns from the
- * block on every key the cursor consumes; only a key the cursor hands back
- * untouched ({@see MenuBar::handleKey()} returning the SAME cursor instance)
- * keeps falling through.
+ * block on every key the menu consumes; only a key the menu declines
+ * ({@see MenuBar::handleKey()} returning a step that is not
+ * {@see \SugarCraft\Widgets\Menu\MenuStep::consumed()}) keeps falling
+ * through.
  *
  * These tests assert BOTH halves of the law per surface: the menu moved, and
  * the surface underneath did NOT.
@@ -114,7 +115,7 @@ final class MenuKeyboardOwnershipTest extends TestCase
     public function testKeysTheMenuDeclinesStillReachTheDashboard(): void
     {
         // Ownership is not a wall: 'c' cancels the selected agent and the menu
-        // cursor declines it (MenuCursor::key hands back the SAME instance), so
+        // declines it (its step is not consumed), so
         // the dashboard arm under the menu block must still fire.
         $app = $this->paneApp(Pane::Agents)->withSelectedAgentIndex(1);
 
@@ -134,10 +135,10 @@ final class MenuKeyboardOwnershipTest extends TestCase
 
         [$next, $msg] = $this->handler->handle('right', $this->paneApp(Pane::Chat));
         self::assertNull($msg);
-        self::assertCount(2, MenuBar::cursor()->rows, 'the Panes submenu is entered');
+        self::assertCount(2, MenuBar::rows(), 'the Panes submenu is entered');
 
         $this->handler->handle('escape', $next);
-        self::assertCount(1, MenuBar::cursor()->rows, 'first Esc pops the submenu');
+        self::assertCount(1, MenuBar::rows(), 'first Esc pops the submenu');
 
         $this->handler->handle('escape', $next);
         self::assertSame(0, MenuBar::getActiveMenu(), 'second Esc closes the menu');

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tui\Menu;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tui\Menu\MenuNode;
 use SugarCraft\Code\Tui\Menu\MenuTree;
+use SugarCraft\Widgets\Menu\MenuItemKind;
 
 /**
  * The path algebra of {@see MenuTree}: rows/node agree on the same path
@@ -127,5 +128,52 @@ final class MenuTreeTest extends TestCase
             // disabled included: leaves is the tree's inventory, not a cursor rule
             'cmd:find',
         ], $ids);
+    }
+
+    public function testItemsMirrorTheTreeRowForRowAsSugarWidgetsRows(): void
+    {
+        $items = $this->tree()->items();
+
+        self::assertCount(2, $items);
+        self::assertSame('sub:file', $items[0]->id);
+        self::assertSame('File', $items[0]->label);
+        self::assertCount(3, $items[0]->children);
+
+        [$open, $rule, $recent] = $items[0]->children;
+        self::assertSame(MenuItemKind::Item, $open->kind);
+        self::assertSame('cmd:open-doc', $open->id);
+        self::assertTrue($rule->isSeparator());
+        self::assertSame(['cmd:open-alpha', 'cmd:open-beta'], array_map(static fn ($i) => $i->id, $recent->children));
+
+        [$vi, $find] = $items[1]->children;
+        self::assertTrue($vi->isToggle());
+        self::assertTrue($vi->checked, 'a toggle keeps its check');
+        self::assertFalse($find->enabled, 'a disabled row stays disabled');
+    }
+
+    public function testShapeIgnoresLabelsAndChecksButNotStructure(): void
+    {
+        $shape = $this->tree()->shape();
+
+        $relabelled = MenuTree::new([
+            MenuNode::submenu('sub:file', 'Fichier', [
+                MenuNode::command('cmd:open-doc', 'Ouvrir'),
+                MenuNode::separator(),
+                MenuNode::submenu('sub:recent-files', 'Récents', [
+                    MenuNode::command('cmd:open-alpha', 'A'),
+                    MenuNode::command('cmd:open-beta', 'B'),
+                ]),
+            ]),
+            MenuNode::submenu('sub:edit', 'Édition', [
+                MenuNode::toggle('toggle:vi', 'Vi', false),
+                MenuNode::command('cmd:find', 'Trouver', enabled: false),
+            ]),
+        ]);
+        self::assertSame($shape, $relabelled->shape(), 'labels and checks do not move a cursor path');
+
+        $folded = MenuTree::new([
+            MenuNode::submenu('menu:more', '»', $this->tree()->menus),
+        ]);
+        self::assertNotSame($shape, $folded->shape(), 'a fold moves every path');
     }
 }

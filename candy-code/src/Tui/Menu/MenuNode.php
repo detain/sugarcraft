@@ -13,8 +13,8 @@ use SugarCraft\Core\Concerns\Mutable;
  * mutates the tree a caller handed it.
  *
  * The id is the caller's vocabulary (`cmd:<name>`, `pane:<v>`, `sub:<key>`)
- * and the ONLY stable identity the kit passes back through
- * {@see MenuStep::$chosen}; the kit itself never interprets it. Labels arrive
+ * and the ONLY stable identity the bar's sugar-widgets menu passes back on a
+ * choice (its MenuSelectedMsg id); the kit itself never interprets it. Labels arrive
  * pre-translated from the caller — the kit mints no user strings, so it needs
  * no lang keys.
  *

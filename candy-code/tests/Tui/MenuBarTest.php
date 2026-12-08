@@ -13,8 +13,8 @@ use SugarCraft\Code\Tui\Components\MenuSelectedMsg;
 /**
  * The bar's own arithmetic: which menu the cursor sits on, which row of it
  * is highlighted, and what selecting a row raises. Since P-MENU.d the state
- * is one {@see \SugarCraft\Code\Tui\Menu\MenuCursor} rather than an index
- * pair, and the rows come from {@see ShellMenu}'s placement rather than from
+ * is one sugar-widgets {@see \SugarCraft\Widgets\Menu\Menu} rather than an
+ * index pair, and the rows come from {@see ShellMenu}'s placement rather than from
  * command categories — so these tests walk the cursor with the same keys a
  * player presses, and read the dropdowns the tree actually paints.
  */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\Menu;
 
+use SugarCraft\Widgets\Menu\MenuItem;
+
 /**
  * The whole menu bar as a tree: every top-level entry is itself a submenu
  * (its dropdown rows), so the kit has no "menu vs row" type split — a path is
@@ -15,8 +17,11 @@ namespace SugarCraft\Code\Tui\Menu;
  *  - `[m, r]`          dropdown row r of menu m; rows = its children
  *  - `[m, r, s]`       ... and so on, arbitrarily deep.
  *
- * The tree is inert data: no focus, no geometry, no rendering — those live in
- * {@see MenuCursor} and {@see MenuCascade}.
+ * The tree is inert data: no focus, no geometry, no rendering. The focus is
+ * a sugar-widgets {@see \SugarCraft\Widgets\Menu\Menu} built over
+ * {@see items()} (held by {@see \SugarCraft\Code\Tui\Components\MenuBar}),
+ * whose cursor path `[m, r0, r1, ...]` is this tree's path vocabulary
+ * verbatim; the geometry lives in {@see MenuCascade}.
  */
 final class MenuTree
 {
@@ -123,6 +128,57 @@ final class MenuTree
         }
 
         return null;
+    }
+
+    /**
+     * The tree as sugar-widgets menu rows, in the same order at every level,
+     * so a {@see \SugarCraft\Widgets\Menu\Menu} cursor path indexes this
+     * tree directly. Only what the menu's key handling reads is carried over:
+     * the row kind, the id, the enabled flag, the check and the children. The
+     * icon and the click zone stay on the {@see MenuNode}, which is what
+     * {@see MenuCascade} paints from.
+     *
+     * @return list<MenuItem>
+     */
+    public function items(): array
+    {
+        return array_map(self::item(...), $this->menus);
+    }
+
+    /**
+     * A stable fingerprint of what {@see items()} navigates: kinds, ids,
+     * enabled flags and child structure, never labels or checks. Two trees
+     * with the same shape route every key and hover the same way.
+     */
+    public function shape(): string
+    {
+        return self::shapeOf($this->menus);
+    }
+
+    private static function item(MenuNode $node): MenuItem
+    {
+        $item = match ($node->kind) {
+            MenuNodeKind::Separator => MenuItem::separator(),
+            MenuNodeKind::Toggle => MenuItem::toggle($node->label, $node->id, $node->checked),
+            MenuNodeKind::Submenu => MenuItem::new($node->label, $node->id, array_map(self::item(...), $node->children)),
+            MenuNodeKind::Command => MenuItem::new($node->label, $node->id),
+        };
+
+        return $node->enabled ? $item : $item->withEnabled(false);
+    }
+
+    /**
+     * @param list<MenuNode> $level
+     */
+    private static function shapeOf(array $level): string
+    {
+        $parts = [];
+        foreach ($level as $node) {
+            $parts[] = $node->kind->name . ':' . $node->id . ':' . ($node->enabled ? '1' : '0')
+                . '[' . self::shapeOf($node->children) . ']';
+        }
+
+        return implode(',', $parts);
     }
 
     /**

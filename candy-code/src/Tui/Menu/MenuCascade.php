@@ -8,14 +8,17 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Style\Style;
+use SugarCraft\Widgets\Menu\Menu;
 
 /**
- * Turns a {@see MenuTree} and a {@see MenuCursor} into painted
- * {@see MenuPanel} boxes — the whole geometry of a nested cascade:
+ * Turns a {@see MenuTree} and the sugar-widgets {@see Menu} that navigates
+ * it (built over {@see MenuTree::items()}, so its cursor path indexes the
+ * tree directly) into painted {@see MenuPanel} boxes — the whole geometry of
+ * a nested cascade:
  *
  *  - the root panel hangs under the open menu's title (`titleCol`, 1-based,
  *    `top`, 0-based line) and shifts left when it would cross `cols`;
- *  - every entered submenu, and a merely HOVERED one while `expanded`, is
+ *  - every entered submenu, and a merely HOVERED one ({@see Menu::preview()}), is
  *    placed on its parent's highlighted row, flush against the parent's
  *    right border; when that crosses the screen the child flips to the
  *    parent's left border, and when neither side fits it right-aligns to
@@ -40,7 +43,8 @@ use SugarCraft\Style\Style;
  *    than `cols`; zone sentinels and their id bytes are click metadata,
  *    excluded from the measure (see {@see MenuPanel::width()}).
  *
- * Layout is pure: it reads the cursor's row indexes and the tree, writes
+ * Layout is pure: it reads the menu's cursor path, its preview and its
+ * closed state, and the tree, writes
  * nothing, and never reorders panels — later panels composite over earlier
  * ones by paint order (child borders over parent rows, Windows-style).
  */
@@ -55,7 +59,7 @@ final class MenuCascade
      */
     public static function layout(
         MenuTree $tree,
-        MenuCursor $cursor,
+        Menu $menu,
         Theme $theme,
         int $titleCol,
         int $top,
@@ -63,37 +67,39 @@ final class MenuCascade
         int $rows,
         bool $marked = false,
     ): array {
-        if ($cursor->isClosed() || $cursor->rows === []) {
+        if ($menu->isClosed() || $menu->depth() === 0) {
             return [];
         }
 
-        $menu = $cursor->menu - 1;
-        $dropdown = $tree->rows([$menu]);
+        $path = $menu->cursor->path;
+        $root = $path[0];
+        $highlighted = array_slice($path, 1);
+        $dropdown = $tree->rows([$root]);
 
         if ($dropdown === []) {
             return [];
         }
 
         /** @var list<array{path: list<int>, rows: list<MenuNode>, hl: int}> $plans */
-        $plans = [['path' => [], 'rows' => $dropdown, 'hl' => $cursor->rows[0]]];
+        $plans = [['path' => [], 'rows' => $dropdown, 'hl' => $highlighted[0]]];
 
-        for ($depth = 1; $depth < count($cursor->rows); $depth++) {
-            $path = array_slice($cursor->rows, 0, $depth);
+        for ($depth = 1; $depth < count($highlighted); $depth++) {
+            $above = array_slice($highlighted, 0, $depth);
             $plans[] = [
-                'path' => $path,
-                'rows' => $tree->rows([$menu, ...$path]),
-                'hl' => $cursor->rows[$depth],
+                'path' => $above,
+                'rows' => $tree->rows([$root, ...$above]),
+                'hl' => $highlighted[$depth],
             ];
         }
 
-        if ($cursor->expanded) {
-            $tail = $tree->node($cursor->absolutePath());
+        if ($menu->preview() !== null) {
+            $tail = $tree->node($path);
 
             if ($tail !== null && $tail->kind === MenuNodeKind::Submenu) {
-                $children = $tree->rows($cursor->absolutePath());
+                $children = $tree->rows($path);
 
                 if ($children !== []) {
-                    $plans[] = ['path' => $cursor->rows, 'rows' => $children, 'hl' => 0];
+                    $plans[] = ['path' => $highlighted, 'rows' => $children, 'hl' => 0];
                 }
             }
         }

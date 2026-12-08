@@ -85,10 +85,10 @@ final class PanesSubmenuToggleTest extends TestCase
 
         $view = self::viewMenuIndex();
         self::assertSame($view, MenuBar::activeMenu(), 'the door opens the View menu');
-        self::assertTrue(MenuBar::cursor()->expanded, 'and previews the Panes submenu');
+        self::assertTrue(MenuBar::previewing(), 'and previews the Panes submenu');
         $absolute = MenuBar::tree()->pathOf('sub:panes');
         self::assertNotNull($absolute);
-        self::assertSame(array_slice($absolute, 1), MenuBar::cursor()->rows, 'with the Panes row lit');
+        self::assertSame(array_slice($absolute, 1), MenuBar::rows(), 'with the Panes row lit');
         self::assertStringContainsString(
             'Currently:',
             self::plainBar($app),
@@ -108,9 +108,9 @@ final class PanesSubmenuToggleTest extends TestCase
         // Enter on the previewed Panes row ENTERS the submenu (the door only
         // previews); Down then walks to Files; Enter chooses the toggle.
         [$app] = $app->update(new KeyMsg(KeyType::Enter));
-        self::assertSame(array_slice($panes, 1), array_slice(MenuBar::cursor()->rows, 0, 1), 'fixture: the submenu is entered');
+        self::assertSame(array_slice($panes, 1), array_slice(MenuBar::rows(), 0, 1), 'fixture: the submenu is entered');
         [$app] = $app->update(new KeyMsg(KeyType::Down));
-        self::assertSame(array_slice($files, 1), MenuBar::cursor()->rows, 'fixture: the Files row is highlighted');
+        self::assertSame(array_slice($files, 1), MenuBar::rows(), 'fixture: the Files row is highlighted');
 
         self::assertTrue($app->isDocked(Pane::Files), 'fixture: Files is the default dock');
         [$next] = $app->update(new KeyMsg(KeyType::Enter));

@@ -212,8 +212,8 @@ final class MenuHoverTest extends TestCase
         self::assertNotNull($submenuRow, 'fixture: the View panel paints the Panes row with a menuitem: zone');
         [$app] = $app->update(new MouseMotionMsg($submenuRow->startCol, $submenuRow->startRow, MouseButton::Left, MouseAction::Motion));
 
-        self::assertSame([0], MenuBar::cursor()->rows, 'the hovered row lights');
-        self::assertTrue(MenuBar::cursor()->expanded, 'and a submenu row previews its submenu');
+        self::assertSame([0], MenuBar::rows(), 'the hovered row lights');
+        self::assertTrue(MenuBar::previewing(), 'and a submenu row previews its submenu');
 
         // Now the Panes panel is painted too: hover one of its toggle rows
         // (they carry the panetab: zone P-MENU.e moved onto them).
@@ -225,8 +225,8 @@ final class MenuHoverTest extends TestCase
 
         [, $app] = $app->update(new MouseMotionMsg($row->startCol, $row->startRow, MouseButton::Left, MouseAction::Motion));
 
-        self::assertSame(array_slice($absolute, 1), MenuBar::cursor()->rows, 'the hovered row is the highlighted row of every open panel');
-        self::assertFalse(MenuBar::cursor()->expanded, 'a toggle row lights itself; it previews nothing');
+        self::assertSame(array_slice($absolute, 1), MenuBar::rows(), 'the hovered row is the highlighted row of every open panel');
+        self::assertFalse(MenuBar::previewing(), 'a toggle row lights itself; it previews nothing');
     }
 
     private static function viewMenuIndex(): int

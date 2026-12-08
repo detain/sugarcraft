@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\Components;
 
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 use SugarCraft\Style\Bar\ZoneEntry;
@@ -13,15 +15,16 @@ use SugarCraft\Style\Style;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Menu\MenuCascade;
-use SugarCraft\Code\Tui\Menu\MenuCursor;
 use SugarCraft\Code\Tui\Menu\MenuNode;
-use SugarCraft\Code\Tui\Menu\MenuNodeKind;
 use SugarCraft\Code\Tui\Menu\MenuPanel;
-use SugarCraft\Code\Tui\Menu\MenuStep;
 use SugarCraft\Code\Tui\Menu\MenuTree;
 use SugarCraft\Code\Tui\Menu\ShellMenu;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Mouse\Mark;
+use SugarCraft\Widgets\Menu\Menu;
+use SugarCraft\Widgets\Menu\MenuOptions;
+use SugarCraft\Widgets\Menu\MenuSelectedMsg as WidgetsMenuSelectedMsg;
+use SugarCraft\Widgets\Menu\MenuStep;
 
 /**
  * The shell's top menu bar: the command menus on the left, and on the right
@@ -30,10 +33,11 @@ use SugarCraft\Mouse\Mark;
  *
  * The menus come from {@see ShellMenu} — the five-title placement the plan
  * ruled (R-MENU-1) over the {@see MenuTree} the command registry feeds. The
- * bar itself owns no menu data any more; what it owns is the cursor
- * ({@see MenuCursor}, one static replacing the old menu-index/row-index
- * pair), the width folding of {@see compose()}, and the geometry handoff to
- * {@see MenuCascade}.
+ * bar itself owns no menu data any more; what it owns is the menu state (a
+ * sugar-widgets {@see Menu} over {@see MenuTree::items()} with every
+ * {@see MenuOptions::menuBar()} mode on, one static replacing the old
+ * menu-index/row-index pair), the width folding of {@see compose()}, and the
+ * geometry handoff to {@see MenuCascade}.
  */
 final class MenuBar
 {
@@ -139,12 +143,22 @@ final class MenuBar
 
     /**
      * The whole menu state: which title is open, which row each open panel
-     * highlights, and whether a hover preview is showing. One cursor where
-     * the file used to keep `$activeMenu` and `$activeItem` — a pair that
-     * could not express an open submenu at all, which is half of why the bar
-     * needed the kit. Null means closed.
+     * highlights, and whether a hover preview is showing. One sugar-widgets
+     * {@see Menu} where the file used to keep `$activeMenu` and `$activeItem`
+     * — a pair that could not express an open submenu at all. Its cursor path
+     * is `[title, row, row, ...]`, 0-based, the {@see MenuTree} path
+     * vocabulary. Null means closed: the stored menu is never closed and
+     * never resting on the bar itself.
      */
-    private static ?MenuCursor $cursor = null;
+    private static ?Menu $cursor = null;
+
+    /**
+     * The {@see MenuTree::shape()} the stored menu's rows were built from.
+     * Navigation must speak the tree {@see tree()} answers NOW (the fold is
+     * recorded per frame), so a key, hover or click first rebuilds the menu
+     * over the current tree when the shape moved — see {@see live()}.
+     */
+    private static string $shape = '';
 
     /**
      * The tree the LAST composed frame painted: the full five-title tree
@@ -156,15 +170,131 @@ final class MenuBar
     private static ?MenuTree $effective = null;
 
     /**
-     * The cursor, or a closed one when the menu is shut.
-     *
-     * The identity of the stored instance is what lets {@see handleKey()}'s
-     * caller tell "the menu answered this key" from "the key fell through":
-     * an unbound key returns a step whose cursor IS the stored instance.
+     * The open menu's state, or null when the menu is shut.
      */
-    public static function cursor(): MenuCursor
+    public static function menu(): ?Menu
     {
-        return self::$cursor ??= MenuCursor::closed();
+        return self::$cursor;
+    }
+
+    /**
+     * The highlighted row of every open panel below the bar, 0-based and
+     * outermost first (`[3, 1]`: the bar panel's fourth row, then the second
+     * row of the submenu it opened); [] when the menu is shut.
+     *
+     * @return list<int>
+     */
+    public static function rows(): array
+    {
+        return self::$cursor === null ? [] : self::rowsOf(self::$cursor);
+    }
+
+    /**
+     * The open menu's cursor as a {@see MenuTree} path — `[title, ...rows]`,
+     * all 0-based — or [] when the menu is shut.
+     *
+     * @return list<int>
+     */
+    public static function path(): array
+    {
+        return self::$cursor === null ? [] : self::$cursor->cursor->path;
+    }
+
+    /**
+     * Whether the deepest highlighted row's submenu is shown as a hover
+     * preview, without having been entered.
+     */
+    public static function previewing(): bool
+    {
+        return self::$cursor !== null && self::$cursor->preview() !== null;
+    }
+
+    /**
+     * $menu's highlighted rows below the bar ({@see rows()} for any menu).
+     *
+     * @return list<int>
+     */
+    public static function rowsOf(Menu $menu): array
+    {
+        return $menu->isClosed() ? [] : array_slice($menu->cursor->path, 1);
+    }
+
+    /**
+     * A menu over $tree opened at the 1-based title $index, landing on that
+     * dropdown's first row the cursor may rest on (row zero when none may).
+     * An index off the bar, or a title with no dropdown, yields a closed
+     * menu.
+     *
+     * The pure half of {@see openMenu()}: everything the bar does to a menu
+     * is one of {@see openOn()}, {@see keyOn()} and {@see hoverOn()}, so the
+     * key and hover laws can be pinned on any tree, not only the shell's.
+     */
+    public static function openOn(MenuTree $tree, int $index): Menu
+    {
+        $menu = Menu::new($tree->items(), MenuOptions::menuBar())->openAt($index - 1);
+
+        return self::isOpen($menu) ? $menu : $menu->closeAll();
+    }
+
+    /**
+     * Feed one key, by its lowercase name, to $menu. The keys are the arrows
+     * and their vim spellings (k, j, l, h), Enter and o, Escape and q, in
+     * either case; sugar-widgets' {@see MenuOptions::menuBar()} modes give
+     * them their meaning: up and down move in the deepest panel, wrapping and
+     * skipping separators and disabled rows; right enters a submenu row and,
+     * from any other row, opens the next title; left ends a preview, then pops
+     * a submenu, then opens the previous title; Enter and o enter a submenu or
+     * choose a leaf; Escape and q peel one level, closing at the first. Any
+     * other name is not consumed ({@see MenuStep::consumed()}).
+     */
+    public static function keyOn(Menu $menu, string $key): MenuStep
+    {
+        $lower = strtolower($key);
+        $msg = match ($lower) {
+            'up' => new KeyMsg(KeyType::Up),
+            'down' => new KeyMsg(KeyType::Down),
+            'right' => new KeyMsg(KeyType::Right),
+            'left' => new KeyMsg(KeyType::Left),
+            'enter' => new KeyMsg(KeyType::Enter),
+            'escape' => new KeyMsg(KeyType::Escape),
+            'k', 'j', 'l', 'h', 'o', 'q' => new KeyMsg(KeyType::Char, $lower),
+            default => null,
+        };
+
+        return $msg === null ? MenuStep::new($menu, null, false, false) : $menu->step($msg);
+    }
+
+    /**
+     * Point $menu at $rows (0-based dropdown rows below its open title) as a
+     * mouse hover would: the row lights, and a submenu row previews its
+     * submenu without entering it. Null when the menu is shut, $rows is
+     * empty, or the path leaves the tree, crosses a row that opens nothing,
+     * or lands on a row the cursor may not rest on (a separator, a disabled
+     * row).
+     *
+     * Walked one level at a time through sugar-widgets' {@see Menu::hover()},
+     * each step previewing the submenu the next one lands in, so any row of
+     * the open title can be hovered — the path a click replays need not be on
+     * screen yet ({@see selectItem()}).
+     *
+     * @param list<int> $rows
+     */
+    public static function hoverOn(Menu $menu, array $rows): ?Menu
+    {
+        if (!self::isOpen($menu) || $rows === []) {
+            return null;
+        }
+
+        $path = [$menu->cursor->path[0]];
+        foreach ($rows as $row) {
+            $path[] = $row;
+            $menu = $menu->hover($path);
+            if ($menu->cursor->path !== $path) {
+                return null;
+            }
+        }
+
+        return $menu;
     }
 
     /**
@@ -248,7 +378,7 @@ final class MenuBar
             // it; the open menu switches to `primary` instead of merely going
             // bold, because `warning` and `primary` are distinct hues in all
             // five palettes and bold alone is not a colour cue at all.
-            $color = self::cursor()->menu === $index ? $theme->shellPrimary : $theme->shellWarning;
+            $color = self::activeMenu() === $index ? $theme->shellPrimary : $theme->shellWarning;
             $entries[] = ZoneEntry::of([ZonePiece::of(
                 $root->label,
                 self::MENU_TITLE_ZONE_PREFIX . $index,
@@ -365,37 +495,61 @@ final class MenuBar
     /**
      * Route one key to the open menu, persisting where the cursor lands.
      *
-     * The keys are {@see MenuCursor::key()}'s now: arrows and vim spellings
-     * move rows, left/right walk into and out of submenus and (from a leaf)
-     * along the bar, Enter/o chooses, Esc/q peels one level. The old form of
-     * this method returned `[menu index, ?msg]`, a pair that could not say
-     * "I answered this key without moving" — the gap bug 4 fell through.
-     * Returning the {@see MenuStep} lets the caller compare the cursor the
-     * step carries against the one it watched going in: a different instance
-     * means the menu answered.
+     * The keys are {@see keyOn()}'s: arrows and vim spellings move rows,
+     * left/right walk into and out of submenus and (from a leaf) along the
+     * bar, Enter/o chooses, Esc/q peels one level. The old form of this
+     * method returned `[menu index, ?msg]`, a pair that could not say "I
+     * answered this key without moving" — the gap bug 4 fell through. The
+     * {@see MenuStep} says it: {@see MenuStep::consumed()} is true for every
+     * key the menu answers, moved or not, and false for a key it does not
+     * bind or any key while it is shut, which the caller lets fall through.
+     * A choice rides {@see chosen()}.
      *
-     * @param string $key     the key's lowercase name
-     * @param int    $currentMenu advisory — the cursor is the truth
+     * @param string $key the key's lowercase name
      */
-    public static function handleKey(string $key, int $currentMenu = 0): MenuStep
+    public static function handleKey(string $key): MenuStep
     {
-        $cursor = self::$cursor;
-        if ($cursor === null) {
-            return MenuStep::new(self::cursor());
+        $menu = self::live();
+        if ($menu === null) {
+            return self::keyOn(Menu::new([], MenuOptions::menuBar()), $key);
         }
 
-        $step = $cursor->key($key, self::tree());
-        if ($step->chosen !== null && $step->chosen->kind !== MenuNodeKind::Toggle) {
+        $step = self::keyOn($menu, $key);
+        if ($step->cmd() !== null && $step->menu()->isClosed()) {
             // R-MENU-3 (P-MENU.e): a TOGGLE row's choice flips its check in
             // place and leaves the menu open — the list of panes is read one
             // after another, closing it on every press would mean reopening
-            // it per toggle. Any other choice (a command) still closes.
+            // it per toggle. Any other choice (a command) closes, and drops
+            // the recorded fold with it.
             self::closeMenu();
         } else {
-            self::$cursor = $step->cursor->isClosed() ? null : $step->cursor;
+            self::keep($step->menu());
         }
 
         return $step;
+    }
+
+    /**
+     * The bar's own selection message for the row a step chose, or null when
+     * the step chose nothing. sugar-widgets' message names the row by its id
+     * (`cmd:<name>` or `pane:<value>`); this one adds the owning title as
+     * {@see rootTitleOf()} reads it, so a row reached through the `»` fold
+     * names the shed title, never `»`.
+     */
+    public static function chosen(MenuStep $step): ?MenuSelectedMsg
+    {
+        $cmd = $step->cmd();
+        $msg = $cmd === null ? null : $cmd();
+        if (!$msg instanceof WidgetsMenuSelectedMsg || $msg->id === null) {
+            return null;
+        }
+
+        $path = self::tree()->pathOf($msg->id);
+        $node = $path === null ? null : self::tree()->node($path);
+
+        return $node === null
+            ? new MenuSelectedMsg(self::rootTitleOf($msg->id), $msg->label, $msg->id)
+            : self::selectionMessage($node);
     }
 
     /**
@@ -472,8 +626,8 @@ final class MenuBar
      */
     public static function selectItem(int|string $row): ?MenuSelectedMsg
     {
-        $cursor = self::$cursor;
-        if ($cursor === null) {
+        $menu = self::live();
+        if ($menu === null) {
             return null;
         }
 
@@ -484,33 +638,28 @@ final class MenuBar
             }
         }
 
-        $tree = self::tree();
-        $hovered = $cursor->hover(array_map(static fn(int $n): int => $n - 1, $parts), $tree);
-        if ($hovered === $cursor) {
-            // hover() returns its own instance when the path does not exist
-            // or names a row no cursor may rest on (a separator, a disabled
-            // command): refuse, exactly as the keyboard refuses those rows.
+        $hovered = self::hoverOn($menu, array_map(static fn(int $n): int => $n - 1, $parts));
+        if ($hovered === null) {
+            // The path does not exist or names a row no cursor may rest on
+            // (a separator, a disabled command): refuse, exactly as the
+            // keyboard refuses those rows.
             return null;
         }
 
-        $step = $hovered->key('enter', $tree);
-        if ($step->chosen !== null) {
-            $msg = self::selectionMessage($step->chosen);
-            if ($step->chosen->kind !== MenuNodeKind::Toggle) {
-                self::closeMenu();
-            } else {
-                // R-MENU-3: the clicked toggle flips its check in place and
-                // the submenu stays open — the same law handleKey() applies
-                // to the keyboard's Enter.
-                self::$cursor = $step->cursor->isClosed() ? null : $step->cursor;
-            }
+        $step = self::keyOn($hovered, 'enter');
+        $msg = self::chosen($step);
+        if ($msg !== null && $step->menu()->isClosed()) {
+            self::closeMenu();
 
             return $msg;
         }
 
-        self::$cursor = $step->cursor;
+        // R-MENU-3: a clicked toggle flips its check in place and the
+        // submenu stays open — the same law handleKey() applies to the
+        // keyboard's Enter; a clicked submenu row enters it.
+        self::keep($step->menu());
 
-        return null;
+        return $msg;
     }
 
     /**
@@ -522,14 +671,14 @@ final class MenuBar
      *
      * This is the front half of {@see selectItem()} without the Enter: the
      * row lights up and, when it names a submenu, that submenu previews
-     * ({@see MenuCursor::hover()}). A path that does not exist, lands on a
+     * ({@see hoverOn()}). A path that does not exist, lands on a
      * row no cursor may rest on, or arrives with no menu open leaves the
      * cursor exactly where it was.
      */
     public static function hover(string $zoneId): bool
     {
-        $cursor = self::$cursor;
-        if ($cursor === null) {
+        $menu = self::live();
+        if ($menu === null) {
             return false;
         }
 
@@ -557,12 +706,12 @@ final class MenuBar
             return false;
         }
 
-        $hovered = $cursor->hover($path, $tree);
-        if ($hovered === $cursor || $hovered->isClosed()) {
+        $hovered = self::hoverOn($menu, $path);
+        if ($hovered === null) {
             return false;
         }
 
-        self::$cursor = $hovered;
+        self::keep($hovered);
 
         return true;
     }
@@ -598,9 +747,9 @@ final class MenuBar
      */
     public static function activeItem(): int
     {
-        $cursor = self::$cursor;
+        $rows = self::rows();
 
-        return $cursor === null ? 0 : (int) ($cursor->rows === [] ? 0 : $cursor->rows[count($cursor->rows) - 1]);
+        return $rows === [] ? 0 : $rows[count($rows) - 1];
     }
 
     /**
@@ -644,7 +793,7 @@ final class MenuBar
      */
     public static function activeMenu(): int
     {
-        return self::$cursor === null ? 0 : self::$cursor->menu;
+        return self::$cursor === null ? 0 : self::$cursor->cursor->path[0] + 1;
     }
 
     /**
@@ -675,11 +824,11 @@ final class MenuBar
             return self::activeMenu();
         }
 
-        if (self::$cursor !== null && self::$cursor->menu === $index) {
+        if (self::$cursor !== null && self::activeMenu() === $index) {
             return self::closeMenu();
         }
 
-        self::$cursor = MenuCursor::open($index, $tree);
+        self::start($tree, $index);
 
         return self::activeMenu();
     }
@@ -719,14 +868,14 @@ final class MenuBar
      */
     private static function dropdownLines(Theme $theme, bool $marked): array
     {
-        $cursor = self::$cursor;
-        if ($cursor === null) {
+        $menu = self::$cursor;
+        if ($menu === null) {
             return [];
         }
 
         $panels = MenuCascade::layout(
             self::tree(),
-            $cursor,
+            $menu,
             $theme,
             1,
             0,
@@ -787,8 +936,8 @@ final class MenuBar
      */
     private static function panelsFrom(App $a, int $cols, int $top, bool $marked, ?int $rows): array
     {
-        $cursor = self::$cursor;
-        if ($cursor === null) {
+        $menu = self::$cursor;
+        if ($menu === null) {
             return [];
         }
 
@@ -799,7 +948,7 @@ final class MenuBar
 
         return MenuCascade::layout(
             $tree,
-            $cursor,
+            $menu,
             $a->theme(),
             self::activeMenuColumn() + 1,
             $top,
@@ -819,14 +968,14 @@ final class MenuBar
      */
     public static function activeMenuColumn(): int
     {
-        $cursor = self::$cursor;
-        if ($cursor === null || $cursor->menu < 1) {
+        $active = self::activeMenu();
+        if ($active < 1) {
             return 0;
         }
 
         $col = 1;
         foreach (self::tree()->menus as $index => $root) {
-            if ($index + 1 === $cursor->menu) {
+            if ($index + 1 === $active) {
                 return $col;
             }
             $col += Width::string($root->label) + 3;
@@ -852,11 +1001,68 @@ final class MenuBar
             return;
         }
 
-        $cursor = self::$cursor;
-        if ($cursor !== null && $cursor->menu === $index) {
+        if (self::$cursor !== null && self::activeMenu() === $index) {
             return;
         }
 
-        self::$cursor = MenuCursor::open($index, self::tree());
+        self::start(self::tree(), $index);
+    }
+
+    /**
+     * Open title $index of $tree fresh, recording the shape it was built on.
+     */
+    private static function start(MenuTree $tree, int $index): void
+    {
+        self::$shape = $tree->shape();
+        self::keep(self::openOn($tree, $index));
+    }
+
+    /**
+     * Persist $menu as the bar's state; a closed menu (Escape at the first
+     * level) or one resting on the bar itself shuts the bar.
+     */
+    private static function keep(Menu $menu): void
+    {
+        self::$cursor = self::isOpen($menu) ? $menu : null;
+    }
+
+    /** Open with a dropdown showing: not closed, and not resting on the bar. */
+    private static function isOpen(Menu $menu): bool
+    {
+        return !$menu->isClosed() && $menu->depth() > 0;
+    }
+
+    /**
+     * The stored menu, rebuilt over {@see tree()} when the tree's shape moved
+     * since it was built (a frame recorded a different `»` fold), keeping the
+     * same title, rows and preview — the positions a key or click names are
+     * the painted tree's, and the menu must navigate that tree.
+     */
+    private static function live(): ?Menu
+    {
+        $menu = self::$cursor;
+        if ($menu === null) {
+            return null;
+        }
+
+        $tree = self::tree();
+        $shape = $tree->shape();
+        if ($shape === self::$shape) {
+            return $menu;
+        }
+
+        self::$shape = $shape;
+        $fresh = self::openOn($tree, $menu->cursor->path[0] + 1);
+        $hovered = self::hoverOn($fresh, self::rowsOf($menu));
+        if ($hovered !== null) {
+            $fresh = $hovered;
+            if ($menu->preview() === null && $fresh->preview() !== null) {
+                $fresh = self::keyOn($fresh, 'left')->menu();
+            }
+        }
+
+        self::keep($fresh);
+
+        return self::$cursor;
     }
 }

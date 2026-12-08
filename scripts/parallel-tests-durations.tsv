@@ -1749,7 +1749,7 @@ candy-code/tests/Agents/WorktreeManagerConfigOriginTest.php	0.005	4
 candy-code/tests/Workflows/StageResultTest.php	0.005	16
 candy-code/tests/Tui/Components/AgentsPaneLiveRowsTest.php	0.005	5
 candy-code/tests/Server/CanvasLinksTest.php	0.005	6
-candy-code/tests/Tui/Menu/MenuCursorTest.php	0.005	17
+candy-code/tests/Tui/Menu/MenuNavigationTest.php	0.005	20
 candy-code/tests/Commands/EffortDialTest.php	0.004	13
 candy-code/tests/Config/Settings/Definitions/HooksMcpSettingsTest.php	0.004	6
 candy-code/tests/Providers/ProviderErrorCopyTest.php	0.004	8
@@ -1959,7 +1959,7 @@ candy-code/tests/Preview/PreviewSlotsTest.php	0.002	7
 candy-code/tests/Commands/CommandShellPostureTest.php	0.002	12
 candy-code/tests/Tools/ToolResultUsageTest.php	0.002	10
 candy-code/tests/Host/ClientTools/ClientToolProxyTest.php	0.002	8
-candy-code/tests/Tui/Menu/MenuTreeTest.php	0.002	7
+candy-code/tests/Tui/Menu/MenuTreeTest.php	0.002	9
 candy-code/tests/CtrlCQuitTest.php	0.002	4
 candy-code/tests/Cli/BinTerminalGuardPidTest.php	0.002	3
 candy-code/tests/Commands/McpAuthLoginGuidanceTest.php	0.002	3
@@ -2162,7 +2162,6 @@ candy-code/tests/MCP/McpClientNoticeTest.php	0.000	1
 candy-code/tests/Agents/AgentWorkerPoolCapAccessorsTest.php	0.000	2
 candy-code/tests/Protocol/AskExpiryPinTest.php	0.000	2
 candy-code/tests/Context/Compaction/StepSummarizerModelOverrideTest.php	0.000	2
-candy-code/tests/Tui/Menu/MenuStepTest.php	0.000	2
 candy-code/tests/AssistantMsgTest.php	0.000	2
 candy-code/tests/Chat/PermissionMatchedRuleTest.php	0.000	1
 candy-code/tests/Server/OperatorDiagnosticRulingTest.php	0.000	1

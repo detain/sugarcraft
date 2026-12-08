@@ -3788,7 +3788,7 @@ final class KeyBindingDriftTest extends TestCase
 
     private function activeMenuItem(): int
     {
-        $rows = MenuBar::cursor()->rows;
+        $rows = MenuBar::rows();
 
         return $rows === [] ? 0 : $rows[array_key_last($rows)];
     }
@@ -3796,7 +3796,7 @@ final class KeyBindingDriftTest extends TestCase
     /** How many dropdown panels the open menu shows (bar row = 1). */
     private function menuDepth(): int
     {
-        return count(MenuBar::cursor()->rows);
+        return count(MenuBar::rows());
     }
 
     private function resetClickTracker(): void

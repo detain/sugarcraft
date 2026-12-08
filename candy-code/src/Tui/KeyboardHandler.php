@@ -594,15 +594,15 @@ final class KeyboardHandler
         // which claims up/down unconditionally. A key the menu answers returns
         // from this block (bug 4: it used to fall through when the menu index
         // was unchanged, so ↑/↓ while a menu was open moved the dashboard or
-        // the picker behind it). A key the menu declines -- MenuCursor::key()
-        // hands back the SAME cursor instance -- keeps falling through.
+        // the picker behind it). A key the menu declines -- its step is not
+        // consumed (MenuStep::consumed()) -- keeps falling through.
         if (MenuBar::activeMenu() > 0) {
-            $before = MenuBar::cursor();
             $step = MenuBar::handleKey($key);
-            if ($step->chosen !== null) {
-                return [$app, MenuBar::selectionMessage($step->chosen)];
+            $chosen = MenuBar::chosen($step);
+            if ($chosen !== null) {
+                return [$app, $chosen];
             }
-            if ($step->cursor !== $before) {
+            if ($step->consumed()) {
                 return [$app, null];
             }
         }

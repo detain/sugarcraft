@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tui\Menu;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Menu\MenuCascade;
-use SugarCraft\Code\Tui\Menu\MenuCursor;
 use SugarCraft\Code\Tui\Menu\MenuNode;
 use SugarCraft\Code\Tui\Menu\MenuPanel;
 use SugarCraft\Code\Tui\Menu\MenuTree;
@@ -16,6 +16,7 @@ use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Style\Style;
+use SugarCraft\Widgets\Menu\Menu;
 
 /**
  * The cascade's geometry law, pinned four ways: composited goldens for the
@@ -87,13 +88,13 @@ final class MenuCascadeTest extends TestCase
         $theme = Theme::dark();
         $tree = $this->mediaTree();
 
-        self::assertSame([], MenuCascade::layout($tree, MenuCursor::closed(), $theme, 1, 1, 80, 24));
+        self::assertSame([], MenuCascade::layout($tree, MenuBar::openOn($tree, 0), $theme, 1, 1, 80, 24));
     }
 
     public function testRootPanelGoldenAtEightyByTwentyFour(): void
     {
         $tree = $this->mediaTree();
-        $cursor = MenuCursor::open(1, $tree);
+        $cursor = MenuBar::openOn($tree, 1);
 
         $panels = MenuCascade::layout($tree, $cursor, Theme::dark(), 1, 1, 80, 24);
         self::assertCount(1, $panels);
@@ -112,7 +113,7 @@ final class MenuCascadeTest extends TestCase
     {
         $tree = $this->mediaTree();
         $cursor = $this->openPlaylist($tree);
-        self::assertSame([5, 0], $cursor->rows);
+        self::assertSame([5, 0], MenuBar::rowsOf($cursor));
 
         $panels = MenuCascade::layout($tree, $cursor, Theme::dark(), 1, 1, 80, 24);
         self::assertCount(2, $panels);
@@ -146,13 +147,13 @@ final class MenuCascadeTest extends TestCase
     public function testWindowedPanelGoldenAtFortyByTwelve(): void
     {
         $tree = MenuTree::new([MenuNode::submenu('sub:long', 'Long', $this->sixteenLongRows())]);
-        $cursor = MenuCursor::open(1, $tree);
+        $cursor = MenuBar::openOn($tree, 1);
 
         for ($step = 0; $step < 8; $step++) {
-            $cursor = $cursor->key('down', $tree)->cursor;
+            $cursor = MenuBar::keyOn($cursor, 'down')->menu();
         }
 
-        self::assertSame([8], $cursor->rows);
+        self::assertSame([8], MenuBar::rowsOf($cursor));
 
         $panels = MenuCascade::layout($tree, $cursor, Theme::dark(), 28, 1, 40, 12);
         self::assertCount(1, $panels);
@@ -180,9 +181,10 @@ final class MenuCascadeTest extends TestCase
     public function testHoverPreviewsTheChildAtTheEnteredGeometry(): void
     {
         $tree = $this->mediaTree();
-        $hovered = MenuCursor::open(1, $tree)->hover([5], $tree);
-        self::assertSame([5], $hovered->rows, 'hover does not enter');
-        self::assertTrue($hovered->expanded);
+        $hovered = MenuBar::hoverOn(MenuBar::openOn($tree, 1), [5]);
+        self::assertNotNull($hovered);
+        self::assertSame([5], MenuBar::rowsOf($hovered), 'hover does not enter');
+        self::assertNotNull($hovered->preview());
 
         $theme = Theme::dark();
         $preview = MenuCascade::layout($tree, $hovered, $theme, 1, 1, 80, 24);
@@ -233,11 +235,8 @@ final class MenuCascadeTest extends TestCase
     public function testEveryZoneIdCarriesItsDottedDropdownPath(): void
     {
         $tree = $this->mediaTree();
-        $cursor = MenuCursor::open(2, $tree)
-            ->key('enter', $tree)->cursor
-            ->key('down', $tree)->cursor
-            ->key('right', $tree)->cursor;
-        self::assertSame([0, 1, 0], $cursor->rows);
+        $cursor = $this->walk(MenuBar::openOn($tree, 2), 'enter', 'down', 'right');
+        self::assertSame([0, 1, 0], MenuBar::rowsOf($cursor));
 
         $panels = MenuCascade::layout($tree, $cursor, Theme::dark(), 1, 1, 80, 24, true);
         self::assertCount(3, $panels);
@@ -251,10 +250,7 @@ final class MenuCascadeTest extends TestCase
     public function testWidthLawHoldsAtEveryScreenWidthOnTheDeepestPath(): void
     {
         $tree = $this->mediaTree();
-        $cursor = MenuCursor::open(2, $tree)
-            ->key('enter', $tree)->cursor
-            ->key('down', $tree)->cursor
-            ->key('right', $tree)->cursor;
+        $cursor = $this->walk(MenuBar::openOn($tree, 2), 'enter', 'down', 'right');
 
         foreach ([20, 28, 40, 60, 80, 120, 160, 200] as $cols) {
             foreach ([false, true] as $marked) {
@@ -288,7 +284,7 @@ final class MenuCascadeTest extends TestCase
         $muted = $prefix(Style::new()->foreground($theme->shellMuted));
 
         $tree = $this->mediaTree();
-        $panels = MenuCascade::layout($tree, MenuCursor::open(1, $tree), $theme, 1, 1, 80, 24);
+        $panels = MenuCascade::layout($tree, MenuBar::openOn($tree, 1), $theme, 1, 1, 80, 24);
         $root = $panels[0];
 
         self::assertStringContainsString($border, $root->lines[0]);
@@ -298,19 +294,29 @@ final class MenuCascadeTest extends TestCase
     }
 
     /** Walk the cursor from a closed bar down to an ENTERED Playlist child. */
-    private function openPlaylist(MenuTree $tree): MenuCursor
+    private function openPlaylist(MenuTree $tree): Menu
     {
-        $cursor = MenuCursor::open(1, $tree);
+        $cursor = MenuBar::openOn($tree, 1);
 
         // [0] Play -> [1] Loop -> [2] Shuffle -> [5] Playlist (skips the
         // separator and the disabled offline row).
         for ($step = 0; $step < 3; $step++) {
-            $cursor = $cursor->key('down', $tree)->cursor;
+            $cursor = MenuBar::keyOn($cursor, 'down')->menu();
         }
 
-        self::assertSame([5], $cursor->rows);
+        self::assertSame([5], MenuBar::rowsOf($cursor));
 
-        return $cursor->key('enter', $tree)->cursor;
+        return MenuBar::keyOn($cursor, 'enter')->menu();
+    }
+
+    /** Feed $keys to $menu in order, as the bar's keyboard does. */
+    private function walk(Menu $menu, string ...$keys): Menu
+    {
+        foreach ($keys as $key) {
+            $menu = MenuBar::keyOn($menu, $key)->menu();
+        }
+
+        return $menu;
     }
 
     /** @param list<MenuPanel> $panels */
