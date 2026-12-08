@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use Composer\InstalledVersions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\I18n\T;
+use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\Help;
 use SugarCraft\Code\Lang;
@@ -332,30 +333,31 @@ final class HelpTest extends TestCase
     }
 
     /**
-     * Read the flag literals straight out of {@see ArgvParser}'s source and
-     * require each one to be documented.
+     * Read the flags straight out of the sugar-cli spec {@see ArgvParser}
+     * parses with ({@see ArgvParser::commandSpec()}), every global option's
+     * long and short spelling, and require each one to be documented.
      *
-     * Scraping the source rather than restating a hand-kept list is the
-     * point: `--root` shipped recognised-but-undocumented precisely because
-     * nothing tied the two files together, and a hand-kept list here would
-     * have been just as easy to forget to update. A new flag in the parser
-     * now fails this test until it is added to the screen.
+     * Deriving the list from the parser rather than restating a hand-kept
+     * list is the point: `--root` shipped recognised-but-undocumented
+     * precisely because nothing tied the two files together, and a hand-kept
+     * list here would have been just as easy to forget to update. A new flag
+     * in the spec now fails this test until it is added to the screen. `--`
+     * joins the list because the parser honors it as the end of options
+     * ({@see testTheParserFlagScrapeActuallyFoundTheKnownFlags()} proves it
+     * does), though the spec declares it as no option.
      *
      * @return array<string, array{0: string}>
      */
     public static function flagsRecognizedByTheParser(): array
     {
-        $source = (string) \file_get_contents(\dirname(__DIR__, 2) . '/src/Cli/ArgvParser.php');
-
-        $flags = [];
-        // `$arg === '--foo'` / `$arg === '-p'` / `$arg === '--'`
-        \preg_match_all("/\\\$arg === '(--?[a-z-]*)'/", $source, $exact);
-        // `str_starts_with($arg, '--foo=')` — the inline-value form of a flag
-        // whose bare form may not appear as an `===` comparison at all.
-        \preg_match_all("/str_starts_with\\(\\\$arg, '(--[a-z-]+)='\\)/", $source, $valued);
-
-        foreach ([...$exact[1], ...$valued[1]] as $flag) {
-            $flags[$flag] = [$flag];
+        $flags = ['--' => ['--']];
+        foreach (ArgvParser::commandSpec()->options() as $option) {
+            $long = '--' . $option->name();
+            $flags[$long] = [$long];
+            if ($option->short() !== null) {
+                $short = '-' . $option->short();
+                $flags[$short] = [$short];
+            }
         }
 
         \ksort($flags);
@@ -384,7 +386,7 @@ final class HelpTest extends TestCase
     public function testTheParserFlagScrapeActuallyFoundTheKnownFlags(): void
     {
         // Guards the test above from silently passing on an empty set if the
-        // parser's source layout ever changes shape.
+        // parser's spec ever changes shape.
         $scraped = \array_keys(self::flagsRecognizedByTheParser());
 
         $this->assertContains('--root', $scraped);
@@ -394,6 +396,16 @@ final class HelpTest extends TestCase
         $this->assertContains('-p', $scraped);
         $this->assertContains('-h', $scraped);
         $this->assertContains('--help', $scraped);
+
+        // Each listed flag is one the parser really applies, and `--` really
+        // ends the options: what follows it is an operand, never a flag.
+        $this->assertTrue(ArgvParser::parse(['candy-code', '-h'])->help);
+        $this->assertSame('x', ArgvParser::parse(['candy-code', '--root=x'])->root);
+        $this->assertSame([], ArgvParser::parse(['candy-code', '--output-format', 'json'])->unknownFlags);
+        $separated = ArgvParser::parse(['candy-code', '--', '--help']);
+        $this->assertFalse($separated->help);
+        $this->assertSame([], $separated->unknownFlags);
+        $this->assertSame(['--help'], $separated->positionals);
     }
 
     /**

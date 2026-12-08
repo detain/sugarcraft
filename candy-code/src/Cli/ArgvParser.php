@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Cli;
 
+use SugarCraft\Cli\CommandSpec;
+use SugarCraft\Cli\Option;
+use SugarCraft\Cli\ParsedArgs as SpecArgs;
+use SugarCraft\Cli\ParseOptions;
+use SugarCraft\Cli\UsageError;
+use SugarCraft\Cli\UsageErrorKind;
 use SugarCraft\Code\Lang;
 
 /**
- * Manual argv-parsing, dependency-free — no CLI-flag-parsing lib exists
- * elsewhere in the monorepo, so this follows the precedent set by
- * candy-mail/bin/candy-mail's hand-rolled getopt()-style loop rather than mirroring
- * any single upstream charmbracelet method.
+ * candy-code's command line, declared once as a sugar-cli {@see CommandSpec}
+ * ({@see self::commandSpec()}) and parsed by it; this class maps the
+ * sugar-cli result onto candy-code's own {@see ParsedArgs} and messages.
  *
  * Supports: -p/--prompt <value>, --help/-h, --version/-v, the real
  * subcommands {@see ParsedArgs::SUBCOMMANDS} names (`mcp list`, `session
@@ -37,9 +42,131 @@ use SugarCraft\Code\Lang;
  * it can reach `Program`. `--version` was the original reproduction for that
  * item and is now a recognised flag of its own (Phase 4 item 3),
  * dispatched by the binary exactly the way `--help` is.
+ *
+ * The sugar-cli parse runs with every opt-in mode candy-code's rules need
+ * ({@see self::parseOptions()}): every error is collected and merged with
+ * candy-code's own by argv index, so the first one in argv order wins; a
+ * dash-leading token is never a value; a verb is recognised after other
+ * operands; `-pv` and `-px` are unknown tokens rather than groups or attached
+ * values; `-f` and `--force` stay distinct keys; `gc -f=x` names the flag that
+ * takes no value; an unknown option is recorded as the whole token typed; and
+ * a lone `-` is unknown unless something takes it as a value. What sugar-cli
+ * does not decide stays here as checks on its result: the `run` alias, the
+ * prompt rules around `-p`, the format whitelists, the --session-id grammar
+ * and the flag-combination refusals.
  */
 final class ArgvParser
 {
+    /**
+     * The long flag each verb's short spelling aliases in the spec. The
+     * parser keys {@see ParsedArgs::$subcommandFlags} by the spelling typed,
+     * so the pairing only gives sugar-cli a declared option to hang the
+     * short name on.
+     */
+    private const SHORT_FLAG_ALIASES = [
+        'gc' => ['-n' => '--dry-run', '-f' => '--force'],
+        'serve' => ['-f' => '--follow'],
+    ];
+
+    /**
+     * The value options whose argv value may be empty: the format pair is
+     * judged by its whitelist below, and an empty --root or --config is
+     * judged by rootError()/configError(). Every other required value
+     * (`--model`, `--agent`, `--permission-mode`, `--max-cost`, `--max-turns`,
+     * `--json-schema`, `--append-system-prompt`, `--session-id`) refuses an
+     * empty one, `--model=` and `--model ""` alike: null means "the flag was
+     * absent, fall back", so letting '' collapse into null would make an
+     * explicitly typed flag do nothing and say nothing — an operator writing
+     * `--max-cost="$CAP"` with `$CAP` unset believed a ceiling was bolted to
+     * the run and got none. Only the parser can still tell `--model ""` from
+     * `--model` never given, which is why the check lives here. What a value
+     * must look like is judged later, by the same check that judges the
+     * matching environment variable and config key (Bootstrap).
+     */
+    private const EMPTY_VALUE_ALLOWED = ['output-format', 'input-format', 'root', 'config'];
+
+    /**
+     * Stands in for a verb name the parse must read as a plain word (see
+     * {@see parse()}); never option-shaped, never a verb.
+     */
+    private const MASK = "\0candy-code-word\0";
+
+    private static ?CommandSpec $spec = null;
+
+    /**
+     * candy-code's command line as one sugar-cli spec: the global options
+     * (persistent, so a verb accepts them too) and each verb of
+     * {@see ParsedArgs::SUBCOMMANDS} with the flags
+     * {@see ParsedArgs::SUBCOMMAND_FLAGS} gives it. Every command takes any
+     * number of operands: what an operand means is candy-code's call.
+     */
+    public static function commandSpec(): CommandSpec
+    {
+        if (self::$spec !== null) {
+            return self::$spec;
+        }
+
+        $spec = CommandSpec::new('candy-code')->withMaxArguments(null);
+        $globals = [
+            Option::flag('help')->withShort('h'),
+            Option::flag('version')->withShort('v'),
+            Option::value('prompt')->withShort('p')->withOptionalValue(),
+            Option::value('output-format'),
+            Option::value('input-format'),
+            Option::value('root'),
+            Option::value('config'),
+            Option::value('model'),
+            Option::value('agent'),
+            Option::value('permission-mode'),
+            Option::value('max-cost'),
+            Option::value('max-turns'),
+            Option::value('json-schema'),
+            Option::value('append-system-prompt'),
+            Option::value('session-id'),
+            Option::flag('continue')->withShort('c'),
+            Option::value('resume')->withOptionalValue(),
+            Option::flag('incognito'),
+            Option::flag('batch'),
+            Option::flag('restricted')->withSwitchValues(),
+            Option::flag('safe-mode')->withSwitchValues(),
+            Option::value('worktree')->withOptionalValue(),
+        ];
+        foreach ($globals as $option) {
+            if ($option->takesValue() && !$option->optionalValue() && !\in_array($option->name(), self::EMPTY_VALUE_ALLOWED, true)) {
+                $option = $option->withNonEmpty();
+            }
+            $spec = $spec->withOption($option->withPersistent());
+        }
+
+        foreach (ParsedArgs::SUBCOMMANDS as $verb) {
+            $flags = ParsedArgs::SUBCOMMAND_FLAGS[$verb] ?? [];
+            $shorts = [];
+            foreach (self::SHORT_FLAG_ALIASES[$verb] ?? [] as $short => $long) {
+                $shorts[$long] = \substr($short, 1);
+            }
+            $command = CommandSpec::new($verb)->withMaxArguments(null);
+            foreach ($flags as $flag => $takesValue) {
+                if (!\str_starts_with($flag, '--')) {
+                    if (!isset(self::SHORT_FLAG_ALIASES[$verb][$flag])) {
+                        throw new \LogicException("ParsedArgs::SUBCOMMAND_FLAGS[{$verb}] lists {$flag}, which no long flag aliases");
+                    }
+                    continue;
+                }
+                $option = $takesValue ? Option::value(\substr($flag, 2))->withNonEmpty() : Option::flag(\substr($flag, 2));
+                if (isset($shorts[$flag])) {
+                    $option = $option->withShort($shorts[$flag]);
+                }
+                if (\in_array($flag, ParsedArgs::REPEATABLE_SUBCOMMAND_FLAGS[$verb] ?? [], true)) {
+                    $option = $option->withRepeatable();
+                }
+                $command = $command->withOption($option);
+            }
+            $spec = $spec->withSubcommand($command);
+        }
+
+        return self::$spec = $spec;
+    }
+
     /**
      * Parse $argv into a structured ParsedArgs value object.
      *
@@ -74,14 +201,16 @@ final class ArgvParser
      * {@see \SugarCraft\Code\Cli\Bootstrap}. A `--config` with no value at
      * all, or one followed by another option, IS decided here — as a usage
      * error, because null would otherwise be indistinguishable from absence
-     * and silently restore discovery; see the branch itself.
+     * and silently restore discovery.
      *
      * A bare `--` is the POSIX end-of-options separator: it is consumed, and
      * every argument after it is an operand, never a flag — so
      * `candy-code -- --version` opens the TUI rather than reporting an
      * unrecognised option. Note that operands still go through the same
      * path-shape heuristic below, so `--` guarantees "not a flag", not
-     * "definitely the root".
+     * "definitely the root". After a verb, they are the verb's operands:
+     * `candy-code session delete -- -weird-id` names an id that begins with a
+     * dash.
      *
      * Positional arguments (those not consumed by any flag) are collected.
      * If the FIRST positional looks like a path (starts with / or . or
@@ -111,13 +240,23 @@ final class ArgvParser
      * token is left unconsumed and {@see ParsedArgs::$usageError} carries the
      * message; `--prompt=--verbose` remains the escape hatch for a prompt that
      * genuinely starts with a dash, because the `=` form takes its value from
-     * the same token and so cannot be ambiguous.
+     * the same token and so cannot be ambiguous. getopt-style, options may sit
+     * between -p and its text (`-p --output-format json "text"`): the next
+     * bare word becomes the prompt, and only a line that never supplies one is
+     * refused.
      *
      * More than one prompt VALUE in one command line keeps its long-standing
      * last-wins precedence, and since 1021 INFO-4 the parser says so: one
-     * stderr line per parse, from {@see self::noticePromptOverride()} at the
-     * three assigning arms (`run` cannot reach a second assignment, its arm
-     * is gated on `!$promptRequested`).
+     * stderr line per parse, from {@see self::noticePromptOverride()} (`run`
+     * cannot reach a second assignment, it is a prompt request only while no
+     * other prompt was requested).
+     *
+     * A verb is recognised at any operand position, so a flag before it does
+     * not discard it (`candy-code --output-format json doctor`), but only
+     * while no prompt was requested yet: `candy-code run models` and
+     * `candy-code -p x doctor` are prompts and operands, and a SECOND verb
+     * after the first is data (`candy-code completion doctor` asks for a
+     * shell named "doctor").
      *
      * @param array<int, string> $argv Command-line arguments, as received by
      *   a PHP CLI entry point ($argv[0] = script name is expected and
@@ -126,6 +265,33 @@ final class ArgvParser
      */
     public static function parse(array $argv): ParsedArgs
     {
+        $tokens = \array_values(\array_slice($argv, 1));
+
+        // sugar-cli selects the first word naming a verb; candy-code takes it
+        // as a verb only while no prompt was requested before it. When the
+        // first prompt request precedes the verb sugar-cli chose, every
+        // verb-named word after that request is a plain word, so the parse
+        // runs again with those words masked: options after them then belong
+        // to the root, the way they always did.
+        $masked = [];
+        [$parsed, $errors] = self::specParse($tokens);
+        $verbAt = $parsed->verbPosition();
+        $requestAt = self::firstPromptRequest($tokens, $parsed);
+        if ($verbAt !== null && $requestAt !== null && $requestAt < $verbAt) {
+            $words = $tokens;
+            foreach ($words as $index => $token) {
+                if ($index > $requestAt && \in_array($token, ParsedArgs::SUBCOMMANDS, true)) {
+                    $words[$index] = self::MASK . $index;
+                    $masked[$words[$index]] = $token;
+                }
+            }
+            [$parsed, $errors] = self::specParse($words);
+            $verbAt = $parsed->verbPosition();
+        }
+
+        $subcommand = $verbAt === null ? null : $parsed->command()[1];
+        $globals = self::commandSpec()->options();
+
         $help = false;
         $version = false;
         $prompt = null;
@@ -145,12 +311,9 @@ final class ArgvParser
         $maxTurns = null;
         $jsonSchema = null;
         $appendSystemPrompt = null;
-        $endOfOptions = false;
         // [option, rejected token] while -p/--prompt waits for a bare word past an option.
         $pendingPrompt = null;
-        $subcommand = null;
         $subcommandArgs = [];
-        $subcommandFlags = [];
         $continueSession = false;
         $resumeSession = null;
         $resumeRequested = false;
@@ -163,988 +326,258 @@ final class ArgvParser
         // no refusal family beside --continue/--resume the way --incognito
         // does: reopening a stored session under --safe-mode is exactly what
         // the flag is FOR (run the old transcript through a locked-down
-        // process).
+        // process). The `=` form lets a wrapper carry the switch through with
+        // an explicit verdict — including an OFF that outvotes an alias
+        // carrying the bare flag — and a value outside the two families is
+        // recorded as an unknown flag rather than guessed.
         $restricted = false;
         $safeMode = false;
         // D1 (RS-DRIVER a): --session-id — the headless driver pre-allocates
-        // the id the run carries, so the caller knows the lineage address
-        // before the process finishes instead of only from the result
-        // envelope after it. The RAW value is stored; the shape is judged by
-        // the tail gate below (a pure string grammar — the same 16 lowercase
-        // hex characters Bootstrap::openSession() mints) and the store
-        // collision is pre-flowed by Bootstrap::sessionLaunchError(), because
-        // parse() keeps its no-filesystem law.
+        // the id the run carries. The RAW value is stored; the shape is judged
+        // by the tail gate below (the same 16 lowercase hex characters
+        // Bootstrap::openSession() mints) and the store collision is
+        // pre-flowed by Bootstrap::sessionLaunchError(), because parse()
+        // keeps its no-filesystem law.
         $sessionId = null;
         // C3 (RS-AGENT): --agent — the agent preset whose switch the launch
-        // applies. Like --model the RAW name is stored and no roster read
-        // happens here (parse() keeps its no-filesystem law); the one
-        // primary-agent switch Chat::switchPrimaryAgent() judges the name at
-        // launch, answering an unknown preset with a transcript refusal row
-        // exactly as `/agent use <name>` does mid-session.
+        // applies. Like --model the RAW name is stored; the one primary-agent
+        // switch Chat::switchPrimaryAgent() judges the name at launch.
         $agent = null;
         // BM-1 (RS-DRIVER): bare --batch switch; the stream branch of
         // NonInteractive::run() executes each event as its own turn.
         $batch = false;
 
-        $i = 1; // skip $argv[0] (script name)
-        while ($i < \count($argv)) {
-            $arg = $argv[$i];
+        // Indexes a candy-code rule consumed: `run`'s prompt, and the token
+        // right after a bare -p that it takes (`--prompt=<text>`) or swallows
+        // (`--version`).
+        $consumed = [];
 
-            // Both `--` branches come first so that no later branch — the
-            // `run` subcommand, any flag, and above all the unknown-flag
-            // recorder — can claim a token the user has explicitly moved out
-            // of flag space.
-            if ($endOfOptions) {
-                // Routed to the SUBCOMMAND's operands when one is open, not to
-                // $positional: `candy-code session delete -- -weird-id` has to
-                // be able to name an id that begins with a dash, and the whole
-                // point of `--` is that the token after it is an operand of
-                // whatever is consuming operands. Sending it to $positional
-                // instead would have handed it to the root heuristic, i.e.
-                // thrown it away and then reported "session delete needs an id".
-                if ($subcommand !== null) {
+        foreach (self::events($tokens, $parsed, $errors, $masked) as $event) {
+            $index = $event['index'];
+            if (isset($consumed[$index])) {
+                continue;
+            }
+
+            if ($event['type'] === 'error') {
+                $error = $event['error'];
+                $raw = $tokens[$index];
+                $name = $error->optionName();
+                switch ($error->kind()) {
+                    case UsageErrorKind::UnknownOption:
+                        $unknownFlags[] = $error->token() ?? $raw;
+                        break;
+                    case UsageErrorKind::InvalidValue:
+                        // A switch word outside the two families: the whole
+                        // token is unknown, so the bin's usage error names it.
+                        $unknownFlags[] = $raw;
+                        break;
+                    case UsageErrorKind::UnexpectedValue:
+                        if (isset($globals[$name])) {
+                            $unknownFlags[] = $raw;
+                            break;
+                        }
+                        if ($usageError === null) {
+                            $flag = (string) $error->spelling();
+                            $usageError = 'candy-code: ' . Lang::t('cli.argv.verb_flag.no_value', ['verb' => $error->command()[1], 'flag' => $flag]);
+                            $usageHint = Lang::t('cli.argv.hint.flag_alone', ['flag' => $flag]);
+                        }
+                        break;
+                    case UsageErrorKind::MissingValue:
+                    case UsageErrorKind::EmptyValue:
+                        if ($usageError === null) {
+                            $next = $error->kind() === UsageErrorKind::EmptyValue ? '' : $error->params()['next'];
+                            [$usageError, $usageHint] = isset($globals[$name])
+                                ? self::valueError((string) $name, $next)
+                                : self::verbValueError($error->command()[1], (string) $error->spelling(), $next);
+                        }
+                        break;
+                    default:
+                        throw new \LogicException('candy-code\'s command spec raised an unexpected ' . $error->kind()->name . ' error');
+                }
+                continue;
+            }
+
+            if ($event['type'] === 'argument') {
+                $arg = $tokens[$index];
+                if ($verbAt !== null && $index > $verbAt) {
                     $subcommandArgs[] = $arg;
+                } elseif ($event['afterSeparator']) {
+                    $positional[] = $arg;
+                } elseif ($arg === 'run' && !$promptRequested) {
+                    // `run "<prompt>"` — the positional-subcommand alias for
+                    // -p "<prompt>" that Help::screen() and
+                    // NonInteractive::run()'s own usage message both
+                    // advertise, recognised wherever a bare operand can
+                    // legitimately appear: pinning it to the first position
+                    // meant ANY flag before it silently discarded the
+                    // subcommand and booted the TUI. `-p run` is a prompt
+                    // (its value), and `candy-code run run` is a prompt of
+                    // "run" rather than a subcommand that re-arms itself.
+                    $next = $tokens[$index + 1] ?? null;
+                    $promptRequested = true;
+                    if (self::looksLikeFlag($next)) {
+                        if ($usageError === null) {
+                            $usageError = self::flagAsPromptError('run', (string) $next);
+                            $usageHint = self::promptDashHint();
+                        }
+                    } else {
+                        $prompt = $next;
+                        $consumed[$index + 1] = true;
+                    }
+                } elseif ($pendingPrompt !== null) {
+                    $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed);
+                    $prompt = $arg;
+                    $pendingPrompt = null;
                 } else {
                     $positional[] = $arg;
                 }
-                ++$i;
                 continue;
             }
 
-            // The POSIX end-of-options separator itself: consumed, not kept.
-            if ($arg === '--') {
-                $endOfOptions = true;
-                ++$i;
+            $name = $event['name'];
+            $token = $event['token'];
+            $value = $event['value'];
+            $inline = \str_starts_with($token, '--') && \str_contains($token, '=');
+            if (!isset($globals[$name])) {
+                // A flag the verb owns: read from the kept spellings below.
                 continue;
             }
-
-            // `run "<prompt>"` — the positional-subcommand alias for
-            // -p "<prompt>" that Help::screen() and NonInteractive::run()'s
-            // own usage message both advertise.
-            //
-            // Recognised wherever a bare operand can legitimately appear, not
-            // only at $i === 1. Every flag VALUE is consumed inline by its own
-            // branch below (`$argv[++$i]`) and so never reaches this test, and
-            // the two `--` branches above already claimed everything after the
-            // separator — so a `run` arriving here is genuinely a standalone
-            // operand. Pinning it to the first position meant ANY flag before
-            // it silently discarded the subcommand: `candy-code
-            // --output-format json run` parsed to promptRequested=false and
-            // fell through bin/candy-code's dispatch into the blocking
-            // full-screen TUI — the same hang Phase 0 item 3
-            // fixed for `--version`, reopened by flag order alone.
-            //
-            // $promptRequested guards the SECOND occurrence, which keeps the
-            // two documented non-subcommand readings intact: `-p run` is a
-            // prompt (its value was consumed by the -p branch, so it never
-            // reaches here at all), and `candy-code run run` is a prompt of
-            // "run" rather than a subcommand that re-arms itself.
-            if ($arg === 'run' && !$promptRequested && $subcommand === null) {
-                $next = $argv[$i + 1] ?? null;
-                if (self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = self::flagAsPromptError('run', (string) $next);
-                        $usageHint = self::promptDashHint();
+            switch ($name) {
+                case 'help':
+                    $help = true;
+                    break;
+                case 'version':
+                    $version = true;
+                    break;
+                case 'prompt':
+                    $promptRequested = true;
+                    if ($inline || $value !== null) {
+                        $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed); // 1021 INFO-4
+                        $prompt = $value;
+                        if (!$inline) {
+                            $pendingPrompt = null;
+                        }
+                        break;
                     }
-                    $promptRequested = true;
-                    ++$i; // leave the flag for the loop rather than eating it
-                    continue;
-                }
-                $prompt = $next;
-                $promptRequested = true;
-                $i += 2;
-                continue;
-            }
-
-            // The real subcommands (Phase 4 item 6):
-            // `mcp list`, `session list|delete <id>`, `models`, `doctor` and
-            // `completion bash|zsh|fish`. Recognised HERE, in the parser, and
-            // dispatched by `bin/candy-code` in the same pre-flight place
-            // --help/--version are: every one of them has to answer on a
-            // machine with no provider, no config and no TTY, so a subcommand
-            // that reached Program::run() would be the "`--help` opens the
-            // TUI" bug (Phase 0 item 3) all over again.
-            //
-            // Recognised at ANY operand position for the same reason `run` is
-            // (see above): pinning it to $argv[1] means `candy-code
-            // --output-format json doctor` silently discards the subcommand
-            // and boots the TUI. Guarded by `$subcommand === null` so a
-            // SECOND verb is data — `candy-code completion doctor` asks for a
-            // shell named "doctor" (a usage error with a message) rather than
-            // re-arming itself into a health check.
-            //
-            // `!$promptRequested` keeps `candy-code run models` a one-shot
-            // prompt of the word "models"; that token never reaches here
-            // anyway, because the `run`/-p/--prompt branches consume their
-            // value inline.
-            if ($subcommand === null && !$promptRequested && \in_array($arg, ParsedArgs::SUBCOMMANDS, true)) {
-                $subcommand = $arg;
-                ++$i;
-                continue;
-            }
-
-            // --help or -h
-            if ($arg === '--help' || $arg === '-h') {
-                $help = true;
-                ++$i;
-                continue;
-            }
-
-            // --version or -v
-            if ($arg === '--version' || $arg === '-v') {
-                $version = true;
-                ++$i;
-                continue;
-            }
-
-            // -p <value> / --prompt <value>
-            if ($arg === '-p' || $arg === '--prompt') {
-                $next = $argv[$i + 1] ?? null;
-                // `-p --prompt=<text>`: the `=` form is the documented escape for
-                // a dash-leading prompt, so it IS the value; refusing it told the
-                // user to type the very token that was just rejected.
-                if ($next !== null && \str_starts_with($next, '--prompt=')) {
-                    $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed);
-                    $prompt = \substr($next, 9);
-                    $promptRequested = true;
-                    $pendingPrompt = null;
-                    $i += 2;
-                    continue;
-                }
-                if (self::looksLikeFlag($next)) {
-                    $promptRequested = true;
-                    if ($next === '--') {
+                    $next = $tokens[$index + 1] ?? null;
+                    if ($next === null || \str_starts_with($next, '--prompt=')) {
+                        // `-p --prompt=<text>`: the `=` form is the documented
+                        // escape for a dash-leading prompt, so it IS the value;
+                        // refusing it told the user to type the very token
+                        // that was just rejected.
+                        $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed);
+                        $prompt = $next === null ? null : \substr($next, 9);
+                        $pendingPrompt = null;
+                        $consumed[$index + 1] = true;
+                    } elseif ($next === '--') {
                         // The end-of-options marker is not a prompt and not an
                         // option either; say so instead of calling it "the option --".
                         if ($usageError === null) {
-                            $usageError = 'candy-code: ' . Lang::t('cli.argv.prompt_is_separator', ['option' => $arg]);
+                            $usageError = 'candy-code: ' . Lang::t('cli.argv.prompt_is_separator', ['option' => $token]);
                             $usageHint = Lang::t('cli.argv.hint.prompt_separator');
                         }
-                        ++$i;
-                        continue;
-                    }
-                    if ($next === '--version' || $next === '-v') {
-                        // bin/candy-code prints the version before it looks at the
-                        // usage error, so `-p --version` exited 0 having silently
-                        // lost its prompt: refuse and swallow the token.
+                    } elseif ($next === '--version' || $next === '-v') {
+                        // bin/candy-code prints the version before it looks at
+                        // the usage error, so `-p --version` exited 0 having
+                        // silently lost its prompt: refuse and swallow the token.
                         if ($usageError === null) {
-                            $usageError = self::flagAsPromptError($arg, (string) $next);
+                            $usageError = self::flagAsPromptError($token, $next);
                             $usageHint = self::promptDashHint();
                         }
-                        $i += 2;
-                        continue;
-                    }
-                    // getopt-style: options may sit between -p and its text
-                    // (`-p --output-format json "text"`). The flag stays in the
-                    // stream; the next bare word becomes the prompt, and only a
-                    // line that never supplies one is refused (at the loop tail).
-                    $pendingPrompt ??= [$arg, (string) $next];
-                    ++$i;
-                    continue;
-                }
-                $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed); // 1021 INFO-4
-                $prompt = $next;
-                $promptRequested = true;
-                $pendingPrompt = null;
-                $i += 2;
-                continue;
-            }
-
-            // --prompt=<value>  (no space)
-            if (\str_starts_with($arg, '--prompt=')) {
-                $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed); // 1021 INFO-4
-                $prompt = \substr($arg, 9); // length of "--prompt="
-                $promptRequested = true;
-                ++$i;
-                continue;
-            }
-
-            // --output-format=<value>  (no space)
-            if (\str_starts_with($arg, '--output-format=')) {
-                $outputFormat = \substr($arg, 16); // length of "--output-format="
-                ++$i;
-                continue;
-            }
-
-            // --output-format <value>
-            //
-            // STRICT, like --root/--config/--model (ISS-084). It used to take
-            // `$argv[++$i]` unconditionally, so a trailing `--output-format`
-            // silently kept `text` — an invocation that explicitly asked for a
-            // machine-readable stream got prose at exit 0, and the `| jq`
-            // consumer saw an empty pipe with a success status, the exact
-            // failure this flag's contract promises never happens. A
-            // flag-shaped value was worse: `--output-format --help` made the
-            // format the literal `--help`, whose unsupported-format error then
-            // shadowed the sharper one the loop would have raised. The
-            // `=`-form stays the escape hatch for a value beginning with "-".
-            if ($arg === '--output-format') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = 'candy-code: ' . Lang::t($next === null
-                            ? 'cli.argv.output_format.missing'
-                            : 'cli.argv.output_format.flag', ['option' => (string) $next]);
-                        $usageHint = Lang::t('cli.argv.hint.output_format_value');
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                $outputFormat = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --input-format=<value>  (no space) — D2 (RS-DRIVER b), the
-            // reading-direction twin of --output-format directly above: same
-            // raw-store discipline, same empty-or-weird value caught by the
-            // whitelist below rather than special-cased here.
-            if (\str_starts_with($arg, '--input-format=')) {
-                $inputFormat = \substr($arg, 15); // length of "--input-format="
-                ++$i;
-                continue;
-            }
-
-            // --input-format <value>
-            //
-            // STRICT for every one of --output-format's reasons above it
-            // (ISS-084): a swallowed trailing value would run the legacy
-            // context mode while the driver believed it had fed events, and
-            // a flag-shaped value's unsupported-format error would shadow the
-            // sharper one the loop itself would have raised. The `=`-form
-            // stays the escape hatch.
-            if ($arg === '--input-format') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = 'candy-code: --input-format expects a format, but '
-                            . ($next === null
-                                ? 'the argument list ended'
-                                : 'the next argument is the option ' . $next);
-                        $usageHint = self::inputFormatValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                $inputFormat = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --root=<value>  (no space)
-            if (\str_starts_with($arg, '--root=')) {
-                $root = \substr($arg, 7); // length of "--root="
-                ++$i;
-                continue;
-            }
-
-            // --root <value>
-            //
-            // STRICT, like --config/--model/--permission-mode below (audit
-            // CLI-2). It used to take `$argv[++$i]` unconditionally, so
-            // `--root --model x` made the root the literal string "--model",
-            // left `x` as a stray operand, and reported "--root --model: no
-            // such directory" -- blaming the wrong token -- while a bare
-            // trailing `--root` silently meant "the cwd" on an invocation that
-            // explicitly asked for another directory. The =-form stays the
-            // escape hatch for a directory whose name begins with "-".
-            if ($arg === '--root') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.root.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.root.flag', ['option' => $next]);
-                        $usageHint = self::rootValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                $root = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --config=<value>  (no space)
-            if (\str_starts_with($arg, '--config=')) {
-                $configPath = \substr($arg, 9); // length of "--config="
-                ++$i;
-                continue;
-            }
-
-            // --config <value>
-            //
-            // A MISSING and a FLAG-SHAPED value are usage errors HERE rather
-            // than being left to configError(), which cannot tell either of
-            // them apart from "the flag was never given":
-            //
-            //   `candy-code --config`        stored null, which configError()
-            //     reads as absence -- so the run fell straight through to
-            //     Bootstrap's own discovery and applied the DEFAULT permission
-            //     policy on an invocation that explicitly named a file, and on
-            //     the TUI path entered the alt-screen while doing it (MEASURED:
-            //     rc 124 under a 15s bound, stdout beginning `\e[?1049h`). That
-            //     is the "`--help` opens the TUI" class again, and the silent
-            //     policy downgrade `--config` validation exists to prevent.
-            //
-            //   `candy-code --config -p hi`  consumed `-p` as the file name and
-            //     lost the prompt with it -- the same misreading the -p/
-            //     --prompt/run branches above already refuse, applied to the
-            //     option that takes a path instead of a prompt.
-            //
-            // `--root` gets the same treatment now (audit CLI-2): a null root
-            // means "use the cwd" only when the flag was never typed.
-            if ($arg === '--config') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.config.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.config.flag', ['option' => $next]);
-                        $usageHint = self::configValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                $configPath = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --model=<value>  (no space)
-            //
-            // An EMPTY value is a usage error, not a value — see
-            // self::emptyModelError().
-            if (\str_starts_with($arg, '--model=')) {
-                $value = \substr($arg, 8); // length of "--model="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyModelError();
-                        $usageHint = self::modelValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $model = $value;
-                ++$i;
-                continue;
-            }
-
-            // --model <value>
-            //
-            // STRICT rather than lenient (--output-format swallows whatever
-            // follows, including nothing): a model name is never
-            // flag-shaped, so `--model -p "hi"` is a typo in which the bare
-            // form ate the next OPTION, and silently starting on the provider
-            // default while dropping -p is worse than refusing. Same treatment
-            // --config already gets, and the =-form above stays available for
-            // the value that legitimately begins with "-".
-            if ($arg === '--model') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.model.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.model.flag', ['option' => $next]);
-                        $usageHint = self::modelValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyModelError();
-                        $usageHint = self::modelValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $model = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --agent=<value>  (no space)
-            //
-            // The empty value is a usage error, not a name — the same shape
-            // --model above keeps, because `--agent=` asks for a preset and
-            // silently starting plain would be the parsed-but-dropped lie.
-            if (\str_starts_with($arg, '--agent=')) {
-                $value = \substr($arg, 8); // length of "--agent="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = 'candy-code: ' . Lang::t('cli.argv.agent.empty');
-                        $usageHint = Lang::t('cli.argv.hint.agent_value');
-                    }
-                    ++$i;
-                    continue;
-                }
-                $agent = $value;
-                ++$i;
-                continue;
-            }
-
-            // --agent <value>
-            //
-            // STRICT, exactly like --model: a preset name is never
-            // flag-shaped, so `--agent -p "hi"` is a typo in which the bare
-            // form ate the next OPTION, and the =-form stays available for a
-            // name that legitimately begins with "-".
-            if ($arg === '--agent') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.agent.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.agent.flag', ['option' => $next]);
-                        $usageHint = Lang::t('cli.argv.hint.agent_value');
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = 'candy-code: ' . Lang::t('cli.argv.agent.empty');
-                        $usageHint = Lang::t('cli.argv.hint.agent_value');
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $agent = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --permission-mode=<value>  (no space)
-            //
-            // An EMPTY value is a usage error, not a value — see
-            // self::emptyPermissionModeError().
-            if (\str_starts_with($arg, '--permission-mode=')) {
-                $value = \substr($arg, 18); // length of "--permission-mode="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyPermissionModeError();
-                        $usageHint = self::permissionModeValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $permissionMode = $value;
-                ++$i;
-                continue;
-            }
-
-            // --permission-mode <value>
-            //
-            // The VALUE is not validated here. Bootstrap::permissionGate() runs
-            // it through the same permissionModeFrom() that judges
-            // $CANDY_CODE_PERMISSION_MODE and the config key, so all three
-            // sources fail with one message shape and one exit path — see
-            // Bootstrap::usePermissionMode(). What IS checked here is the
-            // shape: a missing value must not silently leave the mode at its
-            // default, which for this flag means running unattended under
-            // whatever the config said.
-            if ($arg === '--permission-mode') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.mode_flag.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.mode_flag.flag', ['option' => $next]);
-                        $usageHint = self::permissionModeValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyPermissionModeError();
-                        $usageHint = self::permissionModeValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $permissionMode = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --max-cost=<value>  (no space)
-            //
-            // AN EMPTY value is a usage error, not a value — the same rule
-            // --permission-mode above earned: `--max-cost="$CAP"` with $CAP
-            // unset meant a ceiling, got none, and was told nothing. WHAT the
-            // ceiling must look like is judged by Bootstrap::maxCostUsd(),
-            // which runs the flag through the same positive-finite-dollars
-            // check that decides $CANDY_CODE_MAX_COST and the maxCostUsd
-            // setting, so all three sources fail with one message shape and
-            // one exit path — see Bootstrap::useMaxCost(). What IS checked
-            // here is the shape: a missing value must not silently leave the
-            // launch uncapped.
-            if (\str_starts_with($arg, '--max-cost=')) {
-                $value = \substr($arg, 11); // length of "--max-cost="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyMaxCostError();
-                        $usageHint = self::maxCostValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $maxCost = $value;
-                ++$i;
-                continue;
-            }
-
-            // --max-cost <value>
-            if ($arg === '--max-cost') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.max_cost.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.max_cost.flag', ['option' => $next]);
-                        $usageHint = self::maxCostValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyMaxCostError();
-                        $usageHint = self::maxCostValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $maxCost = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --max-turns=<value>  (no space)
-            //
-            // The step-ceiling twin of --max-cost directly above, and the
-            // same two-layer split: the parser judges only the SHAPE of
-            // presence (missing/empty values are indistinguishable from an
-            // absent flag once parsed), while what counts as a usable
-            // ceiling is judged by Bootstrap::maxTurns() through the same
-            // positive-whole-number check the maxToolSteps setting gets from
-            // Bootstrap::resolvedMaxToolSteps() — so flag and config fail
-            // with one message shape and one exit path. See
-            // Bootstrap::useMaxTurns().
-            if (\str_starts_with($arg, '--max-turns=')) {
-                $value = \substr($arg, 12); // length of "--max-turns="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyMaxTurnsError();
-                        $usageHint = self::maxTurnsValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $maxTurns = $value;
-                ++$i;
-                continue;
-            }
-
-            // --max-turns <value>
-            if ($arg === '--max-turns') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.max_turns.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.max_turns.flag', ['option' => $next]);
-                        $usageHint = self::maxTurnsValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyMaxTurnsError();
-                        $usageHint = self::maxTurnsValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $maxTurns = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --json-schema=<path-or-json> / --json-schema <path-or-json> (AUT-4)
-            //
-            // The JSON-Answer-contract twin of --max-cost's shape split: the
-            // parser judges only PRESENCE and never touches the filesystem,
-            // so — like the config paths — no fs read rides `parse()` (the
-            // SUBCOMMANDS docblock law). WHAT the value must decode to is
-            // judged at NonInteractive's own boundary, the one place that
-            // runs the one-shot path; every provider that cannot honour the
-            // contract is refused there BEFORE the first billed call, never
-            // silently ignored. Inline JSON is distinguished from a path by
-            // its first byte (`{`); anything else is handed through as the
-            // file name it is.
-            if (\str_starts_with($arg, '--json-schema=')) {
-                $value = \substr($arg, 14); // length of "--json-schema="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyJsonSchemaError();
-                        $usageHint = self::jsonSchemaValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $jsonSchema = $value;
-                ++$i;
-                continue;
-            }
-
-            // --json-schema <path-or-json>
-            if ($arg === '--json-schema') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.json_schema.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.json_schema.flag', ['option' => $next]);
-                        $usageHint = self::jsonSchemaValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyJsonSchemaError();
-                        $usageHint = self::jsonSchemaValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $jsonSchema = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --append-system-prompt=<text|@file> / --append-system-prompt <text|@file> (C-CTX-4.g)
-            //
-            // The one-shot rule-append twin of --json-schema's shape split:
-            // the parser judges only PRESENCE and never touches the
-            // filesystem, so a leading `@` is carried verbatim and resolved
-            // (or refused) at NonInteractive's boundary — the same
-            // raw-store-and-later-judge law the config paths follow. The
-            // value splices as ONE fenced `<user-rules>` section at the end
-            // of the system prompt; it is never an override, and the size
-            // bound rides the splice, not this loop.
-            if (\str_starts_with($arg, '--append-system-prompt=')) {
-                $value = \substr($arg, 23); // length of "--append-system-prompt="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyAppendSystemPromptError();
-                        $usageHint = self::appendSystemPromptValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $appendSystemPrompt = $value;
-                ++$i;
-                continue;
-            }
-
-            // --append-system-prompt <text|@file>
-            if ($arg === '--append-system-prompt') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: ' . Lang::t('cli.argv.append_system_prompt.missing')
-                            : 'candy-code: ' . Lang::t('cli.argv.append_system_prompt.flag', ['option' => $next]);
-                        $usageHint = self::appendSystemPromptValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = self::emptyAppendSystemPromptError();
-                        $usageHint = self::appendSystemPromptValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $appendSystemPrompt = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --session-id=<id> (D1, RS-DRIVER a)
-            //
-            // The shape split follows --json-schema's precedent: the arm
-            // judges PRESENCE only (a missing or flag-shaped next token is
-            // the value the caller forgot to type); WHAT the id must look
-            // like is the tail gate's grammar check, and whether the store
-            // already owns the address is Bootstrap::sessionLaunchError()'s
-            // pre-flight — parse() never opens the database.
-            if (\str_starts_with($arg, '--session-id=')) {
-                $value = \substr($arg, 13); // length of "--session-id="
-                if ($value === '') {
-                    if ($usageError === null) {
-                        $usageError = 'candy-code: --session-id expects a session id, but the value is empty';
-                        $usageHint = self::sessionIdValueHint();
-                    }
-                    ++$i;
-                    continue;
-                }
-                $sessionId = $value;
-                ++$i;
-                continue;
-            }
-
-            // --session-id <id>
-            if ($arg === '--session-id') {
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next)) {
-                    if ($usageError === null) {
-                        $usageError = $next === null
-                            ? 'candy-code: --session-id expects a session id, but the argument list ended'
-                            : 'candy-code: --session-id expects a session id, but the next argument is the option ' . $next;
-                        $usageHint = self::sessionIdValueHint();
-                    }
-                    ++$i; // leave a flag-shaped $next for the loop to judge
-                    continue;
-                }
-                if ($next === '') {
-                    if ($usageError === null) {
-                        $usageError = 'candy-code: --session-id expects a session id, but the value is empty';
-                        $usageHint = self::sessionIdValueHint();
-                    }
-                    $i += 2; // the empty token is consumed; it is not a prompt
-                    continue;
-                }
-                $sessionId = $next;
-                $i += 2;
-                continue;
-            }
-
-            // -c / --continue: reopen the most recently used session, with
-            // its transcript, instead of starting a new one.
-            if ($arg === '--continue' || $arg === '-c') {
-                $continueSession = true;
-                ++$i;
-                continue;
-            }
-
-            // --resume=<id|name>
-            if (\str_starts_with($arg, '--resume=')) {
-                $value = \substr($arg, 9); // length of "--resume="
-                $resumeRequested = true;
-                $resumeSession = $value === '' ? null : $value;
-                ++$i;
-                continue;
-            }
-
-            // --resume [<id|name>]: the value is OPTIONAL, and that is the one
-            // way this differs from --model's strict shape. Bare, or followed
-            // by another option, it opens the session picker at launch rather
-            // than being a usage error — "resume, but let me choose" is a
-            // request of its own. A following non-flag token is always the
-            // value, so the directory to open goes before the flag
-            // (`candy-code ./app --resume`) or in --root.
-            if ($arg === '--resume') {
-                $resumeRequested = true;
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next) || $next === '') {
-                    $i += $next === '' ? 2 : 1;
-                    continue;
-                }
-                $resumeSession = $next;
-                $i += 2;
-                continue;
-            }
-
-            // --incognito (C-SES-7.c): launch without a session row at all.
-            // Reads of stored memory stay on; every automatic write is off —
-            // the TUI/`-p` sibling of the serve-side ephemeral host
-            // (C-SES-7.e). A bare switch: no value, no short form.
-            if ($arg === '--incognito') {
-                $incognito = true;
-                ++$i;
-                continue;
-            }
-
-            // --batch (BM-1, RS-DRIVER): run each stream-json user event as
-            // its own sequential turn in this one process. A bare switch —
-            // no value, no short form — and it rides no meaning without the
-            // event feed, so the door below demands stream-json.
-            if ($arg === '--batch') {
-                $batch = true;
-                ++$i;
-                continue;
-            }
-
-            // --restricted / --safe-mode (C-SEC-7.b): launch-narrowing
-            // switches, read once at dispatch by Bootstrap's two choke points
-            // (the tool-set drop; the trust/bundle/foreign refusals). Bare
-            // form arms. The `=` form lets a wrapper carry the switch through
-            // with an explicit verdict — including an OFF that outvotes an
-            // alias carrying the bare flag — and a value outside the two
-            // families is recorded as an unknown flag rather than guessed:
-            // a narrowing silently dropped by a typo is the failure mode
-            // these flags exist to prevent, so the bin's usage error (exit 2)
-            // answers instead.
-            if ($arg === '--restricted') {
-                $restricted = true;
-                ++$i;
-                continue;
-            }
-            if (\str_starts_with($arg, '--restricted=')) {
-                $value = self::switchValue(\substr($arg, 13)); // strlen('--restricted=')
-                if ($value === null) {
-                    $unknownFlags[] = $arg;
-                } else {
-                    $restricted = $value;
-                }
-                ++$i;
-                continue;
-            }
-            if ($arg === '--safe-mode') {
-                $safeMode = true;
-                ++$i;
-                continue;
-            }
-            if (\str_starts_with($arg, '--safe-mode=')) {
-                $value = self::switchValue(\substr($arg, 12)); // strlen('--safe-mode=')
-                if ($value === null) {
-                    $unknownFlags[] = $arg;
-                } else {
-                    $safeMode = $value;
-                }
-                ++$i;
-                continue;
-            }
-
-            // --worktree=<name> (C-AGT-6.c): a main session run in its own
-            // git worktree. Empty after `=` means bare, as --resume's does.
-            if (\str_starts_with($arg, '--worktree=')) {
-                $value = \substr($arg, 11); // length of "--worktree="
-                $worktreeRequested = true;
-                $worktreeName = $value === '' ? null : $value;
-                ++$i;
-                continue;
-            }
-
-            // --worktree [<name>]: the value is OPTIONAL, in --resume's
-            // shape — bare or before another option, the launch auto-names
-            // the worktree rather than erroring; a following non-flag token
-            // is always the name. Which name is LEGAL (a path-safe word, no
-            // traversal) is judged by {@see MainWorktree::enter()}, the code
-            // that turns it into a directory and a branch — parse() keeps
-            // its no-filesystem law and carries the raw string.
-            if ($arg === '--worktree') {
-                $worktreeRequested = true;
-                $next = $argv[$i + 1] ?? null;
-                if ($next === null || self::looksLikeFlag($next) || $next === '') {
-                    $i += $next === '' ? 2 : 1;
-                    continue;
-                }
-                $worktreeName = $next;
-                $i += 2;
-                continue;
-            }
-
-            // A flag the OPEN verb owns (ParsedArgs::SUBCOMMAND_FLAGS):
-            // `session list --archived`. Checked only once a verb is open and
-            // only against that verb's own table, so the same word before the
-            // verb, or after a different one, still falls to the unknown-flag
-            // recorder below. The global flags above win a name clash because
-            // they are matched first. A value flag is STRICT in the way
-            // --model is: a missing or flag-shaped value is a usage error
-            // rather than silently dropping the flag.
-            if ($subcommand !== null) {
-                $name = \explode('=', $arg, 2)[0];
-                $takesValue = ParsedArgs::SUBCOMMAND_FLAGS[$subcommand][$name] ?? null;
-                if ($takesValue !== null) {
-                    $inline = \str_contains($arg, '=') ? \substr($arg, \strlen($name) + 1) : null;
-                    if (!$takesValue) {
-                        if ($inline !== null) {
-                            if ($usageError === null) {
-                                $usageError = 'candy-code: ' . Lang::t('cli.argv.verb_flag.no_value', ['verb' => $subcommand, 'flag' => $name]);
-                                $usageHint = Lang::t('cli.argv.hint.flag_alone', ['flag' => $name]);
-                            }
-                        } else {
-                            $subcommandFlags[$name] = true;
-                        }
-                        ++$i;
-                        continue;
-                    }
-                    if ($inline !== null) {
-                        $value = $inline;
-                        ++$i;
+                        $consumed[$index + 1] = true;
                     } else {
-                        $next = $argv[$i + 1] ?? null;
-                        if ($next === null || self::looksLikeFlag($next)) {
-                            if ($usageError === null) {
-                                $usageError = 'candy-code: ' . ($next === null
-                                    ? Lang::t('cli.argv.verb_flag.missing', ['verb' => $subcommand, 'flag' => $name])
-                                    : Lang::t('cli.argv.verb_flag.flag', ['verb' => $subcommand, 'flag' => $name, 'option' => $next]));
-                                $usageHint = Lang::t('cli.argv.hint.flag_value', ['flag' => $name]);
-                            }
-                            ++$i;
-                            continue;
-                        }
-                        $value = $next;
-                        $i += 2;
+                        $pendingPrompt ??= [$token, $next];
                     }
-                    if ($value === '') {
-                        if ($usageError === null) {
-                            $usageError = 'candy-code: ' . Lang::t('cli.argv.verb_flag.empty', ['verb' => $subcommand, 'flag' => $name]);
-                            $usageHint = Lang::t('cli.argv.hint.flag_value', ['flag' => $name]);
-                        }
-                        continue;
+                    break;
+                case 'output-format':
+                    $outputFormat = $value;
+                    break;
+                case 'input-format':
+                    $inputFormat = $value;
+                    break;
+                case 'root':
+                    $root = $value;
+                    break;
+                case 'config':
+                    $configPath = $value;
+                    break;
+                case 'model':
+                    $model = $value;
+                    break;
+                case 'agent':
+                    $agent = $value;
+                    break;
+                case 'permission-mode':
+                    $permissionMode = $value;
+                    break;
+                case 'max-cost':
+                    $maxCost = $value;
+                    break;
+                case 'max-turns':
+                    $maxTurns = $value;
+                    break;
+                case 'json-schema':
+                    $jsonSchema = $value;
+                    break;
+                case 'append-system-prompt':
+                    $appendSystemPrompt = $value;
+                    break;
+                case 'session-id':
+                    $sessionId = $value;
+                    break;
+                case 'continue':
+                    $continueSession = true;
+                    break;
+                case 'resume':
+                    // The value is OPTIONAL: bare, or before another option, it
+                    // opens the session picker at launch. `--resume=` is bare;
+                    // a bare `--resume` keeps a session an earlier one named.
+                    $resumeRequested = true;
+                    if ($inline || ($value !== null && $value !== '')) {
+                        $resumeSession = $value === '' ? null : $value;
                     }
-                    if (
-                        \is_string($subcommandFlags[$name] ?? null)
-                        && \in_array($name, ParsedArgs::REPEATABLE_SUBCOMMAND_FLAGS[$subcommand] ?? [], true)
-                    ) {
-                        $value = $subcommandFlags[$name] . ',' . $value;
+                    break;
+                case 'worktree':
+                    // C-AGT-6.c: --resume's optional-value shape; which name
+                    // is LEGAL is judged by MainWorktree::enter().
+                    $worktreeRequested = true;
+                    if ($inline || ($value !== null && $value !== '')) {
+                        $worktreeName = $value === '' ? null : $value;
                     }
-                    $subcommandFlags[$name] = $value;
+                    break;
+                case 'incognito':
+                    $incognito = true;
+                    break;
+                case 'batch':
+                    $batch = true;
+                    break;
+                case 'restricted':
+                    $restricted = $value;
+                    break;
+                case 'safe-mode':
+                    $safeMode = $value;
+                    break;
+            }
+        }
+
+        // The flags the OPEN verb owns (ParsedArgs::SUBCOMMAND_FLAGS), keyed by
+        // the spelling typed (`-f` and `--force` stay distinct): `true` for a
+        // switch, the value for a value flag, and a repeatable one
+        // (ParsedArgs::REPEATABLE_SUBCOMMAND_FLAGS) comma-joined.
+        $subcommandFlags = [];
+        if ($subcommand !== null) {
+            $owned = ParsedArgs::SUBCOMMAND_FLAGS[$subcommand] ?? [];
+            foreach ($parsed->spellings() as $spelling => $values) {
+                $spelling = (string) $spelling;
+                if (!isset($owned[$spelling])) {
                     continue;
                 }
+                $subcommandFlags[$spelling] = $owned[$spelling]
+                    ? (\in_array($spelling, ParsedArgs::REPEATABLE_SUBCOMMAND_FLAGS[$subcommand] ?? [], true)
+                        ? \implode(',', $values)
+                        : $values[\count($values) - 1])
+                    : true;
             }
-
-            // Unrecognised flag — recorded, never applied. bin/candy-code
-            // turns a non-empty list into a usage error (exit 2); dropping it
-            // here is what let `--version` boot the TUI.
-            if (\str_starts_with($arg, '-')) {
-                $unknownFlags[] = $arg;
-                ++$i;
-                continue;
-            }
-
-            // Positional argument -- or, once a subcommand is open, one of
-            // ITS operands (`list`, `delete`, a session id, a shell name).
-            // Deliberately NOT also offered to the root heuristic below: a
-            // path-shaped operand of a subcommand is that subcommand's
-            // argument, and letting it set the root as well would give one
-            // token two unrelated meanings.
-            if ($subcommand !== null) {
-                $subcommandArgs[] = $arg;
-                ++$i;
-                continue;
-            }
-
-            if ($pendingPrompt !== null) {
-                $duplicateNoticed = self::noticePromptOverride($prompt, $duplicateNoticed);
-                $prompt = $arg;
-                $pendingPrompt = null;
-                ++$i;
-                continue;
-            }
-
-            $positional[] = $arg;
-            ++$i;
         }
 
         if ($pendingPrompt !== null && $usageError === null) {
@@ -1381,6 +814,200 @@ final class ArgvParser
     }
 
     /**
+     * The sugar-cli modes candy-code's command line needs; see the class
+     * docblock for what each one keeps.
+     */
+    private static function parseOptions(): ParseOptions
+    {
+        return ParseOptions::new()
+            ->withCollectErrors()
+            ->withContinueAfterMissingValue()
+            ->withDashValuesAsOptions()
+            ->withVerbsAnywhere()
+            ->withShortGroupingOff()
+            ->withAttachedShortValuesOff()
+            ->withShortFlagValuesUnexpected()
+            ->withKeptSpellings()
+            ->withTypedErrors()
+            ->withRawUnknownTokens()
+            ->withLoneDashUnknown();
+    }
+
+    /**
+     * One sugar-cli parse of the tokens: the result (the partial one when it
+     * collected errors) and every error, each carrying its argv index.
+     *
+     * @param list<string> $tokens
+     * @return array{0: SpecArgs, 1: list<UsageError>}
+     */
+    private static function specParse(array $tokens): array
+    {
+        $result = self::commandSpec()->parse($tokens, [], self::parseOptions());
+        if ($result instanceof SpecArgs) {
+            return [$result, []];
+        }
+
+        $partial = $result->partial();
+        if ($partial === null) {
+            throw new \LogicException('a collect-errors parse returned no partial result');
+        }
+
+        return [$partial, $result->errors()];
+    }
+
+    /**
+     * Where the first prompt request stands — the first -p/--prompt, or the
+     * first `run` operand before the verb and before `--` — or null when the
+     * line has none.
+     *
+     * @param list<string> $tokens
+     */
+    private static function firstPromptRequest(array $tokens, SpecArgs $parsed): ?int
+    {
+        $first = null;
+        foreach ($parsed->optionPositions() as $occurrence) {
+            if ($occurrence['name'] === 'prompt') {
+                $first = $occurrence['index'];
+                break;
+            }
+        }
+
+        $separator = \array_search('--', $tokens, true);
+        $verbAt = $parsed->verbPosition();
+        foreach ($parsed->argumentPositions() as $at) {
+            if (($verbAt !== null && $at > $verbAt) || ($separator !== false && $at > $separator)) {
+                break;
+            }
+            if ($tokens[$at] === 'run') {
+                return $first === null ? $at : \min($first, $at);
+            }
+        }
+
+        return $first;
+    }
+
+    /**
+     * The parse as one argv-ordered list: each option occurrence with the
+     * value it took, each operand, and each usage error, keyed by the index
+     * of its token.
+     *
+     * @param list<string> $tokens
+     * @param list<UsageError> $errors
+     * @param array<string, string> $masked  mask => the verb-named word it stands for
+     * @return list<array{type: string, index: int, name?: string, token?: string, value?: mixed, afterSeparator?: bool, error?: UsageError}>
+     */
+    private static function events(array $tokens, SpecArgs $parsed, array $errors, array $masked): array
+    {
+        $events = [];
+
+        // Each spelling's values, in argv order, are its occurrences' values.
+        $values = $parsed->spellings();
+        foreach ($parsed->optionPositions() as $occurrence) {
+            $token = $occurrence['token'];
+            $spelling = \str_starts_with($token, '--') ? \explode('=', $token, 2)[0] : $token;
+            $value = \array_shift($values[$spelling]);
+            $events[] = [
+                'type' => 'option',
+                'index' => $occurrence['index'],
+                'name' => $occurrence['name'],
+                'token' => $token,
+                'value' => \is_string($value) ? ($masked[$value] ?? $value) : $value,
+            ];
+        }
+
+        $separator = \array_search('--', $tokens, true);
+        foreach ($parsed->argumentPositions() as $at) {
+            $events[] = ['type' => 'argument', 'index' => $at, 'afterSeparator' => $separator !== false && $at > $separator];
+        }
+
+        foreach ($errors as $error) {
+            $at = $error->position();
+            if ($at === null) {
+                throw new \LogicException('candy-code\'s command spec raised a ' . $error->kind()->name . ' error at no argv token');
+            }
+            $events[] = ['type' => 'error', 'index' => $at, 'error' => $error];
+        }
+
+        \usort($events, static fn (array $a, array $b): int => $a['index'] <=> $b['index']);
+
+        return $events;
+    }
+
+    /**
+     * The usage error and hint for a global value option whose value is
+     * missing (`$next` null), option-shaped (`$next` the option) or empty
+     * (`$next` '').
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function valueError(string $name, ?string $next): array
+    {
+        $shape = match (true) {
+            $next === null => 'missing',
+            $next === '' => 'empty',
+            default => 'flag',
+        };
+
+        switch ($name) {
+            case 'output-format':
+                return [
+                    'candy-code: ' . Lang::t('cli.argv.output_format.' . $shape, ['option' => (string) $next]),
+                    Lang::t('cli.argv.hint.output_format_value'),
+                ];
+            case 'input-format':
+                return [
+                    'candy-code: --input-format expects a format, but '
+                        . ($next === null ? 'the argument list ended' : 'the next argument is the option ' . $next),
+                    self::inputFormatValueHint(),
+                ];
+            case 'session-id':
+                return [
+                    'candy-code: --session-id expects a session id, but ' . match ($shape) {
+                        'missing' => 'the argument list ended',
+                        'empty' => 'the value is empty',
+                        default => 'the next argument is the option ' . $next,
+                    },
+                    self::sessionIdValueHint(),
+                ];
+        }
+
+        [$key, $hint] = match ($name) {
+            'root' => ['root', self::rootValueHint()],
+            'config' => ['config', self::configValueHint()],
+            'model' => ['model', self::modelValueHint()],
+            'agent' => ['agent', Lang::t('cli.argv.hint.agent_value')],
+            'permission-mode' => ['mode_flag', self::permissionModeValueHint()],
+            'max-cost' => ['max_cost', self::maxCostValueHint()],
+            'max-turns' => ['max_turns', self::maxTurnsValueHint()],
+            'json-schema' => ['json_schema', self::jsonSchemaValueHint()],
+            'append-system-prompt' => ['append_system_prompt', self::appendSystemPromptValueHint()],
+            default => throw new \LogicException("no value error is defined for --{$name}"),
+        };
+
+        return [
+            'candy-code: ' . Lang::t('cli.argv.' . $key . '.' . $shape, $shape === 'flag' ? ['option' => $next] : []),
+            $hint,
+        ];
+    }
+
+    /**
+     * The usage error and hint for a verb's value flag whose value is
+     * missing, option-shaped or empty — see {@see valueError()}.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function verbValueError(string $verb, string $flag, ?string $next): array
+    {
+        $message = match ($next) {
+            null => Lang::t('cli.argv.verb_flag.missing', ['verb' => $verb, 'flag' => $flag]),
+            '' => Lang::t('cli.argv.verb_flag.empty', ['verb' => $verb, 'flag' => $flag]),
+            default => Lang::t('cli.argv.verb_flag.flag', ['verb' => $verb, 'flag' => $flag, 'option' => $next]),
+        };
+
+        return ['candy-code: ' . $message, Lang::t('cli.argv.hint.flag_value', ['flag' => $flag])];
+    }
+
+    /**
      * The filesystem half of operand handling: turn a first
      * operand that names an existing directory into the root, and the words
      * after it into the TUI's first prompt.
@@ -1598,33 +1225,6 @@ final class ArgvParser
     }
 
     /**
-     * The `=`-form verdict of a boolean launch switch (C-SEC-7.b): the TRUE
-     * family is {@see \SugarCraft\Code\Support\EnvBool::isTrue()}'s — `1`,
-     * `true`, `yes`, case-insensitive — and the FALSE family is its mirror
-     * `0`/`false`/`no`, carried because an argv wrapper must be able to
-     * outvote an alias that carries the bare flag. Anything else answers
-     * null, and the caller records the WHOLE token as an unknown flag, so
-     * the bin's usage error names it: two bool spellings for one switch
-     * (guessing `on`, or treating a typo as OFF) is how a narrowing flag
-     * silently stops narrowing.
-     */
-    private static function switchValue(string $raw): ?bool
-    {
-        switch (\strtolower($raw)) {
-            case '1':
-            case 'true':
-            case 'yes':
-                return true;
-            case '0':
-            case 'false':
-            case 'no':
-                return false;
-            default:
-                return null;
-        }
-    }
-
-    /**
      * The hint that accompanies every {@see flagAsPromptError()}.
      *
      * Lives here rather than in `bin/candy-code` because the binary now emits
@@ -1685,64 +1285,6 @@ final class ArgvParser
     }
 
     /**
-     * The usage error for `--model=` and `--model ""` — an EMPTY value.
-     *
-     * Worded to match {@see \SugarCraft\Code\Cli\Bootstrap::configError()}'s
-     * "but the value is empty", because it answers the identical question for
-     * the identical reason: null means "the flag was absent, fall back", so
-     * letting '' collapse into null would make an explicitly-typed flag do
-     * nothing and say nothing. `--config` has refused this since it was
-     * written; this flag now matches its precedent rather than half of it.
-     *
-     * Raised in the PARSER rather than in a later validator (where
-     * `--config`'s equivalent lives) because the parser is the only layer that
-     * can still tell `--model ""` from `--model` never given — by the time a
-     * validator sees {@see ParsedArgs::$model} the empty token is
-     * indistinguishable from absence for the SPACE form, since the token was
-     * consumed. The =-form could be checked later; the space form could not,
-     * and one site for both beats two that can drift.
-     */
-    private static function emptyModelError(): string
-    {
-        return 'candy-code: ' . Lang::t('cli.argv.model.empty');
-    }
-
-    /**
-     * The usage error for `--permission-mode=` and `--permission-mode ""`.
-     *
-     * See {@see emptyModelError()} for why an empty value is an error and why
-     * the check lives in the parser. The stake is higher for this flag: an
-     * operator writing `candy-code --permission-mode="$MODE"` with `$MODE`
-     * unset believed a mode was in force, got none, and was told nothing at
-     * exit 0 — the run silently continued under whatever the config or
-     * `$CANDY_CODE_PERMISSION_MODE` said.
-     *
-     * That is a flag that SILENTLY DOES NOTHING, not a privilege escalation:
-     * the default this fell back to is the documented one for the path
-     * ({@see \SugarCraft\Code\Cli\Bootstrap::permissionGate()} — `default`
-     * in the TUI, the permissive `bypass-permissions` for `-p`). The defect is
-     * the silence, not the destination.
-     */
-    private static function emptyPermissionModeError(): string
-    {
-        return 'candy-code: ' . Lang::t('cli.argv.mode_flag.empty');
-    }
-
-    /**
-     * The usage error for `--max-cost=` and `--max-cost ""`.
-     *
-     * See {@see emptyPermissionModeError()} for why an empty value is an error
-     * and why the check lives in the parser. The stake here is money in the
-     * other direction: an operator writing `candy-code --max-cost="$CAP"` with
-     * $CAP unset believed a ceiling was bolted to the run, got no ceiling, and
-     * the run could spend all night telling them nothing.
-     */
-    private static function emptyMaxCostError(): string
-    {
-        return 'candy-code: ' . Lang::t('cli.argv.max_cost.empty');
-    }
-
-    /**
      * The remedy line under the `--max-cost` usage errors. Plain prose rather
      * than a DERIVED enumeration (compare {@see permissionModeValueHint()}):
      * the value's grammar is "a positive number of US dollars", which is not a
@@ -1752,16 +1294,6 @@ final class ArgvParser
     private static function maxCostValueHint(): string
     {
         return Lang::t('cli.argv.hint.max_cost');
-    }
-
-    /**
-     * The usage error for `--json-schema=` and `--json-schema ""` — the
-     * empty value rule {@see emptyMaxCostError()} documents, on the answer
-     * contract axis (AUT-4).
-     */
-    private static function emptyJsonSchemaError(): string
-    {
-        return 'candy-code: ' . Lang::t('cli.argv.json_schema.empty');
     }
 
     /**
@@ -1799,17 +1331,6 @@ final class ArgvParser
     }
 
     /**
-     * The usage error for `--append-system-prompt=` and
-     * `--append-system-prompt ""` — the empty value rule
-     * {@see emptyJsonSchemaError()} documents, on the rule-append axis
-     * (C-CTX-4.g).
-     */
-    private static function emptyAppendSystemPromptError(): string
-    {
-        return 'candy-code: ' . Lang::t('cli.argv.append_system_prompt.empty');
-    }
-
-    /**
      * The remedy line under the `--append-system-prompt` usage errors:
      * plain prose like {@see jsonSchemaValueHint()}'s — the grammar is "any
      * text, or @file to read one from", not a closed set; the read, the cap
@@ -1818,15 +1339,6 @@ final class ArgvParser
     private static function appendSystemPromptValueHint(): string
     {
         return Lang::t('cli.argv.hint.append_system_prompt');
-    }
-
-    /**
-     * The usage error for `--max-turns=` and `--max-turns ""` — the empty
-     * value rule {@see emptyMaxCostError()} documents, on the steps axis.
-     */
-    private static function emptyMaxTurnsError(): string
-    {
-        return 'candy-code: ' . Lang::t('cli.argv.max_turns.empty');
     }
 
     /**

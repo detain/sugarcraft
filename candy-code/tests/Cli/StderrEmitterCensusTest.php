@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Support\DropsInsignificantTokensTrait;
 use SugarCraft\Code\Tests\Support\FlattensSourceProseTrait;
@@ -597,7 +598,15 @@ final class StderrEmitterCensusTest extends TestCase
         // C-AGT-7.b took it to thirty-six: the --json-schema-without-a-prompt
         // hint carries its own `candy-code: ` envelope, the same pre-launch
         // exit-2 usage decision as the family above it.
-        'src/Cli/ArgvParser.php' => 64, // +1 C-SES-7.c --incognito combination refusal (stderr-only: the usage error exits 2 before any session exists, so there is no transcript to name it in) | +3 AUT-4 --json-schema refusal family; +1 INFO-4 duplicate-prompt notice (1021); +1 C-AGT-7.b requires_prompt hint; +1 C-AGT-6.c serve-refusal message; +4 C-CTX-4.g --append-system-prompt refusal family | +9 D1 RS-DRIVER.a --session-id refusal family (empty/missing/flag value arms, shape, continue-resume clash, incognito clash, requires-prompt, subcommand clash) — all the same pre-launch exit-2 usage decision, stderr alone | +4 D2 RS-DRIVER.b --input-format refusal family (value arms share one message, membership, subcommand clash, requires-prompt) — same pre-launch exit-2 usage decision, subcommand clash) — same pre-launch exit-2 usage decision, stderr alone | +1 BM-1 --batch needs-stream-json clash door — same pre-launch exit-2 usage decision, stderr alone
+        // CC5-ARGV-4 2026-12-08: 64 -> 35. The parse moved onto sugar-cli's
+        // CommandSpec, and the value-option refusals (missing, flag-shaped and
+        // empty value, per option and per verb flag) that each carried their own
+        // literal now share one envelope per family in valueError() and
+        // verbValueError(). No message was added or removed: every one is still
+        // emitted, and testTheArgvParserValueRefusalsKeepTheirEnvelope() pins
+        // them by parsing, so a refusal family added or removed there still
+        // needs this decision. History of the 64 follows.
+        'src/Cli/ArgvParser.php' => 35, // +1 C-SES-7.c --incognito combination refusal (stderr-only: the usage error exits 2 before any session exists, so there is no transcript to name it in) | +3 AUT-4 --json-schema refusal family; +1 INFO-4 duplicate-prompt notice (1021); +1 C-AGT-7.b requires_prompt hint; +1 C-AGT-6.c serve-refusal message; +4 C-CTX-4.g --append-system-prompt refusal family | +9 D1 RS-DRIVER.a --session-id refusal family (empty/missing/flag value arms, shape, continue-resume clash, incognito clash, requires-prompt, subcommand clash) — all the same pre-launch exit-2 usage decision, stderr alone | +4 D2 RS-DRIVER.b --input-format refusal family (value arms share one message, membership, subcommand clash, requires-prompt) — same pre-launch exit-2 usage decision, subcommand clash) — same pre-launch exit-2 usage decision, stderr alone | +1 BM-1 --batch needs-stream-json clash door — same pre-launch exit-2 usage decision, stderr alone
         // +1 in ISS-026: SESSION_RESUME_CROSS_PROJECT_FORMAT carries its own
         // `candy-code: ` envelope, like the retention detail line.
         // +1 in ISS-026 residual (rv6): the --resume pick twin carries its own
@@ -1234,6 +1243,55 @@ final class StderrEmitterCensusTest extends TestCase
             self::MESSAGE_SHAPES,
             $actual,
             self::message('`candy-code: ` message', self::MESSAGE_SHAPES, $actual),
+        );
+    }
+
+    /**
+     * The value-refusal families {@see ArgvParser} emits, counted by parsing
+     * rather than by literal: since CC5-ARGV-4 one envelope per family builds
+     * every option's message, so the {@see MESSAGE_SHAPES} literal count no
+     * longer moves when an option gains or loses a refusal. This census does:
+     * each global option that needs a value refuses a missing and a
+     * flag-shaped one, each that also refuses an empty one says so, and a
+     * verb's value flag and switch carry the four verb-flag refusals. Every
+     * one is a pre-launch exit-2 usage decision carrying the `candy-code: `
+     * label, stderr alone, the decision recorded on the roster row.
+     */
+    public function testTheArgvParserValueRefusalsKeepTheirEnvelope(): void
+    {
+        $lines = [
+            ['gc', '--limit'],
+            ['gc', '--limit', '--help'],
+            ['gc', '--limit='],
+            ['gc', '--force=x'],
+        ];
+        foreach (ArgvParser::commandSpec()->options() as $option) {
+            if (!$option->takesValue() || $option->optionalValue()) {
+                continue;
+            }
+            $flag = '--' . $option->name();
+            $lines[] = [$flag];
+            $lines[] = [$flag, '--help'];
+            if ($option->nonEmpty()) {
+                $lines[] = [$flag . '='];
+            }
+        }
+
+        $messages = [];
+        foreach ($lines as $line) {
+            $error = ArgvParser::parse(['candy-code', ...$line])->usageError;
+            self::assertIsString($error, 'candy-code ' . implode(' ', $line) . ' is no longer refused');
+            self::assertStringStartsWith('candy-code: ', $error, 'candy-code ' . implode(' ', $line) . ' lost its envelope');
+            $messages[$error] = true;
+        }
+
+        self::assertCount(\count($lines), $messages, 'two refusals now print the same message, so one of them stopped naming what is wrong');
+        self::assertCount(
+            36,
+            $messages,
+            'the ArgvParser value-refusal census moved: 32 for the twelve global value options '
+            . '(missing and flag-shaped each, empty for the eight that refuse it) and 4 verb-flag refusals. '
+            . 'Decide where the new message belongs, then update the count.',
         );
     }
 

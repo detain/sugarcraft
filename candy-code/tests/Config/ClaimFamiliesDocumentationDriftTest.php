@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Config;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentType;
+use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Tests\Config\Support\DocumentParagraphs;
 use SugarCraft\Code\Tests\Support\RefusesAnUnreadableSourceTrait;
 
@@ -61,7 +62,6 @@ final class ClaimFamiliesDocumentationDriftTest extends TestCase
     private const TROUBLESHOOTING_DOC = __DIR__ . '/../../docs/TROUBLESHOOTING.md';
     private const BUILT_IN_SKILLS_DIR = __DIR__ . '/../../src/Skills/BuiltIn';
     private const NON_INTERACTIVE_SRC = __DIR__ . '/../../src/Cli/NonInteractive.php';
-    private const ARGV_PARSER_SRC = __DIR__ . '/../../src/Cli/ArgvParser.php';
 
     /**
      * Number words long enough for any claim a doc can plausibly make about
@@ -408,31 +408,37 @@ final class ClaimFamiliesDocumentationDriftTest extends TestCase
     }
 
     /**
-     * Flag literals `ArgvParser` matches against argv: every long form (with
-     * the `=` stripped), every short form, and the bare terminator.
+     * The flags `ArgvParser` accepts, read from the sugar-cli spec it parses
+     * with ({@see ArgvParser::commandSpec()}): every global option's long
+     * form and short form, plus the bare terminator `--`, which the parser
+     * honors as the end of options (checked here by parsing, since the spec
+     * declares it as no option).
      *
      * @return array{all: list<string>, long: list<string>}
      */
     private function parserFlags(): array
     {
-        $matched = preg_match_all('/\'(--|-{1,2}[A-Za-z][A-Za-z0-9-]*=?)\'/', self::readOrFail(self::ARGV_PARSER_SRC), $literals);
-        $this->assertIsInt($matched, 'the literal scrape failed to run, so its answer means nothing');
-
         $long = [];
         $all = [];
-        foreach ($literals[1] as $literal) {
-            $name = rtrim($literal, '=');
+        foreach (ArgvParser::commandSpec()->options() as $option) {
+            $name = '--' . $option->name();
             $all[$name] = true;
-            if (str_starts_with($name, '--')) {
-                $long[$name] = true;
+            $long[$name] = true;
+            if ($option->short() !== null) {
+                $all['-' . $option->short()] = true;
             }
         }
         $this->assertGreaterThan(
             0,
             \count($all),
-            'ArgvParser exposes no flag literals at all — either it stopped being a string-literal switch '
+            'ArgvParser declares no flags at all — either it stopped parsing through its CommandSpec '
             . '(then this oracle must move to its real surface, do not delete it) or the parser is broken',
         );
+
+        $separated = ArgvParser::parse(['candy-code', '--', '--version']);
+        if (!$separated->version && $separated->unknownFlags === [] && $separated->positionals === ['--version']) {
+            $all['--'] = true;
+        }
 
         $out = array_keys($all);
         sort($out);
