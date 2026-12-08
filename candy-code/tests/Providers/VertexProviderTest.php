@@ -2807,14 +2807,37 @@ final class VertexProviderTest extends TestCase
         // The instances DO survive (toProtobufValues + mergeFromJsonString),
         // so the probe is looking at a real, populated body.
         $this->assertArrayHasKey('instances', $sent);
+        // The instances round-trip through a protobuf Struct, whose map key
+        // order is not part of the wire contract: the extension's map order
+        // differs between processes, so under a shared ParaTest worker 'content'
+        // could come out before 'role'. Compare with map keys sorted, keeping
+        // list order and strict value types.
         $this->assertSame(
-            [['messages' => [['role' => 'user', 'content' => 'Hi']]]],
-            $sent['instances'],
+            self::sortMapKeys([['messages' => [['role' => 'user', 'content' => 'Hi']]]]),
+            self::sortMapKeys($sent['instances']),
         );
         // And the parameters do not: seamArgumentsFor(METHOD_PREDICT) supplies
         // `temperature`/`maxOutputTokens`, and defaultPredictor() never calls
         // setParameters(), so they are gone before the request is serialized.
         $this->assertArrayNotHasKey('parameters', $sent);
+    }
+
+    /**
+     * Sorts the keys of every string-keyed array, recursively, and leaves list
+     * order alone, so two decoded protobuf Struct bodies compare equal whatever
+     * order the extension wrote their map keys in.
+     */
+    private static function sortMapKeys(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        $value = array_map(self::sortMapKeys(...), $value);
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+
+        return $value;
     }
 
     /**
