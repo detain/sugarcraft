@@ -336,6 +336,25 @@ final class MenuNavigationTest extends TestCase
         }
     }
 
+    public function testWalkingTowardATitleWithNoRowsKeepsTheOpenMenu(): void
+    {
+        // The retired MenuCursor::openSibling() declined a neighbor with an
+        // empty dropdown; the bar must not close under the key instead.
+        $tree = MenuTree::new([
+            MenuNode::submenu('sub:a', 'A', [MenuNode::command('cmd:x', 'X')]),
+            MenuNode::submenu('sub:b', 'B', []),
+        ]);
+        $menu = MenuBar::openOn($tree, 1);
+
+        foreach (['right', 'left'] as $key) {
+            $step = MenuBar::keyOn($menu, $key);
+            self::assertSame($menu, $step->menu(), "'{$key}' toward an empty title leaves the menu where it is");
+            self::assertFalse($step->changed());
+            self::assertFalse($step->menu()->isClosed());
+            self::assertSame([0, 0], $step->menu()->cursor->path);
+        }
+    }
+
     public function testHoverRefusesAPathThroughADisabledSubmenu(): void
     {
         // Deliberate change from the retired MenuCursor, which checked only

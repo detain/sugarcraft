@@ -297,6 +297,19 @@ final class MenuModesTest extends TestCase
         self::assertSame([0, 0], $left->cursor()->path(), 'every other root row is skipped, so the walk re-lands the same cascade');
     }
 
+    public function testBarWalkFromADropdownDeclinesARootThatOpensNothing(): void
+    {
+        // candy-code's MenuCursor::openSibling() kept the open menu when the
+        // neighboring title had no dropdown; the walk must not close it onto the bar.
+        $tree = [MenuItem::new('File', 'file', [MenuItem::new('New', 'new')]), MenuItem::new('About', 'about')];
+        $m = Menu::new($tree, MenuOptions::new()->withBarWalk())->openAt(0);
+        self::assertSame([0, 0], $m->cursor()->path());
+        [$right] = $m->update(self::key(KeyType::Right));
+        self::assertSame($m, $right, 'Right toward a root with no rows declines and keeps the dropdown open');
+        [$left] = $m->update(self::key(KeyType::Left));
+        self::assertSame($m, $left, 'Left wrapping onto a root with no rows declines too');
+    }
+
     public function testWithoutBarWalkLeftOnTheFirstLevelReturnsToTheBar(): void
     {
         [$m] = self::feed(self::menu()->openAt(1), [KeyType::Left]);
