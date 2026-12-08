@@ -1749,7 +1749,7 @@ candy-code/tests/Agents/WorktreeManagerConfigOriginTest.php	0.005	4
 candy-code/tests/Workflows/StageResultTest.php	0.005	16
 candy-code/tests/Tui/Components/AgentsPaneLiveRowsTest.php	0.005	5
 candy-code/tests/Server/CanvasLinksTest.php	0.005	6
-candy-code/tests/Tui/Menu/MenuNavigationTest.php	0.005	20
+candy-code/tests/Tui/Menu/MenuNavigationTest.php	0.005	25
 candy-code/tests/Commands/EffortDialTest.php	0.004	13
 candy-code/tests/Config/Settings/Definitions/HooksMcpSettingsTest.php	0.004	6
 candy-code/tests/Providers/ProviderErrorCopyTest.php	0.004	8

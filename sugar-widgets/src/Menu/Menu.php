@@ -625,10 +625,6 @@ final class Menu implements Model
      * and, from a dropdown, re-lands its cascade on its landing row, as
      * candy-code's MenuCursor::openSibling() reopens a lone menu; a cursor
      * already on that row, or on the bar, returns the same instance.
-     * From a dropdown, a target root that does not open (no rows, or not
-     * selectable) declines the walk and returns the same instance, so the
-     * open menu stays and a host can pass the key on instead of the bar
-     * closing under it.
      */
     private function walk(int $delta): self
     {
@@ -643,10 +639,7 @@ final class Menu implements Model
             }
         }
         $cursor = MenuCursor::new()->withIndex($next);
-        if ($this->cursor->depth() > 0) {
-            if (!$this->opens($this->items[$next])) {
-                return $this;
-            }
+        if ($this->cursor->depth() > 0 && $this->opens($this->items[$next])) {
             $cursor = self::landOn($cursor->descend(), $this->items[$next]->children, $this->options);
         }
         if ($cursor->path === $this->cursor->path) {

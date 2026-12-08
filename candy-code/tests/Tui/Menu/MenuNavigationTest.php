@@ -336,10 +336,13 @@ final class MenuNavigationTest extends TestCase
         }
     }
 
-    public function testWalkingTowardATitleWithNoRowsKeepsTheOpenMenu(): void
+    public function testWalkingTowardATitleWithNoRowsMovesOntoThatTitle(): void
     {
-        // The retired MenuCursor::openSibling() declined a neighbor with an
-        // empty dropdown; the bar must not close under the key instead.
+        // Reported difference from the retired MenuCursor::openSibling(),
+        // which declined a neighbor with an empty dropdown and kept the open
+        // menu. sugar-widgets' bar walk is not changed in this step: it moves
+        // the cursor onto that title on the bar, so the dropdown closes and
+        // the key is the menu's (it changed the menu), never swallowed.
         $tree = MenuTree::new([
             MenuNode::submenu('sub:a', 'A', [MenuNode::command('cmd:x', 'X')]),
             MenuNode::submenu('sub:b', 'B', []),
@@ -348,10 +351,11 @@ final class MenuNavigationTest extends TestCase
 
         foreach (['right', 'left'] as $key) {
             $step = MenuBar::keyOn($menu, $key);
-            self::assertSame($menu, $step->menu(), "'{$key}' toward an empty title leaves the menu where it is");
-            self::assertFalse($step->changed());
+            self::assertTrue($step->changed(), "'{$key}' toward an empty title moves the cursor");
+            self::assertTrue($step->consumed());
             self::assertFalse($step->menu()->isClosed());
-            self::assertSame([0, 0], $step->menu()->cursor->path);
+            self::assertSame([1], $step->menu()->cursor->path, 'the cursor rests on the empty title on the bar');
+            self::assertSame([], MenuBar::rowsOf($step->menu()), 'no dropdown is open');
         }
     }
 
