@@ -37,7 +37,7 @@ final class PermissionFirstWinsTest extends TestCase
     {
         [$a, $b, $sessionId] = $this->twoClientsOnARunningTurn();
         $ask = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm build.log']);
-        $this->fixture->run(0.08);
+        $this->runUntil(static fn (): bool => $a->events('permission.requested') !== [] && $b->events('permission.requested') !== []);
 
         foreach ([$a, $b] as $client) {
             $requested = $client->events('permission.requested');
@@ -58,7 +58,15 @@ final class PermissionFirstWinsTest extends TestCase
         self::assertCount(1, $this->fixture->backend->settled, 'the child heard exactly one answer');
         self::assertSame(PermissionReply::Once, $this->fixture->backend->settled[0]->reply);
 
-        $this->fixture->run(0.08);
+        $this->runUntil(static function () use ($a, $b): bool {
+            foreach ([$a, $b] as $client) {
+                if ($client->events('permission.resolved') === [] || \count($client->events('session.status')) < 3) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
         foreach ([$a, $b] as $client) {
             self::assertSame('once', $client->events('permission.resolved')[0]['data']['reply'] ?? null);
             self::assertSame(['busy', 'waiting_permission', 'busy'], \array_column(\array_column($client->events('session.status'), 'data'), 'status'));
@@ -181,7 +189,7 @@ final class PermissionFirstWinsTest extends TestCase
     {
         [$a, , $sessionId] = $this->twoClientsOnARunningTurn();
         $ask = $this->fixture->backend->ask('c1', 'Edit', ['file_path' => 'src/a.php']);
-        $this->fixture->run(0.08);
+        $this->runUntil(static fn (): bool => $a->events('permission.requested') !== []);
         $cursor = \max(\array_column($a->events(), 'seq'));
         $a->close();
 
@@ -202,7 +210,7 @@ final class PermissionFirstWinsTest extends TestCase
         $this->fixture->run(0.08);
 
         $a->call('session.cancel', ['sessionId' => $sessionId]);
-        $this->fixture->run();
+        $this->runUntil(static fn (): bool => $a->events('permission.resolved') !== []);
 
         self::assertTrue($ask->resolution()?->cancelled);
         $resolved = $a->events('permission.resolved');
@@ -224,21 +232,31 @@ final class PermissionFirstWinsTest extends TestCase
         // fixed stop timer fall due in the same loop tick, stopping the loop
         // before the armed timeout can fire. The note below still proves the
         // timeout, not some other path, is what answered.
-        $deadline = \microtime(true) + 5.0;
-        while (!$ask->isSettled() && \microtime(true) < $deadline) {
-            $this->fixture->run(0.05);
-        }
+        $this->runUntil(static fn (): bool => $ask->isSettled());
         // Settling the ask and delivering permission.resolved to the client are
-        // two hops: the event still has to cross the client's socket. One fixed
-        // 0.02 s window can end before it arrives under a loaded parallel run,
-        // so wait for the event the same bounded way.
-        while ($a->events('permission.resolved') === [] && \microtime(true) < $deadline) {
-            $this->fixture->run(0.05);
-        }
+        // two hops: the event waits for the dispatcher's next pump tick and
+        // then crosses the client's socket, so wait for it too.
+        $this->runUntil(static fn (): bool => $a->events('permission.resolved') !== []);
 
         self::assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
         self::assertSame('timed out after 0.05 s', $ask->resolution()?->note);
         self::assertSame('reject', $a->events('permission.resolved')[0]['data']['reply'] ?? null);
+    }
+
+    /**
+     * Runs the loop in short slices until $done holds or $timeout passes.
+     * Events reach a client only on the dispatcher's next pump tick, so one
+     * fixed window can end before they arrive under a loaded parallel run.
+     * When the deadline passes the caller's assertions fail as before.
+     *
+     * @param \Closure(): bool $done
+     */
+    private function runUntil(\Closure $done, float $timeout = 5.0): void
+    {
+        $deadline = \microtime(true) + $timeout;
+        while (!$done() && \microtime(true) < $deadline) {
+            $this->fixture->run(0.05);
+        }
     }
 
     /**
