@@ -24,9 +24,9 @@ Rules that make a fleet reproducible:
   under `$HOME/.candy-code`. One `HOME` per isolation domain; `--config` moves
   only the config file, not the state directories under `HOME`.
 - **`--root` sandbox.** The workspace the agent may touch is set with
-  `--root` (src/Cli/ArgvParser.php:451); give every fleet lane its own.
+  `--root` (src/Cli/ArgvParser.php:495); give every fleet lane its own.
 - **Permissions.** Unattended lanes that must not stop at an approval prompt
-  pass `--permission-mode` (src/Cli/ArgvParser.php:647). The mode decision is
+  pass `--permission-mode` (src/Cli/ArgvParser.php:503). The mode decision is
   the permission system's, and it honors the flag — a stalled fleet is a
   permission-mode mistake, not a hang.
 
@@ -113,7 +113,7 @@ Both options ship on every build. Their contract for drivers:
 ## Follow-up turns and lineage
 
 - `--resume=<session_id>` continues the same conversation and keeps the same
-  session id (flag plumbing at src/Cli/ArgvParser.php:938-954). A measured
+  session id (flag plumbing at src/Cli/ArgvParser.php:517-524). A measured
   follow-up turn finished in ~1.7 s against the same `session_id`.
 - Post-hoc lineage: `session show <id> --output-format json` returns the full
   record — including `parent_id` and `parent_call_id`, so delegated sub-agent
@@ -129,7 +129,7 @@ Both options ship on every build. Their contract for drivers:
 
 ## Structured answers: `--json-schema`
 
-Pass `--json-schema /abs/path/schema.json` (src/Cli/ArgvParser.php:805) and a
+Pass `--json-schema /abs/path/schema.json` (src/Cli/ArgvParser.php:509) and a
 schema-capable provider enforces it at request level. The local sglang provider
 sends `response_format.json_schema` (capability probe at
 src/Providers/SglangProvider.php:1088; the request body carries it at :1910); the measured result came back as

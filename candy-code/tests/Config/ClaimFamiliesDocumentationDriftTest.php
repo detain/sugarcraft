@@ -435,10 +435,15 @@ final class ClaimFamiliesDocumentationDriftTest extends TestCase
             . '(then this oracle must move to its real surface, do not delete it) or the parser is broken',
         );
 
+        // `--` is always part of the documented surface; the probe pins that
+        // the parser still honors it, so a regression fails here instead of
+        // silently shrinking the flag set this oracle checks.
         $separated = ArgvParser::parse(['candy-code', '--', '--version']);
-        if (!$separated->version && $separated->unknownFlags === [] && $separated->positionals === ['--version']) {
-            $all['--'] = true;
-        }
+        $this->assertTrue(
+            !$separated->version && $separated->unknownFlags === [] && $separated->positionals === ['--version'],
+            'ArgvParser no longer honors `--` as the end of options; restore it rather than dropping `--` from this oracle',
+        );
+        $all['--'] = true;
 
         $out = array_keys($all);
         sort($out);
