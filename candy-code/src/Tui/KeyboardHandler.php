@@ -595,7 +595,9 @@ final class KeyboardHandler
         // from this block (bug 4: it used to fall through when the menu index
         // was unchanged, so ↑/↓ while a menu was open moved the dashboard or
         // the picker behind it). A key the menu declines -- its step is not
-        // consumed (MenuStep::consumed()) -- keeps falling through.
+        // consumed (MenuStep::consumed()) -- keeps falling through. A bound
+        // key is consumed even when the menu cannot move (a dropdown with no
+        // selectable row), so it never reaches the pane behind the menu.
         if (MenuBar::activeMenu() > 0) {
             $step = MenuBar::handleKey($key);
             $chosen = MenuBar::chosen($step);

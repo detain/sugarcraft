@@ -326,6 +326,33 @@ final class MenuNavigationTest extends TestCase
         self::assertSame([0], MenuBar::rowsOf($stuck), 'a dropdown of dead rows still opens on row zero');
         self::assertSame($stuck, self::key($stuck, 'down'));
         self::assertNull(self::chosenId(MenuBar::keyOn($stuck, 'enter')), 'a disabled row is never chosen');
+
+        // Deliberate change from the retired MenuCursor, which handed back
+        // the same cursor here and so let Down/Enter fall through to the
+        // dashboard or picker behind the open menu (the bug 4 symptom). An
+        // open menu owns its keys even when it has nowhere to move.
+        foreach (['down', 'up', 'enter'] as $key) {
+            self::assertTrue(MenuBar::keyOn($stuck, $key)->consumed(), "'{$key}' on a dead dropdown is the menu's, not the pane's behind it");
+        }
+    }
+
+    public function testHoverRefusesAPathThroughADisabledSubmenu(): void
+    {
+        // Deliberate change from the retired MenuCursor, which checked only
+        // the final row: every level of a hovered path must be selectable,
+        // so a disabled submenu's children cannot be reached by pointing.
+        $tree = MenuTree::new([
+            MenuNode::submenu('sub:top', 'Top', [
+                MenuNode::submenu('sub:off', 'Off', [
+                    MenuNode::command('cmd:inner', 'Inner'),
+                ], enabled: false),
+                MenuNode::command('cmd:on', 'On'),
+            ]),
+        ]);
+        $menu = MenuBar::openOn($tree, 1);
+
+        self::assertNull(MenuBar::hoverOn($menu, [0, 0]), 'an enabled row under a disabled submenu cannot be hovered');
+        self::assertNotNull(MenuBar::hoverOn($menu, [1]), 'an enabled sibling still can');
     }
 
     public function testKeysOnAClosedCursorAreInert(): void

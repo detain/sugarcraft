@@ -271,7 +271,8 @@ final class MenuBar
      * submenu without entering it. Null when the menu is shut, $rows is
      * empty, or the path leaves the tree, crosses a row that opens nothing,
      * or lands on a row the cursor may not rest on (a separator, a disabled
-     * row).
+     * row). Every level is checked, not just the last: a path through a
+     * disabled submenu is refused even when its final row is enabled.
      *
      * Walked one level at a time through sugar-widgets' {@see Menu::hover()},
      * each step previewing the submenu the next one lands in, so any row of
