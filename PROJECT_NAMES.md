@@ -366,7 +366,10 @@ Don't mint new prefixes without a discussion in this file.
 
 ## Argv convention (S-L06)
 
-Argument grammars are per-app house convention: each app keeps its own parser
-(`candy-code`'s `Cli/ArgvParser`), and there is no shared argv library — refusal
-copy, exit codes and `--` handling are pinned by each app's own goldens, so a
-`sugar-argv` lib would need its own design pass first.
+The shared argv library is `sugar-cli`: an app declares its grammar once as a
+`CommandSpec` and parses it with `CommandSpec::parse()`, opting into the
+`ParseOptions` modes it needs. `candy-code`'s `Cli/ArgvParser` is the reference
+consumer — its whole command line is `ArgvParser::commandSpec()`. What stays per
+app is the layer on top of the parse result: refusal copy, exit codes, `--` and
+prompt rules, and combination checks, each pinned by that app's own goldens. A
+new app parses through `sugar-cli` rather than hand-rolling a token loop.
