@@ -23,9 +23,9 @@ use SugarCraft\Widgets\Menu\MenuStep;
  * right/left each carry their two meanings, escape pops exactly one level
  * per press.
  *
- * Ported from the deleted candy-code `MenuCursorTest` and `MenuStepTest`
- * when the bar's state moved onto sugar-widgets' Menu: each test keeps the
- * name and the expectations of the one it replaces, read through the Menu
+ * Ported from the unit tests of candy-code's own cursor and step classes,
+ * deleted when the bar's state moved onto sugar-widgets' Menu: each test
+ * keeps the name and the expectations of the one it replaces, read through the Menu
  * (its cursor path is `[title, ...rows]`, so {@see MenuBar::rowsOf()} is the
  * old cursor's `rows` and `path[0] + 1` its `menu`).
  */
