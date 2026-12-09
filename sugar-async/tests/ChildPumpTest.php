@@ -123,18 +123,47 @@ final class ChildPumpTest extends TestCase
 
     /**
      * Drives one expiry with the child's burst already in the pipe: the first select
-     * lets the child fill the pipe, then the clock reports the deadline as passed, so
-     * the walk ends after a single read and the sweep takes whatever the kernel holds.
+     * waits for the burst deterministically, then the clock reports the deadline as
+     * passed, so the walk ends after a single read and the sweep takes whatever the
+     * kernel holds. The wait reads the FIFO's fstat size (bytes readable in the
+     * kernel buffer, consumed by no one) until it reaches the burst or plateaus just
+     * short of it — a plateau means the pipe filled and the writer is blocked on it.
+     * A fixed sleep lost this race on a loaded runner: the child's write had not
+     * started when the deadline fired, so the sweep found nothing to truncate.
      */
-    private function expireAfterBurst(array $pipes, int $maxBytes): DrainResult
+    private function expireAfterBurst(array $pipes, int $maxBytes, int $burstBytes): DrainResult
     {
         $expired = false;
         $clock = static function () use (&$expired): float {
             return $expired ? 100.0 : 0.0;
         };
-        $select = static function (array &$read, &$write, &$except, int $s, int $us) use (&$expired) {
-            usleep(400000);
-            $expired = true;
+        $select = static function (array &$read, &$write, &$except, int $s, int $us) use (&$expired, $burstBytes) {
+            if (!$expired) {
+                $pipe = $read[0] ?? null;
+                $previous = -1;
+                $stable = 0;
+                $waited = 0;
+                while ($waited < 8_000_000) {
+                    $size = $pipe === null ? 0 : (int) (fstat($pipe)['size'] ?? 0);
+                    if ($size >= $burstBytes) {
+                        break;
+                    }
+
+                    if ($size > 0 && $size === $previous) {
+                        if (++$stable >= 3) {
+                            break;
+                        }
+                    } else {
+                        $stable = 0;
+                    }
+
+                    $previous = $size;
+                    usleep(10_000);
+                    $waited += 10_000;
+                }
+
+                $expired = true;
+            }
 
             return @stream_select($read, $write, $except, $s, $us);
         };
@@ -148,7 +177,7 @@ final class ChildPumpTest extends TestCase
         // Regression: the sweep took one 8 KiB chunk per pipe, so a 60 KiB burst
         // still buffered at the deadline lost its tail with truncated() false.
         $pipes = $this->spawn('fwrite(STDOUT, str_repeat("z", 60000)); fflush(STDOUT); sleep(30);');
-        $r = $this->expireAfterBurst($pipes, 1_000_000);
+        $r = $this->expireAfterBurst($pipes, 1_000_000, 60000);
         $this->assertSame(DrainResult::EXPIRED, $r->reason);
         $this->assertSame(60000, strlen($r->buffer(1)));
         $this->assertFalse($r->truncated());
@@ -159,7 +188,7 @@ final class ChildPumpTest extends TestCase
         $this->requirePosixPipes();
         // 200 KiB is past the sweep budget: the unread remainder must show as truncation.
         $pipes = $this->spawn('fwrite(STDOUT, str_repeat("z", 200000)); fflush(STDOUT); sleep(30);');
-        $r = $this->expireAfterBurst($pipes, 1_000_000);
+        $r = $this->expireAfterBurst($pipes, 1_000_000, 200000);
         $this->assertSame(DrainResult::EXPIRED, $r->reason);
         $this->assertLessThan(200000, strlen($r->buffer(1)));
         $this->assertTrue($r->truncated());
