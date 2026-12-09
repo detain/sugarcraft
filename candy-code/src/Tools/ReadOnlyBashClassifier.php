@@ -86,7 +86,7 @@ final class ReadOnlyBashClassifier
     {
         foreach ($arguments as $argument) {
             foreach (self::REFUSED_ARGUMENTS[$program] ?? [] as $refused) {
-                if (strlen($refused) === 2 && $refused[0] === '-') {
+                if (strlen($refused) === 2) {
                     if (str_starts_with($argument, '-') && !str_starts_with($argument, '--') && str_contains($argument, $refused[1])) {
                         return false;
                     }

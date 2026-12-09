@@ -165,65 +165,6 @@ final class WindowStrip
     }
 
     /**
-     * The layout: [density, placed [entry, chips] pairs with their cost,
-     * dropped count, overflow-shown flag].
-     *
-     * Density is chosen where the WHOLE row still fits at that density;
-     * sessions are then placed in tab order while their tab (plus, for the
-     * focused one, its chips) fits beside the `‹N›` the rest would need.
-     * On break-out the overflow marker is re-measured at its true count and
-     * the row trims trailing tabs until it too fits — the marker is shown
-     * only when it does.
-     *
-     * @return ?array{0: int, 1: list<array{0: WindowEntry, 1: list<WindowEntry>, 2: int}>, 2: int, 3: bool}
-     */
-    private static function plan(WindowList $list, int $cols): ?array
-    {
-        if ($cols < Width::string(self::PLUS_PLAIN)) {
-            return null;
-        }
-
-        $entries = $list->entries();
-        $focusedKey = $list->focusedKey();
-        $density = self::densityForWidth($entries, $focusedKey, $cols);
-
-        $placed = [];
-        $dropped = 0;
-        $used = Width::string(self::PLUS_PLAIN);
-        $total = count($entries);
-        for ($i = 0; $i < $total; $i++) {
-            $entry = $entries[$i];
-            $chips = $density !== self::DENSITY_TERSE && $entry->ref->key === $focusedKey
-                ? $entry->children
-                : [];
-            $cost = Width::string(self::SEP) + self::tabWidth($entry, $density);
-            foreach ($chips as $chip) {
-                $cost += Width::string(self::SEP) + self::chipWidth($chip, $density);
-            }
-            $left = $total - $i - 1;
-            $tail = $left > 0 ? self::overflowWidth($left) : 0;
-            if ($used + $cost + $tail > $cols) {
-                $dropped = $total - $i;
-                break;
-            }
-            $placed[] = [$entry, $chips, $cost];
-            $used += $cost;
-        }
-
-        $overflowShown = $dropped > 0;
-        while ($overflowShown && $used + self::overflowWidth($dropped) > $cols && $placed !== []) {
-            $last = array_pop($placed);
-            $used -= $last[2];
-            $dropped++;
-        }
-        if ($overflowShown && $used + self::overflowWidth($dropped) > $cols) {
-            $overflowShown = false;
-        }
-
-        return [$density, $placed, $dropped, $overflowShown];
-    }
-
-    /**
      * The tab's plain pieces: body (glyph · name · badge) and close, the
      * close null at terse density. The body carries the tab's zone, the
      * close its `winx` zone.

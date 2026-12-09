@@ -537,7 +537,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
         $background = \is_bool($args['background'] ?? null)
             ? $args['background']
-            : ($this->agentManager?->get($agent)?->background ?? false);
+            : ($this->agentManager?->get($agent)->background ?? false);
         if ($background && $this->backgroundSupervisor !== null && $this->engine !== null && $this->delegationDepth === 0) {
             return null;
         }
@@ -1991,8 +1991,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         $baseCost = $subAgent->costUsd;
         $provisional = ['tokens' => 0, 'cost' => 0.0];
         $observeChunkUsage = static function (?Usage $usage) use ($subAgent, &$provisional, $flushIfDue): void {
-            $tokens = $usage?->totalTokens ?? 0;
-            $cost = $usage?->costUsd ?? 0.0;
+            $tokens = $usage->totalTokens ?? 0;
+            $cost = $usage->costUsd ?? 0.0;
             $subAgent->tokensUsed += $tokens;
             $subAgent->costUsd += $cost;
             $provisional['tokens'] += $tokens;
@@ -2000,18 +2000,18 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $flushIfDue();
         };
         $observeUsage = static function (?Usage $usage) use ($subAgent, &$stats, &$provisional, $flushIfDue): void {
-            $subAgent->tokensUsed += ($usage?->totalTokens ?? 0) - $provisional['tokens'];
-            $subAgent->costUsd += ($usage?->costUsd ?? 0.0) - $provisional['cost'];
+            $subAgent->tokensUsed += ($usage->totalTokens ?? 0) - $provisional['tokens'];
+            $subAgent->costUsd += ($usage->costUsd ?? 0.0) - $provisional['cost'];
             $provisional = ['tokens' => 0, 'cost' => 0.0];
             // One response's total is its prompt plus its reply — the size
             // of the context that request carried, which is what "current
             // context" means for a row.
-            if (($usage?->totalTokens ?? 0) > 0) {
+            if (($usage->totalTokens ?? 0) > 0) {
                 $subAgent->contextTokens = $usage->totalTokens;
             }
             $stats['step']++;
-            $stats['tokensIn'] += $usage?->inputTokens ?? 0;
-            $stats['tokensOut'] += $usage?->outputTokens ?? 0;
+            $stats['tokensIn'] += $usage->inputTokens ?? 0;
+            $stats['tokensOut'] += $usage->outputTokens ?? 0;
             $flushIfDue();
         };
 
@@ -2808,8 +2808,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      */
     private static function bill(SubAgent $subAgent, ?Usage $spent, int $baseTokens = 0, float $baseCost = 0.0): void
     {
-        $subAgent->tokensUsed = $baseTokens + ($spent?->totalTokens ?? 0);
-        $subAgent->costUsd = $baseCost + ($spent?->costUsd ?? 0.0);
+        $subAgent->tokensUsed = $baseTokens + ($spent->totalTokens ?? 0);
+        $subAgent->costUsd = $baseCost + ($spent->costUsd ?? 0.0);
     }
 
     /**

@@ -799,7 +799,9 @@ trait ServeStartup
         }
 
         return BoundedShutdown::escalate(
-            static fn (int $signal): bool => @\posix_kill($pid, $signal),
+            static function (int $signal) use ($pid): void {
+                @\posix_kill($pid, $signal);
+            },
             static fn (): bool => !@\posix_kill($pid, 0),
         );
     }

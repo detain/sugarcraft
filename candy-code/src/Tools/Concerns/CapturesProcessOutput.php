@@ -607,7 +607,9 @@ trait CapturesProcessOutput
                     // its session, and killing only the shell would orphan
                     // the program behind it.
                     $ladderConfirmed = BoundedShutdown::escalate(
-                        static fn(int $signal): bool => ProcessContainment::terminatePid($child->pid(), $signal),
+                        static function (int $signal) use ($child): void {
+                            ProcessContainment::terminatePid($child->pid(), $signal);
+                        },
                         static fn(): bool => $child->exited(),
                     );
 

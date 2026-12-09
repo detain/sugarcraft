@@ -84,9 +84,6 @@ final class Keychain
     /** @var array<string,string|null> memoised hits and misses by entry name */
     private static array $memo = [];
 
-    /** @var (\Closure(list<string>):array{status:string,stdout:string,exitCode:int})|null */
-    private static ?\Closure $spawnSeam = null;
-
     /** @var (\Closure(list<string>,string):array{status:string,stdout:string,exitCode:int})|null */
     private static ?\Closure $storeSeam = null;
 
@@ -237,7 +234,7 @@ final class Keychain
      */
     public static function armSpawnSeamForTesting(?\Closure $seam): void
     {
-        self::$spawnSeam = $seam;
+        // Lookups run through SecretStore, so the seam lives there alone.
         SecretStore::armSpawnSeamForTesting($seam);
     }
 
@@ -279,7 +276,6 @@ final class Keychain
     public static function resetForTesting(): void
     {
         self::$memo = [];
-        self::$spawnSeam = null;
         self::$storeSeam = null;
         self::$osOverride = null;
         self::$timeoutOverride = null;
