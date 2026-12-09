@@ -150,7 +150,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(string $separator = &#039; • &#039;, string $keyDescGap = &#039; &#039;, string $columnGap = &#039;    &#039;, bool $showAll = false, int $maxWidth = 0, string $ellipsis = &#039;…&#039;, string $fullSeparator = &quot;\n&quot;, ?Styles $styles = null, bool $showDisabled = false): self</code></td><td>House factory and sole constructor door; forwards every promoted default.</td></tr>
+<tr><td><code>static new(string $separator = &#039; • &#039;, string $keyDescGap = &#039; &#039;, string $columnGap = &#039;    &#039;, bool $showAll = false, int $maxWidth = 0, string $ellipsis = &#039;…&#039;, string $fullSeparator = &quot;\n&quot;, ?Styles $styles = null, bool $showDisabled = false, ?int $keyColumn = null): self</code></td><td>House factory and sole constructor door; forwards every promoted default.</td></tr>
 <tr><td><code>withStyles(?Styles $styles): self</code></td><td>Override the rendered colour / styling of every visible help element. Mirrors charmbracelet/bubbles <code>help.Styles</code> struct. Default null means &quot;no styling&quot; (every binding rendered verbatim) so existing callers / snapshots are unchanged.</td></tr>
 <tr><td><code>getStyles(): ?Styles</code></td><td>Read-only accessor; the bare name <code>styles()</code> is taken by the fluent setter below.</td></tr>
 <tr><td><code>withSeparator(string $s): self</code></td><td></td></tr>
@@ -168,6 +168,7 @@
 <tr><td><code>separator(string $s): self</code></td><td></td></tr>
 <tr><td><code>ellipsis(string $glyph): self</code></td><td></td></tr>
 <tr><td><code>fullSeparator(string $s): self</code></td><td></td></tr>
+<tr><td><code>withKeyColumn(?int $cells): self</code></td><td>Pad every FULL-view binding&#039;s key cell to this many cells before the key/description gap is applied (CC2-CHAT: the in-app key reference aligns its key column through the widget instead of post-composing the row by hand). Null — the default — never pads, so every existing snapshot renders byte-identical.</td></tr>
 <tr><td><code>update(Msg $msg): self</code></td><td>Pass-through update — returns <code>$this</code> for every message unchanged.</td></tr>
 <tr><td><code>updateWithBinding(Msg $msg, Binding $toggle): self</code></td><td>Variant of update() that takes the toggle binding directly — useful for KeyMaps that expose a custom toggle binding outside the canonical short/full pair. The returned instance has its <code>showAll</code> flag flipped when the message matches the binding.</td></tr>
 <tr><td><code>view(KeyMap|KeyBindings $map): string</code></td><td>Unified entry: render short or full according to $showAll. Mirrors charmbracelet/bubbles <code>Help.View(KeyMap)</code>.</td></tr>
