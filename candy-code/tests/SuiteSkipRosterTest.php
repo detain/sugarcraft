@@ -107,6 +107,10 @@ final class SuiteSkipRosterTest extends TestCase
     private const WINDOWS_CHATTY_TIMEOUT_ENTRY =
         'SugarCraft\\Code\\Tests\\Windows\\WindowsBashSmokeTest::testAChildThatNeverStopsWritingStillTimesOut';
 
+    /** The CIF-9 Windows async tree-kill key — the private `WINDOWS_ASYNC_TREE_KILL`, by literal; same predicate. */
+    private const WINDOWS_ASYNC_TREE_KILL_ENTRY =
+        'SugarCraft\\Code\\Tests\\Windows\\WindowsBashSmokeTest::testKillTreeAsyncKillsTheWholeProcessTreeOnTheLoop';
+
     /** The root-temp-dir child keys: the roster's private `ROOT_TMPDIR_REFUSAL` / `ROOT_TMPDIR_HATCH`, by literal. */
     private const ROOT_TMPDIR_REFUSAL_ENTRY =
         'SugarCraft\\Code\\Tests\\SuiteRootRunRefusalTest::testAChildBootstrapWithTmpdirRootRefusesTheLaunch';
@@ -322,6 +326,7 @@ final class SuiteSkipRosterTest extends TestCase
                         self::WINDOWS_PTYRUN_CONPTY_ENTRY => SuiteSkipRoster::EXPECTED[self::WINDOWS_PTYRUN_CONPTY_ENTRY],
                         self::WINDOWS_CAPTURE_PIPE_ENTRY => SuiteSkipRoster::EXPECTED[self::WINDOWS_CAPTURE_PIPE_ENTRY],
                         self::WINDOWS_CHATTY_TIMEOUT_ENTRY => SuiteSkipRoster::EXPECTED[self::WINDOWS_CHATTY_TIMEOUT_ENTRY],
+                        self::WINDOWS_ASYNC_TREE_KILL_ENTRY => SuiteSkipRoster::EXPECTED[self::WINDOWS_ASYNC_TREE_KILL_ENTRY],
                     ]) + (ProcessContainment::locateOnPath('setsid') !== ''
                     ? []
                     : [
