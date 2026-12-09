@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SugarCraft — SugarClipboard</title>
-<meta name="description" content="SugarClipboard: clipboard access for SugarCraft — a skeleton for now; the clipboard classes and the OSC 52 backend arrive in a later step. Original work; first-party.">
+<meta name="description" content="SugarClipboard: clipboard access for SugarCraft terminal programs. One typed API over OSC 52 with terminal-capability gating and a bounded native-tool fallback chain (pbcopy, wl-copy, xclip, tmux load-buffer), so a copy works over SSH, inside multiplexers, and on plain desktops. Original work; first-party.">
 <meta property="og:title" content="SugarCraft — SugarClipboard">
-<meta property="og:description" content="Clipboard access for SugarCraft terminal programs, with a planned OSC 52 backend for use over SSH and inside multiplexers.">
+<meta property="og:description" content="Clipboard access for SugarCraft terminal programs: OSC 52 with capability gating, payload ceilings, and a bounded native-tool fallback chain.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/sugar-clipboard.png">
 <link rel="canonical" href="https://sugarcraft.github.io/lib/sugar-clipboard.html">
 <meta property="og:type" content="website">
@@ -143,28 +143,237 @@
       <img class="detail-icon" src="../img/icons/sugar-clipboard.png" alt="" aria-hidden="true">
       <div>
         <h2>SugarClipboard</h2>
-        <p class="detail-sub">Clipboard access — skeleton, no API yet</p>
+        <p class="detail-sub">Clipboard access — OSC 52 with capability gating and native fallback</p>
         <div class="detail-meta">
           <span class="tag-chip accent">first-party</span>
           <span class="tag-chip">clipboard</span>
           <span class="tag-chip">osc52</span>
-          <span class="tag-chip">skeleton</span>
+          <span class="tag-chip">terminal-capability</span>
         </div>
       </div>
     </div>
     <p class="detail-badge" style="margin: 16px 0 0;"><a href="https://app.codecov.io/gh/detain/sugarcraft?flags%5B0%5D=sugar-clipboard"><img src="https://codecov.io/gh/detain/sugarcraft/branch/master/graph/badge.svg?flag=sugar-clipboard" alt="SugarClipboard code coverage" loading="lazy"></a></p>
 
-    <p class="lede" style="margin-top: 28px;">Clipboard access for SugarCraft terminal programs. The planned backend is OSC 52, the terminal escape sequence that asks the emulator to set its clipboard, so a copy also works over SSH and inside multiplexers when the terminal allows it. The OSC 52 writer in candy-git-server has no consumers today and moves here as this backend. It is a skeleton: its namespace and packaging exist, and the API arrives in a later change.</p>
+    <nav class="doc-toc" aria-label="On this page">
+        <ul class="doc-toc-list">
+            <li class="toc-h2"><a href="#install">Install</a></li>
+            <li class="toc-h2"><a href="#quickstart">Quickstart</a></li>
+            <li class="toc-h2"><a href="#capability-gating">Capability gating</a></li>
+            <li class="toc-h2"><a href="#fallback-chain">Fallback chain</a></li>
+            <li class="toc-h2"><a href="#api-reference">API reference</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-clipboard">SugarCraft\Clipboard</a></li>
+            <li class="toc-h2"><a href="#testing">Testing</a></li>
+            <li class="toc-h2"><a href="#source-and-demos">Source and demos</a></li>
+        </ul>
+    </nav>
 
-    <h2 style="margin-top: 40px;">Install</h2>
+    <div class="docs-body">
+<p class="lede" style="margin-top: 28px;">Clipboard access for SugarCraft terminal programs. The main backend is OSC 52, the terminal escape sequence that asks the emulator to set its clipboard, so a copy also works over SSH and inside multiplexers when the terminal allows it. This library is the law home for the OSC 52 sequence, the capability gating, and the bounded fallback chain to native clipboard tools that sugar-core, candy-code, and candy-git-server each re-implement today; those implementations converge here in follow-up steps.</p>
+
+    <h2 id="install" style="margin-top: 40px;">Install</h2>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-clipboard</code></pre>
-    <p style="color: var(--ink-2);">Requires PHP 8.3 or newer. The package has no runtime dependencies beyond PHP.</p>
+    <p style="color: var(--ink-2);">Requires PHP 8.3 or newer. The package has no runtime dependencies beyond PHP — deliberately, so that sugar-core's clipboard util can later delegate to this library without a dependency cycle.</p>
 
-    <h2 style="margin-top: 40px;">API reference</h2>
-    <p class="api-none">This library declares no public classes, interfaces, traits or enums yet, so there is no API listing. The reference is generated from the source once the first public type lands.</p>
+    <h2 id="quickstart" style="margin-top: 40px;">Quickstart</h2>
+    <pre class="code"><code class="language-php">use SugarCraft\Clipboard\Clipboard;
 
-    <h2 style="margin-top: 40px;">Status</h2>
-    <p>The package currently ships only its PSR-4 wiring under <code>SugarCraft\Clipboard\</code>. No public API exists yet, so there is no quickstart to show.</p>
+$outcome = Clipboard::new()-&gt;write("copied text\n");
+
+fwrite(STDOUT, $outcome-&gt;bytes());  // the OSC 52 leg, always returned
+$outcome-&gt;succeeded();              // terminal credible, or a tool accepted
+$outcome-&gt;via();                    // 'osc52', the tool name, or null</code></pre>
+    <p>Writes carry two ceilings because OSC 52 rides the synchronous escape stream: 65,536 codepoints (candy-code's measured rate-limit guard) and 1 MiB (sugar-core's payload bound), with partial UTF-8 trimmed at the cut. The native leg always receives the full, unclipped text.</p>
+
+    <h2 id="capability-gating" style="margin-top: 40px;">Capability gating</h2>
+    <p>Detection classifies the terminal from its environment, in this order: an explicit override wins; a non-terminal stdout is refused; <code>TERM=dumb</code> and Apple Terminal are refused; tmux (<code>$TMUX</code> or <code>TERM_PROGRAM=tmux</code>) and GNU screen (<code>$STY</code>) are conditional — tmux's default <code>set-clipboard</code> external ignores app OSC 52, so the <code>tmux load-buffer</code> chain is the credible route; iTerm, WezTerm, kitty, ghostty, Windows Terminal, alacritty and foot are accepted; VS Code's terminal and bare <code>xterm*</code> are conditional (xterm ships <code>allowWindowOps</code> off); anything else is unknown, which the fallback law treats as refusal.</p>
+
+    <h2 id="fallback-chain" style="margin-top: 40px;">Fallback chain</h2>
+    <p>When OSC 52 is not credible, a bounded chain runs native tools argv-directly — never a shell — with stdout and stderr to the null device (xclip and wl-copy daemonize and would otherwise hold a pipe open past the deadline). The matrix mirrors sugar-core's shipped plan: inside tmux only <code>tmux load-buffer</code>; on macOS <code>pbcopy</code>; on Windows <code>clip</code> then PowerShell <code>Set-Clipboard</code>; under WSL PowerShell first; on Wayland <code>wl-copy</code>; on X11 <code>xclip</code> then <code>xsel</code>. A timeout escalates TERM, then KILL, and each attempt always gets exactly one <code>proc_close()</code>.</p>
+<table class="api-table">
+<caption>Fallback policies</caption>
+<thead><tr><th scope="col">Policy</th><th scope="col">When the native chain runs</th></tr></thead>
+<tr><td><code>Fallback::WhenUnsupported</code> (default)</td><td>only when detection is not <code>Support::Accepted</code></td></tr>
+<tr><td><code>Fallback::Always</code></td><td>every write — the OSC 52 leg rides regardless (candy-code's shipped belt law)</td></tr>
+<tr><td><code>Fallback::Never</code></td><td>never — OSC 52 only</td></tr>
+</table>
+
+    <h2 id="api-reference" style="margin-top: 40px;">API reference</h2>
+    <p>The <code>Clipboard</code> façade composes <code>Osc52</code> (sequence construction, bounds, and parsing), <code>Terminal</code> and <code>Support</code> (capability gating), and <code>Chain</code> with <code>Attempt</code> (the native fallback law); <code>Outcome</code>, <code>Fallback</code>, <code>Selection</code> and <code>Terminator</code> carry the types around them.</p>
+<table class="api-table">
+<caption>API surface</caption>
+<thead><tr><th scope="col">Class</th><th scope="col">Method</th><th scope="col">Description</th></tr></thead>
+<tr><td>Clipboard</td><td>write(string $text): Outcome</td><td>Builds the OSC 52 leg and, per the fallback policy, runs the native chain</td></tr>
+<tr><td>Clipboard</td><td>sequence(string $text): string / query(): string</td><td>Pure construction: the set frame and the read request frame</td></tr>
+<tr><td>Clipboard</td><td>static parse(string $frame): ?array / static answer(string $text, string $selection = 'c'): string</td><td>Reply-parser (never throws) and the reply-as-set constructor</td></tr>
+<tr><td>Osc52</td><td>set() / query() / clip() / parse() / decode() / buildReadResponse()</td><td>The OSC 52 law: ceilings 65,536 codepoints and 1 MiB, UTF-8-safe clipping</td></tr>
+<tr><td>Terminal</td><td>detect(): Support / reason(): string</td><td>Environment classification; <code>with*()</code> carries every input</td></tr>
+<tr><td>Chain</td><td>candidates(): array / copy(string $text): array / static succeeded(array $attempts): bool</td><td>The bounded native fallback law with injectable probe and runner seams</td></tr>
+<tr><td>Outcome</td><td>bytes() / clipped() / originalBytes() / support() / attempts() / succeeded() / via() / emit($stream)</td><td>What a write did: the escape leg, the tool record, and who carried the copy</td></tr>
+</table>
+
+        <!-- GENERATED by tools/gen-api-reference.php from sugar-clipboard/src. Do not edit by hand. Regenerate with: php tools/gen-api-reference.php sugar-clipboard -->
+<p>Only methods declared in <code>sugar-clipboard/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
+<h3 id="sugarcraft-clipboard">SugarCraft\Clipboard</h3>
+<h4 id="api-sugarcraft-clipboard-attempt"><code>Attempt</code> <small>final class</small></h4>
+<p>One recorded attempt against the native fallback chain: which mechanism, the argv that ran it, and whether it succeeded.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(string $mechanism, array $argv, bool $succeeded): self</code></td><td></td></tr>
+<tr><td><code>mechanism(): string</code></td><td>The short name callers reason about (the tool&#039;s basename, e.g. &#039;pbcopy&#039;).</td></tr>
+<tr><td><code>argv(): array</code></td><td></td></tr>
+<tr><td><code>succeeded(): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-chain"><code>Chain</code> <small>final class</small></h4>
+<p>The native-tool fallback chain: the copy commands a host credibly has.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(?string $osFamily = null, ?array $environment = null, ?Closure $pathProbe = null, ?Closure $runner = null, ?float $timeoutSeconds = null, ?float $terminateGraceSeconds = null, ?float $killGraceSeconds = null): self</code></td><td></td></tr>
+<tr><td><code>withOsFamily(string $osFamily): self</code></td><td></td></tr>
+<tr><td><code>withEnvironment(array $environment): self</code></td><td></td></tr>
+<tr><td><code>withPathProbe(Closure $pathProbe): self</code></td><td></td></tr>
+<tr><td><code>withRunner(Closure $runner): self</code></td><td></td></tr>
+<tr><td><code>withoutRunner(): self</code></td><td></td></tr>
+<tr><td><code>withTimeoutSeconds(float $seconds): self</code></td><td></td></tr>
+<tr><td><code>withTerminateGraceSeconds(float $seconds): self</code></td><td></td></tr>
+<tr><td><code>withKillGraceSeconds(float $seconds): self</code></td><td></td></tr>
+<tr><td><code>osFamily(): string</code></td><td></td></tr>
+<tr><td><code>environment(): array</code></td><td></td></tr>
+<tr><td><code>timeoutSeconds(): float</code></td><td></td></tr>
+<tr><td><code>terminateGraceSeconds(): float</code></td><td></td></tr>
+<tr><td><code>killGraceSeconds(): float</code></td><td></td></tr>
+<tr><td><code>static snapshotEnvironment(): array</code></td><td></td></tr>
+<tr><td><code>static locator(?string $pathList = null, bool $withWindowsExtensions = false): Closure</code></td><td>A PATH-walk probe: resolves a bare binary name to the executable that would actually run, or null when nothing credible exists.</td></tr>
+<tr><td><code>candidates(): array</code></td><td>The candidate ladder for this chain&#039;s inputs: every argv as it would run.</td></tr>
+<tr><td><code>static plan(string $osFamily, array $environment, callable $locate): array</code></td><td>The pure matrix, exposed so callers (and the sibling clones&#039; owners) can reason about one row at a time.</td></tr>
+<tr><td><code>copy(string $text): array</code></td><td>Walk the ladder; stop at the first success; hand back every outcome.</td></tr>
+<tr><td><code>static succeeded(array $attempts): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-clipboard"><code>Clipboard</code> <small>final class</small></h4>
+<p>The one clipboard surface an application binds to.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(string $selection = Selection::CLIPBOARD, Terminator $terminator = Terminator::Bel, int $maxChars = Osc52::MAX_CHARS, int $maxBytes = Osc52::MAX_BYTES, ?Terminal $terminal = null, ?Chain $chain = null, Fallback $fallback = Fallback::WhenUnsupported): self</code></td><td></td></tr>
+<tr><td><code>withSelection(string $selection): self</code></td><td></td></tr>
+<tr><td><code>withTerminator(Terminator $terminator): self</code></td><td></td></tr>
+<tr><td><code>withMaxChars(int $maxChars): self</code></td><td></td></tr>
+<tr><td><code>withMaxBytes(int $maxBytes): self</code></td><td></td></tr>
+<tr><td><code>withTerminal(Terminal $terminal): self</code></td><td></td></tr>
+<tr><td><code>withChain(Chain $chain): self</code></td><td></td></tr>
+<tr><td><code>withFallback(Fallback $fallback): self</code></td><td></td></tr>
+<tr><td><code>selection(): string</code></td><td></td></tr>
+<tr><td><code>terminator(): Terminator</code></td><td></td></tr>
+<tr><td><code>maxChars(): int</code></td><td></td></tr>
+<tr><td><code>maxBytes(): int</code></td><td></td></tr>
+<tr><td><code>terminal(): Terminal</code></td><td></td></tr>
+<tr><td><code>chain(): Chain</code></td><td></td></tr>
+<tr><td><code>fallback(): Fallback</code></td><td></td></tr>
+<tr><td><code>sequence(string $text): string</code></td><td>Build the OSC 52 set sequence only — no chain, no emission. This is what a caller hands to an escape-writer channel (sugar-core&#039;s Cmd or a raw frame write); sugar-core&#039;s Ansi::setClipboard produces the exact same bytes for the same text, selection and terminator.</td></tr>
+<tr><td><code>write(string $text): Outcome</code></td><td>Copy: build the OSC 52 leg, run the fallback per policy, report both.</td></tr>
+<tr><td><code>query(): string</code></td><td>The OSC 52 query frame for this clipboard&#039;s selection/terminator: a terminal that answers pastes a write-shaped frame back at stdin, parse() reads it.</td></tr>
+<tr><td><code>static parse(string $frame): ?array</code></td><td></td></tr>
+<tr><td><code>static answer(string $plainText, string $selection = Selection::CLIPBOARD): string</code></td><td>Answer a terminal&#039;s own OSC 52 read query: a reply IS a set-shaped body (git-server&#039;s buildReadResponse law), so this is just set().</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-fallback"><code>Fallback</code> <small>enum</small></h4>
+<p>When the native-tool fallback chain runs beside an OSC 52 write.</p>
+<p>Cases: <code>Always</code> · <code>WhenUnsupported</code> · <code>Never</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<h4 id="api-sugarcraft-clipboard-osc52"><code>Osc52</code> <small>final class</small></h4>
+<p>OSC 52 sequence construction and parsing — the wire law of this library.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static set(string $text, string $selection = Selection::CLIPBOARD, Terminator $terminator = Terminator::Bel, int $maxChars = self::MAX_CHARS, int $maxBytes = self::MAX_BYTES): string</code></td><td>Bytes that set $text onto $selection.</td></tr>
+<tr><td><code>static query(string $selection = Selection::CLIPBOARD, Terminator $terminator = Terminator::Bel): string</code></td><td>Bytes that ask the terminal to report $selection back (an OSC 52 query).</td></tr>
+<tr><td><code>static clip(string $text, int $maxChars = self::MAX_CHARS, int $maxBytes = self::MAX_BYTES): array</code></td><td>Apply the character ceiling, then the byte ceiling, keeping valid UTF-8.</td></tr>
+<tr><td><code>static parse(string $frame): ?array</code></td><td>Read one OSC 52 frame (or its bare payload) into typed parts.</td></tr>
+<tr><td><code>static decode(string $data): ?string</code></td><td>Decode a payload strictly; null when it is not base64 at all.</td></tr>
+<tr><td><code>static buildReadResponse(string $selection, string $plainText): string</code></td><td>A read response body for a server-side bridge: the payload WITHOUT the escape frame, so a caller that owns framing prepends its own (candy-git-server parity — Osc52::buildReadResponse).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-outcome"><code>Outcome</code> <small>final class</small></h4>
+<p>What one Clipboard::write() actually did.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(string $bytes, bool $clipped, int $originalBytes, Support $support, array $attempts): self</code></td><td></td></tr>
+<tr><td><code>bytes(): string</code></td><td>The exact OSC 52 frame to hand to an escape writer.</td></tr>
+<tr><td><code>clipped(): bool</code></td><td>True when the OSC 52 leg carried less than the full text — the byte or character ceiling trimmed it. The native tools saw the full text; this only describes what the terminal received.</td></tr>
+<tr><td><code>originalBytes(): int</code></td><td>The length of the text as handed in, so an application can announce &quot;copied 4,000 of 9,000,000 bytes&quot; without re-measuring.</td></tr>
+<tr><td><code>support(): Support</code></td><td>The terminal&#039;s own OSC 52 verdict at write time.</td></tr>
+<tr><td><code>attempts(): array</code></td><td></td></tr>
+<tr><td><code>succeeded(): bool</code></td><td>The copy landed if the terminal credibly takes OSC 52 OR some native tool exited 0. Two honest routes, no double-counting: a Conditional or Unknown terminal with a successful tool is a success; an Accepted terminal needs no tool at all.</td></tr>
+<tr><td><code>via(): ?string</code></td><td>Which route carried it: the first succeeding tool&#039;s mechanism, else &#039;osc52&#039; when the terminal is credible, else null. Drives the announcement and any debug log without the caller re-walking attempts.</td></tr>
+<tr><td><code>emit($stream = STDOUT): int</code></td><td>Write the frame to a caller-owned stream (default: stdout) and report how many bytes landed. Tests pass a php://memory handle and compare the drained buffer against bytes(); the library never opens stdout itself, so a caller can route the escape through a buffered writer.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-selection"><code>Selection</code> <small>final class</small></h4>
+<p>The OSC 52 selection parameter: which clipboard the sequence addresses.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static normalize(string $selection): string</code></td><td>Return the selection unchanged when the grammar accepts it, throw otherwise.</td></tr>
+<tr><td><code>static isValid(string $selection): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-support"><code>Support</code> <small>enum</small></h4>
+<p>What the terminal says it can do with an OSC 52 request.</p>
+<p>Cases: <code>Accepted</code> · <code>Conditional</code> · <code>Refused</code> · <code>Unknown</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>credible(): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-terminal"><code>Terminal</code> <small>final class</small></h4>
+<p>Terminal capability detection for OSC 52.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(?array $environment = null, ?Support $override = null, ?bool $stdoutIsTty = null): self</code></td><td></td></tr>
+<tr><td><code>static snapshotEnvironment(): array</code></td><td></td></tr>
+<tr><td><code>environment(): array</code></td><td></td></tr>
+<tr><td><code>override(): ?Support</code></td><td></td></tr>
+<tr><td><code>stdoutIsTty(): ?bool</code></td><td></td></tr>
+<tr><td><code>withEnvironment(?array $environment): self</code></td><td></td></tr>
+<tr><td><code>withOsc52Support(?Support $override): self</code></td><td></td></tr>
+<tr><td><code>withStdoutIsTty(?bool $isTty): self</code></td><td></td></tr>
+<tr><td><code>detect(): Support</code></td><td></td></tr>
+<tr><td><code>reason(): string</code></td><td>One-line human explanation of the detection, for diagnostics and the Outcome record.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-clipboard-terminator"><code>Terminator</code> <small>enum</small></h4>
+<p>How an OSC string is closed.</p>
+<p>Cases: <code>Bel</code> · <code>St</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>bytes(): string</code></td><td></td></tr>
+</tbody>
+</table>
+
+    <h2 id="testing" style="margin-top: 40px;">Testing</h2>
+    <pre class="code"><code class="language-shell">cd sugar-clipboard &amp;&amp; composer install &amp;&amp; vendor/bin/phpunit</code></pre>
+    <p>The suite is deterministic: no test spawns a process or waits on a clock. Every live-path input is an injectable seam — explicit environment maps, <code>Terminal::withStdoutIsTty()</code>, <code>Chain::withPathProbe()</code>, and <code>Chain::withRunner()</code> — and the byte shapes are pinned against sugar-core's published <code>Ansi::setClipboard()</code> form so the eventual delegation is mechanical.</p>
+
+    <h2 id="source-and-demos" style="margin-top: 40px;">Source and demos</h2>
+    <ul>
+      <li><a href="https://github.com/sugarcraft/sugar-clipboard">Source on GitHub</a></li>
+      <li><a href="https://github.com/sugarcraft/sugar-clipboard/blob/master/README.md">Full README</a></li>
+      <li><a href="https://github.com/sugarcraft/sugar-clipboard/tree/master/tests">Test suite</a></li>
+    </ul>
+
+    <p style="margin-top: 48px;"><a href="#quickstart" class="btn btn-primary">Try the quickstart →</a></p>
+    </div>
+  </div>
+</section>
 </main>
 
 <footer class="footer">
