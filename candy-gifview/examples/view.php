@@ -8,8 +8,18 @@ declare(strict_types=1);
  * uses). Keeps the demo self-contained — no binary GIFs in-repo. The
  * temporary file is removed again on shutdown.
  *
- * Any extra arguments are passed to the CLI. The synthetic GIF has no loop
- * count, so it repeats until something stops it. Stdin at end of file ends
+ * P3-2c: the byte source is sugar-animation's GifEncoder — per-frame local
+ * colour tables, host-invariant palette ordering and integer-keyed LZW —
+ * replacing the old build that rastered a GD canvas and spliced its GIF
+ * output together with header surgery.
+ * The loop count is now AUTHORED as a NETSCAPE 0 block; the decoder answers
+ * the authored zero with the same forever playback the old missing-block
+ * stream produced (null from {@see Decoder::loopCount()}, which the Player
+ * treats as infinite). Whole-frame rects ({@see GifEncoder::withDifferencing()})
+ * keep the demo's output seek-friendly; the dirty-rect differencing is the
+ * encoder's own default and stays exercised by sugar-animation's suite.
+ *
+ * Any extra arguments are passed to the CLI. Stdin at end of file ends
  * playback at once, and --duration times the run only when stdin is a
  * terminal, so a timed run goes under a pseudo-terminal:
  *
@@ -18,9 +28,15 @@ declare(strict_types=1);
  */
 require __DIR__ . '/../vendor/autoload.php';
 
+use SugarCraft\Animation\Decoder;
+use SugarCraft\Animation\GifEncoder;
+use SugarCraft\Animation\GifFrame;
 use SugarCraft\GifView\Cli;
 
 if (extension_loaded('gd') === false) {
+    // Encoding needs no GD, but the PLAY half below decodes through the
+    // app's GD-backed intake — the refusal stays for the same reason the
+    // pre-P3-2c example needed its GD writer.
     fwrite(STDERR, "candy-gifview example: ext-gd is required\n");
     exit(1);
 }
@@ -30,88 +46,37 @@ register_shutdown_function(static function () use ($path): void {
     @unlink($path);
 });
 
-// A palette-stable 8×8 color grid: every frame allocates the SAME 64
-// colors in the SAME order, so GD writes an identical global color table
-// per frame and the per-frame data blocks are interchangeable when spliced.
-$palette = static function (): array {
-    $cols = [];
-    for ($i = 0; $i < 64; ++$i) {
-        $cols[] = [
-            (int) (255 * ($i % 8) / 7),
-            (int) (255 * intdiv($i, 8) / 7),
-            (int) (255 * (($i % 8 + intdiv($i, 8)) % 8) / 7),
-        ];
-    }
-
-    return $cols;
-};
-
 /**
- * Render one frame phase and return its bytes AFTER the GIF header
- * (descriptor + LZW data + block terminator), so the frames can be spliced
- * behind a single shared global color table.
+ * Row-major RGB24 raster for phase $phase: an 8x8 grid of colour blocks,
+ * sliding horizontally — the same 64-colour pattern the pre-P3-2c GD build
+ * painted, now expressed as plain ints instead of the old GD-canvas
+ * round-trip.
+ *
+ * @return list<int> 4096 packed 0xRRGGBB values
  */
-$frameBlock = static function (int $phase) use ($palette): string {
-    $scratch = (string) tempnam(sys_get_temp_dir(), 'sc_gifview_frame_');
-    // Palette-native image: imagegif() writes the color table in allocation
-    // order verbatim, so every frame shares one identical global table.
-    $im = imagecreate(64, 64);
-    $indices = [];
-    foreach ($palette() as [$r, $g, $b]) {
-        $allocated = imagecolorallocate($im, $r, $g, $b);
-        $indices[] = $allocated === false ? 0 : $allocated;
-    }
+$grid = static function (int $phase): array {
+    $pixels = [];
     for ($y = 0; $y < 64; ++$y) {
         for ($x = 0; $x < 64; ++$x) {
-            $cx = (intdiv($x, 8) + $phase) % 8;
-            $pixel = $indices[$cx + intdiv($y, 8) * 8];
-            imagesetpixel($im, $x, $y, $pixel);
+            $index = ((intdiv($x, 8) + $phase) % 8) + intdiv($y, 8) * 8;
+            $r = (int) (255 * ($index % 8) / 7);
+            $g = (int) (255 * intdiv($index, 8) / 7);
+            $b = (int) (255 * (($index % 8 + intdiv($index, 8)) % 8) / 7);
+            $pixels[] = ($r << 16) | ($g << 8) | $b;
         }
     }
-    imagegif($im, $scratch);
-    imagedestroy($im);
 
-    $bytes = (string) file_get_contents($scratch);
-    unlink($scratch);
-
-    // Header = signature + LSD (+ global color table when present); the
-    // LSD flags byte lives at offset 10.
-    $flags = ord($bytes[10]);
-    $headerEnd = 13 + (($flags & 0x80) !== 0 ? 3 * (2 << ($flags & 7)) : 0);
-    $trailer = strrpos($bytes, ';');
-    if ($trailer === false || $trailer < $headerEnd) {
-        fwrite(STDERR, "candy-gifview example: could not splice GD output\n");
-        exit(1);
-    }
-
-    return substr($bytes, $headerEnd, $trailer - $headerEnd);
+    return $pixels;
 };
 
-// Four frames, 100 ms apart, wrapped in graphic-control extensions so the
-// decoder sees authored delays.
-$blocks = [$frameBlock(0), $frameBlock(1), $frameBlock(2), $frameBlock(3)];
-$gif = (function () use ($palette): string {
-    $im = imagecreate(64, 64);
-    foreach ($palette() as [$r, $g, $b]) {
-        imagecolorallocate($im, $r, $g, $b);
-    }
-    $scratch = (string) tempnam(sys_get_temp_dir(), 'sc_gifview_head_');
-    imagegif($im, $scratch);
-    imagedestroy($im);
-    $bytes = (string) file_get_contents($scratch);
-    unlink($scratch);
-    $flags = ord($bytes[10]);
-    $headerEnd = 13 + (($flags & 0x80) !== 0 ? 3 * (2 << ($flags & 7)) : 0);
-
-    return substr($bytes, 0, $headerEnd);
-})();
-
-foreach ($blocks as $block) {
-    // GCE: block size 4, flags (disposal = do not dispose), delay 10
-    // centiseconds, no transparent index, block terminator.
-    $gif .= "\x21\xF9\x04\x04" . \pack('v', 10) . "\x00\x00" . $block;
+// Four frames, 100 ms apart, delays authored through GifFrame so the
+// decoder sees them on the Graphic Control Extensions the encoder emits.
+$frames = [];
+for ($phase = 0; $phase < 4; ++$phase) {
+    $frames[] = GifFrame::new(64, 64, $grid($phase), 100);
 }
-$gif .= "\x3B";
+
+$gif = GifEncoder::new()->withLoops(0)->withDifferencing(false)->encode($frames);
 file_put_contents($path, $gif);
 
 exit(Cli::main(array_merge(['candy-gifview', $path], array_slice($argv, 1)), STDOUT, STDERR));
