@@ -566,6 +566,96 @@ final class StdioMcpServer implements McpServer
     }
 
     /**
+     * Spawn-default factory: the same server, minus the ambient environment.
+     *
+     * The constructor inherits the parent process environment whole, which is
+     * the historic (and still honored) shape every existing caller relies on.
+     * This factory is the additive containment door for embedders that must
+     * not leak their own secrets into a child: the child's environment is
+     * curated to the PATH the spawn itself needs plus HOME when the parent
+     * has one, with the caller's `env:` overlay merged last. A usable PATH
+     * from the parent is REQUIRED — an empty PATH is refused at construction,
+     * the same pre-check posture the host spawn plans apply upstream of us.
+     *
+     * A caller that supplies its own `curatedEnv:` or `spawnPlanner:` keeps
+     * full ownership of the environment; this factory does not second-guess
+     * either. The `envRemove:` knob is absent by design: with a curated base
+     * there is nothing left to remove, and accepting a knob the factory
+     * could not honor would be exactly the silent no-op the constructor's
+     * own doors refuse.
+     *
+     * Mirrors the factory idiom; public constructor signature is byte-unchanged (P3-7 S6).
+     *
+     * @param array<string,string> $env overlay merged onto the curated base
+     */
+    public static function new(
+        string $name,
+        string $command,
+        array $args = [],
+        array $env = [],
+        ?float $startTimeoutSeconds = null,
+        ?\Closure $spawnPlanner = null,
+        array $clientInfo = self::DEFAULT_CLIENT_INFO,
+        ?string $cwd = null,
+        array $capabilities = [],
+        ?\Closure $onServerMessage = null,
+        ?string $lockDir = null,
+        ?array $curatedEnv = null,
+        ?string $clientName = null,
+        ?string $clientVersion = null,
+    ): self {
+        if ($curatedEnv !== null || $spawnPlanner !== null) {
+            return new self(
+                name: $name,
+                command: $command,
+                args: $args,
+                env: $env,
+                startTimeoutSeconds: $startTimeoutSeconds,
+                spawnPlanner: $spawnPlanner,
+                clientInfo: $clientInfo,
+                cwd: $cwd,
+                capabilities: $capabilities,
+                onServerMessage: $onServerMessage,
+                lockDir: $lockDir,
+                curatedEnv: $curatedEnv,
+                clientName: $clientName,
+                clientVersion: $clientVersion,
+            );
+        }
+
+        $parentPath = getenv('PATH');
+        if ($parentPath === false || $parentPath === '') {
+            throw new \RuntimeException(
+                'StdioMcpServer::new() cannot curate a spawn environment without a usable PATH from the '
+                . 'parent — containment requires a usable PATH from the parent'
+            );
+        }
+
+        $base = ['PATH' => $parentPath];
+        $parentHome = getenv('HOME');
+        if ($parentHome !== false && $parentHome !== '') {
+            $base['HOME'] = $parentHome;
+        }
+
+        return new self(
+            name: $name,
+            command: $command,
+            args: $args,
+            env: [],
+            startTimeoutSeconds: $startTimeoutSeconds,
+            spawnPlanner: null,
+            clientInfo: $clientInfo,
+            cwd: $cwd,
+            capabilities: $capabilities,
+            onServerMessage: $onServerMessage,
+            lockDir: $lockDir,
+            curatedEnv: array_merge($base, $env),
+            clientName: $clientName,
+            clientVersion: $clientVersion,
+        );
+    }
+
+    /**
      * Fail fast at the boundary: a half-declared identity would send an
      * initialize frame a server can neither match nor debug.
      *
