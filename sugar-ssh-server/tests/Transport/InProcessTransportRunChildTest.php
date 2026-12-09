@@ -192,6 +192,56 @@ final class InProcessTransportRunChildTest extends TestCase
         $this->assertLessThan(3.0, $elapsed, "STDIN EOF should terminate the pump quickly; took {$elapsed}s");
     }
 
+    /**
+     * A child that keeps printing after the client closes its input must
+     * not keep the session alive. The pump's default policy counts output
+     * as progress for the stdin-EOF grace, and runChild() arms no bound of
+     * its own without a chain deadline, so the transport pumps with
+     * PumpOptions::sshDefault(), whose grace runs from the EOF. The child
+     * prints for 20 s, far past the 5 s wait: the supervisor exits in time
+     * only because the grace ends the pump and the teardown ladder kills
+     * the child. (Its own 20 s stop bounds the leak if a regression leaves
+     * it orphaned.)
+     */
+    public function testRunChildExitsOnStdinEofWithAChattyChild(): void
+    {
+        $this->requirePtySyscalls();
+
+        [$proc, $stdin, $stdout, $stderr] = $this->spawnFixture([
+            '/bin/sh', '-c', 'end=$(( $(date +%s) + 20 )); while [ "$(date +%s)" -lt "$end" ]; do echo chatty; done',
+        ]);
+
+        $start = \microtime(true);
+        \fclose($stdin);
+
+        // Keep draining so a full pipe never stalls the supervisor: this
+        // pins the EOF policy, not back-pressure.
+        \stream_set_blocking($stdout, false);
+        $deadline = \microtime(true) + 5.0;
+        while (\microtime(true) < $deadline) {
+            $status = \proc_get_status($proc);
+            if ($status['running'] === false) {
+                break;
+            }
+            while (($chunk = @\fread($stdout, 65536)) !== false && $chunk !== '') {
+                // discard
+            }
+            \usleep(5_000);
+        }
+        $elapsed = \microtime(true) - $start;
+
+        $status = \proc_get_status($proc);
+        if ($status['running']) {
+            \proc_terminate($proc, \defined('SIGKILL') ? \SIGKILL : 9);
+        }
+        \fclose($stdout);
+        \fclose($stderr);
+        \proc_close($proc);
+
+        $this->assertFalse($status['running'], "a chatty child must not outlive STDIN EOF; elapsed {$elapsed}s");
+        $this->assertLessThan(5.0, $elapsed);
+    }
+
     public function testFakeSessionFallbackTo80x24WhenZero(): void
     {
         $this->requirePtySyscalls();

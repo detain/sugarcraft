@@ -22,7 +22,8 @@ interface Pump
     /**
      * Run the byte pump until pump conditions trigger: child exits,
      * STDOUT hits EPIPE, or STDIN reaches EOF and the child then stays
-     * silent for the post-EOF grace window (output restarts it). Does
+     * silent for the post-EOF grace window (output restarts it unless
+     * {@see \SugarCraft\Pty\PumpOptions::$outputRestartsEofGrace} is off). Does
      * NOT block on {@see Child::wait()} when the child is still alive —
      * the caller is responsible for kill / PTY close / final wait() so
      * supervisors can enforce kill-on-STDIN-EOF policy without the pump

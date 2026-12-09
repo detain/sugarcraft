@@ -57,6 +57,104 @@ final class PosixPumpLiveChildDrainTest extends TestCase
         $this->assertStringEndsWith(self::FLOOD_LINES . "\r\n", $output);
     }
 
+    public function testAStalledStdoutReaderIsBackPressureNotChildSilence(): void
+    {
+        $this->requirePtySyscalls();
+
+        // STDOUT is a non-blocking pipe whose reader sleeps 1 s before it
+        // reads anything: twenty grace windows. The pump stops reading the
+        // master while STDOUT owes bytes, so it cannot tell whether the child
+        // is silent. Before the fix the grace lapsed during the stall, run()
+        // returned -1 with the child still writing, and the reader got only
+        // what fit in the pipe.
+        $reader = \proc_open(
+            [\PHP_BINARY, '-r', 'usleep(1000000); $n = 0; $tail = "";'
+                . ' while (!feof(STDIN)) { $c = fread(STDIN, 65536); if ($c === false) { break; }'
+                . ' $n += strlen($c); $tail = substr($tail . $c, -16); }'
+                . ' echo $n, "|", $tail;'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w']],
+            $pipes,
+        );
+        $this->assertIsResource($reader);
+        [$sink, $report] = $pipes;
+        \stream_set_blocking($sink, false);
+
+        $pair = (new PosixPtySystem())->open(80, 24);
+        $child = $pair->slave()->spawn(['/bin/bash', '-c', 'seq ' . self::FLOOD_LINES]);
+        $stdin = \fopen('/dev/null', 'r');
+        $this->assertIsResource($stdin);
+        $pump = new PosixPump();
+        try {
+            $exit = $pump->run(
+                $pair->master(),
+                $stdin,
+                $sink,
+                $child,
+                (new PumpOptions())
+                    ->withStdinEofGraceSec(0.05)
+                    ->withFlushDeadlineSec(0.05)
+                    ->withPumpDeadlineUs(20_000_000),
+            );
+            \fclose($sink);
+            $sink = null;
+            [$bytes, $tail] = \explode('|', (string) \stream_get_contents($report), 2) + [1 => ''];
+        } finally {
+            $this->reap($child);
+            \fclose($stdin);
+            if ($sink !== null) {
+                \fclose($sink);
+            }
+            \fclose($report);
+            \proc_close($reader);
+            $pair->master()->close();
+        }
+
+        $this->assertSame(0, $exit, 'a stalled reader must not end the run while the child is still writing');
+        $this->assertSame(0, $pump->droppedBytes());
+        $this->assertGreaterThan(1_000_000, (int) $bytes, 'the reader must receive the whole flood');
+        $this->assertStringEndsWith(self::FLOOD_LINES . "\r\n", $tail);
+    }
+
+    public function testTheSshPresetStillEndsAChattyChildAtTheGrace(): void
+    {
+        $this->requirePtySyscalls();
+
+        // sugar-ssh-server's session pump has no bound of its own unless the
+        // context carries a deadline. Its preset keeps the grace running
+        // from the EOF, so a child that never stops writing (`yes`) is still
+        // handed back at the grace for the transport to kill, instead of
+        // keeping the session alive forever. The pump deadline only bounds a
+        // regression; it is ten seconds away.
+        $opts = PumpOptions::sshDefault()
+            ->withStdinEofGraceSec(0.05)
+            ->withFlushDeadlineSec(0.05)
+            ->withPumpDeadlineUs(10_000_000);
+
+        [$exit, $elapsed, $alive] = $this->pumpChatty($opts);
+
+        $this->assertSame(-1, $exit);
+        $this->assertTrue($alive, 'the pump hands the live child back, it never kills it');
+        $this->assertLessThan(5.0, $elapsed, 'the grace must end the run, not the pump deadline');
+    }
+
+    public function testTheDefaultPolicyKeepsDrainingAChattyChildUntilACallerBound(): void
+    {
+        $this->requirePtySyscalls();
+
+        // The default counterpart: output restarts the grace, so `yes` keeps
+        // the run going until the caller's bound, which E717 requires.
+        $opts = (new PumpOptions())
+            ->withStdinEofGraceSec(0.05)
+            ->withFlushDeadlineSec(0.05)
+            ->withPumpDeadlineUs(600_000);
+
+        [$exit, $elapsed, $alive] = $this->pumpChatty($opts);
+
+        $this->assertSame(-1, $exit);
+        $this->assertTrue($alive);
+        $this->assertGreaterThanOrEqual(0.6, $elapsed, 'output must keep restarting the grace until the bound');
+    }
+
     public function testExitDeadlineDrainsAChildThatOutgrowsThePtyWhileThePumpIsBusy(): void
     {
         $this->requirePtySyscalls();
@@ -178,6 +276,32 @@ final class PosixPumpLiveChildDrainTest extends TestCase
             $exit = (new PosixPump())->run($pair->master(), $stdin, $stdout, $child, $opts, $exitDeadlineSec);
             \rewind($stdout);
             return [$exit, (string) \stream_get_contents($stdout)];
+        } finally {
+            $this->reap($child);
+            \fclose($stdin);
+            \fclose($stdout);
+            $pair->master()->close();
+        }
+    }
+
+    /**
+     * Pump `yes` with stdin on /dev/null and return [exit code, seconds the
+     * run took, whether the child was still alive when it returned].
+     *
+     * @return array{int, float, bool}
+     */
+    private function pumpChatty(PumpOptions $opts): array
+    {
+        $pair = (new PosixPtySystem())->open(80, 24);
+        $child = $pair->slave()->spawn(['/bin/bash', '-c', 'exec yes']);
+        $stdin = \fopen('/dev/null', 'r');
+        $stdout = \fopen('/dev/null', 'w');
+        $this->assertIsResource($stdin);
+        $this->assertIsResource($stdout);
+        try {
+            $start = \microtime(true);
+            $exit = (new PosixPump())->run($pair->master(), $stdin, $stdout, $child, $opts);
+            return [$exit, \microtime(true) - $start, !$child->exited()];
         } finally {
             $this->reap($child);
             \fclose($stdin);

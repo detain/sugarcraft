@@ -54,13 +54,20 @@ use SugarCraft\Pty\PumpOptions;
  *
  * A child that is still writing is never cut off by the stdin-EOF grace: the
  * grace window measures how long the child has been SILENT since stdin
- * closed, and every chunk read from the master restarts it. Before, it was
+ * closed, and every chunk read from the master or taken by STDOUT restarts
+ * it. While STDOUT still owes bytes the master is not read, so the grace
+ * cannot lapse then: a stalled reader is back-pressure, not silence. Before, it was
  * measured from the EOF itself, so a child mid-output (`seq 100000` with
  * stdin on /dev/null) lost its reader after the grace and the flush window,
  * the kernel's PTY buffer filled, and the child blocked in a tty write that
  * nobody would ever drain; a caller that then waited on the child hung with
  * it. A silent child (`sleep 5` ignoring VEOF) still ends the run at the
- * grace, as the kill-on-stdin-EOF supervisors rely on.
+ * grace, as the kill-on-stdin-EOF supervisors rely on. A child that never
+ * stops writing (`yes`) keeps the run going until it exits or a caller bound
+ * fires, so a supervisor that must end the session at the grace however
+ * chatty the child is sets {@see PumpOptions::$outputRestartsEofGrace} to
+ * false ({@see PumpOptions::sshDefault()} does): the grace then runs from
+ * the EOF, as it used to.
  */
 final class PosixPump implements PumpContract
 {
@@ -264,10 +271,12 @@ final class PosixPump implements PumpContract
      *  - STDIN reached EOF AND the post-EOF grace window expired with no
      *    progress (child got VEOF + had stdinEofGraceSec to notice; the
      *    caller then kills it). Progress restarts the window: a chunk read
-     *    from the master, or a partial write of stdin bytes or the VEOF still
-     *    queued behind a full master. So the window is "grace with no
-     *    progress", never a cut-off mid-drain or mid-output. Not an exit
-     *    condition at all when `$exitDeadlineAt` is set,
+     *    from the master or taken by STDOUT, or a partial write of stdin
+     *    bytes or the VEOF still queued behind a full master. So the window
+     *    is "grace with no progress", never a cut-off mid-drain or
+     *    mid-output. With {@see PumpOptions::$outputRestartsEofGrace} off
+     *    only the stdin writes count. Not an exit condition at all when
+     *    `$exitDeadlineAt` is set,
      *  - the optional caller-bound {@see PumpOptions::$pumpDeadlineUs}
      *    has lapsed (E717 — off by default; the loop itself carries no
      *    internal deadline and would otherwise spin while a silent child
@@ -294,6 +303,10 @@ final class PosixPump implements PumpContract
         // drains. They must follow every data byte, so they are never
         // written while $this->pendingStdin is non-empty.
         $veofOwed = '';
+        // Whether output restarts the stdin-EOF grace (PumpOptions::
+        // $outputRestartsEofGrace). Off, the grace runs from the EOF and
+        // only stdin progress restarts it.
+        $outputCounts = $opts->outputRestartsEofGrace;
 
         // E717 caller-supplied bound: absolute wall-clock deadline computed
         // once, checked at the top of every iteration. Overshoot is bounded
@@ -339,8 +352,14 @@ final class PosixPump implements PumpContract
             // and a child blocked on a full PTY counts as silent only if
             // nothing is there. So poll once without waiting, and leave only
             // if this pass makes no progress (checked at the bottom).
+            //
+            // Nor does it lapse while STDOUT still owes bytes (when output
+            // counts): the master is not read then, so the child's silence
+            // is unknown, and a stalled reader is back-pressure, not a child
+            // that stopped writing. The grace restarts once the sink drains.
             $graceLapsed = $exitDeadlineAt === null
                 && $stdinClosed
+                && !($outputCounts && $this->pendingSink !== '')
                 && \microtime(true) > $stdinClosedDeadline;
             $progress = false;
 
@@ -403,6 +422,12 @@ final class PosixPump implements PumpContract
                 }
                 if ($written > 0) {
                     $this->pendingSink = (string) \substr($this->pendingSink, $written);
+                    if ($stdinClosed && $outputCounts) {
+                        // Delivery is progress as much as a master read: the
+                        // child's output is still moving.
+                        $stdinClosedDeadline = \microtime(true) + $opts->stdinEofGraceSec;
+                        $progress = true;
+                    }
                 }
             }
 
@@ -436,7 +461,7 @@ final class PosixPump implements PumpContract
                     if ($read < 0) {
                         return false;
                     }
-                    if ($read > 0 && $stdinClosed) {
+                    if ($read > 0 && $stdinClosed && $outputCounts) {
                         // Output is progress: the child is working, not
                         // ignoring the end of input.
                         $stdinClosedDeadline = \microtime(true) + $opts->stdinEofGraceSec;

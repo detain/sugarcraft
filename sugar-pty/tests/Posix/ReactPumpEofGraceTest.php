@@ -74,6 +74,54 @@ final class ReactPumpEofGraceTest extends TestCase
         }
     }
 
+    public function testWithOutputNotRestartingTheGraceAChattyChildEndsAtTheGrace(): void
+    {
+        $this->requirePtySyscalls();
+
+        // The sshDefault() policy: the grace runs from the EOF, so the same
+        // child that the default drains to the end is handed back at the
+        // grace, well before its last line.
+        $loop = new StreamSelectLoop();
+        $pair = (new PosixPtySystem())->open(80, 24);
+        $stdin = \fopen('/dev/null', 'r');
+        $sink = \fopen('php://memory', 'w+b');
+        $this->assertIsResource($stdin);
+        $this->assertIsResource($sink);
+        $exit = null;
+        $child = null;
+        try {
+            $child = $pair->slave()->spawn([
+                '/bin/bash', '-c', 'for i in 1 2 3 4 5 6 7 8; do echo "line-$i"; sleep 0.1; done',
+            ]);
+            $opts = (new PumpOptions())
+                ->withOutputRestartsEofGrace(false)
+                ->withStdinEofGraceSec(0.25)
+                ->withSelectTimeoutUs(10_000)
+                ->withFlushDeadlineSec(0.05);
+
+            $safety = $loop->addTimer(10.0, static fn () => $loop->stop());
+            (new ReactPump($loop))
+                ->start($pair->master(), stdinStream: $stdin, stdoutStream: $sink, child: $child, opts: $opts)
+                ->then(static function (int $code) use (&$exit, $loop, $safety): void {
+                    $exit = $code;
+                    $loop->cancelTimer($safety);
+                });
+            $loop->run();
+
+            $this->assertSame(-1, $exit, 'the live child is handed back at the grace');
+            \rewind($sink);
+            $this->assertStringNotContainsString('line-8', (string) \stream_get_contents($sink));
+        } finally {
+            if ($child !== null && !$child->exited()) {
+                $child->kill(\defined('SIGKILL') ? \SIGKILL : 9);
+                $child->wait();
+            }
+            \fclose($stdin);
+            \fclose($sink);
+            $pair->master()->close();
+        }
+    }
+
     public function testASilentChildStillEndsTheRunAtTheGrace(): void
     {
         $this->requirePtySyscalls();

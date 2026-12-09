@@ -54,9 +54,11 @@ final class PumpOptions
      * SIGHUP) and exit on its own before the pump hands the live child
      * back to the caller to kill. 300 ms is comfortable for shells / cat /
      * well-behaved children; daemon-style children (sleep, non-tty-aware
-     * loops) are handed back at the deadline. The window measures the
-     * child's SILENCE: every chunk read from the master restarts it, so a
-     * child still writing is never cut off mid-output.
+     * loops) are handed back at the deadline. By default the window
+     * measures the child's SILENCE: every chunk read from the master, and
+     * every chunk STDOUT takes, restarts it, so a child still writing is
+     * never cut off mid-output. {@see $outputRestartsEofGrace} = false
+     * measures it from the EOF instead (the SSH kill-on-stdin-EOF policy).
      *
      * The inline stdin-EOF grace of sugar-ssh-server's
      * InProcessTransport became DEFAULT_STDIN_EOF_GRACE_SEC here.
@@ -166,6 +168,27 @@ final class PumpOptions
     public readonly ?\SugarCraft\Core\Recorder $recorder;
 
     /**
+     * Whether output counts as progress for the stdin-EOF grace.
+     *
+     * True (the default): the grace measures how long the child has been
+     * silent. A chunk read from the master, or taken by a back-pressured
+     * STDOUT, restarts it, and the grace cannot lapse while STDOUT still
+     * owes bytes (the master is not read then, so silence is unknown). A
+     * child that is still writing is drained to the end instead of being
+     * left blocked on a full PTY. A child that never stops writing (`yes`)
+     * then keeps the run going until it exits, EPIPE, or a caller bound
+     * (E717) fires.
+     *
+     * False: the grace runs from the EOF and only stdin progress (a queued
+     * remainder or the VEOF reaching the master) restarts it, so the run
+     * ends at the grace however chatty the child is. That is the
+     * kill-on-stdin-EOF policy {@see sshDefault()} keeps for
+     * sugar-ssh-server, whose session pump has no other bound unless the
+     * context carries a deadline.
+     */
+    public readonly bool $outputRestartsEofGrace;
+
+    /**
      * @param int<1, max>                    $chunkBytes
      * @param int<1, max>                    $selectTimeoutUs
      * @param float<0, max>                  $flushDeadlineSec
@@ -176,7 +199,8 @@ final class PumpOptions
      * @param (\Closure(int): void)|null     $onChildExit
      * @param \SugarCraft\Core\Recorder|null $recorder
      * @param int<1, max>|null               $pumpDeadlineUs
-     * @param null                          $removedOnSigwinch reserved trailing slot, must stay null (see below)
+     * @param null                          $removedOnSigwinch reserved slot, must stay null (see below)
+     * @param bool                           $outputRestartsEofGrace
      *
      * `$removedKeepalive` holds the sixth slot the removed keepalive hook
      * used (P1-8e). Dropping the slot outright would shift onIdle,
@@ -186,7 +210,7 @@ final class PumpOptions
      * turns a positional closure into a TypeError; register an idle
      * hook through `$onIdle` instead.
      *
-     * `$removedOnSigwinch` holds the trailing twelfth slot the removed
+     * `$removedOnSigwinch` holds the twelfth slot the removed
      * onSigwinch alias used, for the same reason: PHP silently drops an
      * extra positional argument to a user function, so without the slot a
      * positional resize closure there would be discarded and never fire.
@@ -206,6 +230,7 @@ final class PumpOptions
         ?\SugarCraft\Core\Recorder $recorder = null,
         ?int $pumpDeadlineUs = null,
         null $removedOnSigwinch = null,
+        bool $outputRestartsEofGrace = true,
     ) {
         if ($pumpDeadlineUs !== null && $pumpDeadlineUs <= 0) {
             throw new \InvalidArgumentException(
@@ -234,21 +259,23 @@ final class PumpOptions
         $this->onChildExit = $onChildExit;
         $this->recorder = $recorder;
         $this->pumpDeadlineUs = $pumpDeadlineUs;
+        $this->outputRestartsEofGrace = $outputRestartsEofGrace;
     }
 
     /**
      * SSH-session-tuned preset — historically the values hardcoded in
-     * InProcessTransport. Those values BECAME the class defaults, so this
-     * is now an alias for `new self()`: every field equals its
-     * `DEFAULT_*` constant. Kept as a named entry point for call sites
-     * that mean "pump an interactive SSH session" rather than "whatever
-     * the defaults happen to be".
+     * InProcessTransport. Those values BECAME the class defaults, so every
+     * numeric field equals its `DEFAULT_*` constant. The one difference
+     * from `new self()` is {@see $outputRestartsEofGrace} = false: an SSH
+     * session keeps its kill-on-stdin-EOF policy, so a child that goes on
+     * printing after the client closed its input is still handed back at
+     * the grace for the transport to kill.
      *
      * @see \SugarCraft\SshServer\Transport\InProcessTransport
      */
     public static function sshDefault(): self
     {
-        return new self();
+        return (new self())->withOutputRestartsEofGrace(false);
     }
 
     public function withChunkBytes(int $v): self
@@ -269,6 +296,12 @@ final class PumpOptions
     public function withStdinEofGraceSec(float $v): self
     {
         return $this->mutate(['stdinEofGraceSec' => $v]);
+    }
+
+    /** See {@see $outputRestartsEofGrace}. */
+    public function withOutputRestartsEofGrace(bool $v): self
+    {
+        return $this->mutate(['outputRestartsEofGrace' => $v]);
     }
 
     /**

@@ -110,12 +110,13 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(int $chunkBytes = self::DEFAULT_CHUNK_BYTES, int $selectTimeoutUs = self::DEFAULT_SELECT_TIMEOUT_US, float $flushDeadlineSec = self::DEFAULT_FLUSH_DEADLINE_SEC, float $stdinEofGraceSec = self::DEFAULT_STDIN_EOF_GRACE_SEC, string $veof = self::DEFAULT_VEOF, null $removedKeepalive = null, ?\Closure $onIdle = null, ?\Closure $onResize = null, ?\Closure $onChildExit = null, ?\SugarCraft\Core\Recorder $recorder = null, ?int $pumpDeadlineUs = null, null $removedOnSigwinch = null)</code></td><td></td></tr>
-<tr><td><code>static sshDefault(): self</code></td><td>SSH-session-tuned preset — historically the values hardcoded in InProcessTransport. Those values BECAME the class defaults, so this is now an alias for <code>new self()</code>: every field equals its <code>DEFAULT_*</code> constant. Kept as a named entry point for call sites that mean &quot;pump an interactive SSH session&quot; rather than &quot;whatever the defaults happen to be&quot;.</td></tr>
+<tr><td><code>__construct(int $chunkBytes = self::DEFAULT_CHUNK_BYTES, int $selectTimeoutUs = self::DEFAULT_SELECT_TIMEOUT_US, float $flushDeadlineSec = self::DEFAULT_FLUSH_DEADLINE_SEC, float $stdinEofGraceSec = self::DEFAULT_STDIN_EOF_GRACE_SEC, string $veof = self::DEFAULT_VEOF, null $removedKeepalive = null, ?\Closure $onIdle = null, ?\Closure $onResize = null, ?\Closure $onChildExit = null, ?\SugarCraft\Core\Recorder $recorder = null, ?int $pumpDeadlineUs = null, null $removedOnSigwinch = null, bool $outputRestartsEofGrace = true)</code></td><td></td></tr>
+<tr><td><code>static sshDefault(): self</code></td><td>SSH-session-tuned preset — historically the values hardcoded in InProcessTransport. Those values BECAME the class defaults, so every numeric field equals its <code>DEFAULT_*</code> constant. The one difference from <code>new self()</code> is $outputRestartsEofGrace = false: an SSH session keeps its kill-on-stdin-EOF policy, so a child that goes on printing after the client closed its input is still handed back at the grace for the transport to kill.</td></tr>
 <tr><td><code>withChunkBytes(int $v): self</code></td><td></td></tr>
 <tr><td><code>withSelectTimeoutUs(int $v): self</code></td><td></td></tr>
 <tr><td><code>withFlushDeadlineSec(float $v): self</code></td><td></td></tr>
 <tr><td><code>withStdinEofGraceSec(float $v): self</code></td><td></td></tr>
+<tr><td><code>withOutputRestartsEofGrace(bool $v): self</code></td><td>See $outputRestartsEofGrace.</td></tr>
 <tr><td><code>withVEOF(string $v): self</code></td><td>Replace the EOF byte (default \x04). Named after the termios spelling of the concept; the backing property is <code>$veof</code>.</td></tr>
 <tr><td><code>withOnIdle(?\Closure $v): self</code></td><td></td></tr>
 <tr><td><code>withOnResize(?\Closure $v): self</code></td><td>Register the polled size-diff observer. See the onResize docblock: it fires on an idle tick after the consumer&#039;s SignalForwarder has resized the master — and never on a session that opened at 0x0 until a real size is established.</td></tr>
@@ -249,7 +250,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the child then stays silent for the post-EOF grace window (output restarts it). Does NOT block on Child::wait() when the child is still alive — the caller is responsible for kill / PTY close / final wait() so supervisors can enforce kill-on-STDIN-EOF policy without the pump holding them hostage.</td></tr>
+<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the child then stays silent for the post-EOF grace window (output restarts it unless \SugarCraft\Pty\PumpOptions::$outputRestartsEofGrace is off). Does NOT block on Child::wait() when the child is still alive — the caller is responsible for kill / PTY close / final wait() so supervisors can enforce kill-on-STDIN-EOF policy without the pump holding them hostage.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-contract-slavepty"><code>SlavePty</code> <small>interface</small></h4>

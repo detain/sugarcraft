@@ -29,16 +29,31 @@ use SugarCraft\Vcr\Tests\Support\TimedRecorderTap;
  * nothing in the code changed. No budget separates a regression from that
  * noise. The old test also hung on such a host (see below).
  *
- * The assertion is now a ratio taken inside a single recorded run: the time
- * the pump spends in the tap ({@see TimedRecorderTap}) divided by that run's
- * wall time. Load inflates the numerator and the denominator together. When
- * the run is starved, the denominator also absorbs the wait, so the share
- * falls rather than rises. Measured: 26-27 % idle, 12 % with seq and the pump
- * pinned to one core, 3 % with two busy loops on that core. So it never goes
- * red because of load. A per-chunk cost regression (a second serialization,
- * an fflush per event) moves it past {@see self::TAP_SHARE_BUDGET} on an
- * unloaded host. The median of six recorded runs is asserted, so one stalled
- * run cannot decide it.
+ * WHAT IS GATED. Two kinds of assertion, neither of them a wall-clock
+ * difference:
+ *
+ * 1. Count-based, exact, and immune to load. Every recorded run must write
+ *    exactly one cassette output event per chunk the pump handed to the tap,
+ *    and those events must reassemble, byte for byte, the output the pump
+ *    delivered. A second serialization or write per chunk (a duplicated
+ *    event), a dropped or split event, or a tap that records bytes the
+ *    terminal never saw fails here on any host. The flush policy per event
+ *    is pinned the same way, by count, in RecorderTest's FlushMeter tests.
+ *
+ * 2. A ceiling on the tap's share of a recorded run's wall time: the time
+ *    the pump spends in the tap ({@see TimedRecorderTap}) divided by that
+ *    run's own wall time, median of six recorded runs. This share is NOT
+ *    load-proof. Measured: 17-27 % idle and lower under pure CPU load (3 %
+ *    with seq and the pump pinned to one busy core), but 37.6-46.8 % medians
+ *    (28-58 % single runs) on the same tree under the concurrent load of
+ *    other test sessions. The old 0.40 budget sat inside that distribution
+ *    and failed four runs in ten. {@see self::TAP_SHARE_CEILING} is set above
+ *    it with a real margin, so it guards only against a gross regression: a
+ *    share of s0 becomes m*s0 / (m*s0 + 1 - s0) when the per-chunk cost
+ *    grows m-fold, so from the 26 % idle figure the 0.65 ceiling trips at
+ *    about a 5x per-chunk cost. Smaller CPU regressions are below what any
+ *    in-run timing on a shared host can separate from load; the counts in
+ *    (1) are the precise gate.
  *
  * The end-to-end difference is still measured and reported on STDERR,
  * against the plan's 2 % target ({@see self::PLAN_TARGET_OVERHEAD}), as
@@ -62,12 +77,12 @@ final class ShirleyOverheadTest extends TestCase
 
     /**
      * Ceiling on the tap's share of a recorded run's wall time (median of
-     * the recorded runs). Measured at 26-27 % on an unloaded 64-core host
-     * and lower under load (see the class docblock). The ceiling leaves
-     * room for slower hosts and still catches a per-chunk cost that has
-     * roughly doubled.
+     * the recorded runs). The highest median measured under load was
+     * 46.8 % and the highest single run 58 % (class docblock); 0.65 sits 18
+     * points above that median, so load alone does not reach it, and it
+     * still trips on a per-chunk cost about five times the idle one.
      */
-    private const TAP_SHARE_BUDGET = 0.40;
+    private const TAP_SHARE_CEILING = 0.65;
 
     /** Plan's end-to-end acceptance target: reported, not asserted. */
     private const PLAN_TARGET_OVERHEAD = 0.02;
@@ -159,12 +174,12 @@ final class ShirleyOverheadTest extends TestCase
         $overhead = ($avgWith - $avgWithout) / $avgWithout;
 
         $report = \sprintf(
-            'shirley overhead: tap share median=%.1f%% (min=%.1f%% max=%.1f%%, budget <=%.0f%%); '
+            'shirley overhead: tap share median=%.1f%% (min=%.1f%% max=%.1f%%, ceiling <%.0f%%); '
             . 'wall without=%.3f ms, with=%.3f ms, end-to-end=%+.2f%% (plan target <=%.1f%%, not asserted)',
             $medianShare * 100,
             $shares[0] * 100,
             $shares[\count($shares) - 1] * 100,
-            self::TAP_SHARE_BUDGET * 100,
+            self::TAP_SHARE_CEILING * 100,
             $avgWithout * 1000,
             $avgWith * 1000,
             $overhead * 100,
@@ -177,7 +192,7 @@ final class ShirleyOverheadTest extends TestCase
             \microtime(true) - $start,
             'perf bench must stay under 45 s wallclock',
         );
-        $this->assertLessThan(self::TAP_SHARE_BUDGET, $medianShare, $report);
+        $this->assertLessThan(self::TAP_SHARE_CEILING, $medianShare, $report);
     }
 
     /**
@@ -185,7 +200,9 @@ final class ShirleyOverheadTest extends TestCase
      * PTY pair, runs the pump (optionally with a timed recorder tap) under
      * an exit deadline of whatever the bench budget has left, checks that
      * seq's complete output arrived, and returns the wall time plus the
-     * time spent inside the tap.
+     * time spent inside the tap. A recorded run also gets the count-based
+     * gate (class docblock): one cassette output event per tap chunk,
+     * reassembling exactly the delivered output.
      *
      * The cassette file is unlinked immediately after the run so disk
      * pressure stays bounded across the bench.
@@ -205,9 +222,9 @@ final class ShirleyOverheadTest extends TestCase
         $stdin = Stream::devNull();
         $stdout = Stream::memory('w+b');
         $cassette = null;
+        $tap = null;
         try {
             $opts = new PumpOptions();
-            $tap = null;
             if ($withRecorder) {
                 $cassette = \tempnam(\sys_get_temp_dir(), 'shirley-perf-');
                 $this->assertIsString($cassette);
@@ -227,17 +244,18 @@ final class ShirleyOverheadTest extends TestCase
             $elapsed = \microtime(true) - $start;
 
             $this->assertSame(0, $exit, 'seq must run to completion and exit 0');
-            $length = \ftell($stdout);
-            $this->assertIsInt($length);
             \rewind($stdout);
-            $this->assertSame(
-                self::SEQ_TAIL,
-                \stream_get_contents($stdout, \strlen(self::SEQ_TAIL), $length - \strlen(self::SEQ_TAIL)),
-                'the pump must deliver seq\'s complete output',
-            );
+            $delivered = (string) \stream_get_contents($stdout);
+            $this->assertStringEndsWith(self::SEQ_TAIL, $delivered, 'the pump must deliver seq\'s complete output');
+
+            if ($tap !== null && $cassette !== null) {
+                $tap->close();
+                $this->assertRecordedOncePerChunk($cassette, $tap->chunks(), $delivered);
+            }
 
             return ['wall' => $elapsed, 'tap' => $tap?->tapSeconds() ?? 0.0];
         } finally {
+            $tap?->close();
             if (!$child->exited()) {
                 $child->kill(\defined('SIGKILL') ? \SIGKILL : 9);
                 $child->wait();
@@ -251,5 +269,36 @@ final class ShirleyOverheadTest extends TestCase
                 @\unlink($cassette);
             }
         }
+    }
+
+    /**
+     * The count-based gate: exactly one cassette output event per chunk the
+     * pump handed to the tap, and the events' bytes in order are exactly what
+     * the pump delivered.
+     */
+    private function assertRecordedOncePerChunk(string $cassette, int $chunks, string $delivered): void
+    {
+        $lines = \file($cassette, \FILE_IGNORE_NEW_LINES | \FILE_SKIP_EMPTY_LINES);
+        $this->assertIsArray($lines);
+        $events = 0;
+        $recorded = '';
+        foreach ($lines as $line) {
+            $event = \json_decode($line, true);
+            if (!\is_array($event)) {
+                $this->fail("cassette line is not JSON: {$line}");
+            }
+            if (($event['k'] ?? null) !== 'output') {
+                continue;
+            }
+            if (!\is_string($event['b'] ?? null)) {
+                $this->fail("cassette output event carries no byte string: {$line}");
+            }
+            $events++;
+            $recorded .= $event['b'];
+        }
+        $this->assertGreaterThan(0, $chunks, 'the tap must see the run\'s output');
+        $this->assertSame($chunks, $events, 'one cassette output event per tap chunk: no second write, no split, no drop');
+        $this->assertSame(\strlen($delivered), \strlen($recorded), 'recorded output must equal delivered output');
+        $this->assertTrue($recorded === $delivered, 'recorded output must reassemble the delivered bytes exactly');
     }
 }
