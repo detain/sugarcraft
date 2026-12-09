@@ -214,7 +214,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private $stdin = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private $stdin = null, private readonly int $eofOutputCapBytes = self::EOF_OUTPUT_CAP_BYTES)</code></td><td></td></tr>
 <tr><td><code>summary(): string</code></td><td></td></tr>
 <tr><td><code>run(array $args, $stdout, $stderr): int</code></td><td></td></tr>
 <tr><td><code>static filteredHostEnv(?string $regex = null, bool $captureAll = false): array</code></td><td>Snapshot the current process env, dropping any key that matches the configured secret regex and any value that embeds URL credentials (the CREDENTIAL_VALUE_REGEX second screen). Keys are sorted alphabetically so the cassette diff stays stable across runs.</td></tr>

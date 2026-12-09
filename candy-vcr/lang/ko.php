@@ -129,6 +129,7 @@ return [
     'record.refuse_overwrite' => '기존 카세트 {path}의 덮어쓰기를 거부합니다 — 교체하려면 --force를 지정하세요',
     'record.command_not_found' => '명령을 찾을 수 없습니다: {cmd}',
     'record.incomplete' => '카세트 캡처가 불완전합니다 (쓰기 실패 {count}건) 위치: {path}',
+    'record.eof_output_cap' => 'stdin이 EOF에 도달한 뒤에도 명령이 계속 출력했습니다. 그 시점부터 카세트가 {bytes}바이트를 받은 뒤 명령을 중지했습니다',
 'record.hook_error' => '훅 경고: {error}',
     'record.recorded' => 'candy-vcrrecord: {path} 녹화 완료 (종료 코드 {code})',
     'record.output_requires' => '--output에는 경로가 필요합니다',
