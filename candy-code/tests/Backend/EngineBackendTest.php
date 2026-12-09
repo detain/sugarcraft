@@ -276,7 +276,7 @@ final class EngineBackendTest extends TestCase
 
         $backend = EngineBackend::new($provider, 'stuck');
         $loop = \React\EventLoop\Loop::get();
-        $cancellation = new \SugarCraft\Code\Backend\CancellationToken();
+        $cancellation = new \SugarCraft\Async\CancellationSource();
 
         $loop->addTimer(0.2, static function () use ($cancellation): void {
             $cancellation->cancel();
@@ -318,7 +318,7 @@ final class EngineBackendTest extends TestCase
     public function testAlreadyCancelledTokenRejectsImmediatelyWithoutForking(): void
     {
         $backend = EngineBackend::new(new EchoProvider(), 'echo');
-        $cancellation = new \SugarCraft\Code\Backend\CancellationToken();
+        $cancellation = new \SugarCraft\Async\CancellationSource();
         $cancellation->cancel();
 
         $this->expectException(\RuntimeException::class);

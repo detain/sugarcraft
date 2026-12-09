@@ -9,7 +9,7 @@ use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Backend\SummarisesWithCache;
@@ -280,7 +280,7 @@ final class SessionHostIdleAutoTest extends TestCase
         // The timer's real closure nulls the slot BEFORE judging; mirror
         // that, then run the callback body with a turn in flight.
         self::clearAlarm($host);
-        self::setBusy($host, new CancellationToken());
+        self::setBusy($host, new CancellationSource());
 
         self::fire($host, $stamp);
 
@@ -306,7 +306,7 @@ final class SessionHostIdleAutoTest extends TestCase
         $stamp = new \DateTimeImmutable('-2 hours');
         self::stampIdlePromptAt($host, $stamp);
 
-        self::setBusy($host, $turn = new CancellationToken());
+        self::setBusy($host, $turn = new CancellationSource());
         self::settleTurn($host, $turn, Message::assistant('settled at last'));
 
         // Wind the prompt stamp back to the pre-turn hour and drop the
@@ -335,7 +335,7 @@ final class SessionHostIdleAutoTest extends TestCase
         self::stampIdlePromptAt($host, $stamp);
 
         self::clearAlarm($host);
-        self::setBusy($host, $turn = new CancellationToken());
+        self::setBusy($host, $turn = new CancellationSource());
         self::fire($host, $stamp);
         $refired = self::timer($host);
         self::assertNotNull($refired, 'the busy fire kept the watch alive to see the settle');
@@ -633,7 +633,7 @@ final class SessionHostIdleAutoTest extends TestCase
         }
     }
 
-    private static function setBusy(SessionHost $host, CancellationToken $turn): void
+    private static function setBusy(SessionHost $host, CancellationSource $turn): void
     {
         (new \ReflectionProperty(SessionHost::class, 'turn'))->setValue($host, $turn);
     }
@@ -642,7 +642,7 @@ final class SessionHostIdleAutoTest extends TestCase
      * Run a turn's settle through the host's own settle path with a resolved
      * reply — the synchronous shape the double's completeAsync produces.
      */
-    private static function settleTurn(SessionHost $host, CancellationToken $turn, Message $reply): void
+    private static function settleTurn(SessionHost $host, CancellationSource $turn, Message $reply): void
     {
         $generation = (new \ReflectionProperty(SessionHost::class, 'generation'))->getValue($host);
         $promise = \React\Promise\resolve(new AssistantMsg($reply));
@@ -695,7 +695,7 @@ final class IdleAutoBackend implements Backend, ReportsContextWindow, Summarises
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->turnCalls++;
@@ -703,7 +703,7 @@ final class IdleAutoBackend implements Backend, ReportsContextWindow, Summarises
         return \React\Promise\resolve(Message::assistant($this->turnReply));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->summaryCalls++;
 

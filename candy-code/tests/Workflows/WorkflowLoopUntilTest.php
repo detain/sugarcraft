@@ -10,7 +10,7 @@ use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
@@ -242,7 +242,7 @@ final class WorkflowLoopUntilTest extends TestCase
 
         $this->registry->register($workflow);
 
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $this->mockExecutor
             ->expects($this->exactly(1))
             ->method('execute')

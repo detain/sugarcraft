@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Backend;
 
 use SugarCraft\Async\ChildRun;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Support\ProcessContainment;
@@ -276,7 +276,7 @@ final class CommandBackendTest extends TestCase
 
         try {
             $backend = new CommandBackend($script);
-            $cancellation = new CancellationToken();
+            $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
             $promise = $backend->completeAsync([Message::user('hello')], null, $cancellation);
@@ -378,7 +378,7 @@ final class CommandBackendTest extends TestCase
 
         try {
             $backend = new CommandBackend($script);
-            $cancellation = new CancellationToken();
+            $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
             $promise = $backend->completeAsync([Message::user('hello')], null, $cancellation);
@@ -467,7 +467,7 @@ final class CommandBackendTest extends TestCase
 
         try {
             $backend = new CommandBackend($script);
-            $cancellation = new CancellationToken();
+            $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
             $promise = $backend->completeAsync([Message::user('hello')], null, $cancellation);

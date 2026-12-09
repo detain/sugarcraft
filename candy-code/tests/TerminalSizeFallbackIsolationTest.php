@@ -13,7 +13,7 @@ use SugarCraft\Core\Util\Tty;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\CompactorConfig;
@@ -230,7 +230,7 @@ final class TerminalSizeFallbackIsolationTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\resolve(Message::assistant($this->reply));
             }

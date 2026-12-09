@@ -10,7 +10,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\App\AssistantMsg;
@@ -89,7 +89,7 @@ final class CompactModelSummaryTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->seen = $history;
 
@@ -109,7 +109,7 @@ final class CompactModelSummaryTest extends TestCase
                 throw new \RuntimeException($this->why);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException($this->why));
             }

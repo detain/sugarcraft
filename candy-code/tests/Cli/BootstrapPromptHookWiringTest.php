@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Hooks\HookConfig;
@@ -157,7 +157,7 @@ final class BootstrapPromptHookWiringTest extends TestCase
             public function completeAsync(
                 array $history,
                 ?callable $onToken = null,
-                ?CancellationToken $cancellation = null,
+                ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): PromiseInterface {
                 return \React\Promise\resolve($this->complete($history));

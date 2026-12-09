@@ -186,7 +186,7 @@ final class ContextCommandTest extends TestCase
                 throw new \LogicException('/context must not call the model');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 throw new \LogicException('/context must not call the model');
             }

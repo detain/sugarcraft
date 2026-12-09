@@ -205,7 +205,7 @@ final class HostErrorRowFlagTest extends TestCase
     public function testAPausedWorkflowRefusalLandsFlaggedThroughTheHost(): void
     {
         $engine = new class () implements WorkflowEngineInterface {
-            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult('wf-1', WorkflowStatus::Completed);
             }
@@ -215,7 +215,7 @@ final class HostErrorRowFlagTest extends TestCase
                 throw new \RuntimeException('no run under that id');
             }
 
-            public function resume(string $workflowId, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult($workflowId, WorkflowStatus::Completed);
             }

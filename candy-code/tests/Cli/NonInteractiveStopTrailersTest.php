@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ToolCallLoopGuard;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
@@ -241,7 +241,7 @@ final class NonInteractiveStopTrailersTest extends TestCase
                 return $this->answer;
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }
@@ -266,7 +266,7 @@ final class NonInteractiveStopTrailersTest extends TestCase
             declare(strict_types=1);
             require {$autoloadLiteral};
             use SugarCraft\\Code\\Backend;
-            use SugarCraft\\Code\\Backend\\CancellationToken;
+            use SugarCraft\\Async\\CancellationSource;
             use SugarCraft\\Code\\Cli\\ArgvParser;
             use SugarCraft\\Code\\Cli\\NonInteractive;
 
@@ -276,7 +276,7 @@ final class NonInteractiveStopTrailersTest extends TestCase
                     return {$messageExpression};
                 }
 
-                public function completeAsync(array \$history, ?callable \$onToken = null, ?CancellationToken \$cancellation = null, ?callable \$onEvent = null): \\React\\Promise\\PromiseInterface
+                public function completeAsync(array \$history, ?callable \$onToken = null, ?CancellationSource \$cancellation = null, ?callable \$onEvent = null): \\React\\Promise\\PromiseInterface
                 {
                     // Every backslash in this heredoc is doubled: the heredoc
                     // INTERPOLATES, so a single `\\r` in `Promise\\resolve` is a

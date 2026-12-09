@@ -10,7 +10,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
@@ -167,7 +167,7 @@ final class SummaryRejectedWhenNotSmallerTest extends TestCase
             public function completeAsync(
                 array $history,
                 ?callable $onToken = null,
-                ?CancellationToken $cancellation = null,
+                ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): PromiseInterface {
                 $this->seen = $history;

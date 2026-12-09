@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host\Commands;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
@@ -154,7 +154,7 @@ final class WorkflowLintCommandTest extends TestCase
     private function lint(string $target): \SugarCraft\Code\Host\Commands\CommandResult
     {
         $engine = new class () implements WorkflowEngineInterface {
-            public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \LogicException('lint never dispatches a run');
             }
@@ -164,7 +164,7 @@ final class WorkflowLintCommandTest extends TestCase
                 throw new \LogicException('lint never pauses');
             }
 
-            public function resume(string $workflowId, ?CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \LogicException('lint never resumes');
             }

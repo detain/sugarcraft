@@ -181,7 +181,7 @@ final class WorkflowLivePaneTest extends TestCase
         $engine = new class implements WorkflowEngineInterface {
             public bool $entered = false;
 
-            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 $this->entered = true;
 
@@ -196,7 +196,7 @@ final class WorkflowLivePaneTest extends TestCase
 
             public function pause(string $workflowId): void {}
 
-            public function resume(string $workflowId, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \RuntimeException('not used');
             }

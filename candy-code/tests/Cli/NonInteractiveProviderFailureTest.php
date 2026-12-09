@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -640,7 +640,7 @@ final class NonInteractiveProviderFailureTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken));
             }
@@ -659,7 +659,7 @@ final class NonInteractiveProviderFailureTest extends TestCase
                 throw new \RuntimeException($this->message);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException($this->message));
             }

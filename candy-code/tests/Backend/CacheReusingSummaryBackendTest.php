@@ -9,7 +9,7 @@ use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheReusingSummaryBackend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\SummarisesWithCache;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
@@ -185,7 +185,7 @@ final class CacheReusingSummaryBackendTest extends TestCase
         $error = self::overflowError();
         $engine = new RejectingEngine($seen, $error, thenResolve: 'should never run');
         $pair = CacheReusingSummaryBackend::new(new ToollessStub(), $engine);
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $token->cancel();
 
         $failure = $this->settleFailure($pair->summariseAsync(self::fatToolHistory(rows: 12), 'summarise', $token));
@@ -485,7 +485,7 @@ final class ToollessStub implements Backend
         throw new \LogicException('the summary retry must never touch the tool-less half');
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         throw new \LogicException('the summary retry must never touch the tool-less half');
     }
@@ -513,7 +513,7 @@ final class RejectingEngine implements SummarisesWithCache
         $this->seen['instructions'] = new \ArrayObject();
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $calls = ++$this->seen['calls'];
         $this->seen['histories'][] = $history;

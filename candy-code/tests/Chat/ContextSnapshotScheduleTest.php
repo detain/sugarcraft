@@ -13,7 +13,7 @@ use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\ContextMeasuredMsg;
 use SugarCraft\Code\App\HistoryCompactedMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\ReportsPromptSections;
@@ -280,7 +280,7 @@ final class SectionsDouble implements Backend, ReportsPromptSections
         throw new \LogicException('a settle measurement must not call the model');
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
     {
         throw new \LogicException('a settle measurement must not call the model');
     }

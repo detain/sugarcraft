@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Backend;
 
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\StreamingCommandBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
@@ -851,7 +851,7 @@ printf 'ok\n'
     public function testACancelledCompletionKillsATermTrappingChildAtOnce(): void
     {
         $backend = new StreamingCommandBackend("trap '' TERM; cat > /dev/null; sleep 5");
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $loop = \React\EventLoop\Loop::get();
 
         $promise = $backend->completeAsync([Message::user('hello')], null, $cancellation);
@@ -1183,7 +1183,7 @@ printf 'ok\n'
 
         try {
             $backend = new StreamingCommandBackend($script);
-            $cancellation = new CancellationToken();
+            $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
             $promise = $backend->completeAsync([Message::user('hello')], null, $cancellation);
@@ -1244,7 +1244,7 @@ printf 'ok\n'
             $before = self::ownZombieCount();
 
             for ($i = 0; $i < 2; ++$i) {
-                $cancellation = new CancellationToken();
+                $cancellation = new CancellationSource();
                 $loop = \React\EventLoop\Loop::get();
                 $promise = $backend->completeAsync([Message::user('hello')], null, $cancellation);
                 $flip = $loop->addTimer(0.05, static function () use ($cancellation): void { $cancellation->cancel(); });

@@ -14,7 +14,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Backend\SummarisesWithCache;
@@ -610,7 +610,7 @@ final class SkipTurnBackend implements Backend, ReportsContextWindow
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;
@@ -638,7 +638,7 @@ final class SkipSummaryBackend implements Backend, SummarisesWithCache
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;
@@ -646,7 +646,7 @@ final class SkipSummaryBackend implements Backend, SummarisesWithCache
         return \React\Promise\resolve(Message::assistant($this->reply)->withUsage(Usage::new(100, 0.0)));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->calls++;
 
@@ -683,7 +683,7 @@ final class SkipAheadBackend implements Backend, ReportsContextWindow, Summarise
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->turnCalls++;
@@ -691,7 +691,7 @@ final class SkipAheadBackend implements Backend, ReportsContextWindow, Summarise
         return \React\Promise\resolve(Message::assistant($this->reply));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->summaryCalls++;
 
@@ -747,7 +747,7 @@ final class PendingAheadBackend implements Backend, ReportsContextWindow, Summar
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->turnCalls++;
@@ -755,7 +755,7 @@ final class PendingAheadBackend implements Backend, ReportsContextWindow, Summar
         return \React\Promise\resolve(Message::assistant($this->reply));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->summaryCalls++;
 

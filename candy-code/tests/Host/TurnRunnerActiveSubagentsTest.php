@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\AssistantMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\App\BackendToolEventsMsg;
 use SugarCraft\Code\Host\TurnRunner;
@@ -156,7 +156,7 @@ final class TurnRunnerActiveSubagentsTest extends TestCase
         ], contextWindow: 1_000_000);
         $backend = EngineBackend::new($provider, 'm')->withoutHooks()->withRoot($this->dir)->withTools([]);
 
-        $msg = $this->settle($runner->start($backend, $history, new \ArrayObject(), 1, new CancellationToken(), false)());
+        $msg = $this->settle($runner->start($backend, $history, new \ArrayObject(), 1, new CancellationSource(), false)());
         $this->assertTrue($msg instanceof AssistantMsg || $msg instanceof BackendToolEventsMsg);
 
         return $msg->message;

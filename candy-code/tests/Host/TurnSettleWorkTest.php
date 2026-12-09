@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\PromptSuggestionMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Host\TurnSettleWork;
 use SugarCraft\Code\Memory\AutoMemoryConsolidator;
@@ -219,7 +219,7 @@ final class TurnSettleWorkTest extends TestCase
                 return Message::assistant('suggested next prompt');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return resolve(Message::assistant('suggested next prompt'));
             }

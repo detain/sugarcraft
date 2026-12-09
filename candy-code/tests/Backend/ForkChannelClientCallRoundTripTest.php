@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Backend\Support\SettledPromise;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Backend\ChildChannel;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingClientCall;
 use SugarCraft\Code\Events\PermissionAsked;
@@ -125,7 +125,7 @@ final class ForkChannelClientCallRoundTripTest extends TestCase
 
     public function testASteerThatOvertakesTheReplyIsBuffered(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $steerId = null;
         $backend = $this->c6hClientBackend(static function (PendingClientCall $pending, \Closure $answer) use ($token, &$steerId): void {
             // A steer that arrives while the child is blocked on the client

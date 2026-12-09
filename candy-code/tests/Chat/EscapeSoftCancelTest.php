@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\ContextPressure;
@@ -31,7 +31,7 @@ final class EscapeSoftCancelTest extends TestCase
 {
     public function testTheFirstEscapeOfASteppingTurnAsksForASoftStop(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         [$asked] = self::steppingChat($token)->update(new KeyMsg(KeyType::Escape));
 
         $this->assertTrue($token->isSoftCancelled());
@@ -43,7 +43,7 @@ final class EscapeSoftCancelTest extends TestCase
 
     public function testAnyLaterEscapeCancelsHardHoweverLongAfter(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $token->cancelSoft();
         // No lastEscapeAt: the double-press window is long gone.
         [$cancelled] = self::steppingChat($token)->update(new KeyMsg(KeyType::Escape));
@@ -55,7 +55,7 @@ final class EscapeSoftCancelTest extends TestCase
 
     public function testATurnThatReportsNoStepsKeepsTheDoublePressRule(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = (new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, inFlightCancellation: $token))
             ->withSize(120, 20);
 
@@ -71,7 +71,7 @@ final class EscapeSoftCancelTest extends TestCase
 
     public function testAnEarlierTurnsStepIsNeverShownOrObeyed(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = self::steppingChat($token, stepGeneration: 3);
 
         $this->assertNull($chat->liveStep());
@@ -82,7 +82,7 @@ final class EscapeSoftCancelTest extends TestCase
 
     public function testTheBarNamesTheStepItsPressureAndTheSpendSoFar(): void
     {
-        $bar = self::statusBar(self::steppingChat(new CancellationToken(), overBudget: true));
+        $bar = self::statusBar(self::steppingChat(new CancellationSource(), overBudget: true));
 
         $this->assertStringContainsString('step 2 · ctx 85% · thinking… · Esc to stop, Esc Esc to cancel', $bar);
         $this->assertStringContainsString('$0.0300', $bar, 'the steps billed so far count before the turn settles');
@@ -90,7 +90,7 @@ final class EscapeSoftCancelTest extends TestCase
 
     public function testAnUnpressuredStepShowsNoContextFigure(): void
     {
-        $chat = self::steppingChat(new CancellationToken());
+        $chat = self::steppingChat(new CancellationSource());
         $bar = self::statusBar($chat);
         $glyph = AgentLiveRegistry::brailleFrames()[$chat->agentLive()->spinnerFrame()];
 
@@ -205,7 +205,7 @@ final class EscapeSoftCancelTest extends TestCase
         return [$chat, $inbox];
     }
 
-    private static function steppingChat(CancellationToken $token, int $stepGeneration = 4, bool $overBudget = false, ?float $stamp = null): Chat
+    private static function steppingChat(CancellationSource $token, int $stepGeneration = 4, bool $overBudget = false, ?float $stamp = null): Chat
     {
         $pressure = new ContextPressure($overBudget ? 85_000 : 10_000, 9_000, 1_000, 10_500, 2_000, 500, 80_000, 100_000);
 
@@ -311,7 +311,7 @@ final class EscapeSoftCancelTest extends TestCase
         // The other half of the sign law: a negative stamp is invisible to
         // the in-flight pair check, so the Escape below is a FIRST press —
         // the soft stop, not the hard cancel.
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = self::steppingChat($token, stamp: -(microtime(true) - 0.1));
 
         [$after, $cmd] = $chat->update(new KeyMsg(KeyType::Escape));

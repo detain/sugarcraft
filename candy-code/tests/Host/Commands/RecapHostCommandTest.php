@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\SideQuestionAnsweredMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Host\Commands\BtwHostCommand;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
@@ -144,7 +144,7 @@ final class RecapHostCommandTest extends TestCase
                 throw new \LogicException('a recap is a side call: the async door only, never the sync one');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->asked[] = $history;
 

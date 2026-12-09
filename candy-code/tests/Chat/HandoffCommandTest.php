@@ -10,7 +10,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\CommandRegistry;
@@ -150,7 +150,7 @@ final class HandoffCommandTest extends TestCase
                 throw new \RuntimeException('down');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException("provider\n down"));
             }
@@ -291,7 +291,7 @@ final class HandoffCommandTest extends TestCase
             backend: new EchoBackend(),
             summaryBackend: $summary,
             sessionStore: $this->store,
-            inFlightCancellation: $inFlight ? new CancellationToken() : null,
+            inFlightCancellation: $inFlight ? new CancellationSource() : null,
         );
         TranscriptStore::new($this->store)->save('parent', $chat->history);
 
@@ -334,7 +334,7 @@ final class HandoffCommandTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->asked[] = $history;
 

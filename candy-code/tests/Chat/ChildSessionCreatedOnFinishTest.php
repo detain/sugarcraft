@@ -9,7 +9,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\SuspendedDelegations;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
@@ -109,7 +109,7 @@ final class ChildSessionCreatedOnFinishTest extends TestCase
         $runner->listen(static function (SessionEvent $event) use (&$heard): void {
             $heard[] = $event;
         });
-        $turn = new CancellationToken();
+        $turn = new CancellationSource();
         $runner->start(backend: new EchoBackend(), history: [Message::user('go')], inbox: new \ArrayObject(), generation: self::GENERATION, cancellation: $turn);
 
         $inbox = new \ArrayObject();

@@ -14,7 +14,7 @@ use SugarCraft\Code\App\AgentMessageSentMsg;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\App\App;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\SubAgentActivity;
@@ -41,13 +41,13 @@ final class AgentShellCommandsTest extends TestCase
 {
     private string $session;
 
-    private CancellationToken $token;
+    private CancellationSource $token;
 
     protected function setUp(): void
     {
         Renderer::setAgentView(null);
         $this->session = 'shell-cmds-' . bin2hex(random_bytes(5));
-        $this->token = new CancellationToken();
+        $this->token = new CancellationSource();
     }
 
     protected function tearDown(): void

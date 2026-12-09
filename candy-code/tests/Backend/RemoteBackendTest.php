@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Backend;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\RemoteBackend;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Attach;
@@ -231,7 +231,7 @@ final class RemoteBackendTest extends TestCase
     public function testEscapeEscapeCancelsTheServersTurn(): void
     {
         $host = $this->attached();
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $reply = RemoteBackend::new($host)->completeInteractive([Message::user('long job')], null, $token);
         self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
 

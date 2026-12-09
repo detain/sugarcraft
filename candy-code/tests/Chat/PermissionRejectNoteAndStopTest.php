@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
@@ -149,7 +149,7 @@ final class PermissionRejectNoteAndStopTest extends TestCase
 
     public function testXRefusesAndStopsTheTurnAtItsBoundary(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         [$asking, $ask] = $this->asking($token);
 
         [$answered] = $asking->update(new KeyMsg(KeyType::Char, 'x'));
@@ -171,7 +171,7 @@ final class PermissionRejectNoteAndStopTest extends TestCase
             self::markTestSkipped('an engine turn asks over completeAsync()\'s fork, which needs ext-pcntl.');
         }
 
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $asks = 0;
         $state = InteractiveTurnHarness::settle(
             InteractiveTurnHarness::backend(InteractiveTurnHarness::provider(calls: 3))->completeInteractive(
@@ -196,7 +196,7 @@ final class PermissionRejectNoteAndStopTest extends TestCase
 
     public function testADisarmedPromptIgnoresBothNewKeys(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         [$asking, $ask] = $this->asking($token);
         [$disarmed] = $asking->update(new KeyMsg(KeyType::Char, '/'));
 
@@ -210,7 +210,7 @@ final class PermissionRejectNoteAndStopTest extends TestCase
     }
 
     /** @return array{0: Chat, 1: PendingAsk} */
-    private function asking(?CancellationToken $token = null): array
+    private function asking(?CancellationSource $token = null): array
     {
         $inbox = new \ArrayObject();
         $chat = (new Chat(

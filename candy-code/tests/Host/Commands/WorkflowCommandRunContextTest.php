@@ -139,7 +139,7 @@ final class WorkflowCommandRunContextTest extends TestCase
             /** @var list<array{0: string, 1: array<string, string>}> */
             public array $runs = [];
 
-            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 $this->runs[] = [$workflowPath, $context];
 
@@ -150,7 +150,7 @@ final class WorkflowCommandRunContextTest extends TestCase
             {
             }
 
-            public function resume(string $workflowId, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult('wf-x', WorkflowStatus::Completed);
             }

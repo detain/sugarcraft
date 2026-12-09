@@ -1995,7 +1995,6 @@ candy-code/tests/Memory/ConsolidationPlanTest.php	0.002	8
 candy-code/tests/Tui/ToolTailSlotsTest.php	0.002	5
 candy-code/tests/Renderer/ScanRootMalformedMarkupTest.php	0.002	3
 candy-code/tests/Backend/ForkChannelEofIsUnansweredTest.php	0.002	3
-candy-code/tests/Backend/CancellationTokenListenerTest.php	0.002	4
 candy-code/tests/Host/BackoffUnificationTest.php	0.002	3
 candy-code/tests/Providers/ToolCallParser/TextualRecoveryTest.php	0.002	8
 candy-code/tests/Providers/SglangProviderReachabilityTest.php	0.002	4

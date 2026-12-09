@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Backend;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
@@ -37,7 +37,7 @@ final class ForkChannelReplyAfterCancelTest extends TestCase
         $tracked = new \ReflectionProperty(EngineBackend::class, 'unreapedChildren');
         $before = \array_keys($tracked->getValue());
 
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $events = [];
         /** @var ?PendingAsk $open */
         $open = null;

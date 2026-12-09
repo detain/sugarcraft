@@ -10,7 +10,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\App\BackgroundSessionSpawnedMsg;
@@ -311,7 +311,7 @@ final class ForkCarriesHistoryTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 throw new \LogicException('not used by the background runner');
             }

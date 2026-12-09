@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\App\BackgroundTickMsg;
 use SugarCraft\Code\Chat;
@@ -405,7 +405,7 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
                 return Message::assistant('counted')->withUsage(Usage::new(totalTokens: 1500, costUsd: 0.0025));
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 throw new \LogicException('not used by the background runner');
             }

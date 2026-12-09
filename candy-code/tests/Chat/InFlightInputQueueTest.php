@@ -11,7 +11,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\ContextMeasuredMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\CommandRegistry;
@@ -57,7 +57,7 @@ final class InFlightInputQueueTest extends TestCase
         return (new \ReflectionProperty(Chat::class, 'generation'))->getValue($chat);
     }
 
-    private function cancellationOf(Chat $chat): ?CancellationToken
+    private function cancellationOf(Chat $chat): ?CancellationSource
     {
         return (new \ReflectionProperty(Chat::class, 'inFlightCancellation'))->getValue($chat);
     }
@@ -358,7 +358,7 @@ final class InFlightInputQueueTest extends TestCase
         );
 
         $token = $this->cancellationOf($settled);
-        $this->assertInstanceOf(CancellationToken::class, $token, 'the drained turn is cancellable');
+        $this->assertInstanceOf(CancellationSource::class, $token, 'the drained turn is cancellable');
         $this->assertNotSame($firstToken, $token, 'with its OWN token, not the settled turn(s)');
         $this->assertFalse($token->isCancelled(), 'and it starts uncancelled');
 

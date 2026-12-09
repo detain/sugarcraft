@@ -12,7 +12,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Backend\SummarisesWithCache;
 use SugarCraft\Code\Chat;
@@ -340,7 +340,7 @@ final class SpliceTurnBackend implements Backend, ReportsContextWindow
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;
@@ -376,7 +376,7 @@ final class SpliceSummaryBackend implements Backend, SummarisesWithCache
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;
@@ -385,7 +385,7 @@ final class SpliceSummaryBackend implements Backend, SummarisesWithCache
         return \React\Promise\resolve(Message::assistant($this->reply)->withUsage(Usage::new(100, 0.0)));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->calls++;
         $this->seen = $history;

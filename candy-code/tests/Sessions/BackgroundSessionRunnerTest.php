@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Message;
@@ -385,7 +385,7 @@ final class BackgroundSessionRunnerTest extends TestCase
                 return \SugarCraft\Code\Message::assistant('answer');
             }
 
-            public function completeAsync(array \$history, callable \$onToken = null, ?\SugarCraft\Code\Backend\CancellationToken \$cancellation = null, ?callable \$onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array \$history, callable \$onToken = null, ?\SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): \React\Promise\PromiseInterface
             {
                 throw new \LogicException('the synchronous path is the one this child takes');
             }
@@ -514,7 +514,7 @@ final class BackgroundSessionRunnerTest extends TestCase
                     return SugarCraft\Code\Message::assistant('answer');
                 }
 
-                public function completeAsync(array \$history, callable \$onToken = null, ?SugarCraft\Code\Backend\CancellationToken \$cancellation = null, ?callable \$onEvent = null): React\Promise\PromiseInterface
+                public function completeAsync(array \$history, callable \$onToken = null, ?SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): React\Promise\PromiseInterface
                 {
                     throw new LogicException('not used');
                 }
@@ -1470,7 +1470,7 @@ final class FakeRunnerBackend implements Backend
         return Message::assistant($this->reply);
     }
 
-    public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         throw new \LogicException('not used by the background runner');
     }

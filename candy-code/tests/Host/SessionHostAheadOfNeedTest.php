@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Host;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Backend\SummarisesWithCache;
 use SugarCraft\Code\Host\SessionHost;
@@ -309,7 +309,7 @@ final class AheadBackend implements Backend, ReportsContextWindow, SummarisesWit
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->turnCalls++;
@@ -318,7 +318,7 @@ final class AheadBackend implements Backend, ReportsContextWindow, SummarisesWit
         return \React\Promise\resolve(Message::assistant($this->reply));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->summaryCalls++;
         $this->summarySeen = $history;

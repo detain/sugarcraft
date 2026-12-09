@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Host\Commands;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandResult;
@@ -153,7 +153,7 @@ final class WorkflowRunLintTest extends TestCase
             /** @var list<array{0: string, 1: array<string, string>}> */
             public array $runs = [];
 
-            public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult
             {
                 $this->runs[] = [$workflowPath, $context];
 
@@ -164,7 +164,7 @@ final class WorkflowRunLintTest extends TestCase
             {
             }
 
-            public function resume(string $workflowId, ?CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult('wf-d1', WorkflowStatus::Completed);
             }

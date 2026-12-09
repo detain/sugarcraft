@@ -12,7 +12,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheReusingSummaryBackend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\SummarisesWithCache;
@@ -161,7 +161,7 @@ final class CacheReusingSummaryRouteTest extends TestCase
                 throw new \LogicException('not used');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->seen['history'] = $history;
 
@@ -256,7 +256,7 @@ final class CacheReusingSummaryRouteTest extends TestCase
     public function testACancelledTokenRejectsBeforeAnyRequest(): void
     {
         $provider = new ScriptedProvider([new CompleteResponse(content: 'never')]);
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $token->cancel();
 
         $failure = null;
@@ -320,14 +320,14 @@ final class CacheReusingSummaryRouteTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->seen['via'] = 'complete';
 
                 return \React\Promise\resolve(Message::assistant($this->reply));
             }
 
-            public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+            public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
             {
                 $this->seen['via'] = 'summarise';
                 $this->seen['history'] = $history;

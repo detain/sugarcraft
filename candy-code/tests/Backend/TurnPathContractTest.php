@@ -52,7 +52,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\AssistantMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\App\BackendToolEventsMsg;
 use SugarCraft\Code\Cli\ArgvParser;
@@ -449,7 +449,7 @@ final class TurnPathContractTest extends TestCase
         $runner = TurnRunner::new();
         $inbox = new \ArrayObject();
         $wrapped = TurnRunner::backendForTurn($engine, $capUsd, 0.0, null, null, SessionPermissionMemo::new());
-        $thunk = $runner->start($wrapped, [Message::user('go')], $inbox, 1, new CancellationToken(), false, transcripts: null, sessionId: null);
+        $thunk = $runner->start($wrapped, [Message::user('go')], $inbox, 1, new CancellationSource(), false, transcripts: null, sessionId: null);
         $msg = $this->resolveDispatchedTurn($thunk());
 
         $this->assertTrue($msg instanceof AssistantMsg || $msg instanceof BackendToolEventsMsg);

@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Host;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Goal\GoalMode;
 use SugarCraft\Code\Goal\GoalState;
@@ -152,7 +152,7 @@ final class GoalHostLoopTest extends TestCase
 
         self::addMarker($host, GoalState::new(GoalMode::Goal, 'ship the demo'));
         $generation = self::property($host, 'generation');
-        self::setProperty($host, 'turn', new CancellationToken());
+        self::setProperty($host, 'turn', new CancellationSource());
         self::setProperty($host, 'queue', ['the user typed this next']);
 
         self::invoke($host, GoalState::new(GoalMode::Goal, 'ship the demo'), $generation);
@@ -177,7 +177,7 @@ final class GoalHostLoopTest extends TestCase
 
         // Stale generation (a cancel already moved on): the usage still
         // lands — the call was really made — but the decision never does.
-        self::setProperty($host, 'turn', new CancellationToken());
+        self::setProperty($host, 'turn', new CancellationSource());
         $stale = new GoalJudgedMsg(self::property($host, 'generation') + 1, 's', GoalVerdict::new(true, 99, []), null, Usage::new(10, 0.002));
         self::invokeLand($host, $stale);
 
@@ -202,7 +202,7 @@ final class GoalHostLoopTest extends TestCase
         $this->drain($host);
         self::addMarker($host, GoalState::new(GoalMode::Goal, 'ship the demo'));
 
-        self::setProperty($host, 'turn', new CancellationToken());
+        self::setProperty($host, 'turn', new CancellationSource());
         self::invoke($host, GoalState::new(GoalMode::Goal, 'ship the demo'), self::property($host, 'generation'));
 
         $listing = $this->listing($host);

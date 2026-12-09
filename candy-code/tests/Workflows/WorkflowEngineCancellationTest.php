@@ -10,7 +10,7 @@ use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
@@ -20,7 +20,7 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
 
 /**
  * Chat's double-Escape reaches a live workflow run through the
- * {@see CancellationToken} `WorkflowEngine::run()`/`resume()` take: a cancel
+ * {@see CancellationSource} `WorkflowEngine::run()`/`resume()` take: a cancel
  * calls `AgentWorkerPool::cancelAll()` on the stage's live pool at once (the
  * run's fiber is suspended in that pool and cannot look at a flag), and the
  * stage loop then stops with a Cancelled result.
@@ -41,7 +41,7 @@ final class WorkflowEngineCancellationTest extends TestCase
 
     public int $cancelAlls = 0;
 
-    public ?CancellationToken $cancelDuring = null;
+    public ?CancellationSource $cancelDuring = null;
 
     public ?string $cancelOnTask = null;
 
@@ -75,7 +75,7 @@ final class WorkflowEngineCancellationTest extends TestCase
 
     public function testACancelMidStageStopsTheStagesAgentsAndEveryLaterStage(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $this->cancelDuring = $token;
         $this->cancelOnTask = 'do a';
 
@@ -92,7 +92,7 @@ final class WorkflowEngineCancellationTest extends TestCase
     /** Esc Esc before the fiber's first tick: nothing is dispatched at all. */
     public function testATokenCancelledBeforeTheRunStartsDispatchesNothing(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $token->cancel();
 
         $result = $this->engine()->run('three', [], $token);
@@ -105,7 +105,7 @@ final class WorkflowEngineCancellationTest extends TestCase
     /** A cancel after the stage's last agent settled still stops the run there. */
     public function testACancelBetweenStagesStopsBeforeTheNextOne(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $this->cancelDuring = $token;
         $this->cancelOnTask = 'do b';
 
@@ -119,7 +119,7 @@ final class WorkflowEngineCancellationTest extends TestCase
 
     public function testAnUncancelledTokenChangesNothing(): void
     {
-        $result = $this->engine()->run('three', [], new CancellationToken());
+        $result = $this->engine()->run('three', [], new CancellationSource());
 
         self::assertSame(['do a', 'do b', 'do c'], $this->dispatched);
         self::assertSame(WorkflowStatus::Completed, $result->status);
@@ -132,7 +132,7 @@ final class WorkflowEngineCancellationTest extends TestCase
      */
     public function testTheEngineLetsGoOfTheTokenWhenTheRunReturns(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $this->engine()->run('three', [], $token);
 
         $token->cancel();
@@ -144,13 +144,13 @@ final class WorkflowEngineCancellationTest extends TestCase
     public function testResumeHonoursTheTokenToo(): void
     {
         $engine = $this->engine();
-        $this->cancelDuring = new CancellationToken();
+        $this->cancelDuring = new CancellationSource();
         $this->cancelOnTask = 'do a';
         $first = $engine->run('three', [], $this->cancelDuring);
         $engine->pause($first->workflowId);
         $this->dispatched = [];
 
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $this->cancelDuring = $token;
         $result = $engine->resume($first->workflowId, $token);
 

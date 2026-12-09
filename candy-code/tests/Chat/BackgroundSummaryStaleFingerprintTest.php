@@ -9,7 +9,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Compaction\HistoryFingerprint;
@@ -327,7 +327,7 @@ final class StaleFingerprintTurnBackend implements Backend, ReportsContextWindow
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         return \React\Promise\resolve(Message::assistant($this->reply));
@@ -353,7 +353,7 @@ final class StaleFingerprintSummaryBackend implements Backend
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;

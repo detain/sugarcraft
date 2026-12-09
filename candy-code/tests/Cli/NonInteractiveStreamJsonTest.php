@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ObservesReasoning;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
@@ -71,7 +71,7 @@ final class NonInteractiveStreamJsonTest extends TestCase
                 return Message::assistant($this->answer);
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
             {
                 throw new \LogicException('not used on the sync -p path');
             }
@@ -161,7 +161,7 @@ final class NonInteractiveStreamJsonTest extends TestCase
                 return Message::assistant('capped');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
             {
                 throw new \LogicException('not used');
             }
@@ -194,7 +194,7 @@ final class NonInteractiveStreamJsonTest extends TestCase
                 throw new \RuntimeException('provider exploded');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
             {
                 throw new \LogicException('not used');
             }

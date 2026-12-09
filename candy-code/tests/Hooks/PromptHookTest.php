@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Hooks;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Hooks\BoundedHookInterface;
 use SugarCraft\Code\Hooks\HookContext;
@@ -572,7 +572,7 @@ final class PromptHookTest extends TestCase
             public function completeAsync(
                 array $history,
                 ?callable $onToken = null,
-                ?CancellationToken $cancellation = null,
+                ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): PromiseInterface {
                 return \React\Promise\resolve($this->complete($history));

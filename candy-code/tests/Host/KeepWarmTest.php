@@ -11,7 +11,7 @@ use SugarCraft\Code\App\IdleCompactTickMsg;
 use SugarCraft\Code\App\KeepWarmPingedMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheHealthWatch;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Backend\SummarisesWithCache;
 use SugarCraft\Code\Chat;
@@ -586,7 +586,7 @@ final class WarmHostBackend implements Backend, ReportsContextWindow, Summarises
     public function completeAsync(
         array $history,
         ?callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->turnCalls++;
@@ -594,7 +594,7 @@ final class WarmHostBackend implements Backend, ReportsContextWindow, Summarises
         return \React\Promise\resolve(Message::assistant('.'));
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         $this->summaryCalls++;
 

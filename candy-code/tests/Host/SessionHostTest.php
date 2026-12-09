@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingClientCall;
 use SugarCraft\Code\Backend\QueueMode;
@@ -415,7 +415,7 @@ final class SessionHostTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 for ($i = \count($history) - 1; $i >= 0; $i--) {
                     if ($history[$i]->role === Role::User) {

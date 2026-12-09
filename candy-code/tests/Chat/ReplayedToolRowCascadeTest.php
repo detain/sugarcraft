@@ -10,7 +10,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Core\TickRequest;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\BackendToolEventsMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\ToolFinished;
@@ -179,7 +179,7 @@ final class ReplayedToolRowCascadeTest extends TestCase
                 throw new \LogicException('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 ($onEvent)(new ToolStarted('c1', 'bash', ['command' => 'ls']));
 
@@ -210,7 +210,7 @@ final class ReplayedToolRowCascadeTest extends TestCase
                 throw new \LogicException('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->onEvent = $onEvent;
 
@@ -231,7 +231,7 @@ final class ReplayedToolRowCascadeTest extends TestCase
 
     private function runStart(Backend $backend): PromiseInterface
     {
-        $thunk = TurnRunner::new()->start($backend, [Message::user('go')], new \ArrayObject(), self::GENERATION, new CancellationToken());
+        $thunk = TurnRunner::new()->start($backend, [Message::user('go')], new \ArrayObject(), self::GENERATION, new CancellationSource());
 
         return $thunk();
     }

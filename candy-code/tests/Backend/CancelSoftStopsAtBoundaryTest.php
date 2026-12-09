@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Backend;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\StepStarted;
@@ -45,7 +45,7 @@ final class CancelSoftStopsAtBoundaryTest extends TestCase
     public function testASoftCancelLetsTheStepFinishAndMakesNoFurtherCall(): void
     {
         self::requireFork();
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $steps = [];
         $events = [];
 
@@ -79,7 +79,7 @@ final class CancelSoftStopsAtBoundaryTest extends TestCase
     public function testAHardCancelAfterASoftOneStillTearsTheTurnDown(): void
     {
         self::requireFork();
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $loop = Loop::get();
 
         $state = InteractiveTurnHarness::settle(
@@ -133,14 +133,14 @@ final class CancelSoftStopsAtBoundaryTest extends TestCase
 
     public function testTheTokenCarriesBothStrengths(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         self::assertFalse($token->isSoftCancelled());
 
         $token->cancelSoft();
         self::assertTrue($token->isSoftCancelled());
         self::assertFalse($token->isCancelled(), 'soft is not hard');
 
-        $hard = new CancellationToken();
+        $hard = new CancellationSource();
         $hard->cancel();
         self::assertTrue($hard->isSoftCancelled(), 'a hard cancel implies the soft one');
     }

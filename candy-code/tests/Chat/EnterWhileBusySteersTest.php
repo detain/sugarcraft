@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\App\App;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\SocketSteerInbox;
@@ -33,7 +33,7 @@ final class EnterWhileBusySteersTest extends TestCase
 
     public function testEnterMidTurnSteersTheRunningTurn(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
 
         [$next, $cmd] = $this->busy($token, 'check the fixtures first')->update(new KeyMsg(KeyType::Enter));
 
@@ -49,7 +49,7 @@ final class EnterWhileBusySteersTest extends TestCase
 
     public function testATurnThatCannotTakeASteerQueuesItInstead(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = (new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, inFlightCancellation: $token, inputBuf: 'later'))
             ->withSize(120, 20);
 
@@ -59,7 +59,7 @@ final class EnterWhileBusySteersTest extends TestCase
         $this->assertSame(['later'], $next->queuedPrompts());
         $this->assertStringStartsWith('Queued (1 waiting)', $next->history[array_key_last($next->history)]->content);
 
-        $stopping = new CancellationToken();
+        $stopping = new CancellationSource();
         $stopping->cancelSoft();
         [$refused] = $this->busy($stopping, 'too late')->update(new KeyMsg(KeyType::Enter));
         $this->assertSame([], $stopping->takeSteers(), 'a turn already stopping has no next step');
@@ -71,7 +71,7 @@ final class EnterWhileBusySteersTest extends TestCase
         // ISS-051 (review fix): the queue is a draft egress exactly like submit.
         $chip = '[Pasted text #3 +2 lines]';
         $payload = "ship the notes\nboth of them";
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = (new Chat(
             history: [Message::user('go')],
             backend: new EchoBackend(),
@@ -90,7 +90,7 @@ final class EnterWhileBusySteersTest extends TestCase
 
     public function testTabMidTurnQueuesWithoutSteeringAndTheShellYieldsIt(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = $this->busy($token, 'then update the docs');
 
         $app = App::new(new ScriptedProvider([]), 'm')->withChat($chat)->withPane(Pane::Chat);
@@ -144,7 +144,7 @@ final class EnterWhileBusySteersTest extends TestCase
         $this->assertSame('again', $next->history[array_key_last(array_filter($next->history, static fn (Message $m): bool => $m->userVisible && $m->role->value === 'user'))]->content);
     }
 
-    private function busy(CancellationToken $token, string $draft): Chat
+    private function busy(CancellationSource $token, string $draft): Chat
     {
         return (new Chat(
             history: [Message::user('go')],

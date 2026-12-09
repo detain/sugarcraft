@@ -9,7 +9,7 @@ use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Host\SessionEvent;
@@ -263,7 +263,7 @@ final class ServedPromptSuggestionTest extends TestCase
                 return new Message(Role::Assistant, 'unreachable synchronously', 0, usage: Usage::new(20, 0.002));
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 ++$this->asked;
                 $deferred = new Deferred();

@@ -9,7 +9,7 @@ use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookDispatcher;
@@ -314,7 +314,7 @@ final class WorkflowStageHookEventsTest extends TestCase
         $registry = new WorkflowRegistry();
         $registry->register($this->wf6RegisterTwo($registry));
 
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $engine = $this->wf6Engine(
             $registry,
             $this->wf6RecorderDispatcher($trace),
@@ -491,7 +491,7 @@ final class WorkflowStageHookEventsTest extends TestCase
         $hooks->armWorkflow(null);
 
         $double = new class implements WorkflowEngineInterface {
-            public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \LogicException('not reached here');
             }
@@ -501,7 +501,7 @@ final class WorkflowStageHookEventsTest extends TestCase
                 throw new \LogicException('not reached here');
             }
 
-            public function resume(string $workflowId, ?CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \LogicException('not reached here');
             }

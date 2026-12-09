@@ -777,7 +777,7 @@ final class BudgetCommandTest extends TestCase
             public function completeAsync(
                 array $history,
                 callable $onToken = null,
-                ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null,
+                ?\SugarCraft\Async\CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): \React\Promise\PromiseInterface {
                 $this->calls++;

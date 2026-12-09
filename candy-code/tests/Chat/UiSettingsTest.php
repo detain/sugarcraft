@@ -12,7 +12,7 @@ use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\MouseMode;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Chat;
@@ -134,7 +134,7 @@ final class UiSettingsTest extends TestCase
         $this->writeConfig(['queueMode' => 'followup']);
         self::assertSame(QueueMode::Followup, QueueMode::onEnter());
 
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         [$next] = $this->midTurn($token, 'then the docs')->update(new KeyMsg(KeyType::Enter));
 
         self::assertSame(['then the docs'], $next->queuedPrompts(), 'followup queues the message');
@@ -145,7 +145,7 @@ final class UiSettingsTest extends TestCase
     public function testInterruptStopsTheTurnAtItsStepAndQueuesTheMessage(): void
     {
         $this->writeConfig(['queueMode' => 'interrupt']);
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = $this->midTurn($token, 'stop, do this instead', [
             Message::user('go'),
             Message::toolRunning(new \SugarCraft\Code\ToolCall('Bash', ['command' => 'sleep 600'], 'call_run')),
@@ -323,7 +323,7 @@ final class UiSettingsTest extends TestCase
 
     /** @param list<Message>|null $history */
     private function midTurn(
-        CancellationToken $token,
+        CancellationSource $token,
         string $draft,
         ?array $history = null,
         ?\SugarCraft\Code\Events\StepStarted $step = null,

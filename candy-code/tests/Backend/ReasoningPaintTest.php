@@ -14,7 +14,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\ObservesReasoning;
 use SugarCraft\Code\Chat;
@@ -835,7 +835,7 @@ final class ReasoningRecorderBackend implements ObservesReasoning
      * first thought and the settle, and so does this one. Call
      * {@see settle()} when the test wants the turn to end.
      */
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
     {
         $this->asyncArgsSeen = func_num_args();
         $this->complete($history, $onToken, $onEvent, $onReasoning);
@@ -865,7 +865,7 @@ final class PlainArityBackend implements Backend
         return Message::assistant('plain');
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         $this->argsSeen = func_num_args();
 

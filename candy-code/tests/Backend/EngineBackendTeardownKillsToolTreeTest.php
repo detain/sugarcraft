@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Backend;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Agents\AgentManager;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
@@ -70,7 +70,7 @@ final class EngineBackendTeardownKillsToolTreeTest extends TestCase
         ]);
         $backend = EngineBackend::new($provider, 'm')->withTools([new Bash($this->dir)]);
 
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $seen = [];
         $loop = Loop::get();
         $probe = $loop->addPeriodicTimer(0.05, function () use ($marker, $cancellation, &$seen): void {
@@ -113,7 +113,7 @@ final class EngineBackendTeardownKillsToolTreeTest extends TestCase
         $manager->register(RosterAgent::named('coder', ['Bash'], maxTurns: 5));
         $backend = EngineBackend::new($provider, 'm')->withTools([$bash, new TaskTool($manager)]);
 
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $loop = Loop::get();
         $loop->addTimer(0.8, static function () use ($cancellation): void {
             $cancellation->cancel();

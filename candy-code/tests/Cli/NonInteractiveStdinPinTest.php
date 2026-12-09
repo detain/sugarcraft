@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Message;
@@ -321,7 +321,7 @@ final class NonInteractiveStdinPinTest extends TestCase
             public function completeAsync(
                 array $history,
                 callable $onToken = null,
-                ?CancellationToken $cancellation = null,
+                ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): \React\Promise\PromiseInterface {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));

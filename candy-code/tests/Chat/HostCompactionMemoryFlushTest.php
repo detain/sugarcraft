@@ -12,7 +12,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheReusingSummaryBackend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\SummarisesWithCache;
@@ -120,12 +120,12 @@ final class HostCompactionMemoryFlushTest extends TestCase
                 return Message::assistant('1.');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\resolve(Message::assistant('1.'));
             }
 
-            public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+            public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
             {
                 return \React\Promise\resolve(Message::assistant('1.'));
             }

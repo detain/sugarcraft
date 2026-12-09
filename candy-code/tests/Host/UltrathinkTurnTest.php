@@ -34,7 +34,7 @@ namespace SugarCraft\Code\Tests\Host;
 
 use OpenAI\Contracts\ClientContract;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Host\TurnRunner;
@@ -75,7 +75,7 @@ final class UltrathinkTurnTest extends TestCase
             [Message::user('ultrathink about the flaky deploy')],
             new \ArrayObject(),
             1,
-            new CancellationToken(),
+            new CancellationSource(),
             false,
             notices: RuntimeNoticeSink::current(),
         );
@@ -94,7 +94,7 @@ final class UltrathinkTurnTest extends TestCase
             Message::user('thanks'),
         ];
 
-        $thunk = TurnRunner::new()->start($backend, $history, new \ArrayObject(), 2, new CancellationToken(), false);
+        $thunk = TurnRunner::new()->start($backend, $history, new \ArrayObject(), 2, new CancellationSource(), false);
 
         self::assertNull(self::dispatched($thunk)->reasoningEffort(), 'the latest typed row carries no keyword; the saved tier (unset) rules');
     }
@@ -115,7 +115,7 @@ final class UltrathinkTurnTest extends TestCase
             ),
         ];
 
-        $thunk = TurnRunner::new()->start($backend, $history, new \ArrayObject(), 1, new CancellationToken(), false);
+        $thunk = TurnRunner::new()->start($backend, $history, new \ArrayObject(), 1, new CancellationSource(), false);
 
         self::assertSame('max', self::dispatched($thunk)->reasoningEffort(), 'the same typed row still rules the whole turn');
     }
@@ -132,7 +132,7 @@ final class UltrathinkTurnTest extends TestCase
             [Message::user('ultrathink this please')],
             new \ArrayObject(),
             1,
-            new CancellationToken(),
+            new CancellationSource(),
             false,
             notices: RuntimeNoticeSink::current(),
         );
@@ -154,7 +154,7 @@ final class UltrathinkTurnTest extends TestCase
             $history,
             new \ArrayObject(),
             1,
-            new CancellationToken(),
+            new CancellationSource(),
             false,
             notices: RuntimeNoticeSink::current(),
         );
@@ -170,7 +170,7 @@ final class UltrathinkTurnTest extends TestCase
             [Message::user('the docs say to type `ultrathink` for a deeper answer')],
             new \ArrayObject(),
             1,
-            new CancellationToken(),
+            new CancellationSource(),
             false,
             notices: RuntimeNoticeSink::current(),
         );
@@ -210,7 +210,7 @@ final class UltrathinkTurnTest extends TestCase
             $history,
             new \ArrayObject(),
             1,
-            new CancellationToken(),
+            new CancellationSource(),
             false,
             notices: RuntimeNoticeSink::current(),
         );

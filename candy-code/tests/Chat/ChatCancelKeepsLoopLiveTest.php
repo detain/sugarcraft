@@ -11,7 +11,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\App\AssistantMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Support\ProcessContainment;
@@ -97,7 +97,7 @@ final class ChatCancelKeepsLoopLiveTest extends TestCase
     public function testCancellingAForkedPayloadCommandKeepsTheLoopTurningWhileTheTreeDies(): void
     {
         $marker = 'sleep 30.' . \random_int(100000, 999999);
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $method = new \ReflectionMethod(Chat::class, 'forkedPayloadCmd');
         $cmd = $method->invoke(
             null,

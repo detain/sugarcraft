@@ -33,7 +33,7 @@ final class ContextAssumedLabelTest extends TestCase
                 return (new EchoBackend())->complete($history, $onToken, $onEvent);
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return (new EchoBackend())->completeAsync($history, $onToken, $cancellation, $onEvent);
             }

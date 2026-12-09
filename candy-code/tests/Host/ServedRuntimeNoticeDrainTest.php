@@ -35,7 +35,7 @@ use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
@@ -245,7 +245,7 @@ final class ServedRuntimeNoticeDrainTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 if ($this->toRecord !== '') {
                     RuntimeNoticeSink::current()->record($this->toRecord);

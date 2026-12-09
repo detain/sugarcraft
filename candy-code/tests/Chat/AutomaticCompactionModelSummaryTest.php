@@ -11,7 +11,7 @@ use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
@@ -227,7 +227,7 @@ final class AutomaticCompactionModelSummaryTest extends TestCase
         return (new \ReflectionProperty(Chat::class, 'generation'))->getValue($chat);
     }
 
-    private function cancellationOf(Chat $chat): ?CancellationToken
+    private function cancellationOf(Chat $chat): ?CancellationSource
     {
         return (new \ReflectionProperty(Chat::class, 'inFlightCancellation'))->getValue($chat);
     }
@@ -317,7 +317,7 @@ final class AutomaticCompactionModelSummaryTest extends TestCase
         $this->assertNotNull($this->latchOf($parked), 'the summarization latch is armed');
         $this->assertSame($before, $this->generationOf($parked), 'no turn has started, so no generation was consumed');
         $parkedToken = $this->cancellationOf($parked);
-        $this->assertInstanceOf(CancellationToken::class, $parkedToken, 'the parked summarization has a token to cancel');
+        $this->assertInstanceOf(CancellationSource::class, $parkedToken, 'the parked summarization has a token to cancel');
         $this->assertFalse($parkedToken->isCancelled(), 'and nothing has cancelled it yet');
         $this->assertSame('', $parked->inputBuf, 'the draft was consumed by pressing Enter');
     }
@@ -1744,7 +1744,7 @@ final class AutomaticCompactionModelSummaryTest extends TestCase
         $chat = $this->chat(self::compactablePairs(), $this->generousSummarizer(), $main);
         [$parked] = $this->submit($chat);
         $token = $this->cancellationOf($parked);
-        $this->assertInstanceOf(CancellationToken::class, $token, 'fixture: the parked call carries a token');
+        $this->assertInstanceOf(CancellationSource::class, $token, 'fixture: the parked call carries a token');
         $this->assertFalse($token->isCancelled(), 'and it is not cancelled yet');
 
         [$first] = $parked->update(new KeyMsg(KeyType::Escape, ''));
@@ -1777,7 +1777,7 @@ final class AutomaticCompactionModelSummaryTest extends TestCase
 
         [$parked, $cmd] = $this->submit($chat);
         $token = $this->cancellationOf($parked);
-        $this->assertInstanceOf(CancellationToken::class, $token, 'fixture: the parked call carries a token');
+        $this->assertInstanceOf(CancellationSource::class, $token, 'fixture: the parked call carries a token');
 
         [$first] = $parked->update(new KeyMsg(KeyType::Escape, ''));
         [$cancelled] = $first->update(new KeyMsg(KeyType::Escape, ''));
@@ -1900,7 +1900,7 @@ final class RecordingTurnBackend implements Backend, ReportsContextWindow
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->seen[] = $history;
@@ -1931,7 +1931,7 @@ final class CountingSummaryBackend implements Backend
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;
@@ -1961,7 +1961,7 @@ final class BillingSummaryBackend implements Backend
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;
@@ -1983,7 +1983,7 @@ final class FailingSummaryBackend implements Backend
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         return \React\Promise\reject(new \RuntimeException($this->why));
@@ -2018,7 +2018,7 @@ final class TokenPollingSummaryBackend implements Backend
     public function completeAsync(
         array $history,
         callable $onToken = null,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
         $this->calls++;

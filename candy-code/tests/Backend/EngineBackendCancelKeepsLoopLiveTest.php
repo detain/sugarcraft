@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Backend;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
@@ -77,7 +77,7 @@ final class EngineBackendCancelKeepsLoopLiveTest extends TestCase
         $tracked = new \ReflectionProperty(EngineBackend::class, 'unreapedChildren');
         $before = \array_keys($tracked->getValue());
 
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $promise = $backend->completeAsync([Message::user('go')], null, $cancellation);
         $turnChild = \array_values(\array_diff(\array_keys($tracked->getValue()), $before))[0] ?? null;
         self::assertIsInt($turnChild, 'fixture: completeAsync() did not fork a turn child');

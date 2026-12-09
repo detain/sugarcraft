@@ -658,7 +658,7 @@ final class KeyBindingDriftTest extends TestCase
     }
 
     /** An engine turn in flight with $draft in the box (roadmap 1.C-3). */
-    private function midTurn(\SugarCraft\Code\Backend\CancellationToken $token, string $draft): Chat
+    private function midTurn(\SugarCraft\Async\CancellationSource $token, string $draft): Chat
     {
         return (new Chat(
             history: [Message::user('go')],
@@ -694,7 +694,7 @@ final class KeyBindingDriftTest extends TestCase
             // into the running turn through its handle — and is held on the
             // queue as the fallback for a turn that ends before reading it.
             'chat.steer' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 [$next] = $this->midTurn($token, 'look at the tests first')->update($k[0]);
                 $this->assertSame('', $next->inputBuf);
                 $this->assertSame(['look at the tests first'], array_column($token->takeSteers(), 'text'), 'Enter steers the running turn');
@@ -702,7 +702,7 @@ final class KeyBindingDriftTest extends TestCase
                 $this->assertTrue($next->inFlight, 'the turn runs on');
             },
             'chat.queue' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 $chat = $this->midTurn($token, 'then update the docs');
                 $this->assertTrue($chat->queueOwnsTab(), 'fixture: the shell yields Tab on this predicate');
                 [$next] = $chat->update($k[0]);
@@ -1097,7 +1097,7 @@ final class KeyBindingDriftTest extends TestCase
             // An engine turn that has reported a step (1.C-4a): one press
             // asks the fork to stop at the step boundary and the turn runs on.
             'chat.stop' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 $chat = (new Chat(
                     history: [Message::user('go'), Message::toolRunning(new ToolCall('Bash', ['command' => 'sleep 600'], 'call_run'))],
                     backend: new EchoBackend(),
@@ -1838,7 +1838,7 @@ final class KeyBindingDriftTest extends TestCase
                 $this->assertStringContainsString('too risky', implode("\n", array_map(static fn (Message $m): string => $m->content, $answered->history)));
             },
             'permission.stop' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 [$blocked] = (new Chat(history: [Message::user('clean up')], backend: new EchoBackend(), inFlightCancellation: $token))
                     ->withSize(100, 30)
                     ->update(new PermissionRequestMsg(
@@ -1967,7 +1967,7 @@ final class KeyBindingDriftTest extends TestCase
             // P-D3: the dashboard's c/r/s act on the runs, through their
             // mailboxes. Through App::update(), the live route.
             'agents.cancel' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 [$app, $session] = $this->dashboardOn($this->stripApp($token), 'run-2');
 
                 [$asked] = $app->update($k[0]);
@@ -2206,13 +2206,13 @@ final class KeyBindingDriftTest extends TestCase
                 }
             },
             'strip.cancel' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 $this->stripApp($token)->withAgentStripFocus('run-2')->update($k[0]);
                 $this->assertSame(['call_2'], $token->takeToolCancels(), 'only that run\'s Task call is stopped');
                 $this->assertFalse($token->isSoftCancelled(), 'the turn carries on');
             },
             'strip.dismiss' => function (array $k): void {
-                $token = new \SugarCraft\Code\Backend\CancellationToken();
+                $token = new \SugarCraft\Async\CancellationSource();
                 $app = $this->stripApp($token, finishedThird: true);
                 [$after] = $app->withAgentStripFocus('run-3')->update($k[0]);
                 $this->assertSame(['run-1', 'run-2'], array_map(static fn ($s): string => $s->id, $after->agentStripItems()), 'a finished run is dismissed');
@@ -3310,7 +3310,7 @@ final class KeyBindingDriftTest extends TestCase
      * An App over a chat whose turn runs three delegated runs (`run-1..3`
      * under Task calls `call_1..3`), live on the agents strip (P-B3).
      */
-    private function stripApp(?\SugarCraft\Code\Backend\CancellationToken $token = null, bool $finishedThird = false): App
+    private function stripApp(?\SugarCraft\Async\CancellationSource $token = null, bool $finishedThird = false): App
     {
         $manager = new AgentManager($this->provider, new SkillRegistry());
         $manager->register(\SugarCraft\Code\Tests\Support\RosterAgent::named('explore'));
@@ -3323,7 +3323,7 @@ final class KeyBindingDriftTest extends TestCase
             backend: new EchoBackend(),
             inFlight: true,
             generation: 1,
-            inFlightCancellation: $token ?? new \SugarCraft\Code\Backend\CancellationToken(),
+            inFlightCancellation: $token ?? new \SugarCraft\Async\CancellationSource(),
             agentManager: $manager,
         ))->withSize(120, 20);
         foreach ([1, 2, 3] as $n) {

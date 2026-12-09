@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\AssistantMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\App\BackendToolEventsMsg;
@@ -98,7 +98,7 @@ final class TurnRunnerLedgerTest extends TestCase
     public function testABackendThatRunsNoEngineTurnIsLeftAlone(): void
     {
         $runner = TurnRunner::new();
-        $thunk = $runner->start(new EchoBackend(), self::history(), new \ArrayObject(), 1, new CancellationToken(), false);
+        $thunk = $runner->start(new EchoBackend(), self::history(), new \ArrayObject(), 1, new CancellationSource(), false);
 
         $this->settle($thunk());
 
@@ -115,7 +115,7 @@ final class TurnRunnerLedgerTest extends TestCase
         ], contextWindow: 1_000_000);
         $backend = EngineBackend::new($provider, 'm')->withoutHooks()->withRoot($this->dir)->withTools([self::echoTool()]);
 
-        $thunk = $runner->start($backend, self::history(), new \ArrayObject(), 1, new CancellationToken(), false, transcripts: $transcripts, sessionId: $sessionId);
+        $thunk = $runner->start($backend, self::history(), new \ArrayObject(), 1, new CancellationSource(), false, transcripts: $transcripts, sessionId: $sessionId);
         $msg = $this->settle($thunk());
 
         $this->assertTrue($msg instanceof AssistantMsg || $msg instanceof BackendToolEventsMsg);

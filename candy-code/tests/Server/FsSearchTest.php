@@ -9,7 +9,7 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Host\TurnRunner;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Methods\FsMethods;
@@ -152,7 +152,7 @@ final class FsSearchTest extends TestCase
         self::assertSame(['first-note.md'], $this->search(['query' => 'first'])['matches']);
 
         $runner = TurnRunner::new();
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $backend = self::backendWithOneTurn();
         $run = $runner->start(
             backend: $backend,
@@ -186,7 +186,7 @@ final class FsSearchTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->deferred = new Deferred();
 

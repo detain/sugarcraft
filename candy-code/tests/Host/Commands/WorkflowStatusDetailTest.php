@@ -253,7 +253,7 @@ final class WorkflowStatusDetailTest extends TestCase
     private function pausedStub(): WorkflowEngineInterface
     {
         return new class () implements WorkflowEngineInterface {
-            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \LogicException('status tests never run a workflow');
             }
@@ -263,7 +263,7 @@ final class WorkflowStatusDetailTest extends TestCase
                 throw new \LogicException('status tests never pause');
             }
 
-            public function resume(string $workflowId, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 throw new \LogicException('status tests never resume');
             }

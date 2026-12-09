@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\MessageMode;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
@@ -291,7 +291,7 @@ final class AgentsWorkflowMethodsTest extends TestCase
             {
             }
 
-            public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult
             {
                 $this->calls[] = [$workflowPath, $context];
                 $id = 'wf_' . $workflowPath . '_' . \count($this->calls);
@@ -304,7 +304,7 @@ final class AgentsWorkflowMethodsTest extends TestCase
             {
             }
 
-            public function resume(string $workflowId, ?CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult($workflowId, WorkflowStatus::Completed);
             }

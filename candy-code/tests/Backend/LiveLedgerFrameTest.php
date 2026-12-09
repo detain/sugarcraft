@@ -10,7 +10,7 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\App\BackendToolEventsMsg;
 use SugarCraft\Code\Chat;
@@ -182,7 +182,7 @@ final class LiveLedgerFrameTest extends TestCase
                 return Message::assistant('done');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $onEvent?->__invoke(new ContextLedgerChanged(LedgerDelta::new()->withPrune(LiveLedgerFrameTest::entry('c1')), 'p1'));
                 ($this->probe)();
@@ -193,7 +193,7 @@ final class LiveLedgerFrameTest extends TestCase
             }
         };
 
-        $msg = $this->settle($runner->start($backend, [Message::user('go')], $inbox, 1, new CancellationToken(), false, sessionId: 's')());
+        $msg = $this->settle($runner->start($backend, [Message::user('go')], $inbox, 1, new CancellationSource(), false, sessionId: 's')());
 
         $this->assertTrue((bool) $seen?->isPruned('c1'), 'held the moment the frame arrived, before the turn settled');
         $this->assertInstanceOf(AssistantMsg::class, $msg, 'a live-only event is not folded again at the settle');
@@ -201,7 +201,7 @@ final class LiveLedgerFrameTest extends TestCase
         $this->assertTrue((bool) $runner->ledger(null, 's')->isPruned('c1'), 'and kept as the session\'s');
         $this->assertNull($runner->heldLedger('other'));
 
-        $runner->observeLedger(new CancellationToken(), new ContextLedgerChanged(LedgerDelta::new()->withPrune(self::entry('zz')), 'p9'));
+        $runner->observeLedger(new CancellationSource(), new ContextLedgerChanged(LedgerDelta::new()->withPrune(self::entry('zz')), 'p9'));
         $this->assertFalse($runner->ledger(null, 's')->isPruned('zz'), 'a turn it did not start changes nothing');
     }
 

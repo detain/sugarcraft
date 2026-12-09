@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Chat;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -80,7 +80,7 @@ final class WorkflowRunLintChatTest extends TestCase
             /** @var list<string> */
             public array $runs = [];
 
-            public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult
             {
                 $this->runs[] = $workflowPath;
 
@@ -91,7 +91,7 @@ final class WorkflowRunLintChatTest extends TestCase
             {
             }
 
-            public function resume(string $workflowId, ?CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult('wf-b2', WorkflowStatus::Completed);
             }

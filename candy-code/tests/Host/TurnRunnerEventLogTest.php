@@ -13,7 +13,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\PermissionAsked;
@@ -190,7 +190,7 @@ final class TurnRunnerEventLogTest extends TestCase
     {
         $runner = TurnRunner::new();
         $backend = self::scripted();
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $run = $runner->start(
             backend: $backend,
             history: [Message::user('go')],
@@ -350,7 +350,7 @@ final class TurnRunnerEventLogTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $deferred = new Deferred();
                 $this->emit = static fn (object $event) => $onEvent === null ? null : $onEvent($event);

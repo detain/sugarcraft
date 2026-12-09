@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Server\Support;
 
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
@@ -37,19 +37,19 @@ final class ScriptedTurnBackend implements InteractiveTurn
 
     private ?\Closure $onToken = null;
 
-    private ?CancellationToken $cancellation = null;
+    private ?CancellationSource $cancellation = null;
 
     public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         return Message::assistant('unused');
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         return $this->completeInteractive($history, $onToken, $cancellation, $onEvent);
     }
 
-    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
+    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
     {
         for ($i = \count($history) - 1; $i >= 0; $i--) {
             if ($history[$i]->role === Role::User) {
@@ -75,7 +75,7 @@ final class ScriptedTurnBackend implements InteractiveTurn
         return $this->deferred !== null;
     }
 
-    public function cancellation(): ?CancellationToken
+    public function cancellation(): ?CancellationSource
     {
         return $this->cancellation;
     }

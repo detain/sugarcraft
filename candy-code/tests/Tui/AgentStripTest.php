@@ -10,7 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\App;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\App\CancelAgentRunMsg;
 use SugarCraft\Code\Chat;
@@ -230,7 +230,7 @@ final class AgentStripTest extends TestCase
 
     public function testCStopsOnlyTheFocusedRunsTaskCall(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $app = $this->app($token);
 
         [$app] = $app->update(new KeyMsg(KeyType::Down, alt: true));
@@ -244,7 +244,7 @@ final class AgentStripTest extends TestCase
 
     public function testXDismissesAFinishedRunAndStopsARunningOne(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $app = $this->app($token);
         $app->chat?->agentLive()->apply(self::finished('r2', 'reviewer', 'call_2'));
 
@@ -261,7 +261,7 @@ final class AgentStripTest extends TestCase
 
     public function testARequestForACallTheTurnIsNotRunningStopsNothing(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $chat = $this->runningChat($token);
 
         [$next] = $chat->update(new CancelAgentRunMsg('call_9'));
@@ -270,9 +270,9 @@ final class AgentStripTest extends TestCase
         $this->assertSame($chat, $next);
     }
 
-    private function app(?CancellationToken $token = null): App
+    private function app(?CancellationSource $token = null): App
     {
-        $chat = $this->runningChat($token ?? new CancellationToken());
+        $chat = $this->runningChat($token ?? new CancellationSource());
         $chat->agentLive()->apply(self::started('r1', 'explore', 'call_1'));
         $chat->agentLive()->apply(self::started('r2', 'reviewer', 'call_2'));
         $chat->agentManager()?->projectRemoteSubAgent(self::started('r1', 'explore', 'call_1'));
@@ -281,7 +281,7 @@ final class AgentStripTest extends TestCase
         return App::new($this->createMock(ProviderInterface::class), 'm')->withChat($chat);
     }
 
-    private function runningChat(CancellationToken $token): Chat
+    private function runningChat(CancellationSource $token): Chat
     {
         $provider = $this->createMock(ProviderInterface::class);
         $manager = new \SugarCraft\Code\Agents\AgentManager($provider, new \SugarCraft\Code\Skills\SkillRegistry());

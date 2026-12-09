@@ -9,7 +9,7 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Host\TurnRunner;
 use SugarCraft\Code\Message;
@@ -68,7 +68,7 @@ final class TurnRunnerMentionFreshnessTest extends TestCase
         self::assertContains('early-note.md', MentionIndex::files($this->root));
 
         $runner = TurnRunner::new();
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $backend = self::singleTurnBackend();
         $run = $runner->start(
             backend: $backend,
@@ -100,7 +100,7 @@ final class TurnRunnerMentionFreshnessTest extends TestCase
         self::assertContains('early-note.md', MentionIndex::files($this->root));
 
         $runner = TurnRunner::new();
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $backend = self::singleTurnBackend();
         $run = $runner->start(
             backend: $backend,
@@ -131,7 +131,7 @@ final class TurnRunnerMentionFreshnessTest extends TestCase
         self::assertContains('early-note.md', MentionIndex::files($this->root));
 
         $runner = TurnRunner::new();
-        $cancellation = new CancellationToken();
+        $cancellation = new CancellationSource();
         $backend = self::singleTurnBackend();
         $inbox = new \ArrayObject();
         $run = $runner->start(
@@ -170,7 +170,7 @@ final class TurnRunnerMentionFreshnessTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->deferred = new Deferred();
                 $this->emit = $onEvent === null ? static fn (object $event): ?object => $event : \Closure::fromCallable($onEvent);

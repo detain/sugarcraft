@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\AssistantMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\App\BackendToolEventsMsg;
 use SugarCraft\Code\Events\ToolFinished;
@@ -143,7 +143,7 @@ final class TurnRunnerTodoTest extends TestCase
         $runner = TurnRunner::new();
         $ok = new EngineToolResult('c1', Todo::UPDATED . "\n\n" . self::list()->render());
 
-        $this->assertNull($runner->observeTodo(new CancellationToken(), new ToolFinished('c1', Todo::NAME, $ok)), 'not a turn it started');
+        $this->assertNull($runner->observeTodo(new CancellationSource(), new ToolFinished('c1', Todo::NAME, $ok)), 'not a turn it started');
         $this->assertNull($runner->observeTodo(null, new ToolFinished('c1', Todo::NAME, $ok)));
         $this->assertNull($runner->heldTodos(null));
     }
@@ -223,7 +223,7 @@ final class TurnRunnerTodoTest extends TestCase
             $history ?? [Message::user('plan the work')],
             new \ArrayObject(),
             1,
-            new CancellationToken(),
+            new CancellationSource(),
             false,
             transcripts: $transcripts,
             sessionId: $sessionId,

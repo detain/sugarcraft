@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Host\SessionHost;
@@ -239,7 +239,7 @@ final class SessionHostTurnSettleWorkTest extends TestCase
                 return new Message(Role::Assistant, $this->reply, 0, usage: Usage::new(totalTokens: 42, costUsd: 0.003));
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return resolve($this->complete($history));
             }

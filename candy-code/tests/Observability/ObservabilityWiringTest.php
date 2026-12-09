@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Observability;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * OBS-1 wiring pins over the live source: the two Chat fold sites exist
@@ -129,7 +130,7 @@ final class ObservabilityWiringTest extends TestCase
         // distinct session.id spans — is tests/Host/SessionHostOtelFoldTest.php.
         $host = self::read(__DIR__ . '/../../src/Host/SessionHost.php');
 
-        $fold = self::methodBody($host, 'private function fold(?CancellationToken $turn, object $event): void');
+        $fold = self::methodBody($host, 'private function fold(?CancellationSource $turn, object $event): void');
         $this->assertStringContainsString('$this->otelSink()->consume($event);', $fold, 'fold() is the single serve choke and it feeds the sink FIRST, before any early-return arm');
 
         $release = self::methodBody($host, 'public function release(): void');

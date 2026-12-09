@@ -11,7 +11,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -485,7 +485,7 @@ final class StreamingWiringTest extends TestCase
 
     public function testEscapeEscapeMidStreamDropsThePartialAndStrandsLaterDeltas(): void
     {
-        $chat = new Chat(inFlight: true, streaming: true, inFlightCancellation: new CancellationToken());
+        $chat = new Chat(inFlight: true, streaming: true, inFlightCancellation: new CancellationSource());
         $chat->enqueueToken('half a sen');
         [$chat] = $chat->update(new ToolEventPumpMsg());
         $this->assertSame('half a sen', $chat->streamingText());
@@ -901,7 +901,7 @@ final class ChunkedBackend implements Backend
         return Message::assistant(implode('', $this->chunks));
     }
 
-    public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         // Text first, exactly as a streaming provider delivers it...
         foreach ($this->chunks as $chunk) {

@@ -358,7 +358,7 @@ final class SessionHostCommandsTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return (new \React\Promise\Deferred())->promise();
             }
@@ -379,7 +379,7 @@ final class SessionHostCommandsTest extends TestCase
                 return Message::assistant('unused');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return (new \React\Promise\Deferred())->promise();
             }
@@ -516,7 +516,7 @@ final class SessionHostCommandsTest extends TestCase
     public function testAWorkflowRunHoldsTheSessionUntilItsReportLands(): void
     {
         $engine = new class () implements WorkflowEngineInterface {
-            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function run(string $workflowPath, array $context = [], ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 \Fiber::suspend();
 
@@ -527,7 +527,7 @@ final class SessionHostCommandsTest extends TestCase
             {
             }
 
-            public function resume(string $workflowId, ?\SugarCraft\Code\Backend\CancellationToken $cancellation = null): WorkflowResult
+            public function resume(string $workflowId, ?\SugarCraft\Async\CancellationSource $cancellation = null): WorkflowResult
             {
                 return new WorkflowResult($workflowId, WorkflowStatus::Completed);
             }

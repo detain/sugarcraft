@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Memory;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Memory\AutoMemoryConsolidator;
 use SugarCraft\Code\Memory\ConsolidationOp;
 use SugarCraft\Code\Memory\ConsolidationPlan;
@@ -131,7 +131,7 @@ final class AutoMemoryConsolidatorTest extends TestCase
                 throw new \RuntimeException('offline');
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException('offline'));
             }
@@ -241,7 +241,7 @@ final class AutoMemoryConsolidatorTest extends TestCase
                 return new Message(Role::Assistant, $this->reply, 0, usage: Usage::new(totalTokens: 42));
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history));
             }

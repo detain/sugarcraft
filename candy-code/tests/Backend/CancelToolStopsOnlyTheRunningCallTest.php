@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\App\App;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\SubAgentActivity;
@@ -60,7 +60,7 @@ final class CancelToolStopsOnlyTheRunningCallTest extends TestCase
 
     public function testTheTokenQueuesEachCallOnceAndHandsItOutOnce(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $token->cancelTool('call_a');
         $token->cancelTool('call_a');
         $token->cancelTool('');
@@ -228,7 +228,7 @@ final class CancelToolStopsOnlyTheRunningCallTest extends TestCase
     public function testAcrossTheForkEscStopsTheRunningCallAndTheTurnEndsAtItsBoundary(): void
     {
         $this->requirePcntl();
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $finished = [];
         $step = 0;
         $provider = new ScriptedProvider([

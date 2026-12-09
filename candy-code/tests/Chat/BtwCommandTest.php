@@ -10,7 +10,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Chat;
@@ -173,7 +173,7 @@ final class BtwCommandTest extends TestCase
             inFlight: $inFlight,
             backend: new EchoBackend(),
             titleBackend: $title,
-            inFlightCancellation: $inFlight ? new CancellationToken() : null,
+            inFlightCancellation: $inFlight ? new CancellationSource() : null,
         ))->withSize(100, 30);
     }
 
@@ -213,7 +213,7 @@ final class BtwCommandTest extends TestCase
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->asked[] = $history;
 

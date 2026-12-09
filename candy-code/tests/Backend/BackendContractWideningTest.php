@@ -263,7 +263,7 @@ final class BackendContractWideningTest extends TestCase
             {
                 public function complete(array \$h, ?callable \$t = null, ?callable \$e = null, ?callable \$r = null): \SugarCraft\Code\Message
                 { throw new \LogicException('unreached'); }
-                public function completeAsync(array \$h, ?callable \$t = null, ?\SugarCraft\Code\Backend\CancellationToken \$c = null, ?callable \$e = null): \React\Promise\PromiseInterface
+                public function completeAsync(array \$h, ?callable \$t = null, ?\SugarCraft\Async\CancellationSource \$c = null, ?callable \$e = null): \React\Promise\PromiseInterface
                 { throw new \LogicException('unreached'); }
             }
             PROBE;

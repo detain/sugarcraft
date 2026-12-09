@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Runtime;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\App\App;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\SubAgentActivity;
@@ -58,7 +58,7 @@ final class AgentHardCancelTest extends TestCase
 
     public function testTheTokenQueuesEachRunOnceAndHandsItOutOnce(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $token->cancelAgent('run-a', 'call_a');
         $token->cancelAgent('run-a', 'call_a');
         $token->cancelAgent('', 'call_x');
@@ -200,7 +200,7 @@ final class AgentHardCancelTest extends TestCase
     public function testAcrossTheForkTheTokensHardStopEndsOnlyThatMember(): void
     {
         $this->requirePcntl();
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $finished = [];
         $step = 0;
         $provider = new ScriptedProvider([

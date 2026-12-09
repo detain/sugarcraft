@@ -12,7 +12,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
@@ -98,7 +98,7 @@ final class AgentMentionRoutingTest extends TestCase
             public function completeAsync(
                 array $history,
                 ?callable $onToken = null,
-                ?CancellationToken $cancellation = null,
+                ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): \React\Promise\PromiseInterface {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));

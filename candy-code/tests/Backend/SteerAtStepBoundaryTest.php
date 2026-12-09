@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Backend;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\CompositeTurnInbox;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -54,7 +54,7 @@ final class SteerAtStepBoundaryTest extends TestCase
             self::markTestSkipped('steer frames cross completeAsync()\'s fork, which needs ext-pcntl.');
         }
 
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         $steerId = null;
 
         $state = InteractiveTurnHarness::settle(
@@ -171,7 +171,7 @@ final class SteerAtStepBoundaryTest extends TestCase
 
     public function testTheTokenRefusesASteerOnceTheTurnIsStopping(): void
     {
-        $token = new CancellationToken();
+        $token = new CancellationSource();
         self::assertNull($token->steer('   '), 'nothing to say');
 
         $id = $token->steer('a');

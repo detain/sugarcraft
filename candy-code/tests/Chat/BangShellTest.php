@@ -11,7 +11,7 @@ use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\BangShellResultMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\BangShell;
@@ -293,7 +293,7 @@ final class BangShellRecordingBackend implements Backend
         return Message::assistant('ok');
     }
 
-    public function completeAsync(array $history, callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         $this->calls++;
 
