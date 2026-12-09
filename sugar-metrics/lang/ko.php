@@ -15,6 +15,8 @@ return [
     'jsonstream.write_failed'         => 'JsonStream 쓰기 실패: {name}',
     'statsd.socket_not_resource'      => 'existingSocket은 리소스여야 합니다',
     'statsd.negative_packet'      => 'maxPacketBytes는 음수가 될 수 없습니다',
+    'exposition.write_failed'      => '노출 응답 쓰기 실패',
+    'exposition.socket_not_resource'  => '클라이언트 스트림은 리소스여야 합니다',
     'statsd.connect_failed'           => 'StatsD의 {endpoint}(으)로 연결 실패: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: 열 수 없음 {path}',
     'prom.rename_failed'              => 'prometheus textfile: 이름 변경 실패: {tmp} -> {dest}',

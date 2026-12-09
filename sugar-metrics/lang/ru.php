@@ -15,6 +15,8 @@ return [
     'jsonstream.write_failed'         => 'запись jsonstream не выполнена: {name}',
     'statsd.socket_not_resource'      => 'existingSocket должен быть ресурсом',
     'statsd.negative_packet'      => 'maxPacketBytes не должен быть отрицательным',
+    'exposition.write_failed'      => 'не удалось записать ответ экспозиции',
+    'exposition.socket_not_resource'  => 'поток клиента должен быть ресурсом',
     'statsd.connect_failed'           => 'подключение StatsD к {endpoint} не удалось: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: невозможно открыть {path}',
     'prom.rename_failed'              => 'prometheus textfile: переименование не удалось: {tmp} -> {dest}',

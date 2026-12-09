@@ -15,6 +15,8 @@ return [
     'jsonstream.write_failed'         => 'écriture jsonstream échouée : {name}',
     'statsd.socket_not_resource'      => 'existingSocket doit être une ressource',
     'statsd.negative_packet'      => 'maxPacketBytes ne doit pas être négatif',
+    'exposition.write_failed'      => 'échec de l’écriture de la réponse d’exposition',
+    'exposition.socket_not_resource'  => 'le flux client doit être une ressource',
     'statsd.connect_failed'           => 'connexion StatsD vers {endpoint} échouée : {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile : impossible d\'ouvrir {path}',
     'prom.rename_failed'              => 'prometheus textfile : échec du renommage : {tmp} -> {dest}',

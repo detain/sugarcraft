@@ -15,6 +15,8 @@ return [
     'jsonstream.write_failed'         => 'Jsonstream-Schreiben fehlgeschlagen: {name}',
     'statsd.socket_not_resource'      => 'existingSocket muss eine Ressource sein',
     'statsd.negative_packet'      => 'maxPacketBytes darf nicht negativ sein',
+    'exposition.write_failed'      => 'Schreiben der Expositions-Antwort fehlgeschlagen',
+    'exposition.socket_not_resource'  => 'Client-Stream muss eine Ressource sein',
     'statsd.connect_failed'           => 'StatsD-Verbindung zu {endpoint} fehlgeschlagen: {errstr} ({errno})',
     'prom.cannot_open'                => 'Prometheus textfile: Öffnen fehlgeschlagen {path}',
     'prom.rename_failed'              => 'Prometheus textfile: Umbenennung fehlgeschlagen: {tmp} -> {dest}',

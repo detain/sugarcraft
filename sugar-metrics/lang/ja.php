@@ -15,6 +15,8 @@ return [
     'jsonstream.write_failed'         => 'JsonStream の書き込みに失敗しました: {name}',
     'statsd.socket_not_resource'      => 'existingSocket はリソースである必要があります',
     'statsd.negative_packet'      => 'maxPacketBytes は負数にできません',
+    'exposition.write_failed'      => 'エクスポジション応答の書き込みに失敗しました',
+    'exposition.socket_not_resource'  => 'クライアントストリームはリソースでなければなりません',
     'statsd.connect_failed'           => 'StatsD の {endpoint} への接続に失敗：{errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile：開けません {path}',
     'prom.rename_failed'              => 'prometheus textfile：リネーム失敗：{tmp} -> {dest}',
