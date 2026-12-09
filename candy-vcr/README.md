@@ -995,7 +995,7 @@ $tapeToGif->render('demo.tape', 'demo.gif');
 | Encoder | Description |
 |--------|-------------|
 | `FfmpegGifEncoder` | Default; uses ffmpeg with two-pass palette generation. CFR via `-framerate`; VFR via a concat demuxer list file passed as `-i` (no shell process substitution). |
-| `PhpGifEncoder` | Pure-PHP fallback: rasterizes frames with GD and hand-assembles the animated GIF byte stream (header, NETSCAPE looping extension, per-frame LZW) in PHP. Roughly 5–10× slower than ffmpeg, but requires no external binaries. |
+| `PhpGifEncoder` | Pure-PHP fallback: rasterizes frames with GD and assembles the animated GIF byte stream (header, NETSCAPE looping extension, per-frame LZW) through the canonical `SugarCraft\Animation\GifEncoder` (P3-2c-vcr replacement of the hand-rolled emitter; byte-for-byte output preserved). Roughly 5–10× slower than ffmpeg, but requires no external binaries. |
 
 **TapeToGif options:**
 

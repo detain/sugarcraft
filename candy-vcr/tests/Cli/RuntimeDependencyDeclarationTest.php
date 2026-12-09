@@ -38,6 +38,7 @@ final class RuntimeDependencyDeclarationTest extends TestCase
      * @return array<string, list<string>>
      */
     private const ROOT_TO_PACKAGES = [
+        'Animation' => ['sugarcraft/sugar-animation'],
         'AnsiParser' => ['sugarcraft/sugar-ansi-parser'],
         'Core' => ['sugarcraft/sugar-core'],
         'Pty' => ['sugarcraft/sugar-pty'],
