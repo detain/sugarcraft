@@ -179,6 +179,22 @@ final class ReadBinaryScanTest extends TestCase
         self::assertStringNotContainsString('display cap', $result->content());
     }
 
+    /**
+     * Damaged at any size: a truncated 25 MiB PNG is verified from a stream,
+     * never read whole, and still called damaged rather than over the cap.
+     */
+    public function testAVastPngWithATruncatedBodyGetsTheDamagedNotice(): void
+    {
+        $path = $this->file('vast-cut.png', substr(TinyPng::ofSize(25 * 1024 * 1024 + 13, 'a'), 0, -12));
+
+        $result = (new Read())->execute(['file_path' => $path]);
+
+        self::assertFalse($result->isError());
+        self::assertFalse($result->hasImage());
+        self::assertStringContainsString('begins like a PNG image', $result->content());
+        self::assertStringNotContainsString('display cap', $result->content());
+    }
+
     public function testAnImageExactlyAtTheCapStillRidesTheResult(): void
     {
         $bytes = TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES, 'a');

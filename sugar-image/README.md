@@ -405,6 +405,11 @@ they decode or fetch:
   as damaged, so a caller can tell the two apart. Use it to refuse a PNG
   whose signature is intact but whose body is not, before passing the bytes
   on.
+- `PngPixels::verifyStream($handle, $maxPixels = PngPixels::MAX_PIXELS)` runs
+  the same check, with the same exceptions, on a seekable stream read from its
+  start, holding one 64 KiB slice of the file at a time, so a file too large to
+  read into memory is still checked. Each chunk is read twice: once for its
+  CRC and once for its image data.
 
 ```php
 use SugarCraft\Image\ImageSource;

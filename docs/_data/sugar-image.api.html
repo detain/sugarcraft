@@ -382,6 +382,7 @@
 <tbody>
 <tr><td><code>static decode(string $bytes, int $maxPixels = self::MAX_PIXELS): ?RawRgba</code></td><td>Decode the base image of a PNG stream to straight-alpha RGBA8.</td></tr>
 <tr><td><code>static verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void</code></td><td>Check a PNG stream end to end without building any pixels.</td></tr>
+<tr><td><code>static verifyStream($handle, int $maxPixels = self::MAX_PIXELS): void</code></td><td>verify() a PNG read from a seekable stream, from its start, with the same checks, ceilings and exceptions. Only one slice of the file is held at a time, so a file too large to read into memory is still checked; each chunk is read twice, once for its CRC and once for its image data.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-image-precomputedimage"><code>PrecomputedImage</code> <small>final class</small></h4>

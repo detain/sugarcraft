@@ -263,6 +263,23 @@ final class PngPixels
         PngVerifier::verify($bytes, $maxPixels);
     }
 
+    /**
+     * {@see verify()} a PNG read from a seekable stream, from its start, with
+     * the same checks, ceilings and exceptions. Only one slice of the file is
+     * held at a time, so a file too large to read into memory is still
+     * checked; each chunk is read twice, once for its CRC and once for its
+     * image data.
+     *
+     * @param resource $handle a seekable stream; left at an unspecified position
+     * @param int $maxPixels as {@see verify()}
+     * @throws ImageTooLargeException as {@see verify()}
+     * @throws \InvalidArgumentException naming the first defect found
+     */
+    public static function verifyStream($handle, int $maxPixels = self::MAX_PIXELS): void
+    {
+        PngVerifier::verifyStream($handle, $maxPixels);
+    }
+
     // ─── Shared primitives (also driven by ApngDecoder and PngVerifier) ─────
 
     /**

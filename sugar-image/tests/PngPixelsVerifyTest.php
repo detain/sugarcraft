@@ -63,23 +63,44 @@ final class PngPixelsVerifyTest extends TestCase
         return (string) ob_get_clean();
     }
 
+    /** $bytes as a seekable stream, the shape {@see PngPixels::verifyStream()} reads. */
+    private static function stream(string $bytes)
+    {
+        $handle = fopen('php://memory', 'w+b');
+        self::assertNotFalse($handle);
+        fwrite($handle, $bytes);
+        fseek($handle, 3); // verifyStream reads from the start wherever the stream stands
+
+        return $handle;
+    }
+
+    /** Verify $bytes both from the string and from a stream, which must agree. */
+    private static function verifyBoth(string $bytes): void
+    {
+        PngPixels::verify($bytes);
+        PngPixels::verifyStream(self::stream($bytes));
+    }
+
     private static function assertRefused(string $bytes, string $messagePart = ''): void
     {
-        try {
-            PngPixels::verify($bytes);
-        } catch (\InvalidArgumentException $e) {
-            if ($messagePart !== '') {
-                self::assertStringContainsString($messagePart, $e->getMessage());
+        $messages = [];
+        foreach (['string' => static fn () => PngPixels::verify($bytes), 'stream' => static fn () => PngPixels::verifyStream(self::stream($bytes))] as $form => $verify) {
+            try {
+                $verify();
+                self::fail("the PNG was accepted from a {$form}");
+            } catch (\InvalidArgumentException $e) {
+                if ($messagePart !== '') {
+                    self::assertStringContainsString($messagePart, $e->getMessage(), $form);
+                }
+                $messages[$form] = [$e::class, $e->getMessage()];
             }
-
-            return;
         }
-        self::fail('the PNG was accepted');
+        self::assertSame($messages['string'], $messages['stream'], 'the stream verify refuses as the string one does');
     }
 
     public function testAValidPngIsAccepted(): void
     {
-        PngPixels::verify(self::rgba2x2(self::validRaw()));
+        self::verifyBoth(self::rgba2x2(self::validRaw()));
         $this->addToAssertionCount(1);
     }
 
@@ -99,7 +120,7 @@ final class PngPixelsVerifyTest extends TestCase
         if (!extension_loaded('gd')) {
             $this->markTestSkipped('ext-gd is required to write the fixture');
         }
-        PngPixels::verify(self::gdPng($truecolor, $interlace));
+        self::verifyBoth(self::gdPng($truecolor, $interlace));
         $this->addToAssertionCount(1);
     }
 
@@ -119,7 +140,7 @@ final class PngPixelsVerifyTest extends TestCase
         foreach ($parts as $part) {
             $idat .= self::chunk('IDAT', $part);
         }
-        PngPixels::verify(self::SIG . self::ihdr(2, 2) . $idat . self::chunk('IEND', ''));
+        self::verifyBoth(self::SIG . self::ihdr(2, 2) . $idat . self::chunk('IEND', ''));
         $this->addToAssertionCount(1);
     }
 
@@ -409,11 +430,13 @@ final class PngPixelsVerifyTest extends TestCase
             'whole within the budget'          => [self::SIG . self::ihdr(8000, 7000, 0, 1) . self::chunk('IDAT', self::zeroStream(7000 * 1001)) . self::chunk('IEND', ''), true],
         ];
         foreach ($cases as $label => [$png, $checked]) {
-            try {
-                PngPixels::verify($png);
-                $this->fail("{$label}: over a ceiling");
-            } catch (ImageTooLargeException $e) {
-                $this->assertSame($checked, $e->bodyChecked, $label);
+            foreach (['string' => static fn () => PngPixels::verify($png), 'stream' => static fn () => PngPixels::verifyStream(self::stream($png))] as $form => $verify) {
+                try {
+                    $verify();
+                    $this->fail("{$label}: over a ceiling ({$form})");
+                } catch (ImageTooLargeException $e) {
+                    $this->assertSame($checked, $e->bodyChecked, "{$label} ({$form})");
+                }
             }
         }
     }
@@ -537,7 +560,7 @@ final class PngPixelsVerifyTest extends TestCase
 
     public function testAValidApngIsAccepted(): void
     {
-        PngPixels::verify(self::apng());
+        self::verifyBoth(self::apng());
         $this->addToAssertionCount(1);
     }
 
@@ -571,6 +594,50 @@ final class PngPixelsVerifyTest extends TestCase
             . self::chunk('fcTL', F::fctl(1, 2, 1, $frameX, 1, 1, 10))
             . self::chunk('fdAT', pack('N', $fdatSeq) . gzcompress($frameRaw))
             . self::chunk('IEND', '');
+    }
+
+    /**
+     * The stream verify holds one slice of the file at a time: a 24 MiB PNG
+     * whose padding chunk is one large ancillary chunk is walked without its
+     * bytes ever being resident, and a cut copy is refused as truncated.
+     */
+    public function testTheStreamVerifyNeverHoldsTheFile(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'pngv');
+        self::assertNotFalse($path);
+        try {
+            $png = self::rgba2x2(self::validRaw());
+            $pad = str_repeat('p', 24 * 1024 * 1024);
+            $crc = hash_init('crc32b');
+            hash_update($crc, 'prVt');
+            hash_update($crc, $pad);
+            $chunk = pack('N', strlen($pad)) . 'prVt' . $pad . pack('N', (int) hexdec(hash_final($crc)));
+            unset($pad);
+            file_put_contents($path, substr($png, 0, -12) . $chunk . substr($png, -12));
+            unset($chunk);
+
+            $handle = fopen($path, 'rb');
+            self::assertNotFalse($handle);
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            PngPixels::verifyStream($handle);
+            $this->assertLessThan(2 * 1024 * 1024, memory_get_peak_usage() - $before, 'one slice, never the file');
+            fclose($handle);
+
+            $size = (int) filesize($path);
+            $cut = fopen($path, 'r+b');
+            self::assertNotFalse($cut);
+            ftruncate($cut, $size - 12);
+            try {
+                PngPixels::verifyStream($cut);
+                $this->fail('a cut file was accepted');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('IEND', $e->getMessage());
+            }
+            fclose($cut);
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function testInflatedSizeCountsEveryAdam7Pass(): void

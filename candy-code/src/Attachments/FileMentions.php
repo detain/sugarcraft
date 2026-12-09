@@ -79,14 +79,6 @@ final class FileMentions
      */
     public const DOCUMENT_MAX_PAGES = 100;
 
-    /**
-     * Largest over-cap PNG read whole so {@see isDamagedOversizePng()} can
-     * tell a damaged body from a merely large one. Past it the size notice
-     * stands: reading an arbitrarily large refused file to choose a notice
-     * is not worth the memory.
-     */
-    public const OVERSIZE_PNG_CHECK_MAX_BYTES = 4 * self::IMAGE_MAX_BYTES;
-
     /** Most directory entries one completion looks at. */
     private const COMPLETION_SCAN_LIMIT = 2000;
 
@@ -422,20 +414,29 @@ final class FileMentions
      * Whether a PNG file over {@see IMAGE_MAX_BYTES} is damaged, so its
      * refusal says so instead of naming its size: a corrupt or truncated body
      * gets the damaged-PNG notice at any size (owner, 2026-12-08), as a
-     * damaged signature does. $head is what was already read from $handle,
-     * which is read on to the end. A file over
-     * {@see OVERSIZE_PNG_CHECK_MAX_BYTES} is not read and counts as not
-     * damaged; one over the verify's ceilings is not damage either.
+     * damaged signature does. $head is what was already read from $handle.
+     * The file is verified from a stream ({@see PngPixels::verifyStream()}),
+     * one slice at a time, so its size costs read time but never memory. One
+     * over the verify's ceilings is not damage; a stream that cannot seek is
+     * not read and counts as not damaged.
      *
-     * @param resource $handle positioned just past $head
+     * @param resource $handle a stream over the whole file; left at an unspecified position
      */
-    public static function isDamagedOversizePng($handle, string $head, int $size): bool
+    public static function isDamagedOversizePng($handle, string $head): bool
     {
-        if ($size > self::OVERSIZE_PNG_CHECK_MAX_BYTES || self::sniffImage($head) !== 'image/png') {
+        if (self::sniffImage($head) !== 'image/png' || !stream_get_meta_data($handle)['seekable']) {
             return false;
         }
 
-        return self::pngVerdict($head . (string) stream_get_contents($handle)) === self::PNG_DAMAGED;
+        try {
+            PngPixels::verifyStream($handle);
+        } catch (ImageTooLargeException) {
+            return false;
+        } catch (\InvalidArgumentException) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -483,9 +484,8 @@ final class FileMentions
             if ($mime !== null && !$damagedPng) {
                 if ($size > self::IMAGE_MAX_BYTES) {
                     // An over-cap PNG with a damaged body is refused as
-                    // damaged, not as too large (within the check's read
-                    // ceiling, past which the size notice stands).
-                    if (self::isDamagedOversizePng($handle, $head, $size)) {
+                    // damaged, not as too large, at any size.
+                    if (self::isDamagedOversizePng($handle, $head)) {
                         return [null, self::damagedPngNotice($display)];
                     }
 

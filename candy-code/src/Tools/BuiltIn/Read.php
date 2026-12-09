@@ -842,8 +842,8 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      * A file that sniffs as PNG but is not a whole one gets the damaged-PNG
      * notice and carries no bytes: a damaged signature is refused from the
      * head at any size, and a corrupt or truncated body once the file is read
-     * whole ({@see FileMentions::attachableImageMime()}), an over-cap one up
-     * to {@see FileMentions::OVERSIZE_PNG_CHECK_MAX_BYTES}.
+     * whole ({@see FileMentions::attachableImageMime()}), an over-cap one
+     * from a stream at any size ({@see FileMentions::isDamagedOversizePng()}).
      *
      * A failed open answers null — the read below produces the real error,
      * with the message callers and their tests already know.
@@ -883,8 +883,8 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 $size = $stat !== false ? (int) $stat['size'] : PHP_INT_MAX;
                 if ($size > FileMentions::IMAGE_MAX_BYTES) {
                     // A damaged body is called damaged at any size, not over
-                    // the cap (within FileMentions' check read ceiling).
-                    if (FileMentions::isDamagedOversizePng($handle, $head, $size)) {
+                    // the cap.
+                    if (FileMentions::isDamagedOversizePng($handle, $head)) {
                         return $damagedPng();
                     }
 

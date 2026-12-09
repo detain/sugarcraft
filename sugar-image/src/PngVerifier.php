@@ -62,6 +62,9 @@ final class PngVerifier
      */
     public const MAX_SCANLINES = 1_048_576;
 
+    /** Bytes {@see verifyStream()} reads from its stream at a time. */
+    private const STREAM_SLICE_BYTES = 65536;
+
     /** Where the walk is relative to the IDAT run. */
     private const BEFORE_IDAT = 0;
     private const IN_IDAT = 1;
@@ -78,6 +81,144 @@ final class PngVerifier
             throw new \InvalidArgumentException(Lang::t('apng.no_signature'));
         }
 
+        self::walk(
+            PngPixels::chunks($bytes, 8),
+            static function (PngScanlineStream $stream, int $start, int $length) use ($bytes): void {
+                $stream->feedRange($bytes, $start, $length);
+            },
+            static fn (int $start, int $length): string => substr($bytes, $start, $length),
+            $maxPixels,
+        );
+    }
+
+    /**
+     * {@see verify()} a PNG read from a seekable stream instead of a string,
+     * from its start, so a file of any size is checked holding one slice of
+     * it at a time. Each chunk is read once for its CRC and once more for its
+     * image data, seeking back to it.
+     *
+     * @param resource $handle a seekable stream
+     * @throws \InvalidArgumentException naming the first defect found
+     */
+    public static function verifyStream($handle, int $maxPixels): void
+    {
+        if (@fseek($handle, 0) !== 0 || self::readUpTo($handle, 8) !== self::SIGNATURE) {
+            throw new \InvalidArgumentException(Lang::t('apng.no_signature'));
+        }
+
+        self::walk(
+            self::streamChunks($handle),
+            static function (PngScanlineStream $stream, int $start, int $length) use ($handle): void {
+                if (fseek($handle, $start) !== 0) {
+                    throw new \InvalidArgumentException(Lang::t('apng.truncated'));
+                }
+                for ($left = $length; $left > 0 && !$stream->exhausted(); $left -= strlen($slice)) {
+                    $slice = self::readUpTo($handle, min(self::STREAM_SLICE_BYTES, $left));
+                    if ($slice === '') {
+                        throw new \InvalidArgumentException(Lang::t('apng.truncated'));
+                    }
+                    $stream->feed($slice);
+                }
+            },
+            static function (int $start, int $length) use ($handle): string {
+                return fseek($handle, $start) === 0 ? self::readUpTo($handle, $length) : '';
+            },
+            $maxPixels,
+        );
+    }
+
+    /**
+     * {@see PngPixels::chunks()} over a seekable stream: the same CRC check,
+     * chunk-type check and `data`/`start`/`length` shape, with offsets into
+     * the stream. A streamed payload is hashed a slice at a time and never
+     * held whole. The walk seeks to each chunk itself, so a consumer may
+     * move the stream between chunks.
+     *
+     * @param resource $handle
+     * @return \Generator<int, array{type: string, data: string, start: int, length: int}>
+     * @throws \InvalidArgumentException on a truncated stream or a bad CRC
+     */
+    private static function streamChunks($handle): \Generator
+    {
+        $offset = 8;
+        while (true) {
+            if (fseek($handle, $offset) !== 0) {
+                throw new \InvalidArgumentException(Lang::t('apng.truncated'));
+            }
+            $head = self::readUpTo($handle, 8);
+            if ($head === '') {
+                return; // The end of the bytes, as PngPixels::chunks() stops there.
+            }
+            if (strlen($head) < 8) {
+                throw new \InvalidArgumentException(Lang::t('apng.truncated'));
+            }
+            $dataLen = unpack('N', $head)[1];
+            $type = substr($head, 4, 4);
+            if (preg_match('/^[A-Za-z]{4}$/', $type) !== 1) {
+                throw new \InvalidArgumentException(Lang::t('apng.bad_chunk_type', ['type' => bin2hex($type)]));
+            }
+
+            $copied = isset(PngPixels::COPIED_CHUNKS[$type]) && $dataLen <= PngPixels::COPIED_CHUNKS[$type];
+            $data = '';
+            $crc = hash_init('crc32b');
+            hash_update($crc, $type);
+            for ($left = $dataLen; $left > 0; $left -= strlen($slice)) {
+                $slice = self::readUpTo($handle, min(self::STREAM_SLICE_BYTES, $left));
+                if ($slice === '') {
+                    throw new \InvalidArgumentException(Lang::t('apng.truncated'));
+                }
+                hash_update($crc, $slice);
+                if ($copied) {
+                    $data .= $slice;
+                }
+            }
+            $stored = self::readUpTo($handle, 4);
+            if (strlen($stored) < 4) {
+                throw new \InvalidArgumentException(Lang::t('apng.truncated'));
+            }
+            if (unpack('N', $stored)[1] !== (int) hexdec(hash_final($crc))) {
+                throw new \InvalidArgumentException(Lang::t('apng.bad_chunk_crc', ['type' => $type]));
+            }
+
+            yield ['type' => $type, 'data' => $data, 'start' => $offset + 8, 'length' => $dataLen];
+            unset($data);
+
+            if ($type === 'IEND') {
+                return;
+            }
+            $offset += 12 + $dataLen;
+        }
+    }
+
+    /**
+     * Up to $length bytes from $handle, fewer only at its end.
+     *
+     * @param resource $handle
+     */
+    private static function readUpTo($handle, int $length): string
+    {
+        $out = '';
+        while (strlen($out) < $length) {
+            $piece = fread($handle, $length - strlen($out));
+            if ($piece === false || $piece === '') {
+                break;
+            }
+            $out .= $piece;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The chunk walk behind {@see verify()} and {@see verifyStream()}.
+     *
+     * @param iterable<array{type: string, data: string, start: int, length: int}> $chunks
+     * @param \Closure(PngScanlineStream, int, int): void $feedRange feeds a payload range to a stream
+     * @param \Closure(int, int): string $readRange reads a payload range
+     * @throws \InvalidArgumentException naming the first defect found
+     */
+    private static function walk(iterable $chunks, \Closure $feedRange, \Closure $readRange, int $maxPixels): void
+    {
         $header = null;
         $plte = false;
         $idat = self::BEFORE_IDAT;
@@ -105,7 +246,7 @@ final class PngVerifier
             }
         };
 
-        foreach (PngPixels::chunks($bytes, 8) as $chunk) {
+        foreach ($chunks as $chunk) {
             $type = $chunk['type'];
             if ($header === null) {
                 if ($type !== 'IHDR') {
@@ -157,7 +298,7 @@ final class PngVerifier
                         $idat = self::IN_IDAT;
                     }
                     if ($base !== null) {
-                        self::feed($base, $bytes, $chunk['start'], $chunk['length'], $spent, $rowsSpent);
+                        self::feed($base, $feedRange, $chunk['start'], $chunk['length'], $spent, $rowsSpent);
                     }
                     break;
 
@@ -234,12 +375,12 @@ final class PngVerifier
                     if ($chunk['length'] < 4) {
                         throw new \InvalidArgumentException(Lang::t('apng.truncated'));
                     }
-                    if (unpack('N', substr($bytes, $chunk['start'], 4))[1] !== $nextSeq) {
+                    if (unpack('N', str_pad($readRange($chunk['start'], 4), 4, "\0"))[1] !== $nextSeq) {
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
                     $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows));
-                    self::feed($frame['stream'], $bytes, $chunk['start'] + 4, $chunk['length'] - 4, $spent, $rowsSpent);
+                    self::feed($frame['stream'], $feedRange, $chunk['start'] + 4, $chunk['length'] - 4, $spent, $rowsSpent);
                     break;
 
                 default:
@@ -401,11 +542,11 @@ final class PngVerifier
     }
 
     /** Feed one chunk's image data, adding the bytes and rows it produced to $spent and $rowsSpent. */
-    private static function feed(PngScanlineStream $stream, string $bytes, int $start, int $length, int &$spent, int &$rowsSpent): void
+    private static function feed(PngScanlineStream $stream, \Closure $feedRange, int $start, int $length, int &$spent, int &$rowsSpent): void
     {
         $before = $stream->inflated();
         $rowsBefore = $stream->rows();
-        $stream->feedRange($bytes, $start, $length);
+        $feedRange($stream, $start, $length);
         $spent += $stream->inflated() - $before;
         $rowsSpent += $stream->rows() - $rowsBefore;
     }

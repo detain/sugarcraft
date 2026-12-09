@@ -201,8 +201,8 @@ final class FileMentionsTest extends TestCase
     /**
      * Over the cap, a damaged body is still called damaged, not too large: the
      * owner's rule refuses a corrupt or truncated PNG body like a damaged
-     * signature at any size. Past the check's read ceiling the file is not
-     * read, and the size notice stands.
+     * signature at any size, so a 25 MiB one is called damaged too, while an
+     * intact one that size keeps the size notice.
      */
     public function testAnOversizedPngWithADamagedBodyGetsTheDamagedNotice(): void
     {
@@ -219,15 +219,20 @@ final class FileMentionsTest extends TestCase
             $this->assertSame(["@{$name} was not attached: it begins like a PNG image, but its signature or image data is damaged."], $r['notices'], $name);
         }
 
-        $fh = fopen($this->root . '/vast.png', 'wb');
-        fwrite($fh, "\x89PNG\r\n\x1a\n");
-        ftruncate($fh, FileMentions::OVERSIZE_PNG_CHECK_MAX_BYTES + 1);
-        fclose($fh);
+        $vast = TinyPng::ofSize(25 * 1024 * 1024 + 13);
+        file_put_contents($this->root . '/vast.png', $vast);
+        file_put_contents($this->root . '/vast-cut.png', substr($vast, 0, -12));
+        unset($vast);
+
+        $r = FileMentions::resolve('@vast-cut.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertSame(['@vast-cut.png was not attached: it begins like a PNG image, but its signature or image data is damaged.'], $r['notices'], 'a damaged body is damaged at any size');
 
         $r = FileMentions::resolve('@vast.png', $this->root);
 
         $this->assertSame([], $r['attachments']);
-        $this->assertStringContainsString('over the 5 MiB limit', $r['notices'][0], 'past the read ceiling the size notice stands');
+        $this->assertStringContainsString('over the 5 MiB limit', $r['notices'][0], 'an intact PNG that size is merely too large');
     }
 
     public function testOnePromptAttachesAtMostTheCap(): void
