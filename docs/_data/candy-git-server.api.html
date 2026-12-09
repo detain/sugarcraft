@@ -82,7 +82,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(?string $persistPath = null, int $flushIntervalSeconds = 60)</code></td><td></td></tr>
+<tr><td><code>__construct(?string $persistPath = null, int $flushIntervalSeconds = 60, ?string $promPath = null)</code></td><td></td></tr>
 <tr><td><code>static instance(): self</code></td><td></td></tr>
 <tr><td><code>static setInstance(self $stats): void</code></td><td></td></tr>
 <tr><td><code>recordConnection(): void</code></td><td>A transport (git daemon or HTTP) handled a connection/request.</td></tr>
@@ -100,7 +100,10 @@
 <tr><td><code>uptimeSeconds(): float</code></td><td></td></tr>
 <tr><td><code>snapshot(): array</code></td><td></td></tr>
 <tr><td><code>toJson(): string</code></td><td></td></tr>
-<tr><td><code>reset(): void</code></td><td>Zero every counter and restart the uptime clock (test isolation). On a PERSISTING instance this is still a live-plane reset, but the merge discipline means the next flush pulls the file&#039;s higher counters back up — history never un-happens; use a fresh volatile instance for test isolation.</td></tr>
+<tr><td><code>registry(): Registry</code></td><td>The shared metrics registry behind the exposition. Hosts that want to register their own instruments on the same scrape surface use this; the six git-server counters ride it already.</td></tr>
+<tr><td><code>exposition(): HttpExposition</code></td><td>The Prometheus exposition builder over this instance&#039;s backend. StatsServer serves <code>GET /metrics</code> from <code>$stats-&gt;exposition()-&gt;content()</code>; the bytes are code-fixed metric names and integers — nothing an attacker controls reaches them.</td></tr>
+<tr><td><code>promPath(): string</code></td><td>Where the textfile surface lives (operator-visible, test-pinned).</td></tr>
+<tr><td><code>reset(): void</code></td><td>Zero every counter and restart the uptime clock (test isolation). On a PERSISTING instance this is still a live-plane reset, but the merge discipline means the next flush pulls the file&#039;s higher counters back up — history never un-happens; use a fresh volatile instance for test isolation. The Prometheus plane is rebuilt in lockstep so the two planes never disagree about what happened.</td></tr>
 <tr><td><code>flushNow(): bool</code></td><td>Force a merge-and-write regardless of the cadence (stop path, tests).</td></tr>
 </tbody>
 </table>
