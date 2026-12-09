@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\McpClient;
 
-use SugarCraft\McpClient\JsonLines\Reader;
+use SugarCraft\Async\JsonLines\Reader;
 
 /**
- * The writer half of the JSON-Lines pair ({@see Reader} is the reader):
- * the ONE place the line-protocol encode flag set lives.
+ * The writer half of the JSON-Lines pair: the ONE place the line-protocol
+ * encode flag set lives. The reader this class used to pair with moved to
+ * sugar-async in P3-10 — {@see Reader} is now the async-home class, and
+ * {@see reader()} still mints it for consumers.
  *
  * Flags: INVALID_UTF8_SUBSTITUTE (a stray byte from a tool's output becomes
  * U+FFFD rather than failing the whole frame), UNESCAPED_SLASHES and

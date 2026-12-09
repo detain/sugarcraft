@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\McpClient\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\JsonLines\Reader as AsyncReader;
 use SugarCraft\McpClient\JsonLines;
 
 final class JsonLinesTest extends TestCase
@@ -28,5 +29,12 @@ final class JsonLinesTest extends TestCase
     {
         $this->expectException(\JsonException::class);
         JsonLines::encode([INF]);
+    }
+
+    public function testTheReaderFactoryMintsTheAsyncHome(): void
+    {
+        $reader = JsonLines::reader(8);
+        self::assertInstanceOf(AsyncReader::class, $reader);
+        self::assertSame(['q'], $reader->feed("q\n"));
     }
 }
