@@ -367,50 +367,18 @@ final class QuickPickTest extends TestCase
         $this->assertSame('banana', $h->selected()?->value());
     }
 
-    public function testDeprecatedSetAliasesRenderByteIdenticalToTheirWithBuilders(): void
+    public function testTheDeprecatedSetterFamilyWasRemovedByTheSetterCampaign(): void
     {
-        // -005/G1: the eight set* names stay alive as one-hop @deprecated
-        // proxies until the repo-wide setter campaign rules on removal.
-        // Indistinguishability is checked WHERE IT SHOWS — composed frame
-        // bytes, closures and ordering effects included; a mis-wired proxy
-        // hop is precisely the drift a rename campaign hides.
-        $items     = ['apple', 'banana', 'elderberry'];
-        $bg        = \implode("\n", \array_fill(0, 12, ''));
-        $formatter = static fn(string $v): string => '[' . $v . ']';
-        $filterFn  = static fn(Item $i): bool => \strlen($i->value()) > 5;
-        $ranker    = new \SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher();
-
-        $arms = [
-            'prompt'        => ['setPrompt', 'withPrompt', static fn(QuickPick $p): QuickPick => $p->show()->setPrompt('>> '), static fn(QuickPick $p): QuickPick => $p->show()->withPrompt('>> ')],
-            'matchStyle'    => ['setMatchStyle', 'withMatchStyle', static fn(QuickPick $p): QuickPick => $p->show()->type('a')->setMatchStyle("\e[1m"), static fn(QuickPick $p): QuickPick => $p->show()->type('a')->withMatchStyle("\e[1m")],
-            'windowHeight'  => ['setWindowHeight', 'withWindowHeight', static fn(QuickPick $p): QuickPick => $p->show()->setWindowHeight(5), static fn(QuickPick $p): QuickPick => $p->show()->withWindowHeight(5)],
-            'windowWidth'   => ['setWindowWidth', 'withWindowWidth', static fn(QuickPick $p): QuickPick => $p->show()->setWindowWidth(9), static fn(QuickPick $p): QuickPick => $p->show()->withWindowWidth(9)],
-            'offset'        => ['setOffset', 'withOffset', static fn(QuickPick $p): QuickPick => $p->show()->setOffset(2, 1), static fn(QuickPick $p): QuickPick => $p->show()->withOffset(2, 1)],
-            'itemFormatter' => ['setItemFormatter', 'withItemFormatter', static fn(QuickPick $p): QuickPick => $p->show()->setItemFormatter($formatter), static fn(QuickPick $p): QuickPick => $p->show()->withItemFormatter($formatter)],
-            'filterFn'      => ['setFilterFn', 'withFilterFn', static fn(QuickPick $p): QuickPick => $p->show()->type('a')->setFilterFn($filterFn), static fn(QuickPick $p): QuickPick => $p->show()->type('a')->withFilterFn($filterFn)],
-            'ranker'        => ['setRanker', 'withRanker', static fn(QuickPick $p): QuickPick => $p->show()->setRanker($ranker), static fn(QuickPick $p): QuickPick => $p->show()->withRanker($ranker)],
-        ];
-
-        foreach ($arms as [$set, $with, $viaSet, $viaWith]) {
-            $base = QuickPick::new($items);
-            $this->assertSame(
-                $viaWith($base)->view($bg),
-                $viaSet($base)->view($bg),
-                "the deprecated $set() alias must render byte-identical to $with()"
-            );
-        }
-    }
-
-    public function testEveryDeprecatedAliasCarriesTheDeprecationMarker(): void
-    {
-        // The removal ruling rides a repo-wide campaign; a tool (or human)
-        // filtering deprecated usage only sees it if the marker is on the
-        // METHOD — pin all eight docblocks.
+        // P2-10 executed the repo-wide setter-campaign ruling on this family:
+        // the eight one-hop set* proxies are gone, and with*() is the only
+        // builder vocabulary the component ships. There is no backward-compat
+        // shim — a re-added proxy reddens this pin, exactly as the owner's
+        // "no backward compat" ruling demands.
         foreach (['setPrompt', 'setMatchStyle', 'setWindowHeight', 'setWindowWidth', 'setOffset', 'setItemFormatter', 'setFilterFn', 'setRanker'] as $alias) {
-            $doc = (new \ReflectionMethod(QuickPick::class, $alias))->getDocComment();
-            $this->assertIsString($doc, $alias . ' must exist as the deprecated proxy');
-            $this->assertStringContainsString('@deprecated', (string) $doc, $alias . ' must be marked @deprecated');
-            $this->assertStringContainsString('with', (string) $doc, $alias . ' must name its canonical with*() replacement');
+            $this->assertFalse(
+                method_exists(QuickPick::class, $alias),
+                $alias . '() must not survive the P2-10 setter removal'
+            );
         }
     }
 

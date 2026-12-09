@@ -336,10 +336,10 @@ public function attachSigwinch(): bool
 > clone-returning builder is a `with`-mutation; a discarded return is then
 > visibly a no-op). The historical `set*()` names (`setPrompt`,
 > `setMatchStyle`, `setWindowHeight`, `setWindowWidth`, `setOffset`,
-> `setItemFormatter`, `setFilterFn`, `setRanker`) remain as one-hop
-> `@deprecated` aliases so existing hosts keep compiling; removal rides the
-> repo-wide setter-campaign ruling and will arrive as its own breaking
-> change, never silently.
+> `setItemFormatter`, `setFilterFn`, `setRanker`) were removed outright by
+> the repo-wide setter-campaign ruling (P2-10, 2026-12-09). There is no
+> backward-compat shim: hosts must call the `with*()` builders and assign
+> the returned instance.
 
 ## API — QuickPick state mutations
 

@@ -465,65 +465,6 @@ final class QuickPick
         return $clone;
     }
 
-    // -------------------------------------------------------------------------
-    // Deprecated set* aliases (S-24/-005)
-    //
-    // House law names clone-returning builders with*(). These eight builders
-    // shipped as set* — the renames above are canonical and every doc in the
-    // lib speaks with*. Full removal is a BREAKING change deferred to the
-    // repo-wide campaign (CALIBER_LEARNINGS [deferred:setters-and-clone-
-    // boilerplate]); until it lands, each proxy below keeps existing hosts
-    // compiling byte-for-byte, one hop deep, zero logic.
-    // -------------------------------------------------------------------------
-
-    /** @deprecated Use {@see self::withPrompt()}; removed with the repo-wide setter campaign. */
-    public function setPrompt(string $prompt): self
-    {
-        return $this->withPrompt($prompt);
-    }
-
-    /** @deprecated Use {@see self::withMatchStyle()}; removed with the repo-wide setter campaign. */
-    public function setMatchStyle(string $ansiStyle): self
-    {
-        return $this->withMatchStyle($ansiStyle);
-    }
-
-    /** @deprecated Use {@see self::withWindowHeight()}; removed with the repo-wide setter campaign. */
-    public function setWindowHeight(int $h): self
-    {
-        return $this->withWindowHeight($h);
-    }
-
-    /** @deprecated Use {@see self::withWindowWidth()}; removed with the repo-wide setter campaign. */
-    public function setWindowWidth(int $w): self
-    {
-        return $this->withWindowWidth($w);
-    }
-
-    /** @deprecated Use {@see self::withOffset()}; removed with the repo-wide setter campaign. */
-    public function setOffset(int $x, int $y): self
-    {
-        return $this->withOffset($x, $y);
-    }
-
-    /** @deprecated Use {@see self::withItemFormatter()}; removed with the repo-wide setter campaign. */
-    public function setItemFormatter(\Closure $fn): self
-    {
-        return $this->withItemFormatter($fn);
-    }
-
-    /** @deprecated Use {@see self::withFilterFn()}; removed with the repo-wide setter campaign. */
-    public function setFilterFn(\Closure $fn): self
-    {
-        return $this->withFilterFn($fn);
-    }
-
-    /** @deprecated Use {@see self::withRanker()}; removed with the repo-wide setter campaign. */
-    public function setRanker(?FuzzyMatcher $matcher): self
-    {
-        return $this->withRanker($matcher);
-    }
-
     /**
      * Apply a border from sugar-style.
      *
