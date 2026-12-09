@@ -59,10 +59,15 @@ final readonly class ImageIngress
      * @throws \InvalidArgumentException on a URL/data-URI shape, a missing or
      *         unreadable file, an over-cap byte size, or any ImageSource
      *         refusal (unsupported format, decompression-bomb pixels)
+     * @param \Closure(string, int, int): void|null $vetGeometry Called with the
+     *        base name, width and height read from the image header, after the
+     *        header is sized and BEFORE the body is decoded; it refuses by
+     *        throwing. A caller with its own pixel ceiling checks it here, so
+     *        the GD decode below never runs on an image over it.
      * @throws \RuntimeException when ext-gd is unavailable or a header-valid
      *         file's pixel data fails to decode (ImageSource gd_load_failed)
      */
-    public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES): self
+    public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES, ?\Closure $vetGeometry = null): self
     {
         $candidate = trim($path);
         if (self::looksRemote($candidate)) {
@@ -81,17 +86,19 @@ final readonly class ImageIngress
 
         $source = ImageSource::fromFile($candidate);
 
-        return self::hydrate($candidate, $source);
+        return self::hydrate($candidate, $source, false, $vetGeometry);
     }
 
     /**
      * Admit bytes already in memory (the clipboard paste of W4.2). The
      * origin string is a label only — it never touches the filesystem.
      *
+     * @param \Closure(string, int, int): void|null $vetGeometry as for
+     *        {@see self::fromPath()}: run on the header geometry before the decode
      * @throws \InvalidArgumentException on an over-cap size or an unsupported/corrupt image
      * @throws \RuntimeException when ext-gd is unavailable
      */
-    public static function fromBytes(string $bytes, string $origin, int $maxBytes = ImageSource::MAX_BYTES): self
+    public static function fromBytes(string $bytes, string $origin, int $maxBytes = ImageSource::MAX_BYTES, ?\Closure $vetGeometry = null): self
     {
         if (\strlen($bytes) > $maxBytes) {
             throw new \InvalidArgumentException(
@@ -101,7 +108,7 @@ final readonly class ImageIngress
 
         $source = ImageSource::fromString($bytes);
 
-        return self::hydrate($origin, $source, true);
+        return self::hydrate($origin, $source, true, $vetGeometry);
     }
 
     /** Base name of the origin path — what the form's source rows show. */
@@ -116,8 +123,16 @@ final readonly class ImageIngress
         return $this->width . '×' . $this->height;
     }
 
-    private static function hydrate(string $pathOrOrigin, ImageSource $source, bool $fromBytes = false): self
+    /** @param \Closure(string, int, int): void|null $vetGeometry */
+    private static function hydrate(string $pathOrOrigin, ImageSource $source, bool $fromBytes = false, ?\Closure $vetGeometry = null): self
     {
+        // ImageSource read the geometry from the header alone, so a caller's
+        // own ceiling is checked here, before imagecreatefromstring() below
+        // allocates the whole canvas.
+        if ($vetGeometry !== null) {
+            $vetGeometry(basename($pathOrOrigin), $source->width, $source->height);
+        }
+
         // sugar-image SI-32 sizes intake from the header alone, so a file with
         // a valid header and a broken body is no longer refused by
         // ImageSource. This is the form's door: an unreadable image must never

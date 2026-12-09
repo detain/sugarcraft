@@ -86,6 +86,37 @@ final class ImageIngressTest extends TestCase
         ImageIngress::fromPath(self::FIXTURES . '/corrupt.png');
     }
 
+    /**
+     * The geometry check runs on the header ImageSource read and BEFORE the
+     * GD decode: it sees the name and size, and its refusal is what lands
+     * for a broken body, not the decode failure behind it.
+     */
+    public function testVetGeometrySeesTheHeaderSizeBeforeTheDecode(): void
+    {
+        $seen = [];
+        $vet = static function (string $name, int $width, int $height) use (&$seen): void {
+            $seen[] = [$name, $width, $height];
+        };
+        ImageIngress::fromPath(self::FIXTURES . '/tiny.png', vetGeometry: $vet);
+        ImageIngress::fromBytes((string) file_get_contents(self::FIXTURES . '/tiny.png'), 'clip.png', vetGeometry: $vet);
+        self::assertSame([['tiny.png', 4, 3], ['clip.png', 4, 3]], $seen);
+
+        $refuse = static function (): void {
+            throw new InvalidArgumentException('vetted out');
+        };
+        foreach ([
+            static fn () => ImageIngress::fromPath(self::FIXTURES . '/corrupt.png', vetGeometry: $refuse),
+            static fn () => ImageIngress::fromBytes((string) file_get_contents(self::FIXTURES . '/corrupt.png'), 'c.png', vetGeometry: $refuse),
+        ] as $admit) {
+            try {
+                $admit();
+                self::fail('the geometry check must refuse');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('vetted out', $error->getMessage(), 'the check ran before the decode that would fail');
+            }
+        }
+    }
+
     public function testFromBytesAdmitsInMemoryBytesWithOriginAsLabelOnly(): void
     {
         $bytes = (string) file_get_contents(self::FIXTURES . '/tiny.png');

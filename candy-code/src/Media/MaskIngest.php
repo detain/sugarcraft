@@ -62,8 +62,9 @@ final readonly class MaskIngest
      * The interactive mask picker's pixel ceiling. {@see PngPixels::decode()} runs
      * its per-byte unfilter on the calling thread, and the picker calls it from a
      * key press: a 1024² RGBA mask costs about 3 s there, a 4095² one tens of
-     * seconds. A mask over this is refused before the PNG decode or the pixel
-     * walk runs. 1024² itself still fits.
+     * seconds. A mask over this is refused from its header geometry, before
+     * ImageIngress's GD decode, the PNG decode or the pixel walk runs, on the
+     * path and the bytes door alike. 1024² itself still fits.
      */
     public const INTERACTIVE_MAX_PIXELS = 1_048_576;
 
@@ -99,26 +100,39 @@ final readonly class MaskIngest
      */
     public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES, ?int $maxPixels = null): self
     {
-        // ImageIngress decodes the whole body through GD before it returns, and a
-        // 49 MP mask allocates about 196 MB there: a memory_limit fatal on the
-        // picker's key press. The cap is checked on the header geometry first.
-        // stream_is_local() keeps a URL shape away from the header read, so
-        // ImageIngress still refuses it with its own message.
-        $candidate = trim($path);
-        if ($maxPixels !== null && stream_is_local($candidate) && is_file($candidate)) {
-            $header = @getimagesize($candidate);
-            if (\is_array($header)) {
-                self::refuseOverPixels(basename($candidate), $header[0], $header[1], $maxPixels);
-            }
-        }
-
-        return self::classify(ImageIngress::fromPath($path, $maxBytes), $maxPixels);
+        return self::classify(ImageIngress::fromPath($path, $maxBytes, self::pixelVet($maxPixels)));
     }
 
-    /** Admit bytes already in memory (clipboard / future editor round-trip). */
-    public static function fromBytes(string $bytes, string $origin, int $maxBytes = ImageSource::MAX_BYTES): self
+    /**
+     * Admit bytes already in memory (clipboard / future editor round-trip).
+     *
+     * @param int|null $maxPixels as for {@see self::fromPath()}
+     * @throws \InvalidArgumentException as for {@see self::fromPath()}
+     */
+    public static function fromBytes(string $bytes, string $origin, int $maxBytes = ImageSource::MAX_BYTES, ?int $maxPixels = null): self
     {
-        return self::classify(ImageIngress::fromBytes($bytes, $origin, $maxBytes));
+        return self::classify(ImageIngress::fromBytes($bytes, $origin, $maxBytes, self::pixelVet($maxPixels)));
+    }
+
+    /**
+     * The pixel cap as ImageIngress's geometry check. ImageIngress decodes the
+     * whole body through GD before it returns, and a 49 MP mask allocates about
+     * 196 MB there: a memory_limit fatal on the picker's key press. The check
+     * runs on the header geometry ImageSource read, inside ImageIngress and
+     * before that decode, on the path and the bytes door alike, so no full
+     * decode runs on a mask over the cap.
+     *
+     * @return \Closure(string, int, int): void|null
+     */
+    private static function pixelVet(?int $maxPixels): ?\Closure
+    {
+        if ($maxPixels === null) {
+            return null;
+        }
+
+        return static function (string $name, int $width, int $height) use ($maxPixels): void {
+            self::refuseOverPixels($name, $width, $height, $maxPixels);
+        };
     }
 
     /** Raw base64 of the exact mask bytes — the wire `mask` entry, never a data: URI. */
@@ -143,17 +157,14 @@ final readonly class MaskIngest
      * §2.7 mode + advisory for an admitted image, refusing the shape that is
      * neither convention.
      *
-     * @throws \InvalidArgumentException on NEITHER_REFUSAL, an unclassifiable file,
-     *         or a mask over $maxPixels (refused before any classification runs)
+     * A pixel cap has already refused inside ImageIngress ({@see self::pixelVet()}),
+     * before its decode and so before the per-byte PngPixels decode or the GD
+     * pixel walk here.
+     *
+     * @throws \InvalidArgumentException on NEITHER_REFUSAL or an unclassifiable file
      */
-    private static function classify(ImageIngress $source, ?int $maxPixels = null): self
+    private static function classify(ImageIngress $source): self
     {
-        // ImageIngress already holds the geometry, so the cap refuses before the
-        // per-byte PngPixels decode or the GD pixel walk spends any time.
-        if ($maxPixels !== null) {
-            self::refuseOverPixels($source->name(), $source->width, $source->height, $maxPixels);
-        }
-
         // PngPixels is the one PNG reader. It returns null, never throws, for every
         // shape and damaged stream it does not read exactly, and that null hands the
         // file to the GD pixel walk below.

@@ -339,6 +339,42 @@ final class MaskIngestTest extends TestCase
         }
     }
 
+    /**
+     * The bytes door is held to the same cap, also before ImageIngress's GD
+     * decode: the header claims 2000x2000 over a body GD cannot decode, so an
+     * uncapped admission fails in the decode and a capped one is refused by
+     * the cap first.
+     */
+    public function testABytesMaskOverThePixelCapIsRefusedBeforeTheGdDecode(): void
+    {
+        $png = "\x89PNG\r\n\x1a\n"
+            . self::chunk('IHDR', \pack('NNCCCCC', 2000, 2000, 8, 6, 0, 0, 0))
+            . self::chunk('IDAT', 'not zlib')
+            . self::chunk('IEND', '');
+
+        try {
+            MaskIngest::fromBytes($png, 'clip.png');
+            $this->fail('the undecodable body must reach the GD decode when uncapped');
+        } catch (\InvalidArgumentException $error) {
+            $this->assertSame(Lang::t('media.ingress.decode_failed'), $error->getMessage());
+        }
+
+        try {
+            MaskIngest::fromBytes($png, 'clip.png', maxPixels: MaskIngest::INTERACTIVE_MAX_PIXELS);
+            $this->fail('a 2000x2000 mask must be refused under the interactive cap');
+        } catch (\InvalidArgumentException $error) {
+            $this->assertSame(Lang::t('media.mask.over_interactive_pixels', [
+                'name' => 'clip.png',
+                'width' => 2000,
+                'height' => 2000,
+                'limit' => MaskIngest::INTERACTIVE_MAX_PIXELS,
+            ]), $error->getMessage());
+        }
+
+        $small = self::rawPng(2, 2, 6, \str_repeat("\x00" . \str_repeat("\x7F\x7F\x7F\xFE", 2), 2));
+        $this->assertSame(MaskIngest::MODE_ALPHA, MaskIngest::fromBytes($small, 'clip.png', maxPixels: 4)->mode, 'a mask inside the cap is admitted');
+    }
+
     public function testTheInteractiveCapAdmitsA1024SquareMask(): void
     {
         $this->assertSame(1024 * 1024, MaskIngest::INTERACTIVE_MAX_PIXELS);
