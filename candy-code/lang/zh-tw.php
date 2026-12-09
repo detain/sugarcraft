@@ -5284,4 +5284,5 @@ TXT,
     'hooks.subagent_grant.denied' => '權限模式 \'{mode}\'（代理 "{agent}"）不允許 {tool}。',
     'hooks.subagent_grant.ask' => '允許執行 {tool} 嗎？（代理 "{agent}" 處於權限模式：{mode}）',
     'media.ingress.decode_failed' => 'GD 無法載入圖片',
+    'media.mask.over_interactive_pixels' => '遮罩 {name} 為 {width}x{height}，超過互動匯入的 {limit} 像素上限；請匯出更小的遮罩',
 ];

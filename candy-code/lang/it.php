@@ -5292,4 +5292,5 @@ sovrascritti (la legge onlyUnset).',
     'hooks.subagent_grant.denied' => 'La modalità di permesso \'{mode}\' dell\'agente "{agent}" non consente {tool}.',
     'hooks.subagent_grant.ask' => 'Consentire l\'esecuzione di {tool}? (l\'agente "{agent}" è in modalità di permesso: {mode})',
     'media.ingress.decode_failed' => 'GD non è riuscito a caricare l\'immagine',
+    'media.mask.over_interactive_pixels' => 'la maschera {name} è {width}x{height}, oltre il limite di {limit} pixel per l\'importazione interattiva; esporta una maschera più piccola',
 ];

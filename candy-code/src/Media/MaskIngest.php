@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Media;
 
+use SugarCraft\Code\Lang;
 use SugarCraft\Image\Codec\RawRgba;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\PngPixels;
@@ -57,6 +58,15 @@ final readonly class MaskIngest
      */
     public const NEITHER_REFUSAL = 'mask must be black-and-white (white = inpaint) or carry transparency — an opaque colour image is not a mask (crush-media W4.3)';
 
+    /**
+     * The interactive mask picker's pixel ceiling. {@see PngPixels::decode()} runs
+     * its per-byte unfilter on the calling thread, and the picker calls it from a
+     * key press: a 1024² RGBA mask costs about 3 s there, a 4095² one tens of
+     * seconds. A mask over this is refused before the PNG decode or the pixel
+     * walk runs. 1024² itself still fits.
+     */
+    public const INTERACTIVE_MAX_PIXELS = 1_048_576;
+
     private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
 
     /**
@@ -79,13 +89,17 @@ final readonly class MaskIngest
      * Admit a local mask file. Validation of path shape, size and decodability
      * is ImageIngress's door; classification is added here.
      *
+     * @param int|null $maxPixels Largest width×height to classify, or null for no
+     *                            limit beyond ImageIngress's own. The interactive
+     *                            picker passes {@see INTERACTIVE_MAX_PIXELS}.
      * @throws \InvalidArgumentException on a URL/data-URI shape, an over-cap
-     *         file, an undecodable image, or a NEITHER-convention image
+     *         file, an undecodable image, a mask over $maxPixels, or a
+     *         NEITHER-convention image
      * @throws \RuntimeException when ext-gd is unavailable or pixel data fails
      */
-    public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES): self
+    public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES, ?int $maxPixels = null): self
     {
-        return self::classify(ImageIngress::fromPath($path, $maxBytes));
+        return self::classify(ImageIngress::fromPath($path, $maxBytes), $maxPixels);
     }
 
     /** Admit bytes already in memory (clipboard / future editor round-trip). */
@@ -116,10 +130,22 @@ final readonly class MaskIngest
      * §2.7 mode + advisory for an admitted image, refusing the shape that is
      * neither convention.
      *
-     * @throws \InvalidArgumentException on NEITHER_REFUSAL or an unclassifiable file
+     * @throws \InvalidArgumentException on NEITHER_REFUSAL, an unclassifiable file,
+     *         or a mask over $maxPixels (refused before any classification runs)
      */
-    private static function classify(ImageIngress $source): self
+    private static function classify(ImageIngress $source, ?int $maxPixels = null): self
     {
+        // ImageIngress already holds the geometry, so the cap refuses before the
+        // per-byte PngPixels decode or the GD pixel walk spends any time.
+        if ($maxPixels !== null && $source->width * $source->height > $maxPixels) {
+            throw new \InvalidArgumentException(Lang::t('media.mask.over_interactive_pixels', [
+                'name' => $source->name(),
+                'width' => $source->width,
+                'height' => $source->height,
+                'limit' => $maxPixels,
+            ]));
+        }
+
         // PngPixels is the one PNG reader. It returns null, never throws, for every
         // shape and damaged stream it does not read exactly, and that null hands the
         // file to the GD pixel walk below.

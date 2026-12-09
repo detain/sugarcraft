@@ -5291,4 +5291,5 @@ sobrescritos (a lei onlyUnset).',
     'hooks.subagent_grant.denied' => 'O modo de permissão \'{mode}\' do agente "{agent}" não permite {tool}.',
     'hooks.subagent_grant.ask' => 'Permitir a execução de {tool}? (o agente "{agent}" corre no modo de permissão: {mode})',
     'media.ingress.decode_failed' => 'O GD falhou ao carregar a imagem',
+    'media.mask.over_interactive_pixels' => 'a máscara {name} tem {width}x{height}, acima do limite de {limit} píxeis para importação interativa; exporte uma máscara mais pequena',
 ];

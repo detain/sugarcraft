@@ -5369,4 +5369,5 @@ overwritten (the onlyUnset law).',
     'hooks.subagent_grant.denied' => 'Permission mode \'{mode}\' of agent "{agent}" does not allow {tool}.',
     'hooks.subagent_grant.ask' => 'Allow {tool} to run? (agent "{agent}" runs in permission mode: {mode})',
     'media.ingress.decode_failed' => 'GD failed to load image',
+    'media.mask.over_interactive_pixels' => 'mask {name} is {width}x{height}, over the {limit}-pixel limit for interactive import; export a smaller mask',
 ];

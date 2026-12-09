@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Media;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Media\ImageIngress;
 use SugarCraft\Code\Media\MaskIngest;
 
@@ -264,6 +265,43 @@ final class MaskIngestTest extends TestCase
 
         $this->assertSame(MaskIngest::MODE_ALPHA, $mask->mode, 'alpha 128 < 255 anywhere');
         $this->assertNull($mask->advisory);
+    }
+
+    public function testAMaskOverThePixelCapIsRefusedBeforeClassification(): void
+    {
+        // The picker runs PngPixels on the UI thread, so the cap must refuse on
+        // the admitted geometry alone. A 2x2 mask against a 3-pixel cap is over
+        // it, and the same mask against a 4-pixel cap is admitted.
+        $png = self::rawPng(2, 2, 6, \str_repeat("\x00" . \str_repeat("\x7F\x7F\x7F\xFE", 2), 2));
+        $path = \tempnam(\sys_get_temp_dir(), 'mask');
+        $this->assertNotFalse($path);
+        try {
+            \file_put_contents($path, $png);
+
+            try {
+                MaskIngest::fromPath($path, maxPixels: 3);
+                $this->fail('a 4-pixel mask must be refused under a 3-pixel cap');
+            } catch (\InvalidArgumentException $error) {
+                $this->assertSame(Lang::t('media.mask.over_interactive_pixels', [
+                    'name' => \basename($path),
+                    'width' => 2,
+                    'height' => 2,
+                    'limit' => 3,
+                ]), $error->getMessage());
+            }
+
+            $mask = MaskIngest::fromPath($path, maxPixels: 4);
+            $this->assertSame(MaskIngest::MODE_ALPHA, $mask->mode);
+
+            $this->assertSame(MaskIngest::MODE_ALPHA, MaskIngest::fromPath($path)->mode, 'no cap by default');
+        } finally {
+            @\unlink($path);
+        }
+    }
+
+    public function testTheInteractiveCapAdmitsA1024SquareMask(): void
+    {
+        $this->assertSame(1024 * 1024, MaskIngest::INTERACTIVE_MAX_PIXELS);
     }
 
     public function testA1024SquareRgbaMaskClassifiesInLinearTime(): void

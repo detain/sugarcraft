@@ -5287,4 +5287,5 @@ TXT,
     'hooks.subagent_grant.denied' => '権限モード \'{mode}\' (エージェント "{agent}") では {tool} は許可されていません。',
     'hooks.subagent_grant.ask' => '{tool} の実行を許可しますか？ (エージェント "{agent}" は権限モード {mode} で動作中)',
     'media.ingress.decode_failed' => 'GD が画像を読み込めませんでした',
+    'media.mask.over_interactive_pixels' => 'マスク {name} は {width}x{height} で、対話インポートの上限 {limit} ピクセルを超えています。より小さいマスクを書き出してください',
 ];

@@ -5287,4 +5287,5 @@ TXT,
     'hooks.subagent_grant.denied' => '권한 모드 \'{mode}\' (에이전트 "{agent}")에서는 {tool}을(를) 허용하지 않습니다.',
     'hooks.subagent_grant.ask' => '{tool} 실행을 허용할까요? (에이전트 "{agent}"는 권한 모드 {mode}로 실행 중)',
     'media.ingress.decode_failed' => 'GD가 이미지를 불러오지 못했습니다',
+    'media.mask.over_interactive_pixels' => '마스크 {name}의 크기는 {width}x{height}로, 대화형 가져오기 한도인 {limit}픽셀을 넘습니다. 더 작은 마스크를 내보내세요',
 ];

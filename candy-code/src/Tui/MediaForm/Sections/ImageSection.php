@@ -415,7 +415,7 @@ final class ImageSection implements Section, FieldValuedSection
     private function takeMaskPath(string $path): self
     {
         try {
-            $mask = MaskIngest::fromPath($path);
+            $mask = MaskIngest::fromPath($path, maxPixels: MaskIngest::INTERACTIVE_MAX_PIXELS);
         } catch (\InvalidArgumentException | \RuntimeException $error) {
             return $this->mutate(
                 fields: [self::ROW_MASK_ATTACH => self::maskPickerField(dirname($path))],
