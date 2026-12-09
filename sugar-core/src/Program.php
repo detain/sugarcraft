@@ -64,6 +64,14 @@ final class Program
      */
     public const EXEC_WAIT_DEADLINE_SECONDS = 120.0;
 
+    /**
+     * Re-check interval, in seconds, while host-enabled async delivery stands
+     * in for the signal pump ({@see armSignalPump()}). Slow enough that an idle
+     * program does not wake at the framerate; it bounds how long a signal can
+     * sit undispatched after the host turns async delivery off mid-run.
+     */
+    private const ASYNC_SIGNAL_WATCH_SECONDS = 1.0;
+
     private Model $model;
     private readonly LoopInterface $loop;
     /** @var resource */
@@ -797,12 +805,15 @@ final class Program
      * never wakes at the framerate. Idempotent; a signal arm installed while
      * run() is live calls this again.
      *
-     * Async delivery counts whether this Program turned it on or the host did
-     * before run() (pcntl_async_signals() already true): either way handlers
-     * fire at the next safe VM point and nothing is left pending, so the pump
-     * would only wake the loop for an empty dispatch. A host that turns async
-     * delivery off again while the program runs gets no pump until the next
-     * signal arm re-checks.
+     * When the host enabled async delivery before run() (pcntl_async_signals()
+     * already true, asyncSignals false), handlers fire at the next safe VM
+     * point and nothing is left pending, so a framerate pump would only wake
+     * the loop for empty dispatches. The host still owns that switch and may
+     * turn it off mid-run, which would strand every later signal with nothing
+     * calling pcntl_signal_dispatch(). So a slow watch
+     * ({@see ASYNC_SIGNAL_WATCH_SECONDS}) stands in: once it sees async
+     * delivery off, it dispatches whatever is pending and swaps itself for
+     * the framerate pump.
      */
     private function armSignalPump(): void
     {
@@ -811,11 +822,24 @@ final class Program
             || $this->asyncSignals
             || !function_exists('pcntl_signal_dispatch')
             || ($this->prevProgramSignalHandlers === [] && $this->signalSubscriptions === [])
-            || (function_exists('pcntl_async_signals') && pcntl_async_signals())
         ) {
             return;
         }
         $interval = 1.0 / max(1.0, $this->options->framerate);
+        if (function_exists('pcntl_async_signals') && pcntl_async_signals()) {
+            $this->signalPump = $this->loop->addPeriodicTimer(
+                max($interval, self::ASYNC_SIGNAL_WATCH_SECONDS),
+                function (): void {
+                    if (pcntl_async_signals()) {
+                        return;
+                    }
+                    $this->cancelSignalPump();
+                    pcntl_signal_dispatch();
+                    $this->armSignalPump();
+                },
+            );
+            return;
+        }
         $this->signalPump = $this->loop->addPeriodicTimer($interval, function (): void {
             pcntl_signal_dispatch();
         });
