@@ -426,7 +426,7 @@ final class CommandPaletteTest extends TestCase
             ['label' => 'Second'],
         ]);
 
-        $filtered = $palette->getFilteredCommands();
+        $filtered = $palette->filteredCommands();
 
         $this->assertCount(2, $filtered);
     }
@@ -439,7 +439,7 @@ final class CommandPaletteTest extends TestCase
             ['label' => 'Settings'],
         ])->withQuery('s');
 
-        $filtered = $palette->getFilteredCommands();
+        $filtered = $palette->filteredCommands();
 
         $this->assertCount(2, $filtered);
     }

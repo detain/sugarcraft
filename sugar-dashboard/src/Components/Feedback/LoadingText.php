@@ -93,15 +93,6 @@ final class LoadingText implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::currentFrame()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getCurrentFrame(): string { return $this->currentFrame(); }
-
-    /**
      * Get dots animation frame.
      */
     private function getDotsFrame(int $tick): string
@@ -155,15 +146,6 @@ final class LoadingText implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::frameAt()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getFrameAt(int $index): string { return $this->frameAt($index); }
-
-    /**
      * Calculate the natural dimensions of this loading text.
      *
      * @return array{0:int,1:int} [width, height]
@@ -200,30 +182,12 @@ final class LoadingText implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::style()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getStyle(): string { return $this->style(); }
-
-    /**
      * Get the animation interval in milliseconds.
      */
     public function interval(): int
     {
         return $this->interval;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::interval()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getInterval(): int { return $this->interval(); }
 
     // ─── Withers ──────────────────────────────────────────────────
 

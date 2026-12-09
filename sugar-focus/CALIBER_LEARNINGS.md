@@ -35,4 +35,4 @@ Patterns and anti-patterns specific to this lib. Treat as project-specific rules
   as thin wrappers over the one `step()` so the directions cannot drift.
 - **Never `array_keys()` a set keyed by region id for output.** PHP coerces
   numeric-string keys ("1") to int; derive id lists from `$ids` values instead.
-- **Modal traps go through `FocusTrap`.** `FocusRing::trap()` captures saved id + enabled ids BEFORE disabling; `release()` (no arg) enables background, unregisters dialog ids, then `isEnabled($saved) ? focus($saved) : focusFirst()`. Don't re-hand-roll the order.
+- **Modal traps are four lines on the ring.** Capture `current()` and `enabledIds()`, disable the background, register + focus the dialog ids; on close enable the background first, unregister the dialog, then focus the saved id when it is still enabled (`focusFirst()` otherwise) — `focus()` refuses a disabled id, so the order is the ritual. `focusHit()` is the click verb: hand it `$zone?->id` from a scanner hit and the same disabled wall binds pointer and keyboard. There is no trap class to lean on; keep the order.

@@ -32,28 +32,10 @@ class BaseTile implements Item, SizedItem, ThemedTile
         return $this->name;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::name()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getName(): string { return $this->name(); }
-
     public function size(): Size
     {
         return $this->size;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::size()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getSize(): Size { return $this->size(); }
 
     public function setSize(int $width, int $height): Sizer
     {

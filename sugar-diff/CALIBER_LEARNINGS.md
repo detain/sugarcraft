@@ -47,6 +47,20 @@ and deliberately stays downstream in candy-code.
   out-of-hunk `--- `/`+++ `); `--- `/`+++ ` read as content INSIDE an open
   hunk (deleted `-- comment` lines) — the marker column protects every real
   header, in any diff flavour, from being mistaken for content.
+- **Myers' backtrack must reuse the forward pass's tie condition verbatim.**
+  The greedy pass records only the per-d frontier snapshot, so the only
+  guarantee that the reconstructed path is the recorded one is that the
+  backtrack picks the predecessor diagonal with the same `V[k-1] < V[k+1]`
+  comparison the forward pass made (boundary cases short-circuit on the
+  same `k === ±d` tests). A "reasonable" tie flip there silently yields a
+  longer non-path — `tests/MyersOptimalityTest.php` is the guard (seeded
+  brute-force LCS oracle on both engines). The delete-first bias is chosen
+  so the two engines agree on every shape where minimal placement is
+  forced, and the algorithm trade is budget vs distance: the table costs
+  (n+1)*(m+1) cells regardless of edit distance (hence the degraded cap),
+  the Myers trace costs O(D²) frontier cells (hence no cap — pathological
+  whole-file churn is exactly the case the bounded default still answers
+  cheaply).
 
 ## House Notes
 

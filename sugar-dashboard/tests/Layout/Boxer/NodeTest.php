@@ -16,14 +16,14 @@ final class NodeTest extends TestCase
         $node = Node::leaf('0');
 
         $this->assertTrue($node->isLeaf());
-        $this->assertSame('0', $node->getAddress());
+        $this->assertSame('0', $node->address());
     }
 
     public function testLeafHasNoChildren(): void
     {
         $node = Node::leaf('0');
 
-        $this->assertEmpty($node->getChildren());
+        $this->assertEmpty($node->children());
     }
 
     public function testHorizontalFactory(): void
@@ -32,7 +32,7 @@ final class NodeTest extends TestCase
 
         $this->assertFalse($node->isLeaf());
         $this->assertFalse($node->isVerticalStacked());
-        $this->assertEmpty($node->getChildren());
+        $this->assertEmpty($node->children());
     }
 
     public function testHorizontalWithChildren(): void
@@ -41,7 +41,7 @@ final class NodeTest extends TestCase
         $child2 = Node::leaf('1');
         $node = Node::horizontal($child1, $child2);
 
-        $this->assertCount(2, $node->getChildren());
+        $this->assertCount(2, $node->children());
         $this->assertFalse($node->isVerticalStacked());
     }
 
@@ -59,7 +59,7 @@ final class NodeTest extends TestCase
         $child2 = Node::leaf('1');
         $node = Node::vertical($child1, $child2);
 
-        $this->assertCount(2, $node->getChildren());
+        $this->assertCount(2, $node->children());
         $this->assertTrue($node->isVerticalStacked());
     }
 
@@ -69,8 +69,8 @@ final class NodeTest extends TestCase
         $sized = $node->setSize(80, 24);
 
         $this->assertNotSame($node, $sized);
-        $this->assertSame(80, $sized->getWidth());
-        $this->assertSame(24, $sized->getHeight());
+        $this->assertSame(80, $sized->width());
+        $this->assertSame(24, $sized->height());
     }
 
     public function testSetSizeSameDimensionsReturnsSame(): void
@@ -88,7 +88,7 @@ final class NodeTest extends TestCase
         $withChildren = $node->withChildren($newChildren);
 
         $this->assertNotSame($node, $withChildren);
-        $this->assertCount(2, $withChildren->getChildren());
+        $this->assertCount(2, $withChildren->children());
     }
 
     public function testWithVerticalStacked(): void
@@ -168,8 +168,8 @@ final class NodeTest extends TestCase
         $node = Node::leaf('0')->setSize(0, 0);
         $updated = $node->updateSizeRecursive(80, 24);
 
-        $this->assertSame(80, $updated->getWidth());
-        $this->assertSame(24, $updated->getHeight());
+        $this->assertSame(80, $updated->width());
+        $this->assertSame(24, $updated->height());
     }
 
     public function testUpdateSizeRecursiveHorizontal(): void
@@ -179,9 +179,9 @@ final class NodeTest extends TestCase
         $node = Node::horizontal($child1, $child2);
         $updated = $node->updateSizeRecursive(80, 24);
 
-        $this->assertSame(80, $updated->getWidth());
-        $this->assertSame(24, $updated->getHeight());
-        $this->assertCount(2, $updated->getChildren());
+        $this->assertSame(80, $updated->width());
+        $this->assertSame(24, $updated->height());
+        $this->assertCount(2, $updated->children());
     }
 
     public function testUpdateSizeRecursiveVertical(): void
@@ -191,9 +191,9 @@ final class NodeTest extends TestCase
         $node = Node::vertical($child1, $child2);
         $updated = $node->updateSizeRecursive(80, 24);
 
-        $this->assertSame(80, $updated->getWidth());
-        $this->assertSame(24, $updated->getHeight());
-        $this->assertCount(2, $updated->getChildren());
+        $this->assertSame(80, $updated->width());
+        $this->assertSame(24, $updated->height());
+        $this->assertCount(2, $updated->children());
     }
 
     public function testUpdateSizeRecursiveNegativeReturnsSameNode(): void
@@ -204,7 +204,7 @@ final class NodeTest extends TestCase
         // A non-positive budget clamps the node own size and collapses the whole
         // subtree (finding C-11): stale child dimensions from a prior pass used to
         // survive the early return and desync later resizes.
-        $this->assertSame(0, $updated->getWidth());
+        $this->assertSame(0, $updated->width());
     }
 
     public function testImplementsItemInterface(): void
@@ -221,15 +221,15 @@ final class NodeTest extends TestCase
 
         $children = (new \ReflectionProperty(Node::class, 'children'))->getValue($seeded);
         foreach ($children as $child) {
-            $this->assertGreaterThan(0, $child->getWidth());
+            $this->assertGreaterThan(0, $child->width());
         }
 
         $collapsed = $seeded->updateSizeRecursive(0, 10);
         $children = (new \ReflectionProperty(Node::class, 'children'))->getValue($collapsed);
         foreach ($children as $child) {
-            $this->assertSame(0, $child->getWidth());
+            $this->assertSame(0, $child->width());
         }
-        $this->assertSame(0, $collapsed->getWidth());
+        $this->assertSame(0, $collapsed->width());
     }
 
     /**
@@ -246,9 +246,9 @@ final class NodeTest extends TestCase
             $this->assertTrue($property->isReadOnly(), $field . ' must be readonly');
         }
 
-        $this->assertSame(0, Node::leaf('0')->getWidth());
-        $this->assertSame(40, $node->getWidth());
-        $this->assertSame(12, $node->getHeight());
+        $this->assertSame(0, Node::leaf('0')->width());
+        $this->assertSame(40, $node->width());
+        $this->assertSame(12, $node->height());
         $this->assertSame($node, $node->setSize(40, 12), 'equal size keeps identity');
     }
 

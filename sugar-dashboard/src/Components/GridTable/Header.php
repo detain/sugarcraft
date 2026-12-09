@@ -30,15 +30,6 @@ final class Header
         return $this->columns;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::columns()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getColumns(): array { return $this->columns(); }
-
     public function hasSortIndicators(): bool
     {
         return $this->showSortIndicators;
@@ -48,15 +39,6 @@ final class Header
     {
         return $this->sortedColumn;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::sortedColumn()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getSortedColumn(): ?string { return $this->sortedColumn(); }
 
     public function render(): string
     {

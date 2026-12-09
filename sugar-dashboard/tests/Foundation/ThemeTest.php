@@ -19,31 +19,31 @@ final class ThemeTest extends TestCase
     public function testDarkTheme(): void
     {
         $theme = Theme::dark();
-        $this->assertSame('dark', $theme->getName());
+        $this->assertSame('dark', $theme->name());
     }
 
     public function testDraculaTheme(): void
     {
         $theme = Theme::dracula();
-        $this->assertSame('dracula', $theme->getName());
+        $this->assertSame('dracula', $theme->name());
     }
 
     public function testOneDarkTheme(): void
     {
         $theme = Theme::oneDark();
-        $this->assertSame('one-dark', $theme->getName());
+        $this->assertSame('one-dark', $theme->name());
     }
 
     public function testGitHubDarkTheme(): void
     {
         $theme = Theme::githubDark();
-        $this->assertSame('github-dark', $theme->getName());
+        $this->assertSame('github-dark', $theme->name());
     }
 
     public function testLightTheme(): void
     {
         $theme = Theme::light();
-        $this->assertSame('light', $theme->getName());
+        $this->assertSame('light', $theme->name());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -247,9 +247,9 @@ final class ThemeTest extends TestCase
         $theme = Theme::dark();
         $modified = $theme->withName('custom');
 
-        $this->assertSame('custom', $modified->getName());
+        $this->assertSame('custom', $modified->name());
         // Original should be unchanged
-        $this->assertSame('dark', $theme->getName());
+        $this->assertSame('dark', $theme->name());
     }
 
     public function testWithForeground(): void
@@ -292,7 +292,7 @@ final class ThemeTest extends TestCase
         $original = $theme->withName('changed');
 
         // Original should be unchanged
-        $this->assertSame('dark', $theme->getName());
+        $this->assertSame('dark', $theme->name());
         $this->assertNotSame($theme, $original);
     }
 
@@ -322,7 +322,7 @@ final class ThemeTest extends TestCase
             Theme::light(),
         ];
 
-        $names = array_map(fn($t) => $t->getName(), $themes);
+        $names = array_map(fn($t) => $t->name(), $themes);
         $uniqueNames = array_unique($names);
 
         $this->assertCount(count($themes), $uniqueNames);

@@ -71,6 +71,6 @@ final class BaseModuleTest extends TestCase
     public function testGetStateReturnsEmptyArrayByDefault(): void
     {
         $module = $this->createConcreteModule();
-        $this->assertSame([], $module->getState());
+        $this->assertSame([], $module->state());
     }
 }

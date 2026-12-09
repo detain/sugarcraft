@@ -29,15 +29,6 @@ final class Tile extends BaseTile
         return $this->parent;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::parent()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getParent(): ?TileLayout { return $this->parent(); }
-
     public function setParent(?TileLayout $parent): void
     {
         $this->parent = $parent;
@@ -57,15 +48,6 @@ final class Tile extends BaseTile
     {
         return $this->content;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::content()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getContent(): ?Item { return $this->content(); }
 
     /**
      * Rebuild this tile with its content themed, keeping name, size and

@@ -7,7 +7,7 @@ namespace SugarCraft\Releases;
 use Composer\InstalledVersions;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\TransferException;
+use SugarCraft\Core\Util\Sanitize;
 
 /**
  * Phar self-update engine: replace the running phar with the latest published
@@ -28,18 +28,21 @@ use GuzzleHttp\Exception\TransferException;
  *    required assets (see {@see ReleaseSelector}); two channels, stable
  *    (ordered by {@see Version::compare()}) and latest (rolling `<prefix>latest`,
  *    judged by commit identity). The release list is walked via
- *    `Link: rel="next"` up to five pages.
+ *    `Link: rel="next"` hops by {@see ReleaseProvider} — same-authority
+ *    containment and a five-page cap.
  *  - VERIFY BEFORE RENAME: the sidecar is fetched first and must parse to a
  *    lowercase 64-hex digest (its optional name must match the phar asset); the
- *    phar streams to a temp file IN THE PHAR'S OWN DIRECTORY, its sha256 is
- *    compared with hash_equals(); with a key pinned the Ed25519 signature leg
+ *    phar streams to a temp file IN THE PHAR'S OWN DIRECTORY, its sha256
+ *    ({@see StreamedHash}: computed with bounded memory, P3-8) is compared
+ *    with hash_equals(); with a key pinned the Ed25519 signature leg
  *    runs next (stream-safe signature over the sidecar body preferred, legacy
  *    raw-bytes signature accepted behind a deprecation notice, neither is a
  *    refusal; `--allow-unsigned` is the dev-only bypass and never skips the
  *    sha256 gate). Every download leg judges HTTP status.
  *  - ROLLBACK ONE-SHOT: the running phar is copied to `<phar>.old` before the
  *    rename; `--rollback` renames it back (consuming it) and touches no network.
- *    The live file's permission mode is carried onto temp and `.old`.
+ *    The live file's permission mode is carried onto temp and `.old`. The swap
+ *    and rollback mechanics live in {@see Installer} (P3-8).
  *  - A shutdown hook sweeps the temp path, so a fatal between minting the temp
  *    and renaming it strands nothing.
  *  - WINDOWS CAVEAT: renaming over a running image fails on NT, so on Windows the
@@ -61,7 +64,9 @@ use GuzzleHttp\Exception\TransferException;
  * Report lines go to STDERR (or the stream given to {@see withErrorStream()}),
  * worded through the translator ({@see withTranslator()}, default {@see Lang}).
  * The `with*` seams below exist for the suite and for hosts that pin the world
- * (client, release URL, phar path, key, OS, swap launcher).
+ * (client, release URL, phar path, key, OS, swap launcher, retry policy) and
+ * for the opt-in report behaviors ({@see withOldAnchorRefusal()},
+ * {@see withDownloadNotice()}).
  */
 final class SelfUpdate
 {
@@ -70,23 +75,6 @@ final class SelfUpdate
     public const EXIT_FAILURE = 1;
 
     public const EXIT_USAGE = 2;
-
-    /**
-     * DST-3-P3: the curl transport's stall killer — abort when the transfer has
-     * moved fewer than this many bytes per second for
-     * {@see LOW_SPEED_STALL_SECONDS} seconds (E646: these bound SLOTHOOD, not
-     * length).
-     */
-    private const LOW_SPEED_LIMIT_BYTES_PER_SECOND = 1024;
-
-    private const LOW_SPEED_STALL_SECONDS = 60;
-
-    /** DST-3-P5: cap on `Link: rel="next"` hops so a hostile pagination loop cannot fetch forever. */
-    private const RELEASE_PAGE_LIMIT = 5;
-
-    private const CONNECT_TIMEOUT_SECONDS = 5.0;
-
-    private const READ_TIMEOUT_SECONDS = 60.0;
 
     /**
      * The legacy raw-bytes signature leg must hold the whole phar in memory;
@@ -113,6 +101,15 @@ final class SelfUpdate
 
     /** @var (\Closure(int, string, string): bool)|null */
     private ?\Closure $swapLauncher = null;
+
+    /** Retry budget for the network legs; null (default) = one attempt, the shipped shape. */
+    private ?RetryPolicy $retries = null;
+
+    /** Finding 157: refuse a swap while a `.old` anchor is unclaimed; default OFF keeps the retire-anyway law. */
+    private bool $oldAnchorRefusal = false;
+
+    /** Finding 138: announce the big fetch before it starts; default OFF (candy-code never printed it). */
+    private bool $downloadNotice = false;
 
     private readonly ReleaseSelector $selector;
 
@@ -213,6 +210,49 @@ final class SelfUpdate
     }
 
     /**
+     * Wrap the release-list and asset fetches in a {@see RetryPolicy}
+     * (transient transport failures and 429/5xx answers only). The default
+     * null keeps the shipped shape: one attempt per GET, every failure
+     * loud on the spot.
+     */
+    public function withRetryPolicy(?RetryPolicy $retries): self
+    {
+        $c = clone $this;
+        $c->retries = $retries;
+
+        return $c;
+    }
+
+    /**
+     * Finding 157: refuse an install swap while a `.old` anchor from an
+     * earlier swap sits unclaimed — a second swap would retire the only
+     * undo point, and a chain of silent retires can strand a broken
+     * artifact with nothing to roll back to. `--check` is never gated.
+     * Default false is the shipped candy-code shape (it overwrites the
+     * anchor); candy-top enables this in its consumer step (P3-8c-top).
+     */
+    public function withOldAnchorRefusal(bool $refuse = true): self
+    {
+        $c = clone $this;
+        $c->oldAnchorRefusal = $refuse;
+
+        return $c;
+    }
+
+    /**
+     * Finding 138: announce the big phar fetch before it starts (a quiet
+     * multi-hundred-megabyte download reads like a dead screen). Off by
+     * default; hosts that have no other progress surface turn it on.
+     */
+    public function withDownloadNotice(bool $notice = true): self
+    {
+        $c = clone $this;
+        $c->downloadNotice = $notice;
+
+        return $c;
+    }
+
+    /**
      * Run the verb. `$currentVersion` is what the running install reports
      * (`v1.2.3` or a `dev-<sha>` stamp); the host resolves it, the engine only
      * orders it.
@@ -264,21 +304,33 @@ final class SelfUpdate
         $perms = \fileperms($phar);
         $pharMode = $perms === false ? null : $perms & 0777;
 
-        $old = $phar . '.old';
+        // The swap mechanics live in the Installer (P3-8): preserve-before-
+        // swap, mode carry, the POSIX rename, the Windows relaunch dance, and
+        // the one-shot rollback all run through one shared surface, worded
+        // through this engine's translator and stream seams.
+        $installer = Installer::forPhar($phar, $this->source->app)
+            ->withWindows($this->windows)
+            ->withErrorStream($this->errorStream)
+            ->withSwapLauncher($this->swapLauncher)
+            ->withTranslator(\Closure::fromCallable([$this, 't']));
         if ($rollback) {
-            return $this->rollback($old, $phar, $pharMode);
+            return $installer->rollback($pharMode);
         }
 
-        // C-TUI-6.e: a `.new` stage still on disk means an earlier detached
-        // swap gave up (an antivirus hold outlasting the budget, or a helper
-        // that never landed). Announce the leftover rather than silently
-        // overwriting it; this run's verified download replaces it below.
-        if ($this->isWindows()) {
-            $staged = $phar . '.new';
-            if (\is_file($staged)) {
-                $this->stderr($this->t('selfupdate.swap_leftover', ['new' => $staged]));
-            }
+        // Finding 157 (P3-8, opt-in): a rollback anchor already on disk means
+        // the previous swap's undo point is still live, and a second swap
+        // would retire it silently. The refusal keeps one undo hop honest.
+        // Default OFF preserves the shipped overwrite behavior.
+        if ($this->oldAnchorRefusal && !$check && $installer->anchorExists()) {
+            $this->stderr($this->t('selfupdate.old_exists', ['old' => $installer->anchorPath()]));
+
+            return self::EXIT_FAILURE;
         }
+
+        // C-TUI-6.e: announce a leftover `.new` stage (an abandoned swap)
+        // before this run's verified download replaces it; the leg lives in
+        // the Installer now.
+        $installer->announceWindowsLeftover();
 
         // Resolution moved ahead of the fetch (choosing a channel needs the
         // current version): same seam, same arms, identical value.
@@ -286,38 +338,18 @@ final class SelfUpdate
         $channel = $channelArg ?? (Version::isDev($current) ? UpdateOptions::CHANNEL_LATEST : UpdateOptions::CHANNEL_STABLE);
 
         $http = $this->http ?? $this->httpClient();
-        // DST-3-P5: one page is not the whole train. GitHub paginates the
-        // release list; the tool's tag the user wants can ride any page.
-        // Follow `Link: rel="next"` hops up to RELEASE_PAGE_LIMIT pages and
-        // select over the accumulated list. A page whose body is not a JSON
-        // array contributes nothing (the old shape refused a non-array
-        // single body outright — the accumulation answers the same way via
-        // the selection below finding no release in an empty list).
-        $releases = [];
-        $pageUrl = $this->releasesUrl ?? $this->source->releasesUrl();
-        for ($page = 1; $page <= self::RELEASE_PAGE_LIMIT; $page++) {
-            try {
-                $response = $http->request('GET', $pageUrl);
-            } catch (TransferException $e) {
-                $this->stderr($this->t('selfupdate.fetch_failed', ['reason' => $e->getMessage()]));
+        // DST-3-P5: one page is not the whole train. The `Link: rel="next"`
+        // walk — page cap, same-authority hop containment, and status
+        // judgment (P3-8) — lives in the provider now; it hands back the
+        // accumulated entries or the refusal wording. A page whose body is
+        // not a JSON array contributes nothing, and the selection below
+        // answers an empty accumulation the way the old shape answered a
+        // non-array single body: no release found.
+        [$listRefusal, $releases] = $this->provider()->listReleases($this->releasesUrl);
+        if ($listRefusal !== null) {
+            $this->stderr($listRefusal);
 
-                return self::EXIT_FAILURE;
-            }
-            if ($response->getStatusCode() >= 400) {
-                $this->stderr($this->t('selfupdate.fetch_failed', ['reason' => 'HTTP ' . $response->getStatusCode()]));
-
-                return self::EXIT_FAILURE;
-            }
-            $decoded = \json_decode((string) $response->getBody()->getContents(), true);
-            if (\is_array($decoded)) {
-                $releases = \array_merge($releases, $decoded);
-            }
-            $pageUrl = $page < self::RELEASE_PAGE_LIMIT
-                ? self::nextPageUrl($response->getHeaderLine('Link'))
-                : null;
-            if ($pageUrl === null) {
-                break;
-            }
+            return self::EXIT_FAILURE;
         }
         if ($channel === UpdateOptions::CHANNEL_LATEST) {
             $release = $this->selector->selectLatestRelease($releases);
@@ -409,6 +441,12 @@ final class SelfUpdate
         \register_shutdown_function(static function () use ($temp): void {
             self::forget($temp);
         });
+        // Finding 138 (P3-8, opt-in): a multi-hundred-MB download on a
+        // legitimate slow link runs for minutes; without one word here the
+        // user stares at a dead screen, unable to tell progress from a hang.
+        if ($this->downloadNotice) {
+            $this->stderr($this->t('selfupdate.downloading', ['asset' => $this->source->pharAsset, 'version' => $latest]));
+        }
         [$refusal] = $this->fetchOk($http, $release['pharUrl'], $this->source->pharAsset, $temp);
         if ($refusal !== null) {
             $this->stderr($refusal);
@@ -424,13 +462,15 @@ final class SelfUpdate
 
         // The one gate the swap cannot cross without: the bytes on disk must
         // BE the signed bytes. hash_equals, not ==, so the comparison does
-        // not short-circuit on the first differing digit.
-        $actual = \hash_file('sha256', $temp);
-        if ($actual === false || !\hash_equals($expected, $actual)) {
+        // not short-circuit on the first differing digit. The digest streams
+        // with bounded memory ({@see StreamedHash}, P3-8) — identical bytes
+        // to the old hash_file() call, one pump of the same primitive.
+        $actual = StreamedHash::hashFromFile($temp);
+        if ($actual === null || !\hash_equals($expected, $actual)) {
             self::forget($temp);
             $this->stderr($this->t('selfupdate.hash_mismatch', [
                 'expected' => $expected,
-                'actual' => $actual === false ? $this->t('selfupdate.hash_unreadable') : $actual,
+                'actual' => $actual === null ? $this->t('selfupdate.hash_unreadable') : $actual,
             ]));
 
             return self::EXIT_FAILURE;
@@ -456,74 +496,12 @@ final class SelfUpdate
             }
         }
 
-        // Keep the running phar BEFORE exchanging it: without a preserved
-        // copy there is nothing --rollback could restore, and a verb that
-        // takes away its own undo is not one this verb wants to be.
-        if (!\copy($phar, $old)) {
-            self::forget($temp);
-            $this->stderr($this->t('selfupdate.preserve_failed', ['old' => $old]));
-
-            return self::EXIT_FAILURE;
-        }
-
-        // DST-3-P2: carry the captured mode onto both halves of the swap —
-        // the temp BEFORE the rename (rename is what publishes its mode onto
-        // the target) and the preserved `.old` after the copy (copy() takes
-        // the umask, not the source mode). Best-effort with @: a filesystem
-        // that refuses chmod must not fail a validated update, it just keeps
-        // the mode it has.
-        if ($pharMode !== null) {
-            @\chmod($old, $pharMode);
-            @\chmod($temp, $pharMode);
-        }
-
-        // C-TUI-6.e (WINDOWS): the swap leg cannot run against the image this
-        // process is executing from, so the verified bytes (mode already
-        // carried by the chmod above — rename publishes it, same law as the
-        // POSIX leg) are staged at `<phar>.new` and the detached
-        // {@see WindowsSwap} helper lands them once this process exits. A
-        // leftover stage from an abandoned swap is cleared first; refusing
-        // the fresh update over it would strand the install behind a file
-        // nobody asked for.
-        if ($this->isWindows()) {
-            $new = $phar . '.new';
-            if (\is_file($new) && !@\unlink($new)) {
-                self::forget($temp);
-                $this->stderr($this->t('selfupdate.rename_failed', ['old' => $old, 'path' => $phar]));
-
-                return self::EXIT_FAILURE;
-            }
-            if (!\rename($temp, $new)) {
-                self::forget($temp);
-                $this->stderr($this->t('selfupdate.rename_failed', ['old' => $old, 'path' => $phar]));
-
-                return self::EXIT_FAILURE;
-            }
-            if (!$this->launchSwap(\getmypid(), $new, $phar)) {
-                $this->stderr($this->t('selfupdate.swap_spawn_failed', ['new' => $new, 'path' => $phar]));
-
-                return self::EXIT_FAILURE;
-            }
-            $this->stderr($this->t('selfupdate.staged_windows', ['new' => $new, 'old' => $old]));
-
-            return self::EXIT_OK;
-        }
-
-        if (!\rename($temp, $phar)) {
-            self::forget($temp);
-            $this->stderr($this->t('selfupdate.rename_failed', ['old' => $old, 'path' => $phar]));
-
-            return self::EXIT_FAILURE;
-        }
-
-        $this->stderr($this->t('selfupdate.installed', [
-            'path' => $phar,
-            'from' => $current,
-            'to' => $latest,
-            'old' => $old,
-        ]));
-
-        return self::EXIT_OK;
+        // Keep the running phar BEFORE exchanging it, carry the captured
+        // mode onto both halves, and land the bytes — the POSIX rename or
+        // the Windows relaunch-dance. All of it is the Installer's law now
+        // (P3-8); candy-top's engine adopts the identical sequence in its
+        // c-step by consuming this class directly.
+        return $installer->swap($temp, $current, $latest, $pharMode);
     }
 
     /**
@@ -535,58 +513,15 @@ final class SelfUpdate
      * a status of 400 or more is a `download_failed` refusal naming the
      * status, and a sink the transport half-filled is deleted before the
      * refusal is handed back, so the caller's error path never has to
-     * remember it.
+     * remember it. Delegated to {@see ReleaseProvider::fetchAsset()} (P3-8):
+     * the provider's renderer routes the refusal text through this engine's
+     * translator, and the half-filled sink is forgotten there.
      *
      * @return array{0: ?string, 1: string} [refusal text (null on success), body (empty when a sink was used)]
      */
     private function fetchOk(ClientInterface $http, string $url, string $asset, ?string $sink = null): array
     {
-        $options = $sink === null ? [] : ['sink' => $sink];
-        try {
-            $response = $http->request('GET', $url, $options);
-        } catch (TransferException $e) {
-            if ($sink !== null) {
-                self::forget($sink);
-            }
-
-            return [$this->t('selfupdate.download_failed', ['asset' => $asset, 'reason' => $e->getMessage()]), ''];
-        }
-        $status = $response->getStatusCode();
-        if ($status >= 400) {
-            if ($sink !== null) {
-                self::forget($sink);
-            }
-
-            return [$this->t('selfupdate.download_failed', ['asset' => $asset, 'reason' => 'HTTP ' . $status]), ''];
-        }
-
-        return [null, $sink === null ? (string) $response->getBody()->getContents() : ''];
-    }
-
-    /**
-     * The `next` hop of an RFC 8288 Link header, or null to end the walk.
-     * GitHub pages the release list as `Link: <url>; rel="next", <url>;
-     * rel="last"`; only the next relation is followed, and a header without
-     * one (or a malformed one) is simply the end of the list.
-     */
-    private static function nextPageUrl(string $linkHeader): ?string
-    {
-        if ($linkHeader === '') {
-            return null;
-        }
-        foreach (\explode(',', $linkHeader) as $part) {
-            // '<target>; rel="next"' — params follow the first ';'. A
-            // quoted rel needs the closing quote OR a word end to be
-            // exactly 'next' (rel="next-page" is not a next hop).
-            if (
-                \preg_match('/<([^>]+)>;?\s*(.*)/', \trim($part), $m) === 1
-                && \preg_match('/\brel\s*=\s*"?next(?![\w-])/', $m[2]) === 1
-            ) {
-                return $m[1];
-            }
-        }
-
-        return null;
+        return $this->provider()->withHttp($http)->fetchAsset($url, $asset, $sink);
     }
 
     /**
@@ -737,109 +672,28 @@ final class SelfUpdate
         return \is_string($name) ? $name : '';
     }
 
-    private function rollback(string $old, string $phar, ?int $pharMode = null): int
-    {
-        if (!\is_file($old)) {
-            $this->stderr($this->t('selfupdate.rollback_missing', ['old' => $old]));
-
-            return self::EXIT_FAILURE;
-        }
-
-        // C-TUI-6.e (WINDOWS): the same dance in reverse — `.old` cannot be
-        // renamed over the running image either, so it is staged as
-        // `<phar>.new` and the detached helper lands it when this process
-        // exits. The rename still CONSUMES `.old` (one-shot by construction,
-        // the same law the POSIX leg pins), and the mode re-assert rides the
-        // stage before it is handed over, so the helper's final rename
-        // publishes it onto the target just as the POSIX rename would.
-        if ($this->isWindows()) {
-            $new = $phar . '.new';
-            if (\is_file($new) && !@\unlink($new)) {
-                $this->stderr($this->t('selfupdate.rollback_failed', ['old' => $old, 'path' => $phar]));
-
-                return self::EXIT_FAILURE;
-            }
-            if (!\rename($old, $new)) {
-                $this->stderr($this->t('selfupdate.rollback_failed', ['old' => $old, 'path' => $phar]));
-
-                return self::EXIT_FAILURE;
-            }
-            if ($pharMode !== null) {
-                @\chmod($new, $pharMode);
-            }
-            if (!$this->launchSwap(\getmypid(), $new, $phar)) {
-                $this->stderr($this->t('selfupdate.swap_spawn_failed', ['new' => $new, 'path' => $phar]));
-
-                return self::EXIT_FAILURE;
-            }
-            $this->stderr($this->t('selfupdate.staged_windows', ['new' => $new, 'old' => $old]));
-
-            return self::EXIT_OK;
-        }
-
-        if (!\rename($old, $phar)) {
-            $this->stderr($this->t('selfupdate.rollback_failed', ['old' => $old, 'path' => $phar]));
-
-            return self::EXIT_FAILURE;
-        }
-        // DST-3-P2: the rename carries `.old`'s mode onto the target. A copy
-        // preserved by the current code already matches; a LEGACY `.old`
-        // (made before the mode was pinned) does not, so re-assert the mode
-        // the live phar had when this command started.
-        if ($pharMode !== null) {
-            @\chmod($phar, $pharMode);
-        }
-        $this->stderr($this->t('selfupdate.rollback_restored', ['old' => $old, 'path' => $phar]));
-
-        return self::EXIT_OK;
-    }
-
+    /**
+     * The production transport. E646 ceilings, the curl stall pair, and the
+     * curl-less connect fallback all live in one place now:
+     * {@see ReleaseProvider::clientOptions()} (P3-8).
+     */
     private function httpClient(): ClientInterface
     {
-        $options = [
-            // E646: ceilings on the two blocking operations, not a clock on
-            // the whole request — see the class docblock. read_timeout is
-            // the StreamHandler ceiling; on curl the low-speed pair below
-            // is what catches the stalled bulk transfer.
-            'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
-            'read_timeout' => self::READ_TIMEOUT_SECONDS,
-            // The suite's client asserts its own answers (status >= 400 is
-            // checked by hand) instead of running on Guzzle's exception
-            // magic, so the failure text is ours in both paths.
-            'http_errors' => false,
-            'headers' => [
-                'Accept' => 'application/vnd.github+json',
-                // The GitHub API rejects a request with no user agent.
-                'User-Agent' => $this->source->userAgent,
-            ],
-        ];
-        // DST-3-P3: the constants exist only when ext-curl is loaded, and
-        // only the curl handler reads them. A curl-less runtime keeps the
-        // StreamHandler shape (read_timeout in force) instead of fataling
-        // on a constant lookup. Raw CURLOPT_* values travel in the 'curl'
-        // option (the handler ignores top-level ints), and this pair sits
-        // on Guzzle's supported allow-list — the named-option machinery has
-        // no low-speed equivalents to route through.
-        if (\defined('CURLOPT_LOW_SPEED_LIMIT') && \defined('CURLOPT_LOW_SPEED_TIME')) {
-            $options['curl'] = [
-                \CURLOPT_LOW_SPEED_LIMIT => self::LOW_SPEED_LIMIT_BYTES_PER_SECOND,
-                \CURLOPT_LOW_SPEED_TIME => self::LOW_SPEED_STALL_SECONDS,
-            ];
-        }
-
-        return new Client($options);
+        return new Client(ReleaseProvider::clientOptions($this->source));
     }
 
-    private function isWindows(): bool
+    /**
+     * Build the list/asset transport over the current seams. The production
+     * default path may hold two stateless Client instances (this provider's
+     * lazy client and run()'s `$http` for asset legs via `withHttp`);
+     * behavior-identical, disclosed in docs/engine-parity.md.
+     */
+    private function provider(): ReleaseProvider
     {
-        return $this->windows ?? (\PHP_OS_FAMILY === 'Windows');
-    }
-
-    private function launchSwap(int $parentPid, string $new, string $phar): bool
-    {
-        return $this->swapLauncher !== null
-            ? ($this->swapLauncher)($parentPid, $new, $phar)
-            : WindowsSwap::launch($parentPid, $new, $phar);
+        return ReleaseProvider::new($this->source)
+            ->withHttp($this->http)
+            ->withRetryPolicy($this->retries)
+            ->withRenderer(\Closure::fromCallable([$this, 't']));
     }
 
     /** @param array<string, string> $params */
@@ -860,7 +714,10 @@ final class SelfUpdate
     private function stderr(string $text): void
     {
         if ($text !== '') {
-            \fwrite($this->errorStream ?? \STDERR, $text . "\n");
+            // audit M6/m33 (P3-8 fold, candy-top's law): server-influenced
+            // reason bytes must never carry raw escapes to a plain terminal;
+            // clean text passes byte-identical.
+            \fwrite($this->errorStream ?? \STDERR, Sanitize::untrustedForDisplay($text) . "\n");
         }
     }
 }

@@ -142,6 +142,20 @@ final class Terminal
     }
 
     /**
+     * Install (or clear, with null) a DCS passthrough sink on the renderer.
+     * With no sink the parser still consumes the DCS string through ST and
+     * silently drops the payload — byte-identical to history; installing one
+     * never changes grid or frame bytes (the return value is ignored here;
+     * only the full emulator queues replies).
+     */
+    public function attachOnDcs(?\Closure $onDcs): self
+    {
+        $this->csi->onDcs = $onDcs;
+
+        return $this;
+    }
+
+    /**
      * Alt screen (DEC 1049) belongs to the full emulator path; the vcr
      * renderer has no screen-swap machinery. These parity stubs exist so
      * consumers written against both entry points fail loudly rather than

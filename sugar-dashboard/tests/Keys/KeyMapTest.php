@@ -197,7 +197,7 @@ final class KeyMapTest extends TestCase
             ->on('b', fn(Key $k) => $this->makeContent())
             ->on('c', fn(Key $k) => $this->makeContent(), ctrl: true);
 
-        $keys = $km->getRegisteredKeys();
+        $keys = $km->registeredKeys();
         // Key::toString() uppercases the key, so registered keys are uppercase
         $this->assertContains('A', $keys);
         $this->assertContains('B', $keys);

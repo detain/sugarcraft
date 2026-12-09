@@ -53,7 +53,7 @@ final class StatusIndicatorTest extends TestCase
     public function testDefaultStatusIsOnline(): void
     {
         $indicator = StatusIndicator::new();
-        $this->assertSame(StatusIndicator::Online, $indicator->getStatus());
+        $this->assertSame(StatusIndicator::Online, $indicator->status());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -63,31 +63,31 @@ final class StatusIndicatorTest extends TestCase
     public function testOnlineFactory(): void
     {
         $indicator = StatusIndicator::online();
-        $this->assertSame(StatusIndicator::Online, $indicator->getStatus());
+        $this->assertSame(StatusIndicator::Online, $indicator->status());
     }
 
     public function testOfflineFactory(): void
     {
         $indicator = StatusIndicator::offline();
-        $this->assertSame(StatusIndicator::Offline, $indicator->getStatus());
+        $this->assertSame(StatusIndicator::Offline, $indicator->status());
     }
 
     public function testWarningFactory(): void
     {
         $indicator = StatusIndicator::warning();
-        $this->assertSame(StatusIndicator::Warning, $indicator->getStatus());
+        $this->assertSame(StatusIndicator::Warning, $indicator->status());
     }
 
     public function testErrorFactory(): void
     {
         $indicator = StatusIndicator::error();
-        $this->assertSame(StatusIndicator::Error, $indicator->getStatus());
+        $this->assertSame(StatusIndicator::Error, $indicator->status());
     }
 
     public function testInfoFactory(): void
     {
         $indicator = StatusIndicator::info();
-        $this->assertSame(StatusIndicator::Info, $indicator->getStatus());
+        $this->assertSame(StatusIndicator::Info, $indicator->status());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -97,31 +97,31 @@ final class StatusIndicatorTest extends TestCase
     public function testGetSymbolReturnsOnlineSymbol(): void
     {
         $indicator = StatusIndicator::new(StatusIndicator::Online);
-        $this->assertSame('●', $indicator->getSymbol());
+        $this->assertSame('●', $indicator->symbol());
     }
 
     public function testGetSymbolReturnsOfflineSymbol(): void
     {
         $indicator = StatusIndicator::new(StatusIndicator::Offline);
-        $this->assertSame('○', $indicator->getSymbol());
+        $this->assertSame('○', $indicator->symbol());
     }
 
     public function testGetSymbolReturnsWarningSymbol(): void
     {
         $indicator = StatusIndicator::new(StatusIndicator::Warning);
-        $this->assertSame('⚠', $indicator->getSymbol());
+        $this->assertSame('⚠', $indicator->symbol());
     }
 
     public function testGetSymbolReturnsErrorSymbol(): void
     {
         $indicator = StatusIndicator::new(StatusIndicator::Error);
-        $this->assertSame('✕', $indicator->getSymbol());
+        $this->assertSame('✕', $indicator->symbol());
     }
 
     public function testGetSymbolWithLargerSize(): void
     {
         $indicator = StatusIndicator::new()->withSize(3);
-        $this->assertSame('●●●', $indicator->getSymbol());
+        $this->assertSame('●●●', $indicator->symbol());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -261,8 +261,8 @@ final class StatusIndicatorTest extends TestCase
         $updated = $original->withStatus(StatusIndicator::Error);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(StatusIndicator::Error, $updated->getStatus());
-        $this->assertSame(StatusIndicator::Online, $original->getStatus());
+        $this->assertSame(StatusIndicator::Error, $updated->status());
+        $this->assertSame(StatusIndicator::Online, $original->status());
     }
 
     public function testWithColorReturnsNewInstance(): void

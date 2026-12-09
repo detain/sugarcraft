@@ -66,22 +66,22 @@ final class SpinnerTest extends TestCase
     public function testGetFrameCount(): void
     {
         $spinner = Spinner::new();
-        $this->assertSame(4, $spinner->getFrameCount());
+        $this->assertSame(4, $spinner->frameCount());
     }
 
     public function testGetFrameCountWithCustomFrames(): void
     {
         $spinner = Spinner::new()->withFrames(['*', '+', 'x']);
-        $this->assertSame(3, $spinner->getFrameCount());
+        $this->assertSame(3, $spinner->frameCount());
     }
 
     public function testGetFrameAtValidIndex(): void
     {
         $spinner = Spinner::new()->withFrames(['a', 'b', 'c']);
 
-        $this->assertSame('a', $spinner->getFrameAt(0));
-        $this->assertSame('b', $spinner->getFrameAt(1));
-        $this->assertSame('c', $spinner->getFrameAt(2));
+        $this->assertSame('a', $spinner->frameAt(0));
+        $this->assertSame('b', $spinner->frameAt(1));
+        $this->assertSame('c', $spinner->frameAt(2));
     }
 
     public function testGetFrameAtWrapsPositiveIndex(): void
@@ -89,9 +89,9 @@ final class SpinnerTest extends TestCase
         $spinner = Spinner::new()->withFrames(['a', 'b', 'c']);
 
         // Index 3 wraps to 0
-        $this->assertSame('a', $spinner->getFrameAt(3));
+        $this->assertSame('a', $spinner->frameAt(3));
         // Index 4 wraps to 1
-        $this->assertSame('b', $spinner->getFrameAt(4));
+        $this->assertSame('b', $spinner->frameAt(4));
     }
 
     public function testGetFrameAtNegativeIndex(): void
@@ -99,14 +99,14 @@ final class SpinnerTest extends TestCase
         $spinner = Spinner::new()->withFrames(['a', 'b', 'c']);
 
         // Negative index wraps from end
-        $this->assertSame('c', $spinner->getFrameAt(-1));
-        $this->assertSame('b', $spinner->getFrameAt(-2));
+        $this->assertSame('c', $spinner->frameAt(-1));
+        $this->assertSame('b', $spinner->frameAt(-2));
     }
 
     public function testGetFrameAtEmptyFrames(): void
     {
         $spinner = new Spinner([], 80, null, '');
-        $this->assertSame('', $spinner->getFrameAt(0));
+        $this->assertSame('', $spinner->frameAt(0));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -276,7 +276,7 @@ final class SpinnerTest extends TestCase
     public function testCustomFramesAreUsedInRender(): void
     {
         $spinner = Spinner::new()->withFrames(['★', '☆']);
-        $frame = $spinner->getFrameAt(0);
+        $frame = $spinner->frameAt(0);
 
         // Should use custom frame
         $this->assertSame('★', $frame);
@@ -286,9 +286,9 @@ final class SpinnerTest extends TestCase
     {
         $spinner = Spinner::new()->withFrames(['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧']);
 
-        $this->assertSame(8, $spinner->getFrameCount());
-        $this->assertSame('⠋', $spinner->getFrameAt(0));
-        $this->assertSame('⠙', $spinner->getFrameAt(1));
+        $this->assertSame(8, $spinner->frameCount());
+        $this->assertSame('⠋', $spinner->frameAt(0));
+        $this->assertSame('⠙', $spinner->frameAt(1));
     }
 
     public function testSingleFrameSpinner(): void

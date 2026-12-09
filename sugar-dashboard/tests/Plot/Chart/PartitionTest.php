@@ -60,7 +60,7 @@ final class PartitionTest extends TestCase
         $child2 = new PartitionSegment('1b', 'Child 2', 50);
         $segment = (new PartitionSegment('1', 'Segment', 100))->withChildren([$child1, $child2]);
 
-        $this->assertSame(200.0, $segment->getTotalValue());
+        $this->assertSame(200.0, $segment->totalValue());
     }
 
     public function testSegmentGetDepth(): void
@@ -69,7 +69,7 @@ final class PartitionTest extends TestCase
         $child = (new PartitionSegment('1a', 'Child', 50))->withChildren([$grandchild]);
         $segment = (new PartitionSegment('1', 'Segment', 100))->withChildren([$child]);
 
-        $this->assertSame(3, $segment->getDepth());
+        $this->assertSame(3, $segment->depth());
     }
 
     public function testSegmentWithColorReturnsNewInstance(): void

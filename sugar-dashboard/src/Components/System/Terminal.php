@@ -98,30 +98,12 @@ final class Terminal implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::prompt()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getPrompt(): string { return $this->prompt(); }
-
-    /**
      * Get the current input.
      */
     public function input(): string
     {
         return $this->currentInput;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::input()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getInput(): string { return $this->input(); }
 
     /**
      * Get the command history.
@@ -134,15 +116,6 @@ final class Terminal implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::history()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getHistory(): array { return $this->history(); }
-
-    /**
      * Get the output lines.
      *
      * @return list<string>
@@ -151,15 +124,6 @@ final class Terminal implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         return $this->output;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::output()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getOutput(): array { return $this->output(); }
 
     /**
      * Type a command into the terminal.

@@ -113,7 +113,7 @@ final class TimerTest extends TestCase
     public function testGetRemainingSeconds(): void
     {
         $timer = Timer::new(60)->withElapsedSeconds(25);
-        $remaining = $timer->getRemainingSeconds();
+        $remaining = $timer->remainingSeconds();
 
         $this->assertSame(35, $remaining);
     }
@@ -121,7 +121,7 @@ final class TimerTest extends TestCase
     public function testGetRemainingSecondsAtZero(): void
     {
         $timer = Timer::new(60)->withElapsedSeconds(100);
-        $remaining = $timer->getRemainingSeconds();
+        $remaining = $timer->remainingSeconds();
 
         $this->assertSame(0, $remaining);
     }
@@ -273,7 +273,7 @@ final class TimerTest extends TestCase
     public function testFromMinutesCreatesInstance(): void
     {
         $timer = Timer::fromMinutes(5);
-        $this->assertSame(300, $timer->getRemainingSeconds());
+        $this->assertSame(300, $timer->remainingSeconds());
     }
 
     // ═══════════════════════════════════════════════════════════════

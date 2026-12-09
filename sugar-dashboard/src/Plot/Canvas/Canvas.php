@@ -145,15 +145,6 @@ final class Canvas implements SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::pixel()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getPixel(int $x, int $y): ?string { return $this->pixel($x, $y); }
-
-    /**
      * Draw a horizontal line.
      */
     public function drawLine(int $x1, int $y, int $x2, string $char = '█', ?Color $fg = null, ?Color $bg = null): self

@@ -70,15 +70,6 @@ final class UMLClass
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::attributes()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getAttributes(): array { return $this->attributes(); }
-
-    /**
      * Get all methods.
      *
      * @return list<ClassMember>
@@ -89,15 +80,6 @@ final class UMLClass
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::methods()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getMethods(): array { return $this->methods(); }
-
-    /**
      * Get all template parameters.
      *
      * @return list<string>
@@ -106,13 +88,4 @@ final class UMLClass
     {
         return $this->templateParams;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::templateParams()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getTemplateParams(): array { return $this->templateParams(); }
 }

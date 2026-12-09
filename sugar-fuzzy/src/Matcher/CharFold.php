@@ -27,7 +27,7 @@ namespace SugarCraft\Fuzzy\Matcher;
  *  - Greek final sigma: whole-string folding maps a word-final Σ to ς,
  *    per-char folding always yields σ (simple fold, no context).
  *
- * Malformed UTF-8 (audit 2026-10-07, documented not fixed): mb_strtolower
+ * Malformed UTF-8 (documented not fixed): mb_strtolower
  * folds a lone invalid byte to the literal '?' (0x3F) and mb_str_split emits
  * exactly one element per invalid byte — so foldSplit stays 1:1 with the
  * original even for corrupt input, and a bad byte can never desync indices:
@@ -42,7 +42,7 @@ namespace SugarCraft\Fuzzy\Matcher;
  * The user-facing consequences of the per-code-point contract (lowercasing
  * ONLY — no diacritic decomposition; malformed bytes fold to a literal '?'
  * that only a literal '?' query can hit) are documented in the README's
- * "Case folding" section (finding sugar-fuzzy-035).
+ * "Case folding" section.
  */
 final class CharFold
 {
@@ -51,6 +51,37 @@ final class CharFold
 
     /** @var array<string, string> code point => its lowercase (1..n code points) */
     private static array $memo = [];
+
+    /** @var string|null the 0x00..0x7F byte set the ASCII fast path scans with */
+    private static ?string $asciiMask = null;
+
+    /**
+     * Every byte a pure-ASCII string may contain, built once for {@see
+     * self::asciiOnly()} strspn scans.
+     */
+    private static function asciiMask(): string
+    {
+        if (self::$asciiMask === null) {
+            $mask = '';
+            for ($byte = 0; $byte <= 0x7F; $byte++) {
+                $mask .= chr($byte);
+            }
+            self::$asciiMask = $mask;
+        }
+
+        return self::$asciiMask;
+    }
+
+    /**
+     * Whether every BYTE of $string is below 0x80 — the same byte-space
+     * predicate the historical `!preg_match('/[\x80-\xFF]/', ...)` answered,
+     * without entering the regex engine on the hottest call in the library
+     * (this runs once per candidate, per keystroke, of a filter batch).
+     */
+    private static function asciiOnly(string $string): bool
+    {
+        return strspn($string, self::asciiMask()) === strlen($string);
+    }
 
     /**
      * Split a UTF-8 string and lowercase each code point individually.
@@ -65,15 +96,15 @@ final class CharFold
         if ($string === '') {
             return [];
         }
-        if (!preg_match('/[\x80-\xFF]/', $string)) {
+        if (self::asciiOnly($string)) {
             return str_split(strtolower($string));
         }
 
         // In-place fold: one array allocation for the whole non-ASCII branch
-        // (finding sugar-fuzzy-040: this used to copy into a second $folded[]
-        // list). foreach-by-value snapshots the original chars, and the writes
-        // address the same indices, so the list contract holds element-for-
-        // element — order and 1:1 code-point alignment unchanged.
+        // (this used to copy into a second $folded[] list). foreach-by-value
+        // snapshots the original chars, and the writes address the same
+        // indices, so the list contract holds element-for-element — order and
+        // 1:1 code-point alignment unchanged.
         $chars = mb_str_split($string, 1, 'UTF-8');
         foreach ($chars as $i => $char) {
             $chars[$i] = self::fold($char);

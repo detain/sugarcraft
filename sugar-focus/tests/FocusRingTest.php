@@ -170,6 +170,31 @@ final class FocusRingTest extends TestCase
         self::assertSame($ring, $ring->focus('b'), 'focus() keeps its identity grammar beside the nullable ask');
     }
 
+    /**
+     * Click-to-focus glue: a pointer hit reaches the ring as a plain zone id
+     * (the $zone->id sugar-mouse scanners answer, the named-zone pattern
+     * sugar-navstack's Breadcrumb dispatches on). focusHit() is that verb —
+     * every refusal focus() makes is focusHit's too, and a null hit (the
+     * click landed outside every zone) is the same silent identity, so hosts
+     * can pipe hit() straight in without pre-filtering.
+     */
+    public function testFocusHitSpeaksTheZoneGrammar(): void
+    {
+        $ring = FocusRing::of('a', 'b', 'c')->disable('c');
+
+        self::assertSame('b', $ring->focusHit('b')->current(), 'a hit on a registered, enabled region focuses it');
+        self::assertSame($ring, $ring->focusHit(null), 'a click that hit no zone is a silent no-op');
+        self::assertSame($ring, $ring->focusHit('gone'), 'an unregistered id is a silent no-op');
+        self::assertSame($ring, $ring->focusHit('c'), 'the click obeys the same disabled wall Tab skips');
+
+        $focused = $ring->focus('b');
+        self::assertSame($focused, $focused->focusHit('b'), 'already focused returns the identity ring');
+
+        $empty = FocusRing::new();
+        self::assertSame($empty, $empty->focusHit('a'), 'an empty ring refuses hits');
+        self::assertSame($empty, $empty->focusHit(null));
+    }
+
     public function testUnregisterUnknownRegionIsANoOp(): void
     {
         $ring = FocusRing::of('a', 'b');
@@ -716,7 +741,7 @@ final class FocusRingTest extends TestCase
      * fromJson()/tryFocus() included — they still mint rings). A mutator added
      * without joining this list and the walk plan below reddens the roster
      * assert: the gate has bite (a scratch method was proven red when the band
-     * was authored). Accessors and the FocusTrap factory are outside it.
+     * was authored). Accessors are outside it.
      */
     public function testRingReturningRosterIsPinnedAndWalkCovered(): void
     {
@@ -734,6 +759,7 @@ final class FocusRingTest extends TestCase
             'enable',
             'focus',
             'focusFirst',
+            'focusHit',
             'focusLast',
             'fromJson',
             'new',
@@ -766,6 +792,7 @@ final class FocusRingTest extends TestCase
             'enable' => static fn (FocusRing $r): FocusRing => $r->disable('c')->enable('c'),
             'focus' => static fn (FocusRing $r): FocusRing => $r->focus('c'),
             'focusFirst' => static fn (FocusRing $r): FocusRing => $r->focusFirst(),
+            'focusHit' => static fn (FocusRing $r): FocusRing => $r->focusHit('c'),
             'focusLast' => static fn (FocusRing $r): FocusRing => $r->focusLast(),
             'fromJson' => static fn (FocusRing $r): ?FocusRing => FocusRing::fromJson('{"ids":["a","b"],"focused":"b","disabled":["a"]}'),
             'new' => static fn (FocusRing $r): FocusRing => FocusRing::new(),

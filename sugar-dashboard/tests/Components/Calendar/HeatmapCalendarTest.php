@@ -314,7 +314,7 @@ final class HeatmapCalendarTest extends TestCase
             [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 0.3],
         ];
         $heatmap = HeatmapCalendar::new($data);
-        [$weeks, $days] = $heatmap->getDataDimensions();
+        [$weeks, $days] = $heatmap->dataDimensions();
 
         $this->assertSame(2, $weeks);
         $this->assertSame(7, $days);
@@ -327,7 +327,7 @@ final class HeatmapCalendarTest extends TestCase
             [0.4, 0.5, 0.6],
         ];
         $heatmap = HeatmapCalendar::new($data);
-        $total = $heatmap->getTotalValue();
+        $total = $heatmap->totalValue();
 
         $this->assertSame(2.1, $total);
     }
@@ -338,7 +338,7 @@ final class HeatmapCalendarTest extends TestCase
             [0.2, 0.4, 0.6],
         ];
         $heatmap = HeatmapCalendar::new($data);
-        $avg = $heatmap->getAverageValue();
+        $avg = $heatmap->averageValue();
 
         $this->assertEqualsWithDelta(0.4, $avg, 0.001);
     }

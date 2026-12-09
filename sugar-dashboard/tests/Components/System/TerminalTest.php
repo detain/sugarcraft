@@ -121,9 +121,9 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new();
 
-        $this->assertSame('', $terminal->getInput());
-        $this->assertSame([], $terminal->getHistory());
-        $this->assertSame([], $terminal->getOutput());
+        $this->assertSame('', $terminal->input());
+        $this->assertSame([], $terminal->history());
+        $this->assertSame([], $terminal->output());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -134,7 +134,7 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->type('ls -la');
 
-        $this->assertSame('ls -la', $terminal->getInput());
+        $this->assertSame('ls -la', $terminal->input());
     }
 
     public function testTypeReturnsNewInstance(): void
@@ -149,7 +149,7 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->type('ls')->clearInput();
 
-        $this->assertSame('', $terminal->getInput());
+        $this->assertSame('', $terminal->input());
     }
 
     public function testClearInputReturnsNewInstance(): void
@@ -168,14 +168,14 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->type('ls')->submit();
 
-        $this->assertSame(['ls'], $terminal->getHistory());
+        $this->assertSame(['ls'], $terminal->history());
     }
 
     public function testSubmitAddsToOutput(): void
     {
         $terminal = Terminal::new()->type('ls')->submit();
 
-        $output = $terminal->getOutput();
+        $output = $terminal->output();
         $this->assertNotEmpty($output);
     }
 
@@ -183,15 +183,15 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->type('ls')->submit();
 
-        $this->assertSame('', $terminal->getInput());
+        $this->assertSame('', $terminal->input());
     }
 
     public function testSubmitEmptyInputNoOp(): void
     {
         $terminal = Terminal::new()->submit();
 
-        $this->assertSame([], $terminal->getHistory());
-        $this->assertSame([], $terminal->getOutput());
+        $this->assertSame([], $terminal->history());
+        $this->assertSame([], $terminal->output());
     }
 
     public function testSubmitMultipleCommands(): void
@@ -204,7 +204,7 @@ final class TerminalTest extends TestCase
             ->type('pwd')
             ->submit();
 
-        $this->assertSame(['ls', 'cd /home', 'pwd'], $terminal->getHistory());
+        $this->assertSame(['ls', 'cd /home', 'pwd'], $terminal->history());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -215,14 +215,14 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->withOutput('Command output');
 
-        $this->assertSame(['Command output'], $terminal->getOutput());
+        $this->assertSame(['Command output'], $terminal->output());
     }
 
     public function testWithOutputMultipleLines(): void
     {
         $terminal = Terminal::new()->withOutput("Line 1\nLine 2\nLine 3");
 
-        $output = $terminal->getOutput();
+        $output = $terminal->output();
         $this->assertCount(3, $output);
         $this->assertSame('Line 1', $output[0]);
         $this->assertSame('Line 2', $output[1]);
@@ -233,7 +233,7 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->withOutput('Error message', true);
 
-        $output = $terminal->getOutput();
+        $output = $terminal->output();
         $this->assertStringContainsString('[ERROR]', $output[0]);
         $this->assertStringContainsString('Error message', $output[0]);
     }
@@ -245,7 +245,7 @@ final class TerminalTest extends TestCase
             ->withBlankLine()
             ->withOutput('After blank');
 
-        $output = $terminal->getOutput();
+        $output = $terminal->output();
         $this->assertCount(3, $output);
         $this->assertSame('', $output[1]);
     }
@@ -263,7 +263,7 @@ final class TerminalTest extends TestCase
             ->submit()
             ->historyUp();
 
-        $this->assertSame('second', $terminal->getInput());
+        $this->assertSame('second', $terminal->input());
     }
 
     public function testHistoryUpMultiple(): void
@@ -278,7 +278,7 @@ final class TerminalTest extends TestCase
             ->historyUp()
             ->historyUp();
 
-        $this->assertSame('second', $terminal->getInput());
+        $this->assertSame('second', $terminal->input());
     }
 
     public function testHistoryDown(): void
@@ -292,7 +292,7 @@ final class TerminalTest extends TestCase
             ->historyUp()
             ->historyDown();
 
-        $this->assertSame('second', $terminal->getInput());
+        $this->assertSame('second', $terminal->input());
     }
 
     public function testHistoryDownEmptyAtEnd(): void
@@ -307,14 +307,14 @@ final class TerminalTest extends TestCase
             ->historyDown()
             ->historyDown();
 
-        $this->assertSame('', $terminal->getInput());
+        $this->assertSame('', $terminal->input());
     }
 
     public function testHistoryUpEmptyHistory(): void
     {
         $terminal = Terminal::new()->historyUp();
 
-        $this->assertSame('', $terminal->getInput());
+        $this->assertSame('', $terminal->input());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -329,7 +329,7 @@ final class TerminalTest extends TestCase
             ->withOutput('some output')
             ->clearScreen();
 
-        $this->assertSame([], $terminal->getOutput());
+        $this->assertSame([], $terminal->output());
     }
 
     public function testClearScreenReturnsNewInstance(): void
@@ -440,7 +440,7 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new();
 
-        $prompt = $terminal->getPrompt();
+        $prompt = $terminal->prompt();
 
         $this->assertNotSame('', $prompt);
     }
@@ -449,7 +449,7 @@ final class TerminalTest extends TestCase
     {
         $terminal = Terminal::new()->withCustomPrompt('CUSTOM> ');
 
-        $this->assertSame('CUSTOM> ', $terminal->getPrompt());
+        $this->assertSame('CUSTOM> ', $terminal->prompt());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -530,7 +530,7 @@ final class TerminalTest extends TestCase
             ->type('echo "Hello World" && ls -la')
             ->submit();
 
-        $this->assertSame(['echo "Hello World" && ls -la'], $terminal->getHistory());
+        $this->assertSame(['echo "Hello World" && ls -la'], $terminal->history());
     }
 
     public function testHistoryLimit(): void
@@ -541,7 +541,7 @@ final class TerminalTest extends TestCase
             $terminal = $terminal->type("cmd$i")->submit();
         }
 
-        $history = $terminal->getHistory();
+        $history = $terminal->history();
         $this->assertCount(3, $history);
         $this->assertSame('cmd3', $history[0]);
         $this->assertSame('cmd4', $history[1]);
@@ -556,7 +556,7 @@ final class TerminalTest extends TestCase
             $terminal = $terminal->withOutput("output$i");
         }
 
-        $output = $terminal->getOutput();
+        $output = $terminal->output();
         $this->assertCount(3, $output);
         $this->assertSame('output3', $output[0]);
         $this->assertSame('output4', $output[1]);
@@ -581,8 +581,8 @@ final class TerminalTest extends TestCase
             ->submit()
             ->type('editing');
 
-        $this->assertSame('editing', $terminal->getInput());
-        $this->assertCount(2, $terminal->getHistory());
+        $this->assertSame('editing', $terminal->input());
+        $this->assertCount(2, $terminal->history());
     }
 
     public function testSubmitAfterHistoryNavigation(): void
@@ -596,6 +596,6 @@ final class TerminalTest extends TestCase
             ->submit();
 
         // Should add another 'first' to history
-        $this->assertCount(3, $terminal->getHistory());
+        $this->assertCount(3, $terminal->history());
     }
 }

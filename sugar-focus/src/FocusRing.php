@@ -323,12 +323,6 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
         return new self($ids, $index, $disabled, $enabledPositions);
     }
 
-    /** Open a modal {@see FocusTrap} over this ring; call guarding() then release(). */
-    public function trap(): FocusTrap
-    {
-        return FocusTrap::new($this);
-    }
-
     /**
      * Focus a specific registered, ENABLED region. A no-op if it is not
      * registered, is disabled, or is already focused.
@@ -373,6 +367,25 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
         $moved = $this->focus($id);
 
         return $moved === $this ? null : $moved;
+    }
+
+    /**
+     * Click-to-focus verb: hand it the zone id of a pointer hit — the $zone->id
+     * a sugar-mouse scanner answers for hit(col, row), the named-zone pattern
+     * sugar-navstack's Breadcrumb dispatches on — and focus moves there through
+     * the SAME wall Tab obeys. A null hit (the click landed on no zone), an
+     * unregistered id, a disabled region, or the already-focused region are all
+     * silent no-ops returning $this identity.
+     *
+     * The boundary is a plain ?string, never a Zone object: sugar-focus stays
+     * dependency-free, and the host that owns the scanner hands over the id it
+     * already resolved. sugar-overlay's Veil publishes the matching paint
+     * geometry (zoneRects()/lastZoneRect()) so a host draws its ring from the
+     * one set of rects the pointer already uses.
+     */
+    public function focusHit(?string $id): self
+    {
+        return $id === null ? $this : $this->focus($id);
     }
 
     /**

@@ -98,15 +98,6 @@ final class CommandPalette implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::filteredCommands()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getFilteredCommands(): array { return $this->filteredCommands(); }
-
-    /**
      * Render the command palette component.
      */
     public function render(): string

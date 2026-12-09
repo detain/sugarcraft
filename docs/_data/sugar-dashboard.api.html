@@ -32,11 +32,8 @@
 <tr><td><code>render(): string</code></td><td>Render the calendar heatmap.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this heatmap.</td></tr>
 <tr><td><code>dataDimensions(): array</code></td><td>Get the dimensions of the data grid.</td></tr>
-<tr><td><code>getDataDimensions(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>totalValue(): float</code></td><td>Get the total value across all cells.</td></tr>
-<tr><td><code>getTotalValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>averageValue(): float</code></td><td>Get the average value across all cells.</td></tr>
-<tr><td><code>getAverageValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withLabels(bool $show): self</code></td><td>Show or hide labels.</td></tr>
 <tr><td><code>withMonthLabels(bool $show): self</code></td><td>Show or hide month labels.</td></tr>
 <tr><td><code>withDayLabels(bool $show): self</code></td><td>Show or hide day labels.</td></tr>
@@ -399,7 +396,6 @@
 <tr><td><code>render(): string</code></td><td>Render the diff.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this diff.</td></tr>
 <tr><td><code>stats(): array</code></td><td>Get statistics about the diff.</td></tr>
-<tr><td><code>getStats(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withLineNumbers(bool $show): self</code></td><td>Show or hide line numbers.</td></tr>
 <tr><td><code>withContext(bool $show): self</code></td><td>Show or hide context lines.</td></tr>
 <tr><td><code>withContextLines(int $count): self</code></td><td>Set the context line count.</td></tr>
@@ -912,14 +908,10 @@
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this loading text.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the loading text at the current frame.</td></tr>
 <tr><td><code>currentFrame(): string</code></td><td>Get the current animation frame based on time.</td></tr>
-<tr><td><code>getCurrentFrame(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>frameAt(int $index): string</code></td><td>Get the frame at a specific index (for deterministic testing).</td></tr>
-<tr><td><code>getFrameAt(int $index): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this loading text.</td></tr>
 <tr><td><code>style(): string</code></td><td>Get the animation style.</td></tr>
-<tr><td><code>getStyle(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>interval(): int</code></td><td>Get the animation interval in milliseconds.</td></tr>
-<tr><td><code>getInterval(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withText(string $text): self</code></td><td>Set the loading text.</td></tr>
 <tr><td><code>withStyle(string $style): self</code></td><td>Set the animation style.</td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td>Set the text color.</td></tr>
@@ -957,12 +949,9 @@
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this spinner.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the spinner at the current frame.</td></tr>
 <tr><td><code>currentFrame(): string</code></td><td>Get the current frame character.</td></tr>
-<tr><td><code>getCurrentFrame(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>frameAt(int $index): string</code></td><td>Get the frame at a specific index (for testing/ deterministic output).</td></tr>
-<tr><td><code>getFrameAt(int $index): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this spinner.</td></tr>
 <tr><td><code>frameCount(): int</code></td><td>Get the number of frames in the spinner.</td></tr>
-<tr><td><code>getFrameCount(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withFrames(array $frames): self</code></td><td>Set custom spinner frames.</td></tr>
 <tr><td><code>withInterval(int $interval): self</code></td><td>Set the spin interval in milliseconds.</td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td>Set the spinner color.</td></tr>
@@ -998,7 +987,6 @@
 <tr><td><code>static new(array $commands): self</code></td><td>Create a new command palette with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this command palette.</td></tr>
 <tr><td><code>filteredCommands(): array</code></td><td>Get filtered commands based on the current query.</td></tr>
-<tr><td><code>getFilteredCommands(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the command palette component.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this command palette.</td></tr>
 <tr><td><code>withQuery(string $query): self</code></td><td>Set the search query.</td></tr>
@@ -1022,7 +1010,6 @@
 <tr><td><code>static new(): self</code></td><td>Create a new cursor with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this cursor.</td></tr>
 <tr><td><code>cursorChar(): string</code></td><td>Get the cursor character based on the current style.</td></tr>
-<tr><td><code>getCursorChar(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the cursor character.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this cursor.</td></tr>
 <tr><td><code>withStyle(string $style): self</code></td><td>Set the cursor style (block, underline, bar).</td></tr>
@@ -1043,13 +1030,9 @@
 <tr><td><code>static new(?string $content = null): self</code></td><td>Create a new editor with default styling.</td></tr>
 <tr><td><code>static forFile(?string $filepath = null): self</code></td><td>Create an editor for a file.</td></tr>
 <tr><td><code>content(): string</code></td><td>Get the content as a string.</td></tr>
-<tr><td><code>getContent(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>line(int $index): string</code></td><td>Get a specific line.</td></tr>
-<tr><td><code>getLine(int $index): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>lineCount(): int</code></td><td>Get the number of lines.</td></tr>
-<tr><td><code>getLineCount(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>cursorPosition(): array</code></td><td>Get the cursor position.</td></tr>
-<tr><td><code>getCursorPosition(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this editor.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the editor as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this editor.</td></tr>
@@ -1240,9 +1223,7 @@
 <tr><td><code>__construct(private readonly mixed $value = null, private readonly ?string $format = null)</code></td><td></td></tr>
 <tr><td><code>static new(mixed $value = null, ?string $format = null): self</code></td><td></td></tr>
 <tr><td><code>value(): mixed</code></td><td></td></tr>
-<tr><td><code>getValue(): mixed</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>format(): ?string</code></td><td></td></tr>
-<tr><td><code>getFormat(): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>toString(): string</code></td><td></td></tr>
 </tbody>
 </table>
@@ -1269,9 +1250,7 @@
 <tr><td><code>static none(): self</code></td><td></td></tr>
 <tr><td><code>static fromArray(array $filters): self</code></td><td></td></tr>
 <tr><td><code>filters(): array</code></td><td></td></tr>
-<tr><td><code>getFilters(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>filter(string $column): ?string</code></td><td></td></tr>
-<tr><td><code>getFilter(string $column): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>hasFilter(string $column): bool</code></td><td></td></tr>
 <tr><td><code>isActive(): bool</code></td><td>The single activity truth: a filter entry counts only when its value is non-empty, matching self::hasFilter() polarity exactly. Storing &#039;&#039; via withFilter() is a neutral entry — kept for transport, never treated as active.</td></tr>
 <tr><td><code>withFilter(string $column, string $value): self</code></td><td></td></tr>
@@ -1288,7 +1267,6 @@
 <tr><td><code>static new(?array $summaryColumns = null, bool $showRowCount = true): self</code></td><td></td></tr>
 <tr><td><code>static none(): self</code></td><td></td></tr>
 <tr><td><code>summaryColumns(): ?array</code></td><td></td></tr>
-<tr><td><code>getSummaryColumns(): ?array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>shouldShowRowCount(): bool</code></td><td></td></tr>
 <tr><td><code>render(): string</code></td><td></td></tr>
 <tr><td><code>withSummaryColumns(?array $summaryColumns): self</code></td><td></td></tr>
@@ -1304,9 +1282,7 @@
 <tr><td><code>static new(array $columns, array $rows = []): self</code></td><td>Create a new GridTable with columns and rows.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Set the allocated dimensions for this grid.</td></tr>
 <tr><td><code>width(): ?int</code></td><td>Get current width.</td></tr>
-<tr><td><code>getWidth(): ?int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>height(): ?int</code></td><td>Get current height.</td></tr>
-<tr><td><code>getHeight(): ?int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withColumns(array $columns): self</code></td><td>Return a new GridTable with the given columns.</td></tr>
 <tr><td><code>withRows(array $rows): self</code></td><td>Return a new GridTable with the given rows.</td></tr>
 <tr><td><code>withPerPage(int $perPage): self</code></td><td>Return a new GridTable showing at most N rows per page.</td></tr>
@@ -1317,13 +1293,9 @@
 <tr><td><code>freezeColumns(int $count): self</code></td><td>Return a new GridTable with N left columns frozen.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the grid as a string.</td></tr>
 <tr><td><code>sortState(): SortState</code></td><td></td></tr>
-<tr><td><code>getSortState(): SortState</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>filterText(): string</code></td><td></td></tr>
-<tr><td><code>getFilterText(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>pagination(): Pagination</code></td><td></td></tr>
-<tr><td><code>getPagination(): Pagination</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>frozenColumns(): int</code></td><td></td></tr>
-<tr><td><code>getFrozenColumns(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-gridtable-header"><code>Header</code> <small>final class</small></h4>
@@ -1334,10 +1306,8 @@
 <tr><td><code>__construct(private readonly array $columns = [], private readonly bool $showSortIndicators = true, private readonly ?string $sortedColumn = null)</code></td><td></td></tr>
 <tr><td><code>static new(array $columns = [], bool $showSortIndicators = true, ?string $sortedColumn = null): self</code></td><td></td></tr>
 <tr><td><code>columns(): array</code></td><td></td></tr>
-<tr><td><code>getColumns(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>hasSortIndicators(): bool</code></td><td></td></tr>
 <tr><td><code>sortedColumn(): ?string</code></td><td></td></tr>
-<tr><td><code>getSortedColumn(): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>render(): string</code></td><td></td></tr>
 <tr><td><code>withSortedColumn(?string $column): self</code></td><td></td></tr>
 </tbody>
@@ -1352,9 +1322,7 @@
 <tr><td><code>static wrap(): self</code></td><td></td></tr>
 <tr><td><code>static ellipsis(): self</code></td><td></td></tr>
 <tr><td><code>horizontal(): OverflowMode</code></td><td></td></tr>
-<tr><td><code>getHorizontal(): OverflowMode</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>vertical(): OverflowMode</code></td><td></td></tr>
-<tr><td><code>getVertical(): OverflowMode</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-gridtable-overflowmode"><code>OverflowMode</code> <small>enum</small></h4>
@@ -1396,11 +1364,8 @@
 <tr><td><code>static disabled(): self</code></td><td></td></tr>
 <tr><td><code>isEnabled(): bool</code></td><td></td></tr>
 <tr><td><code>visibleRows(): int</code></td><td></td></tr>
-<tr><td><code>getVisibleRows(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>rowHeight(): int</code></td><td></td></tr>
-<tr><td><code>getRowHeight(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>totalHeight(): int</code></td><td></td></tr>
-<tr><td><code>getTotalHeight(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withEnabled(bool $enabled): self</code></td><td></td></tr>
 <tr><td><code>withVisibleRows(int $visibleRows): self</code></td><td></td></tr>
 </tbody>
@@ -1415,9 +1380,7 @@
 <tr><td><code>static asc(string $column): self</code></td><td></td></tr>
 <tr><td><code>static desc(string $column): self</code></td><td></td></tr>
 <tr><td><code>column(): ?string</code></td><td></td></tr>
-<tr><td><code>getColumn(): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>direction(): SortDirection</code></td><td></td></tr>
-<tr><td><code>getDirection(): SortDirection</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>isSorted(): bool</code></td><td></td></tr>
 <tr><td><code>toggleDirection(): self</code></td><td></td></tr>
 </tbody>
@@ -1767,7 +1730,6 @@
 <tr><td><code>static new(): self</code></td><td>Create a new video player with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this video player.</td></tr>
 <tr><td><code>progressWidth(): int</code></td><td>Get the progress bar width.</td></tr>
-<tr><td><code>getProgressWidth(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the video player as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this video player.</td></tr>
 <tr><td><code>withShowControls(bool $show): self</code></td><td>Set the controls visibility.</td></tr>
@@ -2402,9 +2364,7 @@
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this indicator.</td></tr>
 <tr><td><code>render(?float $now = null): string</code></td><td>Render the status indicator.</td></tr>
 <tr><td><code>symbol(): string</code></td><td>Get the symbol character for the indicator.</td></tr>
-<tr><td><code>getSymbol(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>status(): string</code></td><td>Get the current status type.</td></tr>
-<tr><td><code>getStatus(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this indicator.</td></tr>
 <tr><td><code>withStatus(string $status): self</code></td><td>Set the status type.</td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td>Set the indicator color.</td></tr>
@@ -2550,7 +2510,6 @@
 <tr><td><code>render(): string</code></td><td>Render the log viewer.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this log viewer.</td></tr>
 <tr><td><code>entryCount(): int</code></td><td>Get the number of entries.</td></tr>
-<tr><td><code>getEntryCount(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withEntries(array $entries): self</code></td><td>Set the log entries.</td></tr>
 <tr><td><code>withEntry(array $entry): self</code></td><td>Add a new entry to the log.</td></tr>
 <tr><td><code>withShowTimestamps(bool $show): self</code></td><td>Show or hide timestamps.</td></tr>
@@ -2635,9 +2594,7 @@
 <tr><td><code>render(): string</code></td><td>Render the stopwatch display.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this stopwatch.</td></tr>
 <tr><td><code>elapsedSeconds(): int</code></td><td>Get the elapsed time in seconds.</td></tr>
-<tr><td><code>getElapsedSeconds(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>elapsedMilliseconds(): int</code></td><td>Get the elapsed milliseconds.</td></tr>
-<tr><td><code>getElapsedMilliseconds(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withElapsedMillis(int $milliseconds): self</code></td><td>Set the elapsed time in MILLISECONDS.</td></tr>
 <tr><td><code>withElapsed(int $milliseconds): self</code></td><td>Set the elapsed time in milliseconds.</td></tr>
 <tr><td><code>withRunning(bool $isRunning): self</code></td><td>Set the running state.</td></tr>
@@ -2654,13 +2611,9 @@
 <tr><td><code>static new(): self</code></td><td>Create a new terminal with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer</code></td><td>Set the allocated dimensions for this terminal.</td></tr>
 <tr><td><code>prompt(): string</code></td><td>Get the prompt string.</td></tr>
-<tr><td><code>getPrompt(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>input(): string</code></td><td>Get the current input.</td></tr>
-<tr><td><code>getInput(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>history(): array</code></td><td>Get the command history.</td></tr>
-<tr><td><code>getHistory(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>output(): array</code></td><td>Get the output lines.</td></tr>
-<tr><td><code>getOutput(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>type(string $input): self</code></td><td>Type a command into the terminal.</td></tr>
 <tr><td><code>submit(): self</code></td><td>Submit the current command.</td></tr>
 <tr><td><code>withOutput(string $text, bool $isError = false): self</code></td><td>Add output text.</td></tr>
@@ -2694,7 +2647,6 @@
 <tr><td><code>render(): string</code></td><td>Render the timer display.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this timer.</td></tr>
 <tr><td><code>remainingSeconds(): int</code></td><td>Get the remaining seconds.</td></tr>
-<tr><td><code>getRemainingSeconds(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>isExpired(): bool</code></td><td>Check if timer has expired.</td></tr>
 <tr><td><code>withElapsedSeconds(int $seconds): self</code></td><td>Set the elapsed time in SECONDS (for ticking).</td></tr>
 <tr><td><code>withElapsed(int $seconds): self</code></td><td>Set the elapsed time in seconds.</td></tr>
@@ -2980,11 +2932,8 @@
 <tr><td><code>withWidth(int $width): self</code></td><td>Create a copy with a different width.</td></tr>
 <tr><td><code>withArrow(bool $showArrow): self</code></td><td>Create a copy with or without arrow.</td></tr>
 <tr><td><code>lineChar(): string</code></td><td>Get the line character(s) for this branch style.</td></tr>
-<tr><td><code>getLineChar(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>connectorChar(): string</code></td><td>Get the connector character for this branch style.</td></tr>
-<tr><td><code>getConnectorChar(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>endConnectorChar(): string</code></td><td>Get the end connector character for this branch style.</td></tr>
-<tr><td><code>getEndConnectorChar(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-tree-classdiagram"><code>ClassDiagram</code> <small>final class</small></h4>
@@ -3077,9 +3026,7 @@
 <tr><td><code>withChildren(array $children): self</code></td><td></td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td></td></tr>
 <tr><td><code>totalValue(): float</code></td><td></td></tr>
-<tr><td><code>getTotalValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>depth(): int</code></td><td></td></tr>
-<tr><td><code>getDepth(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-tree-drilldowntree"><code>DrilldownTree</code> <small>final class</small></h4>
@@ -3100,9 +3047,7 @@
 <tr><td><code>pushNode(string $nodeId): self</code></td><td>Push a node onto the navigation stack and call onEnter.</td></tr>
 <tr><td><code>popNode(): self</code></td><td>Pop a node from the navigation stack and call onExit.</td></tr>
 <tr><td><code>navigationStack(): array</code></td><td>Get the current navigation stack.</td></tr>
-<tr><td><code>getNavigationStack(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>breadcrumbItems(): array</code></td><td>Get breadcrumb items from the navigation stack.</td></tr>
-<tr><td><code>getBreadcrumbItems(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the drill-down tree as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this drill-down tree.</td></tr>
 <tr><td><code>withNodeColor(?Color $color): self</code></td><td>Set the node color.</td></tr>
@@ -3477,7 +3422,6 @@
 <tr><td><code>withChildren(array $children): self</code></td><td>Create a copy with children.</td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td>Create a copy with a different color.</td></tr>
 <tr><td><code>totalValue(): float</code></td><td>Calculate total value including children.</td></tr>
-<tr><td><code>getTotalValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-tree-timescale"><code>TimeScale</code> <small>enum</small></h4>
@@ -3653,11 +3597,8 @@
 <tr><td><code>withMethod(ClassMember $method): self</code></td><td>Add a method.</td></tr>
 <tr><td><code>withTemplateParam(string $param): self</code></td><td>Add a template parameter.</td></tr>
 <tr><td><code>attributes(): array</code></td><td>Get all attributes.</td></tr>
-<tr><td><code>getAttributes(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>methods(): array</code></td><td>Get all methods.</td></tr>
-<tr><td><code>getMethods(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>templateParams(): array</code></td><td>Get all template parameters.</td></tr>
-<tr><td><code>getTemplateParams(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-tree-visibility"><code>Visibility</code> <small>enum</small></h4>
@@ -3673,7 +3614,6 @@
 <tr><td><code>__construct(int $width, int $height)</code></td><td></td></tr>
 <tr><td><code>static new(int $width, int $height): self</code></td><td>Create a new buffer with the given dimensions.</td></tr>
 <tr><td><code>cell(int $x, int $y): Cell</code></td><td>Get the Cell at the given coordinates.</td></tr>
-<tr><td><code>getCell(int $x, int $y): Cell</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>setCell(int $x, int $y, Cell $cell): self</code></td><td>Set a cell at the given coordinates (wither).</td></tr>
 <tr><td><code>fill(Rect $rect, Cell $cell): self</code></td><td>Fill a rectangular region with a cell (wither).</td></tr>
 <tr><td><code>setString(int $x, int $y, string $str, ?Style $style = null): self</code></td><td>Set a string starting at the given coordinates (wither).</td></tr>
@@ -3855,7 +3795,6 @@
 <tr><td><code>static githubDark(): self</code></td><td>Create the GitHub Dark theme.</td></tr>
 <tr><td><code>static light(): self</code></td><td>Create a light theme.</td></tr>
 <tr><td><code>name(): string</code></td><td>Get the theme name.</td></tr>
-<tr><td><code>getName(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>foreground(): Color</code></td><td>Get the foreground color.</td></tr>
 <tr><td><code>background(): Color</code></td><td>Get the background color.</td></tr>
 <tr><td><code>primary(): Color</code></td><td>Get the primary color.</td></tr>
@@ -3954,7 +3893,6 @@
 <tr><td><code>handle(Key $key): array</code></td><td>Handle a key event and return the new state.</td></tr>
 <tr><td><code>has(string $key, bool $ctrl = false, bool $alt = false, bool $shift = false): bool</code></td><td>Check if a key combination is registered.</td></tr>
 <tr><td><code>registeredKeys(): array</code></td><td>Get all registered key combinations.</td></tr>
-<tr><td><code>getRegisteredKeys(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>hasGlobalActions(): bool</code></td><td>Check if any global actions are registered.</td></tr>
 <tr><td><code>withContent(\SugarCraft\Dashboard\Foundation\Item $content): self</code></td><td>Set new content.</td></tr>
 <tr><td><code>withAction(string $key, callable $action): self</code></td><td>Create a new KeyMap with an action registered for a simple key.</td></tr>
@@ -4053,7 +3991,6 @@
 <tr><td><code>blur(string $id): self</code></td><td>Drop the focused flag for a REGISTERED panel.</td></tr>
 <tr><td><code>isFocused(string $id): bool</code></td><td></td></tr>
 <tr><td><code>focusedId(): ?string</code></td><td></td></tr>
-<tr><td><code>getFocusedId(): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>focusNext(): self</code></td><td></td></tr>
 <tr><td><code>focusPrevious(): self</code></td><td></td></tr>
 <tr><td><code>register(string|int $id): self</code></td><td></td></tr>
@@ -4433,17 +4370,11 @@
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Set the allocated dimensions and propagate to the tree.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the boxer layout to a string.</td></tr>
 <tr><td><code>root(): Node</code></td><td></td></tr>
-<tr><td><code>getRoot(): Node</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>modelMap(): array</code></td><td></td></tr>
-<tr><td><code>getModelMap(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>width(): int</code></td><td></td></tr>
-<tr><td><code>getWidth(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>height(): int</code></td><td></td></tr>
-<tr><td><code>getHeight(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>item(string $address): ?Item</code></td><td>Get the item at a given address.</td></tr>
-<tr><td><code>getItem(string $address): ?Item</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>node(string $address): ?Node</code></td><td>Get the node at a given address.</td></tr>
-<tr><td><code>getNode(string $address): ?Node</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme, fanning it down to any theme-aware children.</td></tr>
 <tr><td><code>persistState(Persistence $persistence, string $path, array $collapsedAddresses = []): void</code></td><td>Persist the layout engine&#039;s collapsed-panel addresses to disk.</td></tr>
 <tr><td><code>restoreState(Persistence $persistence, string $path): array</code></td><td>Restore the persisted collapsed-addresses list.</td></tr>
@@ -4461,14 +4392,10 @@
 <tr><td><code>static withSizeFunc(\Closure $sizeFunc, Node ...$children): self</code></td><td>Create a node with a custom size function.</td></tr>
 <tr><td><code>static noBorder(Node ...$children): self</code></td><td>Create a node that doesn&#039;t draw borders.</td></tr>
 <tr><td><code>children(): array</code></td><td></td></tr>
-<tr><td><code>getChildren(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>isLeaf(): bool</code></td><td></td></tr>
 <tr><td><code>address(): string</code></td><td></td></tr>
-<tr><td><code>getAddress(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>width(): int</code></td><td></td></tr>
-<tr><td><code>getWidth(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>height(): int</code></td><td></td></tr>
-<tr><td><code>getHeight(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>isVerticalStacked(): bool</code></td><td></td></tr>
 <tr><td><code>hasNoBorder(): bool</code></td><td></td></tr>
 <tr><td><code>setSize(int $width, int $height): self</code></td><td>Create a new node with updated dimensions.</td></tr>
@@ -4567,9 +4494,7 @@
 <tbody>
 <tr><td><code>__construct(protected readonly string $name = &#039;&#039;, protected readonly Size $size = new Size())</code></td><td></td></tr>
 <tr><td><code>name(): string</code></td><td></td></tr>
-<tr><td><code>getName(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>size(): Size</code></td><td></td></tr>
-<tr><td><code>getSize(): Size</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
 <tr><td><code>render(): string</code></td><td></td></tr>
 <tr><td><code>withTheme(Theme $theme): static</code></td><td>Identity by default: the base tile carries no themeable content.</td></tr>
@@ -4665,18 +4590,14 @@
 <tbody>
 <tr><td><code>__construct(string $name = &#039;&#039;, Size $size = new Size(), private readonly ?Item $content = null)</code></td><td></td></tr>
 <tr><td><code>parent(): ?TileLayout</code></td><td></td></tr>
-<tr><td><code>getParent(): ?TileLayout</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>setParent(?TileLayout $parent): void</code></td><td></td></tr>
 <tr><td><code>isOptional(): bool</code></td><td></td></tr>
 <tr><td><code>isMinSizeFit(): bool</code></td><td></td></tr>
 <tr><td><code>content(): ?Item</code></td><td></td></tr>
-<tr><td><code>getContent(): ?Item</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withTheme(Theme $theme): static</code></td><td>Rebuild this tile with its content themed, keeping name, size and any box already allocated to it.</td></tr>
 <tr><td><code>render(): string</code></td><td></td></tr>
 <tr><td><code>name(): string</code></td><td></td></tr>
-<tr><td><code>getName(): string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>size(): Size</code></td><td></td></tr>
-<tr><td><code>getSize(): Size</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
 <tr><td><code>innerSize(): array</code></td><td></td></tr>
 </tbody>
@@ -4711,7 +4632,6 @@
 <tr><td><code>minSize(): array</code></td><td>Get the minimum terminal size required by this module.</td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>The module&#039;s declared subscriptions, memoised per clone lineage.</td></tr>
 <tr><td><code>state(): array</code></td><td>Get current module state.</td></tr>
-<tr><td><code>getState(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>name(): string</code></td><td>The module&#039;s instance name. Two modules of the same type coexist by being named apart (the built-ins take a <code>name:</code> ctor knob); hosts key ticks, subscriptions and registry slots on it, so it must be unique among the modules one host runs.</td></tr>
 </tbody>
 </table>
@@ -4840,7 +4760,6 @@
 <tr><td><code>minSize(): array</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>The module&#039;s declared subscriptions, memoised per clone lineage.</td></tr>
 <tr><td><code>state(): array</code></td><td>Get current module state.</td></tr>
-<tr><td><code>getState(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Modules\Generic</h3>
@@ -4865,7 +4784,6 @@
 <tr><td><code>minSize(): array</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>The module&#039;s declared subscriptions, memoised per clone lineage.</td></tr>
 <tr><td><code>state(): array</code></td><td>Get current module state.</td></tr>
-<tr><td><code>getState(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Modules\System</h3>
@@ -4890,7 +4808,6 @@
 <tr><td><code>minSize(): array</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>The module&#039;s declared subscriptions, memoised per clone lineage.</td></tr>
 <tr><td><code>state(): array</code></td><td>Get current module state.</td></tr>
-<tr><td><code>getState(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Modules\Uptime</h3>
@@ -4909,7 +4826,6 @@
 <tr><td><code>minSize(): array</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>The module&#039;s declared subscriptions, memoised per clone lineage.</td></tr>
 <tr><td><code>state(): array</code></td><td>Get current module state.</td></tr>
-<tr><td><code>getState(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Modules\Weather</h3>
@@ -4944,7 +4860,6 @@
 <tr><td><code>minSize(): array</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>The module&#039;s declared subscriptions, memoised per clone lineage.</td></tr>
 <tr><td><code>state(): array</code></td><td>Get current module state.</td></tr>
-<tr><td><code>getState(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-modules-weather-weatherparsefailure"><code>WeatherParseFailure</code> <small>final class</small></h4>
@@ -5102,13 +5017,11 @@
 <tr><td><code>setLine(int $x1, int $y1, int $x2, int $y2, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Draw a line from (x1,y1) to (x2,y2) using Bresenham&#039;s algorithm.</td></tr>
 <tr><td><code>clear(): self</code></td><td>Clear all dots from the canvas.</td></tr>
 <tr><td><code>cell(int $cellX, int $cellY): int</code></td><td>Get accumulated bits for a cell.</td></tr>
-<tr><td><code>getCell(int $cellX, int $cellY): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>cells(): \Generator</code></td><td>Iterate over all cells that have dots set.</td></tr>
 <tr><td><code>render(?ColorProfile $profile = null): string</code></td><td>Render the canvas as a string of braille characters.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Resize the canvas. UNIT CONTRACT (finding sugar-dashboard-186): the dimensions are PIXELS - Braille cells are 2 wide by 4 tall, so feeding innerSize() (which answers in CELLS) back in here grows the canvas 2x/4x per lap. The round-trip bridge is pixelSize().</td></tr>
 <tr><td><code>innerSize(): array</code></td><td></td></tr>
 <tr><td><code>pixelSize(): array</code></td><td></td></tr>
-<tr><td><code>getPixelSize(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-plot-braille-braillematrix"><code>BrailleMatrix</code> <small>final class</small></h4>
@@ -5174,7 +5087,6 @@
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Set the allocated dimensions for this canvas.</td></tr>
 <tr><td><code>setPixel(int $x, int $y, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Set a single pixel.</td></tr>
 <tr><td><code>pixel(int $x, int $y): ?string</code></td><td>Get a pixel character at the given coordinates.</td></tr>
-<tr><td><code>getPixel(int $x, int $y): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>drawLine(int $x1, int $y, int $x2, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a horizontal line.</td></tr>
 <tr><td><code>drawVLine(int $x, int $y1, int $y2, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a vertical line.</td></tr>
 <tr><td><code>drawRect(int $x, int $y, int $w, int $h, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a rectangle outline.</td></tr>
@@ -5604,11 +5516,8 @@
 <tr><td><code>render(): string</code></td><td>Render the heat map.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this heat map.</td></tr>
 <tr><td><code>dataDimensions(): array</code></td><td>Get the dimensions of the data grid.</td></tr>
-<tr><td><code>getDataDimensions(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>minValue(): float</code></td><td>Get the minimum value in the data.</td></tr>
-<tr><td><code>getMinValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>maxValue(): float</code></td><td>Get the maximum value in the data.</td></tr>
-<tr><td><code>getMaxValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withLegend(bool $show): self</code></td><td>Show or hide the legend.</td></tr>
 <tr><td><code>withValues(bool $show): self</code></td><td>Show or hide cell values.</td></tr>
 <tr><td><code>withLowColor(?Color $color): self</code></td><td>Set the low (cold) color.</td></tr>
@@ -5686,9 +5595,7 @@
 <tr><td><code>static bearish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
 <tr><td><code>isBullish(): bool</code></td><td></td></tr>
 <tr><td><code>range(): float</code></td><td></td></tr>
-<tr><td><code>getRange(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>bodySize(): float</code></td><td></td></tr>
-<tr><td><code>getBodySize(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-plot-chart-partition"><code>Partition</code> <small>final class</small></h4>
@@ -5720,9 +5627,7 @@
 <tr><td><code>withChildren(array $children): self</code></td><td></td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td></td></tr>
 <tr><td><code>totalValue(): float</code></td><td></td></tr>
-<tr><td><code>getTotalValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>depth(): int</code></td><td></td></tr>
-<tr><td><code>getDepth(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-plot-chart-priceaxisprojection"><code>PriceAxisProjection</code> <small>trait</small></h4>

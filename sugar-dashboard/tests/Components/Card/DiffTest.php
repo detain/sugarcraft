@@ -117,7 +117,7 @@ final class DiffTest extends TestCase
     public function testGetStatsReturnsArray(): void
     {
         $diff = Diff::new('old line', 'new line');
-        $stats = $diff->getStats();
+        $stats = $diff->stats();
 
         $this->assertIsArray($stats);
         $this->assertArrayHasKey('added', $stats);
@@ -128,7 +128,7 @@ final class DiffTest extends TestCase
     public function testGetStatsCountsCorrectly(): void
     {
         $diff = Diff::new("line1\nline2\nline3", "line1\nmodified\nline3");
-        $stats = $diff->getStats();
+        $stats = $diff->stats();
 
         // Stats should have all keys with non-negative values
         $this->assertArrayHasKey('added', $stats);

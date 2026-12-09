@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Readline\Mode;
 
 use SugarCraft\Readline\Key;
+use SugarCraft\Readline\LineBuffer;
 use SugarCraft\Readline\TextPrompt;
 
 /**
@@ -215,54 +216,22 @@ final class EmacsMode implements ModeInterface
     // Word movement
     // -------------------------------------------------------------------------
 
+    /** The `M-f` motion; the walk law lives in {@see LineBuffer}. */
     private function wordForward(TextPrompt $prompt): TextPrompt
     {
-        $buffer = $prompt->value();
-        $cursor = $prompt->cursor();
-        $len = mb_strlen($buffer, 'UTF-8');
-
-        if ($cursor >= $len) {
-            return $prompt;
-        }
-
-        // Skip current word chars
-        while ($cursor < $len && $this->isWordChar($buffer, $cursor)) {
-            $cursor++;
-        }
-        // Skip non-word chars
-        while ($cursor < $len && !$this->isWordChar($buffer, $cursor)) {
-            $cursor++;
-        }
-
-        return $prompt->withCursor($cursor);
+        return $prompt->withCursor(
+            LineBuffer::wordForwardTargetFrom($prompt->value(), $prompt->cursor()),
+        );
     }
 
+    /** The `M-b` motion; the walk law lives in {@see LineBuffer}. */
     private function wordBack(TextPrompt $prompt): TextPrompt
     {
-        $buffer = $prompt->value();
-        $cursor = $prompt->cursor();
-
-        if ($cursor <= 0) {
-            return $prompt;
-        }
-
-        // Skip previous non-word chars
-        while ($cursor > 0 && !$this->isWordChar($buffer, $cursor - 1)) {
-            $cursor--;
-        }
-        // Skip word chars
-        while ($cursor > 0 && $this->isWordChar($buffer, $cursor - 1)) {
-            $cursor--;
-        }
-
-        return $prompt->withCursor($cursor);
+        return $prompt->withCursor(
+            LineBuffer::wordBackwardTargetFrom($prompt->value(), $prompt->cursor()),
+        );
     }
 
-    private function isWordChar(string $buffer, int $pos): bool
-    {
-        $char = mb_substr($buffer, $pos, 1, 'UTF-8');
-        return $char !== '' && preg_match('/[a-zA-Z0-9_\p{L}]/u', $char) === 1;
-    }
 
     // -------------------------------------------------------------------------
     // Deletion
@@ -273,20 +242,7 @@ final class EmacsMode implements ModeInterface
         $buffer = $prompt->value();
         $cursor = $prompt->cursor();
 
-        if ($cursor === 0) {
-            return $prompt;
-        }
-
-        $start = $cursor;
-
-        // Skip non-word chars before cursor
-        while ($start > 0 && !$this->isWordChar($buffer, $start - 1)) {
-            $start--;
-        }
-        // Skip word chars
-        while ($start > 0 && $this->isWordChar($buffer, $start - 1)) {
-            $start--;
-        }
+        $start = LineBuffer::wordBackwardTargetFrom($buffer, $cursor);
 
         if ($start === $cursor) {
             return $prompt;
@@ -301,22 +257,7 @@ final class EmacsMode implements ModeInterface
     {
         $buffer = $prompt->value();
         $cursor = $prompt->cursor();
-        $len = mb_strlen($buffer, 'UTF-8');
-
-        if ($cursor >= $len) {
-            return $prompt;
-        }
-
-        $end = $cursor;
-
-        // Skip word chars
-        while ($end < $len && $this->isWordChar($buffer, $end)) {
-            $end++;
-        }
-        // Skip non-word chars
-        while ($end < $len && !$this->isWordChar($buffer, $end)) {
-            $end++;
-        }
+        $end = LineBuffer::wordForwardTargetFrom($buffer, $cursor);
 
         if ($end === $cursor) {
             return $prompt;

@@ -12,7 +12,10 @@ use SugarCraft\Diff\Writer\UnifiedFormat;
  *
  * `diff -u`/`git diff --no-color`-compatible engine: common-prefix/suffix
  * trimming followed by a classic O(n*m) LCS of whatever is left in the
- * middle, grouped into context hunks with `diff -u`'s hunk-joining rule
+ * middle — or, with {@see DiffOptions::withAlgorithm(DiffAlgorithm::Myers)},
+ * the exact Myers walk, which is budget-free and never degrades
+ * ({@see Myers}) — grouped into context hunks with `diff -u`'s hunk-joining
+ * rule
  * (two changed regions merge whenever their context windows touch, i.e. they
  * are separated by no more than `2 * contextLines + 1` op positions). The
  * cell budget of the LCS table is capped ({@see DiffOptions::$maxLcsCells})
@@ -347,8 +350,10 @@ final class Diff
 
         // Only a MIDDLE with rows on both sides is quadratic work; with one
         // side empty the table is linear, there is nothing to fall back to,
-        // and a zero budget must not label untouched input "degraded".
-        $degraded = $oldMid !== []
+        // and a zero budget must not label untouched input "degraded". The
+        // Myers engine ({@see Myers}) is budget-free, so it never degrades.
+        $degraded = $options->algorithm === DiffAlgorithm::Lcs
+            && $oldMid !== []
             && $newMid !== []
             && (count($oldMid) + 1) * (count($newMid) + 1) > $options->maxLcsCells;
 
@@ -356,10 +361,16 @@ final class Diff
         // O(n*m) table and emit a correct, if non-minimal, delete-all/insert-all
         // block for the middle. The bound is the table lcsKinds actually
         // allocates — (n+1)*(m+1) cells, the padding row and column included —
-        // not n*m.
-        $middle = $degraded
-            ? str_repeat(self::K_DELETE, count($oldMid)) . str_repeat(self::K_INSERT, count($newMid))
-            : self::lcsKinds($oldMid, $newMid, $options);
+        // not n*m. The opt-in Myers path instead walks the edit graph exactly:
+        // minimal for every middle, and the degraded shape above never fires
+        // there (sugar-diff-036).
+        if ($options->algorithm === DiffAlgorithm::Myers) {
+            $middle = Myers::kinds(self::fingerprints($oldMid, $options), self::fingerprints($newMid, $options));
+        } else {
+            $middle = $degraded
+                ? str_repeat(self::K_DELETE, count($oldMid)) . str_repeat(self::K_INSERT, count($newMid))
+                : self::lcsKinds($oldMid, $newMid, $options);
+        }
 
         return [
             str_repeat(self::K_EQUAL, $prefix) . $middle . str_repeat(self::K_EQUAL, $suffix),
