@@ -25,6 +25,11 @@ namespace SugarCraft\Vterm\Mode;
  * {@see self::effectiveMouseEncoding()} with xterm's SGR > urxvt > UTF-8 >
  * X10 priority. "Is any report flowing at all" is
  * {@see self::isMouseReporting()}, deliberately independent of the encoders.
+ *
+ * The screen-state posture above stays state-only: the library records the
+ * mode and emits nothing for it. The single documented exception is the
+ * emit-side sequence catalog {@see AltScreen}, which owns the DEC 1049
+ * family save/restore guard bytes consumers need to bracket a foreign stream.
  */
 final readonly class Mode
 {
