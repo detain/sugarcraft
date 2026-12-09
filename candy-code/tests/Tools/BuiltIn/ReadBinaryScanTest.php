@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\ReadLedger;
+use SugarCraft\Core\I18n\T;
 
 /**
  * ISS-060 + SHL-3 T1/T3: Read sniffs binaries on a bounded head read — a PNG
@@ -169,6 +170,28 @@ final class ReadBinaryScanTest extends TestCase
             self::assertStringContainsString('begins like a PNG image', $result->content(), $label);
             self::assertStringNotContainsString('1: ', $result->content(), "$label: never paged as text");
         }
+    }
+
+    /**
+     * The damaged-PNG notice is user-visible transcript text, so it resolves
+     * through the locale catalog like every other candy-code message rather
+     * than answering in English under a non-English locale.
+     */
+    public function testTheDamagedPngNoticeFollowsTheActiveLocale(): void
+    {
+        $path = $this->file('damaged-de.png', "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 2000));
+        $previous = T::locale();
+        T::setLocale('de');
+        try {
+            $result = (new Read())->execute(['file_path' => $path]);
+        } finally {
+            T::setLocale($previous);
+        }
+
+        self::assertFalse($result->hasImage());
+        self::assertStringContainsString('Binärdatei, 2,008 Bytes', $result->content());
+        self::assertStringContainsString('PNG-Bild', $result->content());
+        self::assertStringNotContainsString('begins like a PNG image', $result->content());
     }
 
     public function testAnElfBinaryAnswersWithTheNulNote(): void

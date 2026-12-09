@@ -5293,4 +5293,5 @@ sovrascritti (la legge onlyUnset).',
     'hooks.subagent_grant.ask' => 'Consentire l\'esecuzione di {tool}? (l\'agente "{agent}" è in modalità di permesso: {mode})',
     'media.ingress.decode_failed' => 'GD non è riuscito a caricare l\'immagine',
     'media.mask.over_interactive_pixels' => 'la maschera {name} è {width}x{height}, oltre il limite di {limit} pixel per l\'importazione interattiva; esporta una maschera più piccola',
+    'tools.read.damaged_png' => 'File binario, {size} byte — non mostrato come testo. Inizia come un\'immagine PNG, ma la sua firma o il blocco di intestazione è danneggiato, quindi nemmeno i suoi pixel sono stati inviati.',
 ];

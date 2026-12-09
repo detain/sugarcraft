@@ -5292,4 +5292,5 @@ Generierungsformular-Entwurf. Bereits im Entwurf vorhandene Werte werden nie
     'hooks.subagent_grant.ask' => '{tool} ausführen lassen? (Agent "{agent}" läuft im Berechtigungsmodus: {mode})',
     'media.ingress.decode_failed' => 'GD konnte das Bild nicht laden',
     'media.mask.over_interactive_pixels' => 'Maske {name} ist {width}x{height} groß und überschreitet das Limit von {limit} Pixeln für den interaktiven Import; exportiere eine kleinere Maske',
+    'tools.read.damaged_png' => 'Binärdatei, {size} Bytes — nicht als Text angezeigt. Sie beginnt wie ein PNG-Bild, aber ihre Signatur oder ihr Header-Chunk ist beschädigt, daher wurden auch ihre Pixel nicht übertragen.',
 ];

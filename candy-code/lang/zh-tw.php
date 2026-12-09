@@ -5285,4 +5285,5 @@ TXT,
     'hooks.subagent_grant.ask' => '允許執行 {tool} 嗎？（代理 "{agent}" 處於權限模式：{mode}）',
     'media.ingress.decode_failed' => 'GD 無法載入圖片',
     'media.mask.over_interactive_pixels' => '遮罩 {name} 為 {width}x{height}，超過互動匯入的 {limit} 像素上限；請匯出更小的遮罩',
+    'tools.read.damaged_png' => '二進位檔案，{size} 位元組 — 未以文字顯示。它的開頭像 PNG 圖片，但其簽章或標頭區塊已損毀，因此也未傳送其像素。',
 ];

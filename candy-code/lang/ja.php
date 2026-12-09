@@ -5288,4 +5288,5 @@ TXT,
     'hooks.subagent_grant.ask' => '{tool} の実行を許可しますか？ (エージェント "{agent}" は権限モード {mode} で動作中)',
     'media.ingress.decode_failed' => 'GD が画像を読み込めませんでした',
     'media.mask.over_interactive_pixels' => 'マスク {name} は {width}x{height} で、対話インポートの上限 {limit} ピクセルを超えています。より小さいマスクを書き出してください',
+    'tools.read.damaged_png' => 'バイナリファイル、{size} バイト — テキストとして表示しません。PNG 画像のように始まりますが、シグネチャまたはヘッダーチャンクが破損しているため、ピクセルも送信していません。',
 ];

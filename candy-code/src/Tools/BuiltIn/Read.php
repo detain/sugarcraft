@@ -9,6 +9,7 @@ use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Context\RulePathNudge;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\LSP\LspClient;
 use SugarCraft\Code\Notebook\Notebook;
 use SugarCraft\Code\Notebook\NotebookPages;
@@ -863,7 +864,9 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 // it as imageBytes would hand a vision wire a non-PNG.
                 return new ToolResult(
                     toolCallId: $callId,
-                    content: "Binary file, $shown — not shown as text. It begins like a PNG image, but its signature or header chunk is damaged, so its pixels were not carried either.",
+                    content: Lang::t('tools.read.damaged_png', [
+                        'size' => $stat !== false ? number_format((int) $stat['size']) : number_format(self::BINARY_SNIFF_BYTES) . '+',
+                    ]),
                     isError: false,
                 );
             }
