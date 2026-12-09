@@ -103,6 +103,7 @@
 <tr><td><code>__construct(public readonly int $defaultFg = 7, public readonly int $defaultBg = 0, ?array $palette = null)</code></td><td></td></tr>
 <tr><td><code>static defaultPalette(): array</code></td><td>Canonical 0..255 xterm default palette (E742): the sixteen hand-tuned base colours followed by the shared 16..255 extension. The extension is keyed by ABSOLUTE index, so the <code>+</code> union lands every cube and grayscale slot at its true xterm position — a positional (0..215) cube would shift the whole region by −16 and shadow its first sixteen entries under the base block.</td></tr>
 <tr><td><code>color(int $index): int</code></td><td></td></tr>
+<tr><td><code>toPalette(): Palette</code></td><td>Bridge from a Theme&#039;s table into the resolution API: the SAME entries, wrapped as an immutable Palette (VT-PALETTE-1). Additive — the theme&#039;s own color()/rgb() surfaces are untouched, and a Palette never inherits the out-of-range→black clamp a Theme applies: the caller picks a policy, or gets a miss through Palette::tryColor().</td></tr>
 <tr><td><code>static tokyoNight(): self</code></td><td></td></tr>
 <tr><td><code>static dracula(): self</code></td><td></td></tr>
 <tr><td><code>static solarizedDark(): self</code></td><td></td></tr>
@@ -168,6 +169,22 @@
 <tr><td><code>blue(): int</code></td><td></td></tr>
 <tr><td><code>equals(self $other): bool</code></td><td></td></tr>
 <tr><td><code>static equalsOrBothNull(?self $a, ?self $b): bool</code></td><td>Null-safe colour comparison: two colours match iff both are unset or both are set and equal. The single home for the pattern formerly copy-pasted across Sgr::equals() and Cell::sgrEquals(). <code>Color</code> is final readonly, so this static helper adds no inheritance surface.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-vterm-color-palette"><code>Palette</code> <small>final readonly class</small></h4>
+<p>Consumer-owned indexed color table: an immutable map of palette index (0..255) to an RGB value (0xRRGGBB), plus the resolution doors that turn an index into a Color.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $entries = []): self</code></td><td></td></tr>
+<tr><td><code>withEntry(int $index, int $rgb): self</code></td><td>Immutable upsert: returns a palette with $rgb stored at $index.</td></tr>
+<tr><td><code>withEntries(array $delta): self</code></td><td>Immutable merge: delta entries win over existing ones.</td></tr>
+<tr><td><code>entries(): array</code></td><td>The raw index → RGB map (a copy; the palette itself never mutates).</td></tr>
+<tr><td><code>size(): int</code></td><td>Number of populated slots.</td></tr>
+<tr><td><code>has(int $index): bool</code></td><td></td></tr>
+<tr><td><code>entry(int $index): ?int</code></td><td>Raw RGB for an index, or null when the slot is unset OR out of range. Null doubles as the &quot;no clamp here&quot; answer: caller decides the policy.</td></tr>
+<tr><td><code>color(int $index): Color</code></td><td>Strict resolution door: the index MUST address a populated slot.</td></tr>
+<tr><td><code>tryColor(int $index): ?Color</code></td><td>Soft resolution door: null means &quot;no colour — ignore the whole form&quot;, the xterm reading Sgr&#039;s extended() docblock already follows. Compose any other policy (fallback-to-black, keep-previous) at the call site.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Vterm\Cursor</h3>
@@ -274,7 +291,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>apply(array $params, Sgr $current, ?array $subparams = null): Sgr</code></td><td></td></tr>
+<tr><td><code>apply(array $params, Sgr $current, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults): Sgr</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-handler-tabhandler"><code>TabHandler</code> <small>final class</small></h4>
@@ -463,12 +480,16 @@
 </tbody>
 </table>
 <h3>SugarCraft\Vterm\Sgr</h3>
+<h4 id="api-sugarcraft-vterm-sgr-malformedpolicy"><code>MalformedPolicy</code> <small>enum</small></h4>
+<p>What the SGR walk does with a malformed top-level slot — an omitted or empty parameter (<code>CSI 1;;4m</code>, flattened to <code>[1, -1, 4]</code>).</p>
+<p>Cases: <code>RepaintDefaults</code> · <code>KeepPrevious</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-vterm-sgr-sgr"><code>Sgr</code> <small>final readonly class</small></h4>
 <p>Select Graphic Rendition flags — bold, italic, underline, etc.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public bool $bold = false, public bool $italic = false, public bool $underline = false, public UnderlineStyle $underlineStyle = UnderlineStyle::None, public bool $strikethrough = false, public bool $blink = false, public bool $reverse = false, public bool $dim = false, public bool $hidden = false, public bool $invisible = false, public ?Color $foreground = null, public ?Color $background = null)</code></td><td></td></tr>
+<tr><td><code>__construct(public bool $bold = false, public bool $italic = false, public bool $underline = false, public UnderlineStyle $underlineStyle = UnderlineStyle::None, public bool $strikethrough = false, public bool $blink = false, public bool $reverse = false, public bool $dim = false, public bool $hidden = false, public bool $invisible = false, public ?Color $foreground = null, public ?Color $background = null, public ?Color $underlineColor = null)</code></td><td></td></tr>
 <tr><td><code>static empty(): self</code></td><td></td></tr>
 <tr><td><code>withBold(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withItalic(bool $v): self</code></td><td></td></tr>
@@ -481,8 +502,9 @@
 <tr><td><code>withHidden(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withForeground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>withBackground(?Color $c): self</code></td><td></td></tr>
+<tr><td><code>withUnderlineColor(?Color $c): self</code></td><td>Set (or clear, with null) the underline colour carried by the pen.</td></tr>
 <tr><td><code>equals(self $other): bool</code></td><td></td></tr>
-<tr><td><code>static applyParams(array $params, ?self $current = null, ?array $subparams = null): self</code></td><td>Shared SGR parameter application: the canonical home for walking a CSI SGR parameter list (including colon subparameters) onto a pen. Consumers that carried their own copies fold onto this method; the renderer path keeps its deliberately divergent pen-tuple walk, pinned by candy-vcr&#039;s parity suite.</td></tr>
+<tr><td><code>static applyParams(array $params, ?self $current = null, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults): self</code></td><td>Shared SGR parameter application: the canonical home for walking a CSI SGR parameter list (including colon subparameters) onto a pen. Consumers that carried their own copies fold onto this method; the renderer path keeps its deliberately divergent pen-tuple walk, pinned by candy-vcr&#039;s parity suite.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-sgr-underlinestyle"><code>UnderlineStyle</code> <small>enum</small></h4>
