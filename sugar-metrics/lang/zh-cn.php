@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => '目标必须是路径、资源或 null',
     'jsonstream.write_failed'         => 'JsonStream 写入失败：{name}',
     'statsd.socket_not_resource'      => 'existingSocket 必须是资源',
+    'statsd.negative_packet'      => 'maxPacketBytes 不能为负数',
     'statsd.connect_failed'           => 'StatsD 连接 {endpoint} 失败：{errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile：无法打开 {path}',
     'prom.rename_failed'              => 'prometheus textfile：重命名失败：{tmp} -> {dest}',

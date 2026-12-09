@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => 'الهدف يجب أن يكون مسارًا أو موردًا أو null',
     'jsonstream.write_failed'         => 'فشل كتابة jsonstream: {name}',
     'statsd.socket_not_resource'      => 'existingSocket يجب أن يكون موردًا',
+    'statsd.negative_packet'      => 'يجب ألا يكون maxPacketBytes سالبًا',
     'statsd.connect_failed'           => 'فشل اتصال StatsD بـ {endpoint}: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: تعذر فتح {path}',
     'prom.rename_failed'              => 'prometheus textfile: فشل إعادة التسمية: {tmp} -> {dest}',

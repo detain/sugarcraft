@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => 'hedef bir yol, kaynak veya null olmalıdır',
     'jsonstream.write_failed'         => 'jsonstream yazımı başarısız: {name}',
     'statsd.socket_not_resource'      => 'existingSocket bir kaynak olmalıdır',
+    'statsd.negative_packet'      => 'maxPacketBytes negatif olmamalıdır',
     'statsd.connect_failed'           => 'StatsD bağlantısı başarısız ({endpoint}): {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: açılamadı {path}',
     'prom.rename_failed'              => 'prometheus textfile: yeniden adlandırma başarısız: {tmp} -> {dest}',

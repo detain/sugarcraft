@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => 'doel moet een pad, resource of null zijn',
     'jsonstream.write_failed'         => 'schrijven naar jsonstream mislukt: {name}',
     'statsd.socket_not_resource'      => 'existingSocket moet een resource zijn',
+    'statsd.negative_packet'      => 'maxPacketBytes mag niet negatief zijn',
     'statsd.connect_failed'           => 'StatsD-verbinding naar {endpoint} mislukt: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: kan {path} niet openen',
     'prom.rename_failed'              => 'prometheus textfile: hernoemen mislukt: {tmp} -> {dest}',

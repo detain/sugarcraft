@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => 'cel musi być ścieżką, zasobem lub null',
     'jsonstream.write_failed'         => 'zapis jsonstream nie powiódł się: {name}',
     'statsd.socket_not_resource'      => 'existingSocket musi być zasobem',
+    'statsd.negative_packet'      => 'maxPacketBytes nie może być ujemny',
     'statsd.connect_failed'           => 'łączenie StatsD z {endpoint} nie powiodło się: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: nie można otworzyć {path}',
     'prom.rename_failed'              => 'prometheus textfile: zmiana nazwy nie powiodła się: {tmp} -> {dest}',

@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => 'el destino debe ser ruta, recurso o null',
     'jsonstream.write_failed'         => 'escritura jsonstream fallida: {name}',
     'statsd.socket_not_resource'      => 'existingSocket debe ser un recurso',
+    'statsd.negative_packet'      => 'maxPacketBytes no debe ser negativo',
     'statsd.connect_failed'           => 'la conexión de StatsD con {endpoint} falló: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: no se puede abrir {path}',
     'prom.rename_failed'              => 'prometheus textfile: error al renombrar: {tmp} -> {dest}',

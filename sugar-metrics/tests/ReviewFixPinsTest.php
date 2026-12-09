@@ -37,6 +37,7 @@ final class ReviewFixPinsTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b    = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1.0, ['env' => 'prod,evil:victim']);
+        $b->flush(); // P3-6 drain before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         fclose($sock);
@@ -52,6 +53,7 @@ final class ReviewFixPinsTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b    = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1.0, ['env' => 'prod evil:victim']);
+        $b->flush(); // P3-6 drain before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         fclose($sock);
@@ -63,6 +65,7 @@ final class ReviewFixPinsTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b    = new StatsdBackend(existingSocket: $sock);
         $b->counter('a:b', 1.0, ['route' => '/x:y']);
+        $b->flush(); // P3-6 drain before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         fclose($sock);
@@ -77,6 +80,7 @@ final class ReviewFixPinsTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b    = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1.0, ['label' => 'a😀b']);
+        $b->flush(); // P3-6 drain before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         fclose($sock);
@@ -90,10 +94,227 @@ final class ReviewFixPinsTest extends TestCase
         try {
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('write to resource#');
+            // P3-6: a single packed line stays pending until a drain point —
+            // flush() is where the refusing write actually happens.
             $b->counter('hits', 1.0);
+            $b->flush();
         } finally {
             fclose($sock);
         }
+    }
+
+    // ------------------------------------------------- packed wire (P3-6)
+
+    public function testLinesPackIntoOneWriteUntilTheBound(): void
+    {
+        // 'a:1|c' … each line is 5 bytes; a join costs one separator byte, so
+        // the running pack is 5 → 11 → 17 → 23 and the fourth line crosses
+        // the bound of 20. Separate writes GLUE on the wire; only lines inside
+        // ONE pack carry newline separators.
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 20);
+        $b->counter('a', 1.0);   // pack: [a] 5 bytes
+        $b->gauge('b', 1.0);     // join: 5+1+5 = 11 ≤ 20 — one pack, nothing written yet
+        $b->counter('c', 1.0);   // join: 11+1+5 = 17 ≤ 20 — still pending
+        $this->assertSame(0, ftell($sock), 'a pack under the bound has not been written');
+        $b->counter('d', 1.0);   // 17+1+5 = 23 > 20 → drains the trio, then packs [d]
+        $this->assertSame(17, ftell($sock), 'the drain wrote the joined trio and nothing of the tail');
+        $b->flush();             // drains the tail alone (glued, no separator)
+        rewind($sock);
+        $this->assertSame("a:1|c\nb:1|g\nc:1|cd:1|c", (string) stream_get_contents($sock));
+        fclose($sock);
+    }
+
+    public function testPackedPayloadIsNewlineJoinedSingleWrite(): void
+    {
+        // The keystone byte-pin of P3-6: three short metrics ride ONE write
+        // as 'a\nb\nc' (no trailing newline), not three writes.
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 1420);
+        $b->counter('hits', 1.0);
+        $b->gauge('q', 7.0);
+        $b->histogram('lat', 0.5);
+        $b->flush();
+        rewind($sock);
+        $this->assertSame("hits:1|c\nq:7|g\nlat:0.5|h", (string) stream_get_contents($sock));
+        fclose($sock);
+    }
+
+    public function testSingleLineWithinBoundCarriesNoNewlineFraming(): void
+    {
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock);
+        $b->counter('hits', 1.0);
+        $b->flush();
+        rewind($sock);
+        $this->assertSame('hits:1|c', (string) stream_get_contents($sock));
+        fclose($sock);
+    }
+
+    public function testZeroBoundRestoresOneLinePerWrite(): void
+    {
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 0);
+        $b->counter('a', 1.0);
+        $b->gauge('b', 2.0);
+        rewind($sock);
+        $this->assertSame('a:1|cb:2|g', (string) stream_get_contents($sock), 'legacy shape: writes glue, no newline framing');
+        fclose($sock);
+    }
+
+    public function testCapacityLawNothingLostNoLineStraddlesWrites(): void
+    {
+        // 20 lines with a 4-byte pack: EVERY line is over the bound, so each
+        // rides alone (the law: nothing lost, nothing halved, one line per
+        // write when no join fits). Separate writes GLUE on the wire — the
+        // newline separator exists only INSIDE a pack, so a glued payload of
+        // lone lines carries no newlines at all and every metric appears
+        // exactly once, whole.
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 4);
+        $seen = [];
+        for ($i = 0; $i < 20; $i++) {
+            $name = 'n' . $i;
+            $seen[] = $name . ':1|c';
+            $b->counter($name, 1.0);
+        }
+        $b->flush();
+        rewind($sock);
+        $bytes = (string) stream_get_contents($sock);
+        fclose($sock);
+        $this->assertSame(implode('', $seen), $bytes, 'every metric rides exactly once, whole, glued');
+        $this->assertSame(0, substr_count($bytes, "\n"), 'no pack ever formed, so no join byte exists');
+    }
+
+    public function testOversizedLineRidesAlonePastEvenTheTightestBound(): void
+    {
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 4);
+        $b->counter('a', 1.0); // 5 bytes > bound → rides alone, never truncated
+        $b->counter('b', 1.0); // same → alone too
+        $b->flush();
+        rewind($sock);
+        $this->assertSame('a:1|cb:1|c', (string) stream_get_contents($sock), 'two lone writes glue; a join separator only exists inside a pack');
+        fclose($sock);
+    }
+
+    public function testFlushDrainsTheTailAndClearsThePack(): void
+    {
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 1420);
+        $b->counter('a', 1.0);
+        $b->flush();
+        $pack = (new \ReflectionProperty(StatsdBackend::class, 'pack'))->getValue($b);
+        $this->assertSame([], $pack);
+        rewind($sock);
+        $this->assertSame('a:1|c', (string) stream_get_contents($sock));
+        $b->flush(); // second flush on an empty pack writes nothing
+        $this->assertSame(5, ftell($sock), 'the empty flush added no bytes (a:1|c is 5)');
+        fclose($sock);
+    }
+
+    public function testClearDiscardsThePendingPack(): void
+    {
+        // P3-6 contract: clear() drops built-but-unwritten lines.
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 1420);
+        $b->counter('a', 1.0);
+        $this->assertSame(0, ftell($sock), 'nothing rides the wire before the drain point');
+        $b->clear();
+        $pack = (new \ReflectionProperty(StatsdBackend::class, 'pack'))->getValue($b);
+        $this->assertSame([], $pack);
+        $b->flush(); // the discarded line never wakes up
+        $this->assertSame(0, ftell($sock));
+        fclose($sock);
+    }
+
+    public function testDestructorDrainsQuietly(): void
+    {
+        // A dying backend flushes its pending pack best-effort (silent
+        // posture — the loud throw cannot honor destructor semantics).
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock);
+        $b->counter('last', 1.0);
+        unset($b);
+        rewind($sock);
+        $this->assertSame('last:1|c', (string) stream_get_contents($sock));
+        fclose($sock);
+    }
+
+    public function testLoudModeRefusesAPackedWriteToAReadonlySocket(): void
+    {
+        $sock = fopen('php://memory', 'r');
+        $b = new StatsdBackend(existingSocket: $sock, failSilently: false, maxPacketBytes: 1420);
+        $b->counter('a', 1.0);
+        $b->counter('b', 1.0);
+        try {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('write to resource#');
+            $b->flush();
+        } finally {
+            fclose($sock);
+        }
+    }
+
+    public function testSilentModeDropsAPackedWriteQuietly(): void
+    {
+        $sock = fopen('php://memory', 'r');
+        $b = new StatsdBackend(existingSocket: $sock, failSilently: true, maxPacketBytes: 1420);
+        $b->counter('a', 1.0);
+        $b->flush(); // must not throw
+        $this->assertTrue(true);
+        fclose($sock);
+    }
+
+    public function testLoudBoundDrainRefusesWhileTailStillPending(): void
+    {
+        // The bound drain happens mid-emit (not at flush): loud mode raises
+        // from the emit call itself once the pack crosses the bound. Bound 10:
+        // 'a:1|c' (5) stays pending; 'b:1|g' (5) needs 5+1+5=11 > 10, so the
+        // drain of [a] throws from INSIDE gauge() before [b] is ever packed.
+        $sock = fopen('php://memory', 'r');
+        $b = new StatsdBackend(existingSocket: $sock, failSilently: false, maxPacketBytes: 10);
+        $b->counter('a', 1.0); // pending: nothing has touched the socket yet
+        $this->assertSame(0, ftell($sock), 'the first line rides the pack, not the wire');
+        try {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('write to resource#');
+            $b->gauge('b', 1.0); // the bound drain throws from the emit call
+        } finally {
+            fclose($sock);
+        }
+    }
+
+    public function testNegativePackCeilingRefusedAtTheDoor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('must not be negative');
+        new StatsdBackend(maxPacketBytes: -1);
+    }
+
+    public function testFactoryCarriesThePackCeiling(): void
+    {
+        $b = StatsdBackend::new(maxPacketBytes: 0);
+        $bound = (new \ReflectionProperty(StatsdBackend::class, 'maxPacketBytes'))->getValue($b);
+        $this->assertSame(0, $bound);
+    }
+
+    public function testSweepRunsBeforePackingSoJoiningCannotForgeALine(): void
+    {
+        // P3-6 soundness: the pack joins ALREADY-swept lines, so the \n it
+        // introduces is structural framing the agent's line splitter honors —
+        // a hostile payload can never smuggle a forged second line either
+        // before or after packing.
+        $sock = fopen('php://memory', 'w+');
+        $b = new StatsdBackend(existingSocket: $sock, maxPacketBytes: 1420);
+        $b->counter("evil\nforged", 1.0);
+        $b->counter('good', 1.0);
+        $b->flush();
+        rewind($sock);
+        $payload = (string) stream_get_contents($sock);
+        fclose($sock);
+        $this->assertSame("evil_forged:1|c\ngood:1|c", $payload);
+        $this->assertCount(2, explode("\n", $payload), 'exactly the structural pack separator — one forged newline became a fold');
     }
 
     // ------------------------------------------------------------ textfile

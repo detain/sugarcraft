@@ -14,6 +14,7 @@ return [
     'jsonstream.invalid_target'       => 'cíl musí být cesta, prostředek nebo null',
     'jsonstream.write_failed'         => 'zápis jsonstream selhal: {name}',
     'statsd.socket_not_resource'      => 'existingSocket musí být prostředek',
+    'statsd.negative_packet'      => 'maxPacketBytes nesmí být záporný',
     'statsd.connect_failed'           => 'připojení StatsD k {endpoint} selhalo: {errstr} ({errno})',
     'prom.cannot_open'                => 'prometheus textfile: nelze otevřít {path}',
     'prom.rename_failed'              => 'prometheus textfile: přejmenování selhalo: {tmp} -> {dest}',

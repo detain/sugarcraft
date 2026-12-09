@@ -15,11 +15,22 @@ use SugarCraft\Metrics\Util;
  *
  * UDP StatsD emitter (etsy / DogStatsD wire format).
  *
- * Each metric is one UDP datagram:
+ * Each metric is one wire line:
  *
  *   - counter:   `{name}:{value}|c`   (DogStatsD: + `|#tag:value,...`)
  *   - gauge:     `{name}:{value}|g`
  *   - histogram: `{name}:{value}|h`   (legacy etsy uses `|ms` for timers)
+ *
+ * Lines ride the socket PACKED (P3-6): consecutive lines coalesce into one
+ * write joined by `\n`, up to `maxPacketBytes` per write (default 1420 =
+ * one jumbo-free Ethernet datagram minus headers; the DogStatsD agent
+ * splits newline-joined payloads back into one metric per line). A line
+ * that alone exceeds the bound rides ALONE, never truncated. `flush()`
+ * drains the pending tail and MUST run before the process exits — the
+ * destructor drains best-effort, but its errors are swallowed by PHP
+ * destructor semantics, so the loud failure path only exists on the
+ * explicit flush. Set `maxPacketBytes: 0` for the legacy
+ * one-line-per-write shape.
  *
  * Set `dogstatsd: false` to drop the `|#tag` segment for legacy
  * StatsD servers that reject it — legacy mode DROPS every tag
@@ -39,9 +50,20 @@ final class StatsdBackend implements Backend
     /** Bounded-retention ceiling for the two per-token fold caches below (sugar-metrics-015). */
     private const WIRE_MEMO_LIMIT = 1024;
 
+    /**
+     * Default pack ceiling: one Ethernet MTU (1500) minus IP+UDP headers
+     * (60 worst case) rounded down — a packed write stays inside a single
+     * datagram on ordinary networks (P3-6).
+     */
+    public const DEFAULT_MAX_PACKET_BYTES = 1420;
+
     /** @var resource */
     private $sock;
     private bool $owns = false;
+
+    /** @var list<string> metric lines built but not yet written (P3-6 packing). */
+    private array $pack = [];
+    private int $packBytes = 0;
 
     /** @var array<string,string> raw metric name → wireName fold (sugar-metrics-015; see sendRaw for the retention note). */
     private array $wireNames = [];
@@ -53,15 +75,6 @@ final class StatsdBackend implements Backend
     private readonly string $endpointLabel;
 
     /**
-     * @param resource|null $existingSocket If provided, used directly (e.g. for tests).
-     * @param float $timeout Bounds the socket CONNECT only. There is no UDP
-     *        handshake, and PHP applies this timeout to connect(), not to the
-     *        blocking gethostbyname() beneath a named host — a blackholed
-     *        resolver can stall construction past this bound (sugar-metrics-064).
-     *        Hard-wall deployments pass an IP literal or a pre-resolved
-     *        $existingSocket.
-     */
-    /**
      * House-idiom factory (sugar-metrics-014): `StatsdBackend::new()`.
      */
     public static function new(
@@ -71,10 +84,22 @@ final class StatsdBackend implements Backend
         bool $failSilently = true,
         float $timeout = 1.0,
         mixed $existingSocket = null,
+        int $maxPacketBytes = self::DEFAULT_MAX_PACKET_BYTES,
     ): self {
-        return new self($host, $port, $dogstatsd, $failSilently, $timeout, $existingSocket);
+        return new self($host, $port, $dogstatsd, $failSilently, $timeout, $existingSocket, $maxPacketBytes);
     }
 
+    /**
+     * @param resource|null $existingSocket If provided, used directly (e.g. for tests).
+     * @param float $timeout Bounds the socket CONNECT only. There is no UDP
+     *        handshake, and PHP applies this timeout to connect(), not to the
+     *        blocking gethostbyname() beneath a named host — a blackholed
+     *        resolver can stall construction past this bound (sugar-metrics-064).
+     *        Hard-wall deployments pass an IP literal or a pre-resolved
+     *        $existingSocket.
+     * @param int $maxPacketBytes Pack ceiling in bytes; 0 selects the legacy
+     *        one-line-per-write shape (P3-6).
+     */
     public function __construct(
         string $host = '127.0.0.1',
         int $port = 8125,
@@ -82,7 +107,11 @@ final class StatsdBackend implements Backend
         private readonly bool $failSilently = true,
         float $timeout = 1.0,
         mixed $existingSocket = null,
+        private readonly int $maxPacketBytes = self::DEFAULT_MAX_PACKET_BYTES,
     ) {
+        if ($maxPacketBytes < 0) {
+            throw new \InvalidArgumentException(Lang::t('statsd.negative_packet'));
+        }
         if ($existingSocket !== null) {
             if (is_resource($existingSocket) === false) {
                 throw new \InvalidArgumentException(Lang::t('statsd.socket_not_resource'));
@@ -106,6 +135,10 @@ final class StatsdBackend implements Backend
 
     public function __destruct()
     {
+        // Pending packed lines drain best-effort (P3-6): the loud posture
+        // cannot be honored here (a throwing destructor is a fatal), and
+        // flush() remains the operator's durable drain point.
+        $this->drainQuietly();
         if ($this->owns && is_resource($this->sock)) {
             fclose($this->sock);
         }
@@ -139,15 +172,15 @@ final class StatsdBackend implements Backend
         // No-op: StatsD wire format does not support TYPE/HELP declarations.
     }
 
-    // UDP streams are unbuffered: fflush() here is a deliberate no-op on the
-    // wire (sugar-metrics-064), kept to honor the Backend contract and to
-    // mirror the remove()/describe() no-op honesty. The throw below is an
-    // unreachable-but-loud safety net (sugar-metrics-041): no stream
-    // reachable through the public API fails fflush() while is_resource()
-    // stays true, so fwrite() already owns every real send failure. It is
-    // pinned by StatsdBackendTest flush probes on closed sockets.
+    // UDP needs no drain of its own, but the pack is real buffering now
+    // (P3-6): flush() writes the pending lines as one final packed write,
+    // then honors the Backend contract with a stream fflush. The throw
+    // below stays the unreachable-but-loud safety net (sugar-metrics-041)
+    // for a stream whose fflush fails while is_resource() stays true —
+    // fwrite() owns every real send failure, including the pack drain.
     public function flush(): void
     {
+        $this->emitPack();
         if (is_resource($this->sock) && @fflush($this->sock) === false && $this->failSilently === false) {
             throw new \RuntimeException(Lang::t('statsd.write_failed', ['endpoint' => $this->endpointLabel]));
         }
@@ -169,8 +202,13 @@ final class StatsdBackend implements Backend
      */
     public function clear(): void
     {
-        $this->wireNames = [];
+        $this->wireNames  = [];
         $this->wireTagKeys = [];
+        // P3-6: a clear() that leaves lines in the pack would smuggle the
+        // pre-clear state onto the wire at the next drain point. The pack is
+        // discarded with the caches.
+        $this->pack      = [];
+        $this->packBytes = 0;
     }
 
     /**
@@ -223,20 +261,123 @@ final class StatsdBackend implements Backend
             $this->wireNames = [];
             $this->wireTagKeys = [];
         }
-        $bytes = strlen($line);
-        if ($this->failSilently) {
-            @fwrite($this->sock, $line);
+        if ($this->maxPacketBytes === 0) {
+            $this->writeBytes($line);
             return;
         }
-        // The loud mode must actually be loud: a bare fwrite whose return is
-        // discarded is byte-identical to the silent branch. fwrite() returns
-        // the byte count written (0 on a dead socket) or false.
-        $written = @fwrite($this->sock, $line);
-        if ($written === false || $written < $bytes) {
+        // Pack the line (P3-6): an oversized lone line rides by itself
+        // rather than being truncated or dropped; the newline costs a byte
+        // in the joined payload, so the bound counts it.
+        $lineBytes = strlen($line);
+        if ($this->pack !== [] && $this->packBytes + 1 + $lineBytes > $this->maxPacketBytes) {
+            $this->emitPack();
+        }
+        $this->pack[] = $line;
+        $this->packBytes += $lineBytes;
+        if ($this->packBytes > $this->maxPacketBytes) {
+            $this->emitPack();
+        }
+    }
+
+    /**
+     * Write the pending pack as one payload joined by `\n` and reset it.
+     * The drain is TOTAL-or-refused (1076-class partial-write audit): a
+     * short or failed write raises through writeBytes() in loud mode (the
+     * un-acked tail stays queued so a retry re-sends it) or discards
+     * quietly in silent mode. On a blocking UDP socket fwrite() completes
+     * or fails whole — the loop below is posture, not fiction.
+     */
+    private function emitPack(): void
+    {
+        if ($this->pack === []) {
+            return;
+        }
+        $payload = implode("\n", $this->pack);
+        $this->pack = [];
+        $this->packBytes = 0;
+        try {
+            $this->writeBytes($payload);
+        } catch (\RuntimeException $e) {
+            if ($this->failSilently) {
+                return;
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Best-effort drain for the destructor: silent posture, never throws.
+     */
+    private function drainQuietly(): void
+    {
+        if ($this->pack === []) {
+            return;
+        }
+        $payload = implode("\n", $this->pack);
+        $this->pack = [];
+        $this->packBytes = 0;
+        if (is_resource($this->sock) === false) {
+            return;
+        }
+        try {
+            @fwrite($this->sock, $payload);
+        } catch (\TypeError) {
+            // Non-writable stream: a quiet drain stays quiet by design.
+        }
+    }
+
+    /**
+     * One full write of $payload per the write() contract, with bounded
+     * progress-tracked retry for a short write (sugar-metrics-041/070/
+     * 1076): a socket that accepts zero new bytes twice in a row is dead —
+     * raise naming the endpoint instead of looping or silently losing the
+     * bytes. The pack is reset before the write, so a refused payload is
+     * dropped (fire-and-forget UDP posture; loud mode hands the caller the
+     * throw that names the loss).
+     */
+    private function writeBytes(string $payload): void
+    {
+        if (is_resource($this->sock) === false) {
+            // A dead handle is the loudest possible short write: zero bytes
+            // acked. fwrite() on it would raise a TypeError even under @,
+            // so refuse at the door in the posture-appropriate shape.
+            if ($this->failSilently) {
+                return;
+            }
             throw new \RuntimeException(Lang::t('statsd.write_failed', [
                 'endpoint' => $this->endpointLabel,
             ]));
         }
+        $offset = 0;
+        $total  = strlen($payload);
+        $stalled = 0;
+        while ($offset < $total) {
+            try {
+                $written = @fwrite($this->sock, substr($payload, $offset));
+            } catch (\TypeError) {
+                // A resource that is not a writable stream (closed handle,
+                // read-only memory stream) raises TypeError even under @ in
+                // some SAPIs. The contract says false, not an exception.
+                $written = false;
+            }
+            if ($written === false || $written === 0) {
+                if (++$stalled >= 2) {
+                    break;
+                }
+                continue;
+            }
+            $offset += $written;
+            $stalled = 0;
+        }
+        if ($offset >= $total) {
+            return;
+        }
+        if ($this->failSilently) {
+            return;
+        }
+        throw new \RuntimeException(Lang::t('statsd.write_failed', [
+            'endpoint' => $this->endpointLabel,
+        ]));
     }
 
     /**

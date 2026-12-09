@@ -14,6 +14,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1.0, ['route' => '/x', 'env' => 'prod']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         $this->assertStringStartsWith('hits:1|c', $payload);
@@ -28,6 +29,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->histogram('lat', 0.005);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('lat:0.005|h', (string) stream_get_contents($sock));
         fclose($sock);
@@ -38,6 +40,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->gauge('q', 7);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('q:7|g', (string) stream_get_contents($sock));
         fclose($sock);
@@ -48,6 +51,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(dogstatsd: false, existingSocket: $sock);
         $b->counter('hits', 1, ['route' => '/x']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         $this->assertSame('hits:1|c', $payload);
@@ -60,6 +64,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('a', 5.0);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('a:5|c', (string) stream_get_contents($sock));
         fclose($sock);
@@ -70,6 +75,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter("ev\nil:x|steal", 1.0, ['route' => "/a\nb", 'k|2' => 'v|3']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         fclose($sock);
@@ -89,6 +95,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1.0, ['a:b' => 'v']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         fclose($sock);
@@ -105,6 +112,7 @@ final class StatsdBackendTest extends TestCase
         $sock2 = fopen('php://memory', 'w+');
         $b2 = new StatsdBackend(existingSocket: $sock2);
         $b2->counter('hits', 1.0, ['url' => 'https://example/x']);
+        $b2->flush(); // P3-6 drain before the read
         rewind($sock2);
         $payload2 = (string) stream_get_contents($sock2);
         fclose($sock2);
@@ -116,6 +124,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->upDownCounter('conns', 1.0);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('conns:+1|g', (string) stream_get_contents($sock));
         fclose($sock);
@@ -123,6 +132,7 @@ final class StatsdBackendTest extends TestCase
         $sock2 = fopen('php://memory', 'w+');
         $b2 = new StatsdBackend(existingSocket: $sock2);
         $b2->upDownCounter('conns', -1.0);
+        $b2->flush(); // P3-6 drain before the read
         rewind($sock2);
         $this->assertSame('conns:-1|g', (string) stream_get_contents($sock2));
         fclose($sock2);
@@ -133,6 +143,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->upDownCounter('delta', 0.0);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         // StatsD treats +0 as a no-op delta, which is correct for a zero increment.
         $this->assertSame('delta:+0|g', (string) stream_get_contents($sock));
@@ -147,6 +158,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->asyncCounter('jvm_gc_count', 1.0, ['gen' => 'young']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         $this->assertStringStartsWith('jvm_gc_count:1|g', $payload);
@@ -160,6 +172,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->asyncGauge('heap_used', 7.5, ['area' => 'old']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         $this->assertStringStartsWith('heap_used:7.5|g', $payload);
@@ -216,6 +229,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('x', 1.234567);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         // fmt() uses %.6f then strips trailing zeros and trailing dot.
@@ -229,6 +243,7 @@ final class StatsdBackendTest extends TestCase
         $b = new StatsdBackend(existingSocket: $sock);
         // abs($v) >= 1e15 → always rendered as float
         $b->counter('big', 1e15);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         // finding 018: the old assertion only looked for '|c' — vacuous
@@ -246,6 +261,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('neg', -\INF);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('neg:-Inf|c', trim((string) stream_get_contents($sock)));
         fclose($sock);
@@ -253,6 +269,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('nn', NAN);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('nn:NaN|c', trim((string) stream_get_contents($sock)));
         fclose($sock);
@@ -260,6 +277,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('tiny', 5e-7);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('tiny:5.000000e-7|c', trim((string) stream_get_contents($sock)));
         fclose($sock);
@@ -277,6 +295,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter("ok\u{2028}na\u{2029}me", 1.0, ['k' => "a\u{2028}b"]);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $wire = trim((string) stream_get_contents($sock));
         $this->assertStringNotContainsString("\xE2\x80\xA8", $wire);
@@ -287,6 +306,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('café😀', 2.0, ['who' => 'naïve']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame("café😀:2|c|#who:naïve", trim((string) stream_get_contents($sock)));
         fclose($sock);
@@ -304,6 +324,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->gauge('_sc{dead.mans.switch}', 0.0);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $wire = trim((string) stream_get_contents($sock));
         $this->assertSame('_sc_dead.mans.switch_:0|g', $wire);
@@ -315,6 +336,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('_e{99,1}', 1.0);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('_e_99_1_:1|c', trim((string) stream_get_contents($sock)));
         fclose($sock);
@@ -324,6 +346,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('http.requests_total', 1.0, ['route' => '/a{b}c']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('http.requests_total:1|c|#route:/a{b}c', trim((string) stream_get_contents($sock)));
         fclose($sock);
@@ -343,6 +366,7 @@ final class StatsdBackendTest extends TestCase
         $b = new StatsdBackend(existingSocket: $sock);
         for ($i = 0; $i < $limit + 5; $i++) {
             $b->counter('flood_' . $i, 1.0);
+            $b->flush(); // P3-6: drain the pack every line so the byte-checks see the wire
         }
         $nameMemo = (new \ReflectionProperty(StatsdBackend::class, 'wireNames'))->getValue($b);
         $this->assertLessThanOrEqual($limit, count($nameMemo), 'fold cache never grows past the ceiling');
@@ -351,6 +375,7 @@ final class StatsdBackendTest extends TestCase
         // every packet rode the wire correctly (the wire is not memo state,
         // it is what the sweep emitted), while the NAME cache was dropped
         // wholesale — early names are gone from it, recent names refilled.
+        $b->flush(); // P3-6 drain before the read
         rewind($sock);
         $bytes = (string) stream_get_contents($sock);
         $this->assertStringContainsString('flood_0:1|c', $bytes);
@@ -365,6 +390,7 @@ final class StatsdBackendTest extends TestCase
         $sock2 = fopen('php://memory', 'w+');
         $b2 = new StatsdBackend(existingSocket: $sock2);
         $b2->counter('a:b', 2.0);
+        $b2->flush(); // P3-6 drain before the read
         rewind($sock2);
         $this->assertSame('a_b:2|c', trim((string) stream_get_contents($sock2)));
         $memo2 = (new \ReflectionProperty(StatsdBackend::class, 'wireNames'))->getValue($b2);
@@ -396,6 +422,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->gauge('temp', 98.6);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('temp:98.6|g', (string) stream_get_contents($sock));
         fclose($sock);
@@ -406,6 +433,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->histogram('count', 10);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('count:10|h', (string) stream_get_contents($sock));
         fclose($sock);
@@ -416,6 +444,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $this->assertSame('hits:1|c', (string) stream_get_contents($sock));
         fclose($sock);
@@ -426,6 +455,7 @@ final class StatsdBackendTest extends TestCase
         $sock = fopen('php://memory', 'w+');
         $b = new StatsdBackend(existingSocket: $sock);
         $b->counter('hits', 1, ['path' => '/a/b', 'ver' => '1.0-stable']);
+        $b->flush(); // P3-6: packed lines drain at flush before the read
         rewind($sock);
         $payload = (string) stream_get_contents($sock);
         $this->assertStringStartsWith('hits:1|c', $payload);
@@ -467,19 +497,11 @@ final class StatsdBackendTest extends TestCase
 
     public function testFlushOnAClosedSocketIsQuietInBothPosturesAndTheLoudThrowIsADocumentedSafetyNet(): void
     {
-        // sugar-metrics-041 + 064: injection validates at the door, so the
-        // socket is closed AFTER construction — flush then sees a dead
-        // handle. is_resource() short-circuits in BOTH postures: the loud
-        // branch never fires on a non-resource handle (it is unreachable-
-        // but-loud by design; fwrite owns real send failures on live ones).
-        $sock = fopen('php://memory', 'w');
-        $silent = new StatsdBackend(existingSocket: $sock, failSilently: true);
-        $loud = new StatsdBackend(existingSocket: $sock, failSilently: false);
-        fclose($sock);
-        $silent->flush();
-        $loud->flush();
-        // A live socket flushes clean in loud mode (the no-op really is a
-        // no-op on a healthy UDP-equivalent stream).
+        // sugar-metrics-041 + 064 + P3-6: with packing on, a single line
+        // rides the PACK and reaches the wire at the next drain point
+        // (flush here). The write-refusal arms live in ReviewFixPinsTest
+        // (read-only handle, loud + silent postures); this copy keeps the
+        // word-drift guards that cite src + README.
         $live = fopen('php://memory', 'w');
         $b = new StatsdBackend(existingSocket: $live, failSilently: false);
         $b->counter('x', 1);
@@ -489,7 +511,7 @@ final class StatsdBackendTest extends TestCase
         // Wording-drift guards for the pre-made honesty decisions.
         $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Backend/StatsdBackend.php');
         $this->assertStringContainsString('unreachable-but-loud', $src);
-        $this->assertStringContainsString('deliberate no-op', $src);
+        $this->assertStringNotContainsString('deliberate no-op', $src, 'flush() is a real drain point since P3-6 packing');
         $this->assertStringContainsString('gethostbyname()', $src);
         $readme = (string) file_get_contents(dirname(__DIR__, 2) . '/README.md');
         $this->assertStringContainsString('gethostbyname()', $readme);
