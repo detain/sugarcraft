@@ -124,6 +124,7 @@ final class LogTail
 
         [$lines] = LogTailWindow::new($live)
             ->withWindowBytes(self::WINDOW_BYTES)
+            ->withMaxGenerations(StateDir::LOG_FILES - 1)
             ->lines($want);
 
         /** @var list<string> $newestFirst flattened lines, newest first */
