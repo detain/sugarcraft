@@ -436,7 +436,10 @@ Modes 1 (DECCKM) and 3 (DECKPAM) are tracked on the emulator `Mode` by
 `?1 h`/`?3 h` and read through `KeyEncoding::for($terminal->mode())`: the
 keyboard transmit state an application would encode key bytes with. The
 library emits nothing for them, exactly as for the mouse, focus and paste
-modes — consumers decode input themselves. The renderer's `decset`
+modes — consumers decode input themselves. `KeyEncoding::for()` is the
+reader in the meantime: no in-repo production consumer calls it yet (host
+input decoding is the planned follow-up), so treat it as the documented
+decode aid it is rather than a wired feature. The renderer's `decset`
 still matches only `?7` and `?25`; the `?1`/`?3` discard there is the
 catalogued renderer divergence (pinned by candy-vcr's parity suite).
 
