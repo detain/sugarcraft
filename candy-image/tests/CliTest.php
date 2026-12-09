@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace SugarCraft\CandyImage\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Animation\Decoder;
 use SugarCraft\CandyImage\Cli;
 use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Tty\Kernel32Interface;
@@ -78,10 +79,10 @@ final class CliTest extends TestCase
     }
 
     /** @param list<string> $args */
-    private static function drive(array $args, ?\Closure $play = null): array
+    private static function drive(array $args, ?\Closure $play = null, ?\Closure $decode = null): array
     {
         [$stdout, $stderr] = self::pipes();
-        $exit = Cli::main(array_merge(['candy-image'], $args), $stdout, $stderr, $play);
+        $exit = Cli::main(array_merge(['candy-image'], $args), $stdout, $stderr, $play, $decode);
 
         return [$exit, self::drain($stdout), self::drain($stderr)];
     }
@@ -554,6 +555,40 @@ final class CliTest extends TestCase
         $this->assertSame('', $out, 'an internal fault is reported, never painted');
         $this->assertStringContainsString('internal fault', $err);
         $this->assertStringContainsString('LogicException: seam-internal-fault-probe', $err, 'the class name is the point — a bare message would still read as input trouble');
+    }
+
+    /**
+     * P4-3e: the animate decode rides an injectable seam mirroring the
+     * candy-gifview idiom. The seam receives the file and the resolved box
+     * exactly once, and its frames feed the Player unchanged; null — every
+     * legacy caller, including the whole animate suite above — keeps the
+     * library decoder byte-for-byte.
+     */
+    public function testTheDecodeSeamReceivesTheBoxAndItsFrames(): void
+    {
+        if (!extension_loaded('gd')) {
+            $this->markTestSkipped('the seam probe needs gd to mint a real GIF.');
+        }
+
+        $gif = $this->uniqueTempPath('.gif');
+        $im = \imagecreatetruecolor(8, 8);
+        \imagegif($im, $gif);
+        \imagedestroy($im);
+
+        $seen = [];
+        [$exit] = self::drive(
+            ['--animate', '--size=40x12', $gif],
+            static fn (mixed $player): int => 0,
+            static function (string $path, int $cellsW, int $cellsH) use (&$seen): array {
+                $seen[] = [$path, $cellsW, $cellsH];
+
+                return Decoder::decode($path, $cellsW, $cellsH);
+            },
+        );
+
+        $this->assertSame(Cli::EXIT_OK, $exit);
+        $this->assertCount(1, $seen, 'the seam fires exactly once for the animate entry');
+        $this->assertSame([$gif, 40, 12], $seen[0], 'the seam receives the file and the resolved box');
     }
 
     /**

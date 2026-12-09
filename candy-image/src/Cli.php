@@ -497,8 +497,13 @@ final class Cli
      * @param ?\Closure(Player): int $play test seam: invoked with the wired
      *        Player instead of launching the blocking Program loop; its int
      *        becomes the exit code.
+     * @param ?\Closure(string, int, int): list<Frame> $decode seam (P4-3e,
+     *        mirroring candy-gifview's landed idiom): replaces the blocking
+     *        sugar-animation decode so a host running the viewer inside an
+     *        event loop can move that work off it; null keeps the library
+     *        decoder byte-for-byte.
      */
-    public static function main(array $argv, $stdout, $stderr, ?\Closure $play = null): int
+    public static function main(array $argv, $stdout, $stderr, ?\Closure $play = null, ?\Closure $decode = null): int
     {
         $file = null;
         $format = 'auto';
@@ -653,7 +658,7 @@ final class Cli
                     return self::EXIT_USAGE;
                 }
 
-                return self::animate($file, $cellsW, $height ?? $viewportH, $stdout, $stderr, $play);
+                return self::animate($file, $cellsW, $height ?? $viewportH, $stdout, $stderr, $play, $decode);
             }
 
             try {
@@ -866,11 +871,14 @@ final class Cli
      * @param resource $stdout
      * @param resource $stderr
      * @param ?\Closure(Player): int $play
+     * @param ?\Closure(string, int, int): list<Frame> $decode
      */
-    private static function animate(string $file, int $cellsW, int $cellsH, $stdout, $stderr, ?\Closure $play): int
+    private static function animate(string $file, int $cellsW, int $cellsH, $stdout, $stderr, ?\Closure $play, ?\Closure $decode = null): int
     {
+        $decode ??= static fn (string $path, int $cellsW, int $cellsH): array => Decoder::decode($path, $cellsW, $cellsH);
+
         try {
-            $frames = Decoder::decode($file, $cellsW, $cellsH);
+            $frames = $decode($file, $cellsW, $cellsH);
 
             if ($frames === []) {
                 self::err($stderr, Lang::t('cli.no_frames', ['path' => $file]));
