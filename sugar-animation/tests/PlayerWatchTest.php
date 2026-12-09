@@ -212,6 +212,53 @@ final class PlayerWatchTest extends TestCase
         $this->assertSame(2, $calls->n);
     }
 
+    public function testHostIntervalOverridesTheCadenceOnEveryArm(): void
+    {
+        [$probe, ] = $this->scriptedProbe([null, null]);
+        $player = $this->player($this->frames(25, 3))->withWatch($probe, 0.25);
+
+        $msg = $player->init();
+        $this->assertNotNull($msg);
+        $batch = $msg();
+        $this->assertInstanceOf(BatchMsg::class, $batch);
+        $this->assertCount(2, $batch->cmds);
+        $poll = ($batch->cmds[1])();
+        $this->assertInstanceOf(TickRequest::class, $poll);
+        $this->assertSame(0.25, $poll->seconds, 'init arms the poll at the host override');
+        $this->assertInstanceOf(WatchMsg::class, ($poll->produce)());
+
+        [, $cmd] = $player->update(new WatchMsg());
+        $request = $this->requestOf($cmd);
+        $this->assertNotNull($request);
+        $this->assertSame(0.25, $request->seconds, 'the re-arm keeps the override — it rides the seam');
+    }
+
+    public function testNullIntervalMeansTheConstantDefault(): void
+    {
+        [$probe, ] = $this->scriptedProbe([null]);
+        $player = $this->player($this->frames(25, 3))->withWatch($probe, null);
+        $this->assertNull($player->watchInterval);
+
+        [, $cmd] = $player->update(new WatchMsg());
+        $request = $this->requestOf($cmd);
+        $this->assertNotNull($request);
+        $this->assertSame(Player::WATCH_POLL_SECONDS, $request->seconds, 'explicit null is the default, not a reset hole');
+    }
+
+    public function testRefusesANonPositiveOrNonFiniteInterval(): void
+    {
+        [$probe, ] = $this->scriptedProbe([null]);
+        $player = $this->player($this->frames(25, 3));
+        foreach ([0.0, -0.5, \INF, -\INF, \NAN] as $junk) {
+            try {
+                $player->withWatch($probe, $junk);
+                $this->fail('interval ' . var_export($junk, true) . ' must refuse');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringStartsWith('sugar-animation: Player::withWatch()', $e->getMessage());
+            }
+        }
+    }
+
     public function testReloadRebindsResetsPositionAndReDerivesLoops(): void
     {
         $second = $this->frames(50, 5);

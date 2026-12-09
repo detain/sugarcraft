@@ -167,6 +167,9 @@ final class Player implements Model
      *        already read and decoded the changed file — the Player only
      *        rebinds state). The closure must be cheap: it runs inside the
      *        event loop on every poll.
+     * @param ?float $watchInterval P3-2c: seconds between watch polls; null
+     *        keeps the chicle-parity {@see self::WATCH_POLL_SECONDS} default.
+     *        Set only through {@see self::withWatch()}'s second argument.
      * @param float $elapsedCarried SA-P6 (audit 008): play time already carried
      *        across every schedule re-anchor — pause/resume, manual ←/→, the
      *        early-fire force-advance, withFixedFps rebases — so
@@ -204,6 +207,11 @@ final class Player implements Model
         // established at; (now - anchor) - basePos is the REAL play time of
         // the live segment. Derived state, threaded by mutate().
         private readonly ?float $epochBasePos = null,
+        // P3-2c: caller-supplied watch poll interval in seconds (null = the
+        // chicle-parity WATCH_POLL_SECONDS default). Caller vocabulary — set
+        // via the second argument of withWatch(), never internal wiring —
+        // threaded through reload paths by mutate() like any seam state.
+        public readonly ?float $watchInterval = null,
     ) {
         // Fail fast: a Player that cannot display its start frame is a wiring
         // bug at construction time, not a state to carry into update()/view().
@@ -481,13 +489,21 @@ final class Player implements Model
      * {@see WATCH_POLL_SECONDS} (see the constant's docblock for the chicle
      * parity and the disclosed deviations); null = "no change", a frame
      * list = "reload onto it now". Returns a new Player — the seam is
-     * state, not mutation.
+     * state, not mutation. The optional poll interval is the host's
+     * cadence choice (P3-2c: what candy-gifview's --watch-interval rides);
+     * null keeps the chicle 10 ms parity default.
      *
      * @param \Closure():?array{frames: list<Frame>, loops: ?int} $probe
+     * @param ?float $pollSeconds positive finite seconds between polls, or
+     *        null for {@see WATCH_POLL_SECONDS}
      */
-    public function withWatch(\Closure $probe): self
+    public function withWatch(\Closure $probe, ?float $pollSeconds = null): self
     {
-        return $this->mutate(['watch' => $probe]);
+        if ($pollSeconds !== null && (!\is_finite($pollSeconds) || $pollSeconds <= 0.0)) {
+            throw new \InvalidArgumentException("sugar-animation: Player::withWatch() requires a positive finite poll interval (seconds) or null, got {$pollSeconds}.");
+        }
+
+        return $this->mutate(['watch' => $probe, 'watchInterval' => $pollSeconds]);
     }
 
     /**
@@ -804,7 +820,7 @@ final class Player implements Model
 
     private function armWatch(): \Closure
     {
-        return Cmd::tick(self::WATCH_POLL_SECONDS, static fn (): Msg => new WatchMsg());
+        return Cmd::tick($this->watchInterval ?? self::WATCH_POLL_SECONDS, static fn (): Msg => new WatchMsg());
     }
 
     /**
