@@ -17,7 +17,8 @@ use SugarCraft\Image\Tests\Support\AnimatedImageFixtures as F;
  * the standard allows passes; a valid signature over a damaged body (bad
  * CRC, truncated or oversized image data, a missing IEND, a bad filter byte,
  * chunks out of order) is refused; APNG sequence and frame streams are
- * checked; and the ceilings refuse a hostile header before any inflate.
+ * checked; and a PNG over the ceilings is still walked and inflated to a
+ * budget, so it throws the too-large type only when no damage was found.
  *
  * @covers \SugarCraft\Image\PngPixels
  * @covers \SugarCraft\Image\PngVerifier
@@ -226,29 +227,59 @@ final class PngPixelsVerifyTest extends TestCase
     }
 
     /**
-     * The pixel ceiling reads the IHDR: a 100000² header over a few bytes of
-     * image data is refused before any inflate, so no allocation follows it.
+     * A zlib stream of $bytes zero bytes, built a mebibyte at a time so the
+     * test never holds the inflated size. Unfinished, it is a valid prefix of
+     * a longer stream.
      */
-    public function testThePixelCeilingRefusesFromTheHeader(): void
+    private static function zeroStream(int $bytes, bool $finish = true): string
     {
-        $png = self::SIG . self::ihdr(100_000, 100_000) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+        $ctx = deflate_init(ZLIB_ENCODING_DEFLATE, ['level' => 9]);
+        self::assertNotFalse($ctx);
+        $out = '';
+        $block = str_repeat("\x00", 1 << 20);
+        for ($left = $bytes; $left > 0; $left -= strlen($block)) {
+            $out .= deflate_add($ctx, $left >= strlen($block) ? $block : substr($block, 0, $left), ZLIB_NO_FLUSH);
+        }
 
-        self::assertRefused($png, 'exceed the maximum');
-        $this->expectException(ImageTooLargeException::class);
-        PngPixels::verify($png);
+        return $out . deflate_add($ctx, '', $finish ? ZLIB_FINISH : ZLIB_SYNC_FLUSH);
+    }
+
+    /**
+     * The pixel ceiling is reported, not acted on early: a 100000² header
+     * whose image data is a valid prefix gets checked to the budget and then
+     * throws the too-large type, while the same header over a few bytes of
+     * image data is refused as damage, because the stream ends short.
+     */
+    public function testThePixelCeilingIsReportedOnlyAfterTheWalk(): void
+    {
+        $prefix = self::SIG . self::ihdr(100_000, 100_000) . self::chunk('IDAT', self::zeroStream(65 << 20, false)) . self::chunk('IEND', '');
+        try {
+            PngPixels::verify($prefix);
+            $this->fail('over the pixel ceiling');
+        } catch (ImageTooLargeException $e) {
+            $this->assertStringContainsString('exceed the maximum', $e->getMessage());
+        }
+
+        $short = self::SIG . self::ihdr(100_000, 100_000) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+        try {
+            PngPixels::verify($short);
+            $this->fail('a short stream is damage');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertNotInstanceOf(ImageTooLargeException::class, $e);
+        }
     }
 
     /**
      * Over the budget is not damage: a caller that refuses a corrupt PNG must
      * not refuse a valid 5000×5000 screenshot for being too large to check, so
-     * the ceilings throw their own type and the defects do not.
+     * the ceilings throw their own type and the defects do not, whatever the
+     * image size.
      */
     public function testOnlyTheCeilingsThrowTheTooLargeType(): void
     {
-        // The ceiling reads the header, so the image data need not be built:
         // 5000×5000 RGB inflates to 75 MB, under the pixel ceiling and over
         // the 64 MiB byte one.
-        $solid = self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+        $solid = self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', self::zeroStream(5000 * 15001)) . self::chunk('IEND', '');
         try {
             PngPixels::verify($solid);
             $this->fail('a 75 MB inflate is over the 64 MiB ceiling');
@@ -261,6 +292,12 @@ final class PngPixelsVerifyTest extends TestCase
             'bad CRC'        => substr_replace(self::rgba2x2(self::validRaw()), "\x00\x00\x00\x00", -16, 4),
             'missing IEND'   => self::SIG . self::ihdr(2, 2) . self::chunk('IDAT', (string) gzcompress(self::validRaw())),
             'APNG sequence'  => self::apng(fdatSeq: 3),
+            'large, cut off' => substr($solid, 0, -40),
+            'large, no IEND' => substr($solid, 0, -12),
+            'large, bad CRC' => substr_replace($solid, "\x00\x00\x00\x00", -16, 4),
+            'large, short'   => self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', self::zeroStream(15001 * 10)) . self::chunk('IEND', ''),
+            'large, filter'  => self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', (string) gzcompress("\x07" . str_repeat("\x00", 15000))) . self::chunk('IEND', ''),
+            'frame cap'      => self::apng(declared: 10_001),
         ];
         foreach ($corrupt as $label => $bytes) {
             try {
@@ -270,6 +307,43 @@ final class PngPixelsVerifyTest extends TestCase
                 $this->assertNotInstanceOf(ImageTooLargeException::class, $e, "{$label} is damage, not size");
             }
         }
+    }
+
+    /**
+     * The case the over-ceiling pass-through let through: a 4096×4096 RGBA
+     * header (67 MB inflated, over the 64 MiB ceiling) whose download was cut
+     * off. A bad IDAT CRC, a missing IEND, or image data that ends after one
+     * row are each refused as damage.
+     */
+    public function testATruncatedPngOverTheCeilingsIsRefusedAsDamage(): void
+    {
+        $row = (string) gzcompress("\x00" . str_repeat("\x00", 4096 * 4));
+        $badCrc = self::SIG . self::ihdr(4096, 4096) . substr_replace(self::chunk('IDAT', $row), "\x00\x00\x00\x00", -4);
+        $noIend = self::SIG . self::ihdr(4096, 4096) . self::chunk('IDAT', $row);
+        $oneRow = $noIend . self::chunk('IEND', '');
+
+        self::assertRefused($badCrc, 'CRC');
+        self::assertRefused($noIend, 'IEND');
+        self::assertRefused($oneRow, 'expected exactly');
+    }
+
+    /**
+     * The budget holds the inflate to 64 MiB however wide a row is: a row of
+     * 64 MiB (16777216 RGBA pixels, two rows) is skimmed for its filter byte, not held,
+     * so the verify stays within a few MiB.
+     */
+    public function testAnOverCeilingVerifyHoldsNoWholeRow(): void
+    {
+        $png = self::SIG . self::ihdr(16_777_216, 2) . self::chunk('IDAT', self::zeroStream(65 << 20, false)) . self::chunk('IEND', '');
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        try {
+            PngPixels::verify($png);
+            $this->fail('over the byte ceiling');
+        } catch (ImageTooLargeException) {
+        }
+        $this->assertLessThan(8 * 1024 * 1024, memory_get_peak_usage() - $base);
     }
 
     /**
@@ -293,7 +367,7 @@ final class PngPixelsVerifyTest extends TestCase
     /** A lifted pixel ceiling still leaves the inflated-bytes ceiling. */
     public function testTheScanlineCeilingHoldsWhenThePixelCeilingIsLifted(): void
     {
-        $png = self::SIG . self::ihdr(8192, 8192, 6, 16) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+        $png = self::SIG . self::ihdr(8192, 8192, 6, 16) . self::chunk('IDAT', self::zeroStream(65 << 20, false)) . self::chunk('IEND', '');
 
         try {
             PngPixels::verify($png, 0);

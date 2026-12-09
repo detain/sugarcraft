@@ -15,6 +15,13 @@ namespace SugarCraft\Image;
  * APNG specification) also gets its sequence numbers, frame regions, frame
  * streams and declared frame count checked.
  *
+ * The size ceilings (pixels, inflated bytes, frames) never cut the walk
+ * short: a PNG over them still gets every chunk CRC, the chunk order and the
+ * closing IEND checked, and its image data inflated up to
+ * {@see PngPixels::MAX_RAW_BYTES} in all, a CPU budget rather than a refusal.
+ * Only once the whole walk has found no defect is the first ceiling crossed
+ * thrown, as {@see ImageTooLargeException}.
+ *
  * Mirrors no upstream: SugarCraft's PNG validator, modeled on the checks
  * libpng applies while reading.
  *
@@ -60,6 +67,8 @@ final class PngVerifier
         $frames = 0;
         $nextSeq = 0;
         $frame = null;
+        $tooLarge = null;
+        $spent = 0;
         $checkFilter = static function (int $filter): void {
             if ($filter > 4) {
                 throw new \InvalidArgumentException(Lang::t('png.bad_filter', ['type' => $filter]));
@@ -72,7 +81,8 @@ final class PngVerifier
                 if ($type !== 'IHDR') {
                     throw new \InvalidArgumentException(Lang::t('apng.no_ihdr'));
                 }
-                $header = self::header($chunk['data'], $maxPixels);
+                $header = self::header($chunk['data']);
+                $tooLarge = self::ceiling($header, $maxPixels);
 
                 continue;
             }
@@ -112,15 +122,19 @@ final class PngVerifier
                         if ($header['colorType'] === 3 && !$plte) {
                             throw new \InvalidArgumentException(Lang::t('png.no_plte'));
                         }
-                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter);
+                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($tooLarge, $spent));
                         $idat = self::IN_IDAT;
                     }
-                    $base?->feedRange($bytes, $chunk['start'], $chunk['length']);
+                    if ($base !== null) {
+                        $spent += self::feed($base, $bytes, $chunk['start'], $chunk['length']);
+                    }
                     break;
 
                 case 'IEND':
                     $iend = true;
-                    $base?->finish();
+                    if ($base !== null && !$base->exhausted()) {
+                        $base->finish();
+                    }
                     $base = null;
                     break;
 
@@ -135,6 +149,12 @@ final class PngVerifier
                     }
                     $declared = self::actl($chunk['data']);
                     $animated = true;
+                    if ($declared > Animation::MAX_FRAMES) {
+                        $tooLarge ??= new ImageTooLargeException(Lang::t('animation.too_many_frames', [
+                            'max'   => Animation::MAX_FRAMES,
+                            'count' => $declared,
+                        ]));
+                    }
                     break;
 
                 case 'fcTL':
@@ -152,8 +172,8 @@ final class PngVerifier
                         ]));
                     }
                     $total = $header['width'] * $header['height'] * $frames;
-                    if ($maxPixels > 0 && $total > $maxPixels) {
-                        throw new ImageTooLargeException(Lang::t('animation.too_many_pixels', [
+                    if ($tooLarge === null && $maxPixels > 0 && $total > $maxPixels) {
+                        $tooLarge = new ImageTooLargeException(Lang::t('animation.too_many_pixels', [
                             'frames' => $frames,
                             'width'  => $header['width'],
                             'height' => $header['height'],
@@ -179,8 +199,8 @@ final class PngVerifier
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
-                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter);
-                    $frame['stream']->feedRange($bytes, $chunk['start'] + 4, $chunk['length'] - 4);
+                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($tooLarge, $spent));
+                    $spent += self::feed($frame['stream'], $bytes, $chunk['start'] + 4, $chunk['length'] - 4);
                     break;
 
                 default:
@@ -210,15 +230,18 @@ final class PngVerifier
                 ]));
             }
         }
+        if ($tooLarge !== null) {
+            throw $tooLarge;
+        }
     }
 
     /**
-     * Parse and bound the IHDR.
+     * Parse and check the IHDR fields.
      *
      * @return array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool}
-     * @throws \InvalidArgumentException on a malformed field or a size over the ceilings
+     * @throws \InvalidArgumentException on a malformed field
      */
-    private static function header(string $data, int $maxPixels): array
+    private static function header(string $data): array
     {
         if (strlen($data) !== 13) {
             throw new \InvalidArgumentException(Lang::t('png.bad_ihdr'));
@@ -247,36 +270,66 @@ final class PngVerifier
             throw new \InvalidArgumentException(Lang::t('png.bad_ihdr'));
         }
 
+        return [
+            'width'        => $width,
+            'height'       => $height,
+            'colorType'    => $colorType,
+            'bitsPerPixel' => self::CHANNELS[$colorType] * $depth,
+            'interlaced'   => $u['interlace'] === 1,
+        ];
+    }
+
+    /**
+     * The header ceiling the image crosses, if any: the pixel count, or the
+     * inflated size of its image data.
+     *
+     * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
+     */
+    private static function ceiling(array $header, int $maxPixels): ?ImageTooLargeException
+    {
+        ['width' => $width, 'height' => $height] = $header;
         // Both dimensions are under 2^31, so the product fits in int.
         if ($maxPixels > 0 && $width * $height > $maxPixels) {
-            throw new ImageTooLargeException(Lang::t('image_source.too_large', [
+            return new ImageTooLargeException(Lang::t('image_source.too_large', [
                 'width'  => $width,
                 'height' => $height,
                 'max'    => $maxPixels,
             ]));
         }
-        $bitsPerPixel = self::CHANNELS[$colorType] * $depth;
-        $interlaced = $u['interlace'] === 1;
         // Every APNG frame sits inside the canvas, so this bounds each frame's
         // stream as well as the base image's.
-        $inflated = PngScanlineStream::inflatedSize($width, $height, $bitsPerPixel, $interlaced);
+        $inflated = PngScanlineStream::inflatedSize($width, $height, $header['bitsPerPixel'], $header['interlaced']);
         if ($inflated > PngPixels::MAX_RAW_BYTES) {
-            throw new ImageTooLargeException(Lang::t('png.scanlines_too_large', [
+            return new ImageTooLargeException(Lang::t('png.scanlines_too_large', [
                 'bytes' => $inflated,
                 'max'   => PngPixels::MAX_RAW_BYTES,
             ]));
         }
 
-        return [
-            'width'        => $width,
-            'height'       => $height,
-            'colorType'    => $colorType,
-            'bitsPerPixel' => $bitsPerPixel,
-            'interlaced'   => $interlaced,
-        ];
+        return null;
     }
 
-    /** @throws \InvalidArgumentException on a malformed acTL or too many frames */
+    /**
+     * Inflated bytes a new image stream may produce. Under the ceilings the
+     * declared sizes already bound the work; over them, every stream shares
+     * one {@see PngPixels::MAX_RAW_BYTES} budget, so an over-ceiling PNG costs
+     * no more than the largest in-ceiling one.
+     */
+    private static function budget(?ImageTooLargeException $tooLarge, int $spent): int
+    {
+        return $tooLarge === null ? PHP_INT_MAX : max(0, PngPixels::MAX_RAW_BYTES - $spent);
+    }
+
+    /** Feed one chunk's image data and return the inflated bytes it produced. */
+    private static function feed(PngScanlineStream $stream, string $bytes, int $start, int $length): int
+    {
+        $before = $stream->inflated();
+        $stream->feedRange($bytes, $start, $length);
+
+        return $stream->inflated() - $before;
+    }
+
+    /** @throws \InvalidArgumentException on a malformed acTL */
     private static function actl(string $data): int
     {
         if (strlen($data) !== 8) {
@@ -285,12 +338,6 @@ final class PngVerifier
         $frames = (int) unpack('N', $data)[1];
         if ($frames < 1) {
             throw new \InvalidArgumentException(Lang::t('apng.bad_acTL'));
-        }
-        if ($frames > Animation::MAX_FRAMES) {
-            throw new ImageTooLargeException(Lang::t('animation.too_many_frames', [
-                'max'   => Animation::MAX_FRAMES,
-                'count' => $frames,
-            ]));
         }
 
         return $frames;
@@ -336,7 +383,7 @@ final class PngVerifier
     /**
      * Finish the frame before the next fcTL (or the end): an fdAT frame must
      * have carried data that inflated to its size. The IDAT frame was checked
-     * with the base image.
+     * with the base image, and a frame the budget cut short is not judged.
      *
      * @param array{width: int, height: int, idat: bool, stream: ?PngScanlineStream}|null $frame
      */
@@ -348,15 +395,17 @@ final class PngVerifier
         if ($frame['stream'] === null) {
             throw new \InvalidArgumentException(Lang::t('apng.no_frame_data'));
         }
-        $frame['stream']->finish();
+        if (!$frame['stream']->exhausted()) {
+            $frame['stream']->finish();
+        }
     }
 
     /**
      * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
      * @param \Closure(int): void $checkFilter
      */
-    private static function stream(array $header, int $width, int $height, \Closure $checkFilter): PngScanlineStream
+    private static function stream(array $header, int $width, int $height, \Closure $checkFilter, int $budget): PngScanlineStream
     {
-        return PngScanlineStream::open($width, $height, $header['bitsPerPixel'], $header['interlaced'], $checkFilter, false);
+        return PngScanlineStream::open($width, $height, $header['bitsPerPixel'], $header['interlaced'], $checkFilter, false, $budget);
     }
 }

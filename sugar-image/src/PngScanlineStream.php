@@ -62,6 +62,9 @@ final class PngScanlineStream
 
     private bool $fed = false;
 
+    /** Sample bytes of the current scanline still to skip (no-lines mode). */
+    private int $rowLeft = 0;
+
     /**
      * @param list<array{int, int}> $passes  [rowBytes, rows] per non-empty pass
      * @param \Closure(int, string, int, int): void $onRow  filter byte, row
@@ -72,6 +75,7 @@ final class PngScanlineStream
         private readonly int $expected,
         private readonly \Closure $onRow,
         private readonly bool $wantLines,
+        private readonly int $budget,
     ) {
         $inflate = inflate_init(ZLIB_ENCODING_DEFLATE);
         if ($inflate === false) {
@@ -83,16 +87,25 @@ final class PngScanlineStream
     /**
      * A stream for a $width × $height image at $bitsPerPixel.
      *
+     * When $wantLines is false the row bytes are skipped as they arrive and
+     * never held, so a scanline wider than the inflate output costs no memory;
+     * the callback then runs as soon as the row's filter byte lands.
+     *
+     * $budget caps the inflated bytes this stream will produce: once it is
+     * reached the stream stops inflating, ignores further input, and reports
+     * {@see exhausted()} instead of being {@see finish()}ed. It bounds the CPU
+     * a verify spends on an image over its size ceilings.
+     *
      * @param \Closure(int, string, int, int): void $onRow  called once per
      *        scanline with the filter byte, the filtered row bytes (an empty
      *        string when $wantLines is false), the pass and the row index
      * @throws \InvalidArgumentException when the inflated size would not fit in int
      */
-    public static function open(int $width, int $height, int $bitsPerPixel, bool $interlaced, \Closure $onRow, bool $wantLines = true): self
+    public static function open(int $width, int $height, int $bitsPerPixel, bool $interlaced, \Closure $onRow, bool $wantLines = true, int $budget = PHP_INT_MAX): self
     {
         $passes = self::passes($width, $height, $bitsPerPixel, $interlaced);
 
-        return new self($passes, self::sizeOf($passes), $onRow, $wantLines);
+        return new self($passes, self::sizeOf($passes), $onRow, $wantLines, $budget);
     }
 
     /**
@@ -133,7 +146,7 @@ final class PngScanlineStream
         $this->fed = true;
         $end = $offset + $length;
 
-        for ($at = $offset; $at < $end && !$this->ended; $at += self::SLICE_BYTES) {
+        for ($at = $offset; $at < $end && !$this->ended && $this->received < $this->budget; $at += self::SLICE_BYTES) {
             $slice = $at === 0 && $length <= self::SLICE_BYTES && strlen($source) === $length
                 ? $source
                 : substr($source, $at, min(self::SLICE_BYTES, $end - $at));
@@ -156,10 +169,30 @@ final class PngScanlineStream
                     'expected' => $this->expected,
                 ]));
             }
+            if (!$this->wantLines) {
+                $this->skim($out);
+                continue;
+            }
             $this->pending = $this->pending === '' ? $out : $this->pending . $out;
             unset($out);
             $this->drain();
         }
+    }
+
+    /** Inflated bytes produced so far. */
+    public function inflated(): int
+    {
+        return $this->received;
+    }
+
+    /**
+     * Whether the budget ran out before the stream ended: the rest of the
+     * input was not inflated, so the stream is neither known good nor bad and
+     * must not be {@see finish()}ed.
+     */
+    public function exhausted(): bool
+    {
+        return !$this->ended && $this->received >= $this->budget;
     }
 
     /**
@@ -181,6 +214,35 @@ final class PngScanlineStream
                 'actual'   => $this->received,
                 'expected' => $this->expected,
             ]));
+        }
+    }
+
+    /**
+     * Hand each scanline's filter byte in $out to the callback and skip its
+     * sample bytes, holding nothing between calls but the count still to skip.
+     * Every pass has rows of at least one byte, so a zero count always means
+     * the next byte is a filter byte.
+     */
+    private function skim(string $out): void
+    {
+        $available = strlen($out);
+        $pos = 0;
+        $passCount = count($this->passes);
+
+        while ($pos < $available && $this->pass < $passCount) {
+            if ($this->rowLeft === 0) {
+                ($this->onRow)(ord($out[$pos]), '', $this->pass, $this->row);
+                $this->rowLeft = $this->passes[$this->pass][0];
+                $pos++;
+                continue;
+            }
+            $take = min($this->rowLeft, $available - $pos);
+            $this->rowLeft -= $take;
+            $pos += $take;
+            if ($this->rowLeft === 0 && ++$this->row === $this->passes[$this->pass][1]) {
+                $this->pass++;
+                $this->row = 0;
+            }
         }
     }
 

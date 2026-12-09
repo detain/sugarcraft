@@ -383,17 +383,22 @@ they decode or fetch:
   also gets its fcTL/fdAT sequence numbers, frame regions, frame streams and
   frame count checked. Every bit depth, color type and interlace the standard
   allows passes, so a file `decode()` declines can still verify. It is bounded:
-  the pixel budget (per frame and summed over an APNG's frames) and the 64 MiB
-  inflated-bytes ceiling are read from the headers before any inflate, and the
-  inflate is streamed, so it holds one inflate slice and about 1 MiB of output
-  at a time. A PNG over the pixel or byte ceiling throws
-  `ImageTooLargeException` (a subclass of `\InvalidArgumentException`) from its
-  headers: it was not checked, which is not the same as damaged, so a caller
-  can tell the two apart. Use it to refuse a PNG whose signature is intact but
-  whose body is not, before passing the bytes on.
+  the inflate is streamed, so it holds one inflate slice and about 1 MiB of
+  output at a time, and the pixel budget (per frame and summed over an APNG's
+  frames), the 64 MiB inflated-bytes ceiling and the frame cap are a CPU
+  budget, not a reason to skip the check. A PNG over them is still walked
+  whole (every chunk CRC, the chunk order, the closing IEND) with its image
+  data inflated up to 64 MiB in all, so a truncated or corrupt large PNG is
+  refused like a small one. Only when that walk finds no defect does an
+  over-ceiling PNG throw `ImageTooLargeException` (a subclass of
+  `\InvalidArgumentException`): it was not checked in full, which is not the
+  same as damaged, so a caller can tell the two apart. Use it to refuse a PNG
+  whose signature is intact but whose body is not, before passing the bytes
+  on.
 
 ```php
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\ImageTooLargeException;
 use SugarCraft\Image\PngPixels;
 
 if (ImageSource::isFetchableUrl($url)) {
@@ -404,6 +409,8 @@ $pixels = PngPixels::decode($bytes); // null means: fall back to GD
 
 try {
     PngPixels::verify($bytes);
+} catch (ImageTooLargeException $e) {
+    // no damage found, but too large to check in full: not a refusal
 } catch (\InvalidArgumentException $e) {
     // a damaged PNG: refuse it
 }

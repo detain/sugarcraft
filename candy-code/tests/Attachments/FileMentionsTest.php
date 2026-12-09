@@ -355,6 +355,27 @@ final class FileMentionsTest extends TestCase
     }
 
     /**
+     * Over the ceilings is no pass for a broken body: a 4096×4096 RGBA header
+     * (67 MB inflated, past the 64 MiB ceiling) whose download was cut off is
+     * refused with the damaged-PNG notice, as a small one is. The chunk walk
+     * runs whatever the declared size.
+     */
+    public function testATruncatedPngOverTheVerifyBudgetIsRefusedAsDamaged(): void
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $idat = $chunk('IDAT', (string) gzcompress("\x00" . str_repeat("\x00", 4096 * 4)));
+        $badCrc = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 4096, 4096, 8, 6, 0, 0, 0)) . substr($idat, 0, -4) . "\x00\x00\x00\x00";
+        file_put_contents($this->root . '/shot.png', $badCrc);
+
+        $r = FileMentions::resolve('@shot.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertNull(FileMentions::attachableImageMime($badCrc));
+        $this->assertNull(FileMentions::attachableImageMime(substr($badCrc, 0, 33) . $idat), 'no IEND');
+    }
+
+    /**
      * Every request re-reads every image in the history, so the verdict memo
      * must hold a long session's images: cycling 70 distinct screenshots
      * keeps every verdict, where a 64-entry FIFO missed on every lookup and

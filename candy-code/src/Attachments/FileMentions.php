@@ -305,11 +305,12 @@ final class FileMentions
      * order, IEND, and the image data inflated to exactly the size its header
      * declares. So a PNG with a whole signature and a corrupt or truncated
      * body is refused like one with a damaged signature. The verify is
-     * bounded (streamed inflate, header ceilings first) and builds no pixels.
-     * A PNG whose header is over the verify's ceilings (a valid 5000×5000
-     * screenshot inflates past 64 MiB) is not checked rather than called
-     * damaged: it stays attachable, as it was before the body check, and the
-     * provider judges it.
+     * bounded (streamed inflate, a CPU budget) and builds no pixels. A PNG
+     * whose header is over the verify's ceilings (a 5000×5000 screenshot
+     * inflates past 64 MiB) still gets its chunk CRCs, chunk order, IEND and
+     * the first 64 MiB of its image data checked, so a truncated or corrupt
+     * one is refused; one that passes all of that stays attachable, because
+     * too large to check to the end is not damage.
      * JPEG, GIF and WebP are labelled by their magic number only.
      */
     public static function attachableImageMime(string $bytes): ?string
@@ -324,8 +325,10 @@ final class FileMentions
 
     /**
      * Whether $bytes are a PNG with no damage found ({@see PngPixels::verify()}),
-     * remembered by content hash ({@see $pngVerdicts}). One too large to
-     * verify counts as intact: over the budget is not damage.
+     * remembered by content hash ({@see $pngVerdicts}). One over the verify's
+     * ceilings counts as intact only once the verify's walk found no defect
+     * ({@see ImageTooLargeException} is thrown after it): over the budget is
+     * not damage.
      */
     private static function isIntactPng(string $bytes): bool
     {

@@ -189,21 +189,26 @@ final class PngPixels
      *
      * Bounded: the declared pixel count is held to $maxPixels (per frame, and
      * across an APNG's frames as {@see ApngDecoder::decode()} holds it) and
-     * each image stream's inflated size to {@see MAX_RAW_BYTES}, both from the
-     * headers before any inflate runs. The inflate is streamed from the file
-     * bytes and no RGBA is built, so a verify holds one inflate slice at a
-     * time (and one non-image chunk), whatever the image size. The RGBA
-     * ceiling of {@see decode()} does not apply, because nothing here is
-     * expanded to RGBA.
+     * each image stream's inflated size to {@see MAX_RAW_BYTES}. A PNG over
+     * those ceilings is still walked whole (every chunk CRC, the chunk order,
+     * the closing IEND) and its image data inflated up to {@see MAX_RAW_BYTES}
+     * in all, so a truncated or corrupt large PNG is refused like a small one;
+     * the ceilings are a CPU budget, not a reason to skip the check. The
+     * inflate is streamed from the file bytes and no RGBA is built, so a
+     * verify holds one inflate slice at a time (and one non-image chunk),
+     * whatever the image size. The RGBA ceiling of {@see decode()} does not
+     * apply, because nothing here is expanded to RGBA.
      *
      * Not checked: palette indexes past PLTE and the content of ancillary
      * chunks, which the standard leaves to the decoder.
      *
      * @param int $maxPixels Largest width×height accepted; a non-positive
      *                       value lifts the pixel ceiling, never the byte one.
-     * @throws ImageTooLargeException when the headers declare more than the
-     *                                pixel or byte ceiling: the bytes were not
-     *                                checked, and are not known to be damaged
+     * @throws ImageTooLargeException when the walk found no defect but the
+     *                                headers declare more than the pixel,
+     *                                byte or frame ceiling: the image data
+     *                                past the budget was not inflated, so the
+     *                                bytes are not known to be damaged
      * @throws \InvalidArgumentException naming the first defect found
      */
     public static function verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void
