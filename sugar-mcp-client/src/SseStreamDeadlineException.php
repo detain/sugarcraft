@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 /**
  * @internal The reader behind an {@see SseMcpServer} stream raises this when

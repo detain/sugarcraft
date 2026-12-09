@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\AgentPreset;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
+use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\McpClient\McpRouter as LibraryMcpRouter;
 
 final class McpClient

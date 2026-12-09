@@ -8,7 +8,9 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\TransferException;
 use Psr\Http\Message\ResponseInterface;
 use SugarCraft\McpClient\ArgumentShape;
+use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\McpClient\RequestIdSequence;
+use SugarCraft\McpClient\SseStreamDeadlineException;
 
 /**
  * Client half of the MCP **legacy HTTP+SSE transport** (protocol revision

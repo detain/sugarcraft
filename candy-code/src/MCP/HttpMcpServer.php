@@ -9,7 +9,9 @@ use GuzzleHttp\Exception\TransferException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use SugarCraft\McpClient\ArgumentShape;
+use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\McpClient\RequestIdSequence;
+use SugarCraft\McpClient\SseStreamDeadlineException;
 
 /**
  * Client half of the MCP **Streamable HTTP** transport: one endpoint URL, every

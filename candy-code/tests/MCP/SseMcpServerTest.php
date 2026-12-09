@@ -12,11 +12,11 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Code\MCP\AuthEntry;
-use SugarCraft\Code\MCP\HttpMcpAuthRequiredException;
+use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\Code\MCP\OAuthClientRegistration;
 use SugarCraft\Code\MCP\SseMcpServer;
-use SugarCraft\Code\MCP\SseStreamDeadlineException;
+use SugarCraft\McpClient\SseStreamDeadlineException;
 
 /**
  * MCP-4: the legacy HTTP+SSE transport over socket-pair fixtures.

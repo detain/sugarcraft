@@ -6,6 +6,7 @@ namespace SugarCraft\Code\MCP;
 
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\Lang;
+use SugarCraft\McpClient\OAuthPkce;
 
 /**
  * E701: the interactive OAuth authorization-code login with PKCE (RFC 8252

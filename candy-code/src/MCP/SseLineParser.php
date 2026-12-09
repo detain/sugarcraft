@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\MCP;
 
+use SugarCraft\McpClient\HttpMcpAuthRequiredException;
+use SugarCraft\McpClient\SseStreamDeadlineException;
+
 /**
  * The SSE wire format as one resumable parser: bytes in through a reader
  * closure, whole events out, and the JSON-RPC reply to a given request id

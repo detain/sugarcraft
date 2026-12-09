@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 /**
  * RFC 7636 Proof Key for Code Exchange (PKCE) primitives for the E701

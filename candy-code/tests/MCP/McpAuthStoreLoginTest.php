@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\Code\MCP\OAuthClientRegistration;
 use SugarCraft\Code\MCP\OAuthLoopbackFlow;
-use SugarCraft\Code\MCP\OAuthPkce;
+use SugarCraft\McpClient\OAuthPkce;
 use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 
 // OAuthClientRegistration carries AuthEntry in the same file (project law).

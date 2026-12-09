@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\MCP\OAuthLoopbackFlow;
-use SugarCraft\Code\MCP\OAuthPkce;
+use SugarCraft\McpClient\OAuthPkce;
 
 /**
  * E701: the authorization URL builder is a PURE function, so its contract is
