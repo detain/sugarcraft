@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Vterm\Sgr;
 
 use SugarCraft\Vterm\Color\Color;
+use SugarCraft\Vterm\Color\Palette;
 
 /**
  * Select Graphic Rendition flags — bold, italic, underline, etc.
@@ -331,6 +332,15 @@ final readonly class Sgr
      * consumed, no colour stored, tail slots ride on as independent SGRs
      * — byte-for-byte, so every existing consumer's pens are untouched.
      * Opt in only where the consolidated underline-colour pen is wanted.
+     *
+     * The optional $indexedPalette resolves `38;5;N` / `48;5;N` (and the
+     * colon forms) THROUGH a consumer-supplied {@see Palette} instead of
+     * vterm's own indexed mapping: a populated slot paints its RGB as a
+     * truecolour Color, a missing slot falls back to Color::indexed256
+     * (the table overrides where it speaks, never erases a paint). The
+     * DEFAULT null keeps the indexed256 path byte-identical for every
+     * existing consumer; malformed index slots still ignore the whole
+     * form regardless of the table.
      */
     public static function applyParams(
         array $params,
@@ -338,6 +348,7 @@ final readonly class Sgr
         ?array $subparams = null,
         MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults,
         bool $underlineColorSurface = false,
+        ?Palette $indexedPalette = null,
     ): self {
         $sgr = $current ?? self::empty();
         if (empty($params)) {
@@ -361,7 +372,7 @@ final readonly class Sgr
                 // the empty slot resolves to SGR 0 and resets the pen.
                 $p = 0;
             }
-            [$sgr, $i] = self::step($p, $i, $params, $sgr, $subparams, $underlineColorSurface);
+            [$sgr, $i] = self::step($p, $i, $params, $sgr, $subparams, $underlineColorSurface, $indexedPalette);
         }
         return $sgr;
     }
@@ -378,6 +389,7 @@ final readonly class Sgr
         Sgr $sgr,
         ?array $subparams,
         bool $underlineColorSurface,
+        ?Palette $indexedPalette = null,
     ): array {
         return match (true) {
             $p === 0 => [Sgr::empty(), $i + 1],
@@ -398,11 +410,11 @@ final readonly class Sgr
             $p === 29 => [$sgr->withStrikethrough(false), $i + 1],
 
             $p >= 30 && $p <= 37 => [$sgr->withForeground(Color::indexed16($p - 30)), $i + 1],
-            $p === 38 => self::extended($i, $params, $sgr, $subparams, fg: true),
+            $p === 38 => self::extended($i, $params, $sgr, $subparams, fg: true, indexedPalette: $indexedPalette),
             $p === 39 => [$sgr->withForeground(Color::default()), $i + 1],
 
             $p >= 40 && $p <= 47 => [$sgr->withBackground(Color::indexed16($p - 40)), $i + 1],
-            $p === 48 => self::extended($i, $params, $sgr, $subparams, fg: false),
+            $p === 48 => self::extended($i, $params, $sgr, $subparams, fg: false, indexedPalette: $indexedPalette),
             $p === 49 => [$sgr->withBackground(Color::default()), $i + 1],
 
             $p >= 90 && $p <= 97 => [$sgr->withForeground(Color::indexed16($p - 90 + 8)), $i + 1],
@@ -641,10 +653,10 @@ final readonly class Sgr
      * @param list<bool>|null $subparams
      * @return array{0: Sgr, 1: int}
      */
-    private static function extended(int $i, array $params, Sgr $sgr, ?array $subparams, bool $fg): array
+    private static function extended(int $i, array $params, Sgr $sgr, ?array $subparams, bool $fg, ?Palette $indexedPalette = null): array
     {
         if ($subparams !== null && ($subparams[$i] ?? false) === true) {
-            return self::extendedColon($i, $params, $sgr, $subparams, $fg);
+            return self::extendedColon($i, $params, $sgr, $subparams, $fg, $indexedPalette);
         }
         $n = count($params);
         $kind = $params[$i + 1] ?? -1;
@@ -655,7 +667,7 @@ final readonly class Sgr
                 // (no -1→0 black resolve, no clamp-to-255 paint).
                 return [$sgr, min($i + 3, $n)];
             }
-            $color = Color::indexed256($idx);
+            $color = $indexedPalette?->tryColor($idx) ?? Color::indexed256($idx);
             return [$fg ? $sgr->withForeground($color) : $sgr->withBackground($color), $i + 3];
         }
         if ($kind === 2) {
@@ -695,7 +707,7 @@ final readonly class Sgr
      * @param list<bool> $subparams
      * @return array{0: Sgr, 1: int}
      */
-    private static function extendedColon(int $i, array $params, Sgr $sgr, array $subparams, bool $fg): array
+    private static function extendedColon(int $i, array $params, Sgr $sgr, array $subparams, bool $fg, ?Palette $indexedPalette = null): array
     {
         $end = self::colonGroupEnd($i, $params, $subparams);
         $group = array_slice($params, $i, $end - $i + 1);
@@ -709,7 +721,7 @@ final readonly class Sgr
             if ($idx === null) {
                 return [$sgr, $next]; // invalid index: group consumed, pen untouched
             }
-            $color = Color::indexed256($idx);
+            $color = $indexedPalette?->tryColor($idx) ?? Color::indexed256($idx);
             return [$fg ? $sgr->withForeground($color) : $sgr->withBackground($color), $next];
         }
         if ($kind === 2 && count($group) >= 5) {
