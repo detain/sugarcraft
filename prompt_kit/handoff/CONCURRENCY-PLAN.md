@@ -97,7 +97,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | P2-11L | sugar-readline owns `LineBuffer` and the editing modes (D7). `stty` moves to `Util\Tty`; the idle usleep ladder moves to `stream_select`. | lib:sugar-readline | none | M | Status: DONE on master at d6c7c9cbfd1e6fb0af697d710e67ac4de4c02d37 (landed 2026-12-09 by P2-11L lander) |
-| P2-9 | sugar-focus `FocusRing` as the single primitive. `FocusTrap` wired into sugar-overlay modals or deleted. Click-to-focus glue. | lib:sugar-focus, lib:sugar-overlay | none | M | OPEN |
+| P2-9 | sugar-focus `FocusRing` as the single primitive. `FocusTrap` wired into sugar-overlay modals or deleted. Click-to-focus glue. | lib:sugar-focus, lib:sugar-overlay | none | M | Status: DONE on master at 69c583eb5dad26d4371d10163122dc356a525157 (landed 2026-12-09 by lander) |
 | P2-5 | sugar-navstack typed frames; immutable `Breadcrumb`; keys | lib:sugar-navstack | none (P1-2 done) | M | OPEN |
 | P2-7a | sugar-table TEA `update`, `TableKeyMap`, mouse, sort | lib:sugar-table | none (P2-1 done) | M | OPEN |
 | P2-11 | sugar-datepicker mouse day selection, keymap help | lib:sugar-datepicker | P2-11L | S | OPEN |
@@ -347,7 +347,7 @@ step runs as one track (impl, then review, then fix, one agent at a time), so 15
 | 7 | P3-11 (L) | lib:sugar-charts | head of the P3-11c-* steps and P3-12 |
 | 8 | NL-wsrpc (L) | lib:sugar-ws-rpc (root lock via the merge lane if needed) | head of CC5-WSRPC, P4-10d, phlix Workerman |
 | 9 | P2-11L (M) | lib:sugar-readline | head of the forms chain |
-| 10 | P2-9 (M) | lib:sugar-focus, lib:sugar-overlay | head of the forms chain |
+| 10 | P2-9 (M) | lib:sugar-focus, lib:sugar-overlay | LANDED — head of the forms chain |
 | 11 | P2-7a (M) | lib:sugar-table | head of P2-7b, P3-12, P4-4, P4-5 |
 | 12 | P3-7pre-cc4 (M) | cc-4 MCP | MCP files only |
 | 13 | P3-8 (M) | lib:sugar-releases | head of 7 consumers (owner answer C) |
