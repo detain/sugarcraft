@@ -160,8 +160,8 @@ final class WindowsTaskKillTest extends TestCase
      * success does not make the kill a success: the fork-orphaned members it
      * cannot reach may still be alive. The two bounds handed out by one
      * tree() call, plus the reap of the timed-out step's tree, must sum to
-     * the declared TREE_BOUND_SECONDS. That window (about 36 s) can exceed
-     * the windows-smoke timeout leg's 20 s ceiling on a wedged WMI: master's
+     * the declared TREE_BOUND_SECONDS. That window (about 41 s) can exceed
+     * the windows-smoke timeout leg's 35 s ceiling on a wedged WMI: master's
      * CIF-9 sync decision accepts an overrun that kills over a prompt return
      * that does not, so no ceiling is asserted against it here.
      */

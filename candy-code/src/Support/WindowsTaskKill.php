@@ -128,8 +128,17 @@ final class WindowsTaskKill
      * answered "killed" while the targets still ran (CI run 48209200983).
      * Whole seconds, like {@see CHILD_QUERY_BOUND_SECONDS}: it is a literal
      * in the script.
+     *
+     * The figure is not measured. That run shows only that both sleeps were
+     * still listed when the step had answered and gone by the next leg's
+     * census a few seconds later. On the synchronous path this wait is the
+     * one that decides: a target still listed at its end exits 2, tree()
+     * answers false and the Bash timeout reports the kill unconfirmed, so a
+     * census wait in a caller never gets to extend it. It is therefore set
+     * with room over those few seconds. It costs time only while a target is
+     * still listed, since the wait ends at the first listing without them.
      */
-    public const KILL_SETTLE_SECONDS = 5;
+    public const KILL_SETTLE_SECONDS = 10;
 
     /**
      * The longest one {@see self::tree()} call can hold a teardown: the MSYS

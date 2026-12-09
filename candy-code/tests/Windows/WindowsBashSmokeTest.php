@@ -120,8 +120,13 @@ final class WindowsBashSmokeTest extends TestCase
         );
         self::assertStringContainsString('[timed out after 2 s', $result->content());
         self::assertStringContainsString('process group were killed', $result->content());
+        // 35 s, not tighter: a passing kill can spend the 2 s timeout, a cold
+        // powershell CIM query near its 15 s bound and the MSYS step's
+        // KILL_SETTLE_SECONDS wait (10 s) before it returns, about 27 s at
+        // worst. A head-only kill leaves wait() blocked until the sleeps end
+        // at about 40 s, so the ceiling still tells the two apart.
         self::assertLessThan(
-            20.0,
+            35.0,
             $elapsed,
             'the call returned well before the 40 s grandchildren could finish on their own — '
                 . 'if only the head died, wait() would have blocked this leg for ~40 s',
@@ -132,9 +137,14 @@ final class WindowsBashSmokeTest extends TestCase
         // not to this leg's tree (Bash::execute() exposes no pid of it): a
         // sleep.exe something else started during the leg would be counted
         // too, which the serial windows-smoke job on its own VM rules out.
-        // A sleep.exe alive before the leg is never counted, and one still
-        // being torn down gets CENSUS_SETTLE_SECONDS to leave, far short of the 40 s
-        // a missed grandchild would run.
+        // A sleep.exe alive before the leg is never counted. The census's
+        // CENSUS_SETTLE_SECONDS wait does not give this leg's kill more time:
+        // the MSYS step already waited up to WindowsTaskKill::KILL_SETTLE_SECONDS
+        // for its sleeps to leave tasklist, and one still listed at that bound
+        // failed the 'process group were killed' assertion above. The census
+        // wait covers only a kill whose verdict did not come from that wait
+        // (a step that found no MSYS process, then the plain walk), and it
+        // is far short of the 40 s a missed grandchild would run.
         self::assertSame(
             [],
             $this->newImagePidsAfterSettling('sleep.exe', self::CENSUS_SETTLE_SECONDS),
