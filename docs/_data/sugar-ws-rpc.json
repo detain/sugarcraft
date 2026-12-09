@@ -1,11 +1,11 @@
 {
     "title": "SugarCraft — SugarWsRpc",
-    "description": "SugarWsRpc: WebSocket RPC transport for SugarCraft — a skeleton for now; the transport classes arrive in a later step. Original work; first-party.",
+    "description": "SugarWsRpc: a JSON-RPC 2.0 over WebSocket client for SugarCraft hosts and bundles — ws/wss lifecycle with subprotocol negotiation, id-correlated requests, batching, server-push handling, cancellation, and reconnect with backoff over a pluggable transport. Original work; first-party.",
     "ogTitle": "SugarCraft — SugarWsRpc",
-    "ogDescription": "WebSocket RPC transport for SugarCraft hosts and bundles: request and response messages plus server-pushed frames over one connection.",
+    "ogDescription": "JSON-RPC 2.0 over WebSocket: request/response with ids and batching, server-initiated notifications, cancellation, and reconnect backoff — a client library with a pluggable, hermetically testable transport.",
     "emoji": "",
     "displayName": "SugarWsRpc",
-    "tagline": "WebSocket RPC transport — skeleton, no API yet",
+    "tagline": "JSON-RPC 2.0 over WebSocket — client with reconnect, batching, cancellation",
     "phpVersion": "8.3+",
-    "detailMeta": "          <span class=\"tag-chip accent\">first-party</span>\n          <span class=\"tag-chip\">websocket</span>\n          <span class=\"tag-chip\">rpc</span>\n          <span class=\"tag-chip\">skeleton</span>"
+    "detailMeta": "          <span class=\"tag-chip accent\">first-party</span>\n          <span class=\"tag-chip\">websocket</span>\n          <span class=\"tag-chip\">json-rpc 2.0</span>\n          <span class=\"tag-chip\">client</span>"
 }
