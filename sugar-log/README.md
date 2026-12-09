@@ -442,6 +442,41 @@ its intended destination fails). File streams are buffered by PHP — call
 `$log->flush()` before hard-exit paths (SIGKILL, `posix_kill`, `exit()` under
 a fatal framework) so nothing still in the buffer is lost.
 
+## Rotation
+
+A logger that opened its own stream can rotate it by size (plan step
+SL-ROT-1, owner answer H: "size rotation on write (keep N)"). The policy is
+a `Rotator`: a byte bound plus the number of generations to keep.
+
+```php
+use SugarCraft\Log\Logger;
+use SugarCraft\Log\Rotator;
+
+// Rotate app.log once it has reached 1 MiB, keeping app.log.1 .. app.log.3.
+$log = Logger::new(
+    stream: sys_get_temp_dir() . '/app.log',
+    rotation: Rotator::new(1024 * 1024, keep: 3),
+);
+```
+
+The bound is checked before each record is written: a file at or past
+`maxBytes` is rotated first, so the finished generation may overshoot the
+bound by one record and the tripping record lands in the fresh file. The
+newest rotated copy is always `path.1`, older ones shift down (`.1` becomes
+`.2`, …), and everything past `keep` is dropped. `keep: 0` truncates the file
+in place instead of renaming, so no generation is ever kept. Rotation applies
+only to streams the Logger opened from a path string — a caller-managed
+resource is written untouched, because closing and reopening someone else's
+handle would be a lie. A rotation that fails (unreadable directory, refused
+rename) is announced as a `[sugar-log] log rotation failed:` notice on STDERR
+and never throws; the file simply keeps growing until it can be rotated.
+
+The readers understand the naming: `LogReader::tail()` reads back through
+`.1`, `.2`, … when the current file holds fewer lines than asked, and
+`follow()` notices a rename — a cursor whose file is now a generation is
+served the rest of that generation plus the current file in one continuous,
+non-fresh chunk. `LogTailWindow` and `LogViewer` follow the same rule.
+
 ## Record integrity
 
 Untrusted data can never forge or reshape a record:

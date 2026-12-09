@@ -493,7 +493,7 @@ $log-&gt;info('where am I');</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(?Formatter $formatter = null, ?Level $level = null, ?string $prefix = null, bool $reportTimestamp = true, ?string $timeFormat = null, bool $reportCaller = false, mixed $stream = null, ?PartsOrder $partsOrder = null, mixed $errorStream = null, ?Level $errorStreamAt = null)</code></td><td></td></tr>
+<tr><td><code>__construct(?Formatter $formatter = null, ?Level $level = null, ?string $prefix = null, bool $reportTimestamp = true, ?string $timeFormat = null, bool $reportCaller = false, mixed $stream = null, ?PartsOrder $partsOrder = null, mixed $errorStream = null, ?Level $errorStreamAt = null, ?Rotator $rotation = null)</code></td><td></td></tr>
 <tr><td><code>static new(mixed ...$args): self</code></td><td>Named-argument constructor — charm&#039;s option funcs rendered with PHP&#039;s named args: <code>Logger::new(prefix: &#039;svc&#039;, level: Level::Warn)</code>.</td></tr>
 <tr><td><code>log(Level $level, string $message, array $context = []): void</code></td><td></td></tr>
 <tr><td><code>print(string $message, array $context = []): void</code></td><td>Unlike the level methods, this bypasses the minimum-level filter — but it does not print bare: the Info level label still renders.</td></tr>
@@ -530,6 +530,9 @@ $log-&gt;info('where am I');</code></pre>
 <tr><td><code>level(): Level</code></td><td>Minimum level this logger writes. Named for the constructor parameter (<code>level:</code>), not <code>withMinLevel()</code> — the ctor noun is the source of truth.</td></tr>
 <tr><td><code>prefix(): ?string</code></td><td>Prefix string, or null when none is set.</td></tr>
 <tr><td><code>output(): mixed</code></td><td>Main output stream (mixed: resource or sink accepted by the ctor). Errors at/above the setErrorStream() threshold go to that secondary stream instead; this accessor returns the primary one.</td></tr>
+<tr><td><code>rotation(): ?Rotator</code></td><td>The rotation policy in force, or null when this logger never rotates.</td></tr>
+<tr><td><code>withRotation(Rotator $rotation): self</code></td><td>Create a child logger carrying a rotation policy (SL-ROT-1).</td></tr>
+<tr><td><code>setRotation(Rotator $rotation): void</code></td><td>Install a rotation policy in-place. withRotation() for the semantics.</td></tr>
 <tr><td><code>setStyles(Styles $styles): void</code></td><td></td></tr>
 <tr><td><code>setPartsOrder(PartsOrder $partsOrder): void</code></td><td></td></tr>
 </tbody>
@@ -575,6 +578,21 @@ $log-&gt;info('where am I');</code></pre>
 <tr><td><code>info(string|\Stringable $message, array $context = []): void</code></td><td></td></tr>
 <tr><td><code>debug(string|\Stringable $message, array $context = []): void</code></td><td></td></tr>
 <tr><td><code>log(mixed $level, string|\Stringable $message, array $context = []): void</code></td><td>PSR-3 generic entry. The interface leaves $level untyped; only the eight PSR-3 level strings (as string or Stringable) resolve. Anything else — an unknown string, a number, null, an array — is a caller error and raises InvalidArgumentException as PSR-3 sanctions, instead of silently mislabeling the record as Info.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-log-rotator"><code>Rotator</code> <small>final class</small></h4>
+<p>Size-based rotation policy for a log file the Logger opened itself.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $maxBytes, int $keep = 1): self</code></td><td></td></tr>
+<tr><td><code>withMaxBytes(int $maxBytes): self</code></td><td></td></tr>
+<tr><td><code>withKeep(int $keep): self</code></td><td></td></tr>
+<tr><td><code>maxBytes(): int</code></td><td></td></tr>
+<tr><td><code>keep(): int</code></td><td></td></tr>
+<tr><td><code>shouldRotate(int $size): bool</code></td><td>Whether a file of $size bytes has reached the bound.</td></tr>
+<tr><td><code>static generationPath(string $path, int $generation): string</code></td><td>The filename of the $generation-th rotated copy of $path.</td></tr>
+<tr><td><code>rotate(string $path): void</code></td><td>Rotate $path: shift the kept generations down by one and move the current file into <code>.1</code> (or truncate in place when keep is zero).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-log-standardlogadapter"><code>StandardLogAdapter</code> <small>final class</small></h4>
