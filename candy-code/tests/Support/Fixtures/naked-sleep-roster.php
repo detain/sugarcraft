@@ -62,7 +62,7 @@ return [
     'Integration/WorkflowResumptionTest.php' => 4,
     'LSP/LspCacheTest.php' => 2,
     'LSP/LspClientDispatchPumpTest.php' => 1,
-    'LSP/LspConnectionForkSafetyTest.php' => 5,
+    'LSP/LspConnectionForkSafetyTest.php' => 3,
     'LSP/LspConnectionShutdownTest.php' => 4,
     'LSP/LspConnectionStderrIdleDrainTest.php' => 3,
     'LSP/LspConnectionStdinWedgeTest.php' => 2,
