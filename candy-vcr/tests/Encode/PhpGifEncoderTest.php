@@ -40,68 +40,115 @@ final class PhpGifEncoderTest extends TestCase
     }
 
     /**
-     * Byte-identity contract for the integer-key LZW rewrite (VCR-S17).
+     * Byte-identity contract (VCR-S17 lineage), relocated to the whole-GIF
+     * level by P3-2c-vcr.
      *
-     * These md5 values were captured from the PREVIOUS string-keyed
-     * implementation on this exact input set — the zero-golden-movement law
-     * for the encoder: the code stream the new key scheme emits must equal
-     * the old one forever. If one of these moves, the rewrite (or a later
-     * change) altered encoded bytes and the goldens need a disclosed re-pin.
+     * The encoder's internals (hand-rolled header/LCT/LZW emitter) were
+     * replaced by delegation to the canonical sugar-animation GifEncoder,
+     * whose byte layout is lineage-faithful. These md5 values were captured
+     * from the PREVIOUS implementation on this exact geometry-only fixture
+     * set — zero-golden-movement law for the whole encoded artifact, not just
+     * the LZW payload: identical input rasters must keep producing identical
+     * GIF bytes forever. If one of these moves, a later change altered
+     * encoded bytes and the goldens need a disclosed re-pin.
+     *
+     * Fixtures are pure geometry (no fonts) so the pixels — and therefore the
+     * bytes — are host-invariant; the old per-emitter-shape md5 cases covered
+     * raw index streams (empty / single-byte) that cannot exist at GIF level
+     * (a GifFrame is at least 1 px). The emitter branches they guarded are
+     * pinned by the canonical lib's own suite
+     * (sugar-animation/tests/GifLzwTest.php: stripes round-trip, the
+     * 16384-px clear-on-full continuation, and cross-run determinism).
      */
-    public function testLzwOutputIsByteIdenticalToTheStringKeyedOracle(): void
+    public function testGifOutputIsByteStableAcrossTheReplacement(): void
     {
         $encoder = new PhpGifEncoder();
-        $method = new \ReflectionMethod($encoder, 'lzwEncode');
 
-        mt_srand(4242);
-        $seeded = '';
-        for ($i = 0; $i < 14000; $i++) {
-            $seeded .= chr(mt_rand(0, 255));
-        }
+        $paths = $this->stabilityFixtures();
 
         $pins = [
-            'long-runs' => [str_repeat(chr(7), 300) . str_repeat(chr(9), 200) . str_repeat(chr(7), 100), '871077b22e03ef18b4984dcf4eaf7b27'],
-            'uniform' => [str_repeat(chr(0), 65536), '855c3e0fe8be4f81aa9a34f891ec4ac6'],
-            'seeded-random' => [$seeded, '4d7220bc08790a059e5e5b8393af5255'],
-            'gradient' => [implode('', array_map(static fn (int $i): string => chr($i % 251), range(0, 3999))), 'a11720c35ba3d8e69d0d2af40c562bd4'],
-            'interleaved' => [str_repeat("AB\x00\xFF\x00", 500), '2dfb4d27658fdc119a65744e000c6554'],
-            'prose' => [str_repeat('the quick brown fox jumps over the lazy dog ', 40), '08071ec301d6ded0db96d054bb569924'],
-            'empty' => ['', '3ab2dcf9ff5b8e69662981b6ac1e848c'],
-            'one' => [chr(3), 'fa0cb70da54973bce8a4ae776fc9855f'],
+            'f1-solid-fps30' => [[$paths['f1']], 30, null, 'f7286cd3c7b2a3cabb21c34ea02e0727'],
+            'f2-bands-fps10' => [[$paths['f2']], 10, null, '6ab73f9aaf7aa571dc232b2d1be6c2af'],
+            'f3-many-fps30' => [[$paths['f3']], 30, null, 'ab247341c6a1507b9b082899d24d521e'],
+            'f4-pair-durations' => [[$paths['f4a'], $paths['f4b']], 10, [100, 200], 'e691cb6676579a9e5a6e59ebbab08a19'],
+            'f4-pair-nodurations' => [[$paths['f4a'], $paths['f4b']], 8, null, 'd74c8d8e571d990d4ff50e711f4ede2e'],
         ];
 
-        foreach ($pins as $name => $pinPair) {
-            self::assertIsArray($pinPair);
-            $data = $pinPair[0];
-            $pin = $pinPair[1];
-            self::assertIsString($data);
-            self::assertIsString($pin);
-            $encoded = $method->invoke($encoder, $data, 8);
-            self::assertIsString($encoded);
-            $this->assertSame($pin, md5($encoded), "LZW output for '{$name}' must stay byte-identical");
+        foreach ($pins as $name => [$framePaths, $fps, $durations, $pin]) {
+            $gif = $this->tmpDir . '/' . $name . '.gif';
+            $this->assertTrue($encoder->encode($framePaths, $gif, $fps, $durations));
+            $this->assertSame($pin, md5_file($gif), "encoded bytes for '{$name}' must stay byte-identical");
         }
     }
 
     /**
-     * Slope guard (VCR-S17): the old string-keyed loop was superlinear on
-     * long uniform runs (≈2 KB of churn per pixel at chain length). Encoding
-     * a multi-megabyte uniform stream — the dominant shape of real terminal
-     * frames — must stay comfortably bounded. Measured on the rewrite lane:
-     * 1.92 MB ≈ 0.57 s; the 8 s ceiling only trips on a regression back to
-     * quadratic behaviour (which would need minutes).
+     * Slope guard (VCR-S17 lineage), relocated to the public encode path by
+     * P3-2c-vcr: encoding a multi-megapixel uniform frame — the dominant
+     * shape of real terminal frames — must stay comfortably bounded. The 8 s
+     * ceiling only trips on a regression back to quadratic behaviour (which
+     * would need minutes).
      */
-    public function testLzwEncodesMultiMegabyteUniformRunsWithinBounds(): void
+    public function testUniformMegapixelEncodeStaysWithinBounds(): void
     {
         $encoder = new PhpGifEncoder();
-        $method = new \ReflectionMethod($encoder, 'lzwEncode');
 
-        $data = str_repeat(chr(32), 1920000);
+        $image = imagecreatetruecolor(1920, 1000);
+        $this->assertNotFalse($image);
+        imagefilledrectangle($image, 0, 0, 1919, 999, imagecolorallocate($image, 12, 34, 56));
+        $png = $this->tmpDir . '/megapixel-uniform.png';
+        imagepng($image, $png);
+        imagedestroy($image);
+
+        $gif = $this->tmpDir . '/megapixel-uniform.gif';
         $start = microtime(true);
-        $out = $method->invoke($encoder, $data, 8);
+        $this->assertTrue($encoder->encode([$png], $gif, 30));
         $elapsed = microtime(true) - $start;
 
-        $this->assertNotSame('', $out);
-        $this->assertLessThan(8.0, $elapsed, sprintf('1.92 MB uniform encode took %.2f s — quadratic slope is back', $elapsed));
+        $this->assertLessThan(8.0, $elapsed, sprintf('1.92 Mpx uniform encode took %.2f s — quadratic slope is back', $elapsed));
+    }
+
+    /**
+     * @return array<string, string> name => PNG path (written under tmpDir)
+     */
+    private function stabilityFixtures(): array
+    {
+        $make = static function (int $w, int $h): \GdImage {
+            $image = imagecreatetruecolor($w, $h);
+            self::assertNotFalse($image);
+
+            return $image;
+        };
+
+        $f1 = $make(8, 8);
+        imagefilledrectangle($f1, 0, 0, 7, 7, imagecolorallocate($f1, 255, 0, 0));
+
+        $f2 = $make(16, 16);
+        imagefilledrectangle($f2, 0, 0, 15, 7, imagecolorallocate($f2, 10, 20, 30));
+        imagefilledrectangle($f2, 0, 8, 15, 15, imagecolorallocate($f2, 200, 100, 50));
+
+        $f3 = $make(24, 24);
+        for ($y = 0; $y < 24; $y++) {
+            for ($x = 0; $x < 24; $x++) {
+                imagesetpixel($f3, $x, $y, imagecolorallocate($f3, ($x * 11) % 256, ($y * 13) % 256, (($x + $y) * 7) % 256));
+            }
+        }
+
+        $f4a = $make(8, 8);
+        imagefilledrectangle($f4a, 0, 0, 7, 7, imagecolorallocate($f4a, 0, 0, 0));
+
+        $f4b = $make(8, 8);
+        imagefilledrectangle($f4b, 0, 0, 7, 7, imagecolorallocate($f4b, 0, 0, 0));
+        imagesetpixel($f4b, 3, 4, imagecolorallocate($f4b, 255, 255, 255));
+
+        $out = [];
+        foreach (['f1' => $f1, 'f2' => $f2, 'f3' => $f3, 'f4a' => $f4a, 'f4b' => $f4b] as $name => $image) {
+            $path = $this->tmpDir . '/' . $name . '.png';
+            imagepng($image, $path);
+            imagedestroy($image);
+            $out[$name] = $path;
+        }
+
+        return $out;
     }
 
     public function testNameReturnsPhp(): void
