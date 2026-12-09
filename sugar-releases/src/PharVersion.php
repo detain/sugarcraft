@@ -39,8 +39,11 @@ final class PharVersion
     /** Dev stamp: `dev-` plus a 7-to-40-hex locate (GitHub's shortest useful sha) or the `build` sentinel. */
     public const DEV = '/^dev-(?:[0-9a-f]{7,40}|build)$/';
 
-    /** The fallback stamp's prefix; kept in sync with {@see Version::DEV_PREFIX}. */
-    public const DEV_PREFIX = 'dev-';
+    /**
+     * The dev-prefix truth lives in {@see Version::DEV_PREFIX} (the single
+     * spelling); this alias keeps host-side reads on the same bytes.
+     */
+    public const DEV_PREFIX = Version::DEV_PREFIX;
 
     private function __construct(
         private readonly string $tagPrefix,

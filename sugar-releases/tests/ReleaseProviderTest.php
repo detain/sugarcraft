@@ -93,6 +93,28 @@ final class ReleaseProviderTest extends TestCase
         self::assertCount(1, $releases);
     }
 
+    /**
+     * The same-authority law is on EVERY hop (MINOR-1, P3-8 review): an
+     * unparseable seed authority is '', and '' must not match a hostless
+     * hop's own '' — a page whose origin cannot be named ends the walk
+     * after itself instead of chaining into the dark.
+     */
+    public function testAPageWhoseOriginCannotBeNamedNeverSeedsAHop(): void
+    {
+        $entry = [['tag_name' => 'candy-x/v9.9.9']];
+        $client = $this->transport([
+            '/release-list.json' => [200, \json_encode($entry), '<file:///next-page.json>; rel="next"'],
+            '/next-page.json' => [200, \json_encode([['tag_name' => 'candy-x/v9.9.99']]), ''],
+        ]);
+
+        [$refusal, $releases] = $this->provider($client)->listReleases('file:///release-list.json');
+
+        self::assertNull($refusal);
+        self::assertSame($entry, $releases, 'the page that was actually fetched still answers');
+        self::assertCount(1, $this->seen, 'a seed that names no authority never chains to its hostless next hop');
+        self::assertSame('file:///release-list.json', $this->seen[0]);
+    }
+
     public function testAFailedPageRefusesWithTheRenderedStatusNamingText(): void
     {
         $client = $this->transport(['/releases' => [500, 'boom', '']]);

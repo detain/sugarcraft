@@ -164,5 +164,10 @@ final class PharVersionTest extends TestCase
         self::assertSame([1, 2, 3], \SugarCraft\Releases\Version::parse('v1.2.3'));
         self::assertSame(-1, \SugarCraft\Releases\Version::compare('1.2.3', '1.2.4'));
         self::assertNull(\SugarCraft\Releases\Version::compare('latest', '1.2.4'));
+        self::assertSame(
+            \SugarCraft\Releases\Version::DEV_PREFIX,
+            PharVersion::DEV_PREFIX,
+            'the dev prefix is one spelling, aliased not re-declared',
+        );
     }
 }

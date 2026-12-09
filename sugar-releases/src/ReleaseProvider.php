@@ -32,7 +32,9 @@ use Psr\Http\Message\ResponseInterface;
  *    somewhere else — the walk ends at any hop whose scheme/authority does
  *    not match the first page it was asked for. This is the containment law
  *    {@see UpdateCheck} already holds for its async route; the synchronous
- *    walk now holds it too.
+ *    walk now holds it too. An empty authority names no origin, so a page
+ *    whose own URL parse_url cannot decompose never seeds a hop: the walk
+ *    ends after that page.
  *  - STATUS IS JUDGMENT: `http_errors` is off everywhere in this lib, so a
  *    404 arrives as a plain response. Every leg answers 400-and-up with a
  *    refusal naming the status, and a sink the transport half-filled is
@@ -156,8 +158,11 @@ final class ReleaseProvider
             if ($page >= $this->pageLimit) {
                 break;
             }
+            // The law is on every hop (MINOR-1, P3-8 review): an authority of
+            // '' names NO origin, so an unparseable seed never matches — and
+            // never chains — an unparseable hop.
             $next = self::nextPageUrl($response->getHeaderLine('Link'));
-            if ($next === null || self::authorityOf($next) !== $authority) {
+            if ($next === null || $authority === '' || self::authorityOf($next) !== $authority) {
                 break;
             }
             $pageUrl = $next;
@@ -275,7 +280,11 @@ final class ReleaseProvider
         return null;
     }
 
-    /** scheme + host + default-port-resolved, as one comparable string ('' for unparseable URLs). */
+    /**
+     * scheme + host + default-port-resolved, as one comparable string; '' for
+     * URLs parse_url cannot decompose ('' names NO origin — the walk treats
+     * it as walk-ending rather than as a match for any other '').
+     */
     public static function authorityOf(string $url): string
     {
         $parts = \parse_url($url);
