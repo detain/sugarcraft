@@ -131,6 +131,7 @@ final class ApiReference
         'sugar-video',
         'sugar-vterm',
         'sugar-widgets',
+        'sugar-ws-rpc',
     ];
 
     /**
@@ -139,7 +140,7 @@ final class ApiReference
      * classes are published, in place of the API listing. A slug moves from here to
      * ENABLED in the PR that adds its first public type.
      */
-    public const NO_PUBLIC_CLASSES = ['sugar-clipboard', 'sugar-codec', 'sugar-jwt', 'sugar-ws-rpc'];
+    public const NO_PUBLIC_CLASSES = ['sugar-clipboard', 'sugar-codec', 'sugar-jwt'];
 
     /**
      * Slugs whose page lists a row for each public type in one namespace only. A type in any other

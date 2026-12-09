@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SugarCraft — SugarWsRpc</title>
-<meta name="description" content="SugarWsRpc: WebSocket RPC transport for SugarCraft — a skeleton for now; the transport classes arrive in a later step. Original work; first-party.">
+<meta name="description" content="SugarWsRpc: a JSON-RPC 2.0 over WebSocket client for SugarCraft hosts and bundles — ws/wss lifecycle with subprotocol negotiation, id-correlated requests, batching, server-push handling, cancellation, and reconnect with backoff over a pluggable transport. Original work; first-party.">
 <meta property="og:title" content="SugarCraft — SugarWsRpc">
-<meta property="og:description" content="WebSocket RPC transport for SugarCraft hosts and bundles: request and response messages plus server-pushed frames over one connection.">
+<meta property="og:description" content="JSON-RPC 2.0 over WebSocket: request/response with ids and batching, server-initiated notifications, cancellation, and reconnect backoff — a client library with a pluggable, hermetically testable transport.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/sugar-ws-rpc.png">
 <link rel="canonical" href="https://sugarcraft.github.io/lib/sugar-ws-rpc.html">
 <meta property="og:type" content="website">
@@ -143,28 +143,406 @@
       <img class="detail-icon" src="../img/icons/sugar-ws-rpc.png" alt="" aria-hidden="true">
       <div>
         <h2>SugarWsRpc</h2>
-        <p class="detail-sub">WebSocket RPC transport — skeleton, no API yet</p>
+        <p class="detail-sub">JSON-RPC 2.0 over WebSocket — client with reconnect, batching, cancellation</p>
         <div class="detail-meta">
           <span class="tag-chip accent">first-party</span>
           <span class="tag-chip">websocket</span>
-          <span class="tag-chip">rpc</span>
-          <span class="tag-chip">skeleton</span>
+          <span class="tag-chip">json-rpc 2.0</span>
+          <span class="tag-chip">client</span>
         </div>
       </div>
     </div>
     <p class="detail-badge" style="margin: 16px 0 0;"><a href="https://app.codecov.io/gh/detain/sugarcraft?flags%5B0%5D=sugar-ws-rpc"><img src="https://codecov.io/gh/detain/sugarcraft/branch/master/graph/badge.svg?flag=sugar-ws-rpc" alt="SugarWsRpc code coverage" loading="lazy"></a></p>
 
-    <p class="lede" style="margin-top: 28px;">The WebSocket transport that a SugarCraft host uses to exchange request and response messages with a remote peer, and to receive server-pushed frames on the same connection. This library is a skeleton: its namespace and packaging exist, and the transport classes arrive in a later change. There is no Charmbracelet upstream; this library is first-party.</p>
+    <nav class="doc-toc" aria-label="On this page">
+        <ul class="doc-toc-list">
+            <li class="toc-h2"><a href="#install">Install</a></li>
+            <li class="toc-h2"><a href="#api">API</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-wsrpc">SugarCraft\WsRpc</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-wsrpc-client">SugarCraft\WsRpc\Client</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-wsrpc-protocol">SugarCraft\WsRpc\Protocol</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-wsrpc-transport">SugarCraft\WsRpc\Transport</a></li>
+            <li class="toc-h2"><a href="#status">Status</a></li>
+        </ul>
+    </nav>
 
-    <h2 style="margin-top: 40px;">Install</h2>
+    <div class="docs-body">
+<p class="lede" style="margin-top: 28px;">The JSON-RPC 2.0 client that a SugarCraft host or bundle uses to talk to a remote peer over one WebSocket connection: <code>ws://</code>/<code>wss://</code> lifecycle with strict subprotocol negotiation, requests and responses correlated by ids, batching, server-initiated requests and notifications, cancellation propagation through sugar-async tokens, and reconnect with a capped backoff schedule. The transport is pluggable, so every layer above the socket runs hermetically in tests. There is no Charmbracelet upstream; this library is first-party.</p>
+
+    <h2 id="install" style="margin-top: 40px;">Install</h2>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-ws-rpc</code></pre>
-    <p style="color: var(--ink-2);">Requires PHP 8.3 or newer. The package has no runtime dependencies beyond PHP.</p>
+    <p style="color: var(--ink-2);">Requires PHP 8.3 or newer and <code>ext-mbstring</code>; rides <code>sugarcraft/sugar-async</code>, <code>react/event-loop</code>, and <code>react/promise</code>. <code>ext-openssl</code> is needed for <code>wss://</code>.</p>
 
-    <h2 style="margin-top: 40px;">API reference</h2>
-    <p class="api-none">This library declares no public classes, interfaces, traits or enums yet, so there is no API listing. The reference is generated from the source once the first public type lands.</p>
+    <h2 id="api" style="margin-top: 40px;">API</h2>
+        <!-- GENERATED by tools/gen-api-reference.php from sugar-ws-rpc/src. Do not edit by hand. Regenerate with: php tools/gen-api-reference.php sugar-ws-rpc -->
+<p>Only methods declared in <code>sugar-ws-rpc/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
+<h3 id="sugarcraft-wsrpc">SugarCraft\WsRpc</h3>
+<h4 id="api-sugarcraft-wsrpc-connectionclosedexception"><code>ConnectionClosedException</code> <small>final class</small></h4>
+<p>The connection is gone (or is going) and cannot carry the call.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(string $message = &#039;The WebSocket connection is closed&#039;, public readonly int $closeCode = 1006, public readonly string $closeReason = &#039;&#039;, public readonly bool $wasClean = false, ?\Throwable $previous = null)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-handshakeexception"><code>HandshakeException</code> <small>final class</small></h4>
+<p>The HTTP upgrade response failed to establish a WebSocket session: a non-101 status, a mismatched Sec-WebSocket-Accept, a required upgrade header missing, or a subprotocol the client never offered.</p>
+<h4 id="api-sugarcraft-wsrpc-reconnectinprogressexception"><code>ReconnectInProgressException</code> <small>final class</small></h4>
+<p>A call was attempted while a reconnecting client sits between connections.</p>
+<h4 id="api-sugarcraft-wsrpc-requesttimedoutexception"><code>RequestTimedOutException</code> <small>final class</small></h4>
+<p>A request outlived the ClientOptions request timeout.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly int|string $requestId, public readonly float $timeoutSeconds, ?\Throwable $previous = null)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transportexception"><code>TransportException</code> <small>class</small></h4>
+<p>Failure inside the WebSocket transport layer: dial, handshake, framing, teardown, or a send attempted on a dead connection.</p>
+<h4 id="api-sugarcraft-wsrpc-wsurl"><code>WsUrl</code> <small>final class</small></h4>
+<p>A parsed ws:// or wss:// endpoint — the client&#039;s address grammar.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static parse(string $url): self</code></td><td>Parse an absolute ws/wss URL.</td></tr>
+<tr><td><code>scheme(): string</code></td><td></td></tr>
+<tr><td><code>host(): string</code></td><td></td></tr>
+<tr><td><code>port(): int</code></td><td></td></tr>
+<tr><td><code>path(): string</code></td><td></td></tr>
+<tr><td><code>query(): ?string</code></td><td></td></tr>
+<tr><td><code>hostAuthority(): string</code></td><td>Hostname in URL form: IPv6 literals wear their brackets again.</td></tr>
+<tr><td><code>authority(): string</code></td><td>Host[:port] with the port only when it is not the scheme default.</td></tr>
+<tr><td><code>resource(): string</code></td><td>Request target for the HTTP upgrade (RFC 6455 §5.4 origin-form).</td></tr>
+<tr><td><code>origin(): string</code></td><td>Lowercased scheme://authority, the form the Host header and logs use.</td></tr>
+<tr><td><code>url(): string</code></td><td>Normalized absolute URL for display and logging.</td></tr>
+<tr><td><code>isSecure(): bool</code></td><td></td></tr>
+<tr><td><code>equals(self $other): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-wsrpc-client">SugarCraft\WsRpc\Client</h3>
+<h4 id="api-sugarcraft-wsrpc-client-batchcall"><code>BatchCall</code> <small>final class</small></h4>
+<p>One leg of a batch: the method and params that would ride a normal request frame, held until \SugarCraft\WsRpc\Client\RpcClient::batch() assigns real wire ids.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $method, public readonly array|\stdClass $params = [])</code></td><td></td></tr>
+<tr><td><code>static of(string $method, array|\stdClass $params = []): self</code></td><td></td></tr>
+<tr><td><code>withParams(array|\stdClass $params): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-client-batchresults"><code>BatchResults</code> <small>final class</small></h4>
+<p>The settled outcome of one batch. The client assigns each leg a wire id from its never-reused sequence, and the caller cannot see that sequence — so this object carries the assigned ids in batch order. Positional accessors (resultAt() / errorForAt()) let a caller map answer → submitted call one-to-one; id-keyed accessors stay available for log correlation.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static from(array $responses, array $assignedIds = []): self</code></td><td></td></tr>
+<tr><td><code>count(): int</code></td><td></td></tr>
+<tr><td><code>ids(): array</code></td><td>The ids this batch assigned, in the order the calls were submitted.</td></tr>
+<tr><td><code>has(int|string $id): bool</code></td><td></td></tr>
+<tr><td><code>result(int|string $id): mixed</code></td><td>The result for one id.</td></tr>
+<tr><td><code>errorFor(int|string $id): ?RpcError</code></td><td>The error for one id, or null when it answered successfully.</td></tr>
+<tr><td><code>resultAt(int $position): mixed</code></td><td>The result for the call submitted at the given position (0-based, in the order the calls were passed to batch()).</td></tr>
+<tr><td><code>errorForAt(int $position): ?RpcError</code></td><td>The error for the call submitted at the given position, or null when it answered successfully.</td></tr>
+<tr><td><code>idAt(int $position): int|string</code></td><td>The id assigned to the call submitted at the given position.</td></tr>
+<tr><td><code>missing(array $expected = []): array</code></td><td>Ids that received no answer (a truncated or reordered batch response). With no argument this checks the ids this batch assigned; a caller holding its own expected-id list can ask about those instead.</td></tr>
+<tr><td><code>errors(): array</code></td><td>Every errored entry, keyed by id.</td></tr>
+<tr><td><code>allOk(): bool</code></td><td></td></tr>
+<tr><td><code>entry(int|string $id): RpcResponse</code></td><td>The raw response entry for one id.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-client-callresult"><code>CallResult</code> <small>final class</small></h4>
+<p>The outcome of one completed JSON-RPC call: the wire id the client assigned to the request and the result payload the server answered with.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly int|string $id, private readonly mixed $payload)</code></td><td></td></tr>
+<tr><td><code>id(): int|string</code></td><td>The JSON-RPC request id this answer belongs to. Ids are never reused for the lifetime of an RpcClient, so this value is unique even across reconnects.</td></tr>
+<tr><td><code>payload(): mixed</code></td><td>The result member the server sent, exactly as decoded.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-client-clientoptions"><code>ClientOptions</code> <small>final class</small></h4>
+<p>Tuning knobs for RpcClient, held as an immutable value object.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>withCancelMethod(?string $method): self</code></td><td>The notification method used to cancel in-flight calls; null keeps cancellation local-only (the promise rejects, nothing rides the wire).</td></tr>
+<tr><td><code>withRequestTimeout(?float $seconds): self</code></td><td>Opt-in ceiling for server reply time. Fleet law E646: no blanket wall-clock timeout is ever imposed by default — pass a number only when the operation is machine-paced and a slow reply is a failure.</td></tr>
+<tr><td><code>withMaxOutboxBytes(int $bytes): self</code></td><td></td></tr>
+<tr><td><code>withBackoff(?Backoff $backoff): self</code></td><td>Reconnect policy for factory-built clients (RpcClient::reconnecting()); null means no reconnect — the client stays closed when the wire drops.</td></tr>
+<tr><td><code>withReplyToMalformed(bool $reply): self</code></td><td>Whether to answer unparseable/invalid inbound frames with a JSON-RPC error frame (spec: reply -32700/-32600 with a null id when the id cannot be determined). Turn off only for servers that choke on unsolicited error frames.</td></tr>
+<tr><td><code>withLogger(?callable $logger): self</code></td><td>Sink for client-generated diagnostics (dropped outbox frames, unknown response ids, handler failures). null silences them — a conscious caller choice, never the default.</td></tr>
+<tr><td><code>cancelMethod(): ?string</code></td><td></td></tr>
+<tr><td><code>requestTimeout(): ?float</code></td><td></td></tr>
+<tr><td><code>maxOutboxBytes(): int</code></td><td></td></tr>
+<tr><td><code>backoff(): ?Backoff</code></td><td></td></tr>
+<tr><td><code>replyToMalformed(): bool</code></td><td></td></tr>
+<tr><td><code>logger(): Closure</code></td><td>The effective logger: a null override becomes a no-op sink so call sites never null-check.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-client-pendingcalls"><code>PendingCalls</code> <small>final class</small></h4>
+<p>Registry of in-flight JSON-RPC calls awaiting a response.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>register(int|string $id, callable $settle): void</code></td><td></td></tr>
+<tr><td><code>settle(int|string $id, mixed $result): bool</code></td><td>Deliver a result; false when the id is unknown (a late reply after a cancellation, or a server that invented an id).</td></tr>
+<tr><td><code>fail(int|string $id, Throwable $error): bool</code></td><td>Deliver a failure; false when the id is unknown.</td></tr>
+<tr><td><code>failAll(Throwable $error): void</code></td><td>Fail every pending entry — the table is emptied before any callback runs so re-entrant settle/fail calls from inside a callback cannot double-deliver.</td></tr>
+<tr><td><code>count(): int</code></td><td></td></tr>
+<tr><td><code>ids(): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-client-requestidsequence"><code>RequestIdSequence</code> <small>final class</small></h4>
+<p>Monotonic request-id counter owned by one RpcClient.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>next(): int</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-client-rpcclient"><code>RpcClient</code> <small>final class</small></h4>
+<p>JSON-RPC 2.0 client over a pluggable WebSocket transport.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static withTransport(TransportInterface $transport, ?ClientOptions $options = null, ?LoopInterface $loop = null): self</code></td><td>Wrap a transport the caller already controls (tests inject an InMemoryTransport here; exotic stacks can bring their own).</td></tr>
+<tr><td><code>static connect(string|WsUrl $url, ?\SugarCraft\WsRpc\Transport\TransportConfig $transportConfig = null, ?ClientOptions $options = null, ?LoopInterface $loop = null): PromiseInterface</code></td><td>Dial once. Resolves with a connected client; rejects with TransportException/\SugarCraft\WsRpc\HandshakeException/ ConnectionClosedException.</td></tr>
+<tr><td><code>static reconnecting(string|WsUrl $url, ?\SugarCraft\WsRpc\Transport\TransportConfig $transportConfig = null, ?ClientOptions $options = null, ?LoopInterface $loop = null): self</code></td><td>An idle client with a reconnect schedule; call open() to start. The options MUST carry a backoff — reconnecting without a policy is an accidental busy-loop, so it refuses loudly instead.</td></tr>
+<tr><td><code>open(): PromiseInterface</code></td><td>Dial (factory clients) or connect (injected transport) and start serving. Resolves when the connection is usable; idempotent while a connect is already in flight.</td></tr>
+<tr><td><code>request(string $method, array|\stdClass $params = [], ?CancellationToken $token = null): PromiseInterface</code></td><td>Send a request and await its response.</td></tr>
+<tr><td><code>notify(string $method, array|\stdClass $params = []): bool</code></td><td>Fire-and-forget notification. False means it was dropped or queued behind congestion while the outbox was accepting it; an outbox that overflows drops the newest frame and logs loudly (there is no promise to fail for a notification — the log is the loud half).</td></tr>
+<tr><td><code>batch(array $calls): PromiseInterface</code></td><td>Send all the given calls as one JSON-RPC batch and await all their responses together. Batch legs are NOT individually cancellable (the spec gives no per-leg cancel story for batches, and a half-cancelled batch is a lie); the whole call fails if the wire dies before the server answers every id. A server-side error on ONE leg is an answer, not a batch failure — it arrives as an errored entry. The returned BatchResults carries the assigned ids in submission order, so position N of the batch maps to resultAt(N).</td></tr>
+<tr><td><code>handle(string $method, callable $handler): Subscription</code></td><td>Register a handler for server-initiated requests. The first handler registered for a method answers it; a second registration for the same method is refused (a silently-shadowed handler is the kind of bug that costs a day at 3am).</td></tr>
+<tr><td><code>onNotification(callable $listener): Subscription</code></td><td>Observe every server-initiated notification (method, params).</td></tr>
+<tr><td><code>onNotificationFor(string $method, callable $callback): Subscription</code></td><td>Observe notifications for one method only.</td></tr>
+<tr><td><code>onOpen(callable $listener): Subscription</code></td><td>Fire on every successful (re)connect. If the client is already open, the listener runs once immediately.</td></tr>
+<tr><td><code>onClose(callable $listener): Subscription</code></td><td>Fire on every connection loss — including the ones that will be retried. (code, reason, wasClean).</td></tr>
+<tr><td><code>pending(): int</code></td><td></td></tr>
+<tr><td><code>isOpen(): bool</code></td><td></td></tr>
+<tr><td><code>localSubprotocol(): ?string</code></td><td></td></tr>
+<tr><td><code>close(int $code = \SugarCraft\WsRpc\Transport\Frame::CLOSE_NORMAL, string $reason = &#039;&#039;): void</code></td><td>Close deliberately: stop any reconnect loop, fail every pending call, send a CLOSE frame. onClose listeners still fire (from the transport event) so callers see the transition.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-wsrpc-protocol">SugarCraft\WsRpc\Protocol</h3>
+<h4 id="api-sugarcraft-wsrpc-protocol-errorcode"><code>ErrorCode</code> <small>enum</small></h4>
+<p>The five error codes JSON-RPC 2.0 reserves for itself.</p>
+<p>Cases: <code>ParseError</code> · <code>InvalidRequest</code> · <code>MethodNotFound</code> · <code>InvalidParams</code> · <code>InternalError</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromInt(int $code): ?self</code></td><td></td></tr>
+<tr><td><code>defaultMessage(): string</code></td><td>Specification prose for the code; RpcError keeps any wire message.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-protocol-inbound"><code>Inbound</code> <small>final class</small></h4>
+<p>The classified result of decoding one inbound WebSocket text message.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static responses(array $responses, bool $batch): self</code></td><td></td></tr>
+<tr><td><code>static requests(array $requests, bool $batch): self</code></td><td></td></tr>
+<tr><td><code>static error(RpcError $error, int|string|null $echoId = null): self</code></td><td></td></tr>
+<tr><td><code>isResponses(): bool</code></td><td></td></tr>
+<tr><td><code>isRequests(): bool</code></td><td></td></tr>
+<tr><td><code>isError(): bool</code></td><td></td></tr>
+<tr><td><code>responseList(): array</code></td><td></td></tr>
+<tr><td><code>requestList(): array</code></td><td></td></tr>
+<tr><td><code>protocolError(): RpcError</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-protocol-jsonrpc"><code>JsonRpc</code> <small>final class</small></h4>
+<p>JSON-RPC 2.0 codec: encode outbound frames, classify inbound messages.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static encodeRequest(string $method, array|\stdClass $params, int|string $id): string</code></td><td></td></tr>
+<tr><td><code>static encodeNotification(string $method, array|\stdClass $params = []): string</code></td><td></td></tr>
+<tr><td><code>static encodeResult(int|string $id, mixed $result): string</code></td><td></td></tr>
+<tr><td><code>static encodeError(int|string|null $id, RpcError $error): string</code></td><td>Error response frame. The id is nullable only for frames the codec could not attribute to a request (parse errors, id-less garbage).</td></tr>
+<tr><td><code>static encodeBatch(array $frames): string</code></td><td>One JSON array of already-encoded frames — the batch wire form.</td></tr>
+<tr><td><code>static decode(string $text): Inbound</code></td><td>Decode one inbound text message into its classified form.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-protocol-request"><code>Request</code> <small>final class</small></h4>
+<p>An incoming JSON-RPC request or notification.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $method, public readonly array $params = [], public readonly int|string|null $id = null, public readonly bool $hasId = false)</code></td><td></td></tr>
+<tr><td><code>method(): string</code></td><td></td></tr>
+<tr><td><code>params(): array</code></td><td></td></tr>
+<tr><td><code>id(): int|string|null</code></td><td></td></tr>
+<tr><td><code>hasId(): bool</code></td><td></td></tr>
+<tr><td><code>isNotification(): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-protocol-rpcerror"><code>RpcError</code> <small>final class</small></h4>
+<p>A JSON-RPC 2.0 error object, throwable as an exception.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(int $code, string $message, public readonly array $data = [], ?\Throwable $previous = null)</code></td><td></td></tr>
+<tr><td><code>code(): int</code></td><td></td></tr>
+<tr><td><code>static parseError(): self</code></td><td></td></tr>
+<tr><td><code>static invalidRequest(string $why = &#039;&#039;): self</code></td><td></td></tr>
+<tr><td><code>static methodNotFound(string $method): self</code></td><td></td></tr>
+<tr><td><code>static invalidParams(string $why): self</code></td><td></td></tr>
+<tr><td><code>static internal(string $why, ?\Throwable $previous = null): self</code></td><td></td></tr>
+<tr><td><code>static fromWire(array $wire): self</code></td><td>Build from an already-shape-checked wire map ({code:int, message:string, data?:map}).</td></tr>
+<tr><td><code>standardCode(): ?ErrorCode</code></td><td></td></tr>
+<tr><td><code>wireArray(): array</code></td><td>Wire form of the error object (data omitted when empty).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-protocol-rpcresponse"><code>RpcResponse</code> <small>final class</small></h4>
+<p>An incoming JSON-RPC response frame: exactly one of result or error, plus the id of the request it answers.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static ok(int|string|null $id, mixed $result): self</code></td><td></td></tr>
+<tr><td><code>static failure(int|string|null $id, RpcError $error): self</code></td><td></td></tr>
+<tr><td><code>id(): int|string|null</code></td><td></td></tr>
+<tr><td><code>isError(): bool</code></td><td></td></tr>
+<tr><td><code>hasResult(): bool</code></td><td></td></tr>
+<tr><td><code>result(): mixed</code></td><td></td></tr>
+<tr><td><code>error(): ?RpcError</code></td><td></td></tr>
+<tr><td><code>key(): string</code></td><td>String spelling used for pending-call matching.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-wsrpc-transport">SugarCraft\WsRpc\Transport</h3>
+<h4 id="api-sugarcraft-wsrpc-transport-frame"><code>Frame</code> <small>final class</small></h4>
+<p>RFC 6455 §5 wire frames: opcode constants, close-code constants, and the client-side encoders. Client-to-server frames are always masked (§5.3); the XOR masking is applied here so callers never handle key bytes.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static text(string $payload): string</code></td><td>Encode a masked TEXT frame carrying UTF-8 payload.</td></tr>
+<tr><td><code>static control(int $opcode, string $payload = &#039;&#039;): string</code></td><td>Encode a masked control frame (PING or PONG). Control payloads must be &lt;=125 bytes and unfragmented (§5.5); callers that pass more are refused.</td></tr>
+<tr><td><code>static close(int $code, string $reason = &#039;&#039;): string</code></td><td>Encode a masked CLOSE frame. The reason is truncated to the wire cap on a UTF-8 boundary so the remaining bytes never split a codepoint.</td></tr>
+<tr><td><code>static ping(string $payload = &#039;&#039;): string</code></td><td></td></tr>
+<tr><td><code>static pong(string $payload = &#039;&#039;): string</code></td><td></td></tr>
+<tr><td><code>static isSendableCloseCode(int $code): bool</code></td><td>Is this close code legal for a client to SEND? Reserved codes (1005, 1006, 1015) and handshake-failure codes are status-only.</td></tr>
+<tr><td><code>static echoableCloseCode(int $code): int</code></td><td>Map any close code to one we may legally echo: non-sendable inputs fall back to a generic internal error rather than an invalid close.</td></tr>
+<tr><td><code>static isReceivableCloseCode(int $code): bool</code></td><td>Is this close code legal to have been RECEIVED on the wire? 1005/1006/1015 are status placeholders that must never appear in a frame; 1015 is expressly disallowed (§7.4).</td></tr>
+<tr><td><code>static opcodeName(int $opcode): string</code></td><td>Human-readable opcode name for exception messages.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-framedecoder"><code>FrameDecoder</code> <small>final class</small></h4>
+<p>Incremental RFC 6455 §5.2 frame reader with the full server-to-client validity policy enforced fail-loud: inbound frames must be unmasked, RSV-free, canonically length-encoded, and every violation is reported to the transport as a close action (§5.5.1 codes), never silently swallowed.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(callable $onText, callable $onPing, callable $onPong, callable $onClose, callable $onProtocolError, private readonly int $maxMessageBytes = 4194304)</code></td><td></td></tr>
+<tr><td><code>push(string $bytes): void</code></td><td>Feed raw bytes from the socket. Every complete, valid frame is emitted through the wired callbacks in order; a partial frame stays buffered.</td></tr>
+<tr><td><code>isTerminated(): bool</code></td><td>Has the decoder reached its terminal state (violation, CLOSE, or the unsupported-data policy action)?</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-handshake"><code>Handshake</code> <small>final class</small></h4>
+<p>Builds and validates the RFC 6455 §4.2.1 opening handshake, as pure string functions with no I/O — the transport wires them to a socket, tests wire them to fixtures.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static clientKey(): string</code></td><td></td></tr>
+<tr><td><code>static acceptValue(string $key): string</code></td><td>The clientKey() a server must hash into the reply&#039;s accept value.</td></tr>
+<tr><td><code>static request(string $key, WsUrl $url, array $subprotocols = [], array $headers = []): string</code></td><td></td></tr>
+<tr><td><code>static parseResponse(string $head, string $key, array $offered = []): HandshakeOutcome</code></td><td>Validate a complete reply header block against the expectations of a client that sent the given key. Throws HandshakeException naming every rejection cause; returns the negotiated HandshakeOutcome.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-handshakeoutcome"><code>HandshakeOutcome</code> <small>final class</small></h4>
+<p>The negotiated result of a successful opening handshake: which subprotocol (if any) the server selected, and the raw response headers it sent.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly ?string $chosenSubprotocol, public readonly array $headers = [])</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-inmemorytransport"><code>InMemoryTransport</code> <small>final class</small></h4>
+<p>A scripted, hermetic transport for tests and in-process peers: no sockets, no timers. A fake server drives it by pushing messages and recording the frames the client sent.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly ?string $subprotocol = null)</code></td><td></td></tr>
+<tr><td><code>connect(): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>openConnection(): void</code></td><td>Script the successful completion of the (simulated) handshake.</td></tr>
+<tr><td><code>pushText(string $text): void</code></td><td>Deliver a TEXT message from the fake server to the client.</td></tr>
+<tr><td><code>pushBinary(): void</code></td><td>Deliver a server-side BINARY frame: the text-only policy responds by closing with 1003, exactly as the live transport does.</td></tr>
+<tr><td><code>injectClose(int $code, string $reason = &#039;&#039;, bool $wasClean = true): void</code></td><td>Deliver a CLOSE frame the server initiated (code, reason) — after this the fake peer is gone; the client&#039;s onClose listeners fire once.</td></tr>
+<tr><td><code>setCongested(bool $congested): void</code></td><td>Simulate the write side stalling: the next send() returns false until releaseCongestion() flushes the queue and fires onDrain.</td></tr>
+<tr><td><code>releaseCongestion(): void</code></td><td>End the stall: deliver queued sends and fire drain listeners.</td></tr>
+<tr><td><code>send(string $text): bool</code></td><td>Congestion contract (see WebSocketTransport::send): TRUE when the bytes are accepted, FALSE when refused — refused bytes are NOT recorded, the caller keeps ownership and retries on drain.</td></tr>
+<tr><td><code>close(int $code = Frame::CLOSE_NORMAL, string $reason = &#039;&#039;): void</code></td><td></td></tr>
+<tr><td><code>isOpen(): bool</code></td><td></td></tr>
+<tr><td><code>localSubprotocol(): ?string</code></td><td></td></tr>
+<tr><td><code>onOpen(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>onData(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>onClose(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>onDrain(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>sentTexts(): array</code></td><td>Everything the client asked us to send, in order.</td></tr>
+<tr><td><code>sentCount(): int</code></td><td>How many frames were sent — convenience for count-style assertions.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-transportconfig"><code>TransportConfig</code> <small>final class</small></h4>
+<p>Immutable transport knobs: subprotocols, headers, timeouts, sizing, liveness.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>withSubprotocols(array $subprotocols): self</code></td><td></td></tr>
+<tr><td><code>withHeaders(array $headers): self</code></td><td></td></tr>
+<tr><td><code>withConnectTimeout(?float $seconds): self</code></td><td>Connect/handshake deadline in seconds; null applies the transport default.</td></tr>
+<tr><td><code>withMaxMessageBytes(int $bytes): self</code></td><td></td></tr>
+<tr><td><code>withTlsVerify(bool $verify): self</code></td><td>Turn certificate verification off — for pinning/lab setups only; refuse to pretend it is safe.</td></tr>
+<tr><td><code>withPingInterval(?float $seconds): self</code></td><td>Keepalive cadence in seconds; null disables pinging.</td></tr>
+<tr><td><code>withPongTimeout(float $seconds): self</code></td><td>How long to wait for the pong before declaring the peer dead.</td></tr>
+<tr><td><code>subprotocols(): array</code></td><td></td></tr>
+<tr><td><code>headers(): array</code></td><td></td></tr>
+<tr><td><code>connectTimeout(): ?float</code></td><td></td></tr>
+<tr><td><code>tlsVerify(): bool</code></td><td></td></tr>
+<tr><td><code>maxMessageBytes(): int</code></td><td></td></tr>
+<tr><td><code>pingInterval(): ?float</code></td><td></td></tr>
+<tr><td><code>pongTimeout(): float</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-transportinterface"><code>TransportInterface</code> <small>interface</small></h4>
+<p>The event contract every sugar-ws-rpc transport fulfils.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>connect(): \React\Promise\PromiseInterface</code></td><td>Begin establishing the session. Resolves null once OPEN. Repeat calls return the same promise.</td></tr>
+<tr><td><code>send(string $text): bool</code></td><td>Send a text message. Returns false when the socket is congested (message not accepted).</td></tr>
+<tr><td><code>close(int $code = Frame::CLOSE_NORMAL, string $reason = &#039;&#039;): void</code></td><td>Initiate a close handshake; code must be in the sendable set (see Frame::echoableCloseCode).</td></tr>
+<tr><td><code>isOpen(): bool</code></td><td></td></tr>
+<tr><td><code>localSubprotocol(): ?string</code></td><td>The negotiated subprotocol (one of the offered list), or null. Available after connect resolves.</td></tr>
+<tr><td><code>onOpen(callable $listener): void</code></td><td>Register a listener fired when the session reaches OPEN.</td></tr>
+<tr><td><code>onData(callable $listener): void</code></td><td>Register a listener fired per inbound text message: fn(string $text): void.</td></tr>
+<tr><td><code>onClose(callable $listener): void</code></td><td>Register a listener fired exactly once at teardown: fn(int $code, string $reason, bool $wasClean): void.</td></tr>
+<tr><td><code>onDrain(callable $listener): void</code></td><td>Register a listener fired when a congested transport accepts more data.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-wsrpc-transport-websockettransport"><code>WebSocketTransport</code> <small>final class</small></h4>
+<p>The production TransportInterface: speaks RFC 6455 over a real socket, driven by a react/event-loop.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static open(WsUrl $url, ?TransportConfig $config = null, ?LoopInterface $loop = null): self</code></td><td>Build a transport for the URL; the dial happens in connect().</td></tr>
+<tr><td><code>static forStream($stream, WsUrl $url, ?TransportConfig $config = null, ?LoopInterface $loop = null, ?string $key = null): self</code></td><td>Test seam: attach to an already connected stream (e.g. one end of stream_socket_pair()) and run the real handshake + framing over it — no TCP involved. $key lets a scripted peer compute the accept.</td></tr>
+<tr><td><code>connect(): PromiseInterface</code></td><td>Dial (if needed) and run the opening handshake; resolves null when the connection is usable. Rejects with TransportException (dial), HandshakeException (refusal/timeout) or ConnectionClosedException (already closed).</td></tr>
+<tr><td><code>send(string $text): bool</code></td><td>Send a TEXT frame. Returns true when the bytes were fully accepted; false means the socket was backed up and the frame was REFUSED (not queued) — the caller&#039;s outbox owns it until onDrain(). Throws when the connection is not open.</td></tr>
+<tr><td><code>close(int $code = Frame::CLOSE_NORMAL, string $reason = &#039;&#039;): void</code></td><td>Send a CLOSE frame (echo-mapped to a sendable code) and start the grace window; the peer&#039;s echo or the deadline ends the stream.</td></tr>
+<tr><td><code>isOpen(): bool</code></td><td></td></tr>
+<tr><td><code>localSubprotocol(): ?string</code></td><td></td></tr>
+<tr><td><code>onOpen(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>onData(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>onClose(callable $listener): void</code></td><td></td></tr>
+<tr><td><code>onDrain(callable $listener): void</code></td><td></td></tr>
+</tbody>
+</table>
 
-    <h2 style="margin-top: 40px;">Status</h2>
-    <p>The package currently ships only its PSR-4 wiring under <code>SugarCraft\WsRpc\</code>. No public API exists yet, so there is no quickstart to show. The channel bundles keep their own serve-bridge socket code until the transport lands here.</p>
+    <h2 id="status" style="margin-top: 40px;">Status</h2>
+    <p>The full public API ships: the <code>Protocol\</code> codec (<code>JsonRpc</code>, <code>Request</code>, <code>RpcResponse</code>, <code>RpcError</code>), the <code>Transport\</code> layer (<code>WebSocketTransport</code> over real streams, <code>InMemoryTransport</code> for tests, <code>Handshake</code>/<code>Frame</code>/<code>FrameDecoder</code> per RFC 6455), and the <code>Client\RpcClient</code> facade with batching, cancellation, outbox congestion handling, and reconnect backoff. A 270-test hermetic suite covers it without a single TCP socket.</p>
+    </div>
+  </div>
+</section>
 </main>
 
 <footer class="footer">
