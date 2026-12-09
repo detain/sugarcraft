@@ -143,6 +143,20 @@ final class PrometheusFileBackend implements Backend
     /** @var array<string,bool> Tracks descriptor-emitted per family within one flush() cycle. */
     private array $descriptorEmittedForFlush = [];
 
+    /**
+     * P3-6 incremental render: series key -> its fully rendered sample block
+     * (metric lines; HELP/TYPE headers are NOT part of it). Bytes are
+     * re-encoded only when the series is dirty, was never rendered, or was
+     * dropped by reclaim/remove - a large-cardinality run no longer pays the
+     * sprintf/sweep cost for every unchanged sample. Bucket boundaries are
+     * constructor-fixed and every value mutation raises its series' dirty
+     * flag at the emit door, so cached bytes can never go stale underneath
+     * the accumulator.
+     *
+     * @var array<string,string>
+     */
+    private array $renderCache = [];
+
     /** @var array<string,array{0:string,1:array<string,string>}> First raw (name, tags) seen per storage key — the collision detector's memory. */
     private array $rawFacts = [];
 
@@ -309,7 +323,7 @@ final class PrometheusFileBackend implements Backend
         if (count($this->familyKeys[$family]) >= $this->maxSeriesPerFamily) {
             $oldest = array_key_first($this->familyKeys[$family]);
             if ($oldest !== null) {
-                unset($accumulator[$oldest], $dirty[$oldest], $this->rawFacts[$oldest], $this->familyKeys[$family][$oldest]);
+                unset($accumulator[$oldest], $dirty[$oldest], $this->rawFacts[$oldest], $this->renderCache[$oldest], $this->familyKeys[$family][$oldest]);
             }
         }
         $this->familyKeys[$family][$key] = true;
@@ -409,31 +423,31 @@ final class PrometheusFileBackend implements Backend
         $this->dirtyExposition = true;
     }
 
-    public function flush(): void
+    /**
+     * The backend's current state as Prometheus text exposition bytes,
+     * WITHOUT writing the file or consuming any dirty state (P3-6). This is
+     * the scrape surface: a pull consumer that renders straight from the
+     * backend (rather than reading the textfile) gets exactly the bytes a
+     * successful flush() would publish, under the same fail-loud integrity
+     * guards. Repeated scrapes of an idle backend reuse the incremental
+     * render cache and never re-encode unchanged series.
+     */
+    public function exposition(): string
     {
-        // The dirty flags gate the write (sugar-metrics-024): a timer-flushed
-        // idle process used to pay a rebuild + fsync + atomic rename of
-        // byte-identical content on every tick because nothing read the flags
-        // it maintained. An idle flush now returns untouched when nothing has
-        // changed since the last write AND the published file still exists —
-        // its disappearance is the consumer's reset signal, and the next
-        // flush republishes the full state even with no new emits. A backend
-        // that recorded nothing still publishes once (file-missing leg), so
-        // the file always materialises for watching collectors.
-        if (\file_exists($this->path)
-            && !$this->dirtyExposition
-            && $this->dirtyCounters === []
-            && $this->dirtyGauges === []
-            && $this->dirtyHistograms === []
-            && $this->dirtyUpDownCounters === []
-            && $this->dirtyAsyncCounters === []
-            && $this->dirtyAsyncGauges === []) {
-            return;
-        }
+        return $this->render();
+    }
 
+    /**
+     * Build the whole exposition body from the accumulators + descriptors.
+     * Shared by flush() and exposition() so the file surface and the scrape
+     * surface can never drift apart; per-series bytes are cached
+     * (renderCache) and only dirty or never-rendered series re-encode.
+     */
+    private function render(): string
+    {
         $body = '';
 
-        // Reset per-flush emission tracking.
+        // Reset per-render emission tracking.
         $this->typeEmittedForFlush = [];
         $this->descriptorEmittedForFlush = [];
 
@@ -495,52 +509,79 @@ final class PrometheusFileBackend implements Backend
         };
 
         // The textfile is rewritten whole on every WRITE, so each series is
-        // emitted exactly once from its accumulator (insertion order). The
-        // dirty flags gate that write above (sugar-metrics-024) and are reset
-        // here, on the path that actually published.
+        // emitted exactly once from its accumulator (insertion order). P3-6
+        // makes the render itself incremental: unchanged series reuse their
+        // cached bytes and only dirty-or-never-rendered series pay the
+        // re-encode. The dirty flags gate the write (sugar-metrics-024) and
+        // are cleared by flush() only once the publish SUCCEEDED, so a
+        // staging failure leaves the next flush retrying the rebuild.
         foreach ($this->counters as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
             $guard($name, $labels);
-            $body .= $this->headerFor($name, 'counter') . $this->metricLine($name, $labels, $val);
+            if (isset($this->dirtyCounters[$key]) || !isset($this->renderCache[$key])) {
+                $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
+            }
+            $body .= $this->headerFor($name, 'counter') . $this->renderCache[$key];
         }
         foreach ($this->upDownCounters as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
             $guard($name, $labels);
-            $body .= $this->headerFor($name, 'gauge') . $this->metricLine($name, $labels, $val);
+            if (isset($this->dirtyUpDownCounters[$key]) || !isset($this->renderCache[$key])) {
+                $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
+            }
+            $body .= $this->headerFor($name, 'gauge') . $this->renderCache[$key];
         }
         foreach ($this->asyncCounters as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
             $guard($name, $labels);
-            $body .= $this->headerFor($name, 'counter') . $this->metricLine($name, $labels, $val);
+            if (isset($this->dirtyAsyncCounters[$key]) || !isset($this->renderCache[$key])) {
+                $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
+            }
+            $body .= $this->headerFor($name, 'counter') . $this->renderCache[$key];
         }
         foreach ($this->asyncGauges as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
             $guard($name, $labels);
-            $body .= $this->headerFor($name, 'gauge') . $this->metricLine($name, $labels, $val);
+            if (isset($this->dirtyAsyncGauges[$key]) || !isset($this->renderCache[$key])) {
+                $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
+            }
+            $body .= $this->headerFor($name, 'gauge') . $this->renderCache[$key];
         }
         foreach ($this->gauges as $key => $val) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
             $guard($name, $labels);
-            $body .= $this->headerFor($name, 'gauge') . $this->metricLine($name, $labels, $val);
+            if (isset($this->dirtyGauges[$key]) || !isset($this->renderCache[$key])) {
+                $this->renderCache[$key] = $this->metricLine($name, $labels, $val);
+            }
+            $body .= $this->headerFor($name, 'gauge') . $this->renderCache[$key];
         }
         foreach ($this->histograms as $key => $h) {
             [$name, $labels] = $splits[$key] ?? self::splitKey($key);
-            $body .= $this->headerFor($name, 'histogram');
-            // Bucket lines carry a derived identity: the user `le` refusal
-            // in histogram() plus the duplicate-series guard below keep the
-            // derived family names from racing real metrics of the same name.
+            // The duplicate-series guards run on EVERY render - the guard set
+            // is about identities across the whole exposition, so cached
+            // bytes still participate in the collision scan.
             foreach ($this->buckets as $b) {
-                $bucketLabels = self::buildBucketLabels($labels, (string) $b);
-                $guard($name . '_bucket', $bucketLabels);
-                $body .= "{$name}_bucket" . $bucketLabels . ' ' . $h['buckets'][(string) $b] . "\n";
+                $guard($name . '_bucket', self::buildBucketLabels($labels, (string) $b));
             }
-            $infLabels = self::buildBucketLabels($labels, '+Inf');
-            $guard($name . '_bucket', $infLabels);
-            $body .= "{$name}_bucket" . $infLabels . ' ' . $h['buckets']['+Inf'] . "\n";
+            $guard($name . '_bucket', self::buildBucketLabels($labels, '+Inf'));
             $guard($name . '_count', $labels);
-            $body .= "{$name}_count{$labels} {$h['count']}\n";
             $guard($name . '_sum', $labels);
-            $body .= "{$name}_sum{$labels} " . self::fmt($h['sum']) . "\n";
+            if (isset($this->dirtyHistograms[$key]) || !isset($this->renderCache[$key])) {
+                $block = '';
+                // Bucket lines carry a derived identity: the user `le` refusal
+                // in histogram() plus the duplicate-series guard above keep
+                // the derived family names from racing real metrics.
+                foreach ($this->buckets as $b) {
+                    $bucketLabels = self::buildBucketLabels($labels, (string) $b);
+                    $block .= "{$name}_bucket" . $bucketLabels . ' ' . $h['buckets'][(string) $b] . "\n";
+                }
+                $infLabels = self::buildBucketLabels($labels, '+Inf');
+                $block .= "{$name}_bucket" . $infLabels . ' ' . $h['buckets']['+Inf'] . "\n";
+                $block .= "{$name}_count{$labels} {$h['count']}\n";
+                $block .= "{$name}_sum{$labels} " . self::fmt($h['sum']) . "\n";
+                $this->renderCache[$key] = $block;
+            }
+            $body .= $this->headerFor($name, 'histogram') . $this->renderCache[$key];
         }
 
         // --- Un-sampled descriptors: declare families the file does not
@@ -554,13 +595,33 @@ final class PrometheusFileBackend implements Backend
             $body .= "# TYPE {$name} {$descriptor->type}\n";
         }
 
-        $this->dirtyCounters = [];
-        $this->dirtyGauges = [];
-        $this->dirtyHistograms = [];
-        $this->dirtyUpDownCounters = [];
-        $this->dirtyAsyncCounters = [];
-        $this->dirtyAsyncGauges = [];
-        $this->dirtyExposition = false;
+
+        return $body;
+    }
+
+    public function flush(): void
+    {
+        // The dirty flags gate the write (sugar-metrics-024): a timer-flushed
+        // idle process used to pay a rebuild + fsync + atomic rename of
+        // byte-identical content on every tick because nothing read the flags
+        // it maintained. An idle flush now returns untouched when nothing has
+        // changed since the last write AND the published file still exists —
+        // its disappearance is the consumer's reset signal, and the next
+        // flush republishes the full state even with no new emits. A backend
+        // that recorded nothing still publishes once (file-missing leg), so
+        // the file always materialises for watching collectors.
+        if (\file_exists($this->path)
+            && !$this->dirtyExposition
+            && $this->dirtyCounters === []
+            && $this->dirtyGauges === []
+            && $this->dirtyHistograms === []
+            && $this->dirtyUpDownCounters === []
+            && $this->dirtyAsyncCounters === []
+            && $this->dirtyAsyncGauges === []) {
+            return;
+        }
+
+        $body = $this->render();
 
         // Staging lifecycle (sugar-metrics-028/029/055/056/057 — one sweep):
         //  * name: `<path>.<pid>-<entropy>.tmp` — ending in `.tmp` is node_exporter's
@@ -647,6 +708,14 @@ final class PrometheusFileBackend implements Backend
                 'dest' => Util::displaySafe($this->path),
             ]));
         }
+        $this->dirtyCounters = [];
+        $this->dirtyGauges = [];
+        $this->dirtyHistograms = [];
+        $this->dirtyUpDownCounters = [];
+        $this->dirtyAsyncCounters = [];
+        $this->dirtyAsyncGauges = [];
+        $this->dirtyExposition = false;
+
         // Best-effort: publish the rename into the directory itself. A failure
         // here does not undo the success — the body is durably reachable until
         // a hard power loss steps on the unflushed directory entry.
@@ -715,6 +784,7 @@ final class PrometheusFileBackend implements Backend
             $this->upDownCounters[$key], $this->dirtyUpDownCounters[$key],
             $this->asyncCounters[$key], $this->dirtyAsyncCounters[$key],
             $this->asyncGauges[$key], $this->dirtyAsyncGauges[$key],
+            $this->renderCache[$key],
         );
         $this->evictSideTables($key);
         // Reclaim changes what the next exposition must say (the series
@@ -756,6 +826,7 @@ final class PrometheusFileBackend implements Backend
         $this->rawFacts = [];
         $this->rawDescriptors = [];
         $this->familyKeys = [];
+        $this->renderCache = [];
     }
 
     /**
