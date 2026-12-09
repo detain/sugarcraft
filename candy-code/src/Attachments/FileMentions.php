@@ -80,6 +80,9 @@ final class FileMentions
     /** Most directory entries one completion looks at. */
     private const COMPLETION_SCAN_LIMIT = 2000;
 
+    /** The complete PNG signature (ISO 15948 §5.2). */
+    private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
+
     /**
      * `@path` or `@"path with spaces"`, at the start or after whitespace. The
      * lookbehind is what keeps `me@example.com` prose.
@@ -267,6 +270,23 @@ final class FileMentions
     }
 
     /**
+     * The image media type a mention attaches, or null. {@see sniffImage()} keeps
+     * sugar-image's label for a PNG whose signature tail is damaged, because the
+     * ImageSource paths decode the stream and refuse it there. A mention attaches
+     * its bytes unvalidated, so a damaged PNG prefix is not an attachable image:
+     * it falls through to the binary refusal instead of reaching a vision wire.
+     */
+    private static function attachableImageMime(string $head): ?string
+    {
+        $mime = self::sniffImage($head);
+        if ($mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE)) {
+            return null;
+        }
+
+        return $mime;
+    }
+
+    /**
      * The media type of document bytes, by magic number - PDF, the one
      * document type a wire here carries as its own block (CTX-2) - or null.
      */
@@ -303,7 +323,7 @@ final class FileMentions
 
         try {
             $head = (string) fread($handle, 16);
-            $mime = self::sniffImage($head);
+            $mime = self::attachableImageMime($head);
 
             if ($mime !== null) {
                 if ($size > self::IMAGE_MAX_BYTES) {
