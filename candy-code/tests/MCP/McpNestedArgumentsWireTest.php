@@ -239,15 +239,17 @@ final class McpNestedArgumentsWireTest extends TestCase
     }
 
     /**
-     * Structural arm of the same finding: all three transports must carry the
-     * ONE lookup shape. A future fourth copy, or one sibling quietly keeping
-     * the scan, reddens here — the triplication was the finding's symptom.
+     * Structural arm of the same finding: every server-side lookup must carry
+     * the ONE memoised shape. The two HTTP-family transports share it through
+     * DispatchesProviderRequests; ClaudeCodeMcpServer still carries its own
+     * copy, so the scan runs over those two files. A re-spreading copy (a
+     * server class growing its own, or a fourth transport without the memo)
+     * reddens here — the triplication was the finding's symptom.
      */
     public function testEveryServerSchemaLookupIsTheMemoisedIndex(): void
     {
         $files = [
-            'HttpMcpServer.php',
-            'SseMcpServer.php',
+            'DispatchesProviderRequests.php',
             'ClaudeCodeMcpServer.php',
         ];
         $root = dirname(__DIR__, 2) . '/src/MCP/';

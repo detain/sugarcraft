@@ -80,6 +80,7 @@ use SugarCraft\McpClient\RequestIdSequence;
 final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptProvider, AnswersServerRequests
 {
     use WalksProviderPages;
+    use DispatchesProviderRequests;
     /** The revision this transport exists for; nothing else speaks `endpoint`. */
     public const PROTOCOL_VERSION = '2024-11-05';
 
@@ -230,14 +231,6 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
      *  (see the FORK SAFETY note on the class). */
     private ?int $sessionPid = null;
 
-    /** The endpoint this server was configured with. The auth notice prints
-     *  exactly this URL because it is the key `mcp auth login` stores under —
-     *  never the server-published POST target (see THE ORIGIN LAW). */
-    public function endpoint(): string
-    {
-        return $this->url;
-    }
-
     public function start(): void
     {
         if ($this->initialized) {
@@ -283,106 +276,6 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     {
         return $this->initialized && !$this->streamLost;
     }
-
-    /**
-     * @return array<McpTool>
-     */
-    public function listTools(): array
-    {
-        return $this->tools;
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function callTool(string $toolName, array $args): array
-    {
-        try {
-            $data = $this->exchange('tools/call', [
-                'name' => $toolName,
-                'arguments' => $args === [] ? new \stdClass() : ArgumentShape::conform($args, $this->inputSchemaOf($toolName)),
-            ]);
-
-            if ($data === null) {
-                return ['error' => 'Invalid response'];
-            }
-
-            if (array_key_exists('error', $data)) {
-                $error = $data['error'];
-
-                return ['error' => is_string($error) ? $error : 'JSON-RPC error' . self::describeError($error)];
-            }
-
-            return $data['result'] ?? ['error' => 'Tool call failed'];
-        } catch (\Exception $e) {
-            return ['error' => $e->getMessage()];
-        }
-    }
-
-    /**
-     * @return array<array-key,mixed>
-     */
-    private function inputSchemaOf(string $toolName): array
-    {
-        if ($this->schemaIndexSource !== $this->tools) {
-            $indexed = [];
-            foreach ($this->tools as $tool) {
-                if (!array_key_exists($tool->name, $indexed)) {
-                    $indexed[$tool->name] = $tool->inputSchema;
-                }
-            }
-
-            $this->schemaIndex = $indexed;
-            $this->schemaIndexSource = $this->tools;
-        }
-
-        return $this->schemaIndex[$toolName] ?? [];
-    }
-
-    /**
-     * @return list<array<mixed>> raw `resources` rows — RAW BYTES LAW, see {@see McpResourceProvider}
-     */
-    public function listResources(): array
-    {
-        return $this->collectProviderPages('resources/list', 'resources');
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function readResource(string $uri): array
-    {
-        return $this->requireProviderResult('resources/read', $this->exchange('resources/read', ['uri' => $uri]));
-    }
-
-    /**
-     * @return list<array<mixed>> raw `prompts` rows
-     */
-    public function listPrompts(): array
-    {
-        return $this->collectProviderPages('prompts/list', 'prompts');
-    }
-
-    /**
-     * @param array<string,mixed> $arguments
-     * @return array<mixed>
-     */
-    public function prompt(string $name, array $arguments = []): array
-    {
-        return $this->requireProviderResult(
-            'prompts/get',
-            $this->exchange('prompts/get', ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments]),
-        );
-    }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::prompt()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getPrompt(string $name, array $arguments = []): array { return $this->prompt($name, $arguments); }
 
     // ------------------------------------------------------------------
     // Session establishment
@@ -594,6 +487,17 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     // ------------------------------------------------------------------
 
     /**
+     * {@see DispatchesProviderRequests::providerRequest()} — the seam the
+     * shared provider surface calls. Every movable call site used to read
+     * `$this->exchange($method, $params)` verbatim; this forwards to this
+     * class's own session machine, so the wire behavior is unchanged.
+     */
+    protected function providerRequest(string $method, ?array $params): ?array
+    {
+        return $this->exchange($method, $params);
+    }
+
+    /**
      * One POST + one stream wait. A forked child runs {@see establishSession()}
      * first — on its own socket, into its own session — because the reply it
      * awaits could never arrive on the parent's stream.
@@ -774,63 +678,6 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     }
 
     /**
-     * Fork-safety on the POST side, same law as {@see HttpMcpServer}: outside
-     * the session's owner process the inherited curl handle still holds the
-     * owner's keep-alive socket, so every POST rides a fresh connection that
-     * is closed afterwards. (A MockHandler ignores these.)
-     *
-     * @return array<string, mixed>
-     */
-    private function connectionOptions(): array
-    {
-        if ($this->ids->isOwner() || !\defined('CURLOPT_FRESH_CONNECT')) {
-            return [];
-        }
-
-        return ['curl' => [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true]];
-    }
-
-    /**
-     * Headers for every message this transport sends: configured statics plus
-     * the stored OAuth bearer when one exists for the configured URL, static
-     * `Authorization` winning over the store — the E695 precedence and the
-     * per-request refresh consult, same law as {@see HttpMcpServer} carries.
-     * The store is keyed on the CONFIGURED URL, never on the server-published
-     * target: the origin lock already guarantees the two agree in scheme,
-     * host and port, and the key an operator logs in with must be the key
-     * looked up.
-     *
-     * @return array<string, string>
-     */
-    private function requestHeaders(): array
-    {
-        if ($this->authStore === null || $this->hasStaticAuthorization()) {
-            return $this->headers;
-        }
-
-        $entry = $this->authStore->oauth()->validAuthFor($this->url);
-        if ($entry === null || $entry->accessToken === '') {
-            return $this->headers;
-        }
-
-        $headers = $this->headers;
-        $headers['Authorization'] = 'Bearer ' . $entry->accessToken;
-
-        return $headers;
-    }
-
-    private function hasStaticAuthorization(): bool
-    {
-        foreach (array_keys($this->headers) as $headerName) {
-            if (strcasecmp((string) $headerName, 'Authorization') === 0) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Configured/bearer headers minus the transport-owned names — the GET's
      * header set exactly (`Accept` rides the request line above it, and the
      * stream must NOT be advertised as accepting `application/json`).
@@ -981,120 +828,9 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
         }
     }
 
-    /** Whether any desk exists to route inbound server traffic to (C-MCP-3.c). */
-    private function hasDesk(): bool
-    {
-        return $this->activeHandler !== null || $this->defaultHandler !== null;
-    }
-
-    /**
-     * @param (\Closure(array<string,mixed>): void)|null $onWait progress-notification sink — receives the raw params map
-     */
-    public function callToolAnsweringRequests(
-        string $toolName,
-        array $args,
-        ?\Closure $onWait = null,
-        ?McpServerRequests $serverRequests = null,
-    ): array {
-        $inner = $serverRequests?->handler();
-        $previous = $this->activeHandler;
-        $this->activeHandler = static function (string $method, ?array $params, bool $isNotification) use ($inner, $onWait): ?array {
-            if ($isNotification && $onWait !== null && $method === McpServerRequests::PROGRESS_METHOD) {
-                $onWait($params ?? []);
-            }
-
-            return $inner?->__invoke($method, $params, $isNotification);
-        };
-
-        try {
-            return $this->callTool($toolName, $args);
-        } finally {
-            $this->activeHandler = $previous;
-        }
-    }
-
     // ------------------------------------------------------------------
     // Reply-shape gates (the wording family every transport shares)
     // ------------------------------------------------------------------
-
-    /**
-     * @param array<mixed>|null $data
-     * @return array<McpTool>
-     */
-    private function collectToolPages(?array $data): array
-    {
-        $tools = $this->requireToolsListPage($data, 1);
-        $seenCursors = [];
-
-        for ($page = 2; $page <= self::MAX_TOOL_PAGES; $page++) {
-            $cursor = $data['result']['nextCursor'] ?? null;
-
-            if (!is_string($cursor) || $cursor === '') {
-                return $tools;
-            }
-
-            if (isset($seenCursors[$cursor])) {
-                throw new \RuntimeException(
-                    'tools/list repeated cursor ' . $cursor . ' at page ' . $page
-                    . ' — refusing to walk a pagination loop',
-                );
-            }
-            $seenCursors[$cursor] = true;
-
-            $data = $this->exchange('tools/list', ['cursor' => $cursor]);
-            $tools = array_merge($tools, $this->requireToolsListPage($data, $page));
-        }
-
-        throw new \RuntimeException('tools/list still had a nextCursor after '
-            . self::MAX_TOOL_PAGES . ' pages — refusing to cache a truncated roster');
-    }
-
-    /**
-     * @param array<mixed>|null $data
-     * @return array<McpTool>
-     */
-    private function requireToolsListPage(?array $data, int $page): array
-    {
-        $suffix = $page === 1 ? '' : ' (page ' . $page . ')';
-
-        if ($data === null) {
-            throw new \RuntimeException('tools/list returned an invalid response' . $suffix);
-        }
-
-        if (isset($data['error'])) {
-            throw new \RuntimeException('tools/list refused' . self::describeError($data['error']) . $suffix);
-        }
-
-        if (!array_key_exists('result', $data)) {
-            throw new \RuntimeException('tools/list returned no result' . $suffix);
-        }
-
-        return $this->parseTools($data);
-    }
-
-    /**
-     * Walk a paginated provider list to its end. MCP-4 (audit re-run F-2):
-     * the loop and the envelope gate are the ONE shared
-     * {@see WalksProviderPages} implementation; this class contributes only
-     * its wire call and its exact refusal bytes (same wording family as
-     * HttpMcpServer's).
-     *
-     * @return list<array<mixed>>
-     */
-    private function collectProviderPages(string $method, string $key): array
-    {
-        return $this->walkProviderPages(
-            $key,
-            self::MAX_TOOL_PAGES,
-            function (?array $params) use ($method): array {
-                return $this->requireProviderResult($method, $this->exchange($method, $params));
-            },
-            fn (string $cursor, int $page): string => $method . ' repeated cursor ' . $cursor . ' at page ' . $page
-                . ' — refusing to walk a pagination loop',
-            fn (): string => $method . ' still had a nextCursor after '
-                . self::MAX_TOOL_PAGES . ' pages — refusing to return a truncated roster',
-        );
-    }
 
     /**
      * A POST response is delivery only: any 2xx is accepted. A 404 cannot
@@ -1139,53 +875,6 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
             : ($body === '' ? '' : ': ' . mb_strimwidth(trim($body), 0, 200, '…'));
 
         throw new \RuntimeException(trim("HTTP {$status} {$response->getReasonPhrase()}") . $detail);
-    }
-
-    /**
-     * `" (code): message"` for a JSON-RPC error member, whatever its shape —
-     * the formatter family {@see HttpMcpServer::describeError()} carries.
-     */
-    private static function describeError(mixed $error): string
-    {
-        if (!is_array($error)) {
-            return ': ' . (is_string($error) ? $error : (string) json_encode($error, JSON_PARTIAL_OUTPUT_ON_ERROR));
-        }
-
-        $code = $error['code'] ?? null;
-        $message = $error['message'] ?? null;
-
-        return sprintf(
-            '%s: %s',
-            is_int($code) || is_string($code) ? " ({$code})" : '',
-            is_string($message) && $message !== '' ? $message : (string) json_encode($error, JSON_PARTIAL_OUTPUT_ON_ERROR),
-        );
-    }
-
-    /**
-     * @param array<mixed> $response
-     * @return array<McpTool>
-     */
-    private function parseTools(array $response): array
-    {
-        $tools = [];
-        $toolDefs = $response['result']['tools'] ?? [];
-
-        if (!is_array($toolDefs)) {
-            $toolDefs = [];
-        }
-
-        foreach ($toolDefs as $def) {
-            if (!is_array($def)) {
-                continue;
-            }
-
-            $tool = McpTool::tryFromArray($def, $this->name);
-            if ($tool !== null) {
-                $tools[] = $tool;
-            }
-        }
-
-        return $tools;
     }
 
     // ------------------------------------------------------------------
