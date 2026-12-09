@@ -311,8 +311,8 @@ FORCE_COLOR=1 php examples/play.php   # draws into a pipe on purpose; use a real
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly Bird $bird, public readonly array $pipes, public readonly int $score = 0, public readonly bool $crashed = false, public readonly ?string $crashCause = null, public readonly int $tickIndex = 0, public readonly array $highScores = [], public readonly bool $newRecord = false, public readonly bool $started = false, public readonly bool $blurred = false, ?\Closure $rand = null, ?string $configDir = null, public readonly int $frameCols = self::MIN_COLS, public readonly int $frameRows = self::MIN_ROWS, public readonly ?ColorProfile $colorProfile = null, public readonly ?string $quarantinedSave = null, public readonly ?int $settledScore = null)</code></td><td></td></tr>
-<tr><td><code>static start(?\Closure $rand = null, ?string $configDir = null): self</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly Bird $bird, public readonly array $pipes, public readonly int $score = 0, public readonly bool $crashed = false, public readonly ?string $crashCause = null, public readonly int $tickIndex = 0, public readonly array $highScores = [], public readonly bool $newRecord = false, public readonly bool $started = false, public readonly bool $blurred = false, ?\Closure $rand = null, ?string $configDir = null, public readonly int $frameCols = self::MIN_COLS, public readonly int $frameRows = self::MIN_ROWS, public readonly ?ColorProfile $colorProfile = null, public readonly ?string $quarantinedSave = null, public readonly ?int $settledScore = null, public readonly ?KeyBindings $bindings = null)</code></td><td></td></tr>
+<tr><td><code>static start(?\Closure $rand = null, ?string $configDir = null, ?KeyBindings $bindings = null): self</code></td><td></td></tr>
 <tr><td><code>highScores(): array</code></td><td></td></tr>
 <tr><td><code>highScore(): int</code></td><td></td></tr>
 <tr><td><code>tooSmall(): bool</code></td><td>True when the live viewport cannot hold the 62x21 frame (M6).</td></tr>
@@ -358,16 +358,23 @@ FORCE_COLOR=1 php examples/play.php   # draws into a pipe on purpose; use a real
 <h4 id="api-sugarcraft-flappy-tickmsg"><code>TickMsg</code> <small>final class</small></h4>
 <p>Frame-tick. Fired every Game::TICK_SECONDS seconds (~30 fps) by the <code>game-tick</code> subscription that Game::subscriptions() declares — a periodic timer the Program owns, re-armed by the event loop itself (there is no fiber; sugar-core runs on a ReactPHP event loop).</p>
 <h3 id="sugarcraft-flappy-support">SugarCraft\Flappy\Support</h3>
+<h4 id="api-sugarcraft-flappy-support-keymap"><code>Keymap</code> <small>final class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static table(): KeyBindings</code></td><td>The shipped table, built once per process.</td></tr>
+<tr><td><code>static actuates(KeyBindings $keys, KeyMsg $msg, string $id): bool</code></td><td>Does $msg actuate action $id under $keys?</td></tr>
+<tr><td><code>static load(?string $path, KeyBindings $defaults): KeyBindings</code></td><td>Fold the user&#039;s overrides (when the file exists) onto $defaults.</td></tr>
+<tr><td><code>static isKnownToken(string $token): bool</code></td><td>Vocabulary door: one ctrl+ prefix at most (parseChord refuses a repeated modifier, so recursing further would admit a token the registry then throws on); then either a KeyType case value or a single printable character — never the type name &#039;char&#039;.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-flappy-support-version"><code>Version</code> <small>final class</small></h4>
 <p>The version string this tool reports on <code>--version</code>.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static line(): string</code></td><td>The <code>--version</code> line: plain text, newline-terminated, produced by no state and no host probe — the flag must answer anywhere.</td></tr>
-<tr><td><code>static current(): string</code></td><td>The version this process reports: the archive stamp when running from a stamped phar, self::CURRENT everywhere else.</td></tr>
-<tr><td><code>static fromPharMetadata(string $path): ?string</code></td><td>The <code>version</code> a phar archive at $path was built to carry, or null when it names none (unreadable archive, wrong metadata shape, the <code>dev-build</code> sentinel, or an empty stamp). Every refusal is a null, never an exception — <code>--version</code> must answer on a machine whose phar cannot be opened.</td></tr>
-<tr><td><code>static versionFromMetadata(mixed $metadata): ?string</code></td><td>The judgement on the stamp itself, split out because the archive-open leg is unreachable from a suite that must not build phars: the release namespace strip, the <code>dev-build</code> refusal, and the wrong-type nulls are a pure function over what <code>getMetadata()</code> answers.</td></tr>
-<tr><td><code>static hostArchive(): string</code></td><td>The filesystem path of the phar this process was launched from, or &#039;&#039; when it was not launched from one — the two-identity law measured on candy-code&#039;s real builds and pinned by the bin autoload guard: inside archive-loaded code <code>Phar::running(false)</code> answers the archive path, while the stub context answers &#039;&#039; and there a &#039;.phar&#039;-suffixed <code>__DIR__</code> is the enclosing archive.</td></tr>
+<tr><td><code>static current(): string</code></td><td>The version this process reports: the archive stamp when running from a stamped phar, self::CURRENT everywhere else. The &#039;&#039; the class_exists arm answers is exactly what PharVersion::withPharPath() treats as &quot;no host archive&quot;.</td></tr>
 </tbody>
 </table>
 
