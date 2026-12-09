@@ -27,7 +27,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mcpclient-jsonlines"><code>JsonLines</code> <small>final class</small></h4>
-<p>The writer half of the JSON-Lines pair (Reader is the reader): the ONE place the line-protocol encode flag set lives.</p>
+<p>The writer half of the JSON-Lines pair: the ONE place the line-protocol encode flag set lives. The reader this class used to pair with moved to sugar-async in P3-10 — Reader is now the async-home class, and reader() still mints it for consumers.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -163,20 +163,6 @@
 <tr><td><code>writeFramed(string $json, ?float $deadline = null): bool</code></td><td>Public framing primitive: write exactly one newline-delimited JSON-RPC frame (payload + &quot;\n&quot;) under an optional monotonic deadline, absorbing stderr while waiting for write-readiness — the same drain law every internal leg obeys, so a full stderr pipe can never wedge this side.</td></tr>
 <tr><td><code>static monotonicNow(): float</code></td><td>The clock every <code>$deadline</code> in this class is measured on: monotonic seconds since an arbitrary boot-relative origin (<code>hrtime</code>), never wall clock, never rewound by an NTP step (a handshake bound must ride a clock that only moves forward, matching sugar-core BoundedShutdown&#039;s own hrtime basis). Public so elapsed-time arithmetic is possible; to BOUND a wait, prefer self::deadlineAfter() over hand-adding.</td></tr>
 <tr><td><code>static deadlineAfter(float $seconds): float</code></td><td>The seatbelt for the two deadline idioms: self::request() and self::notify() take an ABSOLUTE monotonic instant while self::callTool() takes a RELATIVE duration — mixing them up (passing a duration where an instant belongs) fails quietly, because a small boot-relative instant sits in the past and the wait simply never starts, or a wall-clock magnitude can never be reached. This helper turns &quot;how long&quot; into &quot;until when&quot; on the one basis this class reads, so embedders never hand-combine the idioms.</td></tr>
-</tbody>
-</table>
-<h3>SugarCraft\McpClient\JsonLines</h3>
-<h4 id="api-sugarcraft-mcpclient-jsonlines-reader"><code>Reader</code> <small>final class</small></h4>
-<p>Incremental newline splitter for JSON-Lines / NDJSON streams.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(private readonly ?int $maxLineBytes = null)</code></td><td></td></tr>
-<tr><td><code>feed(string $chunk): array</code></td><td>Append a chunk; return the complete lines it finished, in order, WITHOUT their &quot;\n&quot;. Empty lines are returned as &#039;&#039;.</td></tr>
-<tr><td><code>partial(): string</code></td><td>The retained unterminated tail, or &#039;&#039; — what an EOF-is-a-frame caller reads before reset(); an EOF-is-an-error caller reports it.</td></tr>
-<tr><td><code>pendingBytes(): int</code></td><td>Bytes currently retained.</td></tr>
-<tr><td><code>takeOversized(): int</code></td><td>Over-cap lines discarded since the last call, then reset to zero.</td></tr>
-<tr><td><code>reset(): void</code></td><td>Forget the retained tail, any skip in progress, and the oversized count.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\McpClient\Protocol</h3>
