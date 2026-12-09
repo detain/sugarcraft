@@ -34,7 +34,8 @@
         "sugarcraft/sugar-core": "dev-master",
         "sugarcraft/sugar-animation": "dev-master",
         "sugarcraft/sugar-releases": "dev-master",
-        "sugarcraft/sugar-cli": "dev-master"
+        "sugarcraft/sugar-cli": "dev-master",
+        "sugarcraft/sugar-async": "dev-master"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5",

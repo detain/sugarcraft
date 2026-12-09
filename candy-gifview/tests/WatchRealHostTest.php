@@ -7,8 +7,8 @@ namespace SugarCraft\GifView\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Exec-based integration pin for the changeToken stat-cache cure (finding
- * 001 — the --watch-frozzle crown).
+ * Exec-based integration pin for the --watch stat-cache cure (finding
+ * 001 — the cure now lives in the sugar-async PollingWatcher the Cli wires).
  *
  * PHP's stat cache is per-process and survives WRITES BY OTHER PROCESSES:
  * the first stat() of a path freezes its answer for the rest of the
@@ -22,9 +22,9 @@ use PHPUnit\Framework\TestCase;
  *      (a sub-second race can never mask the flip);
  *  (b) replace-by-rename — fresh inode, different size.
  *
- * Under the pre-cure code the child answered ONE frozen token forever and
- * both arms redden; every poll also carried a bare `$s['mtime_ns']`
- * undefined-key Warning against the real stat, so stderr must stay clean.
+ * Under the pre-cure code the child answered ONE frozen signature forever
+ * and both arms redden; the old in-process token read a bare `$s['mtime_ns']`
+ * undefined key; stderr of the watcher-powered child must stay clean.
  */
 final class WatchRealHostTest extends TestCase
 {
@@ -67,7 +67,7 @@ final class WatchRealHostTest extends TestCase
             count(array_unique($lines)),
             'the poll answered the same frozen token across an external same-size edit — the stat cache was never cleared',
         );
-        $this->assertSame($this->liveToken($path), (string) end($lines), 'the last poll token disagrees with a fresh stat');
+        $this->assertSame($this->liveToken($path), (string) end($lines), 'the last poll signature disagrees with a fresh stat');
     }
 
     public function testAReplaceByRenameFlipsThePollToken(): void
@@ -89,7 +89,7 @@ final class WatchRealHostTest extends TestCase
 
     /**
      * Spawn the polling child against $path, run $mutate out-of-band, and
-     * return the child's token lines. The child process never performs the
+     * return the child's signature lines. The child process never performs the
      * write itself, so nothing self-cleared its stat cache: this is the
      * external editor's audience shape, exactly.
      *
@@ -134,8 +134,10 @@ final class WatchRealHostTest extends TestCase
     }
 
     /**
-     * Standalone polling driver: reflects into the private changeToken and
-     * prints its real-stat answer on the watch cadence until deadline.
+     * Standalone polling driver: wires the PUBLIC sugar-async PollingWatcher
+     * the way Cli does (manual mode — registration, a baseline tick, then
+     * host-owned polls) and prints [dev,ino,mtime,size] lines: one baseline
+     * up front, then one per change the watcher reports, until the deadline.
      */
     private function writeDriver(): string
     {
@@ -145,15 +147,24 @@ final class WatchRealHostTest extends TestCase
         file_put_contents($driver, <<<PHP
             <?php
             require '{$autoload}';
-            \$method = new ReflectionMethod(\SugarCraft\GifView\Cli::class, 'changeToken');
-            \$method->setAccessible(true);
             \$path = \$argv[1];
             \$deadline = microtime(true) + (float) \$argv[2];
-            do {
-                echo implode(',', \$method->invoke(null, \$path, null)), "\n";
-                fflush(STDOUT);
+            clearstatcache(true, \$path);
+            \$s = stat(\$path);
+            echo implode(',', [\$s['dev'], \$s['ino'], \$s['mtime'], \$s['size']]), "\n";
+            fflush(STDOUT);
+            \$watcher = \SugarCraft\Async\PollingWatcher::new(0.01, 1.0, 2.0);
+            \$watcher->on(\$path, static function (string \$p, ?array \$sig): void {
+                if (\$sig !== null) {
+                    echo implode(',', \$sig), "\n";
+                    fflush(STDOUT);
+                }
+            });
+            \$watcher->tick();
+            while (microtime(true) < \$deadline) {
+                \$watcher->tick();
                 usleep({$cadence});
-            } while (microtime(true) < \$deadline);
+            }
             PHP);
 
         return $driver;
@@ -166,7 +177,8 @@ final class WatchRealHostTest extends TestCase
         $s = stat($path);
         $this->assertIsArray($s);
 
-        return implode(',', [$s['dev'], $s['ino'], $s['size'], $s['mtime']]);
+        // P4-3d C3: the order matches PollingWatcher's own signature fold.
+        return implode(',', [$s['dev'], $s['ino'], $s['mtime'], $s['size']]);
     }
 
     /** A small GD GIF at a fresh temp path (pixel content varies per call). */

@@ -62,7 +62,7 @@ final class ControlCharHygieneTest extends TestCase
             throw new \RuntimeException($engineMessage);
         };
 
-        $exit = Cli::main(['candy-gifview', 'x.gif'], $stdout, $stderr, $play, null, $decode);
+        $exit = Cli::main(['candy-gifview', 'x.gif'], $stdout, $stderr, $play, $decode);
 
         rewind($stderr);
         $err = (string) stream_get_contents($stderr);

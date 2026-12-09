@@ -7,6 +7,7 @@ namespace SugarCraft\GifView;
 use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Player;
 use SugarCraft\Animation\Renderer;
+use SugarCraft\Async\PollingWatcher;
 use SugarCraft\Cli\CommandSpec;
 use SugarCraft\Cli\Option;
 use SugarCraft\Cli\ParseOptions;
@@ -404,9 +405,6 @@ final class Cli
      * @param ?\Closure(Player): int $play test seam: invoked with the wired
      *        Player instead of launching the blocking Program loop; its int
      *        becomes the exit code.
-     * @param ?\Closure(string): (array|false) $watchStat test seam for the
-     *        watcher: answers stat() for a path; null falls back to the real
-     *        @stat().
      * @param ?\Closure(string, int, int): array{list<\SugarCraft\Animation\Frame>, ?int} $decode
      *        test seam for the intake: answers [frames, loops] for a path and
      *        grid — the loop-count audit is part of the intake, so a pin's
@@ -414,7 +412,7 @@ final class Cli
      *        null falls back to {@see decodeFrames()}. Pins can drive a
      *        raw \Error out of the walk to prove the rescue catches absorb it.
      */
-    public static function main(array $argv, $stdout, $stderr, ?\Closure $play = null, ?\Closure $watchStat = null, ?\Closure $decode = null): int
+    public static function main(array $argv, $stdout, $stderr, ?\Closure $play = null, ?\Closure $decode = null): int
     {
         $decode ??= static fn (string $p, int $w, int $h): array => self::decodeFrames($p, $w, $h);
 
@@ -638,12 +636,26 @@ final class Cli
             $player = $player->withMaxSeconds($duration);
         }
 
-        // Arm the chicle-style change watcher. The poll seam is the
-        // host probe (change token over stat); the Player re-arms a
-        // WATCH_POLL_SECONDS tick whenever the probe reports no change, and
-        // rebinds frames + loop count when it does.
+        // Arm the change watcher (P4-3d): the sugar-async PollingWatcher
+        // owns the stat signature and its per-poll stat-cache clear — the
+        // cure the old in-house changeToken carried, now as a shared
+        // primitive. --watch-interval is the backoff FLOOR, not a fixed
+        // poll: a quiet file doubles toward the one-second ceiling and a
+        // real change snaps back. The Player drives the cadence through
+        // the delay closure (the C1 withWatch seam), so the watcher's
+        // own loop timer is never armed; the registration callback is
+        // inert because tick()'s return count IS the event for this
+        // single watched path. The wiring-time tick below establishes the
+        // baseline — the first poll must not reload what we just decoded.
         if ($watch) {
-            $player = $player->withWatch(self::watchProbe($path, $cellsW, $cellsH, $watchStat, $decode), $watchInterval);
+            $floor = $watchInterval ?? Player::WATCH_POLL_SECONDS;
+            $watcher = PollingWatcher::new($floor, \max($floor, 1.0), 2.0);
+            $watcher->on($path, static function (): void {});
+            $watcher->tick();
+            $player = $player->withWatch(
+                self::watchProbe($watcher, $path, $cellsW, $cellsH, $decode),
+                static fn (): float => $watcher->currentDelaySeconds(),
+            );
         }
 
         if ($play !== null) {
@@ -781,72 +793,34 @@ final class Cli
     }
 
     /**
-     * Stat-shaped change token for a path — dev+ino+size+mtime (second
-     * granularity on the real stat; seam injections may carry mtime_ns) — or
-     * ['missing'] when stat fails (deleted between frames: keep watching;
-     * chicle keeps polling too). $stat is the injectable seam; null uses the
-     * real @stat so a transient permission blip never fakes a change — after
-     * clearing PHP's per-process stat cache for this path first. The cache
-     * survives external writes (another process saved the file; our poll
-     * would answer stale forever), which is exactly the bug the watch host
-     * test catches.
-     *
-     * @param ?\Closure(string): (array<string|int,mixed>|false) $stat
-     */
-    private static function changeToken(string $path, ?\Closure $stat): array
-    {
-        if ($stat !== null) {
-            // The injected seam stays cache-free: hermetic pins own their data.
-            $s = $stat($path);
-        } else {
-            \clearstatcache(false, $path);
-            $s = @\stat($path);
-        }
-        if (!\is_array($s)) {
-            return ['missing'];
-        }
-
-        // A real stat() carries NO mtime_ns member (verified key set), only
-        // second-granularity mtime; the ?? keeps fabricated seam shapes on
-        // nanoseconds while production falls back silently instead of
-        // warning on every poll tick.
-        return [$s['dev'], $s['ino'], $s['size'], $s['mtime_ns'] ?? $s['mtime']];
-    }
-
-    /**
      * Build the Player's watch probe for --watch.
      *
      * chicle's run_watch (chafa.c:908-955) destroys and recreates the
-     * animation whenever the file's change counter moves; it deliberately
-     * distrusts timestamps alone and re-reads on every tick. We deviate in
-     * two disclosed ways: the token folds dev+ino+size+mtime so a
-     * replace-by-rename is caught where the host filesystem exposes stable
-     * dev/ino — on FAT/exFAT, SMB/CIFS and synthetic-inode mounts dev/ino
-     * collapse and the token degrades to size+mtime (and real stat answers
-     * are second-granular); and a decode failure adopts the token anyway —
-     * a half-written file must not re-decode every 10 ms, the next real
-     * change re-mints it. Stale frames keep playing through a broken state,
-     * exactly chicle's if (media_loader) guard shape.
+     * animation whenever the file's change counter moves; we keep the
+     * re-read-on-change shape but hand the detection to the sugar-async
+     * PollingWatcher (P4-3d): its signature folds dev+ino+mtime+size, so
+     * a replace-by-rename is caught by the inode leg even inside one
+     * clock second, while a same-second same-size IN-PLACE edit is not —
+     * mtime is second-granular, a disclosed narrowing carried over from
+     * the old in-house token. The wiring-time tick already consumed the
+     * first scan as a baseline; every later generation either reports no
+     * change (the probe stays silent) or fires here. A decode failure
+     * keeps playing stale frames and the watcher adopts the new signature
+     * regardless — a half-written file is never re-decoded until its next
+     * real change — exactly chicle's if (media_loader) guard shape.
      *
-     * @param ?\Closure(string): (array<string|int,mixed>|false) $watchStat
      * @param ?\Closure(string, int, int): array{list<\SugarCraft\Animation\Frame>, ?int} $decode
      *
      * @return \Closure(): ?array{frames: list<\SugarCraft\Animation\Frame>, loops: ?int}
      */
-    private static function watchProbe(string $path, int $cellsW, int $cellsH, ?\Closure $watchStat, ?\Closure $decode = null): \Closure
+    private static function watchProbe(PollingWatcher $watcher, string $path, int $cellsW, int $cellsH, ?\Closure $decode): \Closure
     {
         $decode ??= static fn (string $p, int $w, int $h): array => self::decodeFrames($p, $w, $h);
 
-        // The file was JUST decoded successfully, so its present token is
-        // the baseline — the first poll must not reload what we already have.
-        $last = self::changeToken($path, $watchStat);
-
-        return static function () use ($path, $cellsW, $cellsH, $watchStat, $decode, &$last): ?array {
-            $token = self::changeToken($path, $watchStat);
-            if ($token === $last) {
+        return static function () use ($watcher, $path, $cellsW, $cellsH, $decode): ?array {
+            if ($watcher->tick() === 0) {
                 return null;
             }
-            $last = $token;
 
             try {
                 // The audited tuple: the intake itself carries the loop

@@ -538,7 +538,6 @@ final class CliTest extends TestCase
             $stdout,
             $stderr,
             null,
-            null,
             static fn (string $p, int $w, int $h): array => [[], null],
         );
 
@@ -800,17 +799,20 @@ final class CliTest extends TestCase
     }
 
     /** @return array<string, array{string, string}> */
-    // P3-2c: --watch-interval rides the Player poll seam (C1).
+    // P4-3d C3: the cadence arg is the PollingWatcher backoff closure. Called
+    // at wiring time (the wiring tick is a pure baseline, so the quiet streak
+    // is still zero) it answers the attempt-1 delay: the FLOOR.
     public function testWatchIntervalWiresThePlayerCadence(): void
     {
-        $this->assertSame(0.5, $this->wiredPlayer(['{gif}', '--watch', '--watch-interval=0.5'])->watchInterval);
+        $this->assertSame(0.5, ($this->wiredPlayer(['{gif}', '--watch', '--watch-interval=0.5'])->watchInterval)());
 
         // Order is irrelevant: the parse collects, the post-loop guard only
         // checks the pairing — a cadence token before --watch is legal.
-        $this->assertSame(2.0, $this->wiredPlayer(['{gif}', '--watch-interval=2', '--watch'])->watchInterval);
+        $this->assertSame(2.0, ($this->wiredPlayer(['{gif}', '--watch-interval=2', '--watch'])->watchInterval)());
 
-        // Bare --watch keeps the chicle-parity default (null = the const).
-        $this->assertNull($this->wiredPlayer(['{gif}', '--watch'])->watchInterval);
+        // Bare --watch rides the WATCH_POLL const as its floor (P4-3d); quiet
+        // probes double it toward the 1 s ceiling.
+        $this->assertSame(Player::WATCH_POLL_SECONDS, ($this->wiredPlayer(['{gif}', '--watch'])->watchInterval)());
     }
 
     public function testWatchIntervalWithoutWatchIsRefusedLoudly(): void
@@ -1013,7 +1015,6 @@ final class CliTest extends TestCase
             $stdout,
             $stderr,
             null,
-            null,
             static fn (string $p, int $w, int $h): array => throw new \Error('simulated walk failure'),
         );
 
@@ -1039,7 +1040,6 @@ final class CliTest extends TestCase
             $stdout,
             $stderr,
             static fn (Player $p): int => self::fail('the play seam must never run after an intake throw'),
-            null,
             static fn (string $p, int $w, int $h): array => throw new \RuntimeException('sugar-animation: not a GIF'),
         );
 

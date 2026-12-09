@@ -77,7 +77,6 @@ final class GdGuardPolarityTest extends TestCase
             $stdout,
             $stderr,
             static fn (): int => 0,
-            null,
             $decode,
         );
 
