@@ -241,6 +241,12 @@ final class SseReader
 
     private function consumeLine(string $line, array &$events): void
     {
+        if ($this->maxLineBytes !== null && strlen($line) > $this->maxLineBytes) {
+            $this->oversized++;
+
+            return; // over-cap lines are dropped, exactly like the JSON-lines sibling
+        }
+
         if ($line === '') {
             $this->dispatchPending($events);
 
