@@ -15,6 +15,8 @@ Each script is self-contained — `php examples/<name>.php` from the
 | `braille.php` | `LineChart` in braille dot-grid mode (`withCanvas` as the mode flag). |
 | `sparkline.php` | Single-row `Sparkline::new` over a synthesized series, plus `withStyle` to color the glyphs. |
 | `timeseries.php` | `TimeSeries::new` with `[\DateTimeImmutable, value]` tuples + `withTimeFormat('H:i')`. |
+| `dashboard-charts.php` | The absorbed Plot family (Chart, AreaChart, Donut, Radar, Funnel, Gauge, Meter, Sparkline line/bar/area/fill) rendered standalone via `setSize()`/`render()`. |
+| `dashboard-complex.php` | The advanced Plot widgets: HeatMapChart, CandlestickChart, Waterfall, Progress, ProgressRing, GaugeCircle, Partition, WordCloud, SparklineBar. |
 
 ## Running an example
 
