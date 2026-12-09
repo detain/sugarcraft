@@ -268,7 +268,11 @@ final class Stats
         $this->buildPlane();
     }
 
-    /** Force a merge-and-write regardless of the cadence (stop path, tests). */
+    /**
+     * Force a merge-and-write of both persisted surfaces — the JSON
+     * history and its `<persist>.prom` textfile sibling — regardless of
+     * the cadence (stop path, tests).
+     */
     public function flushNow(): bool
     {
         if ($this->persistPath === null) {
@@ -282,6 +286,18 @@ final class Stats
             // never crash a live server. The counters stay correct
             // in-process and the next tick retries the merge.
             return false;
+        }
+        // The textfile sibling rides the same cadence as the JSON, so a
+        // node_exporter collector never reads a stale pre-shutdown file.
+        // The backend's flush is dirty-gated (an idle cycle rewrites
+        // nothing) and a vanished file self-heals on the next dirty
+        // publish. A failed publish is dropped rather than crashing the
+        // server — the live scrape plane renders from memory and is
+        // unaffected by this file either way.
+        try {
+            $this->promBackend->flush();
+        } catch (\Throwable) {
+            // Dropped, never fatal; the next flush retries.
         }
         $this->lastFlushAt = \microtime(true);
 

@@ -209,6 +209,36 @@ final class StatsTest extends TestCase
     }
 
     /**
+     * Reviewer MAJOR-1 cure, pinned on disk: flushNow() must refresh the
+     * `<persist>.prom` textfile sibling IN THE SAME CYCLE as the JSON, so
+     * a textfile collector never sees pre-shutdown bytes. Removing the
+     * promBackend flush from flushNow() reddens the first read (the file
+     * never materialises mid-run).
+     */
+    public function testFlushNowRefreshesThePrometheusTextfileSibling(): void
+    {
+        $dir = self::beginMetricsPlaneSandbox();
+        $s   = new Stats($dir . '/stats.json', 3600, $dir . '/stats.prom');
+        try {
+            $s->recordConnection();
+            $this->assertTrue($s->flushNow());
+            $this->assertFileExists($dir . '/stats.prom');
+            $first = (string) \file_get_contents($dir . '/stats.prom');
+            $this->assertStringContainsString('gitserver_connections_total 1', $first);
+
+            $s->recordConnection();
+            $s->recordConnection();
+            $this->assertTrue($s->flushNow());
+            \clearstatcache();
+            $second = (string) \file_get_contents($dir . '/stats.prom');
+            $this->assertStringContainsString('gitserver_connections_total 3', $second);
+            $this->assertStringNotContainsString('gitserver_connections_total 1', $second);
+        } finally {
+            self::endMetricsPlaneSandbox($dir, $s);
+        }
+    }
+
+    /**
      * One sandbox per test (uniqid, never a glob-shaped literal): the
      * metrics plane touches exactly two files, the .prom exposition and
      * the optional persist JSON, both returned for cleanup.

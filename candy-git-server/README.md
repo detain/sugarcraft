@@ -610,7 +610,7 @@ $ curl -s localhost:23233/stats
 (`gitserver_connections_total`, `gitserver_pack_uploads_total`,
 `gitserver_pack_downloads_total`, `gitserver_lfs_batch_requests_total`,
 `gitserver_lfs_object_downloads_total`, `gitserver_lfs_object_uploads_total`;
-`text/plain; version=0.0.4`), rendered by the sugar-metrics plane behind
+`text/plain; version=0.0.4; charset=utf-8`), rendered by the sugar-metrics plane behind
 `Stats`.
 
 The endpoint is **unauthenticated**: whatever host starts it publishes
@@ -641,12 +641,6 @@ flushing to the same file can move history backwards. Writes are atomic
 (`AtomicWriter`); a failed flush is dropped rather than crashing the
 server, and a corrupt or foreign file floors at zero and heals on the
 first write. Snapshot keys are unchanged and `uptime` stays per-process.
-
-When `stats.persist_path` is set, the Prometheus textfile sibling
-`<persist>.prom` is flushed alongside the JSON file, ready for a
-node_exporter textfile collector; volatile instances render the same
-exposition into a per-pid `candy-git-server-stats-<pid>.prom` path under
-the system temp dir.
 
 When `stats.persist_path` is set, the Prometheus textfile sibling
 `<persist>.prom` is flushed alongside the JSON file, ready for a

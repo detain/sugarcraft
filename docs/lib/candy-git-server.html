@@ -463,7 +463,7 @@ $puller-&gt;runOnce();                  // from cron: pull every due mirror now
 <tr><td><code>exposition(): HttpExposition</code></td><td>The Prometheus exposition builder over this instance&#039;s backend. StatsServer serves <code>GET /metrics</code> from <code>$stats-&gt;exposition()-&gt;content()</code>; the bytes are code-fixed metric names and integers — nothing an attacker controls reaches them.</td></tr>
 <tr><td><code>promPath(): string</code></td><td>Where the textfile surface lives (operator-visible, test-pinned).</td></tr>
 <tr><td><code>reset(): void</code></td><td>Zero every counter and restart the uptime clock (test isolation). On a PERSISTING instance this is still a live-plane reset, but the merge discipline means the next flush pulls the file&#039;s higher counters back up — history never un-happens; use a fresh volatile instance for test isolation. The Prometheus plane is rebuilt in lockstep so the two planes never disagree about what happened.</td></tr>
-<tr><td><code>flushNow(): bool</code></td><td>Force a merge-and-write regardless of the cadence (stop path, tests).</td></tr>
+<tr><td><code>flushNow(): bool</code></td><td>Force a merge-and-write of both persisted surfaces — the JSON history and its <code>&lt;persist&gt;.prom</code> textfile sibling — regardless of the cadence (stop path, tests).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-gitserver-statsserver"><code>StatsServer</code> <small>final class</small></h4>
