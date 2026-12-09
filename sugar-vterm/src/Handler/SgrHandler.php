@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vterm\Handler;
 
+use SugarCraft\Vterm\Sgr\MalformedPolicy;
 use SugarCraft\Vterm\Sgr\Sgr;
 
 /**
@@ -14,8 +15,8 @@ use SugarCraft\Vterm\Sgr\Sgr;
  */
 final class SgrHandler
 {
-    public function apply(array $params, Sgr $current, ?array $subparams = null): Sgr
+    public function apply(array $params, Sgr $current, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults): Sgr
     {
-        return Sgr::applyParams($params, $current, $subparams);
+        return Sgr::applyParams($params, $current, $subparams, $malformed);
     }
 }

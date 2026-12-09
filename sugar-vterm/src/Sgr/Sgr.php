@@ -275,9 +275,17 @@ final readonly class Sgr
      * Consumers that carried their own copies fold onto this method; the
      * renderer path keeps its deliberately divergent pen-tuple walk,
      * pinned by candy-vcr's parity suite.
+     *
+     * The optional $malformed policy governs TOP-LEVEL malformed slots
+     * only ({@see MalformedPolicy}); the default keeps vterm's historical
+     * repaint-the-pen behavior byte-identical for existing consumers.
      */
-    public static function applyParams(array $params, ?self $current = null, ?array $subparams = null): self
-    {
+    public static function applyParams(
+        array $params,
+        ?self $current = null,
+        ?array $subparams = null,
+        MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults,
+    ): self {
         $sgr = $current ?? self::empty();
         if (empty($params)) {
             $params = [0];
@@ -288,6 +296,16 @@ final readonly class Sgr
         while ($i < $n) {
             $p = $params[$i];
             if ($p === -1) {
+                if ($malformed === MalformedPolicy::KeepPrevious) {
+                    // Malformed top-level slot under keep-previous policy:
+                    // consume the slot, ride the pen unchanged. An empty slot
+                    // INSIDE a colon group never reaches here — the group
+                    // decoders own that shape (extendedColon/underlineStyle).
+                    $i++;
+                    continue;
+                }
+                // Repaint-defaults (vterm's long-standing default, pinned):
+                // the empty slot resolves to SGR 0 and resets the pen.
                 $p = 0;
             }
             [$sgr, $i] = self::step($p, $i, $params, $sgr, $subparams);
