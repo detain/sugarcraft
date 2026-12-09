@@ -98,7 +98,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 |---|---|---|---|---|---|
 | P2-11L | sugar-readline owns `LineBuffer` and the editing modes (D7). `stty` moves to `Util\Tty`; the idle usleep ladder moves to `stream_select`. | lib:sugar-readline | none | M | Status: DONE on master at d6c7c9cbfd1e6fb0af697d710e67ac4de4c02d37 (landed 2026-12-09 by P2-11L lander) |
 | P2-9 | sugar-focus `FocusRing` as the single primitive. `FocusTrap` wired into sugar-overlay modals or deleted. Click-to-focus glue. | lib:sugar-focus, lib:sugar-overlay | none | M | Status: DONE on master at 69c583eb5dad26d4371d10163122dc356a525157 (landed 2026-12-09 by lander) |
-| P2-5 | sugar-navstack typed frames; immutable `Breadcrumb`; keys | lib:sugar-navstack | none (P1-2 done) | M | OPEN |
+| P2-5 | sugar-navstack typed frames; immutable `Breadcrumb`; keys | lib:sugar-navstack | none (P1-2 done) | M | DONE 2026-12-10 |
 | P2-7a | sugar-table TEA `update`, `TableKeyMap`, mouse, sort | lib:sugar-table | none (P2-1 done) | M | Status: DONE on master at 34f899693f5d16c4bc78976b304c9ddf7df89314 (landed 2026-12-09 by P2-7a lander) |
 | P2-11 | sugar-datepicker mouse day selection, keymap help | lib:sugar-datepicker | P2-11 LANDED b0618e75ee->55493b06b7 (4 picks: src/tests/docs-regen/README; datepicker full OK 527/2353; CC2-PANES+CC2-POINTER halted this chain) | L | OPEN |
 | P2-10 | sugar-quickpick setters removed, mouse rows, narrowing. The `FileHistory` merge **also edits sugar-readline**. | lib:sugar-quickpick, lib:sugar-readline | P2-11L | M | DONE |
@@ -129,7 +129,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | SL-ROT-1 | owner answer H: size rotation on write (keep N), and `LogReader`, `LogTailWindow` and `LogViewer` follow across rename and truncate and read into `.1` | lib:sugar-log | SL-API-1 (same file `Logger.php`) | M | LANDED 2026-12-10 3cc8531e7cf0a670ac9b35fb48ee9d187cf196ab |
 | SL-ROT-2 | consumer: candy-code `Hooks/BuiltIn/AuditHook.php` (own `audit.log.1` roll, `:618`), `Diagnostics/TuiErrorLog.php` (own `.1` rename, `:252`), and the `.1` fill in `Hooks/BuiltIn/AuditLogReader.php` move onto sugar-log rotation; `docs/HOOKS.md` | cc-4 (Hooks, Diagnostics) | SL-ROT-1 | M | OPEN |
 | P3-6 | sugar-metrics `HttpExposition`, incremental Prometheus, packed StatsD | lib:sugar-metrics | none | M | LANDED 2026-12-09 28e5d5f5fb48c82ce0941c98a21d7beb86abfe95 |
-| P3-6c-gitserver | git-server `Stats` on sugar-metrics | app:candy-git-server | P3-6 | S | OPEN |
+| P3-6c-gitserver | git-server `Stats` on sugar-metrics | app:candy-git-server | P3-6 | S | DONE 2026-12-10 |
 | P3-7pre-cc4 | dedupe candy-code `MCP/HttpMcpServer.php` and `MCP/SseMcpServer.php` (shared base or trait inside candy-code) | cc-4 (MCP) | none | M | Status: DONE on master at 8ec5e9c41e6c23bcc8538bba777ca76b95409301 (landed 2026-12-09 by P3-7pre-cc4 lander) |
 | P3-7 | sugar-mcp-client HTTP, SSE and OAuth transports, `McpTool` annotations, `list_changed`, `StdioMcpServer::new()`. `ExchangeLock` and `Protocol/JsonRpc` already exist there. | lib:sugar-mcp-client | P3-7pre-cc4, P3-10 (P3-10 moves `JsonLines\Reader` out of sugar-mcp-client) | L | DONE 2026-12-10 - S1-S3 landed 2026-12-09 (picks a7faf62c0b/18f67b213f/5e2152c968); S4-S7 landed 2026-12-10 chain-28 (picks 41fac5afdf/6bc2452f04/bed0a3fba0/2d6252c963 + tsv/Bootstrap riders) |
 | P3-7c-cc4 | candy-code `MCP/*` (45 files), `LSP/LspExchangeLock.php`, `Session/SessionLock.php`, `Protocol/JsonRpc.php` onto sugar-mcp-client; `docs/MCP.md` | cc-4, cc-5 (Session) | P3-7, K-FIX, D20 | L | OPEN |
@@ -205,7 +205,7 @@ candy-code remainders of P4-12 (CC-1 and its closure are landed). Lane notes are
 | CC4-VALID | `Config/Settings/Validator/*` (12 classes) onto the sugar-forms validators | cc-4 (Config) | P2-6 | M | OPEN |
 | CC4-REST | lexers collapsed (`Permissions/ShellWords`, `ShellCompound`, `PermissionGate`; check what CC4-3 `0a0901cd7f` already did); `Cli/LaunchContext.php:2309` `CANDY_CODE_MODEL` typed read; `Hooks/BuiltIn/AutoTestHook.php` async heartbeat (rank 42); `Attachments/MentionIndex.php` prewarm (rank 43); `@` popup on WorkspaceWalk | cc-4, plus one cc-5 line | none | M | OPEN |
 | CC5-WSRPC | `Host/RemoteSessionHost.php:198-270` onto sugar-ws-rpc; `docs/SERVER.md` | cc-5 (Host) | NL-wsrpc, P1-7c-cc1 | M | OPEN |
-| CC5-CLIP | `Support/ClipboardImage.php` and the clipboard paths onto sugar-clipboard | cc-5 | NL-clipboard | S | OPEN |
+| CC5-CLIP | `Support/ClipboardImage.php` and the clipboard paths onto sugar-clipboard | cc-5 | NL-clipboard | S | DONE-PARTIAL 2026-12-10 (text-half landed; image-half GAP PasteChain owner-ask) |
 | CC5-REST | `Host/Commands/BackgroundCommand.php` and `ShellsCommand.php:236-242` off the loop; SessionHost save debounce (`DebouncedTranscriptWriter` already exists in `Chat.php`, so this is probably done) | cc-5 | VERIFY-PACK | S | VERIFY |
 
 ### 1g. phlix lane (EXT-phlix, one lane, strictly serial)
