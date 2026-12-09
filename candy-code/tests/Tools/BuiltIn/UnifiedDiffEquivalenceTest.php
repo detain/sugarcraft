@@ -106,6 +106,24 @@ final class UnifiedDiffEquivalenceTest extends TestCase
         $this->assertSame('', self::diff(Edit::class, 'f.txt', '', ''));
     }
 
+    /**
+     * Retirement census for the header fold (P3-4c): the trait assembles no
+     * patch text and owns no hunk-relocation regex — the shift rides
+     * DiffOptions and the header rendering rides unifiedWithLabels(). If
+     * either hand-rolled shape returns, the equivalence oracle above would
+     * still pass on clean labels, so this pins the delegation itself.
+     */
+    public function testTheTraitOwnsNeitherARelocationRegexNorAHeaderAssembly(): void
+    {
+        $source = (string) file_get_contents(\dirname(__DIR__, 3) . '/src/Tools/Concerns/BuildsUnifiedDiff.php');
+
+        $this->assertStringNotContainsString('relocateHunkHeaders', $source);
+        $this->assertStringNotContainsString('hunkText()', $source);
+        $this->assertStringNotContainsString('"--- ', $source);
+        $this->assertStringContainsString('withOldOffset(', $source);
+        $this->assertStringContainsString('unifiedWithLabels(', $source);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function edits(): iterable
     {

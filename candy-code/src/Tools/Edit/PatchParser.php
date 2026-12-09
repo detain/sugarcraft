@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tools\Edit;
 
+use SugarCraft\Diff\Reader\UnifiedScan;
+
 /**
  * Reads the patch `ApplyPatch` takes (roadmap 3.I-3): the `*** Begin Patch`
  * envelope opencode and Codex give GPT-family models, so a model trained on it
@@ -295,9 +297,13 @@ final class PatchParser
     private static function anchor(string $line): string
     {
         // A unified-diff header: the line numbers are ignored, the trailing
-        // function context (if any) is the anchor.
-        if (preg_match('/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@(.*)$/', $line, $m) === 1) {
-            return trim($m[1]);
+        // function context (if any) is the anchor. The shape is recognised by
+        // {@see UnifiedScan::isHunkHeader()}, the one predicate behind the
+        // library's scan walk, so this parser cannot drift from the hunk
+        // boundaries the reader honours. The header's number fields hold no
+        // '@', so the closing pair is the next one after the opening '@@'.
+        if (UnifiedScan::isHunkHeader($line)) {
+            return trim(substr($line, (int) strpos($line, '@@', 3) + 2));
         }
 
         $text = trim(substr($line, 2));

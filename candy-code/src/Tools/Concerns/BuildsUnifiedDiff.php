@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\Concerns;
 
 use SugarCraft\Diff\Diff;
+use SugarCraft\Diff\DiffOptions;
+use SugarCraft\Diff\Reader\UnifiedScan;
 
 /**
  * The `diff -u`/`git diff --no-color`-compatible unified-diff builder shared by
@@ -32,8 +34,12 @@ use SugarCraft\Diff\Diff;
  * chunks, line numbers counted with `substr_count()`), and only the differing
  * middle plus CONTEXT_LINES of context on each side is ever split into lines
  * and handed to the library. The library numbers its hunks relative to that
- * window, so {@see relocateHunkHeaders()} shifts them back to file-absolute
- * positions; the rendered diff is byte-identical to diffing the whole files
+ * window, and the shift back to file-absolute numbers is the library's too:
+ * the count of lines preceding the window rides
+ * {@see DiffOptions::withOldOffset()}/{@see DiffOptions::withNewOffset()} and
+ * {@see Diff::unifiedWithLabels()} emits the labelled header and the relocated
+ * hunks — this trait assembles no patch text itself;
+ * the rendered diff is byte-identical to diffing the whole files
  * with the library (the window always carries full context around every hunk,
  * and the library's own line-level trim re-finds the same alignment inside
  * it). A changed region too large to be worth previewing is not diffed at all
@@ -138,19 +144,24 @@ trait BuildsUnifiedDiff
         // The window is a list, so the library trusts it as pre-split lines
         // (a final unterminated line in the real file can never sit inside a
         // window that ends at a line boundary, so no EOF marker is owed).
+        // The file-absolute shift is the library's own: the number of lines
+        // preceding the window rides both line-number columns as offsets, so
+        // the headers arrive relocated and no post-hoc regex over the hunk
+        // text is owned here (GNU zero-count anchoring shifts with them).
+        $windowDelta = self::countNewlines($old, 0, $contextFrom);
         $diff = Diff::compute(
             array_merge($before, $oldMid, $after),
             array_merge($before, $newMid, $after),
+            DiffOptions::new()->withOldOffset($windowDelta)->withNewOffset($windowDelta),
         );
-        $hunks = self::relocateHunkHeaders($diff->hunkText(), self::countNewlines($old, 0, $contextFrom));
-        if ($hunks === '') {
+        if ($diff->isEmpty()) {
             return ['diff' => '', 'added' => 0, 'removed' => 0, 'omitted' => false];
         }
 
         [$from, $to] = self::headerPaths($path, $root);
 
         return [
-            'diff' => "--- {$from}\n+++ {$to}\n" . $hunks,
+            'diff' => $diff->unifiedWithLabels($from, $to),
             'added' => $diff->addedLines(),
             'removed' => $diff->removedLines(),
             'omitted' => false,
@@ -205,48 +216,15 @@ trait BuildsUnifiedDiff
     }
 
     /**
-     * Shift both start numbers of every `@@` header by the number of lines
-     * that precede the window, turning the library's window-relative line
-     * numbers into file-absolute ones. Only headers begin a line with "@@":
-     * context, added, removed and no-newline rows all carry a one-character
-     * prefix, so the anchored pattern can never rewrite a body row. A
-     * zero-count side's GNU anchor shifts identically — its clamp to 0 is
-     * only reachable when the hunk is the window's first line with no
-     * context, which forces the delta to 0 as well.
-     */
-    private static function relocateHunkHeaders(string $hunks, int $delta): string
-    {
-        if ($delta === 0 || $hunks === '') {
-            return $hunks;
-        }
-
-        return (string) preg_replace_callback(
-            '/^@@ -(\d+)((?:,\d+)?)( \+)(\d+)((?:,\d+)?)/m',
-            static fn (array $m): string => '@@ -'
-                . ((int) $m[1] + $delta) . $m[2] . $m[3]
-                . ((int) $m[4] + $delta) . $m[5],
-            $hunks,
-        );
-    }
-
-    /**
      * Split text into lines the way `git diff` counts them: a trailing
-     * newline is the line terminator, not an extra empty final line.
+     * newline is the line terminator, not an extra empty final line — the
+     * count rule lives in the library now ({@see UnifiedScan::rowsOf()}).
      *
      * @return list<string>
      */
     private static function splitLines(string $text): array
     {
-        if ($text === '') {
-            return [];
-        }
-
-        $lines = explode("\n", $text);
-        if (end($lines) === '') {
-            array_pop($lines);
-        }
-
-        return $lines;
+        return UnifiedScan::rowsOf($text);
     }
 
     /** Length of the common byte prefix of $a and $b. */

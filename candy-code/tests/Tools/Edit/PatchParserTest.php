@@ -76,6 +76,21 @@ final class PatchParserTest extends TestCase
         self::assertSame(['function f()'], $ops[0]->hunks[0]->anchors);
     }
 
+    /**
+     * Retirement census for the hunk-boundary fold (P3-4c): recognition of
+     * the `@@ -a,b +c,d @@` shape now rides UnifiedScan::isHunkHeader(), the
+     * library's one predicate; PatchParser keeps only the envelope's bare
+     * '@@ text @@' dialect app-side and must not re-grow its own copy of the
+     * unified-header pattern (the drift this fold exists to end).
+     */
+    public function testHunkHeaderRecognitionDelegatesToTheLibraryPredicate(): void
+    {
+        $source = (string) file_get_contents(\dirname(__DIR__, 3) . '/src/Tools/Edit/PatchParser.php');
+
+        self::assertStringContainsString('UnifiedScan::isHunkHeader(', $source);
+        self::assertStringNotContainsString("@@ -\\d+", $source);
+    }
+
     public function testAnEmptyLineInAHunkIsAnEmptyContextLineButTrailingBlanksAreDropped(): void
     {
         $ops = PatchParser::new()->parse("*** Begin Patch\n*** Update File: a\n a\n\n-b\n+c\n\n\n*** Delete File: z\n*** End Patch");
