@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@tanstack/vue-virtual": "^3.13.39",
-    "dompurify": "^3.4.16",
+    "dompurify": "^3.5.0",
     "markdown-it": "^14.3.2",
     "pinia": "^4.0.3",
     "vue": "^3.5.43",
