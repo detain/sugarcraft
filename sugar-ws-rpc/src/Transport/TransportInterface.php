@@ -11,6 +11,9 @@ namespace SugarCraft\WsRpc\Transport;
  * inbound binary data is treated as a protocol violation (close 1003) rather
  * than surfaced. send() returns false under backpressure — the frame was NOT
  * written, and the caller (RpcClient's outbox) owns it until onDrain fires.
+ * A transport that THROWS on send has either lost the connection
+ * (ConnectionClosedException) or lost the write alone (TransportException:
+ * only the addressed call fails, the session may stay up).
  * onClose fires exactly once per transport, clean or not. Tests use
  * InMemoryTransport; production uses WebSocketTransport.
  */
@@ -19,7 +22,13 @@ interface TransportInterface
     /** Begin establishing the session. Resolves null once OPEN. Repeat calls return the same promise. */
     public function connect(): \React\Promise\PromiseInterface;
 
-    /** Send a text message. Returns false when the socket is congested (message not accepted). */
+    /**
+     * Send a text message. Returns false when the socket is congested (the
+     * frame was not accepted and the caller keeps it). Throws
+     * ConnectionClosedException when the connection is not open, and
+     * TransportException when the write itself fails on an open socket —
+     * that is a per-call failure, not a teardown signal.
+     */
     public function send(string $text): bool;
 
     /** Initiate a close handshake; code must be in the sendable set (see Frame::echoableCloseCode). */

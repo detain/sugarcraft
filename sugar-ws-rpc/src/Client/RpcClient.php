@@ -48,6 +48,10 @@ use function React\Promise\resolve;
  * never alias a fresh call ({@see RequestIdSequence}). Pending calls do NOT
  * survive a reconnect: a broken wire is a clean cut, every in-flight promise
  * rejects with ConnectionClosedException, and callers retry deliberately.
+ * A lost wire and a lost write are different events though — when the
+ * transport throws on ONE frame (a socket write failure), only the calls that
+ * frame carried reject, with TransportException; the connection and every
+ * other pending promise stay alive.
  *
  * Cancellation: pass a sugar-async {@see CancellationToken} to
  * {@see request()}. Firing it rejects the promise and (unless
@@ -81,7 +85,7 @@ final class RpcClient
     /** @var list<Closure(int, string, bool): void> */
     private array $closeListeners = [];
 
-    /** @var list<string> */
+    /** @var list<array{frame: string, ids: list<int|string>}> */
     private array $outbox = [];
 
     private int $outboxBytes = 0;
@@ -230,7 +234,9 @@ final class RpcClient
      *                                  (token fired), or
      *                                  ConnectionClosedException /
      *                                  ReconnectInProgressException (wire
-     *                                  state refused the call)
+     *                                  state refused the call); TransportException
+     *                                  (this frame's write failed — the
+     *                                  connection and other calls survive)
      */
     public function request(
         string $method,
@@ -297,7 +303,7 @@ final class RpcClient
                 if ($cancelMethod !== null) {
                     try {
                         $this->sendFrame(JsonRpc::encodeNotification($cancelMethod, ['id' => $id]));
-                    } catch (JsonException $e) {
+                    } catch (\JsonException $e) {
                         $this->log('error', 'Cancel notification for ' . $id . ' could not be encoded: ' . $e->getMessage());
                     }
                 }
@@ -318,7 +324,7 @@ final class RpcClient
         }
 
         try {
-            $this->sendFrame(JsonRpc::encodeRequest($method, $params, $id));
+            $this->sendFrame(JsonRpc::encodeRequest($method, $params, $id), [$id]);
         } catch (\JsonException $e) {
             $this->pending->fail($id, RpcError::invalidParams('Request params are not JSON-encodable: ' . $e->getMessage()));
         }
@@ -327,8 +333,9 @@ final class RpcClient
     }
 
     /**
-     * Fire-and-forget notification. False means it was dropped or queued
-     * behind congestion while the outbox was accepting it; an outbox that
+     * Fire-and-forget notification. False means it was dropped, refused by a
+     * failed write, or queued behind congestion while the outbox was
+     * accepting it; an outbox that
      * overflows drops the newest frame and logs loudly (there is no promise
      * to fail for a notification — the log is the loud half).
      */
@@ -341,14 +348,12 @@ final class RpcClient
         }
 
         try {
-            $this->sendFrame(JsonRpc::encodeNotification($method, $params));
+            return $this->sendFrame(JsonRpc::encodeNotification($method, $params));
         } catch (\JsonException $e) {
             $this->log('error', 'Notification ' . $method . ' could not be encoded: ' . $e->getMessage());
 
             return false;
         }
-
-        return $this->outbox === [];
     }
 
     /**
@@ -460,8 +465,6 @@ final class RpcClient
             foreach ($ids as $index => $id) {
                 $frames[] = JsonRpc::encodeRequest($calls[$index]->method, $calls[$index]->params, $id);
             }
-
-            $this->sendFrame(JsonRpc::encodeBatch($frames));
         } catch (\JsonException $e) {
             foreach ($ids as $id) {
                 // Fail whole: nothing was on the wire, so there are no
@@ -472,6 +475,10 @@ final class RpcClient
 
             return $deferred->promise();
         }
+
+        // A failed write rejects only this batch's slots; the connection and
+        // every other pending call survive.
+        $this->sendFrame(JsonRpc::encodeBatch($frames), $ids);
 
         return $deferred->promise();
     }
@@ -947,26 +954,51 @@ final class RpcClient
      * Hand a frame to the transport; on refusal (congestion) queue it under
      * the outbox cap. Overflow drops the NEWEST frame and logs — the only
      * way to stay bounded without a silent memory leak.
+     *
+     * $ids names the pending slots the frame carries (empty for replies and
+     * notifications). A transport THROW on a send is a per-frame write
+     * failure, not a dead wire: only $ids reject, the connection stays
+     * open, and every other pending call keeps its answer. The method never
+     * throws; the bool reports whether the frame went out.
+     *
+     * @param list<int|string> $ids
      */
-    private function sendFrame(string $text): void
+    private function sendFrame(string $text, array $ids = []): bool
     {
         $transport = $this->transport;
 
         if ($transport === null || $this->state !== self::STATE_OPEN) {
             $this->log('warning', 'Dropped a frame (' . strlen($text) . ' bytes) on a ' . $this->state . ' client.');
 
-            return;
+            return false;
         }
 
-        if ($this->outbox === [] && $transport->send($text)) {
-            return;
+        if ($this->outbox === []) {
+            try {
+                if ($transport->send($text)) {
+                    return true;
+                }
+            } catch (Throwable $e) {
+                $this->failOwned($ids, $e);
+                $this->log('error', 'Write failed on a ' . strlen($text) . '-byte frame — the addressed calls were rejected and the connection stays open: ' . $e->getMessage());
+
+                return false;
+            }
         }
 
-        $this->queueOutbox($text);
+        if (!$this->queueOutbox($text, $ids)) {
+            return false;
+        }
+
         $this->flushOutbox();
+
+        return $this->outbox === [];
     }
 
-    private function queueOutbox(string $text): void
+    /**
+     * @param list<int|string> $ids
+     */
+    private function queueOutbox(string $text, array $ids): bool
     {
         if ($this->outboxBytes + strlen($text) > $this->options->maxOutboxBytes()) {
             $this->log(
@@ -975,13 +1007,26 @@ final class RpcClient
                 . ' bytes); dropping a ' . strlen($text) . '-byte frame.',
             );
 
-            return;
+            // Loud strand, per the pinned overflow law: the frame never
+            // reaches the wire, and its calls stay pending until close() or
+            // their opt-in timeout fails them — a drop is not a write
+            // failure, so nothing is rejected here.
+            return false;
         }
 
-        $this->outbox[] = $text;
+        $this->outbox[] = ['frame' => $text, 'ids' => $ids];
         $this->outboxBytes += strlen($text);
+
+        return true;
     }
 
+    /**
+     * Push queued frames in FIFO order. A congested refusal stops the walk
+     * (the caller retries on drain); a transport THROW rejects only the ids
+     * that frame owns, drops it, and the walk CONTINUES — one bad write
+     * must not strand the rest of the queue, and it must never escape into
+     * the drain listener.
+     */
     private function flushOutbox(): void
     {
         $transport = $this->transport;
@@ -991,14 +1036,35 @@ final class RpcClient
         }
 
         while ($this->outbox !== []) {
-            $frame = $this->outbox[0];
+            $entry = $this->outbox[0];
 
-            if (!$transport->send($frame)) {
-                return;
+            try {
+                if (!$transport->send($entry['frame'])) {
+                    return;
+                }
+            } catch (Throwable $e) {
+                array_shift($this->outbox);
+                $this->outboxBytes -= strlen($entry['frame']);
+                $this->failOwned($entry['ids'], $e);
+                $this->log('error', 'Outbox flush failed for a ' . strlen($entry['frame']) . '-byte frame — the addressed calls were rejected; the connection stays open: ' . $e->getMessage());
+
+                continue;
             }
 
             array_shift($this->outbox);
-            $this->outboxBytes -= strlen($frame);
+            $this->outboxBytes -= strlen($entry['frame']);
+        }
+    }
+
+    /**
+     * Fail exactly the slots a frame owns — the unit of per-call isolation.
+     *
+     * @param list<int|string> $ids
+     */
+    private function failOwned(array $ids, Throwable $error): void
+    {
+        foreach ($ids as $id) {
+            $this->pending->fail($id, $error);
         }
     }
 

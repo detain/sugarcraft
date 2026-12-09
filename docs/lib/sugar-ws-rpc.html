@@ -311,7 +311,7 @@
 <tr><td><code>static reconnecting(string|WsUrl $url, ?\SugarCraft\WsRpc\Transport\TransportConfig $transportConfig = null, ?ClientOptions $options = null, ?LoopInterface $loop = null): self</code></td><td>An idle client with a reconnect schedule; call open() to start. The options MUST carry a backoff — reconnecting without a policy is an accidental busy-loop, so it refuses loudly instead.</td></tr>
 <tr><td><code>open(): PromiseInterface</code></td><td>Dial (factory clients) or connect (injected transport) and start serving. Resolves when the connection is usable; idempotent while a connect is already in flight.</td></tr>
 <tr><td><code>request(string $method, array|\stdClass $params = [], ?CancellationToken $token = null): PromiseInterface</code></td><td>Send a request and await its response.</td></tr>
-<tr><td><code>notify(string $method, array|\stdClass $params = []): bool</code></td><td>Fire-and-forget notification. False means it was dropped or queued behind congestion while the outbox was accepting it; an outbox that overflows drops the newest frame and logs loudly (there is no promise to fail for a notification — the log is the loud half).</td></tr>
+<tr><td><code>notify(string $method, array|\stdClass $params = []): bool</code></td><td>Fire-and-forget notification. False means it was dropped, refused by a failed write, or queued behind congestion while the outbox was accepting it; an outbox that overflows drops the newest frame and logs loudly (there is no promise to fail for a notification — the log is the loud half).</td></tr>
 <tr><td><code>batch(array $calls): PromiseInterface</code></td><td>Send all the given calls as one JSON-RPC batch and await all their responses together. Batch legs are NOT individually cancellable (the spec gives no per-leg cancel story for batches, and a half-cancelled batch is a lie); the whole call fails if the wire dies before the server answers every id. A server-side error on ONE leg is an answer, not a batch failure — it arrives as an errored entry. The returned BatchResults carries the assigned ids in submission order, so position N of the batch maps to resultAt(N).</td></tr>
 <tr><td><code>handle(string $method, callable $handler): Subscription</code></td><td>Register a handler for server-initiated requests. The first handler registered for a method answers it; a second registration for the same method is refused (a silently-shadowed handler is the kind of bug that costs a day at 3am).</td></tr>
 <tr><td><code>onNotification(callable $listener): Subscription</code></td><td>Observe every server-initiated notification (method, params).</td></tr>
@@ -509,7 +509,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>connect(): \React\Promise\PromiseInterface</code></td><td>Begin establishing the session. Resolves null once OPEN. Repeat calls return the same promise.</td></tr>
-<tr><td><code>send(string $text): bool</code></td><td>Send a text message. Returns false when the socket is congested (message not accepted).</td></tr>
+<tr><td><code>send(string $text): bool</code></td><td>Send a text message. Returns false when the socket is congested (the frame was not accepted and the caller keeps it). Throws ConnectionClosedException when the connection is not open, and TransportException when the write itself fails on an open socket — that is a per-call failure, not a teardown signal.</td></tr>
 <tr><td><code>close(int $code = Frame::CLOSE_NORMAL, string $reason = &#039;&#039;): void</code></td><td>Initiate a close handshake; code must be in the sendable set (see Frame::echoableCloseCode).</td></tr>
 <tr><td><code>isOpen(): bool</code></td><td></td></tr>
 <tr><td><code>localSubprotocol(): ?string</code></td><td>The negotiated subprotocol (one of the offered list), or null. Available after connect resolves.</td></tr>
@@ -527,7 +527,7 @@
 <tr><td><code>static open(WsUrl $url, ?TransportConfig $config = null, ?LoopInterface $loop = null): self</code></td><td>Build a transport for the URL; the dial happens in connect().</td></tr>
 <tr><td><code>static forStream($stream, WsUrl $url, ?TransportConfig $config = null, ?LoopInterface $loop = null, ?string $key = null): self</code></td><td>Test seam: attach to an already connected stream (e.g. one end of stream_socket_pair()) and run the real handshake + framing over it — no TCP involved. $key lets a scripted peer compute the accept.</td></tr>
 <tr><td><code>connect(): PromiseInterface</code></td><td>Dial (if needed) and run the opening handshake; resolves null when the connection is usable. Rejects with TransportException (dial), HandshakeException (refusal/timeout) or ConnectionClosedException (already closed).</td></tr>
-<tr><td><code>send(string $text): bool</code></td><td>Send a TEXT frame. Returns true when the bytes were fully accepted; false means the socket was backed up and the frame was REFUSED (not queued) — the caller&#039;s outbox owns it until onDrain(). Throws when the connection is not open.</td></tr>
+<tr><td><code>send(string $text): bool</code></td><td>Send a TEXT frame. Returns true when the bytes were fully accepted; false means the socket was backed up and the frame was REFUSED (not queued) — the caller&#039;s outbox owns it until onDrain(). Throws ConnectionClosedException when the connection is not open, and TransportException when a direct write fails on an OPEN socket: that one send failed, the connection itself is not declared dead.</td></tr>
 <tr><td><code>close(int $code = Frame::CLOSE_NORMAL, string $reason = &#039;&#039;): void</code></td><td>Send a CLOSE frame (echo-mapped to a sendable code) and start the grace window; the peer&#039;s echo or the deadline ends the stream.</td></tr>
 <tr><td><code>isOpen(): bool</code></td><td></td></tr>
 <tr><td><code>localSubprotocol(): ?string</code></td><td></td></tr>
@@ -539,7 +539,7 @@
 </table>
 
     <h2 id="status" style="margin-top: 40px;">Status</h2>
-    <p>The full public API ships: the <code>Protocol\</code> codec (<code>JsonRpc</code>, <code>Request</code>, <code>RpcResponse</code>, <code>RpcError</code>), the <code>Transport\</code> layer (<code>WebSocketTransport</code> over real streams, <code>InMemoryTransport</code> for tests, <code>Handshake</code>/<code>Frame</code>/<code>FrameDecoder</code> per RFC 6455), and the <code>Client\RpcClient</code> facade with batching, cancellation, outbox congestion handling, and reconnect backoff. A 270-test hermetic suite covers it without a single TCP socket.</p>
+    <p>The full public API ships: the <code>Protocol\</code> codec (<code>JsonRpc</code>, <code>Request</code>, <code>RpcResponse</code>, <code>RpcError</code>), the <code>Transport\</code> layer (<code>WebSocketTransport</code> over real streams, <code>InMemoryTransport</code> for tests, <code>Handshake</code>/<code>Frame</code>/<code>FrameDecoder</code> per RFC 6455), and the <code>Client\RpcClient</code> facade with batching, cancellation, outbox congestion handling, and reconnect backoff. A 272-test hermetic suite covers it without a single TCP socket.</p>
     </div>
   </div>
 </section>

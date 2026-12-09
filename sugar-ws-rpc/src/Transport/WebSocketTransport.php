@@ -192,7 +192,9 @@ final class WebSocketTransport implements TransportInterface
      * Send a TEXT frame. Returns true when the bytes were fully accepted;
      * false means the socket was backed up and the frame was REFUSED (not
      * queued) — the caller's outbox owns it until {@see onDrain()}. Throws
-     * when the connection is not open.
+     * ConnectionClosedException when the connection is not open, and
+     * TransportException when a direct write fails on an OPEN socket: that
+     * one send failed, the connection itself is not declared dead.
      */
     public function send(string $text): bool
     {
@@ -553,7 +555,8 @@ final class WebSocketTransport implements TransportInterface
     }
 
     /**
-     * Append raw bytes to the write queue and pump the socket.
+     * Append raw bytes to the write queue; {@see flushWrites()} drains it
+     * once the loop reports the socket writable — this method never pumps.
      */
     private function queueWrite(string $bytes): void
     {
@@ -565,9 +568,12 @@ final class WebSocketTransport implements TransportInterface
      * Write bytes now when the socket is idle. TRUE means the transport has
      * FULLY accepted them (possibly into its internal drain queue, which it
      * flushes itself — the caller must never resend). FALSE means the bytes
-     * were REFUSED (already congested, or the stream died): the caller keeps
-     * ownership. This is the backpressure contract the RpcClient outbox
-     * relies on for retry-once semantics.
+     * were REFUSED (already congested, or the stream handle is gone): the
+     * caller keeps ownership. This is the backpressure contract the RpcClient
+     * outbox relies on for retry-once semantics. A stream that REFUSES the
+     * bytes (fwrite false) is a write failure, NOT a connection death: it
+     * throws so only the addressed call fails — declaring the peer gone here
+     * would abort every unrelated in-flight read over one bad write.
      */
     private function write(string $bytes): bool
     {
@@ -582,9 +588,10 @@ final class WebSocketTransport implements TransportInterface
         $written = @fwrite($this->stream, $bytes);
 
         if ($written === false) {
-            $this->peerGone();
-
-            return false;
+            // Read side may still be alive — the caller fails just this
+            // frame. A genuinely broken connection surfaces through the read
+            // side (EOF -> peerGone) exactly as before.
+            throw new TransportException('WebSocket write failed: the stream refused the bytes; the connection itself is still open.');
         }
 
         if ($written < strlen($bytes)) {
@@ -611,7 +618,10 @@ final class WebSocketTransport implements TransportInterface
 
     /**
      * Drain the queue while the socket accepts; park until writable when it
-     * stops mid-queue.
+     * stops mid-queue. Queue bytes are transport-OWNED (handshake and control
+     * frames, and tails of already-accepted writes) — they have no per-request
+     * owner to single out, so a refused queue write is treated as genuine
+     * connection loss (peerGone), unlike {@see write()}'s per-frame throw.
      */
     private function flushWrites(): void
     {

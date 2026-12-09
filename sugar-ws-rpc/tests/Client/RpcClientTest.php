@@ -22,6 +22,8 @@ use SugarCraft\WsRpc\Protocol\Request;
 use SugarCraft\WsRpc\Protocol\RpcError;
 use SugarCraft\WsRpc\RequestTimedOutException;
 use SugarCraft\WsRpc\Tests\Support\FakeEventLoop;
+use SugarCraft\WsRpc\Tests\Support\SelectiveWriteFailureTransport;
+use SugarCraft\WsRpc\TransportException;
 use SugarCraft\WsRpc\Transport\InMemoryTransport;
 use Throwable;
 
@@ -417,6 +419,99 @@ final class RpcClientTest extends TestCase
         $client->request('withObject', ['shape' => $typed]);
 
         self::assertStringContainsString('"typed":true', $transport->sentTexts()[0]);
+    }
+
+    public function testWriteFailureOnOneCallOnlyRejectsThatCall(): void
+    {
+        $log = [];
+        $fake = new SelectiveWriteFailureTransport('chat.v1');
+        $fake->poisonMethod('method-b');
+        $client = RpcClient::withTransport($fake, $this->capturingOptions($log), new FakeEventLoop());
+        $client->open();
+        $fake->openConnection();
+
+        $aValue = null;
+        $aFailure = null;
+        $client->request('method-a')->then(
+            static function (CallResult $result) use (&$aValue): void {
+                $aValue = $result->payload();
+            },
+            static function (Throwable $e) use (&$aFailure): void {
+                $aFailure = $e;
+            },
+        );
+
+        $bValue = null;
+        $bFailure = null;
+        $client->request('method-b')->then(
+            static function (CallResult $result) use (&$bValue): void {
+                $bValue = $result->result;
+            },
+            static function (Throwable $e) use (&$bFailure): void {
+                $bFailure = $e;
+            },
+        );
+
+        // B's write failed — only B's promise rejects. A keeps its slot, the
+        // connection stays OPEN, and the refused frame never reached the wire.
+        self::assertInstanceOf(TransportException::class, $bFailure);
+        self::assertNull($bValue);
+        self::assertNull($aFailure);
+        self::assertSame(1, $client->pending());
+        self::assertTrue($client->isOpen());
+        self::assertCount(1, $fake->sentTexts());
+
+        // A's answer still arrives on the surviving read side.
+        $fake->pushText(JsonRpc::encodeResult(1, 'alive'));
+        self::assertSame('alive', $aValue);
+        self::assertNull($bValue);
+        self::assertSame(0, $client->pending());
+        self::assertTrue($client->isOpen());
+        self::assertNotEmpty($this->firstMessageContaining($log, 'Write failed'));
+    }
+
+    public function testWriteFailureDuringOutboxFlushOnlyRejectsTheFlushedFrame(): void
+    {
+        $log = [];
+        $fake = new SelectiveWriteFailureTransport('chat.v1');
+        $fake->poisonMethod('method-b');
+        $client = RpcClient::withTransport($fake, $this->capturingOptions($log), new FakeEventLoop());
+        $client->open();
+        $fake->openConnection();
+
+        $aFailure = null;
+        $aValue = null;
+        $fake->setCongested(true);
+        $client->request('method-a')->then(
+            static function (CallResult $result) use (&$aValue): void {
+                $aValue = $result->payload();
+            },
+            static function (Throwable $e) use (&$aFailure): void {
+                $aFailure = $e;
+            },
+        );
+
+        $bFailure = null;
+        $client->request('method-b')->then(null, static function (Throwable $e) use (&$bFailure): void {
+            $bFailure = $e;
+        });
+
+        self::assertSame(2, $client->pending());
+
+        // The drain flush sends A (accepted), hits B's poisoned write, fails
+        // ONLY B, and keeps walking. The queue empties; the wire stays up.
+        $fake->releaseCongestion();
+
+        self::assertInstanceOf(TransportException::class, $bFailure);
+        self::assertNull($aFailure);
+        self::assertSame(1, $client->pending());
+        self::assertTrue($client->isOpen());
+        self::assertCount(1, $fake->sentTexts());
+
+        $fake->pushText(JsonRpc::encodeResult(1, 'late-but-fine'));
+        self::assertSame('late-but-fine', $aValue);
+        self::assertSame(0, $client->pending());
+        self::assertNotEmpty($this->firstMessageContaining($log, 'Outbox flush failed'));
     }
 
     /**
