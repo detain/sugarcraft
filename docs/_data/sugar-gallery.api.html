@@ -30,8 +30,52 @@
 <tr><td><code>withVSpacing(int $vSpacing): self</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-gallery-inmemorypostercache"><code>InMemoryPosterCache</code> <small>final class</small></h4>
+<p>A bounded, insert-ordered PosterCache — the process-static law, owned per instance (P3-13b).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $cap = RenderMemo::CACHE_CAP): self</code></td><td></td></tr>
+<tr><td><code>get(string $key): ?string</code></td><td></td></tr>
+<tr><td><code>set(string $key, string $value): void</code></td><td></td></tr>
+<tr><td><code>clear(): int</code></td><td></td></tr>
+<tr><td><code>size(): int</code></td><td>Entries currently held — the owner&#039;s visibility door.</td></tr>
+<tr><td><code>cap(): int</code></td><td>The configured bound (clamped at admission).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-gallery-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-gallery.</p>
+<h4 id="api-sugarcraft-gallery-pagedpostergrid"><code>PagedPosterGrid</code> <small>final readonly class</small></h4>
+<p>Typed page orchestration over a PosterGrid — the fetch-side half of a paged library the grid itself deliberately refuses to own.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(PosterGrid $grid, int $pageSize = 25): self</code></td><td>Wrap a grid with fixed-size pages; a pageSize below 1 clamps to 1.</td></tr>
+<tr><td><code>grid(): PosterGrid</code></td><td>The wrapped grid — rendering and navigation stay the grid&#039;s surface.</td></tr>
+<tr><td><code>pageSize(): int</code></td><td>Cells per page (clamped ≥ 1).</td></tr>
+<tr><td><code>total(): int</code></td><td>The grid&#039;s item total, passed through.</td></tr>
+<tr><td><code>loadedCount(): int</code></td><td>Loaded-card count, passed through.</td></tr>
+<tr><td><code>cursorIndex(): int</code></td><td>Cursor position, passed through.</td></tr>
+<tr><td><code>pageCount(): int</code></td><td>How many pages the total spans (0 on an empty result set).</td></tr>
+<tr><td><code>pageIndex(): int</code></td><td>The page under the cursor (0 on an empty grid).</td></tr>
+<tr><td><code>window(int $overscanRows = 0): SparseWindow</code></td><td>The visible window in typed form — the grid&#039;s raw pair as a value.</td></tr>
+<tr><td><code>fetchedPages(): array</code></td><td>Which pages are recorded as loaded (ascending).</td></tr>
+<tr><td><code>pagesToFetch(int $overscanPages = 0): array</code></td><td>The pages intersecting the visible window — widened by $overscanPages whole pages on each side — that are not yet recorded as fetched, ascending. This is what PosterGrid::needsFetch() answers for one contiguous range, lifted to fixed-size pages: an owner loops this list, fires one request per page, and calls withLoadedPage() as each answer lands. A page PAST the end of the result set is never returned (there is nothing there to load), and an empty window (zero-total grid) fetches nothing.</td></tr>
+<tr><td><code>withLoadedPage(int $page, array $cards): self</code></td><td>Splice one page&#039;s cards into the wrapped grid at the page&#039;s absolute offsets (page p lands at index p * pageSize) through the grid&#039;s own PosterGrid::withItems() ingress law — wrong-typed keys or values throw, negative relative keys are skipped quietly exactly as withItems skips them — and mark the page fetched. A SHORT page is still a loaded page: the tail of a result set counts as fetched even when fewer cards arrive than pageSize.</td></tr>
+<tr><td><code>withGrid(PosterGrid $grid): self</code></td><td>Replace the wrapped grid after navigating or resizing it — left(), down(), withTotal() all return plain grids — while the page arithmetic and fetched records ride untouched.</td></tr>
+<tr><td><code>prune(SparseWindow $window): self</code></td><td>Evict every loaded card outside $window through the grid&#039;s own prune law (PosterGrid::withoutItemsOutside()) and forget every fetched page that no longer intersects it — the pair that stops a long scroll from re-asking for pages whose cards it just dropped. Returns the receiver unchanged when neither side has work, mirroring withoutItemsOutside()&#039;s identity no-op contract.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-gallery-postercache"><code>PosterCache</code> <small>interface</small></h4>
+<p>The injectable box-memo door for PosterGrid (P3-13b).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>get(string $key): ?string</code></td><td>The boxed bytes stored under $key, or null when the key is absent.</td></tr>
+<tr><td><code>set(string $key, string $value): void</code></td><td>Store $value under $key, evicting per the implementation&#039;s own bound.</td></tr>
+<tr><td><code>clear(): int</code></td><td>Drop every entry and report how many were held.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-gallery-postercard"><code>PosterCard</code> <small>final readonly class</small></h4>
 <p>One poster tile: a poster area (a placeholder until its rendered ANSI is attached), a title, and an optional progress bar (e.g. continue-watching).</p>
 <table class="api-table">
@@ -74,6 +118,7 @@
 <tr><td><code>withItem(int $index, PosterCard $card): self</code></td><td>Set (or replace) a single card by absolute index — e.g. an async poster arriving.</td></tr>
 <tr><td><code>withoutItemsOutside(array $range): self</code></td><td>Evict every loaded card whose absolute index falls OUTSIDE the inclusive [$start, $end] window, keeping the sparse $items map bounded to the live region. The map otherwise only ever grows — each range fetch accumulates cards forever, even after the user scrolls far past them — so an owner paging a very large library should prune off-screen cards after each move, typically passing a widened visibleRange() (a superset of what will be re-fetched). Returns the receiver unchanged when the window already covers every loaded card (nothing to evict), so a caller can cheaply detect the no-op by identity.</td></tr>
 <tr><td><code>withViewport(int $cols, int $rows): self</code></td><td>Resize the rendered area (cells), re-clamping the scroll to keep the cursor visible.</td></tr>
+<tr><td><code>withCache(?PosterCache $cache): self</code></td><td>Route this grid&#039;s box memo through an injected cache instead of the process-wide statics; pass null to return to the default door.</td></tr>
 <tr><td><code>left(): self</code></td><td></td></tr>
 <tr><td><code>right(): self</code></td><td></td></tr>
 <tr><td><code>up(): self</code></td><td></td></tr>
@@ -127,5 +172,23 @@
 <tr><td><code>static perRow(int $railWidth, int|CardSize $cardWidth, ?int $spacing = null): int</code></td><td>How many cards of $cardWidth fit in $railWidth at $spacing gap. The clamps here are the ONE row-fit law: they mirror the grid&#039;s constructor floors (<code>cardWidth ≥ 4</code>) and the rail&#039;s render-head clamps, so direct callers and <code>render()</code> can never disagree about the window (each card paints at 4 cells minimum no matter what it is asked for — a perRow computed from an unfloored cardWidth promises more slots than fit).</td></tr>
 <tr><td><code>render(int $railWidth, bool $focused, int|CardSize $cardWidth, ?int $posterHeight = null, ?int $spacing = null): string</code></td><td>Paint the rail: the heading line, then the windowed cards joined at $spacing. The heading is swept by AnsiGuard::stripControls(); the card bodies are NOT swept — if zones mark the same frame, run the rail&#039;s output through AnsiGuard::stripSentinels() before composing it (sugar-gallery-033: a forged C1 zone sentinel in un-trusted poster art would otherwise ride the join into the owner&#039;s marker scan).</td></tr>
 <tr><td><code>frameHeight(int|CardSize $posterHeight): int</code></td><td>Lines render() will emit: one head line, the poster block, the title row, plus a progress-bar row when ANY loaded card carries progress. sugar-gallery-026 (G-4 default-leg): the height is reserved from declared geometry instead of measured off a first paint — and <code>Layout::joinHorizontalWithSpacing()</code> pads the uneven blocks to the tallest one, so one bar anywhere raises the whole rail.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-gallery-sparsewindow"><code>SparseWindow</code> <small>final readonly class</small></h4>
+<p>The typed form of the library&#039;s inclusive [start, end] index window.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $start, int $end): self</code></td><td>The inclusive window [start, end]; end below start is the empty window. start clamps ≥ 0, and an inverted pair collapses to [start, start-1].</td></tr>
+<tr><td><code>static empty(int $start = 0): self</code></td><td>The empty window at $start — the [0, -1] shape visibleRange() answers.</td></tr>
+<tr><td><code>static fromPair(?array $pair, string $entryMethod = &#039;SparseWindow::fromPair&#039;): ?self</code></td><td>Parse a raw inclusive pair — the legacy seam shape — into a window.</td></tr>
+<tr><td><code>start(): int</code></td><td>First index inside the window (never negative).</td></tr>
+<tr><td><code>end(): int</code></td><td>Last index inside the window; below start() on an empty window.</td></tr>
+<tr><td><code>isEmpty(): bool</code></td><td>Whether the window carries no indices (the [start, start-1] shape).</td></tr>
+<tr><td><code>count(): int</code></td><td>How many indices the window covers (0 when empty).</td></tr>
+<tr><td><code>contains(int $index): bool</code></td><td>Whether $index lies inside the inclusive bounds.</td></tr>
+<tr><td><code>overlaps(self $other): bool</code></td><td>Whether two windows share at least one index (empty never overlaps).</td></tr>
+<tr><td><code>widen(int $margin): self</code></td><td>Grow the window by $margin indices on each side (overscan), clamping the new start at 0; a negative margin shrinks symmetrically. An empty window widens to nothing and returns the receiver — re-deriving bounds around a gap would invent a range the grid never showed.</td></tr>
+<tr><td><code>toPair(): array</code></td><td>The legacy raw-pair spelling, for the grid&#039;s array seams.</td></tr>
 </tbody>
 </table>

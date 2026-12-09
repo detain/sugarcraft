@@ -182,6 +182,30 @@ Zone ids cover every cell in the window, skeleton placeholders included — befo
 acting on a `cell:<index>` hit, check `item($index)` / `needsFetch()` so a click
 on an unfetched cell triggers a load rather than a selection.
 
+## SparseWindow, PagedPosterGrid, and injected caches
+
+`SparseWindow` is the typed form of the inclusive `[start, end]` index pair the
+grid speaks: `SparseWindow::new($start, $end)` coerces on admission (negative
+starts clamp to zero, an inverted pair collapses to the empty window the grid
+already answers with `visibleRange()`), `SparseWindow::fromPair()` parses the
+legacy raw array under the same law, and `widen()`, `contains()`, `overlaps()`
+and `count()` carry the arithmetic so callers stop re-deriving it. It is purely
+additive — `visibleRange()` still returns the raw pair.
+
+`PagedPosterGrid` layers page bookkeeping on top of a `PosterGrid` with zero
+I/O: it owns a `pageSize` (`::new()` clamps to at least one row-set), records
+which pages have landed, answers `pagesToFetch()` as the unfetched pages
+covering the visible window, splices a page's cards in at their absolute
+indices via `withLoadedPage($page, $cards)`, and prunes the loaded map — and
+the page records — outside a window with `prune()`.
+
+`PosterGrid::withCache()` lets an embedder inject its own `PosterCache`
+(`get`/`set`/`clear`) for the grid's box memo instead of sharing the
+process-wide static; `InMemoryPosterCache` is the ready-made bounded store
+following the same oldest-half eviction as `RenderMemo`. Absent an injection
+the static memo path renders byte-identical — the default every existing
+program already sees.
+
 ## Rail — horizontal browse strip
 
 ```php
