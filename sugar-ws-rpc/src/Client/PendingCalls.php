@@ -18,6 +18,13 @@ use Throwable;
  * are REMOVED before their callback runs, so a callback that throws can never
  * leave a half-settled entry to be delivered twice, and failAll() empties the
  * table first, then delivers, for the same reason.
+ *
+ * Design delta (2026-12-09): there is intentionally NO entry count cap here.
+ * Boundedness lives in the caller — the RpcClient outbox (a byte cap that
+ * drops the NEWEST frame and logs loudly) and {@see ClientOptions}
+ * requestTimeout() opted in per call; unbounded pending growth is caller
+ * discipline. Recorded against the r2 review's 'bounded FIFO evicting
+ * oldest' spelling, which was measured and deliberately left unimplemented.
  */
 final class PendingCalls
 {
