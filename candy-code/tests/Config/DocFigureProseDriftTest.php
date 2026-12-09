@@ -5395,6 +5395,18 @@ final class DocFigureProseDriftTest extends TestCase
             ['FAQ.md', 'pass `--allow-bypass` or set `server.allowBypass`', 'Server/ServerConfig.php', 'full', ["'server.allowBypass'", "'--allow-bypass'"], 'the serve bypass gate'],
             ['FAQ.md', 'and the check at', 'Server/ServerConfig.php', 'short', ['admitsPermissionMode'], 'the serve bypass check'],
             ['FAQ.md', 'checks it against the pinned', 'Cli/SelfUpdate.php', 'full', ['PUBLIC_KEY_BASE64'], 'the pinned release key'],
+            ['TUTORIAL.md', 'the provider cannot be built (', 'Cli/LaunchContext.php', 'full', ['catch (\Throwable)', 'return [new EchoProvider()'], 'the offline echo fallback'],
+            ['TUTORIAL.md', 'a notice that no provider is configured', 'Cli/LaunchContext.php', 'full', ['return [new EchoProvider()'], 'the offline echo fallback'],
+            ['TUTORIAL.md', '`Bootstrap::userConfigPath()` names it', 'Cli/Bootstrap.php', 'full', ['function userConfigPath'], 'the user config path'],
+            ['FAQ.md', 'which quotes your prompt back', 'Cli/LaunchContext.php', 'full', ['return [new EchoProvider()'], 'the offline echo fallback'],
+            ['FAQ.md', 'provider cannot be constructed, the run also falls back to echo', 'Cli/LaunchContext.php', 'full', ['catch (\Throwable)', 'return [new EchoProvider()'], 'the echo fallback on a failed provider'],
+            ['FAQ.md', 'The server binds `127.0.0.1` by default', 'Server/ServerConfig.php', 'full', ["DEFAULT_HOST = '127.0.0.1'"], 'the default loopback bind'],
+            ['FAQ.md', 'Any other bind address is refused unless', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
+            ['FAQ.md', 'project root is listed under `trustedProjectSettings`', 'Config/LayeredSettings.php', 'full', ["PROJECT_SETTINGS_TRUST_KEY = 'trustedProjectSettings'"], 'the project settings trust gate'],
+            ['SECURITY.md', 'The server binds `127.0.0.1` by default', 'Server/ServerConfig.php', 'full', ["DEFAULT_HOST = '127.0.0.1'"], 'the default loopback bind'],
+            ['SECURITY.md', 'Any other address needs `--allow-remote`', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
+            ['SECURITY.md', 'binds loopback by default, and any', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
+            ['SECURITY.md', 'is listed under `trustedProjectSettings`', 'Config/LayeredSettings.php', 'full', ["PROJECT_SETTINGS_TRUST_KEY = 'trustedProjectSettings'"], 'the project settings trust gate'],
         ];
 
         $pages = [];

@@ -10,7 +10,7 @@ stops working, the symptom-first fixes are in
 ### Do I need an API key to try it?
 
 No. With no provider configured, the TUI and `-p` both answer from the offline
-`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2198`).
+`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2238-2250`).
 [TUTORIAL.md](TUTORIAL.md) walks that first run.
 
 ### Which providers can I use?
@@ -29,7 +29,7 @@ No provider is selected for that run. `candy-code doctor` reports
 first, then the provider saved by a previous model switch
 (`src/Cli/LaunchContext.php:2268`). If `CANDY_CODE_PROVIDER` is set but the
 provider cannot be constructed, the run also falls back to echo
-(`src/Cli/LaunchContext.php:2198`). `candy-code models` shows which provider
+(`src/Cli/LaunchContext.php:2238-2250`). `candy-code models` shows which provider
 the run selected.
 
 ### Where does my code go?
@@ -125,7 +125,7 @@ without that check. The hook events and exit codes are in [HOOKS.md](HOOKS.md).
 ### Can a cloned repository change my settings?
 
 Not unless you trust that project. A project's settings file is ignored until the
-project root is listed under `trustedProjectSettings` (`src/Config/LayeredSettings.php:234`),
+project root is listed under `trustedProjectSettings` (`src/Config/LayeredSettings.php:233`),
 a grant recorded in your user `config.json`. Once trusted, the file can fill in only
 what your own files leave unset, so a trusted clone cannot override a value you chose
 (`src/Config/LayeredSettings.php`, class doc). The trust keys
@@ -190,8 +190,8 @@ prompt-injection rules ([CI.md](CI.md)).
 ### Can I expose `serve` on my network?
 
 Only with `--allow-remote`. The server binds `127.0.0.1` by default
-(`src/Server/ServerConfig.php:27`). Any other bind address is refused unless
-`--allow-remote` is given (`src/Server/ServerConfig.php:753`). Put TLS in front
+(`src/Server/ServerConfig.php:28`). Any other bind address is refused unless
+`--allow-remote` is given (`src/Server/ServerConfig.php:754`). Put TLS in front
 of it, as the refusal message says. Also set `--allowed-ips` to narrow who may
 connect, because an empty list admits every address beside loopback
 (`src/Server/ServerConfig.php:115`). The full model is in [SERVER.md](SERVER.md).
