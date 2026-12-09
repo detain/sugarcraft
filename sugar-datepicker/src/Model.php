@@ -7,16 +7,49 @@ namespace SugarCraft\DatePicker;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Subscriptions;
 
 /**
  * TEA Model wrapper for the DatePicker component.
  *
  * Wraps a DatePicker and an optional EventStore, exposing the full
- * DatePicker keyboard navigation via the TEA update() loop.
+ * DatePicker keyboard navigation via the TEA update() loop. P2-11 folds
+ * mouse day selection into the same loop: a left {@see MouseClickMsg}
+ * over a grid cell aims the cursor at that day and applies the
+ * selection key (refusals announce exactly as keyboard refusals do);
+ * wheel, release, motion and non-left clicks are ignored. The full
+ * vocabulary — keyboard arms plus the click seam — ships as
+ * machine-readable data via {@see Model::keymap()} for hosts to render
+ * their own help surface.
  */
 final class Model implements \SugarCraft\Core\Model
 {
+    /**
+     * The complete input vocabulary as data: `keys` is the label a host
+     * shows, `action` the English description. Row order follows the
+     * README keyboard table, mouse row last. Static and public — hosts
+     * localize the display themselves; the lib carries no UI strings of
+     * its own (no help overlay, so no locale churn).
+     */
+    public const KEYMAP = [
+        ['keys' => 'Left', 'action' => 'Move cursor left'],
+        ['keys' => 'Right', 'action' => 'Move cursor right'],
+        ['keys' => 'Up', 'action' => 'Move cursor up'],
+        ['keys' => 'Down', 'action' => 'Move cursor down'],
+        ['keys' => 'h / j / k / l', 'action' => 'Vim-style cursor moves'],
+        ['keys' => 't', 'action' => 'Jump to today'],
+        ['keys' => 'Home', 'action' => 'Move to first selectable day'],
+        ['keys' => 'End', 'action' => 'Move to last selectable day'],
+        ['keys' => 'PageUp', 'action' => 'Month back'],
+        ['keys' => 'PageDown', 'action' => 'Month forward'],
+        ['keys' => 'Enter', 'action' => 'Select day under cursor, or arm or complete a range leg'],
+        ['keys' => 'Space', 'action' => 'Toggle selection without moving (single mode only)'],
+        ['keys' => 'Escape', 'action' => 'Clear selection / cancel range'],
+        ['keys' => 'Left click', 'action' => 'Aim the cursor at the clicked day and select it (range-aware)'],
+    ];
+
     /**
      * Public constructor — kept as a house exception pending a v2 convergence
      * on private ctors; the docs advertise `Model::new()` as the entry point
@@ -61,7 +94,8 @@ final class Model implements \SugarCraft\Core\Model
     }
 
     /**
-     * Handle a KeyMsg, returning [nextModel, optionalCmd].
+     * Handle a KeyMsg (or a mouse left-click, P2-11), returning
+     * [nextModel, optionalCmd].
      *
      * Maps arrow keys to cursor movement, PageUp/PageDown to previous/next
      * month, Enter to selectDate (non-range mode) or range-start/end (range
@@ -94,6 +128,10 @@ final class Model implements \SugarCraft\Core\Model
      */
     public function update(Msg $msg): array
     {
+        if ($msg instanceof MouseClickMsg) {
+            return $this->applyClick($msg);
+        }
+
         if (!$msg instanceof KeyMsg) {
             return [$this, null];
         }
@@ -101,7 +139,57 @@ final class Model implements \SugarCraft\Core\Model
         $prev = $this->picker;
         $next = $this->applyKey($prev, $msg);
 
-        $this->recordTransitions($prev, $next, $msg);
+        // P2-11: the selection-key test lives here (was inside
+        // recordTransitions) so the click arm can feed the same refusal
+        // announcement. Chorded keys never act (host-reserved) and so
+        // cannot be refused. Toggle-space is a no-move Enter, so it
+        // refuses identically — but only where it acts at all (single
+        // mode). Computed off $prev because a refusal is exactly
+        // "next == prev on the selection channels".
+        $chorded = $msg->ctrl || $msg->alt || $msg->shift;
+        $selectKey = ($msg->type === KeyType::Enter && !$chorded)
+            || (self::isToggleSpace($msg) && !$chorded && !$prev->isRangeMode());
+
+        $this->recordTransitions($prev, $next, $selectKey);
+
+        return [new self($next, $this->store), null];
+    }
+
+    /**
+     * P2-11 mouse day selection. Coordinates arrive as 1-BASED terminal
+     * SGR cells (sugar-core MouseMsg law: no translation layer), while
+     * {@see DatePicker::hitTest()} answers 0-based view char coords — so
+     * the model subtracts one on both axes. A host whose widget is not
+     * painted at terminal origin (1,1) must subtract its zone origin
+     * before forwarding (the contract sugar-forms `Slider::handleZoneMouse()`
+     * documents for layout owners).
+     *
+     * Left button only; press-only in v1 (no drag state). A hit aims the
+     * cursor via moveToDate — inheriting its parity law that a jump never
+     * parks on a dimmed day — and then applies the Enter arm, so single
+     * select, range legs, and refused selections (whole clicked month
+     * outside the min/max window: the cursor stays put and Enter refuses
+     * there) announce through the exact keyboard event channels. Clicks
+     * over chrome, outside the grid band, or on blank lead-in/trailing
+     * cells change nothing and record nothing.
+     */
+    private function applyClick(MouseClickMsg $msg): array
+    {
+        if ($msg->button !== MouseButton::Left) {
+            return [$this, null];
+        }
+
+        $prev = $this->picker;
+        $date = $prev->hitTest($msg->x - 1, $msg->y - 1);
+        if ($date === null) {
+            return [$this, null];
+        }
+
+        $mid = $prev->moveToDate($date);
+        $next = $mid->handleKey(DatePicker::KEY_ENTER);
+
+        $this->recordTransitions($prev, $mid, false);
+        $this->recordTransitions($mid, $next, true);
 
         return [new self($next, $this->store), null];
     }
@@ -161,7 +249,7 @@ final class Model implements \SugarCraft\Core\Model
      * beyond public queries, so mutability law holds. A refusal is an
      * ANNOUNCEMENT only: polling the picker stays the authoritative channel.
      */
-    private function recordTransitions(DatePicker $prev, DatePicker $next, KeyMsg $msg): void
+    private function recordTransitions(DatePicker $prev, DatePicker $next, bool $selectKey): void
     {
         if ($this->store === null) {
             return;
@@ -174,15 +262,12 @@ final class Model implements \SugarCraft\Core\Model
             ]);
         }
 
-        // Refused selection key (dp-09, printables routed by dp-36): the acted
-        // key would have applied nothing on the pre-key state. Chorded keys
-        // never acted (host-reserved) and so cannot be refused. Computed off
-        // $prev because a refusal is exactly "next == prev on the selection
-        // channels". Toggle-space is a no-move Enter, so it refuses identically
-        // — but only where it acts at all (single mode).
-        $chorded = $msg->ctrl || $msg->alt || $msg->shift;
-        $selectKey = ($msg->type === KeyType::Enter && !$chorded)
-            || (self::isToggleSpace($msg) && !$chorded && !$prev->isRangeMode());
+        // Refused selection key (dp-09, printables routed by dp-36; P2-11
+        // also folds mouse clicks through this announcement): $selectKey is
+        // the caller's verdict that a selection-intent input acted on the
+        // pre-input state — computed by the keyboard arm off $prev, and by
+        // the click arm from the clicked cell (dp-26 refusal machinery is
+        // input-channel agnostic, so it reuses this channel unchanged).
         if ($selectKey) {
             $reason = $prev->selectionRefusal();
             if ($reason !== null) {
@@ -275,6 +360,19 @@ final class Model implements \SugarCraft\Core\Model
     public function subscriptions(): ?Subscriptions
     {
         return null;
+    }
+
+    /**
+     * P2-11 keymap help as data: every input the Model consumes — keyboard
+     * arms and the mouse click seam — in README row order. Hosts render
+     * their own help surface (localized if they wish); the widget's grid
+     * bytes never change (library-first: no in-band help overlay).
+     *
+     * @return list<array{keys: string, action: string}>
+     */
+    public static function keymap(): array
+    {
+        return self::KEYMAP;
     }
 
     /**
