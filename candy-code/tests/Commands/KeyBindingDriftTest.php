@@ -1059,26 +1059,30 @@ final class KeyBindingDriftTest extends TestCase
             },
             // Three sessions, not two: with two, "next" and "previous" land on
             // the same row, so the pair of rows below could be swapped and both
-            // observations would still pass. The expected id is computed from
-            // the STORE's own listing order, which is the order the tab strip
-            // shows and the order cycleSessionTab() walks.
+            // observations would still pass. The expected key is computed from
+            // the DECK's own ring order, which is the order the tab strip
+            // shows (SessionTabs::handleKey; the Chat-side cycleSessionTab()
+            // fallback was deleted at CC2-CHAT, 2026-12-09).
             'chat.session-cycle' => function (array $k): void {
+                // CC2-CHAT (2026-12-09): the Chat-side fallback cycler is
+                // deleted — deck-less, the chord must NOT move sessions.
                 $chat = $this->chatWithSessions(3);
                 [$next] = $chat->update($k[0]);
-                $this->assertSame($this->neighbourSessionId($chat, 1), $next->currentSessionId());
+                $this->assertSame($chat->currentSessionId(), $next->currentSessionId());
                 // P-TABS.e deck-mode half: with a deck armed (a tabFactory is
-                // installed, which every real TUI launch has), the same chord
-                // switches the deck instead — from the third tab forward it
-                // lands on the first, and the tab it leaves stays parked with
-                // its own model.
+                // installed, which every real TUI launch has), the chord
+                // switches the deck — from the third tab forward it lands on
+                // the first, and the tab it leaves stays parked with its own
+                // model.
                 [$deckApp] = $this->deckSeededApp(3)->update($k[0]);
                 $this->assertSame('tab-1', $deckApp->deck?->activeKey());
                 $this->assertInstanceOf(Chat::class, $deckApp->deck?->model('tab-3'));
             },
             'chat.session-cycle-prev' => function (array $k): void {
+                // CC2-CHAT (2026-12-09): deck-less reverse chord is a no-op too.
                 $chat = $this->chatWithSessions(3);
                 [$prev] = $chat->update($k[0]);
-                $this->assertSame($this->neighbourSessionId($chat, -1), $prev->currentSessionId());
+                $this->assertSame($chat->currentSessionId(), $prev->currentSessionId());
                 // P-TABS.e deck-mode half: backwards from the third tab lands
                 // on the second — the direction the forward half above cannot
                 // show on its own.

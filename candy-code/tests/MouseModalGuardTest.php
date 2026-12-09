@@ -534,9 +534,10 @@ final class MouseModalGuardTest extends TestCase
      * click on the tab you are already on asks for no change at all, and
      * {@see Chat::selectSessionTab()} answers it at its first validity gate,
      * before the `inFlight` check. `Ctrl+Tab` is refused higher up still — at
-     * the head of {@see Chat::update()}'s mid-turn block, ABOVE
-     * {@see Chat::cycleSessionTab()} — so it never learns whether a switch was
-     * even available.
+     * the head of {@see Chat::update()}'s mid-turn block, ABOVE the key
+     * dispatch — so it never learns whether a switch was even available.
+     * (The multi-tab deck answers the chord above Chat entirely; this pairing
+     * holds on the deck-less Chat surface the fixture drives.)
      *
      * That last point is measured here rather than asserted, because the
      * reason a previous revision gave for the divergence was that "announcing
@@ -981,7 +982,8 @@ final class MouseModalGuardTest extends TestCase
     /**
      * A store holding a SINGLE session, so that cycling to "the next" one is a
      * no-op — the fixture that shows `Ctrl+Tab`'s mid-turn refusal is issued
-     * above {@see Chat::cycleSessionTab()} and not by it.
+     * above the key dispatch and not by any cycler (the Chat-side
+     * `cycleSessionTab()` was deleted at CC2-CHAT, 2026-12-09).
      */
     private function oneSessionOnly(bool $inFlight = false): Chat
     {

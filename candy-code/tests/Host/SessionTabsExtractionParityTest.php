@@ -169,9 +169,6 @@ final class SessionTabsExtractionParityTest extends TestCase
         self::assertSame(1, substr_count($switch, '$transcripts->flush();'), 'the leave-a-save-behind cure must stay BEFORE the load.');
         self::assertStringNotContainsString("'currentSessionName' =>", $switch, 'the payload belongs to SessionSwitch::resumed().');
 
-        $cycle = self::bodyOf(Chat::class, 'cycleSessionTab');
-        self::assertSame(1, substr_count($cycle, '$this->tabState->cycled('));
-        self::assertStringNotContainsString('handleKey(', $cycle, 'the widget key language moved into the VO.');
 
         $select = self::bodyOf(Chat::class, 'selectSessionTab');
         self::assertSame(1, substr_count($select, '$this->tabState->isDoubleClick('));

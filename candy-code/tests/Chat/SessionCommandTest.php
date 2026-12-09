@@ -286,76 +286,13 @@ final class SessionCommandTest extends TestCase
 
     // =========================================================================
     // Ctrl+Tab / Ctrl+Shift+Tab session cycling (R20)
+    // CC2-CHAT (2026-12-09) deleted the Chat-side cycler: tab cycling now
+    // lives solely on App's deck route (SessionDeck::cycle via
+    // handleCycleTab). The rows below pin the deck-less Chat surface's
+    // silence; the chord's live behaviour is pinned in SessionDeckTest,
+    // KeyBindingDriftTest's deck halves, and the deck-bytes probe in
+    // FeatWiringReachabilityTest.
     // =========================================================================
-
-    public function testCtrlTabCyclesToNextSessionForward(): void
-    {
-        $this->sessionStore->createSession('session-a', 'openai', 'gpt-4', null, 'Alpha');
-        $this->sessionStore->createSession('session-b', 'openai', 'gpt-4', null, 'Beta');
-        $ids = array_column($this->sessionStore->listSessions(), 'id');
-
-        $chat = new Chat(
-            backend: new EchoBackend(),
-            sessionStore: $this->sessionStore,
-            currentSessionId: $ids[0],
-            tabState: new SessionTabState(tabs: self::tabsFromStore($this->sessionStore, activeId: $ids[0])),
-        );
-
-        [$next, $cmd] = $chat->update(new KeyMsg(KeyType::Tab, ctrl: true));
-
-        $this->assertNull($cmd);
-        $this->assertSame($ids[1], $next->currentSessionId());
-    }
-
-    public function testCtrlShiftTabCyclesToPreviousSessionBackward(): void
-    {
-        $this->sessionStore->createSession('session-a', 'openai', 'gpt-4', null, 'Alpha');
-        $this->sessionStore->createSession('session-b', 'openai', 'gpt-4', null, 'Beta');
-        $ids = array_column($this->sessionStore->listSessions(), 'id');
-
-        $chat = new Chat(
-            backend: new EchoBackend(),
-            sessionStore: $this->sessionStore,
-            currentSessionId: $ids[0],
-            tabState: new SessionTabState(tabs: self::tabsFromStore($this->sessionStore, activeId: $ids[0])),
-        );
-
-        [$next, $cmd] = $chat->update(new KeyMsg(KeyType::Tab, ctrl: true, shift: true));
-
-        $this->assertNull($cmd);
-        // Wraps backward from the first session to the last.
-        $this->assertSame($ids[count($ids) - 1], $next->currentSessionId());
-    }
-
-    /**
-     * The live path for kitty's CSI-u Ctrl+Tab: the bytes go through the
-     * real sugar-core decoder, not a hand-built KeyMsg, and the decoded
-     * message must cycle the open tabs exactly as the synthetic key does.
-     */
-    public function testRealKittyCtrlTabBytesCycleTheLiveChat(): void
-    {
-        $this->sessionStore->createSession('session-a', 'openai', 'gpt-4', null, 'Alpha');
-        $this->sessionStore->createSession('session-b', 'openai', 'gpt-4', null, 'Beta');
-        $ids = array_column($this->sessionStore->listSessions(), 'id');
-
-        $chat = new Chat(
-            backend: new EchoBackend(),
-            sessionStore: $this->sessionStore,
-            currentSessionId: $ids[0],
-            tabState: new SessionTabState(tabs: self::tabsFromStore($this->sessionStore, activeId: $ids[0])),
-        );
-
-        $msgs = (new InputReader())->parse("\x1b[9;5u");
-        $this->assertCount(1, $msgs);
-        $this->assertInstanceOf(KeyMsg::class, $msgs[0]);
-        $this->assertSame(KeyType::Tab, $msgs[0]->type);
-        $this->assertTrue($msgs[0]->ctrl);
-
-        [$next, $cmd] = $chat->update($msgs[0]);
-
-        $this->assertNull($cmd);
-        $this->assertSame($ids[1], $next->currentSessionId());
-    }
 
     public function testCtrlTabIsNoopWithFewerThanTwoSessions(): void
     {
@@ -391,13 +328,12 @@ final class SessionCommandTest extends TestCase
      * {@see Chat::init()} into an always-present Cmd, but all it settles to is
      * a startup-summary store, which selects nothing at startup either).
      * Feeding a
-     * `KeyMsg(KeyType::Tab, ctrl: true)` here bypasses the disclosed
-     * InputReader `CSI 1;5I` decoder gap entirely (this is already a raw
-     * KeyMsg), yet the update is still a complete no-op — proving Ctrl+Tab
-     * session cycling doesn't work for a real `bin/candy-code` user today
-     * for a second, independent reason beyond the decoder gap. See
-     * {@see \SugarCraft\Code\Chat::cycleSessionTab()}'s "Reachability
-     * note" docblock.
+     * `KeyMsg(KeyType::Tab, ctrl: true)` here lands on a Chat that holds no
+     * cycler at all: the legacy `Chat::cycleSessionTab()` fallback was
+     * deleted at CC2-CHAT (2026-12-09), and tab cycling now lives solely on
+     * App's deck route, which this delegate-only Chat never sees. The update
+     * is therefore a complete no-op for a structural reason, not merely the
+     * null-start no-op this test originally pinned.
      */
     public function testCtrlTabIsNoopForBootstrapShapedChatWithNoInitialSession(): void
     {

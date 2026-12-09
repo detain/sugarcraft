@@ -10594,7 +10594,9 @@ public static function useMaxCost(?string $maxCost): void
      * Everything keyed off `currentSessionId` was therefore dead in
      * production while passing its own unit tests: `/sessions` rendered an
      * empty picker, `Renderer::renderSessionTabStrip()` self-suppressed
-     * below two rows, `Chat::cycleSessionTab()` early-returned, `/branch`
+     * below two rows, Ctrl+Tab cycled nothing (the legacy
+     * `Chat::cycleSessionTab()` has since been deleted — CC2-CHAT,
+     * 2026-12-09), `/branch`
      * had nothing to fork, and `Chat::scheduleTitleGeneration()` bailed on
      * its `currentSessionId === null` guard so the auto-title call could
      * never fire.

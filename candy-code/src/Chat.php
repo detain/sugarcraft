@@ -2716,59 +2716,6 @@ final class Chat implements Model
     }
 
     /**
-     * Cycle the active session through the OPEN TABS (ISS-102) — the same
-     * {@see SessionTabs} model {@see Renderer}'s tab strip renders, so the
-     * keyboard and the strip can never disagree about which sessions are
-     * switchable. Before the strip rendered tabs it cycled the store
-     * listing, which let Ctrl+Tab walk into sessions the user never opened.
-     *
-     * The switch itself runs through {@see switchToSession()}, which
-     * re-activates the target tab idempotently. A no-op when there is no
-     * session store, no current session, or a single tab.
-     *
-     * Mirrors {@see SessionTabs}'s own `cycleForward()`/`cycleBackward()`
-     * wraparound semantics by delegating to `handleKey()` with its two
-     * bound keys, rather than re-deriving the index arithmetic.
-     *
-     * Reachability: live end to end since 737da6413 (W3.S1). The chain a
-     * real keypress takes is
-     *   sugar-core `InputReader` decodes `CSI 1;5I`/`CSI 1;6I` into
-     *   `KeyMsg(Tab, ctrl: true[, shift: true])`
-     *   -> `Tui\KeyboardHandler` deliberately declines Ctrl+Tab (its
-     *      pane-cycling arm requires an UNmodified Tab) so the App shell
-     *      passes it down
-     *   -> this handler.
-     *
-     * The `< 2 tabs` threshold is the same one
-     * `Renderer::renderSessionTabStrip()` uses to decide whether to draw
-     * the strip at all, so the two surfaces appear together. A second tab
-     * arrives when the user opens one: the Ctrl+P palette's "New session",
-     * the session picker, `/branch`, a tab click that lands a handoff —
-     * every route funnels through {@see switchToSession()} or opens its tab
-     * in its own mutate.
-     *
-     * @return array{0:Chat,1:?\Closure}
-     */
-    private function cycleSessionTab(int $direction): array
-    {
-        if ($this->sessionStore === null || $this->currentSessionId === null) {
-            return [$this, null];
-        }
-
-        $cycled = $this->tabState->cycled($direction);
-        if ($cycled === null) {
-            return [$this, null];
-        }
-
-        $target = $cycled->tabs->activeTab();
-        if ($target === null || $target->id === $this->currentSessionId) {
-            return [$this, null];
-        }
-
-        return [$this->switchToSession($target->id, SessionSwitch::storedName($this->sessionStore, $target->id)), null];
-    }
-
-    /**
      * Handle tool calls in an assistant message: show a "running" placeholder
      * for each one IMMEDIATELY (visible on the very next render, before any
      * of them execute), fork all of them right away (see {@see forkToolCalls()}),
@@ -7025,14 +6972,14 @@ final class Chat implements Model
      * The id is re-checked against `listSessions()` rather than trusted from
      * the zone: zones describe the PREVIOUS frame, so a session deleted (or a
      * store swapped) between that frame and the click would otherwise leave
-     * `currentSessionId` pointing at a row that no longer exists — which
-     * {@see cycleSessionTab()} then treats as "current session not found" and
-     * refuses to cycle out of, stranding the user.
+     * `currentSessionId` pointing at a row that no longer exists, stranding
+     * every later gesture that starts from the current id.
      *
-     * Unlike {@see cycleSessionTab()} this does NOT require a non-null
-     * `currentSessionId` to start from — a click names its target absolutely,
-     * so it works on a freshly-launched process that has not selected a
-     * session yet (see that method's reachability note).
+     * A click names its target absolutely, so it works on a freshly-launched
+     * process that has not selected a session yet. (The retired
+     * `cycleSessionTab()` — deleted at CC2-CHAT, 2026-12-09 — was relative
+     * and required a non-null `currentSessionId` to start from; tab cycling
+     * now lives solely on App's deck route, {@see \SugarCraft\Code\App\App}.)
      *
      * @return array{0:self,1:?\Closure}
      */
@@ -7092,8 +7039,10 @@ final class Chat implements Model
         // would be noise the keyboard never makes" — is FALSE and is withdrawn
         // in place. The keyboard makes exactly that noise: Ctrl+Tab is refused
         // at the head of {@see update()}'s mid-turn block by
-        // {@see refuseWhileInFlight()}, ABOVE {@see cycleSessionTab()}, so it
-        // never learns whether a switch was available. Driven mid-turn on a
+        // {@see refuseWhileInFlight()}, ABOVE the key dispatch, so it
+        // never learns whether a switch was available. (The multi-tab deck
+        // route answers the chord higher still — at App's deck intercept —
+        // so this refusal only sees it deck-less or single-tab.) Driven mid-turn on a
         // store holding ONE session, where cycling is a no-op: +1 history row,
         // '"Switch session" does not run while a turn is in flight'.
         //
@@ -7943,9 +7892,11 @@ final class Chat implements Model
 
     /**
      * The tabs opened this run (ISS-102): the model {@see Renderer}'s
-     * session tab strip renders and {@see cycleSessionTab()} switches
-     * through. Thin delegate onto the {@see SessionTabState} fold (v4 S3) —
-     * the renderer keeps reading this entry point.
+     * session tab strip renders. Cycling moved to App's deck route
+     * (SessionTabs::handleKey via SessionDeck::cycle); the legacy
+     * `cycleSessionTab()` was deleted at CC2-CHAT (2026-12-09). Thin
+     * delegate onto the {@see SessionTabState} fold (v4 S3) — the renderer
+     * keeps reading this entry point.
      */
     public function openTabs(): SessionTabs
     {
@@ -10884,9 +10835,13 @@ final class Chat implements Model
      *     whose "press Enter again" would have sent the user's draft). It also
      *     closes any open overlay, for the reason spelled out at its arm below
      *     and stated as one rule at {@see refuseInFlightAction()}.
-     *   * Ctrl+Tab / Ctrl+Shift+Tab. {@see cycleSessionTab()} adopts another
-     *     session's history and id wholesale, which is the running turn's
-     *     transcript replaced under it.
+     *   * Ctrl+Tab / Ctrl+Shift+Tab. With a deck armed, App intercepts the
+     *     chord ABOVE this refusal and switching away from a streaming turn
+     *     is always legal; deck-less (or single-tab), the chord used to
+     *     adopt another session's history and id wholesale via the retired
+     *     `cycleSessionTab()` — deleted at CC2-CHAT (2026-12-09) — and the
+     *     refusal still stands so a deck-less user gets the notice rather
+     *     than silence.
      *   * `?` on a blank draft. This one is SILENT, and deliberately so: it is
      *     the only member of the three that is not a refusal but a PRESERVED
      *     invariant. The keybinding reference is documented as opening only from

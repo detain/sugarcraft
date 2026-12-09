@@ -2216,7 +2216,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-12</b> Multiple concurrent sessions in one UI (tabs)</summary>
 
-- **candy-code** 🟡 — `cycleSessionTab` swaps history wholesale via `switchToSession`; refused while a turn is in flight. The web UI/serve can run several sessions at once. — _Evidence:_ `src/Chat.php:3527-3533,3645-3664,12114-12117`; `src/Tui/SessionTabs.php`
+- **candy-code** 🟡 — Session tabs cycle through App's deck route (`App::handleCycleTab` → `SessionDeck::cycle` → `SessionTabs::handleKey`), which switches away from a streaming turn legally; deck-less the chord is refused mid-turn. The legacy `Chat::cycleSessionTab` was deleted at CC2-CHAT (2026-12-09). The web UI/serve can run several sessions at once. — _Evidence:_ `src/App/App.php` (handleCycleTab); `src/App/Tabs/SessionDeck.php`; `src/Tui/SessionTabs.php`
 - **candy-code-web** ✅ — `client.viewing {narrate: true}` lets the server switch tiles between full and narration without resubscribing. Covered by e2e multi-session. — _Evidence:_ `src-web/stores/layout.ts:9-12,140-160`; `e2e/multi-session.spec.ts:20`
 - **Claude Code 2.1.311** ✅ — Rows grouped by state (Needs input, Working, Completed) with Haiku summaries. — _Evidence:_ cc:agent-view; cc:desktop; cc:vs-code
 - **OpenCode 1.19.4** 🟡 — Switching sessions in the TUI does not stop a running one, because sessions are server-owned. Quick-switch slots exist. Concurrent side-by-side views are in the web/desktop clients and community clients. — _Evidence:_ TUI/component/dialog-session-list.tsx:205; DOCS/web

@@ -274,7 +274,7 @@ use SugarCraft\Code\App\ToolResultsMsg;
  * theirs when the user asks, and the server mints rows on session creation.
  *
  * The strip appears the moment a SECOND tab is open — the same threshold
- * {@see Chat::cycleSessionTab()} switches at — so with two or more tabs the
+ * App's deck route switches at — so with two or more tabs the
  * current one is always bracketed and highlighted, satisfying the issue's
  * third bullet; the store listing remains the picker's catalog.
  */
@@ -3745,8 +3745,8 @@ final class Renderer
      * tabs the user actually OPENED (ISS-102's open-tab model; the strip used
      * to list store rows) — with the current session bracketed. Returns ''
      * when there is no session store or fewer than 2 tabs are open — a single
-     * tab isn't worth a strip, and {@see Chat}'s Ctrl+Tab cycles exactly
-     * these tabs (see `Chat::cycleSessionTab()`).
+     * tab isn't worth a strip, and Ctrl+Tab cycles exactly these tabs
+     * (App's deck route, {@see \SugarCraft\Code\App\Tabs\SessionDeck}).
      *
      * The strip is prepended above the shell, outside every clip, so it has
      * to hold its own two invariants (audit 15b-18):

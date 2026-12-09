@@ -1127,12 +1127,11 @@ trait HandlesKeys
             // the `keybindings` setting re-chords the row for that case.
             $msg->type === KeyType::Char && $msg->alt && !$msg->ctrl && strtolower($msg->rune) === 'v'
                 => $this->toggleVoiceTake(),
-            // R20: Ctrl+Tab / Ctrl+Shift+Tab cycle the active session
-            // through the OPEN TABS — see cycleSessionTab()'s docblock for
-            // the decode/routing chain a real keypress takes and how this
-            // relates to Tui\SessionTabs.
-            $msg->type === KeyType::Tab && $msg->ctrl
-                => $this->cycleSessionTab($msg->shift ? -1 : 1),
+            // Ctrl+Tab / Ctrl+Shift+Tab are answered by App's deck route
+            // (SessionDeck::cycle via handleCycleTab); the Chat-side
+            // `cycleSessionTab()` fallback was deleted at CC2-CHAT
+            // (2026-12-09). Deck-less, the chord is refused mid-turn by
+            // refuseWhileInFlight() and is a no-op at idle.
             // ISS-047: a ctrl-flagged Char is either one of the draft widget's
             // own line edits or it is DROPPED — it never types its letter.
             // Before this, every unclaimed chord inserted the bare rune, so a

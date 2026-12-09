@@ -4789,8 +4789,10 @@ final class App implements Model
         // the cycle (`refuseWhileInFlight`). The whole point of the deck is
         // that switching away from a streaming turn is always legal, so the
         // refusal must never hear this press at all. With no deck the
-        // chords fall through unchanged: legacy Ctrl+Tab still cycles
-        // Chat's own strip, legacy Ctrl+N still runs the palette action.
+        // chords fall through unchanged: legacy Ctrl+Tab now reaches
+        // Chat's key path, where its deleted cycler (CC2-CHAT, 2026-12-09)
+        // leaves the chord a no-op at idle and a refusal mid-turn; legacy
+        // Ctrl+N still runs the palette action.
         if ($this->deck !== null) {
             if ($msg->type === KeyType::Tab && $msg->ctrl && $this->deck->count() > 1) {
                 return $this->handleCycleTab(new CycleTabMsg($msg->shift ? -1 : 1));

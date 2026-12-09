@@ -9,9 +9,12 @@ use SugarCraft\Core\InputReader;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseMode;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\View;
+use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -203,66 +206,60 @@ final class FeatWiringReachabilityTest extends TestCase
 
     // =========================================================================
     // Row: session tabs / Ctrl+Tab cycling
-    // "Chat::cycleSessionTab() is correctly implemented and tested but a
-    //  guaranteed no-op — and separately, sugar-core's InputReader doesn't
-    //  yet decode the CSI 1;5I (Ctrl+Tab) sequence most terminals actually
-    //  send, so the binding is doubly unreachable."
+    // Historic claim (both halves since cured): "Chat::cycleSessionTab() is
+    // correctly implemented and tested but a guaranteed no-op — and
+    // separately, sugar-core's InputReader doesn't yet decode the CSI 1;5I
+    // (Ctrl+Tab) sequence most terminals actually send, so the binding is
+    // doubly unreachable." W3.S1 fixed the seed, W3.S2 the decoder.
+    // CC2-CHAT (2026-12-09) deleted the Chat-side cycler: the chord is
+    // answered solely by App's deck route, so the byte-level reachability
+    // probe below runs InputReader -> KeyMsg -> App -> deck.
     // =========================================================================
 
     /**
-     * Both halves of that "doubly unreachable" claim in one chain: the raw
-     * bytes a real terminal emits for Ctrl+Tab are fed through the same
-     * {@see InputReader} `Program` reads stdin with, and the resulting
-     * `KeyMsg` is dispatched into a `Bootstrap`-built `Chat`. Pre-wiring this
-     * failed twice over — `CSI 1;5I` decoded to nothing (W3.S2 fixed the
-     * decoder), and even a synthesised KeyMsg hit `cycleSessionTab()`'s
-     * `currentSessionId === null` early return (W3.S1 fixed the seed).
+     * The raw bytes a real terminal emits for Ctrl+Tab must decode
+     * (`CSI 1;5I` -> KeyMsg(Tab, ctrl)) and, dispatched through a deck-armed
+     * App, cycle the ACTIVE TAB — the full production chain of the chord now
+     * that Chat holds no fallback. Ctrl+Shift+Tab walks it back (a cycle that
+     * only moved forward would leave the strip un-navigable one way).
      */
-    public function testRealCtrlTabBytesCycleTheSessionOnABootstrapBuiltChat(): void
+    public function testRealCtrlTabBytesCycleTheDeckThroughADeckArmedApp(): void
     {
-        $chat = Bootstrap::chat($this->tempDir . '/repo');
-        $seeded = (string) $chat->currentSessionId();
-        $other = $this->addSecondSession($chat);
-        // ISS-102: Ctrl+Tab walks OPEN TABS. Two withCurrentSessionId hops
-        // (the test seam for "this run put a session in front of the user")
-        // open both tabs and land back on the launch session, so the forward
-        // step below genuinely moves.
-        $chat = $chat->withCurrentSessionId($other)->withCurrentSessionId($seeded);
+        $app = $this->deckArmedAppForBytes();
+        $start = $app->deck?->activeKey();
+        $this->assertNotNull($start, 'the fixture app must carry an armed deck');
 
-        $key = $this->soleKeyMsg("\x1b[1;5I");
-        $this->assertSame(KeyType::Tab, $key->type);
-        $this->assertTrue($key->ctrl, 'CSI 1;5I must decode as a ctrl-modified Tab');
+        $forward = $this->soleKeyMsg("\x1b[1;5I");
+        $this->assertSame(KeyType::Tab, $forward->type);
+        $this->assertTrue($forward->ctrl, 'CSI 1;5I must decode as a ctrl-modified Tab');
 
-        [$next] = $chat->update($key);
+        [$stepped] = $app->update($forward);
+        $after = $stepped->deck?->activeKey();
+        $this->assertNotSame($start, $after, 'the chord must cycle the deck');
 
-        $this->assertInstanceOf(Chat::class, $next);
-        $this->assertSame($other, $next->currentSessionId());
+        $backward = $this->soleKeyMsg("\x1b[1;6I");
+        $this->assertTrue($backward->ctrl && $backward->shift, 'CSI 1;6I must decode as ctrl+shift Tab');
+        [$returned] = $stepped->update($backward);
+        $this->assertSame($start, $returned->deck?->activeKey(), 'the reverse chord must walk back');
     }
 
     /**
-     * Ctrl+Shift+Tab (`CSI 1;6I`) is the reverse binding, so a forward step
-     * followed by a backward step must land back on the session the run
-     * started on — a cycle that only moved forward would pass the test above
-     * while making the strip un-navigable in one direction.
+     * A deck-armed App seeded through its first size update and opened to
+     * three tabs (mirrors KeyBindingDriftTest::deckSeededApp), with real
+     * Bootstrap chats behind the factory — the tab models must be living
+     * sessions, not bare fixtures, because the strip reports stored names.
      */
-    public function testRealCtrlShiftTabBytesCycleBackToTheStartingSession(): void
+    private function deckArmedAppForBytes(): App
     {
-        $chat = Bootstrap::chat($this->tempDir . '/repo');
-        $seeded = (string) $chat->currentSessionId();
-        $other = $this->addSecondSession($chat);
-        // Two tabs open, current back on the launch session (see the forward
-        // test for why the double hop).
-        $chat = $chat->withCurrentSessionId($other)->withCurrentSessionId($seeded);
+        $factory = fn (): Chat => Bootstrap::chat($this->tempDir . '/repo-' . uniqid('', true));
+        $app = App::new($this->promptCapturingProvider(), 'test-model')
+            ->withChat($factory())
+            ->withTabFactory($factory);
+        [$app] = $app->update(new WindowSizeMsg(100, 30));
+        [$app] = $app->update(new OpenTabMsg());
+        [$app] = $app->update(new OpenTabMsg());
 
-        $forward = $this->soleKeyMsg("\x1b[1;5I");
-        $backward = $this->soleKeyMsg("\x1b[1;6I");
-        $this->assertTrue($backward->ctrl && $backward->shift, 'CSI 1;6I must decode as ctrl+shift Tab');
-
-        [$stepped] = $chat->update($forward);
-        $this->assertNotSame($seeded, $stepped->currentSessionId());
-
-        [$returned] = $stepped->update($backward);
-        $this->assertSame($seeded, $returned->currentSessionId());
+        return $app;
     }
 
     // =========================================================================
@@ -1743,20 +1740,6 @@ final class FeatWiringReachabilityTest extends TestCase
         $ref->setAccessible(true);
 
         return $ref->getValue($object);
-    }
-
-    /**
-     * Add a second row to the launched Chat's own store so tab cycling has
-     * somewhere to cycle to, and return its id. Uses the store the Chat is
-     * actually holding — a separately constructed store would not be the one
-     * `cycleSessionTab()` reads.
-     */
-    private function addSecondSession(Chat $chat): string
-    {
-        $id = 'second-' . bin2hex(random_bytes(4));
-        $chat->sessionStore()?->createSession($id, 'echo', 'echo');
-
-        return $id;
     }
 
     /**
