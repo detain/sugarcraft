@@ -16,9 +16,11 @@ use PHPUnit\Framework\TestCase;
  */
 final class CatchHygieneTest extends TestCase
 {
-    public function testGameAndVersionNameTheirFaultFamilies(): void
+    public function testGameAndRequirementsNameTheirFaultFamilies(): void
     {
-        foreach (['src/Game.php', 'src/Support/Version.php', 'src/Support/Requirements.php'] as $relative) {
+        // P3-8c retired src/Support/Version.php onto the vendored
+        // sugar-releases PharVersion — its fault-family arm rides the lib now.
+        foreach (['src/Game.php', 'src/Support/Requirements.php'] as $relative) {
             $path = \dirname(__DIR__) . '/' . $relative;
             self::assertFileExists($path, 'sanity: ' . $relative . ' is on disk');
             self::assertStringNotContainsString(

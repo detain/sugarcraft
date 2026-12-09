@@ -188,10 +188,15 @@ final class BinArgvTest extends TestCase
         // Positive control that the child CAN emit raw bytes when it means to
         // (locale-independent). msw-35 (finding -090): non-emptiness was the
         // whole claim — a half-version or a random banner passed. Byte-pin
-        // the child against the single source of truth, Version::line().
+        // the child against the shared contract, spelled here independently
+        // of the bin's own consts so a respell in the bin reddens this leg.
         [$vcode, $vout] = self::runBinary(['--version']);
         $this->assertSame(0, $vcode);
-        $this->assertSame(\SugarCraft\Minesweeper\Support\Version::line(), $vout, 'the --version child speaks Version::line() verbatim');
+        $this->assertSame(
+            \SugarCraft\Releases\PharVersion::new('candy-minesweeper/', 'dev-master', 'candy-minesweeper')->line(),
+            $vout,
+            'the --version child speaks the shared PharVersion line verbatim',
+        );
     }
 
     public function testLegacyEnvRemedyNamesTheVarsOwnReplacement(): void
@@ -320,8 +325,12 @@ final class BinArgvTest extends TestCase
         [$code, $out, $err] = self::runBinary(['--version']);
         $this->assertSame(0, $code, 'stderr was: ' . $err);
         // msw-35 (finding -090): not-empty was a dud gate — any stray byte
-        // passed. The pipe leg must pin the SAME single source of truth.
-        $this->assertSame(\SugarCraft\Minesweeper\Support\Version::line(), $out, 'the piped child speaks Version::line() verbatim');
+        // passed. The pipe leg must pin the SAME shared contract.
+        $this->assertSame(
+            \SugarCraft\Releases\PharVersion::new('candy-minesweeper/', 'dev-master', 'candy-minesweeper')->line(),
+            $out,
+            'the piped child speaks the shared PharVersion line verbatim',
+        );
     }
 
     // ---- msw-31: env-derived echoes obey the cliVisible law (finding -069) ----

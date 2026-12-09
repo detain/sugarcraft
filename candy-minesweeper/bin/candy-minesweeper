@@ -80,8 +80,8 @@ use SugarCraft\Minesweeper\Difficulty;
 use SugarCraft\Minesweeper\Game;
 use SugarCraft\Minesweeper\Lang;
 use SugarCraft\Minesweeper\Stats\DifficultyStats;
-use SugarCraft\Minesweeper\Support\Version;
 use SugarCraft\Minesweeper\Ui\CustomDifficulty;
+use SugarCraft\Releases\PharVersion;
 use SugarCraft\Style\Style;
 
 // Activate the locale detected from LANG/LC_ALL/LC_MESSAGES before any string
@@ -148,6 +148,13 @@ if ($profile === ColorProfile::Ascii || $profile === ColorProfile::NoTty) {
 // for an ordinary /tmp HOME — the existing usage pin caught it). The
 // fallback literal is a compile-time constant and passes untouched.
 const CLI_PATH_CAP = 4096;
+
+/** The release-tag family this app's artifacts are stamped under. */
+const TAG_PREFIX = 'candy-minesweeper/';
+
+/** Compiled-in fallback the loose-file checkout (and any non-archive run) reports. */
+const CURRENT = 'dev-master';
+
 $slotPath = Game::savePath();
 $usage = "usage: candy-minesweeper --easy | --standard | --medium | --expert\n"
       . "       candy-minesweeper [width] [height] [mines]\n"
@@ -171,7 +178,11 @@ $args   = array_slice($argv ?? [], 1);
 $endOfOptions = array_search('--', $args, true);
 $flagTokens   = $endOfOptions === false ? $args : array_slice($args, 0, $endOfOptions);
 if (in_array('--version', $flagTokens, true) || in_array('-v', $flagTokens, true)) {
-    fwrite(STDOUT, Version::line());
+    // The stamp grammar is the shared sugar-releases PharVersion contract
+    // tools/build-phar.php validates against; inside an archive the frozen
+    // vendor/ makes Composer's InstalledVersions lie, so the metadata stamp
+    // is the only truth (the same two-identity reading the copy retired).
+    fwrite(STDOUT, PharVersion::new(TAG_PREFIX, CURRENT, 'candy-minesweeper')->line());
     exit(0);
 }
 if (in_array('--help', $flagTokens, true) || in_array('-h', $flagTokens, true)) {

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Minesweeper\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Minesweeper\Support\Version;
+use SugarCraft\Releases\PharVersion;
 
 /**
- * The phar packaging contract, pinned WITHOUT building an archive inside the
- * suite (a real build seals the whole vendor tree — the smoke bar runs in
- * tools/build-phar.php by hand). Three laws:
+ * The phar packaging contract, pinned WITHOUT building the real archive
+ * inside the suite (a full build seals the whole vendor tree — the smoke bar
+ * runs in tools/build-phar.php by hand). Three laws:
  *
  *  1. bin/candy-minesweeper is a VALID STUB: the build script refuses any other shape,
  *     and the archive guard candidate is what makes `php candy-minesweeper.phar` find
@@ -18,9 +18,11 @@ use SugarCraft\Minesweeper\Support\Version;
  *     '/x.phar/entry' path is refused by is_file()).
  *  2. The build script fails fast (exit 2, usage on stderr, stdout clean) on
  *     options it does not know — the door its guard wording relies on.
- *  3. Support\Version answers CURRENT outside an archive, refuses every
- *     un-stampable path with null, and judges the stamp itself as a pure
- *     function: CURRENT is overridden ONLY under a stamped phar.
+ *  3. The version consumer (P3-8c: the hand-copied Support\Version retired
+ *     onto the vendored sugar-releases PharVersion) answers the compiled
+ *     fallback outside every archive, refuses every un-stampable path, and
+ *     the bin's tag family agrees with the builder's gate — the stamp
+ *     grammar itself is pinned lib-side, NOT re-forked here.
  */
 final class PharBuildScriptTest extends TestCase
 {
@@ -58,31 +60,167 @@ final class PharBuildScriptTest extends TestCase
         self::assertSame('', $out, 'refusals are stderr-only; stdout stays clean');
     }
 
-    public function testVersionAnswersCurrentOutsideAnArchiveAndNullForUnopenablePaths(): void
+    public function testTheVersionConsumerAnswersTheFallbackOutsideEveryArchive(): void
     {
-        self::assertSame('', Version::hostArchive(), 'a phpunit process never lives inside an archive');
-        self::assertSame(Version::CURRENT, Version::current(), 'outside an archive CURRENT is the whole answer');
-        self::assertSame("candy-minesweeper " . Version::CURRENT . "\n", Version::line());
+        // P3-8c consumer-contract arm (the retired copy's grammar tables now
+        // live as lib pins in sugar-releases PharVersionTest; only what
+        // belongs to the app is kept here).
+        $bin = (string) file_get_contents(__DIR__ . '/../bin/candy-minesweeper');
+        self::assertSame(
+            1,
+            preg_match("/const TAG_PREFIX = '([^']+)'/", $bin, $tag),
+            'the bin carries exactly one tag-family const',
+        );
+        self::assertSame(
+            1,
+            preg_match("/const CURRENT = '([^']+)'/", $bin, $cur),
+            'the bin carries exactly one fallback const',
+        );
+        self::assertSame('candy-minesweeper/', $tag[1], 'the tag family is the app namespace (bumping it must be deliberate)');
+        self::assertSame('dev-master', $cur[1], 'the compiled fallback is the loose-checkout answer (bumping it must be deliberate)');
 
-        self::assertNull(Version::fromPharMetadata(''), 'an empty path is a refusal, not an error');
+        $empty = PharVersion::new($tag[1], $cur[1], 'candy-minesweeper')->withPharPath('')->current();
+        self::assertSame($cur[1], $empty, 'an empty archive path is the non-archive answer, never an error');
+
         $junk = tempnam(sys_get_temp_dir(), 'pharjunk');
         self::assertIsString($junk);
         file_put_contents($junk, 'not a phar');
         try {
-            self::assertNull(Version::fromPharMetadata($junk), 'an unreadable archive answers null, never throws');
+            self::assertSame(
+                $cur[1],
+                PharVersion::new($tag[1], $cur[1], 'candy-minesweeper')->withPharPath($junk)->current(),
+                'an unreadable archive answers the fallback, never throws',
+            );
         } finally {
             @unlink($junk);
         }
     }
 
-    public function testTheStampJudgementIsAPureFunctionOverMetadata(): void
+    public function testTheBinPrintsThroughTheSharedConsumerAndTheBuilderGatesOnIt(): void
     {
-        self::assertSame('v1.2.3', Version::versionFromMetadata(['version' => 'candy-minesweeper/v1.2.3']), 'the release namespace is decoration, stripped for the report');
-        self::assertSame('dev-test1', Version::versionFromMetadata(['version' => 'dev-test1']), 'an explicit build stamp is reported verbatim — no self-update means no ordering to fail closed on');
-        self::assertNull(Version::versionFromMetadata(['version' => 'dev-build']), 'the working-tree sentinel is not a version');
-        self::assertNull(Version::versionFromMetadata([]), 'a stamp-less manifest answers null');
-        self::assertNull(Version::versionFromMetadata(['version' => 42]), 'a stamp of the wrong type answers null');
-        self::assertNull(Version::versionFromMetadata(null), 'getMetadata() answering null is a refusal, not an error');
+        $bin = (string) file_get_contents(__DIR__ . '/../bin/candy-minesweeper');
+        $build = (string) file_get_contents(__DIR__ . '/../tools/build-phar.php');
+
+        // Front end: the --version leg routes through the shared class.
+        self::assertStringContainsString('use SugarCraft\Releases\PharVersion;', $bin);
+        self::assertStringContainsString(
+            "PharVersion::new(TAG_PREFIX, CURRENT, 'candy-minesweeper')->line()",
+            $bin,
+            'the emitted line must come from the shared consumer, spelled with the bin consts',
+        );
+
+        // Back end: the builder requires the vendored class and gates every
+        // stamp — explicit and derived — through isStampable before Guard 1.
+        self::assertStringContainsString("'/vendor/sugarcraft/sugar-releases/src/PharVersion.php'", $build);
+        self::assertStringContainsString('require_once $pharVersion;', $build);
+        self::assertStringContainsString('if ($version !== null) {', $build, 'the explicit leg is gated before any build work');
+        self::assertStringContainsString("\$assertStampable(\$version, 'explicit');", $build);
+        self::assertStringContainsString("\$assertStampable(\$version, 'derived');", $build);
+        self::assertLessThan(
+            (int) strpos($build, 'Guard 1'),
+            (int) strpos($build, "\$assertStampable(\$version, 'explicit');"),
+            'the explicit refusal must precede the phar.readonly guard — a stamp check cannot depend on writability',
+        );
+        $vendor = __DIR__ . '/../vendor/sugarcraft/sugar-releases/src/PharVersion.php';
+        if (!is_file($vendor)) {
+            self::markTestSkipped('sugar-releases is not vendored (scripts/refresh-deps.php --mode=linked)');
+        }
+        $lib = (string) file_get_contents($vendor);
+        self::assertStringContainsString('public static function normalizeStamp', $lib, 'the gate must speak the reader\'s own grammar');
+        self::assertStringContainsString('public static function isStampable', $lib);
+
+        // Agreement: one tag family across bin, builder gate, and tag probe.
+        $cliGate = preg_match("/PharVersion::isStampable\\('([^']+)'/", $build, $gate);
+        self::assertSame(1, $cliGate, 'the builder must gate on a named tag family');
+        preg_match("/const TAG_PREFIX = '([^']+)'/", $bin, $tag);
+        self::assertSame($tag[1], $gate[1], 'builder gate and runtime reader must name the SAME tag family');
+        self::assertStringContainsString(
+            "escapeshellarg('" . $tag[1] . "v*')",
+            $build,
+            'the describe --match probe must filter on the same family the reader strips',
+        );
+    }
+
+    public function testTheBuilderRefusesAnUnstampableVersionBeforeAnyBuildWork(): void
+    {
+        // The explicit gate answers before Guard 1, so this stays hermetic
+        // even under the suite's default phar.readonly=1 host.
+        if (!is_file(__DIR__ . '/../vendor/sugarcraft/sugar-releases/src/PharVersion.php')) {
+            self::markTestSkipped('sugar-releases is not vendored (scripts/refresh-deps.php --mode=linked)');
+        }
+
+        [$exit, $out, $err] = self::runBuild(['--version=release-0.2']);
+
+        self::assertSame(2, $exit, 'an un-stampable explicit version must refuse with exit 2, got: ' . $err);
+        self::assertStringContainsString('not consumable', $err);
+        self::assertStringNotContainsString('phar.readonly', $err, 'the refusal must precede the writability guard');
+        self::assertSame('', $out, 'refusals are stderr-only; stdout stays clean');
+    }
+
+    public function testAStampedArchiveReadsBackThroughTheConsumer(): void
+    {
+        // Round trip on a REAL stamped archive (php -d phar.readonly=0 child;
+        // metadata read under the suite's own readonly=1 is impossible). The
+        // release flow always stamps the app's own tag family; the shared
+        // grammar strips the tag and its leading v — the retired copy printed
+        // 'v9.9.9', the canonical answer is '9.9.9' (disclosed in P3-8c).
+        $built = self::stampArchive('candy-minesweeper/v9.9.9');
+        if ($built === null) {
+            self::markTestSkipped('this host refuses to write phar archives');
+        }
+        try {
+            [$tag, $cur] = self::binVersionConsts();
+            self::assertSame(
+                '9.9.9',
+                PharVersion::new($tag, $cur, 'candy-minesweeper')->withPharPath($built)->current(),
+                'the stamped identity must read back, not the compiled fallback',
+            );
+        } finally {
+            @unlink($built);
+        }
+    }
+
+    public function testAnUnstampableArchiveMetadataReadsAsTheFallback(): void
+    {
+        $built = self::stampArchive('release-0.2');
+        if ($built === null) {
+            self::markTestSkipped('this host refuses to write phar archives');
+        }
+        try {
+            [$tag, $cur] = self::binVersionConsts();
+            self::assertNull(
+                PharVersion::fromPharMetadata($tag, PharVersion::readMetadata($built)),
+                'a stamp the grammar refuses answers null, never a partial read',
+            );
+            self::assertSame(
+                $cur,
+                PharVersion::new($tag, $cur, 'candy-minesweeper')->withPharPath($built)->current(),
+                'a refused stamp must never print as a version — the fallback does',
+            );
+        } finally {
+            @unlink($built);
+        }
+    }
+
+    public function testAForeignFamilyStampAnswersTheFallback(): void
+    {
+        // Tag-family agreement, non-vacuous: the retired copy returned this
+        // verbatim; the shared grammar refuses it because no consumer of the
+        // candy-minesweeper/ family may report another package's release.
+        $built = self::stampArchive('sugar-releases/v1.2.3');
+        if ($built === null) {
+            self::markTestSkipped('this host refuses to write phar archives');
+        }
+        try {
+            [$tag, $cur] = self::binVersionConsts();
+            self::assertSame(
+                $cur,
+                PharVersion::new($tag, $cur, 'candy-minesweeper')->withPharPath($built)->current(),
+                'a foreign tag family on our artifact must read as the fallback',
+            );
+        } finally {
+            @unlink($built);
+        }
     }
 
     public function testARenamedPharBootsOnItsOwnArchiveIdentityNotItsName(): void
@@ -257,5 +395,56 @@ PHP;
         fclose($pipes[2]);
 
         return [proc_close($proc), $out, $err];
+    }
+
+    /**
+     * The bin's two identity consts, extracted from the bin's own text so
+     * every pin here reads the SAME strings the runtime assembles.
+     *
+     * @return array{0: string, 1: string} tag prefix, compiled fallback
+     */
+    private static function binVersionConsts(): array
+    {
+        $bin = (string) file_get_contents(\dirname(__DIR__) . '/bin/candy-minesweeper');
+        self::assertSame(1, preg_match("/const TAG_PREFIX = '([^']+)'/", $bin, $tag));
+        self::assertSame(1, preg_match("/const CURRENT = '([^']+)'/", $bin, $cur));
+
+        return [$tag[1], $cur[1]];
+    }
+
+    /**
+     * Build ONE stamped archive through a phar-writing child; null when the
+     * host refuses (phar.readonly cannot be widened for this process). The
+     * stub is a bare __HALT_COMPILER — this pins the metadata READ path, not
+     * the boot path (that is the renamed-phar arm above).
+     */
+    private static function stampArchive(string $version): ?string
+    {
+        $dir = sys_get_temp_dir() . '/candy-msw-stamp-' . getmypid() . '-' . uniqid('s', true);
+        if (!mkdir($dir, 0o755, true)) {
+            return null;
+        }
+        $target = $dir . '/stamped.phar';
+        $maker = $dir . '/make.php';
+
+        $script = "<?php\n"
+            . "\$phar = new Phar(" . var_export($target, true) . ", 0, 'candy-minesweeper.phar');\n"
+            . "\$phar->startBuffering();\n"
+            . "\$phar->addFromString('x.txt', 'x');\n"
+            . "\$phar->setMetadata(['version' => " . var_export($version, true) . "]);\n"
+            . "\$phar->setStub(\"<?php __HALT_COMPILER();\");\n"
+            . "\$phar->stopBuffering();\n"
+            . "echo \"BUILT\\n\";\n";
+        file_put_contents($maker, $script);
+
+        [$exit, , $err] = self::runPhp(['-d', 'phar.readonly=0', $maker]);
+        @unlink($maker);
+        if ($exit !== 0 || !is_file($target)) {
+            @rmdir($dir);
+
+            return null;
+        }
+        // Remember the dir so the caller's unlink lands inside it.
+        return $target;
     }
 }

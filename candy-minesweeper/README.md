@@ -177,7 +177,7 @@ Pure-state classes plus the runtime Model, renderer, UI helper, and persistence:
 | `DifficultyStats`       | Atomic JSON persistence wrapper — delegates to sugar-core `AtomicJsonFile` (flock sidecar, temp + `fsync` + rename) |
 | `Lang`                  | i18n facade — `Lang::t($key, $params)` over sugar-core's `T`, the lookup the Language section rides |
 | `TickMsg`               | The 1 Hz clock tick message the status timer subscribes to                                        |
-| `Support/Version`       | The `--version` authority — phar provenance and the version line both read from it              |
+| `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (P3-8c: the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
 | `Ui/CustomDifficulty`   | Validated custom board dimensions — rows (2–50), cols (2–50), mines (1 to rows×cols−9), and a minimum 10-cell area rule that refuses sub-10 boards (2×2 … 3×3) by name before any mine logic. Error messages name the violated bound. Throws i18n-aware `InvalidArgumentException` on constraint violation. |
 | `Renderer`              | Pure view function. SugarStyle `Style` + `Border::rounded()`                                   |
 
