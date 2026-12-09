@@ -270,6 +270,15 @@ mouse-aware framework converts its click cells and hits this seam instead of
 re-deriving the grid math; which coordinates are even clickable (chrome vs
 content zone-marking) stays host-side.
 
+P2-11: `Model::update` now consumes left `MouseClickMsg` directly: terminal
+1-based SGR coordinates minus one are translated into the same 0-based view
+space `hitTest` answers (layout hosts subtract the zone origin before
+forwarding, mirroring the forms precedent); wheel, motion, release and non-left
+buttons answer unchanged with zero events. A day click aims the cursor via
+`moveToDate` then runs the Enter leg, so out-of-bounds clicks announce
+`selection_refused` in parity with the keyboard, and range mode walks
+start/complete/restart legs per click.
+
 ## Styling
 
 Seven style setters accept bare SGR digit strings (e.g. `'7'`, `'1;31'`,
@@ -366,6 +375,12 @@ channels' vocabularies, in one table (dp-10, printables added by dp-36):
 | Jump to today | — (Model channel only) | bare rune `t` on `KeyType::Char` |
 | Toggle selection (no-move Enter) | — (Model channel only) | `space` — `KeyType::Space` or `KeyType::Char` with `rune=' '`; single mode only |
 | Year jump | programmatic only: `goToPreviousYear()`, `goToNextYear()` | — |
+| Day selection (mouse, P2-11) | — (no wire spelling) | `MouseClickMsg` with `MouseButton::Left` |
+
+The same vocabulary ships as machine-readable rows via `Model::keymap()` —
+keys label plus English action, fourteen rows including the mouse line; hosts
+render their own localized help surface, and the grid bytes never change (help
+stays host UI).
 
 Unrecognized keys are surfaced through `error_log('datepicker: unknown key …')`
 and leave the receiver unchanged (loud at integration time, state-safe at
