@@ -108,7 +108,7 @@ final class ApngDecoder
      * canvas is allocated, and it is hard: a non-positive $maxPixels lifts the
      * pixel ceiling but not this one, because past it the decode ends in a
      * memory_limit fatal that no caller can catch. A 2-frame 3000×3000 APNG
-     * (72 MiB of RGBA) is therefore refused.
+     * (72 MB, about 68.7 MiB, of RGBA) is therefore refused.
      *
      * @param string $bytes     Full PNG/APNG file bytes.
      * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables
