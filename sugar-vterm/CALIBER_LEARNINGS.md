@@ -666,7 +666,7 @@ future edits converge instead of drifting again:
   that altered output would fight the catalogued renderer divergence candy-vcr
   pins. The renderer's `decset` still matches only `?7`/`?25` by design.
 - **`dcsDispatch` is a drop-with-a-listener, not a parser.** The parser
-  consumes the DCS string through ST in both paths; a `withOnDcs()` sink only
+  consumes the DCS string through ST in both paths; a `attachOnDcs()` sink only
   observes it (emulator: a string return queues a reply; renderer: fire-and-
   forget). The sink never touches the grid, so golden frames are byte-
   identical whether or not a sink is wired — that is the contract.
@@ -705,7 +705,7 @@ future edits converge instead of drifting again:
   `appKeypad` and read together via `KeyEncoding::for($mode)`. The library emits nothing for
   them — a terminal's keyboard encoding lives in what the application sends, so the flags are
   input-side bookkeeping. The renderer discards `?1`/`?3`; that gap is catalogued, not silent.
-- `withOnDcs()` is a listener slot, never a sink rewrite: with `null` installed the drop stays
+- `attachOnDcs()` is a listener slot, never a sink rewrite: with `null` installed the drop stays
   byte-identical to history, and a DCS payload never touches the grid on either path. SOS/PM/APC
   remain unhooked. `Terminal::enableAltScreen()` still throws — renderer-side alt screen is a
   consumer-visible contract change (candy-vcr golden frames) and needs a coordinated re-baseline.

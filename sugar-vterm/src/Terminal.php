@@ -148,7 +148,7 @@ final class Terminal
      * never changes grid or frame bytes (the return value is ignored here;
      * only the full emulator queues replies).
      */
-    public function withOnDcs(?\Closure $onDcs): self
+    public function attachOnDcs(?\Closure $onDcs): self
     {
         $this->csi->onDcs = $onDcs;
 

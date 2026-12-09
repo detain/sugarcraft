@@ -23,7 +23,7 @@ final class DcsHandlerTest extends TestCase
     {
         $term = new EmulatorTerminal(80, 24);
         $seen = [];
-        $term->withOnDcs(
+        $term->attachOnDcs(
             static function (int $final, array $params, int $prefix, int $intermediate, string $data) use (&$seen): void {
                 $seen[] = ['final' => $final, 'params' => $params, 'prefix' => $prefix, 'data' => $data];
             }
@@ -41,7 +41,7 @@ final class DcsHandlerTest extends TestCase
     public function testEmulatorHookStringReturnQueuesReply(): void
     {
         $term = new EmulatorTerminal(80, 24);
-        $term->withOnDcs(static fn (): string => "\x1bP0\$r\x1b\\");
+        $term->attachOnDcs(static fn (): string => "\x1bP0\$r\x1b\\");
         $term->feed(self::FRAME);
         self::assertSame(["\x1bP0\$r\x1b\\"], $term->replies());
     }
@@ -61,7 +61,7 @@ final class DcsHandlerTest extends TestCase
     {
         $term = Terminal::new(20, 4);
         $count = 0;
-        $term->withOnDcs(
+        $term->attachOnDcs(
             static function (int $final, array $params, int $prefix, int $intermediate, string $data) use (&$count): void {
                 ++$count;
             }

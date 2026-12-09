@@ -743,7 +743,7 @@ final class Terminal
      * string returned from the sink is queued as a terminal reply, and with
      * no sink installed the silent drop stays byte-identical to history.
      */
-    public function withOnDcs(?\Closure $onDcs): self
+    public function attachOnDcs(?\Closure $onDcs): self
     {
         $this->handler->onDcs = $onDcs;
 
