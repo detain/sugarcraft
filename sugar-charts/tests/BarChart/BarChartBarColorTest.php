@@ -103,4 +103,20 @@ final class BarChartBarColorTest extends TestCase
             $base->barColor(self::firstRed())->view(),
         );
     }
+
+    /**
+     * P3-11 fix round (review MAJOR-2): the absorbed tree keeps the per-bar
+     * resolver — two bars through withBarColor() carry their own truecolour
+     * runs. Re-landed as an explicit multi-bar regression pin after the r2
+     * cure objects were lost when the branch was rewound.
+     */
+    public function testPerBarResolverPaintsEachBarItsOwnColor(): void
+    {
+        $both = static fn(Bar $bar, int $i): ?Color
+            => $i === 0 ? Color::rgb(255, 0, 0) : Color::rgb(0, 0, 255);
+        $out = BarChart::new([['a', 1.0], ['b', 2.0]], 3, 3)->withBarColor($both)->view();
+
+        $this->assertStringContainsString(self::RED . "█\x1b[0m", $out, 'first bar body carries red');
+        $this->assertStringContainsString("\x1b[38;2;0;0;255m█\x1b[0m", $out, 'second bar body carries blue');
+    }
 }
