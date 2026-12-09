@@ -270,6 +270,15 @@ final class SuiteSkipRoster
         'SugarCraft\Code\Tests\Windows\WindowsBashSmokeTest::testAChildThatNeverStopsWritingStillTimesOut';
 
     /**
+     * The CIF-9 Windows async tree-kill key: killTreeAsync()'s loop-polled
+     * MSYS step and walk need a real Git-for-Windows bash and taskkill, which
+     * only a Windows runner has. Same predicate and lift as
+     * {@see WINDOWS_BASH_VERBATIM}.
+     */
+    private const WINDOWS_ASYNC_TREE_KILL =
+        'SugarCraft\Code\Tests\Windows\WindowsBashSmokeTest::testKillTreeAsyncKillsTheWholeProcessTreeOnTheLoop';
+
+    /**
      * The LANE-CC macOS keys: the native-setsid preference pin can only
      * prefer a wrapper that exists, and stock macOS ships no setsid(1) — the
      * body calls {@see ProcessContainment::locateOnPath()} itself and skips
@@ -418,6 +427,11 @@ final class SuiteSkipRoster
                 . 'on a Windows PHP runtime, and the leg proves a child that never stops writing '
                 . 'still hits its deadline there. Same windowsSmokeRuns() body gate and same lift '
                 . 'as WINDOWS_BASH_VERBATIM',
+        self::WINDOWS_ASYNC_TREE_KILL
+            => 'conditional platform gate (CIF-9): the async leg proves killTreeAsync() collects '
+                . 'backgrounded grandchildren on Windows with its MSYS step and walk polled on the '
+                . 'loop, which needs a real Git-for-Windows bash and taskkill. Same '
+                . 'windowsSmokeRuns() body gate and same lift as WINDOWS_BASH_VERBATIM',
         self::SETSID_PREFERENCE
             => 'conditional platform gate (LANE-CC macOS): rostered while no native setsid(1) is '
                 . 'located on PATH — stock macOS ships none, so the preference pin skips itself '
@@ -796,6 +810,7 @@ final class SuiteSkipRoster
             unset($effective[self::WINDOWS_PTYRUN_CONPTY]);
             unset($effective[self::WINDOWS_CAPTURE_PIPE]);
             unset($effective[self::WINDOWS_CHATTY_TIMEOUT]);
+            unset($effective[self::WINDOWS_ASYNC_TREE_KILL]);
         }
 
         if (ProcessContainment::locateOnPath('setsid') !== '') {

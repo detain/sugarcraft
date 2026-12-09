@@ -1065,7 +1065,10 @@ final class ProcessContainment
      * powershell.exe grandchild,
      * which PHP's bound cannot reach on Windows, under
      * {@see WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS} through MSYS
-     * timeout(1). Every rung is already a
+     * timeout(1). With the reap of a wedged step's own tree, this call can
+     * hold its caller for up to {@see WindowsTaskKill::TREE_BOUND_SECONDS};
+     * a loop-side caller uses {@see killTreeAsync()}, which does not wait on
+     * any of it. Every rung is already a
      * force kill (no soft signal to escalate from), which is why
      * $termGraceSeconds is not consulted on that host (C-TUI-6.a).
      */
@@ -1191,20 +1194,25 @@ final class ProcessContainment
      * Same degradations as killTree(): without /proc or ext-posix's getpgrp
      * this is the direct `posix_kill($pid, 9)`, resolved at once — or, with a
      * grace, the same 15-then-9 ladder against the root alone, on the timer.
-     * On Windows it is killTree()'s single `taskkill /T /F` arm, resolved at
-     * once (C-TUI-6.a) — the force kill is already maximal, so there is no
-     * grace for a timer to spend.
+     * On Windows it is {@see WindowsTaskKill::treeAsync()} (C-TUI-6.a): the
+     * MSYS group-kill step, which may start powershell.exe and take seconds,
+     * the plain `taskkill /T /F` walk after it, and the reap of a step that
+     * passed its bound each run as a child polled on the loop timer, so no
+     * tick waits on any of them. The promise resolves once the walk has
+     * answered (or once the step confirmed the kill and no walk is needed);
+     * a host with no MSYS bash runs the walk alone. Every rung is already a
+     * force kill, so there is no grace for a timer to spend.
      *
      * @return \React\Promise\PromiseInterface<null>
      */
     public static function killTreeAsync(int $pid, ?\React\EventLoop\LoopInterface $loop = null, float $termGraceSeconds = 0.0): \React\Promise\PromiseInterface
     {
         if (WindowsShell::isWindows()) {
-            if ($pid > 0 && $pid !== \getmypid()) {
-                WindowsTaskKill::tree($pid);
+            if ($pid <= 0 || $pid === \getmypid()) {
+                return \React\Promise\resolve(null);
             }
 
-            return \React\Promise\resolve(null);
+            return WindowsTaskKill::treeAsync($pid, $loop)->then(static fn (): mixed => null);
         }
 
         if ($pid <= 0 || !\function_exists('posix_kill')) {
