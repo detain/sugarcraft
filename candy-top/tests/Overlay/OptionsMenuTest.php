@@ -114,7 +114,7 @@ final class OptionsMenuTest extends OverlayTestCase
         $this->assertSame('cpu', self::after(['tab'])->category);
         $this->assertSame('proc', self::after(['shift_tab'])->category, 'wraps back');
         $this->assertSame('general', self::after(['4', 'tab'])->category, 'wraps forward');
-        $this->assertSame(0, self::after(['down', 'down', 'tab'])->index, 'a tab change starts at the top');
+        $this->assertSame('cpu_graph_upper', self::after(['down', 'down', 'tab'])->selectedOption(self::context()), 'a tab change starts at the top');
     }
 
     public function testArrowsSkipHeadingsAndWrap(): void

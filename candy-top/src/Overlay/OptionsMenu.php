@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Top\Overlay;
 
 use SugarCraft\Widgets\Input\TextEdit;
+use SugarCraft\Widgets\Menu\Menu;
+use SugarCraft\Widgets\Menu\MenuItem;
+use SugarCraft\Widgets\Menu\MenuOptions;
 use SugarCraft\Widgets\Menu\OptionRow;
+use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseMsg;
@@ -53,6 +57,19 @@ use SugarCraft\Top\View\Surface;
  *    escape or a click cancels. A value btop would reject opens btop's
  *    `warning` box inside the menu instead of being applied.
  *
+ * The selection is two sugar-widgets {@see Menu}s: {@see $tabs} over the
+ * category tabs (tab / shift_tab are its Down / Up, a digit its openAt())
+ * and {@see $rows} over the open tab's entries, headings as disabled rows
+ * under the disabled-skip mode, so Up / Down skip them and wrap. This class
+ * translates btop's key names onto them, keeps btop's page and click
+ * arithmetic ({@see self::settle()}), and paints from their cursors; both
+ * are re-based on the {@see OverlayContext} at the next key when its tabs,
+ * entries or normalized row differ (a GPU answering adds the gpu tab and
+ * graph_symbol_gpu). A page flip or a click keeps btop's raw wanted row
+ * beside the cursor until that next key, because btop normalizes it on
+ * each redraw: a resize in between re-normalizes it against the new page
+ * size, exactly as btop's redraw would.
+ *
  * Every change is returned in {@see OverlayResult::$set} and applied by
  * the App synchronously ({@see \SugarCraft\Top\App::applyOptions()}), so
  * the frame behind the menu — dimmed, and re-captured on each change when
@@ -90,17 +107,51 @@ final class OptionsMenu implements Overlay
         return max(1, $width - self::DESCRIPTION_COL - 4);
     }
 
+    /** The open tab: the id of the {@see $tabs} row under the cursor. */
+    public readonly string $category;
+
     private function __construct(
-        public readonly string $category = 'general',
-        public readonly int $index = 0,
+        public readonly Menu $tabs,
+        public readonly Menu $rows,
         public readonly ?TextEdit $edit = null,
         public readonly ?MsgBox $warning = null,
+        private readonly ?int $wanted = null,
     ) {
+        $this->category = $tabs->current()?->id ?? 'general';
     }
 
     public static function new(): self
     {
-        return new self();
+        return new self(
+            self::listMenu(OptionsCatalog::categories(false)),
+            self::listMenu(OptionsCatalog::entries('general', false)),
+        );
+    }
+
+    /**
+     * A one-level {@see Menu} over `$ids` (labels = ids, never painted),
+     * headings disabled and skipped; on its landing row, or on `$at`.
+     *
+     * @param list<string> $ids
+     */
+    private static function listMenu(array $ids, ?int $at = null): Menu
+    {
+        $menu = Menu::new(
+            array_map(static fn (string $id): MenuItem => MenuItem::new($id, $id)->withEnabled(!OptionsCatalog::isHeading($id)), $ids),
+            MenuOptions::new()->withSkipDisabled(),
+        );
+
+        return $at === null ? $menu : $menu->openAt($at);
+    }
+
+    /**
+     * The row ids of `$menu`, in order.
+     *
+     * @return list<string>
+     */
+    private static function ids(Menu $menu): array
+    {
+        return array_map(static fn (MenuItem $item): string => (string) $item->id, $menu->items());
     }
 
     public function capturesInput(): bool
@@ -149,15 +200,7 @@ final class OptionsMenu implements Overlay
         $n = count($entries);
         $ih = max(1, min($n, $height - 4));
         $pages = max(1, (int) ceil($n / $ih));
-        $page = min(intdiv(max(0, $this->index), $ih), $pages - 1);
-        $selectMax = min($ih - 1, $n - 1 - $ih * $page);
-        $index = $ih * $page + min(max(0, $this->index) - $ih * $page, $selectMax);
-        if ($index < $ih * $page) {
-            $index = $ih * $page;
-        }
-        for ($i = 0; $i < $n && OptionsCatalog::isHeading($entries[$index]); $i++) {
-            $index = ($index + 1) % $n;
-        }
+        $index = self::settle($entries, $ih, $pages, $this->wanted ?? $this->rows->cursor()->index());
 
         return [
             'x' => $x, 'y' => $y, 'w' => $w, 'field' => self::fieldWidth($w),
@@ -165,6 +208,30 @@ final class OptionsMenu implements Overlay
             'entries' => $entries, 'index' => $index, 'page' => intdiv($index, $ih),
             'category' => $category, 'categories' => $categories, 'delta' => $delta,
         ];
+    }
+
+    /**
+     * btop's redraw normalization of a wanted row `$raw`: its page clamped
+     * to the last, the row clamped to that page, then moved forward off a
+     * heading (#1791b). A page flip or a click picks its row through here
+     * before it moves the {@see $rows} cursor.
+     *
+     * @param list<string> $entries
+     */
+    private static function settle(array $entries, int $ih, int $pages, int $raw): int
+    {
+        $n = count($entries);
+        $page = min(intdiv(max(0, $raw), $ih), $pages - 1);
+        $selectMax = min($ih - 1, $n - 1 - $ih * $page);
+        $index = $ih * $page + min(max(0, $raw) - $ih * $page, $selectMax);
+        if ($index < $ih * $page) {
+            $index = $ih * $page;
+        }
+        for ($i = 0; $i < $n && OptionsCatalog::isHeading($entries[$index]); $i++) {
+            $index = ($index + 1) % $n;
+        }
+
+        return $index;
     }
 
     /**
@@ -233,7 +300,7 @@ final class OptionsMenu implements Overlay
             return OverlayResult::keep($this->mutate(warning: $r->overlay instanceof MsgBox ? $r->overlay : null, warningSet: true));
         }
         $g = $this->geometry($c);
-        $self = $this->mutate(category: $g['category'], index: $g['index']);
+        $self = $this->synced($g);
         $option = $g['entries'][$g['index']];
 
         if ($this->edit !== null) {
@@ -252,28 +319,24 @@ final class OptionsMenu implements Overlay
             return OverlayResult::close();
         }
         if (in_array($key, ['down', 'mouse_scroll_down'], true) || ($vim && $key === 'j')) {
-            return OverlayResult::keep($self->stepped($g, 1));
+            return OverlayResult::keep($self->mutate(rows: $self->rows->step(new KeyMsg(KeyType::Down))->menu()));
         }
         if (in_array($key, ['up', 'mouse_scroll_up'], true) || ($vim && $key === 'k')) {
-            return OverlayResult::keep($self->stepped($g, -1));
+            return OverlayResult::keep($self->mutate(rows: $self->rows->step(new KeyMsg(KeyType::Up))->menu()));
         }
         if ($g['pages'] > 1 && in_array($key, ['page_down', 'page_up'], true)) {
             $page = $g['page'] + ($key === 'page_down' ? 1 : -1);
             $page = $page >= $g['pages'] ? 0 : ($page < 0 ? $g['pages'] - 1 : $page);
 
-            return OverlayResult::keep($self->mutate(index: $page * $g['ih']));
+            return OverlayResult::keep($self->picked($g, $page * $g['ih']));
         }
-        $cats = $g['categories'];
-        $at = (int) array_search($g['category'], $cats, true);
         if ($key === 'tab' || $key === 'shift_tab') {
-            $at = $key === 'tab' ? ($at + 1 >= count($cats) ? 0 : $at + 1) : ($at - 1 < 0 ? count($cats) - 1 : $at - 1);
-
-            return OverlayResult::keep($self->mutate(category: $cats[$at], index: 0));
+            return OverlayResult::keep($self->tabbed($self->tabs->step(new KeyMsg($key === 'tab' ? KeyType::Down : KeyType::Up))->menu(), $c));
         }
         // #1411: the digit is the box toggle's — 0 general ... 5 gpu.
         $digit = str_starts_with($key, 'select_cat_') ? substr($key, 11) : $key;
-        if (strlen($digit) === 1 && ctype_digit($digit) && isset($cats[(int) $digit])) {
-            return OverlayResult::keep($self->mutate(category: $cats[(int) $digit], index: 0));
+        if (strlen($digit) === 1 && ctype_digit($digit) && isset($g['categories'][(int) $digit])) {
+            return OverlayResult::keep($self->tabbed($self->tabs->openAt((int) $digit), $c));
         }
         if (in_array($key, ['left', 'right'], true) || ($vim && in_array($key, ['h', 'l'], true))) {
             return $self->changed($option, $key === 'right' || $key === 'l', $c);
@@ -294,7 +357,7 @@ final class OptionsMenu implements Overlay
             $row = $my - $y - 9 - $g['delta'];
             $target = $g['page'] * $g['ih'] + $row;
             if ($target !== $g['index']) {
-                return OverlayResult::keep($this->mutate(index: $target));
+                return OverlayResult::keep($this->picked($g, $target));
             }
             if (self::isEditable($option, $c)) {
                 return OverlayResult::keep($this->editing($option, $c->config));
@@ -304,19 +367,39 @@ final class OptionsMenu implements Overlay
         return OverlayResult::keep($this);
     }
 
-    /** #1791b select_next_option: step, wrapping over the tab, skipping headings. */
-    private function stepped(array $g, int $direction): self
+    /**
+     * The menus re-based on the context's tabs and entries, on the
+     * normalized selection `$g` read (a no-op unless a GPU answered, or the
+     * open tab vanished, since the last key).
+     */
+    private function synced(array $g): self
     {
-        $n = count($g['entries']);
-        $index = $g['index'];
-        for ($i = 0; $i < $n; $i++) {
-            $index = ($index + $direction + $n) % $n;
-            if (!OptionsCatalog::isHeading($g['entries'][$index])) {
-                break;
-            }
+        $tabs = $this->tabs;
+        if (self::ids($tabs) !== $g['categories'] || $this->category !== $g['category']) {
+            $tabs = self::listMenu($g['categories'], (int) array_search($g['category'], $g['categories'], true));
+        }
+        $rows = $this->rows;
+        if (self::ids($rows) !== $g['entries'] || $rows->cursor()->index() !== $g['index']) {
+            $rows = self::listMenu($g['entries'], $g['index']);
         }
 
-        return $this->mutate(index: $index);
+        return $this->mutate(tabs: $tabs, rows: $rows, wanted: null, wantedSet: true);
+    }
+
+    /**
+     * The row `$raw` (a page start, a clicked row) selected, normalized as
+     * btop's redraw would; `$raw` itself is kept until the next key so each
+     * redraw normalizes it against its own geometry.
+     */
+    private function picked(array $g, int $raw): self
+    {
+        return $this->mutate(rows: $this->rows->openAt(self::settle($g['entries'], $g['ih'], $g['pages'], $raw)), wanted: $raw, wantedSet: true);
+    }
+
+    /** A tab change: the tab's entries from their landing row — the first option past the opening heading. */
+    private function tabbed(Menu $tabs, OverlayContext $c): self
+    {
+        return $this->mutate(tabs: $tabs, rows: self::listMenu(OptionsCatalog::entries((string) $tabs->current()?->id, $c->gpu)));
     }
 
     private function editing(string $option, Config $config): self
@@ -641,18 +724,21 @@ final class OptionsMenu implements Overlay
     }
 
     private function mutate(
-        ?string $category = null,
-        ?int $index = null,
+        ?Menu $tabs = null,
+        ?Menu $rows = null,
         ?TextEdit $edit = null,
         bool $editSet = false,
         ?MsgBox $warning = null,
         bool $warningSet = false,
+        ?int $wanted = null,
+        bool $wantedSet = false,
     ): self {
         return new self(
-            $category ?? $this->category,
-            $index ?? $this->index,
+            $tabs ?? $this->tabs,
+            $rows ?? $this->rows,
             $editSet ? $edit : $this->edit,
             $warningSet ? $warning : $this->warning,
+            $wantedSet ? $wanted : $this->wanted,
         );
     }
 }
