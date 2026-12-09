@@ -183,6 +183,23 @@ final class AnsiParserTest extends TestCase
         }
     }
 
+    public function testOutOfRangePaletteParamKeepsTheColourAlreadyOnThePen(): void
+    {
+        // "Parsed and ignored" only means something when the pen already
+        // carries a colour: xterm rides it. An out-of-table index folded
+        // through the walk must not repaint — the empty-walk reset would
+        // have split the run and dropped the colour (P3-1c old-vs-new
+        // differential, family F7).
+        $segments = AnsiParser::parse("\x1b[31mA\x1b[38;5;999mB");
+        $this->assertCount(1, $segments, 'the ignored param must not split the run it protects');
+        $this->assertSame('AB', $segments[0]->text);
+        $this->assertSame('#cd0000', $segments[0]->fg);
+
+        $background = AnsiParser::parse("\x1b[42mA\x1b[48;5;256mB");
+        $this->assertCount(1, $background, 'the ignored background index must not split the run');
+        $this->assertSame('#00cd00', $background[0]->bg);
+    }
+
     public function testOutOfRangeGroupedPaletteParamIsParsedAndIgnored(): void
     {
         // The ECMA-48 grouped spelling takes the same decision.

@@ -422,7 +422,13 @@ final class SgrStateHandler implements SubparamsAwareHandler
         if (($params[$start + 1] ?? null) === 5 && isset($params[$start + 2])) {
             $index = $params[$start + 2];
             if ($index < 0 || $index > Palette::MAX_INDEX) {
-                return [[], $start + 2];
+                // The form is dropped whole — but one inert placeholder
+                // keeps the walk non-empty. An empty walk is
+                // indistinguishable from a bare `ESC[m` to vterm's
+                // full-reset rule, and the historic pen simply rode on
+                // this index (cs-23/-066; the out-of-table `38;5;999`
+                // keeps the previous colour instead of repainting).
+                return [[self::INERT_PARAMETER], $start + 2];
             }
             return [[$marker, 5, $index], $start + 2];
         }
