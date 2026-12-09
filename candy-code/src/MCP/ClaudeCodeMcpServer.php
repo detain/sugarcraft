@@ -353,7 +353,7 @@ final class ClaudeCodeMcpServer implements McpServer
         // (ISS-044) A JSON-RPC ERROR IS THE SERVER'S ANSWER, not a transport
         // failure — the words it chose are the diagnosis, and masking them to a
         // flat 'Tool call failed' left the model arguing with a wall. Same
-        // keep-the-server's-words discipline {@see HttpMcpServer::callTool()}
+        // keep-the-server's-words discipline {@see \SugarCraft\McpClient\HttpMcpServer::callTool()}
         // shipped for ISS-093(c). The no-result branch keeps its own sentence
         // because it means something different: a reply that was neither a
         // result nor an error is a broken envelope, and nothing truer can be

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 /**
  * MCP-4 (audit re-run F-2): the ONE cursor-walk and parsed-envelope gate for

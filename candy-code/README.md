@@ -2880,7 +2880,6 @@ API and stay as-is. Boolean `is*()`/`has*()` predicates are convention-compliant
 | `Session` | `EnhancedSessionStore` | `getSessionMeta()` | `sessionMeta()` |
 | `MCP` | `GitOperationResult` | `getOutputOrNull()` | `outputOrNull()` |
 | `Hooks` | `HookRegistry` | `getForEvent()` | `forEvent()` |
-| `MCP` | `HttpMcpServer` | `getPrompt()` | `prompt()` |
 | `MCP` | `McpAuthStore` | `getServerStatus()` | `serverStatus()` |
 | `MCP` | `McpClient` | `getPrompt()` | `prompt()` |
 | `Tui\Components` | `MenuBar` | `getActiveItem()` | `activeItem()` |
@@ -2896,7 +2895,6 @@ API and stay as-is. Boolean `is*()`/`has*()` predicates are convention-compliant
 | `Skills` | `SkillManager` | `getSkillsForTask()` | `skillsForTask()` |
 | `Skills` | `SkillManager` | `getUserInvocable()` | `userInvocable()` |
 | `Skills` | `SkillRegistry` | `getForPaths()` | `forPaths()` |
-| `MCP` | `SseMcpServer` | `getPrompt()` | `prompt()` |
 | `Tui` | `StallDetector` | `getStallWarnings()` | `stallWarnings()` |
 | `MCP` | `StdioMcpServer` | `getPrompt()` | `prompt()` |
 

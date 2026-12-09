@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 /**
  * The resources capability of an {@see McpServer}, split out the way the

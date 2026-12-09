@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\MCP\GitMcpServer;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpTool;

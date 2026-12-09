@@ -9,7 +9,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\MCP\ClaudeCodeMcpServer;
 use SugarCraft\Code\MCP\GitMcpServer;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\StdioMcpServer;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;

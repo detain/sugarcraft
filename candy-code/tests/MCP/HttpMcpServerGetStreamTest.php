@@ -11,7 +11,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpServerRequests;
 
 /**

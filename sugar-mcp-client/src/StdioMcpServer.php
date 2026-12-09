@@ -165,6 +165,19 @@ final class StdioMcpServer implements McpServer
     public const DEFAULT_START_TIMEOUT_SECONDS = 60.0;
 
     /**
+     * Default ceiling for ONE tool call's exchange, shared by every
+     * transport this class names (ISS-042, P3-7 S5). An MCP tool call is one
+     * model-visible step in a turn, and a turn idle-aborts at 300 s
+     * (candy-code's TurnRunner::IDLE_ABORT_SECONDS) — a tool that never
+     * answers would hold the turn open for 120 of those seconds, which is
+     * long enough for a real build and short enough to stay answerable.
+     * Embedders pass a tighter `toolTimeoutSeconds`; the transports' own
+     * constants now point HERE, so stdio, streamable-HTTP and SSE all start
+     * from one number the README names.
+     */
+    public const DEFAULT_TOOL_TIMEOUT_SECONDS = 120.0;
+
+    /**
      * Page ceiling for the `tools/list` cursor walk, mirroring
      * candy-code's HttpMcpServer. A wall for pathological servers, not a
      * working budget: 32 pages times a typical page of a hundred tools is

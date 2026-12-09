@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
@@ -13,7 +13,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 
 /**
  * Audit MCP-2: {@see HttpMcpServer} could not complete a Streamable HTTP

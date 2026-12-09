@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\MCP;
 
 use GuzzleHttp\Client;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpTool;
 use SugarCraft\Code\MCP\StdioMcpServer;
 use SugarCraft\Code\Tests\Support\DiscardsErrorLogTrait;
@@ -43,7 +43,7 @@ use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
  * ⚠️ WHAT THIS FILE DOES NOT CLOSE — REWRITTEN, BECAUSE IT NOW CLOSES LESS AND
  * MORE OF IT IS CLOSED ELSEWHERE.
  * WHAT THIS SAID: "This closes the route through this server type;
- * {@see \SugarCraft\Code\MCP\HttpMcpServer} carries a character-identical
+ * {@see \SugarCraft\McpClient\HttpMcpServer} carries a character-identical
  * `parseTools()` with the same gap, and any future throw from a third party's
  * output still walks through `catch (\RuntimeException)`. Both of those files
  * are outside this lane."

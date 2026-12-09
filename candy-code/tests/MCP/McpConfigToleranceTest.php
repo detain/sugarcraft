@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpForeignTranslate;
 use SugarCraft\Code\MCP\McpServer;
@@ -393,7 +393,7 @@ final class McpConfigToleranceTest extends TestCase
     /**
      * @param array<string, mixed> $entry
      */
-    private function tolBuild(string $name, string $type, array $entry): McpServer
+    private function tolBuild(string $name, string $type, array $entry): McpServer|\SugarCraft\McpClient\McpServer
     {
         $build = new \ReflectionMethod(McpClient::class, 'buildServer');
 
@@ -448,7 +448,7 @@ final class McpConfigToleranceTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function tolShapeOf(McpServer $server): array
+    private function tolShapeOf(McpServer|\SugarCraft\McpClient\McpServer $server): array
     {
         if ($server instanceof StdioMcpServer) {
             return [
@@ -471,7 +471,7 @@ final class McpConfigToleranceTest extends TestCase
      * command/args/env ride on the library transport it wraps, so the stdio leg
      * reads them there. The other classes keep their own properties.
      */
-    private function tolStdioInner(McpServer $server): object
+    private function tolStdioInner(McpServer|\SugarCraft\McpClient\McpServer $server): object
     {
         if (!$server instanceof StdioMcpServer) {
             return $server;
@@ -486,13 +486,13 @@ final class McpConfigToleranceTest extends TestCase
         return $inner;
     }
 
-    private function tolCommand(McpServer $server): string
+    private function tolCommand(McpServer|\SugarCraft\McpClient\McpServer $server): string
     {
         return (string) (new \ReflectionProperty($this->tolStdioInner($server), 'command'))->getValue($this->tolStdioInner($server));
     }
 
     /** @return list<string> */
-    private function tolArgs(McpServer $server): array
+    private function tolArgs(McpServer|\SugarCraft\McpClient\McpServer $server): array
     {
         /** @var list<string> $args */
         $args = (new \ReflectionProperty($this->tolStdioInner($server), 'args'))->getValue($this->tolStdioInner($server));
@@ -501,7 +501,7 @@ final class McpConfigToleranceTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function tolEnv(McpServer $server): array
+    private function tolEnv(McpServer|\SugarCraft\McpClient\McpServer $server): array
     {
         /** @var array<string, string> $env */
         $env = (new \ReflectionProperty($this->tolStdioInner($server), 'env'))->getValue($this->tolStdioInner($server));
@@ -509,7 +509,7 @@ final class McpConfigToleranceTest extends TestCase
         return $env;
     }
 
-    private function tolUrl(McpServer $server): string
+    private function tolUrl(McpServer|\SugarCraft\McpClient\McpServer $server): string
     {
         return (string) (new \ReflectionProperty($server, 'url'))->getValue($server);
     }

@@ -76,10 +76,6 @@ final class SwallowingCatchSrcCensusTest extends TestCase
             1,
             'session-artifact pruning is best-effort housekeeping at store construction time',
         ],
-        'src/MCP/SseMcpServer.php::assertSuccess' => [
-            1,
-            'close() on a response body that was consumed or read-errored already; the status verdict is taken from the response object, not the stream',
-        ],
         'src/Memory/EmbeddingCache.php::store' => [
             1,
             'ROLLBACK after a failed COMMIT must not replace the original error, which is handed to discardIfDamaged() one statement later',

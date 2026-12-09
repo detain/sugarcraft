@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
-use SugarCraft\McpClient\ArgumentShape;
 
 /**
  * The transport-agnostic surface shared by the two HTTP-family MCP servers
@@ -51,12 +50,12 @@ trait DispatchesProviderRequests
     /**
      * @return array<mixed>
      */
-    public function callTool(string $toolName, array $args): array
+    public function callTool(string $name, array $arguments): array
     {
         try {
             $data = $this->providerRequest('tools/call', [
-                'name' => $toolName,
-                'arguments' => $args === [] ? new \stdClass() : ArgumentShape::conform($args, $this->inputSchemaOf($toolName)),
+                'name' => $name,
+                'arguments' => $arguments === [] ? new \stdClass() : ArgumentShape::conform($arguments, $this->inputSchemaOf($name)),
             ]);
 
             if ($data === null) {
@@ -82,12 +81,12 @@ trait DispatchesProviderRequests
         string $toolName,
         array $args,
         ?\Closure $onWait = null,
-        ?McpServerRequests $serverRequests = null,
+        ?ServerRequestDesk $serverRequests = null,
     ): array {
         $inner = $serverRequests?->handler();
         $previous = $this->activeHandler;
         $this->activeHandler = static function (string $method, ?array $params, bool $isNotification) use ($inner, $onWait): ?array {
-            if ($isNotification && $onWait !== null && $method === McpServerRequests::PROGRESS_METHOD) {
+            if ($isNotification && $onWait !== null && $method === AnswersServerRequests::PROGRESS_METHOD) {
                 $onWait($params ?? []);
             }
 
@@ -126,6 +125,26 @@ trait DispatchesProviderRequests
         }
 
         return $this->schemaIndex[$toolName] ?? [];
+    }
+
+    /**
+     * The capabilities advertised at `initialize` when the constructor was
+     * handed none: a roots list the desk never changes, and the empty
+     * elicitation marker — byte-identical to the shape the transports used
+     * while they lived beside the product's desk class (P3-7 S5 moved the
+     * transports; the desk's MEANING stays a product decision, this is only
+     * a workable default). Built per call because a shared empty-object
+     * instance in a class constant is not something PHP constant syntax can
+     * even write.
+     *
+     * @return array<string,mixed>
+     */
+    private static function defaultClientCapabilities(): array
+    {
+        return [
+            'roots' => ['listChanged' => false],
+            'elicitation' => new \stdClass(),
+        ];
     }
 
     /**
@@ -287,9 +306,12 @@ trait DispatchesProviderRequests
      *     type string, int given
      *     -> tools visible: 0, the well-formed second server never started
      *
-     * The filter itself lives on {@see McpTool::tryFromArray()} rather than being
-     * copied from the stdio class, so the mirror of `fromArray()`'s subscripts
-     * exists once. See that method for the reasoning and the `isset()` note.
+     * The filter itself lives on {@see McpTool::tryFromWireDefinition()} — the
+     * streamable family's isset-lenient gate — rather than being copied from
+     * the stdio class, so the mirror of `fromArray()`'s subscripts exists
+     * once. {@see McpTool::tryFromArray()} documents why the stdio gate is
+     * the stricter twin; this transport family keeps its pinned permissive
+     * shape (P3-7 S5).
      *
      * @param array<mixed> $response
      * @return array<McpTool>
@@ -313,7 +335,7 @@ trait DispatchesProviderRequests
                 continue;
             }
 
-            $tool = McpTool::tryFromArray($def, $this->name);
+            $tool = McpTool::tryFromWireDefinition($def, $this->name);
             if ($tool !== null) {
                 $tools[] = $tool;
             }

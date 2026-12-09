@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\AnswersServerRequests;
+use SugarCraft\McpClient\AnswersServerRequests;
 use SugarCraft\Code\MCP\McpElicitation;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpServerRequests;
@@ -230,6 +230,9 @@ final class McpServerRequestsTest extends TestCase
         ));
         self::assertTrue($params[3]->allowsNull());
         self::assertInstanceOf(\ReflectionNamedType::class, $params[3]->getType());
-        self::assertSame(McpServerRequests::class, $params[3]->getType()->getName());
+        // P3-7 S5: the adapter's fourth parameter widened to the neutral desk
+        // contract the transports speak; the product desk implements it, so
+        // every real call shape still binds here.
+        self::assertSame(\SugarCraft\McpClient\ServerRequestDesk::class, $params[3]->getType()->getName());
     }
 }

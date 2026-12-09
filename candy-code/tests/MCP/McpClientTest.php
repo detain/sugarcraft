@@ -9,7 +9,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use SugarCraft\Code\Agents\AgentPreset;
 use SugarCraft\Code\Agents\Effort;
 use SugarCraft\Code\Agents\MemoryScope;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpTool;

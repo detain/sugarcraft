@@ -29,7 +29,7 @@ use SugarCraft\Code\Protocol\Scope;
  * never launch a server any more than a popup may run a tool.
  *
  * Hostile bytes are bounded HERE, at the surface, per the RAW BYTES LAW on
- * {@see \SugarCraft\Code\MCP\McpResourceProvider}: transports hand rows up
+ * {@see \SugarCraft\McpClient\McpResourceProvider}: transports hand rows up
  * verbatim, and each answerable field is flattened and clipped before it
  * reaches a client.
  */

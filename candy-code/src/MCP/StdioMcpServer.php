@@ -50,9 +50,9 @@ use SugarCraft\Code\Support\ProcessContainment;
  * mid-exchange, and teardown reserved to the process that started it. See
  * the library class's FORK SAFETY note.
  */
-final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptProvider, AnswersServerRequests
+final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResourceProvider, \SugarCraft\McpClient\McpPromptProvider, \SugarCraft\McpClient\AnswersServerRequests
 {
-    use WalksProviderPages;
+    use \SugarCraft\McpClient\WalksProviderPages;
     /**
      * Handshake ceiling default, DERIVED from the library constant so the two
      * cannot drift — the library doc-block explains why the number is
@@ -63,16 +63,19 @@ final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptP
     public const DEFAULT_START_TIMEOUT_SECONDS = \SugarCraft\McpClient\StdioMcpServer::DEFAULT_START_TIMEOUT_SECONDS;
 
     /**
-     * Per-`tools/call` ceiling default (cl-4 FIX-C). The library exposes no
-     * such constant — the number is crush's product decision: a hung third-
-     * party stdio server used to wedge its turn FOREVER (an unbounded call
-     * ignores every wait beat, and the turn's idle watchdog only fires when
-     * the pump itself stalls). 120 s matches the turn's 120 s idle ceiling:
-     * a call that outlasts the turn's own patience must not outlast the
-     * session. Legitimately slow servers raise it per entry with
-     * `toolTimeout`; there is deliberately no way to switch the bound off,
-     * the same policy {@see DEFAULT_START_TIMEOUT_SECONDS} enforces for the
-     * handshake — a hand-edited config must not disable a ceiling by accident.
+     * Per-`tools/call` ceiling default (cl-4 FIX-C). P3-7 S5 lifted the
+     * number into the library as
+     * {@see \SugarCraft\McpClient\StdioMcpServer::DEFAULT_TOOL_TIMEOUT_SECONDS}
+     * so stdio, streamable-HTTP and SSE all share one default — the WHY
+     * stays crush's product decision: a hung third-party stdio server used
+     * to wedge its turn FOREVER (an unbounded call ignores every wait beat,
+     * and the turn's idle watchdog only fires when the pump itself stalls).
+     * 120 s matches the turn's 120 s idle ceiling: a call that outlasts the
+     * turn's own patience must not outlast the session. Legitimately slow
+     * servers raise it per entry with `toolTimeout`; there is deliberately
+     * no way to switch the bound off, the same policy
+     * {@see DEFAULT_START_TIMEOUT_SECONDS} enforces for the handshake — a
+     * hand-edited config must not disable a ceiling by accident.
      */
     public const DEFAULT_TOOL_TIMEOUT_SECONDS = 120.0;
 
@@ -347,7 +350,7 @@ final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptP
     }
 
     /**
-     * C-MCP-3 ({@see AnswersServerRequests}): the same bounded call, with an
+     * C-MCP-3 ({@see \SugarCraft\McpClient\AnswersServerRequests}): the same bounded call, with an
      * exchange-scoped answerer for whatever the server asks mid-call. The
      * library pauses this call's deadline while the answerer runs, so an
      * elicitation held open for a human does not eat the toolTimeout budget
@@ -359,7 +362,7 @@ final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptP
      * @param (\Closure(): void)|null $onWait
      * @return array<mixed>
      */
-    public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?McpServerRequests $serverRequests = null): array
+    public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?\SugarCraft\McpClient\ServerRequestDesk $serverRequests = null): array
     {
         return $this->transport->callTool(
             $toolName,
@@ -395,7 +398,7 @@ final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptP
      * refused roster from masquerading as a whole one.
      *
      * @return list<array<mixed>> raw `resources` rows — see RAW BYTES LAW on
-     *         {@see McpResourceProvider}
+     *         {@see \SugarCraft\McpClient\McpResourceProvider}
      */
     public function listResources(): array
     {
@@ -429,7 +432,7 @@ final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptP
     /**
      * `prompts/get` in its call shape and NOTHING more: no command
      * materialization, no transcript injection — the surface lane consumes
-     * the raw result (RAW BYTES LAW, {@see McpPromptProvider}).
+     * the raw result (RAW BYTES LAW, {@see \SugarCraft\McpClient\McpPromptProvider}).
      *
      * The `arguments` member must encode as a JSON OBJECT: SDK servers reject
      * the array form, and an empty PHP array is exactly the case that would
@@ -512,7 +515,7 @@ final class StdioMcpServer implements McpServer, McpResourceProvider, McpPromptP
      * measured on the tools path), and junk elements are not rows.
      *
      * MCP-4 (audit re-run F-2): the loop is the ONE shared
-     * {@see WalksProviderPages} implementation; this class contributes only
+     * {@see \SugarCraft\McpClient\WalksProviderPages} implementation; this class contributes only
      * its transport call and its name-embedded refusal bytes. This class also
      * DECLARES its own {@see requireProviderResult()} — by PHP's precedence a
      * class method shadows the trait's identically-named one — because a

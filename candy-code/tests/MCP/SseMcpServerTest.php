@@ -15,7 +15,7 @@ use SugarCraft\McpClient\AuthEntry;
 use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\McpClient\OAuthClientRegistration;
-use SugarCraft\Code\MCP\SseMcpServer;
+use SugarCraft\McpClient\SseMcpServer;
 use SugarCraft\McpClient\SseStreamDeadlineException;
 
 /**
@@ -794,7 +794,7 @@ final class SseMcpServerTest extends TestCase
             // bypass every default middleware and could never catch a
             // bearer-carrying follow.
             httpClient: new Client(['handler' => HandlerStack::create($this->actorHandler())]),
-            authStore: $store,
+            bearerResolver: $store === null ? null : static fn (string $url): ?\SugarCraft\McpClient\AuthEntry => $store->oauth()->validAuthFor($url),
             pidProvider: $pidProvider,
             toolTimeoutSeconds: $toolTimeoutSeconds,
             connector: function (string $scheme, string $host, int $port, float $timeoutSeconds) {

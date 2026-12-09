@@ -9,7 +9,7 @@ use SugarCraft\Code\Backend\McpBackgroundInbox;
 use SugarCraft\Code\Events\ToolProgress;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Lang;
-use SugarCraft\Code\MCP\AnswersServerRequests;
+use SugarCraft\McpClient\AnswersServerRequests;
 use SugarCraft\Code\MCP\McpBackgroundCalls;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpServer;
@@ -653,9 +653,9 @@ final class McpBackgroundCallTest extends TestCase
                 return ['content' => [['type' => 'text', 'text' => 'answered without a desk']]];
             }
 
-            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?McpServerRequests $serverRequests = null): array
+            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?\SugarCraft\McpClient\ServerRequestDesk $serverRequests = null): array
             {
-                $reply = $serverRequests === null ? null : $serverRequests->handle('elicitation/create', [
+                $reply = $serverRequests === null ? null : $serverRequests->handler()('elicitation/create', [
                     'requestedSchema' => [
                         'type' => 'object',
                         'properties' => ['note' => ['type' => 'string', 'description' => $this->question]],
@@ -698,12 +698,12 @@ final class McpBackgroundCallTest extends TestCase
                 return ['content' => [['type' => 'text', 'text' => 'answered without a desk']]];
             }
 
-            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?McpServerRequests $serverRequests = null): array
+            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?\SugarCraft\McpClient\ServerRequestDesk $serverRequests = null): array
             {
                 if ($serverRequests !== null) {
-                    $serverRequests->handle(McpServerRequests::PROGRESS_METHOD, ['progress' => 1, 'total' => 3, 'message' => '   '], true);
-                    $serverRequests->handle(McpServerRequests::PROGRESS_METHOD, ['progress' => 0.05], true);
-                    $serverRequests->handle(McpServerRequests::PROGRESS_METHOD, [
+                    $serverRequests->handler()(\SugarCraft\McpClient\AnswersServerRequests::PROGRESS_METHOD, ['progress' => 1, 'total' => 3, 'message' => '   '], true);
+                    $serverRequests->handler()(\SugarCraft\McpClient\AnswersServerRequests::PROGRESS_METHOD, ['progress' => 0.05], true);
+                    $serverRequests->handler()(\SugarCraft\McpClient\AnswersServerRequests::PROGRESS_METHOD, [
                         'progress' => 2,
                         'message' => str_repeat('z', McpToolBridge::PROGRESS_TAIL_BUDGET + 400),
                     ], true);

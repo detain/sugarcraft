@@ -28,7 +28,7 @@ use SugarCraft\McpClient\McpRouter as LibraryMcpRouter;
 final class McpRouter
 {
     /**
-     * @param array<string, McpServer>  $servers     Globally configured servers, keyed by name
+     * @param array<string, McpServer|\SugarCraft\McpClient\McpServer>  $servers     Globally configured servers, keyed by name
      * @param array<string, string>      $denyPatterns Map of server-name pattern => "deny"
      */
     public function __construct(
@@ -52,7 +52,16 @@ final class McpRouter
 
         $tools = [];
         foreach ($allowed as $serverName) {
-            $tools = array_merge($tools, $this->servers[$serverName]->listTools());
+            $tools = array_merge($tools, array_map(
+                // P3-7 S5: the moved HTTP-family transports hand back library
+                // rows; the merge converts them to product rows so callers
+                // still see one shape (the stdio facade fold, applied to
+                // whichever entries ride the lib side of the boundary).
+                static fn (object $tool): McpTool => $tool instanceof \SugarCraft\McpClient\McpTool
+                    ? new McpTool($tool->name, $tool->description, $tool->inputSchema, $tool->serverName, $tool->annotations)
+                    : $tool,
+                $this->servers[$serverName]->listTools(),
+            ));
         }
 
         return $tools;

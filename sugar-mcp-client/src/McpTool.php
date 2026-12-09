@@ -95,6 +95,34 @@ final class McpTool
     }
 
     /**
+     * The STREAMABLE FAMILY's filter (P3-7 S5): name-absent and schema-absent
+     * definitions ride `fromArray()`'s `??` defaults instead of being refused.
+     *
+     * TWO GATES, TWO FAMILIES, AND NEITHER IS sloppiness. The stdio gate
+     * ({@see self::tryFromArray()}) hardened around a measured kill — a bare
+     * `{}` landing as a tool named '' — and refuses a schema-less tool
+     * because it cannot be called correctly at all. The HTTP/SSE transports
+     * predate that hardening and shipped the isset-lenient shape (the old
+     * product-side `McpTool::tryFromArray`); their pinned wire behavior —
+     * tools without `inputSchema` surfacing with an empty schema — moved
+     * WITH the transports. Loosening the stdio gate would reopen its kill;
+     * tightening these transports would silently drop real servers' rosters
+     * mid-move. So the library names both laws, once each, on this class.
+     *
+     * @param array<string,mixed> $definition
+     */
+    public static function tryFromWireDefinition(array $definition, string $serverName): ?self
+    {
+        foreach (self::TOOL_DEFINITION_TYPES as $field => $predicate) {
+            if (isset($definition[$field]) && !$predicate($definition[$field])) {
+                return null;
+            }
+        }
+
+        return self::fromArray($definition, $serverName);
+    }
+
+    /**
      * The spec-required fields must be present, and every field that IS
      * present must carry its declared type.
      *

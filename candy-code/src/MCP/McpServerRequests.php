@@ -31,7 +31,7 @@ namespace SugarCraft\Code\MCP;
  * toolTimeout). Background stdio calls remain allowed — the queue is the
  * price of one shared pipe, not a defect to route around.
  */
-final class McpServerRequests
+final class McpServerRequests implements \SugarCraft\McpClient\ServerRequestDesk
 {
     /** JSON-RPC: the method is not one this client answers. */
     public const METHOD_NOT_FOUND = -32601;

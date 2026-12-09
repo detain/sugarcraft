@@ -17,7 +17,7 @@ use SugarCraft\Code\Tui\MultiplexerSplitPane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Code\Tui\StallDetector;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
-use SugarCraft\Code\MCP\McpPromptProvider;
+use SugarCraft\McpClient\McpPromptProvider;
 
 /**
  * Guard for the 2026-10-24 accessor era on candy-code/src (rulings-1024).
@@ -62,7 +62,6 @@ final class AccessorDeprecationTest extends TestCase
             'EnhancedSessionStore::getSessionMeta' => ['SugarCraft\Code\Session\EnhancedSessionStore', 'Session/EnhancedSessionStore.php', 'getSessionMeta', 'sessionMeta', false],
             'GitOperationResult::getOutputOrNull' => ['SugarCraft\Code\MCP\GitOperationResult', 'MCP/GitOperationResult.php', 'getOutputOrNull', 'outputOrNull', false],
             'HookRegistry::getForEvent' => ['SugarCraft\Code\Hooks\HookRegistry', 'Hooks/HookRegistry.php', 'getForEvent', 'forEvent', false],
-            'HttpMcpServer::getPrompt' => ['SugarCraft\Code\MCP\HttpMcpServer', 'MCP/HttpMcpServer.php', 'getPrompt', 'prompt', false],
             'McpAuthStore::getServerStatus' => ['SugarCraft\Code\MCP\McpAuthStore', 'MCP/McpAuthStore.php', 'getServerStatus', 'serverStatus', false],
             'McpClient::getPrompt' => ['SugarCraft\Code\MCP\McpClient', 'MCP/McpClient.php', 'getPrompt', 'prompt', false],
             'MenuBar::getActiveItem' => ['SugarCraft\Code\Tui\Components\MenuBar', 'Tui/Components/MenuBar.php', 'getActiveItem', 'activeItem', true],
@@ -78,7 +77,6 @@ final class AccessorDeprecationTest extends TestCase
             'SkillManager::getSkillsForTask' => ['SugarCraft\Code\Skills\SkillManager', 'Skills/SkillManager.php', 'getSkillsForTask', 'skillsForTask', false],
             'SkillManager::getUserInvocable' => ['SugarCraft\Code\Skills\SkillManager', 'Skills/SkillManager.php', 'getUserInvocable', 'userInvocable', false],
             'SkillRegistry::getForPaths' => ['SugarCraft\Code\Skills\SkillRegistry', 'Skills/SkillRegistry.php', 'getForPaths', 'forPaths', false],
-            'SseMcpServer::getPrompt' => ['SugarCraft\Code\MCP\SseMcpServer', 'MCP/SseMcpServer.php', 'getPrompt', 'prompt', false],
             'StallDetector::getStallWarnings' => ['SugarCraft\Code\Tui\StallDetector', 'Tui/StallDetector.php', 'getStallWarnings', 'stallWarnings', false],
             'StdioMcpServer::getPrompt' => ['SugarCraft\Code\MCP\StdioMcpServer', 'MCP/StdioMcpServer.php', 'getPrompt', 'prompt', false],
         ];
@@ -208,7 +206,7 @@ final class AccessorDeprecationTest extends TestCase
         $roster = array_keys(self::eraPairs());
         sort($roster);
         self::assertSame($roster, $marked, 'the marked-forwarder census and the era roster moved apart — add/remove rows in lockstep');
-        self::assertCount(30, $marked, 'the era carries exactly 30 marked forwarders (P3-7 S4 retired the OAuthClientRegistration row with the class move)');
+        self::assertCount(28, $marked, 'the era carries exactly 28 marked forwarders (P3-7 S4 retired the OAuthClientRegistration row with the class move; S5 retired the Http/Sse transport pair with theirs)');
     }
 
     public function testNoUnmarkedPublicGetAccessorSurvivesOutsideTheCarveOuts(): void

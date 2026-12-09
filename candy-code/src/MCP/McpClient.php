@@ -11,6 +11,11 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
 use SugarCraft\McpClient\HttpMcpAuthRequiredException;
+use SugarCraft\McpClient\HttpMcpServer;
+use SugarCraft\McpClient\SseMcpServer;
+use SugarCraft\McpClient\AnswersServerRequests;
+use SugarCraft\McpClient\McpPromptProvider;
+use SugarCraft\McpClient\McpResourceProvider;
 use SugarCraft\McpClient\McpRouter as LibraryMcpRouter;
 
 final class McpClient
@@ -119,7 +124,7 @@ final class McpClient
      * that suspends on the library's wait beat, so N servers start side by
      * side without forking and without blocking the caller on the first one.
      *
-     * @var array<string, array{fiber: \Fiber, server: McpServer, deadline: float}>
+     * @var array<string, array{fiber: \Fiber, server: McpServer|\SugarCraft\McpClient\McpServer, deadline: float}>
      */
     private array $startups = [];
 
@@ -1127,7 +1132,7 @@ final class McpClient
      *
      * @param array<string, mixed> $entry the normalised entry, for its startTimeout
      */
-    private function launch(string $name, McpServer $server, array $entry): void
+    private function launch(string $name, McpServer|\SugarCraft\McpClient\McpServer $server, array $entry): void
     {
         $this->startupStates[$name] = 'starting';
         $this->launchOrder[] = $name;
@@ -1155,11 +1160,54 @@ final class McpClient
         $this->advanceStartup($name);
     }
 
-    private function recordStrippedSecretEnv(string $name, McpServer $server): void
+    private function recordStrippedSecretEnv(string $name, McpServer|\SugarCraft\McpClient\McpServer $server): void
     {
         if ($server instanceof StdioMcpServer && $server->strippedSecretEnv() !== []) {
             $this->strippedSecretEnv[$name] = $server->strippedSecretEnv();
         }
+    }
+
+    /**
+     * The bearer seam handed to the HTTP-family transports (P3-7 S5): each
+     * transport calls it per request with its own URL. The lazy store
+     * resolution stays HERE — E695's posture is preserved byte-for-byte
+     * (stdio/git-only configs never touch the auth file), and the library
+     * keeps knowing nothing about where a bearer token comes from. Tests
+     * pass an explicit store backed by a temp path for hermeticity.
+     */
+    private function bearerResolver(): \Closure
+    {
+        return function (string $url): ?\SugarCraft\McpClient\AuthEntry {
+            return ($this->authStore ?? McpAuthStore::new())->oauth()->validAuthFor($url);
+        };
+    }
+
+    /**
+     * lib-tool → product-tool conversion for the merged roster (P3-7 S5):
+     * the moved HTTP-family transports hand back library rows, while the
+     * stdio facade, git, and claude-mcp servers return product rows. One
+     * list must reach callers with one shape — the same 5-field fold the
+     * {@see StdioMcpServer} facade has always applied to its transport.
+     *
+     * @param array<int, object> $tools
+     * @return array<McpTool>
+     */
+    private function productTools(array $tools): array
+    {
+        return array_map(
+            static fn (object $tool): McpTool => $tool instanceof \SugarCraft\McpClient\McpTool
+                ? new McpTool(
+                    $tool->name,
+                    $tool->description,
+                    $tool->inputSchema,
+                    $tool->serverName,
+                    // Roadmap 5.11-1 parity: annotations ride through, or a
+                    // server's readOnlyHint would never reach the gate.
+                    $tool->annotations,
+                )
+                : $tool,
+            $tools,
+        );
     }
 
     /**
@@ -1175,7 +1223,7 @@ final class McpClient
      *        so a server never silently runs with the checkout it was launched
      *        from as its view of "here"
      */
-    private function buildServer(string $name, string $type, array $config, string $tierPath = ''): McpServer
+    private function buildServer(string $name, string $type, array $config, string $tierPath = ''): McpServer|\SugarCraft\McpClient\McpServer
     {
         return match ($type) {
             // `startTimeout` (seconds) is OPTIONAL and per-server: a locally
@@ -1231,7 +1279,7 @@ final class McpClient
                 // stdio/git-only configs still never touch
                 // ~/.local/share/candy-code/mcp-auth.json. Tests pass
                 // an explicit store backed by a temp path for hermeticity.
-                authStore: $this->authStore ?? McpAuthStore::new(),
+                bearerResolver: $this->bearerResolver(),
                 // ISS-042: `toolTimeout` was stdio-only; an http entry naming
                 // 300 got the shared client's fixed 30 s and no way to say
                 // otherwise. Same resolver, same positive-finite policy —
@@ -1264,7 +1312,7 @@ final class McpClient
                 url: $config['url'] ?? '',
                 headers: $this->resolveEnv($config['headers'] ?? []),
                 httpClient: $this->httpClient,
-                authStore: $this->authStore ?? McpAuthStore::new(),
+                bearerResolver: $this->bearerResolver(),
                 toolTimeoutSeconds: self::toolTimeout($config['toolTimeout'] ?? null)
                     ?? SseMcpServer::DEFAULT_TOOL_TIMEOUT_SECONDS,
                 onServerMessage: (new McpServerRequests(
@@ -1498,7 +1546,7 @@ final class McpClient
                 continue;
             }
 
-            $tools = array_merge($tools, $server->listTools());
+            $tools = array_merge($tools, $this->productTools($server->listTools()));
         }
 
         return $tools;

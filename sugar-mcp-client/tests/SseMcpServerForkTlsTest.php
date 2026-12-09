@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use GuzzleHttp\Client;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
-use SugarCraft\Code\MCP\SseMcpServer;
+use SugarCraft\McpClient\SseMcpServer;
 
 /**
  * C-MCP-6.a: a forked child re-establishing its SSE GET must RETAIN the

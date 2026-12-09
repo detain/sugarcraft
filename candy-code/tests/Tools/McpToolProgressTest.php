@@ -9,7 +9,7 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Context\McpOutputFence;
 use SugarCraft\Code\Events\ToolProgress;
 use SugarCraft\Code\Hooks\HookResult;
-use SugarCraft\Code\MCP\AnswersServerRequests;
+use SugarCraft\McpClient\AnswersServerRequests;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpServerRequests;
@@ -478,7 +478,7 @@ final class McpToolProgressTest extends TestCase
                 return ['content' => [['type' => 'text', 'text' => 'no desk arrived']]];
             }
 
-            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?McpServerRequests $serverRequests = null): array
+            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?\SugarCraft\McpClient\ServerRequestDesk $serverRequests = null): array
             {
                 $this->route = 'answering';
                 $handler = $serverRequests?->handler();

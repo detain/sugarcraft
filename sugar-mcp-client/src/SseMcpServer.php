@@ -2,16 +2,11 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\TransferException;
 use Psr\Http\Message\ResponseInterface;
-use SugarCraft\McpClient\ArgumentShape;
-use SugarCraft\McpClient\HttpMcpAuthRequiredException;
-use SugarCraft\McpClient\RequestIdSequence;
-use SugarCraft\McpClient\SseLineParser;
-use SugarCraft\McpClient\SseStreamDeadlineException;
 
 /**
  * Client half of the MCP **legacy HTTP+SSE transport** (protocol revision
@@ -203,12 +198,20 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
         private string $url,
         private array $headers,
         private Client $httpClient,
-        private readonly ?McpAuthStore $authStore = null,
+        private readonly ?\Closure $bearerResolver = null,
         ?\Closure $pidProvider = null,
         private readonly float $toolTimeoutSeconds = self::DEFAULT_TOOL_TIMEOUT_SECONDS,
         ?\Closure $connector = null,
         ?\Closure $sleeper = null,
         ?\Closure $onServerMessage = null,
+        /**
+         * The capabilities advertised at `initialize`; null answers with
+         * {@see defaultClientCapabilities()} — the desk shape byte-for-byte
+         * (P3-7 S5 seam, see the HttpMcpServer twin).
+         *
+         * @var array<string,mixed>|null
+         */
+        private readonly ?array $clientCapabilities = null,
     ) {
         $this->pidProvider = $pidProvider ?? static fn (): int => (int) getmypid();
         $this->ids = new RequestIdSequence($pidProvider);
@@ -465,7 +468,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     {
         $reply = $this->exchange('initialize', [
             'protocolVersion' => self::PROTOCOL_VERSION,
-            'capabilities' => McpServerRequests::clientCapabilities(),
+            'capabilities' => $this->clientCapabilities ?? self::defaultClientCapabilities(),
             'clientInfo' => ['name' => 'candy-code', 'version' => '1.0.0'],
         ]);
 
@@ -514,11 +517,11 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
      */
     private function requestHeaders(): array
     {
-        if ($this->authStore === null || $this->hasStaticAuthorization()) {
+        if ($this->bearerResolver === null || $this->hasStaticAuthorization()) {
             return $this->headers;
         }
 
-        $entry = $this->authStore->oauth()->validAuthFor($this->url);
+        $entry = ($this->bearerResolver)($this->url);
         if ($entry === null || $entry->accessToken === '') {
             return $this->headers;
         }
@@ -569,7 +572,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
      * @param array<string, mixed>|null $params
      * @return array<mixed>|null
      */
-    private function exchange(string $method, ?array $params): ?array
+    private function exchange(string $method, ?array $params, array $options = [], ?float $waitSeconds = null): ?array
     {
         // The dropped state is checked BEFORE the ownership guard, and the
         // order is load-bearing: a failed burst runs closeStream() (which
@@ -598,7 +601,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
         }
 
         try {
-            $response = $this->sendPost($payload);
+            $response = $this->sendPost($payload, $options);
             $this->assertSuccess($response);
         } catch (TransferException $e) {
             $this->sendCancelled($id, 'the client could not complete the request');
@@ -616,7 +619,8 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
             throw new \RuntimeException('MCP server ' . $this->name . ': the session died between POST and reply wait');
         }
 
-        $this->beginWait($this->toolTimeoutSeconds, "a response to request {$id}");
+        $budget = $waitSeconds ?? $this->toolTimeoutSeconds;
+        $this->beginWait($budget, "a response to request {$id}");
         try {
             // C-MCP-3.c: with a desk the skipped non-reply frames are routed;
             // without one the walk keeps its original pass-over shape (same
@@ -628,7 +632,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
             throw new \RuntimeException(sprintf(
                 'MCP call to %s was abandoned: %s',
                 $method,
-                sprintf('no reply within %s seconds on the event stream', rtrim(rtrim(number_format($this->toolTimeoutSeconds, 3, '.', ''), '0'), '.')),
+                sprintf('no reply within %s seconds on the event stream', rtrim(rtrim(number_format($budget, 3, '.', ''), '0'), '.')),
             ));
         } finally {
             $this->endWait();
@@ -653,6 +657,92 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
 
         return $reply;
     }
+
+    /**
+     * The raw protocol legs {@see McpServer} names (P3-7 S5). Mirrors the
+     * HTTP transport: `$deadline` is an absolute monotonic instant, refused
+     * loud when implausible, answered with the null/false channel when
+     * already spent; a live one tightens BOTH the POST bound and the
+     * reply-wait budget to its remaining seconds (never looser than the
+     * transport's own configured ceilings).
+     *
+     * @param array<string,mixed>|null $params
+     */
+    public function request(string $method, ?array $params = null, ?float $deadline = null): ?McpMessage
+    {
+        $options = [];
+        $waitSeconds = null;
+        if ($deadline !== null) {
+            self::refuseImplausibleDeadline($deadline);
+            if (!is_finite($deadline)) {
+                return null;
+            }
+            $remaining = $deadline - hrtime(true) / 1_000_000_000.0;
+            if ($remaining <= 0.0) {
+                return null;
+            }
+            $options = ['timeout' => $remaining];
+            $waitSeconds = min($remaining, $this->toolTimeoutSeconds);
+        }
+
+        try {
+            $decoded = $this->exchange($method, $params, $options, $waitSeconds);
+        } catch (\Exception) {
+            // The exchange itself did not complete — the interface's null
+            // channel; a server error REPLY stays a parsed message below.
+            return null;
+        }
+
+        return $decoded === null ? null : McpMessage::parse((string) json_encode($decoded));
+    }
+
+    /**
+     * @param array<string,mixed>|null $params
+     */
+    public function notify(string $method, ?array $params = null, ?float $deadline = null): bool
+    {
+        $options = [];
+        if ($deadline !== null) {
+            self::refuseImplausibleDeadline($deadline);
+            if (!is_finite($deadline)) {
+                return false;
+            }
+            $remaining = $deadline - hrtime(true) / 1_000_000_000.0;
+            if ($remaining <= 0.0) {
+                return false;
+            }
+            $options = ['timeout' => $remaining];
+        }
+
+        $payload = ['jsonrpc' => '2.0', 'method' => $method];
+        if ($params !== null) {
+            $payload['params'] = $params;
+        }
+
+        try {
+            $this->assertSuccess($this->sendPost($payload, $options));
+
+            return true;
+        } catch (\Exception) {
+            return false;
+        }
+    }
+
+    /**
+     * The stdio transport's loud refusal, mirrored so a wall-clock float
+     * passed as a monotonic instant fails fast here too — see
+     * {@see StdioMcpServer::refuseImplausibleDeadline()}.
+     */
+    private static function refuseImplausibleDeadline(?float $deadline): void
+    {
+        if ($deadline !== null && is_finite($deadline) && $deadline > 1.0e9) {
+            throw new \InvalidArgumentException(sprintf(
+                'MCP deadline %.6F is not a monotonic instant (hrtime clocks stay under 1e9 seconds ~ 31 years of uptime); this looks like wall-clock seconds. Compute it with StdioMcpServer::deadlineAfter(the seconds to wait), or pass null for no bound.',
+                $deadline,
+            ));
+        }
+    }
+
 
     /**
      * A drop burst: up to {@see RECONNECT_BUDGET} fresh sessions with a
@@ -688,13 +778,18 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */
-    private function sendPost(array $payload): ResponseInterface
+    /**
+     * @param array<string,mixed> $options per-request overrides (P3-7 S5): the
+     *        protocol legs' deadline conversion rides here and WINS over the
+     *        shared POST bound via array_merge below.
+     */
+    private function sendPost(array $payload, array $options = []): ResponseInterface
     {
         if ($this->postTarget === null) {
             throw new \RuntimeException('MCP server ' . $this->name . ': no origin-locked POST target — the endpoint handshake never completed');
         }
 
-        return $this->httpClient->post($this->postTarget, $this->connectionOptions() + [
+        return $this->httpClient->post($this->postTarget, $this->connectionOptions() + array_merge([
             'json' => $payload,
             'headers' => $this->wireHeaders(),
             // MCP-4 (audit re-run F-1): the bearer and the JSON-RPC body ride
@@ -703,7 +798,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
             'http_errors' => false,
             'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
             'timeout' => self::POST_TIMEOUT_SECONDS,
-        ]);
+        ], $options));
     }
 
     /**
@@ -833,6 +928,14 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
             $handler = $this->activeHandler ?? $this->defaultHandler;
 
             if ($isNotification) {
+                // P3-7 S5: tools-list_changed drops the cached roster before
+                // the handler runs (see the HttpMcpServer twin for the law);
+                // resources/prompts ride read-on-demand and never cache.
+                if ($frame['method'] === 'notifications/tools/list_changed') {
+                    $this->tools = [];
+                    $this->schemaIndexSource = [];
+                }
+
                 try {
                     $handler?->__invoke($frame['method'], $params, true);
                 } catch (\Throwable) {
@@ -843,7 +946,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
 
             try {
                 $answer = $handler?->__invoke($frame['method'], $params, false)
-                    ?? ['error' => ['code' => McpServerRequests::METHOD_NOT_FOUND, 'message' => 'Method not found']];
+                    ?? ['error' => ['code' => AnswersServerRequests::METHOD_NOT_FOUND, 'message' => 'Method not found']];
                 $this->sendPost(['jsonrpc' => '2.0', 'id' => $frame['id']] + $answer);
             } catch (\Throwable) {
                 // delivery only

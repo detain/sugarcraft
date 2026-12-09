@@ -14,7 +14,7 @@ use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\McpDecision;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\MCP\McpClient;
-use SugarCraft\Code\MCP\McpResourceProvider;
+use SugarCraft\McpClient\McpResourceProvider;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpTool;
 use SugarCraft\Code\Message;

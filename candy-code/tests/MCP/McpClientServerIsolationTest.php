@@ -48,7 +48,7 @@ use SugarCraft\Code\MCP\McpClient;
  *
  * TRANSPORT: `http`, with a `MockHandler`-backed Guzzle client. That is
  * deliberate — these rows are about {@see McpClient}'s guard and about
- * {@see \SugarCraft\Code\MCP\HttpMcpServer::parseTools()}, and a real child
+ * {@see \SugarCraft\McpClient\HttpMcpServer::parseTools()}, and a real child
  * process would put the stdio framing between the assertion and its subject.
  * The stdio half of the same filter is driven against a real child in
  * {@see StdioMcpServerToolListRobustnessTest}.

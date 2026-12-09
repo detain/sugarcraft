@@ -4016,7 +4016,10 @@ final class DocFigureProseDriftTest extends TestCase
         }
         self::assertSame($documented, $built, 'the factory classes and the table disagree — the page says the types ARE the constructs');
         foreach ($documented as $type => $class) {
-            self::assertTrue(class_exists('SugarCraft\Code\MCP\\' . $class), "the table row for {$type} names {$class}, which no longer exists");
+            self::assertTrue(
+                class_exists(self::serverClassNamespace($class) . $class),
+                "the table row for {$type} names {$class}, which no longer exists (P3-7 S5: the HTTP transport family moved to sugar-mcp-client)",
+            );
         }
 
         $armPositions = [];
@@ -4223,8 +4226,10 @@ final class DocFigureProseDriftTest extends TestCase
         self::assertStringContainsString('`candy-code serve` is not one of them', $mcp, 'the serve-is-not-MCP claim left the page');
         self::assertStringContainsString('fifteen answer and exit, and `serve` runs until it is stopped', $mcp, 'the page lost the count of subcommands that exit before the one that does not');
         foreach (['McpServer', 'GitMcpServer', 'GitCommandHandlers', 'HttpMcpServer', 'SseMcpServer', 'StdioMcpServer'] as $class) {
-            $half = 'SugarCraft\Code\MCP\\' . $class;
-            self::assertTrue(interface_exists($half) || class_exists($half), "the page enumerates {$class} among the server halves and it is gone");
+            self::assertTrue(
+                interface_exists(self::serverClassNamespace($class) . $class) || class_exists(self::serverClassNamespace($class) . $class),
+                "the page enumerates {$class} among the server halves and it is gone",
+            );
         }
 
         self::assertSame(
@@ -4251,8 +4256,13 @@ final class DocFigureProseDriftTest extends TestCase
             preg_match('/carries the stored\s+access token as a bearer `Authorization` header/', $mcp),
             'the page stopped stating that http requests carry the stored bearer token — E695 made the store read-bearing, keep prose and wiring moving together',
         );
-        $httpSource = self::sourceOf('MCP/HttpMcpServer.php');
-        self::assertStringContainsString('validAuthFor($this->url)', $httpSource, 'the request path no longer consults the store by server URL — the page exact-URL key claim is unfounded');
+        $httpSource = self::libSourceOf('HttpMcpServer.php');
+        // P3-7 S5: the transport consults the desk seam BY URL — the product
+        // resolver on the other side of the seam is what calls the store's
+        // validAuthFor. Both halves named: the page's exact-URL key claim
+        // rides the pair, not one literal.
+        self::assertStringContainsString('($this->bearerResolver)($this->url)', $httpSource, 'the request path no longer consults the bearer seam by server URL — the page exact-URL key claim is unfounded');
+        self::assertStringContainsString('validAuthFor($url)', self::sourceOf('MCP/McpClient.php'), 'the host side of the seam stopped routing the URL to validAuthFor — the store is no longer keyed by the exact URL');
         self::assertTrue(
             method_exists(\SugarCraft\McpClient\OAuthClientRegistration::class, 'validAuthFor'),
             'validAuthFor vanished — the page names validAuth as the refresh leg it rides',
@@ -6484,20 +6494,20 @@ final class DocFigureProseDriftTest extends TestCase
         // endpoint event picks the POST target and the client refuses any
         // target off the configured URL's origin.
         self::assertTrue(
-            class_exists('SugarCraft\Code\MCP\SseMcpServer'),
+            class_exists('SugarCraft\McpClient\SseMcpServer'),
             'the sse row names a transport whose class is gone',
         );
-        $sse = self::sourceOf('MCP/SseMcpServer.php');
+        $sse = self::libSourceOf('SseMcpServer.php');
         self::assertStringContainsString("the configured URL's origin", $prose, 'the sse row stopped stating the origin lock the class enforces');
         self::assertStringContainsString('`endpoint` event', $prose, 'the page stopped naming the event whose data selects the POST target');
         self::assertStringContainsString('endpoint', $sse, 'the endpoint-event handshake the page describes is gone from the class');
         self::assertStringContainsString('DIFFERENT ORIGIN', $sse, 'the refusal the page promises for a cross-origin publish lost its wording');
         self::assertStringContainsString('text/event-stream', $sse, 'the GET accept the row describes is gone');
 
-        $http = self::sourceOf('MCP/HttpMcpServer.php');
+        $http = self::libSourceOf('HttpMcpServer.php');
         self::assertStringContainsString('wins over the store', $prose, 'the http row stopped stating the static-header precedence');
         self::assertStringContainsString('function hasStaticAuthorization', $http, 'the precedence the row describes lost its method');
-        self::assertStringContainsString('validAuthFor', $http, 'the per-request bearer attach the row describes lost its call');
+        self::assertStringContainsString('bearerResolver', $http, 'the per-request bearer attach the row describes lost its seam (P3-7 S5: the transport resolves through the injected closure)');
     }
 
     /**
@@ -6538,9 +6548,9 @@ final class DocFigureProseDriftTest extends TestCase
         $desking = [];
         foreach ($pairs as [$transport, $className]) {
             $constructed[] = $transport;
-            $class = 'SugarCraft\Code\MCP\\' . $className;
+            $class = self::serverClassNamespace($className) . $className;
             self::assertTrue(\class_exists($class), 'the factory constructs a missing transport class: ' . $class);
-            if (\in_array('SugarCraft\Code\MCP\AnswersServerRequests', \class_implements($class), true)) {
+            if (\in_array('SugarCraft\McpClient\AnswersServerRequests', \class_implements($class), true)) {
                 $desking[] = $transport;
             }
         }
@@ -7214,6 +7224,21 @@ final class DocFigureProseDriftTest extends TestCase
      * A moved class's LIBRARY-side source (P3-7 S4): prose pins that read the
      * OAuth cluster now see sugar-mcp-client/src/.
      */
+    /**
+     * Which namespace a candy-code MCP server-half class name lives in today
+     * (P3-7 S5): the streamable-HTTP and SSE transports moved to
+     * sugar-mcp-client; everything else stayed with the factory. Probing the
+     * RIGHT home first also keeps the class_exists autoload off the dead
+     * path — a miss-side probe rides PHPUnit's warning channel, and this
+     * guard's contract is a silent walk.
+     */
+    private static function serverClassNamespace(string $class): string
+    {
+        return \in_array($class, ['HttpMcpServer', 'SseMcpServer', 'AnswersServerRequests', 'DispatchesProviderRequests', 'WalksProviderPages', 'McpResourceProvider', 'McpPromptProvider'], true)
+            ? 'SugarCraft\McpClient\\'
+            : 'SugarCraft\Code\MCP\\';
+    }
+
     private static function libSourceOf(string $relative): string
     {
         $text = file_get_contents(\dirname(__DIR__, 3) . '/sugar-mcp-client/src/' . $relative);

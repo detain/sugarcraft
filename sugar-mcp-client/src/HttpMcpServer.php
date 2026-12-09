@@ -2,18 +2,12 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\TransferException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
-use SugarCraft\McpClient\ArgumentShape;
-use SugarCraft\McpClient\HttpMcpAuthRequiredException;
-use SugarCraft\McpClient\RequestIdSequence;
-use SugarCraft\McpClient\SseLineParser;
-use SugarCraft\McpClient\SseStreamDeadlineException;
-use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * Client half of the MCP **Streamable HTTP** transport: one endpoint URL, every
@@ -189,7 +183,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
      *        POST path is identical either way.
      * @param \Closure|null $onServerMessage C-MCP-3.c: the spawn-time answer
      *        desk, same shape as the stdio and sse arms'
-     *        ({@see McpServerRequests::handler()}).
+     *        ({@see ServerRequestDesk::handler()}).
      * @param \Closure|null $connector @internal test seam replacing only the
      *        GET channel's socket connect (@see SseLineParser::openEventStream)
      */
@@ -198,7 +192,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
         private string $url,
         private array $headers,
         private Client $httpClient,
-        private readonly ?McpAuthStore $authStore = null,
+        private readonly ?\Closure $bearerResolver = null,
         ?\Closure $pidProvider = null,
         // ISS-042: the per-`tools/call` ceiling. Resolved by
         // {@see \SugarCraft\Code\MCP\McpClient::buildServer()} exactly like the
@@ -208,6 +202,16 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
         private readonly bool $eventStream = false,
         ?\Closure $onServerMessage = null,
         private readonly ?\Closure $connector = null,
+        /**
+         * The capabilities this client advertises at `initialize`; null
+         * answers with {@see defaultClientCapabilities()} — the product's
+         * desk shape byte-for-byte (P3-7 S5 seam: the library must not know
+         * what roots or elicitation MEAN, only that a desk can be
+         * advertised beside the handler seam above).
+         *
+         * @var array<string,mixed>|null
+         */
+        private readonly ?array $clientCapabilities = null,
     ) {
         $this->ids = new RequestIdSequence($pidProvider);
         $this->defaultHandler = $onServerMessage;
@@ -368,6 +372,20 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
             $isNotification = !\array_key_exists('id', $frame);
 
             if ($isNotification) {
+                // P3-7 S5: the roster a server says has changed is not a
+                // roster any more. Drop the cache BEFORE the handler runs —
+                // a desk that throws must not leave a stale truth behind.
+                // listTools() has no lazy re-walk (launch-frozen roster is the
+                // standing design): the dropped cache means the stale bytes
+                // can no longer answer a schema lookup, and a deliberate
+                // re-start repopulates. resources/prompts never
+                // cache: the READ ON DEMAND law on McpResourceProvider
+                // already round-trips them, so there is nothing to invalidate.
+                if ($frame['method'] === 'notifications/tools/list_changed') {
+                    $this->tools = [];
+                    $this->schemaIndexSource = [];
+                }
+
                 try {
                     $handler?->__invoke($frame['method'], $params, true);
                 } catch (\Throwable) {
@@ -378,7 +396,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
 
             try {
                 $answer = $handler?->__invoke($frame['method'], $params, false)
-                    ?? ['error' => ['code' => McpServerRequests::METHOD_NOT_FOUND, 'message' => 'Method not found']];
+                    ?? ['error' => ['code' => AnswersServerRequests::METHOD_NOT_FOUND, 'message' => 'Method not found']];
                 $this->send(['jsonrpc' => '2.0', 'id' => $frame['id']] + $answer, [
                     // The answer's delivery is best-effort, bounded like the
                     // cancel notice it mirrors; the call's own ceiling stays
@@ -502,7 +520,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
             // C-MCP-3.c: the desk advertisement — roots + elicitation, the
             // two requests this class can now answer mid-exchange; shared
             // verbatim with the sse arm (one shape, one builder).
-            'capabilities' => McpServerRequests::clientCapabilities(),
+            'capabilities' => $this->clientCapabilities ?? self::defaultClientCapabilities(),
             'clientInfo' => ['name' => 'candy-code', 'version' => '1.0.0'],
         ]);
 
@@ -544,7 +562,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
      *        shared client's own bound)
      * @return array<mixed>|null
      */
-    private function request(string $method, ?array $params, array $options = []): ?array
+    private function jsonRpcRequest(string $method, ?array $params, array $options = []): ?array
     {
         $carriedSession = $this->sessionId !== null;
         [$id, $response] = $this->dispatch($method, $params, $options);
@@ -574,6 +592,107 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
 
         return $this->replyFor($response, $id);
     }
+
+    /**
+     * The raw protocol leg {@see McpServer} names (P3-7 S5: this transport
+     * now implements the library contract in its own right, so the legs are
+     * public here instead of staying hidden behind callTool()).
+     *
+     * `$deadline` is the interface's ABSOLUTE monotonic instant; it is
+     * converted to a per-request Guzzle timeout — the duration form this
+     * transport already threads through {@see self::jsonRpcRequest()}'s
+     * options. An instant already spent refuses the leg without dialing;
+     * a null deadline rides the shared client's own bound, exactly like
+     * the tool legs do.
+     *
+     * @param array<string,mixed>|null $params
+     */
+    public function request(string $method, ?array $params = null, ?float $deadline = null): ?McpMessage
+    {
+        $options = $this->deadlineOptions($deadline);
+        if ($options === false) {
+            return null;
+        }
+
+        try {
+            $decoded = $this->jsonRpcRequest($method, $params, $options);
+        } catch (\Exception) {
+            // The exchange itself did not complete — the interface's null
+            // channel. A server ERROR reply is not this path: it arrives as
+            // a parsed error-bearing message below, diagnosis intact.
+            return null;
+        }
+
+        return $decoded === null ? null : McpMessage::parse((string) json_encode($decoded));
+    }
+
+    /**
+     * One-way leg per {@see McpServer::notify()}: the same 202-tolerant
+     * shape as the `notifications/initialized` handshake post, delivery
+     * reported as a bool.
+     *
+     * @param array<string,mixed>|null $params
+     */
+    public function notify(string $method, ?array $params = null, ?float $deadline = null): bool
+    {
+        $options = $this->deadlineOptions($deadline);
+        if ($options === false) {
+            return false;
+        }
+
+        $payload = ['jsonrpc' => '2.0', 'method' => $method];
+        if ($params !== null) {
+            $payload['params'] = $params;
+        }
+
+        try {
+            $this->assertSuccess($this->send($payload, $options));
+
+            return true;
+        } catch (\Exception) {
+            return false;
+        }
+    }
+
+    /**
+     * Deadline → per-request options for this transport family: [] keeps
+     * the client default, `['timeout' => remaining]` tightens the leg, and
+     * FALSE is the honest spelling of "the budget was already gone before
+     * we dialed" (and of a non-finite instant, which can only mean lost).
+     *
+     * @return array<string,mixed>|false
+     */
+    private function deadlineOptions(?float $deadline): array|false
+    {
+        if ($deadline === null) {
+            return [];
+        }
+
+        self::refuseImplausibleDeadline($deadline);
+        if (!is_finite($deadline)) {
+            return false;
+        }
+
+        $remaining = $deadline - hrtime(true) / 1_000_000_000.0;
+
+        return $remaining > 0.0 ? ['timeout' => $remaining] : false;
+    }
+
+    /**
+     * The stdio transport's loud refusal, mirrored so a wall-clock float
+     * passed as a monotonic instant fails fast here too — see
+     * {@see StdioMcpServer::refuseImplausibleDeadline()}.
+     */
+    private static function refuseImplausibleDeadline(?float $deadline): void
+    {
+        if ($deadline !== null && is_finite($deadline) && $deadline > 1.0e9) {
+            throw new \InvalidArgumentException(sprintf(
+                'MCP deadline %.6F is not a monotonic instant (hrtime clocks stay under 1e9 seconds ~ 31 years of uptime); this looks like wall-clock seconds. Compute it with StdioMcpServer::deadlineAfter(the seconds to wait), or pass null for no bound.',
+                $deadline,
+            ));
+        }
+    }
+
 
     /**
      * POST one JSON-RPC request. The `initialize` reply's `Mcp-Session-Id` is
@@ -727,12 +846,12 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
     /**
      * {@see DispatchesProviderRequests::providerRequest()} — the seam the
      * shared provider surface calls. Every movable call site used to read
-     * `$this->request($method, $params, $this->toolOptions())` verbatim;
+     * `$this->jsonRpcRequest($method, $params, $this->toolOptions())` verbatim;
      * this is that line, so the wire behavior is unchanged.
      */
     protected function providerRequest(string $method, ?array $params): ?array
     {
-        return $this->request($method, $params, $this->toolOptions());
+        return $this->jsonRpcRequest($method, $params, $this->toolOptions());
     }
 
     /**
@@ -764,11 +883,11 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
      */
     private function requestHeaders(): array
     {
-        if ($this->authStore === null || $this->hasStaticAuthorization()) {
+        if ($this->bearerResolver === null || $this->hasStaticAuthorization()) {
             return $this->headers;
         }
 
-        $entry = $this->authStore->oauth()->validAuthFor($this->url);
+        $entry = ($this->bearerResolver)($this->url);
         if ($entry === null || $entry->accessToken === '') {
             return $this->headers;
         }
@@ -804,7 +923,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
         // object on its own.
         return $this->requireProviderResult(
             'prompts/get',
-            $this->request(
+            $this->jsonRpcRequest(
                 'prompts/get',
                 ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments],
                 $this->toolOptions(),

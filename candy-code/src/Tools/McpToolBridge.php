@@ -451,7 +451,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * {@see \SugarCraft\Code\MCP\McpTool::inputSchema} is filled from
      * `json_decode($line, true)` in {@see \SugarCraft\Code\MCP\StdioMcpServer}
      * and from the equally associative Guzzle decode in
-     * {@see \SugarCraft\Code\MCP\HttpMcpServer}, so every nested value is an
+     * {@see \SugarCraft\McpClient\HttpMcpServer}, so every nested value is an
      * array. A defensive `instanceof \stdClass` clause here was unreachable and
      * is gone.
      *

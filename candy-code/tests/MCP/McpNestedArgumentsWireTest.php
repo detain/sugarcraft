@@ -12,7 +12,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Code\MCP\ClaudeCodeMcpServer;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 
 /**
  * Audit MCP-9 on the two transports candy-code owns (the stdio one is the
@@ -249,10 +249,12 @@ final class McpNestedArgumentsWireTest extends TestCase
     public function testEveryServerSchemaLookupIsTheMemoisedIndex(): void
     {
         $files = [
-            'DispatchesProviderRequests.php',
-            'ClaudeCodeMcpServer.php',
+            // P3-7 S5: the provider trait's memo moved to sugar-mcp-client with
+            // the transport family; the guard follows the source.
+            '../sugar-mcp-client/src/DispatchesProviderRequests.php',
+            'src/MCP/ClaudeCodeMcpServer.php',
         ];
-        $root = dirname(__DIR__, 2) . '/src/MCP/';
+        $root = dirname(__DIR__, 2) . '/';
 
         foreach ($files as $file) {
             $body = self::methodBody(file_get_contents($root . $file) ?: '', 'inputSchemaOf');

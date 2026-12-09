@@ -33,7 +33,7 @@ use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\MCP\McpClient;
-use SugarCraft\Code\MCP\McpPromptProvider;
+use SugarCraft\McpClient\McpPromptProvider;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Dispatcher;

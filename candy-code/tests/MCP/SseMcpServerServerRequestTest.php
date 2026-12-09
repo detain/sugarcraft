@@ -11,7 +11,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Code\MCP\McpServerRequests;
-use SugarCraft\Code\MCP\SseMcpServer;
+use SugarCraft\McpClient\SseMcpServer;
 
 /**
  * C-MCP-3.c: the legacy SSE stream carries an answer desk.

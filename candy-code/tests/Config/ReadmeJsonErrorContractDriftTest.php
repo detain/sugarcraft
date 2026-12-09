@@ -151,12 +151,16 @@ final class ReadmeJsonErrorContractDriftTest extends TestCase
      * every time. A roster that names the two new sites leaves the guard red
      * on the old ones, so the adjudication is written for the whole wire
      * family: four functions, one protocol, one decision.
+     *
+     * P3-7 S5 MOVED THE TRANSPORT PAIR OUT OF THIS WALK: HttpMcpServer and
+     * SseMcpServer now live in sugar-mcp-client (the census roots on
+     * candy-code/src and cannot label a lib file), so their two rows retired
+     * with the move — leaving the desk pair, which this roster still pins.
+     * The transports' refusal bytes ride their new home's own tests.
      */
     private const JSONRPC_WIRE_ENVELOPES = [
-        'src/MCP/HttpMcpServer.php::onInboundFrames',
         'src/MCP/McpServerRequests.php::elicitation',
         'src/MCP/McpServerRequests.php::handle',
-        'src/MCP/SseMcpServer.php::onInboundFrames',
     ];
 
     /**

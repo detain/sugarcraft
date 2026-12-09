@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\NonInteractive;
-use SugarCraft\Code\MCP\AnswersServerRequests;
+use SugarCraft\McpClient\AnswersServerRequests;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpServerRequests;
@@ -152,9 +152,9 @@ final class NonInteractiveMcpToolsHeadlessTest extends TestCase
                 return $this->putTheQuestion(new McpServerRequests('', null, null));
             }
 
-            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?McpServerRequests $serverRequests = null): array
+            public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?\SugarCraft\McpClient\ServerRequestDesk $serverRequests = null): array
             {
-                \PHPUnit\Framework\Assert::assertNotNull($serverRequests, 'a desk-bound call must arrive with its per-call desk');
+                \PHPUnit\Framework\Assert::assertInstanceOf(McpServerRequests::class, $serverRequests, 'a desk-bound call must arrive with its per-call desk');
 
                 return $this->putTheQuestion($serverRequests);
             }

@@ -12,7 +12,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\MockObject\MockObject;
 use SugarCraft\McpClient\AuthEntry;
-use SugarCraft\Code\MCP\HttpMcpServer;
+use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\Code\MCP\McpTool;
 use SugarCraft\McpClient\OAuthClientRegistration;
@@ -692,7 +692,7 @@ final class HttpMcpServerTest extends TestCase
             url: $url,
             headers: $configHeaders,
             httpClient: $this->mockHttpClient,
-            authStore: $store,
+            bearerResolver: $store === null ? null : static fn (string $url): ?\SugarCraft\McpClient\AuthEntry => $store->oauth()->validAuthFor($url),
         );
         $server->start();
 
@@ -809,7 +809,7 @@ final class HttpMcpServerTest extends TestCase
                 url: 'http://localhost:9777/mcp',
                 headers: [],
                 httpClient: $this->mockHttpClient,
-                authStore: $store,
+                bearerResolver: $store === null ? null : static fn (string $url): ?\SugarCraft\McpClient\AuthEntry => $store->oauth()->validAuthFor($url),
             );
             $server->start();
         } catch (\RuntimeException $e) {

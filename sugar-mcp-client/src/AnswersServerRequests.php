@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 /**
  * Capability seam for transports that can answer the server's own
@@ -24,6 +24,21 @@ namespace SugarCraft\Code\MCP;
 interface AnswersServerRequests
 {
     /**
+     * JSON-RPC: the method is not one this client answers. The desk-bearing
+     * transports refuse with THIS code; the product desk (candy-code's
+     * McpServerRequests) keeps a same-value literal for its own refusals —
+     * one number, two homes, wire bytes unchanged (P3-7 S5).
+     */
+    public const METHOD_NOT_FOUND = -32601;
+
+    /**
+     * The one notification every desk consumes by name: the server's own
+     * pacing. Owned here so the transport wrapper and the product desk bind
+     * to the same literal (P3-7 S5).
+     */
+    public const PROGRESS_METHOD = 'notifications/progress';
+
+    /**
      * The bounded `callTool` with an exchange-scoped answer desk: every
      * request or notification the server sends while this one call awaits
      * its response is routed through $serverRequests instead of the
@@ -34,5 +49,5 @@ interface AnswersServerRequests
      * @param (\Closure(): void)|null $onWait
      * @return array<mixed>
      */
-    public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?McpServerRequests $serverRequests = null): array;
+    public function callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?ServerRequestDesk $serverRequests = null): array;
 }

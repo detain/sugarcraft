@@ -14,7 +14,7 @@ use ReflectionObject;
 use RuntimeException;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpForeignTranslate;
-use SugarCraft\Code\MCP\SseMcpServer;
+use SugarCraft\McpClient\SseMcpServer;
 
 /**
  * MCP-4: the `sse` factory route end-to-end, config to constructed transport.
