@@ -315,12 +315,13 @@ final class WebSocketTransportTest extends TestCase
 
         self::assertTrue($refused, 'a saturated writer must eventually refuse');
 
+        // Tick-driven: fireWritable() calls flushWrites() synchronously, so
+        // bounded ticks alone drain the queue — no kernel sleeps needed.
         $received = '';
         $attempts = 0;
         while ($drained === 0 && $attempts++ < 2048) {
             $this->loop->fireWritable();
             $received .= $this->drainPeer(400000);
-            usleep(1000);
         }
 
         $this->assertGreaterThan(0, $drained, 'an emptied queue must fire onDrain');
@@ -338,7 +339,6 @@ final class WebSocketTransportTest extends TestCase
             $backlog = $this->drainPeer(400000);
             $received .= $backlog;
             $quiet = $backlog === '' ? $quiet + 1 : 0;
-            usleep(1000);
         }
 
         self::assertSame(2, $quiet, 'the backlog must fully drain before the probe');
@@ -355,7 +355,6 @@ final class WebSocketTransportTest extends TestCase
         while (strlen($probe) < 14 && $attempts++ < 512) {
             $this->loop->fireWritable();
             $probe .= $this->drainPeer(400000);
-            usleep(1000);
         }
 
         self::assertSame("\x81\x88", substr($probe, 0, 2), 'masked TEXT header with an 8-byte payload');
