@@ -400,14 +400,20 @@ stack — they act on the transport, not the request path, so dressing them as
 middleware would hide when they actually run.
 
 - **Keepalive** — installed by `Server::withKeepalive($seconds)`. When the
-  pump has idled past the interval it writes a `\0` byte to the **child's
-  stdin** through the PTY master. It is *not* an SSH-level keepalive — no wire
-  messages exist here — a raw-mode TUI never echoes it, so nothing reaches the
-  client, and under HostSshd it is a no-op: rely on sshd `ClientAliveInterval`.
-  The `Keepalive` value object is stored on the server and handed to the
-  transport's `KeepaliveArming` seam at `serve()` entry; it is no longer a
-  `Middleware`, so `->use(new Keepalive(30))` now raises a `TypeError` (pass
-  the interval through the door instead).
+  pump has idled past the interval it writes a `\0` byte to the session's
+  **output channel** — the supervisor's stdout, i.e. the slave side of the
+  sshd PTY, straight out to the remote — never into the child's input: an
+  idle NUL on a raw-mode TUI's keyboard stream is corruption, not a heartbeat
+  (audit sugar-ssh-server A4). It is *not* an SSH-level keepalive — no wire
+  messages exist here — the NUL only warms the path (terminals ignore it on
+  output per ECMA-48), and it works for raw and line children alike. Under
+  HostSshdTransport, which has no pump and no arming seam, `serve()` throws
+  rather than degrading silently: rely on sshd `ClientAliveInterval` or
+  `ServerAliveInterval` instead. The `Keepalive` value object is stored on
+  the server and handed to the transport's `KeepaliveArming` seam at
+  `serve()` entry; it is no longer a `Middleware`, so `->use(new
+  Keepalive(30))` now raises a `TypeError` (pass the interval through the
+  door instead).
 - **Locale** — installed by `Server::withLocale($code)`; see
   [Language](#language-nothing-selects-it-for-you).
 - **Transport** — installed by `Server::withTransport($t)`; see

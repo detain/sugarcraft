@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Omgevingsvariabelen van de peer overschreden het geaccepteerde budget en zijn verworpen.',
     'transport.pty_outside_loop' => 'pty() aangeroepen buiten een actieve pump-loop',
+    'transport.channel_outside_loop' => 'schrijven naar keepalive-kanaal buiten een actieve pump-loop',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() kan geen beat wapenen op een transport zonder de KeepaliveArming-naad (HostSshdTransport is er een); configureer in plaats daarvan ClientAliveInterval/ServerAliveInterval van sshd',
     'keyboardinteractive.bad_challenge' => 'Challenge {index} moet een prompt-tekenreeks of een array met een tekenreeissleutel "prompt" zijn; gekregen: {got}.',
     'auth.reject_user' => 'gebruiker niet toegestaan: {name}',
     'auth.reject_key' => 'sleutel niet toegestaan: {fingerprint}',

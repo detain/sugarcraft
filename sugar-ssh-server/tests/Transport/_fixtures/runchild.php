@@ -42,8 +42,9 @@ $transport = new InProcessTransport();
 // SSHS-13 integration seam: when the environment arms a keepalive
 // interval, register the beat exactly the way Server::withKeepalive()
 // does (armKeepalive is the same public door serve() calls), so a test
-// can observe the shipped pump-idle -> NUL-write -> tty-echo path
-// end to end. Absent or non-positive values leave the fixture inert.
+// can observe the shipped pump-idle -> NUL-write -> output-channel
+// path end to end (A4: the beat reaches the supervisor's stdout, not
+// the child's stdin). Absent or non-positive values leave the fixture inert.
 $keepalive = \getenv('WISH_FIXTURE_KEEPALIVE');
 if (\is_string($keepalive) && \ctype_digit($keepalive) && (int) $keepalive >= 1) {
     $transport->armKeepalive((int) $keepalive);

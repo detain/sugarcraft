@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'As variáveis de ambiente do par excederam o orçamento aceite e foram descartadas.',
     'transport.pty_outside_loop' => 'pty() chamado fora do ciclo de bombeamento ativo',
+    'transport.channel_outside_loop' => 'escrita no canal de keepalive fora do ciclo de bombeamento ativo',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() não pode armar um pulso em um transporte sem a costura KeepaliveArming (HostSshdTransport é um); configure em vez disso ClientAliveInterval/ServerAliveInterval do sshd',
     'keyboardinteractive.bad_challenge' => 'O desafio {index} deve ser uma string de prompt ou uma matriz com uma chave "prompt" de string; obtido: {got}.',
     'auth.reject_user' => 'usuário não permitido: {name}',
     'auth.reject_key' => 'chave não permitida: {fingerprint}',

@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Eşten gelen ortam değişkenleri kabul edilen bütçeyi aştı ve atıldı.',
     'transport.pty_outside_loop' => 'pty() etkin pompalama döngüsü dışında çağrıldı',
+    'transport.channel_outside_loop' => 'etkin pompalama döngüsü dışında keepalive kanalı yazımı',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive(), KeepaliveArming dikişi olmayan bir taşıcıda (HostSshdTransport bunlardan biridir) vurucu kuramaz; bunun yerine sshd\'nin ClientAliveInterval/ServerAliveInterval ayarını yapılandırın',
     'keyboardinteractive.bad_challenge' => 'Challenge {index} bir istem dizisi veya "prompt" anahtarınlı bir dizi olmalı; alınan: {got}.',
     'auth.reject_user' => 'kullanıcıya izin yok: {name}',
     'auth.reject_key' => 'anahtara izin yok: {fingerprint}',

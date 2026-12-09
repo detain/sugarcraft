@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'تم إسقاط متغيرات البيئة الواردة من الند لأنها تجاوزت الميزانية المقبولة.',
     'transport.pty_outside_loop' => 'تم استدعاء pty() خارج حلقة الضخ النشطة',
+    'transport.channel_outside_loop' => 'كتابة قناة الاحتفاظ بالنبض خارج حلقة الضخ النشطة',
+    'server.keepalive_unsupported_transport' => 'لا يمكن لـ Server::withKeepalive() تجهيز نبضة على ناقل يفتقر إلى درز KeepaliveArming (HostSshdTransport أحدها)؛ قم بتكوين ClientAliveInterval/ServerAliveInterval في sshd بدلاً من ذلك',
     'keyboardinteractive.bad_challenge' => 'يجب أن يكون التحدي {index} سلسلة مطالبة نصية أو مصفوفًا يحتوي على مفتاح "prompt" نصي؛ تم الحصول على: {got}.',
     'auth.reject_user' => 'المستخدم غير مسموح به: {name}',
     'auth.reject_key' => 'المفتاح غير مسموح به: {fingerprint}',

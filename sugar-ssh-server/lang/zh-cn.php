@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => '对端提供的环境变量超出允许的预算，已被丢弃。',
     'transport.pty_outside_loop' => 'pty() 在活动的泵循环之外被调用',
+    'transport.channel_outside_loop' => '在活动的泵循环之外写入保活通道',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() 无法在不具备 KeepaliveArming 接口的 transport（HostSshdTransport 即是）上装载心跳；请改为配置 sshd 的 ClientAliveInterval/ServerAliveInterval',
     'keyboardinteractive.bad_challenge' => 'Challenge {index} 必须是提示字符串或带字符串 "prompt" 键的数组；得到：{got}。',
     'auth.reject_user' => '不允许的用户：{name}',
     'auth.reject_key' => '不允许的密钥：{fingerprint}',

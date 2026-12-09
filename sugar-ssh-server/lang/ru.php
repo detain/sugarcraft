@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Переменные окружения от пира превысили допустимый лимит и были отброшены.',
     'transport.pty_outside_loop' => 'pty() вызван вне активного цикла накачки',
+    'transport.channel_outside_loop' => 'запись в канал keepalive вне активного цикла накачки',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() не может вооружить сигнал на транспорте без шва KeepaliveArming (HostSshdTransport — такой); настройте вместо этого ClientAliveInterval/ServerAliveInterval в sshd',
     'keyboardinteractive.bad_challenge' => 'Вызов {index} должен быть строкой запроса или массивом со строковым ключом "prompt"; получено: {got}.',
     'auth.reject_user' => 'пользователь не разрешён: {name}',
     'auth.reject_key' => 'ключ не разрешён: {fingerprint}',

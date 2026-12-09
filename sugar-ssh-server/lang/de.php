@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Umgebungsvariablen vom Peer haben das akzeptierte Budget überschritten und wurden verworfen.',
     'transport.pty_outside_loop' => 'pty() wurde außerhalb einer aktiven Pump-Schleife aufgerufen',
+    'transport.channel_outside_loop' => 'Keepalive-Kanal-Schreibvorgang außerhalb einer aktiven Pump-Schleife',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() kann auf einem Transport ohne KeepaliveArming-Naht keinen Beat scharf stellen (HostSshdTransport ist einer); konfigurieren Sie stattdessen ClientAliveInterval/ServerAliveInterval von sshd',
     'keyboardinteractive.bad_challenge' => 'Challenge {index} muss eine Prompt-Zeichenkette oder ein Array mit einem Zeichenketten-Schlüssel "prompt" sein; erhalten: {got}.',
     'auth.reject_user' => 'Benutzer nicht erlaubt: {name}',
     'auth.reject_key' => 'Schlüssel nicht erlaubt: {fingerprint}',

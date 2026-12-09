@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Zmienne środowiska od partnera przekroczyły akceptowany limit i zostały odrzucone.',
     'transport.pty_outside_loop' => 'pty() wywołane poza aktywną pętlą pompy',
+    'transport.channel_outside_loop' => 'zapis do kanału keepalive poza aktywną pętlą pompy',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() nie może uzbroić taktu na transporcie bez szwu KeepaliveArming (HostSshdTransport nim jest); skonfiguruj zamiast tego ClientAliveInterval/ServerAliveInterval demona sshd',
     'keyboardinteractive.bad_challenge' => 'Wyzwanie {index} musi być ciągiem promptu lub tablicą z kluczem "prompt" typu string; otrzymano: {got}.',
     'auth.reject_user' => 'użytkownik niedozwolony: {name}',
     'auth.reject_key' => 'klucz niedozwolony: {fingerprint}',

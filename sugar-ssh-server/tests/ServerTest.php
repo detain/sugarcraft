@@ -351,10 +351,13 @@ final class ServerTest extends TestCase
         $this->assertSame([60], $arms);
     }
 
-    public function testAKeepaliveArmedServerOnAPlainTransportRunsSilently(): void
+    public function testAKeepaliveArmedServerOnAPlainTransportThrows(): void
     {
-        // HostSshdTransport does not implement KeepaliveArming; the arm
-        // is the documented silent no-op, and serve() must not notice.
+        // A4: HostSshdTransport does not implement KeepaliveArming,
+        // and serve() now refuses loudly where the old behaviour was
+        // a documented silent no-op — an armed beat that can never
+        // fire is a misconfiguration, not a degrade. This pin is the
+        // moved (not vanished) half of the former silent-runs pin.
         $transport = new class implements \SugarCraft\SshServer\Transport {
             public function run(Context $ctx, Session $session, array $stack): int
             {
@@ -362,9 +365,10 @@ final class ServerTest extends TestCase
             }
         };
 
-        $status = Server::new()->withTransport($transport)->withKeepalive(15)->serve($this->fakeSession());
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('KeepaliveArming');
 
-        $this->assertSame(7, $status, 'a transport without the seam ignores the arm instead of erroring');
+        Server::new()->withTransport($transport)->withKeepalive(15)->serve($this->fakeSession());
     }
 
     /**

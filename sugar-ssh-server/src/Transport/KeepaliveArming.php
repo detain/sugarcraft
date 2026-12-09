@@ -12,9 +12,11 @@ namespace SugarCraft\SshServer\Transport;
  * is the single legitimate caller in this library, once per entry, and
  * only when the server was armed. Transports that own an idle path
  * implement this seam and tickle it on their own mechanism; transports
- * without one (HostSshdTransport) simply do not implement it, and the
- * server's arm degrades to the documented no-op that sshd's
- * `ClientAliveInterval`/`ServerAliveInterval` territory already is.
+ * without one (HostSshdTransport) simply do not implement it, and
+ * `Server::serve()` then throws rather than degrading to silence — a
+ * beat that cannot be honoured is a configuration error, not a no-op
+ * (audit sugar-ssh-server A4). Keepalive for an inline transport is
+ * sshd's own territory anyway: `ClientAliveInterval`/`ServerAliveInterval`.
  */
 interface KeepaliveArming
 {

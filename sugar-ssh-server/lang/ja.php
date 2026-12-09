@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'ピアからの環境変数が許容範囲を超えたため破棄されました。',
     'transport.pty_outside_loop' => 'pty() がアクティブなポンプループの外で呼び出されました',
+    'transport.channel_outside_loop' => 'アクティブなポンプループの外でのキープアライブチャネルへの書き込み',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() は KeepaliveArming シームを持たないトランスポート（HostSshdTransport が該当）にはビートを用意できません。代わりに sshd の ClientAliveInterval/ServerAliveInterval を設定してください',
     'keyboardinteractive.bad_challenge' => 'チャレンジ {index} は、プロンプト文字列または文字列の "prompt" キーを持つ配列でなくてはなります。取得した型: {got}。',
     'auth.reject_user' => 'ユーザーは許可されていません: {name}',
     'auth.reject_key' => '鍵は許可されていません: {fingerprint}',

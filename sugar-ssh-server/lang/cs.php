@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Položky prostředí od protějšku překročily přijatý limit a byly zahozeny.',
     'transport.pty_outside_loop' => 'pty() zavoláno mimo aktivní pumpovací smyčku',
+    'transport.channel_outside_loop' => 'zápis do keepalive kanálu mimo aktivní pumpovací smyčku',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() nemůže nastavit beat na transportu, který neobsahuje šev KeepaliveArming (HostSshdTransport je jeden); nastavte místo toho ClientAliveInterval/ServerAliveInterval sshd',
     'keyboardinteractive.bad_challenge' => 'Výzva {index} musí být řetězec promptu nebo pole s řetězcovým klíčem "prompt"; získáno: {got}.',
     'auth.reject_user' => 'uživatel není povolen: {name}',
     'auth.reject_key' => 'klíč není povolen: {fingerprint}',

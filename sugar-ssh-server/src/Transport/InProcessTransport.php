@@ -66,9 +66,9 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
     /**
      * Optional callback invoked in the pump loop whenever
      * `stream_select` times out (no I/O ready). The keepalive beat
-     * armed through {@see armKeepalive()} rides this hook to send
-     * periodic heartbeat bytes through the PTY master without
-     * busy-polling.
+     * armed through {@see armKeepalive()} rides this hook to write
+     * periodic heartbeat bytes to the session's output channel (the
+     * supervisor's stdout) without busy-polling.
      *
      * Normalised to a plain Closure by setKeepaliveCallback(), the
      * only setter; the runChild() teardown resets it back to null at
@@ -87,12 +87,25 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
     private ?int $childPid = null;
 
     /**
-     * The active master for the current session. Stored here so the
-     * keepalive callback (armed via {@see armKeepalive()} at serve
-     * time by {@see \SugarCraft\SshServer\Server::withKeepalive()})
-     * can write heartbeat bytes when it fires inside the pump loop.
+     * The active master for the current session. Stored here so custom
+     * pump callbacks registered via {@see setKeepaliveCallback()} can
+     * reach it through {@see pty()} while a run is live.
      */
     private ?MasterPty $master = null;
+
+    /**
+     * The session's output channel for the current run (the supervisor's
+     * stdout, captured at pump entry beside the master). The shipped
+     * keepalive beat writes its idle byte here — OUT to the client path,
+     * never into the child's stdin (audit sugar-ssh-server A4/B2: the old
+     * master-write path corrupted raw-mode children that never echoed it
+     * back). Cleared in the same finally that drops the master, so a beat
+     * never writes to a channel from a finished run (stale-beat law,
+     * audit sugar-ssh-server-016).
+     *
+     * @var resource|closed|null
+     */
+    private mixed $outputStream = null;
 
     /**
      * Channel handler for dispatching SSH channel-level messages.
@@ -120,10 +133,11 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
      * The clone is shallow: a set channel handler and any pending
      * keepalive beat are shared references, and the beat captured the
      * transport it was armed on — a clone that pumps with an inherited
-     * beat drives the ORIGINAL's pty(). The runChild() teardown clear
-     * (audit sugar-ssh-server-016) bounds the window to a beat armed
-     * but never yet run; callers wanting independent instances arm
-     * each one separately (every Server::serve() arms its own).
+     * beat drives the ORIGINAL's captured channel. The runChild()
+     * teardown clear (audit sugar-ssh-server-016) bounds the window to
+     * a beat armed but never yet run; callers wanting independent
+     * instances arm each one separately (every Server::serve() arms its
+     * own).
      *
      * @param callable(): array{cols:int, rows:int} $provider
      */
@@ -138,19 +152,24 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
      * {@inheritdoc}
      *
      * The beat: every `$intervalSeconds` of pump-loop idle a `\0` byte
-     * travels through the PTY master into the child's input side. The
-     * elapsed clock is anchored on the pump's FIRST idle tick, not at
-     * arm time — arming happens at serve() entry, before the
-     * handshake and any slow auth round-trips, and counting that
-     * pre-pump time would burn the first interval (audit
-     * sugar-ssh-server-016; see {@see keepaliveBeat()}). The byte
-     * reaches the remote wire only where the tty echoes input —
-     * line-oriented shells echo it back, while raw-mode TUIs suppress
-     * echo and those sessions stay silent. It is NOT an SSH_MSG_IGNORE
-     * packet; where the echo path exists, the periodic traffic keeps
-     * NAT gateways and firewalls from timing out idle connections
-     * (audit sugar-ssh-server-079 moved this wiring out of the
-     * middleware that used to smuggle it in via `setTransport()`).
+     * is written to the session's OUTPUT CHANNEL (the supervisor's
+     * stdout, which is the slave side of sshd's PTY — the byte leaves
+     * through the remote wire). The elapsed clock is anchored on the
+     * pump's FIRST idle tick, not at arm time — arming happens at
+     * serve() entry, before the handshake and any slow auth
+     * round-trips, and counting that pre-pump time would burn the first
+     * interval (audit sugar-ssh-server-016; see {@see keepaliveBeat()}).
+     * The byte NEVER enters the child's stdin: the earlier design wrote
+     * it through the PTY master, which corrupted raw-mode TUI children
+     * (a stray NUL key event) while gaining nothing, because those
+     * children suppress echo and the byte never reached the wire
+     * (reproduced in the A4/B2 scratch harness). A NUL on an output
+     * stream is ignored by terminal display per ECMA-48, and it warms
+     * the path for every child, raw or line-oriented. It is NOT an
+     * SSH_MSG_IGNORE packet; the periodic traffic keeps NAT gateways
+     * and firewalls from timing out idle connections (audit
+     * sugar-ssh-server-079 moved this wiring out of the middleware that
+     * used to smuggle it in via `setTransport()`).
      */
     public function armKeepalive(int $intervalSeconds): void
     {
@@ -159,16 +178,17 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
 
     /**
      * Build the idle beat: a callback the pump fires on every
-     * `stream_select` timeout that writes one `\0` through the master
-     * once `$intervalSeconds` have elapsed since the previous beat —
-     * with the zero point anchored on the callback's first fire (the
-     * loop's first idle observation) rather than at construction.
+     * `stream_select` timeout that writes one `\0` to the session's
+     * output channel once `$intervalSeconds` have elapsed since the
+     * previous beat — with the zero point anchored on the callback's
+     * first fire (the loop's first idle observation) rather than at
+     * construction.
      *
      * `$clock` and `$send` are test seams: they let the elapsed-gate
      * arithmetic and the anchor micro-pin be driven without a real
      * PTY or wall-clock waits. Production arming passes neither and
      * the defaults route straight to `microtime(true)` and
-     * {@see pty()}.
+     * {@see writeChannelByte()}.
      *
      * @param (callable(): float)|null $clock injectable "now"
      * @param (callable(): void)|null  $send  injectable byte emitter
@@ -183,12 +203,13 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
 
         $now = $clock ?? (static fn (): float => \microtime(true));
         $emit = $send ?? (function (): void {
-            // Writing a null byte through the PTY master is safe
-            // for shells and most line-oriented programs — it is
-            // ignored at the application layer, and wherever the
-            // tty echoes it back the periodic traffic keeps NAT
-            // warm. Raw-mode TUIs never echo: silent by design.
-            $this->pty()->write("\0");
+            // A null byte on the OUTPUT channel is ignored by every
+            // terminal display (ECMA-48) yet still warms the NAT path
+            // toward the client — for raw-mode TUI children too, which
+            // never echo and so gained nothing from the retired
+            // master-write beat, while suffering its stray-input
+            // corruption (audit sugar-ssh-server A4/B2).
+            $this->writeChannelByte("\0");
         });
 
         // null = not yet anchored; the first fire sets the zero point
@@ -219,14 +240,32 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
      * setter; anything else registered here rides the pump loop with
      * no further guarantees.
      *
-     * The callback receives no arguments; it is responsible for
-     * writing keepalive bytes to the PTY when appropriate.
+     * The callback receives no arguments; it is responsible for writing
+     * keepalive bytes to the session's output channel when appropriate
+     * (the shipped beat uses {@see writeChannelByte()}; a custom
+     * callback may additionally reach the master via {@see pty()} while
+     * a run is live).
      *
      * @param callable(): void $callback
      */
     public function setKeepaliveCallback(callable $callback): void
     {
         $this->keepaliveCallback = \Closure::fromCallable($callback);
+    }
+
+    /**
+     * Write one heartbeat byte to the live session's output channel —
+     * the supervisor's stdout captured at pump entry beside the master.
+     *
+     * @throws \RuntimeException if called outside a pumped run (no live
+     *                           channel to write through)
+     */
+    private function writeChannelByte(string $byte): void
+    {
+        if (!\is_resource($this->outputStream)) {
+            throw new \RuntimeException(Lang::t('transport.channel_outside_loop'));
+        }
+        \fwrite($this->outputStream, $byte);
     }
 
     /**
@@ -264,11 +303,11 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
     /**
      * Returns the active master PTY for the current session. Valid
      * only while a session is actively being pumped — callers must
-     * not store the reference across pump-loop boundaries. Its single
-     * legitimate caller in this library is the armed keepalive beat
-     * ({@see armKeepalive()}); the accessor stays public so custom
-     * pump callbacks registered via {@see setKeepaliveCallback()} can
-     * reach the master too.
+     * not store the reference across pump-loop boundaries. Since audit
+     * sugar-ssh-server A4 the shipped keepalive beat does NOT use it
+     * (it writes the output channel via {@see writeChannelByte()});
+     * the accessor stays public so custom pump callbacks registered via
+     * {@see setKeepaliveCallback()} can reach the master too.
      *
      * @throws \RuntimeException if called outside of pump loop
      */
@@ -510,6 +549,7 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
 
             try {
                 $this->master = $master;
+                $this->outputStream = $stdout;
                 $beat = $this->keepaliveCallback !== null
                     ? \Closure::fromCallable($this->keepaliveCallback)
                     : null;
@@ -543,6 +583,7 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
                 $abort = $ctx !== null && $ctx->done() ? $ctx->err() : null;
             } finally {
                 $this->master = null;
+                $this->outputStream = null;
                 if ($sigwinchAttached && \defined('SIGWINCH')) {
                     // Restores DEFAULT disposition, not a prior handler
                     // (audit 049 — see the attach-site caveat above).

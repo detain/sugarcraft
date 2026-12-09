@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Les variables d’environnement du pair ont dépassé le budget accepté et ont été ignorées.',
     'transport.pty_outside_loop' => 'pty() appelé en dehors de la boucle de pompage active',
+    'transport.channel_outside_loop' => 'écriture du canal keepalive en dehors de la boucle de pompage active',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() ne peut pas armer un battement sur un transport dépourvu de la couture KeepaliveArming (HostSshdTransport en est un) ; configurez à la place ClientAliveInterval/ServerAliveInterval de sshd',
     'keyboardinteractive.bad_challenge' => 'Le défi {index} doit être une chaîne de prompt ou un tableau avec une clé "prompt" de type chaîne ; obtenu : {got}.',
     'auth.reject_user' => 'utilisateur non autorisé : {name}',
     'auth.reject_key' => 'clé non autorisée : {fingerprint}',

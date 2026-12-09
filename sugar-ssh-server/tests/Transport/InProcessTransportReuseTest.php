@@ -59,22 +59,22 @@ final class InProcessTransportReuseTest extends TestCase
     }
 
     /**
-     * 020-end-to-end: the shipped pump-idle -> keepalive beat -> NUL
-     * write path, observed through a REAL PTY for the first time.
-     * A line discipline put into non-canonical raw echo mode
-     * (`stty -icanon -echoctl echo`) reflects every byte written to
-     * the master straight back to the master reader — canonical
-     * ECHOCTL would render NUL as "^@" two bytes, so the flags are
-     * load-bearing for the single-byte assertion below. With the
-     * fixture armed for a 1 s beat, an NUL must resurface on the
-     * forwarded output around one interval after the pump first
-     * goes quiet, while the child never reads and writes nothing.
+     * 020-end-to-end, A4-retargeted: the shipped pump-idle -> keepalive
+     * beat -> output-channel path, observed through a REAL PTY for the
+     * first time. Since audit sugar-ssh-server A4 the beat writes its
+     * NUL straight to the session's output channel — the fixture's
+     * STDOUT, i.e. the supervisor's channel toward sshd — with no line
+     * discipline or echo involved; the child only needs to keep the
+     * pump alive while the 1 s beat anchors and fires. An NUL must
+     * appear on the forwarded output around one interval after the
+     * pump first goes quiet, while the child never reads and writes
+     * nothing.
      */
-    public function testTheArmedBeatEchoesANulThroughARealPty(): void
+    public function testTheArmedBeatWritesANulToTheOutputChannel(): void
     {
         $this->requirePtySyscalls();
-        if (!\is_executable('/bin/stty') || !\is_executable('/bin/sleep') || !\is_executable('/bin/sh')) {
-            $this->markTestSkipped('/bin/stty, /bin/sleep and /bin/sh required.');
+        if (!\is_executable('/bin/sleep') || !\is_executable('/bin/sh')) {
+            $this->markTestSkipped('/bin/sleep and /bin/sh required.');
         }
 
         $previous = \getenv('WISH_FIXTURE_KEEPALIVE');
@@ -83,7 +83,7 @@ final class InProcessTransportReuseTest extends TestCase
         try {
             $proc = \proc_open(
                 [PHP_BINARY, self::RUNCHILD_FIXTURE, '80', '24',
-                    '/bin/sh', '-c', 'stty -icanon -echoctl echo; sleep 3'],
+                    '/bin/sh', '-c', 'sleep 3'],
                 [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
@@ -127,9 +127,86 @@ final class InProcessTransportReuseTest extends TestCase
         $this->assertStringContainsString(
             "\x00",
             $captured,
-            'armed 1 s keepalive beat must push one NUL through the real PTY and back; captured='
+            'armed 1 s keepalive beat must push one NUL to the session output channel; captured='
             . \bin2hex($captured) . ' stderr=' . \var_export((string) ($stderrBytes ?? ''), true),
         );
+    }
+
+    /**
+     * A4/B2 (audit sugar-ssh-server A4): the corruption law, pinned end
+     * to end. Before A4 the armed beat wrote its NUL through the PTY
+     * master — INTO THE CHILD'S STDIN — which a raw-mode program would
+     * swallow as a stray key event; the scratch harness reproduced the
+     * landed byte (lane report, B2 evidence). Now the beat must warm
+     * the channel while keeping the child's input byte-clean: with a
+     * `cat > sink` child and a 1 s beat, the sink must stay EMPTY for
+     * the whole run while the supervisor's output captures the NUL.
+     */
+    public function testTheArmedBeatLeavesTheChildsStdinByteClean(): void
+    {
+        $this->requirePtySyscalls();
+        if (!\is_executable('/bin/cat') || !\is_executable('/bin/sh')) {
+            $this->markTestSkipped('/bin/cat and /bin/sh required.');
+        }
+
+        $sink = \tempnam(\sys_get_temp_dir(), 'ssrv-a4-');
+        $this->assertIsString($sink);
+        $previous = \getenv('WISH_FIXTURE_KEEPALIVE');
+        \putenv('WISH_FIXTURE_KEEPALIVE=1');
+        $pipes = [];
+        try {
+            $proc = \proc_open(
+                [PHP_BINARY, self::RUNCHILD_FIXTURE, '80', '24',
+                    '/bin/sh', '-c', 'exec /bin/cat > ' . \escapeshellarg($sink)],
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+            );
+            $this->assertIsResource($proc, 'proc_open of runchild fixture failed');
+            \stream_set_blocking($pipes[1], false);
+
+            // Same cadence window as the channel pin above: the beat
+            // anchors on the first idle tick, sends one interval later.
+            $captured = '';
+            $deadline = \microtime(true) + 2.5;
+            while (\microtime(true) < $deadline) {
+                $chunk = @\fread($pipes[1], 4096);
+                if (\is_string($chunk) && $chunk !== '') {
+                    $captured .= $chunk;
+                    if (\str_contains($captured, "\x00")) {
+                        break;
+                    }
+                }
+                \usleep(20_000);
+            }
+        } finally {
+            \putenv(false === $previous ? 'WISH_FIXTURE_KEEPALIVE=' : 'WISH_FIXTURE_KEEPALIVE=' . $previous);
+            if (isset($proc) && \is_resource($proc)) {
+                @\fclose($pipes[0]);
+                $status = \proc_get_status($proc);
+                if ($status['running']) {
+                    \proc_terminate($proc, 9);
+                }
+                @\fclose($pipes[1]);
+                @\fclose($pipes[2]);
+                \proc_close($proc);
+            }
+        }
+
+        try {
+            $this->assertStringContainsString(
+                "\x00",
+                $captured,
+                'armed 1 s keepalive beat must still warm the session output channel; captured='
+                . \bin2hex($captured),
+            );
+            $this->assertSame(
+                '',
+                (string) @\file_get_contents($sink),
+                'the beat must not inject a single byte into the child stdin (A4/B2 corruption law)',
+            );
+        } finally {
+            @\unlink($sink);
+        }
     }
 
     /**

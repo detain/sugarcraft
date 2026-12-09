@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Le variabili d’ambiente del peer hanno superato il budget accettato e sono state scartate.',
     'transport.pty_outside_loop' => 'pty() chiamato fuori dal ciclo di pump attivo',
+    'transport.channel_outside_loop' => 'scrittura sul canale keepalive fuori dal ciclo di pump attivo',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() non può armare un beat su un trasporto privo della cucitura KeepaliveArming (HostSshdTransport è uno); configurare invece ClientAliveInterval/ServerAliveInterval di sshd',
     'keyboardinteractive.bad_challenge' => 'La challenge {index} deve essere una stringa prompt o un array con una chiave "prompt" di tipo stringa; ottenuto: {got}.',
     'auth.reject_user' => 'utente non consentito: {name}',
     'auth.reject_key' => 'chiave non consentita: {fingerprint}',

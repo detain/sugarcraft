@@ -512,12 +512,16 @@ final class DocSurfaceTruthTest extends TestCase
         $flat = (string) \preg_replace('/\s+/', ' ', (string) \file_get_contents(\dirname(__DIR__) . '/src/Middleware/Keepalive.php'));
 
         self::assertStringContainsString('installed by `Server::withKeepalive($seconds)`', $readme);
-        self::assertStringContainsString("child's stdin", $readme);
+        // A4: the beat rides the output channel; the old child-stdin story
+        // (and the echo condition it depended on) must stay gone from both.
+        self::assertStringNotContainsString("child's stdin", $readme);
         self::assertStringContainsString('is *not* an SSH-level keepalive', $readme);
+        self::assertStringContainsString('output channel', $readme);
         self::assertStringNotContainsString('reaches the wire only where the tty echoes', $readme);
         // The class says the same thing the table row now says.
-        self::assertStringContainsString("child's input side", $flat);
-        self::assertStringContainsString('raw-mode TUIs suppress echo', $flat);
+        self::assertStringNotContainsString("child's input side", $flat);
+        self::assertStringNotContainsString('raw-mode TUIs suppress echo', $flat);
+        self::assertStringContainsString('output channel', $flat);
         self::assertStringNotContainsString('Interval between keepalive messages', $flat);
 
         $guide = $this->adminGuide();

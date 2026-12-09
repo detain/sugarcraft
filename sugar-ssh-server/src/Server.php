@@ -41,7 +41,8 @@ use SugarCraft\SshServer\Transport\KeepaliveArming;
  *      never does).
  *   4. `->withKeepalive($seconds)` arms an idle keepalive beat
  *      (optional; a value on the server, handed to the transport's
- *      arming seam at `serve()` entry — not a stack middleware).
+ *      arming seam at `serve()` entry — not a stack middleware;
+ *      `serve()` throws if the transport lacks that seam).
  *   5. `->use($middleware)` appends middleware in registration order.
  *   6. `->serve()` builds a {@see Session} from the SSH env vars
  *      (or accepts an injected Session for tests), then asks the
@@ -241,14 +242,18 @@ final class Server
      * the door that registers lives where the transport does.
      *
      * Under {@see \SugarCraft\SshServer\Transport\InProcessTransport}
-     * the transport writes a `\0` byte through the PTY master whenever
-     * the pump loop idles past the interval — the byte travels the
-     * wire only where the tty echoes it (raw-mode TUIs suppress echo,
-     * so those sessions stay silent). It is NOT an SSH_MSG_IGNORE
-     * packet: the ForceCommand process never touches the SSH binary
-     * protocol. Under HostSshdTransport — which does not implement the
-     * seam — the arm is a silent no-op: configure sshd's
-     * ClientAliveInterval/ServerAliveInterval instead.
+     * the transport writes one `\0` byte to the session's OUTPUT
+     * CHANNEL — the supervisor's stdout, i.e. the slave side of the
+     * sshd PTY, straight out to the remote — whenever the pump loop
+     * idles past the interval. The beat never enters the child's
+     * stdin (A4/B2 audit: the old master-side write was stray input
+     * for raw-mode TUIs), and it needs no echo to warm the path: it
+     * leaves for the wire on its own, and terminals ignore NUL in
+     * output. It is still NOT an SSH_MSG_IGNORE packet — the
+     * ForceCommand process never touches the SSH binary protocol.
+     * Under HostSshdTransport — which does not implement the seam —
+     * `serve()` now THROWS rather than degrading silently: configure
+     * sshd's ClientAliveInterval/ServerAliveInterval instead.
      *
      * Pin: calling this on a server leaves the receiver untouched;
      * only the returned clone is armed. Branch a shared base with
@@ -319,7 +324,10 @@ final class Server
         if ($this->locale !== null) {
             T::setLocale($this->locale);
         }
-        if ($this->keepalive !== null && $this->transport instanceof KeepaliveArming) {
+        if ($this->keepalive !== null) {
+            if (!$this->transport instanceof KeepaliveArming) {
+                throw new \RuntimeException(Lang::t('server.keepalive_unsupported_transport'));
+            }
             $this->transport->armKeepalive($this->keepalive->interval());
         }
         $session ??= Session::fromEnvironment();

@@ -20,25 +20,29 @@ use SugarCraft\SshServer\Lang;
  * is now a hard `TypeError`: behaviour that never rode the request
  * path no longer dresses as if it did.
  *
- * The beat itself: under InProcessTransport, every `$intervalSeconds`
- * of pump-loop idle a `\0` byte is written into the child's input side
- * through the PTY master. The byte travels the remote wire only where
- * the tty echoes input — line-oriented shells echo it back, while
- * raw-mode TUIs suppress echo and those sessions see nothing. It is
- * NOT an SSH_MSG_IGNORE packet: the ForceCommand process never touches
- * the SSH binary protocol. Where the echo path exists, the periodic
- * traffic keeps NAT gateways and firewalls from timing out idle SSH
- * connections.
+ * The beat itself: under InProcessTransport, every `$intervalSeconds` of
+ * pump-loop idle a `\0` byte is written to the session's output channel —
+ * the supervisor's stdout, i.e. the slave side of the sshd PTY — and
+ * travels straight out to the remote. It never enters the
+ * child's input: an idle NUL on a raw-mode TUI's keyboard stream is
+ * corruption, not a heartbeat (audit sugar-ssh-server A4; the B2
+ * scratch harness proved the old master write landed on the child's
+ * stdin while a raw child echoed nothing back). No echo is needed:
+ * terminals ignore NUL on output (ECMA-48), so the byte warms the path
+ * for raw and line children alike. It is NOT an SSH_MSG_IGNORE packet:
+ * the ForceCommand process never touches the SSH binary protocol. The
+ * periodic traffic keeps NAT gateways and firewalls from timing out
+ * idle SSH connections.
  *
- * Note: For HostSshdTransport, the keepalive relies on sshd
- * configuration (ClientAliveInterval/ServerAliveInterval); the
- * transport does not implement the arming seam and the server's arm
- * is a documented no-op.
+ * Note: For HostSshdTransport there is no pump and no arming seam, so
+ * `Server::serve()` throws rather than degrading silently (audit A4);
+ * keepalive there belongs to sshd configuration
+ * (ClientAliveInterval/ServerAliveInterval).
  *
  * Example:
  * ```php
  * Server::new()
- *     ->withKeepalive(30)  // Idle byte every 30 seconds
+ *     ->withKeepalive(30)  // Idle channel beat every 30 seconds
  *     ->use(new Spawn(...))
  *     ->serve();
  * ```

@@ -65,8 +65,9 @@ final class KeepaliveTest extends TestCase
     public function testHostSshdTransportDoesNotImplementTheArmingSeam(): void
     {
         // HostSshdTransport has no pump idle path; the Server door
-        // degrades to its documented silent no-op, which the seam
-        // census here pins from the other side.
+        // now throws at serve() when a beat is armed on a transport
+        // without this seam (A4, formerly a documented silent
+        // no-op), which the seam census here pins from the other side.
         $this->assertFalse(
             (new \SugarCraft\SshServer\Transport\HostSshdTransport()) instanceof KeepaliveArming,
         );
@@ -83,12 +84,15 @@ final class KeepaliveTest extends TestCase
         $this->assertNotNull($prop->getValue($transport), 'arming must replace the idle callback');
     }
 
-    public function testArmedCallbackWritesThroughThePtyWhenFired(): void
+    public function testArmedCallbackWritesThroughTheChannelWhenFired(): void
     {
-        // The beat writes through pty(); outside a live pump loop that
-        // accessor must throw (its own guard), which is what invoking
-        // the captured callback here proves — the closure really points
-        // at the master write, not at a no-op.
+        // The beat writes through the captured output channel via
+        // writeChannelByte(); outside a live pump loop that writer
+        // must throw (its own guard), which is what invoking the
+        // captured callback here proves — the closure really points
+        // at the channel write, not at a no-op. The guard message
+        // being the CHANNEL one (not pty()'s) is itself the A4/B2
+        // proof that the shipped beat no longer touches the master.
         $transport = new \SugarCraft\SshServer\Transport\InProcessTransport();
         $transport->armKeepalive(1);
 
@@ -97,15 +101,15 @@ final class KeepaliveTest extends TestCase
         $this->assertIsCallable($callback);
 
         // Fired before the interval has elapsed the guard holds: no
-        // write, so pty() is never touched and nothing throws.
+        // write, so the channel is never touched and nothing throws.
         $callback();
 
         // Past the interval the write path runs — and outside a live
-        // pump loop pty() refuses, which is the proof the closure
-        // points at the master.
+        // pump loop the channel writer refuses, which is the proof
+        // the closure points at the output channel.
         \usleep(1_050_000);
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('pty() called outside');
+        $this->expectExceptionMessage('keepalive channel write outside');
         $callback();
     }
 

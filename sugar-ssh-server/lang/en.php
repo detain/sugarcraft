@@ -37,6 +37,8 @@ return [
     'channel.exec_refused'            => 'Exec request refused: {program}',
     'channel.env_dropped' => 'Environment entries from the peer exceeded the accepted budget and were dropped.',
     'transport.pty_outside_loop'      => 'pty() called outside of active pump loop',
+    'transport.channel_outside_loop'    => 'keepalive channel write outside of active pump loop',
+    'server.keepalive_unsupported_transport' => 'Server::withKeepalive() cannot arm a beat on a transport that lacks the KeepaliveArming seam (HostSshdTransport is one); configure sshd\'s ClientAliveInterval/ServerAliveInterval instead',
     'keyboardinteractive.bad_challenge' => 'Challenge {index} must be a prompt string or an array with a string "prompt" key; got {got}.',
     'auth.reject_user'                => 'user not allowed: {name}',
     'auth.reject_key'                 => 'key not allowed: {fingerprint}',
