@@ -118,7 +118,11 @@ final class ApngDecoder
      * frames the decode holds the working canvas the next frame paints on (and
      * its DISPOSE_PREVIOUS snapshot) and one inflate slice. The last frame has
      * no next frame, so its disposal is skipped and a single-frame APNG peaks
-     * at its one canvas whatever its dispose op.
+     * at its one canvas whatever its dispose op. The caller's $bytes stay
+     * resident beside all of that, so the process peak is the file plus the
+     * canvases; when memory_limit cannot hold the canvases beside what is
+     * already allocated, the decode throws before allocating any of them
+     * rather than ending in a memory_limit fatal.
      *
      * @param string $bytes     Full PNG/APNG file bytes.
      * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables
@@ -126,8 +130,9 @@ final class ApngDecoder
      * @return list<array{rgba: string, width: int, height: int, delayMs: int}>
      *         Ordered, fully composited frames at the logical-screen size.
      * @throws \InvalidArgumentException  on a malformed/unsupported stream, a
-     *                                    declared pixel count over the ceiling, or
-     *                                    RGBA output over the byte ceiling
+     *                                    declared pixel count over the ceiling,
+     *                                    RGBA output over the byte ceiling, or
+     *                                    canvases memory_limit cannot hold
      */
     public static function decode(string $bytes, int $maxPixels): array
     {
@@ -270,6 +275,19 @@ final class ApngDecoder
                 'height' => $height,
                 'total'  => $aggregate,
                 'max'    => intdiv(PngPixels::MAX_RAW_BYTES, 4),
+            ]));
+        }
+
+        // The byte ceiling bounds the RGBA alone, but the caller's file bytes
+        // stay resident beside it: a large incompressible file plus its frames
+        // can pass memory_limit while each is under the ceiling, a fatal no
+        // catch can stop. Ask before the canvas is allocated: the kept frames,
+        // plus the working canvas a later frame separates from the last one kept.
+        $needed = $aggregate * 4 + (count($frames) > 1 ? $width * $height * 4 : 0);
+        if (!PngPixels::fitsMemoryLimit($needed)) {
+            throw new \InvalidArgumentException(Lang::t('apng.over_memory_limit', [
+                'bytes' => $needed,
+                'limit' => (string) ini_get('memory_limit'),
             ]));
         }
 

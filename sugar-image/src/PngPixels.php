@@ -76,7 +76,9 @@ final class PngPixels
      * viewer shows. Returns null, never throws, for anything this decoder does
      * not handle: a non-PNG prefix, a malformed or CRC-failing chunk stream, an
      * unsupported shape, a declared size over $maxPixels or over
-     * {@see MAX_RAW_BYTES}, or a palette index past PLTE.
+     * {@see MAX_RAW_BYTES}, an RGBA output that would not fit under
+     * memory_limit beside what the process already holds (see
+     * {@see fitsMemoryLimit()}), or a palette index past PLTE.
      *
      * Returns a {@see RawRgba} (width, height and buffer) rather than a bare
      * buffer, because every caller needs the geometry with the bytes.
@@ -89,9 +91,14 @@ final class PngPixels
      * $maxPixels, when the bytes come from an untrusted user.
      *
      * Memory: the image data is inflated in slices read straight from $bytes
-     * and each scanline becomes RGBA as it lands, so the peak is the RGBA output
-     * plus one inflate slice; no IDAT payload, however large the chunk, and no
-     * inflated scanline buffer is ever copied whole. A PLTE or tRNS after the
+     * and each scanline becomes RGBA as it lands, so the decode allocates the
+     * RGBA output plus one inflate slice; no IDAT payload, however large the
+     * chunk, and no inflated scanline buffer is ever copied whole. The caller's
+     * $bytes stay resident throughout, so the process peak is the file plus the
+     * output: a 61 MiB incompressible RGBA file beside its 61 MiB of RGBA comes
+     * to more than a 128M memory_limit. That is checked before the inflate, and an output
+     * the limit cannot hold beside what is already allocated declines the
+     * file instead of ending in a memory_limit fatal. A PLTE or tRNS after the
      * image data declines the file.
      *
      * @param int $maxPixels Largest width×height accepted. A non-positive value
@@ -108,8 +115,8 @@ final class PngPixels
             // first PLTE and tRNS, and the RGBA rows. Each IDAT payload is
             // inflated from its offsets in $bytes as it is reached and each
             // scanline is turned into RGBA as it lands, so no IDAT payload and
-            // no inflated scanline buffer is ever copied whole: the peak is the
-            // RGBA output plus one inflate slice.
+            // no inflated scanline buffer is ever copied whole: the decode adds
+            // the RGBA output plus one inflate slice to the caller's bytes.
             $ihdr = null;
             $plte = null;
             $trns = null;
@@ -123,6 +130,9 @@ final class PngPixels
                     }
                     $ihdr = self::parseIhdr($chunk['data']);
                     if (!self::fitsCaps($ihdr[0], $ihdr[1], $ihdr[2], $maxPixels)) {
+                        return null;
+                    }
+                    if (!self::fitsMemoryLimit($ihdr[0] * $ihdr[1] * 4)) {
                         return null;
                     }
 
@@ -404,6 +414,27 @@ final class PngPixels
                 $prev = $cur;
             },
         );
+    }
+
+    /**
+     * Whether $bytes more can be allocated under memory_limit beside what the
+     * process already holds, the caller's file bytes included.
+     *
+     * {@see MAX_RAW_BYTES} bounds the output alone, but the file it is decoded
+     * from stays resident beside it, so a large incompressible file plus its
+     * output can pass memory_limit while each is under the ceiling. Running
+     * out there is a fatal no caller can catch, so the decoders ask first and
+     * decline. The engine charges large allocations against the memory it has
+     * mapped, which is memory_get_usage(true), and that is what is compared.
+     * An unlimited memory_limit (-1) admits everything.
+     *
+     * @internal Shared by {@see decode()} and {@see ApngDecoder}.
+     */
+    public static function fitsMemoryLimit(int $bytes): bool
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        return $limit <= 0 || memory_get_usage(true) + $bytes <= $limit;
     }
 
     /**

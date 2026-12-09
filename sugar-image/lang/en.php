@@ -143,6 +143,7 @@ return [
     'apng.bad_chunk_type'    => 'APNG chunk type {type} is not four ASCII letters',
     'apng.bad_chunk_crc'     => 'APNG chunk {type} failed its CRC check',
     'apng.no_signature'      => 'Stream is not a PNG/APNG (bad 8-byte signature)',
+    'apng.over_memory_limit' => 'APNG needs {bytes} bytes of RGBA canvas, more than memory_limit {limit} leaves free',
     'apng.unsupported_dimensions' => 'APNG logical screen {width}x{height} is outside the supported 1..{max} range',
 
     // PNG verify (PngPixels::verify — a whole-stream check, no pixels built)

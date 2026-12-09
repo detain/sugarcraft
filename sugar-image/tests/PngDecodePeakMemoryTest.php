@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ApngDecoder;
 use SugarCraft\Image\PngPixels;
@@ -62,6 +63,71 @@ final class PngDecodePeakMemoryTest extends TestCase
         }
 
         return $out;
+    }
+
+    /**
+     * A $w × $h RGBA PNG of incompressible samples, stored rather than
+     * deflated, so the file is as large as its RGBA output. $apng wraps it as
+     * a single-frame APNG.
+     */
+    private static function incompressible(int $w, int $h, bool $apng = false): string
+    {
+        $raw = '';
+        foreach (str_split(random_bytes($w * $h * 4), $w * 4) as $row) {
+            $raw .= "\x00" . $row;
+        }
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', $w, $h, 8, 6, 0, 0, 0));
+        if ($apng) {
+            $png .= self::chunk('acTL', pack('NN', 1, 0))
+                . self::chunk('fcTL', pack('NNNNNnnCC', 0, $w, $h, 0, 0, 1, 10, 0, 0));
+        }
+
+        return $png . self::chunk('IDAT', (string) gzcompress($raw, 0)) . self::chunk('IEND', '');
+    }
+
+    /**
+     * The caller's file bytes stay resident beside the RGBA output, so a large
+     * incompressible file can leave memory_limit too little room for an output
+     * that is itself under the byte ceiling. The decode asks before the
+     * inflate and declines, where it used to fatal at the RGBA append: run in
+     * its own process so a regression fails this test, not the whole suite.
+     */
+    #[RunInSeparateProcess]
+    public function testAStillMemoryLimitCannotHoldBesideItsFileDeclinesInsteadOfFataling(): void
+    {
+        $png = self::incompressible(1448, 1448);
+        $output = 1448 * 1448 * 4;
+        self::assertGreaterThan($output, strlen($png), 'the file is as large as its output');
+
+        ini_set('memory_limit', (string) (memory_get_usage(true) + intdiv($output, 2)));
+        self::assertNull(PngPixels::decode($png));
+    }
+
+    /** The same file under the same limit, wrapped as a single-frame APNG. */
+    #[RunInSeparateProcess]
+    public function testAnApngMemoryLimitCannotHoldBesideItsFileThrowsInsteadOfFataling(): void
+    {
+        $png = self::incompressible(1448, 1448, true);
+        $output = 1448 * 1448 * 4;
+
+        ini_set('memory_limit', (string) (memory_get_usage(true) + intdiv($output, 2)));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('memory_limit');
+        ApngDecoder::decode($png, 0);
+    }
+
+    /** With room for the output beside the file, a finite limit still decodes. */
+    #[RunInSeparateProcess]
+    public function testAFiniteMemoryLimitWithRoomForTheOutputStillDecodes(): void
+    {
+        $png = self::incompressible(128, 128);
+        $apng = self::incompressible(128, 128, true);
+
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 16 * 1024 * 1024));
+        $still = PngPixels::decode($png);
+        self::assertNotNull($still);
+        self::assertSame(128 * 128 * 4, strlen($still->rgba));
+        self::assertCount(1, ApngDecoder::decode($apng, 0));
     }
 
     public function testAStillDecodePeaksNearItsOutputSize(): void
