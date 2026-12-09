@@ -138,17 +138,17 @@ rather than silently truncating:
 - `Shell::withDirectory()` (formerly `pushDirectory()`) and `Url::parse()` grow stacks from external input
   through the same `push()` guards — hostile path/URL input costs at most a
   loud refusal, never an unbounded render.
-- On the renderer side, `Breadcrumb::setSeparator()` refuses empty and
-  CR/LF-bearing separators and `setMaxWidth()` refuses negative widths.
+- On the renderer side, `Breadcrumb::withSeparator()` refuses empty and
+  CR/LF-bearing separators and `withMaxWidth()` refuses negative widths.
 
 ## Breadcrumb Rendering
 
 ```php
 use SugarCraft\NavStack\Breadcrumb;
 
-$bc = Breadcrumb::new();
-$bc->setSeparator(' › ');        // default " › "
-$bc->setMaxWidth(60);            // truncate if needed
+$bc = Breadcrumb::new()
+    ->withSeparator(' › ')       // default " › "
+    ->withMaxWidth(60);          // truncate if needed
 
 // Render from NavStack
 $stack = NavStack::new();
@@ -159,23 +159,23 @@ $stack->push('Display');
 echo $bc->render($stack);  // "Home › Settings › Display"
 ```
 
-When `setMaxWidth()` holds a positive width, trails that exceed it drop the
-OLDEST crumbs and prefix the `setTruncator()` marker (default `"… "`); the
+When `withMaxWidth()` holds a positive width, trails that exceed it drop the
+OLDEST crumbs and prefix the `withTruncator()` marker (default `"… "`); the
 default `0` DISABLES the cap entirely (negatives throw). If even the single
 newest crumb overflows, it is ellipsis-truncated — and when the truncated
 crumb alone fills the width, the marker itself is dropped. Above zero,
-`setMaxWidth()` is a hard cap.
+`withMaxWidth()` is a hard cap.
 
 Two ellipsis vocabularies share the renderer on purpose: the configurable
-`setTruncator()` marker ANNOUNCES left-elision (whole crumbs dropped, and it
+`withTruncator()` marker ANNOUNCES left-elision (whole crumbs dropped, and it
 rides outside the clickable zones), while the lone `…` that
 `truncateSegment()` appends is a byte-budget CUT marker inside the single
 surviving crumb — a mid-word trim, not an elision announcement. The default
 stays `…` regardless of the truncator setting (byte stability; the values
 merely agree by default).
-A depth-0 trail renders `''` unless you opt in: `setEmptyLabel($text)`
+A depth-0 trail renders `''` unless you opt in: `withEmptyLabel($text)`
 paints the label through the same pipeline a crumb runs — sanitizer sweep,
-`setMaxWidth()` cap, truncator vocabulary — so a fixed-row bar can tell a
+`withMaxWidth()` cap, truncator vocabulary — so a fixed-row bar can tell a
 cold app from a deliberately blank one. The label is never a clickable
 zone: no item sits behind it, so a scanned empty render carries zero zones
 and `hit()`/`hitItem()` answer `null` over its cells (NS-15). The HTML
@@ -186,8 +186,8 @@ title is bound by `MAX_TITLE_BYTES` here as well (an oversized one throws just
 as on the stack path), but the list LENGTH stays the host's duty: N capped
 titles still cost N crumbs of width math (the trust notes under `Url` spell
 out why).
-`setItemRenderer(fn(NavigationItem, int, bool $focused): ?string)` customizes
-each crumb (the third argument is the `setFocusedIndex()` flag; 2-arg
+`withItemRenderer(fn(NavigationItem, int, bool $focused): ?string)` customizes
+each crumb (the third argument is the `withFocusedIndex()` flag; 2-arg
 closures keep working). A renderer answering the assignment-time smoke call
 with anything but string|null is REJECTED there, not at first paint — and
 because `null` is always legal, no correct closure can fail the probe
@@ -204,12 +204,13 @@ cap, zone prefix, empty label, item renderer, scanner) lives in an immutable
 `BreadcrumbSettings` value object, and what the last render painted (visible
 stack indices, scan state, left-elision cost, row offset, reflected focus)
 lives in an immutable `Frame`. The `set*` methods retune this bar in place and
-return `$this` — hosts written before P2-5 observe exactly the old behavior.
+return `$this` — hosts written before P2-5 observe exactly the old behavior,
+which is why the family is kept; every one of them is `@deprecated`.
 The canonical family is `with*`: `withSeparator()`, `withTruncator()`,
 `withMaxWidth()`, `withZonePrefix()`, `withEmptyLabel()`,
 `withItemRenderer()`, `withFocusedIndex()`, and `withScanner()` each derive a
 NEW bar and leave the receiver untouched, validating at the door with the same
-refusals. New code should prefer the `with*` verbs; mixing both on one bar is
+refusals. New code uses the `with*` verbs; mixing both on one bar is
 legal and predictable (the slots are swapped, never shared-mutated).
 
 ### Click-Region Tracking
@@ -248,7 +249,7 @@ $bc->scan($output, viewportWidth: $cols, row: $row);
 $item = $bc->hitItem($stack, $col, $row);
 if ($item !== null) {
     // Zone ids carry positions in the stack THAT WAS RENDERED, so the jump
-    // cannot misroute even after setMaxWidth() elided older crumbs — pass
+    // cannot misroute even after a width cap elided older crumbs — pass
     // that same stack here (after filtered() the ids are FILTERED positions;
     // resolving them against the original stack would misroute):
     $index = \array_search($item, $stack->items(), true);
@@ -297,7 +298,7 @@ Three guarantees make that recipe safe under truncation:
   breadcrumbs seeded from one `Scanner` can't overwrite each other's zones.
   Read the owned copy back with `Breadcrumb::scanner()`.
 
-Two more handles serve multi-bar hosts: `setZonePrefix()` renames the id
+Two more handles serve multi-bar hosts: `withZonePrefix()` renames the id
 family (`crumb-N` → `<prefix>-N`, restricted to sugar-mouse's zone-id
 alphabet) so zone ids stay distinct when a host merges the zone enumerations
 of several breadcrumb widgets, and `visibleIndices()` reports the stack
@@ -328,7 +329,7 @@ past the end is a no-op). Mouse zones and key handling are two transports
 for one navigation operation; neither is privileged.
 
 The widget can also tell a renderer which crumb is selected:
-`setFocusedIndex(?int)` hands the item renderer a third argument,
+`withFocusedIndex(?int)` hands the item renderer a third argument,
 `bool $focused`, true for exactly the intended crumb (2-arg closures keep
 working unchanged). Focus is intent, not truth — an index beyond the stack,
 negative, or elided off the left edge is treated as no selection, and
@@ -339,7 +340,7 @@ The walking itself is built in: `focusFirst()`, `focusPrevious()`,
 `focusNext()`, and `focusLast()` move the intent among the VISIBLE crumbs —
 clamped at both ends (never wrapping), no-ops while nothing is visible, and
 fresh-starting at the first (or last) visible crumb when the stored intent is
-absent or was elided away. Like `setFocusedIndex()` they retune the bar in
+absent or was elided away. Like the deprecated `setFocusedIndex()` they retune the bar in
 place and return `$this`; `withFocusedIndex()` is the immutable twin. Focus
 stays intent until a render reflects it.
 
@@ -347,8 +348,8 @@ stays intent until a render reflects it.
 
 **Screen readers and elision.** The `…` marker is not decoration — on the
 terminal path it is the only announcement that older crumbs were dropped.
-Assistive tech speaks U+2026 as an ellipsis, and `setTruncator('[more] ')`
-says more; `setTruncator('')` stays available as the deliberate silent-drop
+Assistive tech speaks U+2026 as an ellipsis, and `withTruncator('[more] ')`
+says more; `withTruncator('')` stays available as the deliberate silent-drop
 escape, but a silent drop is exactly what a keyboard user cannot recover
 from by luck.
 
@@ -357,12 +358,12 @@ truncator — NS-13's consts) assume a UTF-8-capable terminal. Under `LANG=C`
 or `TERM=dumb`, swap both to ASCII fallbacks:
 
 ```php
-$bc->setSeparator(' > ')->setTruncator('... ');
+$bc = $bc->withSeparator(' > ')->withTruncator('... ');
 ```
 
 **Color & motion.** The library itself emits no ANSI and no motion: the
 default output is monochrome static text. Any styling rides in through
-*your* `setItemRenderer()` / separator payload — honor `NO_COLOR` and
+*your* `withItemRenderer()` / separator payload — honor `NO_COLOR` and
 reduced-motion preferences there, not here. Width accounting strips and
 re-balances SGR around the geometry (NS-01), so a styled crumb costs
 nothing extra to the cell math.
@@ -373,8 +374,8 @@ localization route is passing your own: `viewHtml($href,
 $yourTranslatedLabel)`. The dormant registry (see Localization) stays
 dormant here on purpose: a caller-supplied parameter never needs a
 built-in catalog. On direction: the default chevron `›` faces the reading
-direction, so RTL hosts pass mirrored glyphs to `setSeparator()` /
-`setTruncator()`. The library paints left-to-right exactly what the stack
+direction, so RTL hosts pass mirrored glyphs to `withSeparator()` /
+`withTruncator()`. The library paints left-to-right exactly what the stack
 holds — it does not reorder crumbs or mirror glyphs itself, and says so
 honestly.
 
@@ -387,7 +388,8 @@ verb-named `pushDirectory` is a deprecated forwarder to it, NS-26) returns a NEW
 "immutable" suggests in one way: the item list carries the same
 `NavigationItem` objects (titles and payloads are readonly, so sharing is
 safe to read). The renderer does NOT leak: every derived Shell gets its own
-copy of the `Breadcrumb` (typed state, retunable in place — P2-5), so `setSeparator()`-style
+copy of the `Breadcrumb` (typed state — P2-5): `with*` derives a new bar, and
+the deprecated in-place `set*` family retunes one receiver — so `setSeparator()`-style
 configuration on one Shell is invisible to its ancestors — pass a bar
 deliberately through `withBreadcrumb()` when you WANT one shared instance.
 The class docblock spells out the full boundary. Usage:
@@ -445,7 +447,7 @@ sentinels, invisible formatting) at the boundary. But titles are not the only
 text that reaches the output, and FOUR legs carry un-sanitized input by
 design — they are yours to feed safely:
 
-- `setItemRenderer()`: a custom closure's return string is emitted RAW so
+- `withItemRenderer()`: a custom closure's return string is emitted RAW so
   theme ANSI styling survives (the trust split in the `Breadcrumb` class
   docblock). Sanitize any user data you embed in it yourself — the published
   door for that is `NavStack::safeTitle()` (byte-identical to the sanitizer
@@ -461,7 +463,7 @@ design — they are yours to feed safely:
   sentinels are stripped and CR/LF or any other C0/DEL control byte
   throws, so no unbalanced escape rides the gutter into the output. An
   empty separator is legal (crumbs butt together); styled gutters belong
-  to `Breadcrumb::setSeparator()`, which width-accounts them.
+  to `Breadcrumb::withSeparator()`, which width-accounts them.
 - `Breadcrumb::renderTitles()`: bare title strings skip the
   `NavigationItem` constructor, so blank titles are NOT refused (a
   whitespace-only title renders a whitespace crumb that still consumes
@@ -484,7 +486,7 @@ Escape::title('a > b', ' > ');                       // "a\ > b" — custom sepa
 ```
 
 Both methods default to Breadcrumb's own `' › '` separator; pass the same
-separator you gave `setSeparator()` if it differs.
+separator you gave `withSeparator()` if it differs.
 
 ## Lifecycle (Closable)
 
@@ -510,8 +512,8 @@ it byte-identical. Everything else visible is titles you supplied.
 
 The `lang/` registry is therefore DORMANT BY POLICY: no render path consults
 it. A host that wants localized glyphs reads `Lang::t('separator')` /
-`Lang::t('truncator')` itself and feeds `Breadcrumb::setSeparator()` /
-`setTruncator()`. The one string assistive technology ever utters from this
+`Lang::t('truncator')` itself and feeds `Breadcrumb::withSeparator()` /
+`withTruncator()`. The one string assistive technology ever utters from this
 package is `viewHtml()`'s `<nav aria-label>` — that is the `$label`
 parameter, localized by passing your own string, never from this registry.
 Nothing negotiates a locale inside the library, and that is by design: the

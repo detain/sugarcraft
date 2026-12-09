@@ -31,8 +31,9 @@ use SugarCraft\Core\Util\Sanitize;
  * When a mouse click resolves to a crumb zone (e.g. `crumb-0`, `crumb-1`)
  * via the {@see Breadcrumb} scanner, the parent component should dispatch
  * to this stack's navigation methods accordingly. Zone ids carry the
- * crumb's position in the FULL stack — even after {@see Breadcrumb::setMaxWidth()}
- * elides older crumbs, `crumb-N` always means "stack item N".
+ * crumb's position in the FULL stack — even after a cap set via
+ * {@see Breadcrumb::withMaxWidth()} elides older crumbs, `crumb-N`
+ * always means "stack item N".
  *
  * Design antecedent: KevM/bubbleo NavStack (Go); implemented as a
  * native PHP component.
@@ -327,7 +328,7 @@ final class NavStack
      * rendered TITLES are display-safe. The `$separator` is gated to the
      * SAME display-safe-by-construction standard (NS-30): zone sentinels
      * are stripped, and CR/LF or any other C0/DEL control byte throws —
-     * unlike a {@see Breadcrumb::setSeparator()} gutter, which lives
+     * unlike a {@see Breadcrumb::withSeparator()} gutter, which lives
      * inside width accounting, a `view()` separator meets the consumer
      * raw, so no un-balanced styling escape can ride it into the output.
      * An EMPTY separator is legal here (crumbs butt together — a host

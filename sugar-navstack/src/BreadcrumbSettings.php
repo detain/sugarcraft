@@ -25,6 +25,14 @@ use SugarCraft\Mouse\Scanner;
  *
  * Mirrors nothing upstream — bubbleo's Breadcrumb holds these as plain
  * mutable fields; this extraction is SugarCraft internal-typing.
+ *
+ * Dated exemption (P2-5 review NIT-1, 2026-12-10): the seven-field
+ * carrier hand-rolls derive() instead of sugar-core Concerns\Mutable.
+ * The trait's contract rebuilds positionally through mutate(), while
+ * this VO needs a keyword merge with an explicit $scannerSet sentinel
+ * (`??` cannot express DETACH for the nullable scanner) — overriding
+ * mutate() would re-implement the same merge inside trait ceremony for
+ * a single internal object. The smaller honest change is this note.
  */
 final class BreadcrumbSettings
 {

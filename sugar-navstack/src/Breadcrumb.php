@@ -127,6 +127,11 @@ final class Breadcrumb
      * In-place sibling of {@see withSeparator()}; validation rules and
      * refusal messages are documented there.
      *
+     * @deprecated since P2-5 — the canonical path is {@see withSeparator()};
+     *             this twin is retained for pre-P2-5 hosts that call set*
+     *             and discard the return (their observable behavior is
+     *             deliberately unchanged, and the Packagist surface stays).
+     *
      * @throws \InvalidArgumentException On an empty or multi-line separator
      */
     public function setSeparator(string $s): self
@@ -157,6 +162,9 @@ final class Breadcrumb
      *
      * In-place sibling of {@see withTruncator()}; rules documented there.
      *
+     * @deprecated since P2-5 — the canonical path is {@see withTruncator()};
+     *             retained for pre-P2-5 hosts that ignore the return.
+     *
      * @throws \InvalidArgumentException On a multi-line truncator
      */
     public function setTruncator(string $s): self
@@ -184,6 +192,9 @@ final class Breadcrumb
     /**
      * Label painted when the stack is empty (NS-15) — in-place sibling of
      * {@see withEmptyLabel()}; the depth-0 contract is documented there.
+     *
+     * @deprecated since P2-5 — the canonical path is {@see withEmptyLabel()};
+     *             retained for pre-P2-5 hosts that ignore the return.
      */
     public function setEmptyLabel(string $label): self
     {
@@ -217,6 +228,9 @@ final class Breadcrumb
      * Hard cap on rendered cell width; 0 disables the cap — in-place
      * sibling of {@see withMaxWidth()}; cap law documented there.
      *
+     * @deprecated since P2-5 — the canonical path is {@see withMaxWidth()};
+     *             retained for pre-P2-5 hosts that ignore the return.
+     *
      * @throws \InvalidArgumentException On a negative cap
      */
     public function setMaxWidth(int $w): self
@@ -244,6 +258,9 @@ final class Breadcrumb
     /**
      * Rename the per-crumb zone id prefix — in-place sibling of
      * {@see withZonePrefix()}; alphabet law documented there.
+     *
+     * @deprecated since P2-5 — the canonical path is {@see withZonePrefix()};
+     *             retained for pre-P2-5 hosts that ignore the return.
      *
      * @throws \InvalidArgumentException On an empty or out-of-alphabet prefix
      */
@@ -279,6 +296,9 @@ final class Breadcrumb
      * Custom per-item renderer — in-place sibling of
      * {@see withItemRenderer()}; the closure contract and NS-17 smoke
      * call are documented there.
+     *
+     * @deprecated since P2-5 — the canonical path is {@see withItemRenderer()};
+     *             retained for pre-P2-5 hosts that ignore the return.
      *
      * @throws \InvalidArgumentException On a smoke-call violation
      */
@@ -528,6 +548,10 @@ final class Breadcrumb
      * on an oversized index (NS-03): no throw, and
      * {@see focusedIndex()} reports what the render actually reflected.
      * `null` clears the selection.
+     *
+     * @deprecated since P2-5 — the canonical path is
+     *             {@see withFocusedIndex()}; retained for pre-P2-5 hosts
+     *             that ignore the return.
      */
     public function setFocusedIndex(?int $index): self
     {

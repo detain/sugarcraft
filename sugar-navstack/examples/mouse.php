@@ -33,7 +33,7 @@ $stack->push('Brightness', ['level' => 75]);
 // Home and Settings are not on screen.
 $bc = Breadcrumb::new()
     ->withScanner(new Scanner())
-    ->setMaxWidth(24);
+    ->withMaxWidth(24);
 
 /** @return array<int, array{0:int,1:int,\SugarCraft\NavStack\NavigationItem}> cell ranges per crumb */
 function crumbRanges(Breadcrumb $bc, NavStack $stack, int $cols): array

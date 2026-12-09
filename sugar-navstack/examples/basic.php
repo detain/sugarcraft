@@ -31,13 +31,13 @@ $bc = Breadcrumb::new();
 echo $bc->render($stack) . "\n\n";
 
 echo "=== Breadcrumb (custom separator) ===\n";
-$bc2 = Breadcrumb::new()->setSeparator(' > ');
+$bc2 = Breadcrumb::new()->withSeparator(' > ');
 echo $bc2->render($stack) . "\n\n";
 
 echo "=== Breadcrumb (with max-width truncation) ===\n";
 // 30 would NOT elide the 25-cell trail ("Home › Settings › Display") —
 // the demo proved nothing at that cap; 20 forces the oldest crumb out.
-$bc3 = Breadcrumb::new()->setMaxWidth(20);
+$bc3 = Breadcrumb::new()->withMaxWidth(20);
 echo $bc3->render($stack) . "\n\n";
 
 echo "=== Pop and re-render ===\n";

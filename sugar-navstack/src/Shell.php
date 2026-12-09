@@ -21,9 +21,10 @@ namespace SugarCraft\NavStack;
  *    readonly, so item sharing is safe to read — but `identity($a,$b)`
  *    holds across Shells).
  *
- * Each derived Shell gets its OWN copy of the Breadcrumb (Breadcrumb is
- * mutable by design — sharing one instance between Shells would leak
- * `setSeparator()`-style configuration sideways; proven hazard). A host
+ * Each derived Shell gets its OWN copy of the Breadcrumb (the bar carries
+ * typed state its in-place `setSeparator()`-style and focus families
+ * retune; sharing one instance between Shells would leak that
+ * configuration sideways; proven hazard). A host
  * that deliberately wants one bar shared across Shells says so through
  * {@see withBreadcrumb()}.
  *
