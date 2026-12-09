@@ -538,6 +538,18 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     }
 
     /**
+     * @param array<string,mixed> $arguments
+     * @return array<mixed>
+     */
+    public function prompt(string $name, array $arguments = []): array
+    {
+        return $this->requireProviderResult(
+            'prompts/get',
+            $this->exchange('prompts/get', ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments]),
+        );
+    }
+
+    /**
      * BC forwarder for the pre-rename accessor name.
      *
      * @deprecated The `get`-prefixed form breaks the house bare-accessor

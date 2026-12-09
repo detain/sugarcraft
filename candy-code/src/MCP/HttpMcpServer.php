@@ -789,6 +789,26 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
     }
 
     /**
+     * @param array<string,mixed> $arguments
+     * @return array<mixed> the raw `result` of the reply
+     */
+    public function prompt(string $name, array $arguments = []): array
+    {
+        // The empty-arguments object law already enforced for `tools/call`:
+        // SDK servers reject `"arguments": []`, and only the empty PHP array
+        // reaches json_encode as an array — a populated map encodes as an
+        // object on its own.
+        return $this->requireProviderResult(
+            'prompts/get',
+            $this->request(
+                'prompts/get',
+                ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments],
+                $this->toolOptions(),
+            ),
+        );
+    }
+
+    /**
      * BC forwarder for the pre-rename accessor name.
      *
      * @deprecated The `get`-prefixed form breaks the house bare-accessor

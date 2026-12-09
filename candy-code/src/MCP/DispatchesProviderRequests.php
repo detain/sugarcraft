@@ -164,18 +164,6 @@ trait DispatchesProviderRequests
     }
 
     /**
-     * @param array<string,mixed> $arguments
-     * @return array<mixed>
-     */
-    public function prompt(string $name, array $arguments = []): array
-    {
-        return $this->requireProviderResult(
-            'prompts/get',
-            $this->providerRequest('prompts/get', ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments]),
-        );
-    }
-
-    /**
      * Walk a paginated provider list to its end. MCP-4 (audit re-run F-2):
      * the loop and the envelope gate are the ONE shared
      * {@see WalksProviderPages} implementation; this class contributes only
