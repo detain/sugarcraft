@@ -45,6 +45,10 @@ composer require sugarcraft/sugar-mcp-client
 | `McpServer` | Transport contract: `start` / `stop` / `listTools` / `callTool` / `request` / `notify` — lifecycle, tool surface, and the two raw RPC legs; trailing opt-ins are concrete-class API |
 | `StdioMcpServer` | Child-process stdio transport: argv-array spawn, explicit spawn directory (`cwd`, default inherit), NDJSON framing, one-clock handshake deadline, tail-bounded stderr capture (also drainable between exchanges via `pumpStderr()`), skipped-definition reporting (`malformedToolDefinitions()` / `malformedToolDefinitionsReport()`), `BoundedShutdown` teardown, `__destruct` back-stop (the SIGKILLed-owner residual is named in *Fork safety*), and the resources/prompts convenience quartet (`listResources` / `readResource` / `listPrompts` / `getPrompt`, sharing callTool's array-or-error shape), plus the kept handshake result (`serverInfo()` / `serverCapabilities()` / `initializeResultDefects()` — survives `stop()` like the other post-mortem evidence) |
 | `StdioMcpServer::writeFramed()` | The single raw-frame escape hatch below `request()`/`notify()`, for an embedder already driving a started transport that must emit exactly one raw frame: refuses a payload embedding a CR or LF (either would forge a second wire frame for stdio readers that split on both), and its deadline follows the same monotonic-instant law; deliberately **no exchange lock and no dead-holder salvage prefix** — callers speaking the protocol use `request()`/`notify()` instead |
+| `HttpMcpServer` / `SseMcpServer` | Streamable-HTTP and SSE server transports: the `initialize` handshake (capabilities via the `clientCapabilities` seam), session and `Mcp-Session-Id` handling, redirected-POST refusal, provider pagination through `WalksProviderPages`, the request-answering leg through `DispatchesProviderRequests`, per-request bearer attachment through the `bearerResolver` seam, and a `notifications/tools/list_changed` drop that forces re-discovery on the next deliberate start |
+| `OAuthDiscovery` / `OAuthClientRegistration` / `OAuthLoopbackFlow` / `AuthEntry` | The OAuth login cluster: spec-ordered metadata discovery (`metadataFetcher` seam — the lib dials nothing by itself), dynamic client registration with the cached-client identity law, the browser handshake over a loopback redirect, and the lock-guarded refresh path with sibling adoption — a refresh never re-registers and spends its grant exactly once |
+| `ServerRequestDesk` | The neutral contract a transport reads on the product's request-answering desk (`handler(): \Closure`), so the HTTP legs answer `roots/list` / `elicitation/create` without importing product code |
+| `AnswersServerRequests` / `WalksProviderPages` / `DispatchesProviderRequests` / `McpResourceProvider` / `McpPromptProvider` | The transport-side server-request answering contract (with the `METHOD_NOT_FOUND` and progress-notification wire constants on the interface itself) and the shared resources/prompts pagination family the three transports compose |
 | `McpRouter` | Deny-before-allow SERVER narrowing over raw config keys (tool rosters follow servers); empty allow-list means allow-all |
 | `RequestIdSequence` | JSON-RPC ids unique across `pcntl_fork()`: plain counters in the owner, `<pid>-<nonce>-<n>` elsewhere; the transport stringifies what it sends, so an outbound request carries `"5"` on the wire, never a bare `5` |
 | `ExchangeLock` | Cross-process `flock` for one connection, carrying the shared read buffer and the dead-holder phase marker |
@@ -181,6 +185,24 @@ deliberately free-form prose — tabs and newlines are legitimate there, and the
 transport scrubs nothing. Treat them like the diagnostics below: render
 through `SugarCraft\Core\Util\Sanitize::untrusted()` before any terminal
 echo, as the quick start does.
+
+## Injection seams
+
+Every secret, path, and product policy the transports used to hardcode is now
+a constructor seam — the lib never reads `getenv()`, a config store, or the
+host's language catalog on its own, so an embedder decides what the child may
+see (P3-7 S4–S6):
+
+| Seam | On | Contract |
+| --- | --- | --- |
+| `lockGuard` | `OAuthClientRegistration` | `\Closure(string $lockPath): callable` — supply your own mutual-exclusion around the auth-file read-modify-write; the lib default is a timed `flock` over a `0600` sidecar. |
+| `metadataFetcher` | `OAuthDiscovery` | required at construction (`requireFetcher()` fails loud) — you own the outbound metadata request; the lib ships no ambient HTTP for it. |
+| `bearerResolver` | `HttpMcpServer`, `SseMcpServer` | `?\Closure(string $url): ?AuthEntry` — consulted per request at egress; `null` (or a stored static `Authorization` header) means never attach. The lib never touches an auth store itself. |
+| `clientCapabilities` | `HttpMcpServer`, `SseMcpServer` | `?array` — the `initialize` handshake advertisement; omitted, the two-gate default (`roots.listChanged: false`, empty `elicitation`) is announced. |
+| `ServerRequestDesk` | `HttpMcpServer`, `SseMcpServer` via `callToolAnsweringRequests` | neutral interface exposing exactly `handler(): \Closure` — the product's request-answering desk plugs in without the transport importing product code. |
+| `DEFAULT_TOOL_TIMEOUT_SECONDS` | `StdioMcpServer` | the single 120.0 home for all three transports; `new HttpMcpServer(toolTimeoutSeconds:)` and friends fall back to it. |
+| `StdioMcpServer::new()` | `StdioMcpServer` | curation factory: the child's environment is built from the parent's `PATH` (required — an unusable `PATH` is refused at construction) plus `HOME` when present, with your `env:` overlay merged last. The constructor keeps the historic full-inheritance shape untouched; supplying `curatedEnv:` or `spawnPlanner:` keeps your ownership intact. |
+| `envRemove` | `StdioMcpServer` (constructor only) | named secret-var removals for embedders who curate at spawn time; refused beside `curatedEnv:` so no knob is ever silently unread. |
 
 ## Spawn directory
 
