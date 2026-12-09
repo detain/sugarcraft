@@ -144,7 +144,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-10 | `SseReader` and the JSON-lines reader in sugar-async (moved out of sugar-mcp-client) | lib:sugar-async, lib:sugar-mcp-client | none | M | OPEN |
 | P3-10c-cc3 | candy-code `Providers/{CustomProvider,SglangProvider,SseData}.php`, `Providers/Concerns/{OpenAiResponsesWire,AnthropicMessagesWire}.php` | cc-3 | P3-10, CC3-REST (same lane) | M | OPEN |
 | ASYNC-FW (new, from D25) | file-watch primitive in sugar-async (stat or inotify with backoff) | lib:sugar-async | P3-10 (same lane) | M | OPEN |
-| P3-11 | sugar-charts absorbs the dashboard chart family, `BrailleGrid`, the Sparkline family | lib:sugar-charts | none (C2 done) | L | OPEN |
+| P3-11 | sugar-charts absorbs the dashboard chart family, `BrailleGrid`, the Sparkline family | lib:sugar-charts | none (C2 done) | L | LANDED 2026-12-09 3194a3533f224dc0aa6259aa96e71af705a3dc08 |
 | P3-11c-dash | dashboard delegates charts | lib:sugar-dashboard | P3-11, C1 | S | OPEN |
 | P3-11c-sql / -top / -codetime | MetricsColumn, candy-top Ipmi/Cpu charts, and codetime sparkline onto sugar-charts (3 steps) | one app lane each | P3-11, plus each app's earlier step | S each | OPEN |
 | P3-12 | sugar-dashboard retire and delegate (tables, markdown, diff, log, toast, modal, tree, palette, charts); façades kept; `JustifyContent` tests move | lib:sugar-dashboard | C1, P3-11c-dash, P3-4, P2-7a | L | OPEN |
@@ -155,7 +155,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
-| NL-wsrpc | JSON-RPC over WebSocket client in `sugar-ws-rpc/src` | lib:sugar-ws-rpc. If it adds a third-party dependency, the root `composer.json` and `composer.lock` change: merge lane. | none (P1-5 done) | L | OPEN (skeleton only) |
+| NL-wsrpc | JSON-RPC over WebSocket client in `sugar-ws-rpc/src` | lib:sugar-ws-rpc. If it adds a third-party dependency, the root `composer.json` and `composer.lock` change: merge lane. | none (P1-5 done) | L | LANDED 2026-12-09 ac66bc33c03fdc5495df4929efbce9f994e9f72b |
 | NL-codec | flat YAML codec (best of candy-kv `YamlDialect.php` and candy-ssh-launcher `Config.php:289-560`) | lib:sugar-codec | none | M | OPEN |
 | NL-jwt | RS256 verify and JWKS (from candy-msteams `Jwt.php` and `Jwk.php`, and `scripts/channel-bridge/src/Teams/JwtValidator.php`) | lib:sugar-jwt | none | M | OPEN |
 | NL-clipboard | clipboard and OSC 52. Decide the relation to `sugar-core/src/Util/Clipboard/Clipboard.php` and `candy-git-server/src/Clipboard/Osc52.php` in the brief. | lib:sugar-clipboard | none | S | OPEN |
