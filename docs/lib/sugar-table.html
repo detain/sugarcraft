@@ -419,6 +419,14 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <p>Intent: move the row cursor one row down.</p>
 <h4 id="api-sugarcraft-table-rowprevmsg"><code>RowPrevMsg</code> <small>final class</small></h4>
 <p>Intent: move the row cursor one row up.</p>
+<h4 id="api-sugarcraft-table-rowselectedmsg"><code>RowSelectedMsg</code> <small>final class</small></h4>
+<p>Announcement: the cursor moved to a different row.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly int $selectedIndex)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-table-sanitize"><code>Sanitize</code> <small>final class</small></h4>
 <p>Sanitize cell and header values before they reach the terminal buffer.</p>
 <table class="api-table">
@@ -535,6 +543,8 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td><code>handleScrollKey(string|KeyEvent $key): self</code></td><td>Return a new Table with scrollY adjusted for the given keyboard key.</td></tr>
 <tr><td><code>handleKey(string|KeyEvent $key): self</code></td><td>Delegating alias of handleScrollKey(), kept because the old name promised navigation while only ever scrolling.</td></tr>
 <tr><td><code>maxScrollY(): int</code></td><td>The largest scrollY the current view can show.</td></tr>
+<tr><td><code>withZoneManager(?Manager $manager): self</code></td><td>Attach (or detach, with null) a sugar-mouse zone manager.</td></tr>
+<tr><td><code>withZoneId(string $id): self</code></td><td>Zone id namespace for the stamps (default &#039;table&#039;). The colon is the grammar&#039;s separator, so ids carry [A-Za-z0-9._-] only — that keeps &#039;&lt;id&gt;:row:&lt;n&gt;&#039; and &#039;&lt;id&gt;:header&#039; parseable in a shared frame.</td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td>Model contract: the table has no startup side effects.</td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>Model contract: the table subscribes to nothing on the shared loop.</td></tr>
 <tr><td><code>step(Msg $msg): TableStep</code></td><td>Apply one input or intent message, reporting what happened.</td></tr>
@@ -577,6 +587,7 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tbody>
 <tr><td><code>static resolve(Msg $msg): ?Msg</code></td><td>Resolve one input message to the Table intent it means, or null when the map has no answer (and the Table should let the message pass).</td></tr>
 <tr><td><code>static forName(string $name): ?Msg</code></td><td>Map the Table&#039;s string key roster (the Table::KEY_* spellings) onto intents. Unknown names — and plain host-defined keys the roster has no opinion about — return null.</td></tr>
+<tr><td><code>static isIntent(Msg $msg): bool</code></td><td>True for the Table&#039;s own intent messages (the resolve() gate). Public: hosts building mixed ingress (intent queues, zone hit-tests) ask the same question the map asks; ruled in BareAccessorEraTest&#039;s keeper roster — &quot;isIntent&quot; is the question, and a bare form would read as the answer.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-table-tablestep"><code>TableStep</code> <small>final class</small></h4>
@@ -586,7 +597,7 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tbody>
 <tr><td><code>static new(Table $table, ?\Closure $cmd, bool $consumed, bool $changed): self</code></td><td></td></tr>
 <tr><td><code>static untouched(Table $table): self</code></td><td></td></tr>
-<tr><td><code>static dispatched(Table $before, Table $after): self</code></td><td>The dispatch answer: consumed, and changed only when the transition minted a new table value.</td></tr>
+<tr><td><code>static dispatched(Table $before, Table $after, ?\Closure $cmd = null): self</code></td><td>The dispatch answer: consumed, and changed only when the transition minted a new table value. A selection-moving dispatch passes the RowSelectedMsg Cmd here; everything else leaves it null.</td></tr>
 <tr><td><code>table(): Table</code></td><td></td></tr>
 <tr><td><code>cmd(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>consumed(): bool</code></td><td></td></tr>
