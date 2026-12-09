@@ -560,8 +560,11 @@ final class Program
      * `uv__update_time()` reveals the true clock, and the overdue timer fires at
      * once, early by the whole pre-run idle like every other row.
      *
-     * A real `Program` ALWAYS carries such handles: the stdin read watcher and
-     * the framerate tick. Measured through this method, a bail-out timer armed
+     * A real `Program` carries such handles: the stdin read watcher, the
+     * one-shot render timer whenever a frame is due ({@see markDirty()}), and
+     * the periodic signal pump where one is armed ({@see armSignalPump()}).
+     * There is no standing framerate tick any more. Measured through this
+     * method while it still had one, a bail-out timer armed
      * on a fresh loop before that loop is handed to `Program::run()` fires at
      * 5.001s / 1.999s / 0.022s for a 5s arm after N = 0 / 3 / 6 seconds of idle
      * — dead linear in `delay - idle`. So a test harness must not treat a
@@ -793,6 +796,13 @@ final class Program
      * handling off (withoutSignalHandler / catchInterrupts false) therefore
      * never wakes at the framerate. Idempotent; a signal arm installed while
      * run() is live calls this again.
+     *
+     * Async delivery counts whether this Program turned it on or the host did
+     * before run() (pcntl_async_signals() already true): either way handlers
+     * fire at the next safe VM point and nothing is left pending, so the pump
+     * would only wake the loop for an empty dispatch. A host that turns async
+     * delivery off again while the program runs gets no pump until the next
+     * signal arm re-checks.
      */
     private function armSignalPump(): void
     {
@@ -801,6 +811,7 @@ final class Program
             || $this->asyncSignals
             || !function_exists('pcntl_signal_dispatch')
             || ($this->prevProgramSignalHandlers === [] && $this->signalSubscriptions === [])
+            || (function_exists('pcntl_async_signals') && pcntl_async_signals())
         ) {
             return;
         }

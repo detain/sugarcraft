@@ -91,12 +91,48 @@ final class ProgramFallbackPumpTest extends TestCase
         $live = new ReflectionProperty(Program::class, 'signalPumpLive');
         $arm = new ReflectionMethod(Program::class, 'armSignalPump');
 
-        $arm->invoke($program);
-        self::assertSame(0, $loop->periodicArms, 'a signal arm outside run() arms nothing');
+        // Host async delivery would make the pump unnecessary; pin it off so this
+        // arm measures the polling case only.
+        $prevAsync = function_exists('pcntl_async_signals') ? pcntl_async_signals(false) : null;
+        try {
+            $arm->invoke($program);
+            self::assertSame(0, $loop->periodicArms, 'a signal arm outside run() arms nothing');
 
-        $live->setValue($program, true);
-        $arm->invoke($program);
-        $arm->invoke($program);
-        self::assertSame(1, $loop->periodicArms, 'a live signal arm arms the pump exactly once');
+            $live->setValue($program, true);
+            $arm->invoke($program);
+            $arm->invoke($program);
+            self::assertSame(1, $loop->periodicArms, 'a live signal arm arms the pump exactly once');
+        } finally {
+            if ($prevAsync !== null) {
+                pcntl_async_signals($prevAsync);
+            }
+        }
+    }
+
+    public function testHostEnabledAsyncSignalsNeedNoPump(): void
+    {
+        if (!function_exists('pcntl_signal_dispatch') || !function_exists('pcntl_async_signals')) {
+            self::markTestSkipped('pcntl with async signals required');
+        }
+        $loop = new RecordingLoop();
+        $program = $this->program($loop);
+        $signo = defined('SIGUSR2') ? SIGUSR2 : 12;
+        (new ReflectionProperty(Program::class, 'signalSubscriptions'))->setValue($program, [$signo => [
+            'prev' => null,
+            'subs' => [new Subscription('sig', Kind::Signal, ['signo' => $signo], static fn (): Msg => new Msg\QuitMsg())],
+        ]]);
+        (new ReflectionProperty(Program::class, 'signalPumpLive'))->setValue($program, true);
+        $arm = new ReflectionMethod(Program::class, 'armSignalPump');
+
+        // The host turned async delivery on before run(), so the Program never
+        // had to (asyncSignals stays false) and handlers already fire on their own.
+        $prevAsync = pcntl_async_signals(true);
+        try {
+            $arm->invoke($program);
+        } finally {
+            pcntl_async_signals($prevAsync);
+        }
+
+        self::assertSame(0, $loop->periodicArms, 'host async delivery leaves nothing to poll, so no pump wakes the loop');
     }
 }
