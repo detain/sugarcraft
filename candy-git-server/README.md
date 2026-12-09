@@ -88,7 +88,7 @@ at startup. Every served request spawns bounded, reaped `git` children.
 - `LFS\LFSHandler` + `LocalStorageBackend` — LFS batch API + object store
 - `Jobs\Schedule`, `Jobs\MirrorPuller` — `@every`/alias schedules and
   mirror-pull job logic
-- `Stats`, `StatsServer` — counters + JSON stats endpoint class
+- `Stats`, `StatsServer` — counters + JSON/Prometheus stats endpoint class
 - `Support\Version` — phar build-stamp resolver
 - `bin/candy-git-server` — CLI: `serve` (refuses), `serve --http
   --repo-root DIR` (starts the smart-HTTP listener), `init [data-path]`
@@ -121,7 +121,7 @@ candy-git-server/
 │   │   ├── UserStore.php             Accounts persisted to <data_path>/users.json (atomic writes)
 │   ├── AccessControl.php           Permissions (admin/read/write)
 │   ├── Stats.php                   Counters (connections, packs, LFS)
-│   ├── StatsServer.php             JSON stats endpoint class (needs a host to start it)
+│   ├── StatsServer.php             JSON + Prometheus stats endpoint class (needs a host to start it)
 │   ├── Lang.php                    i18n strings
 │   ├── Jobs/
 │   │   ├── Schedule.php            "@every 10m"-style job schedules
@@ -588,8 +588,9 @@ you call `runOnce()` (cron) or `attach()` (your loop).
 
 ## Stats endpoint (class-level)
 
-`StatsServer` serves the shared `Stats` counters as JSON when a host
-starts it on `stats.listen_addr`:
+`StatsServer` serves the shared `Stats` counters as JSON — and as
+Prometheus exposition text at `GET /metrics` — when a host starts it on
+`stats.listen_addr`:
 
 ```php
 use SugarCraft\GitServer\StatsServer;
@@ -604,7 +605,13 @@ $ curl -s localhost:23233/stats
   "lfs_batch_requests":2,"lfs_object_downloads":2,"lfs_object_uploads":1}
 ```
 
-`/`, `/stats` and `/stats.json` all answer the same JSON document.
+`/`, `/stats` and `/stats.json` all answer the same JSON document;
+`GET /metrics` serves the same six counters as Prometheus exposition text
+(`gitserver_connections_total`, `gitserver_pack_uploads_total`,
+`gitserver_pack_downloads_total`, `gitserver_lfs_batch_requests_total`,
+`gitserver_lfs_object_downloads_total`, `gitserver_lfs_object_uploads_total`;
+`text/plain; version=0.0.4`), rendered by the sugar-metrics plane behind
+`Stats`.
 
 The endpoint is **unauthenticated**: whatever host starts it publishes
 every counter to any client that can reach the address. The safety floor
@@ -634,6 +641,18 @@ flushing to the same file can move history backwards. Writes are atomic
 (`AtomicWriter`); a failed flush is dropped rather than crashing the
 server, and a corrupt or foreign file floors at zero and heals on the
 first write. Snapshot keys are unchanged and `uptime` stays per-process.
+
+When `stats.persist_path` is set, the Prometheus textfile sibling
+`<persist>.prom` is flushed alongside the JSON file, ready for a
+node_exporter textfile collector; volatile instances render the same
+exposition into a per-pid `candy-git-server-stats-<pid>.prom` path under
+the system temp dir.
+
+When `stats.persist_path` is set, the Prometheus textfile sibling
+`<persist>.prom` is flushed alongside the JSON file, ready for a
+node_exporter textfile collector; volatile instances render the same
+exposition into a per-pid `candy-git-server-stats-<pid>.prom` path under
+the system temp dir.
 
 ## OSC 52 Clipboard
 
