@@ -43,7 +43,7 @@ final class GifLzwTest extends TestCase
                 $decoded[] = ($cell[0] << 16) | ($cell[1] << 8) | $cell[2];
             }
         }
-        $this->assertSame($source, $decoded, 'long-run stripes must survive the 4095-limit code space');
+        $this->assertSame($source, $decoded, 'long-run stripes must survive the LZW round trip');
     }
 
     public function testColourReductionIsDeterministicAndSnapsToTheNearestSurvivor(): void
@@ -76,8 +76,12 @@ final class GifLzwTest extends TestCase
 
     public function testLzwClearCodeSpaceOverflowStillDecodes(): void
     {
-        // 700 pseudo-random bytes exceed the 4096-entry dictionary several
-        // times over — the stream must emit CLEAR codes and survive decode.
+        // 700 random colours exceed 256: every pixel must equal EITHER its
+        // source colour (kept) or one of the 256 survivors (snapped). The
+        // 700-byte index stream grows the dictionary across the code-width
+        // increments but stays under the 4096-entry table (about 958 codes
+        // at most), so the clear-on-full reset is NOT reached here — the
+        // 16,384-pixel round trip below pins that path.
         $width = 100;
         $height = 7;
         $source = [];
@@ -122,5 +126,50 @@ final class GifLzwTest extends TestCase
             $snapped = isset($survivorSet[$decoded[$i]]);
             $this->assertTrue($exact || $snapped, "pixel {$i} is neither the source colour nor a palette entry");
         }
+    }
+
+    public function testLzwClearOnFullContinuationRoundTripsByteExactly(): void
+    {
+        // 128x128 noise drawn from exactly 256 greys (no palette snap: all
+        // 256 colours fit the local table): near-random adjacent pairs grow
+        // the dictionary by about one entry per byte, so from 258 entries it
+        // fills the 4095-code limit roughly every 3,838 bytes — the
+        // clear-on-full reset branch of lzwEncode runs several times inside
+        // the frame and the stream must CONTINUE correctly afterwards. The
+        // 700-pixel case above never reaches the boundary (about 958 codes);
+        // this input crosses it, so a neutered post-clear code-size reset
+        // (one below the armed width) corrupts this decode while leaving
+        // every other suite input green. The library's own Decoder walk is
+        // the oracle here; a reviewer-side ffmpeg rgb24 cross-check of the
+        // same stream confirmed the lib decode is byte-exact offline.
+        $width = 128;
+        $height = 128;
+        $total = $width * $height;
+        $source = [];
+        $state = 0x12345678;
+        for ($i = 0; $i < $total; $i++) {
+            // xorshift32: deterministic without mt_srand host drift.
+            $state ^= $state << 13;
+            $state &= 0xFFFFFFFF;
+            $state ^= intdiv($state, 1 << 17);
+            $state ^= $state << 5;
+            $state &= 0xFFFFFFFF;
+            $grey = $state % 256;
+            $source[] = ($grey << 16) | ($grey << 8) | $grey;
+        }
+
+        $gif = GifEncoder::new()->withDifferencing(false)->encode([GifFrame::new($width, $height, $source, 40)]);
+        $frames = iterator_to_array(Decoder::decodeBytes($gif, $width, $height), false);
+
+        $this->assertCount(1, $frames);
+        $decoded = [];
+        foreach ($frames[0]->cells as $row) {
+            foreach ($row as $cell) {
+                $this->assertIsArray($cell);
+                $decoded[] = ($cell[0] << 16) | ($cell[1] << 8) | $cell[2];
+            }
+        }
+
+        $this->assertSame($source, $decoded, 'frames must survive full-table clear continuations pixel-exactly');
     }
 }
