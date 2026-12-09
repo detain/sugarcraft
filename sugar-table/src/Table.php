@@ -6,8 +6,10 @@ namespace SugarCraft\Table;
 
 /**
  * Customizable data table component: programmatic row cursor, keyboard-driven
- * scrolling, and per-cell styling. It never handles mouse input itself — wire
- * input events in the host application.
+ * scrolling, and per-cell styling. Its TEA path (update()/step(), resolving
+ * key and wheel events through TableKeyMap onto shared intents) absorbs input
+ * events directly; raw clicks carry terminal-absolute coordinates, so the
+ * host hit-tests those and sends the row's ClickRowMsg intent.
  *
  * Features: column definitions, row data, styled cells, selection,
  * pagination, sorting, filtering, frozen columns, horizontal scroll,
@@ -17,9 +19,12 @@ namespace SugarCraft\Table;
  * stringified, StyledCell contributes its inner value (never its SGR
  * wrapper), and non-scalar values without __toString read as empty text —
  * one stdClass cell costs that cell's matchability, not the pane. The
- * component itself never wires terminal input: it exposes handleKey() and
- * cursor APIs for a host to call from its own keyboard loop, and it has no
- * mouse handling at all.
+ * component itself never wires a terminal: a host drives it either through
+ * the TEA update()/step() path — where key and wheel events resolve through
+ * TableKeyMap onto the same intents a host may send directly — or through the
+ * imperative handleKey() and cursor APIs from its own input loop. Clicks
+ * arrive as ClickRowMsg once the host has hit-tested them, because a table
+ * embedded in a pane cannot know its screen origin.
  *
  * Render caches — the per-column content-width measurements, the width
  * solve, the filter/sort rebuild — live inside this value and ride along
@@ -35,6 +40,9 @@ namespace SugarCraft\Table;
 use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Style;
+use SugarCraft\Core\Model;
+use SugarCraft\Core\Msg;
+use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Input\Event\KeyEvent;
 use SugarCraft\Core\Util\Color;
@@ -42,7 +50,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Border;
 use SugarCraft\Table\Lang;
 
-final class Table
+final class Table implements Model
 {
     // -------------------------------------------------------------------------
     // State
@@ -1615,6 +1623,111 @@ final class Table
         $visible = $this->pageSize > 0 ? \count($this->pagedRows()) : $this->totalRows();
 
         return \max(0, $visible - $this->viewportHeight);
+    }
+
+    // -------------------------------------------------------------------------
+    // TEA update path (Core\Model)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Model contract: the table has no startup side effects.
+     */
+    public function init(): ?\Closure
+    {
+        return null;
+    }
+
+    /**
+     * Model contract: the table subscribes to nothing on the shared loop.
+     *
+     * Every transition arrives as a message a host routes to update();
+     * the table never arms timers or streams of its own.
+     */
+    public function subscriptions(): ?Subscriptions
+    {
+        return null;
+    }
+
+    /**
+     * Apply one input or intent message, reporting what happened.
+     *
+     * The TEA ingress behind update(): key and wheel events resolve through
+     * TableKeyMap onto the shared intent surface, and intents pass straight
+     * through, so keyboard, mouse, and direct intent traffic dispatch at the
+     * same point — each intent rides exactly one of the imperative
+     * transitions the library already ships (selectNext(), scrollLeft(),
+     * sortBy(), toggleChecked(), handleScrollKey() and the rest), and the
+     * two surfaces cannot diverge.
+     *
+     * Messages the table has no opinion about — releases, ctrl/alt chords,
+     * keys outside the roster, foreign message types — answer
+     * TableStep::untouched(), consumed=false, so a host can route them
+     * elsewhere. The table emits no Cmds: selection, scroll, page and sort
+     * are state, not effects, so cmd() is always null for consumed traffic.
+     *
+     * Errors ride the imperative grammar and propagate: SortColumnMsg on an
+     * unknown column throws the InvalidArgumentException sortBy() documents.
+     * Cursor-addressed intents clamp (the withSelectedIndex() contract); an
+     * explicit ToggleCheckMsg naming a missing row throws OutOfBoundsException
+     * exactly like the imperative call.
+     */
+    public function step(Msg $msg): TableStep
+    {
+        $intent = TableKeyMap::resolve($msg);
+        if ($intent === null) {
+            return TableStep::untouched($this);
+        }
+
+        $next = match (true) {
+            $intent instanceof RowNextMsg => $this->selectNext(),
+            $intent instanceof RowPrevMsg => $this->selectPrevious(),
+            $intent instanceof RowFirstMsg => $this->withSelectedIndex(0),
+            $intent instanceof RowLastMsg => $this->withSelectedIndex(\max(0, $this->totalRows() - 1)),
+            $intent instanceof PageNextMsg => $this->nextPage(),
+            $intent instanceof PagePrevMsg => $this->previousPage(),
+            $intent instanceof ScrollColumnMsg => $this->stepColumns($intent),
+            $intent instanceof ScrollByMsg => $this->stepScrollBy($intent),
+            $intent instanceof ToggleCheckMsg => $this->toggleChecked($intent->viewIndex),
+            $intent instanceof SortColumnMsg => $this->sortBy($intent->columnKey),
+            $intent instanceof ClearSortMsg => $this->clearSort(),
+            $intent instanceof ClickRowMsg => $this->withSelectedIndex($intent->viewIndex),
+            default => throw new \LogicException('TableKeyMap named an intent Table::step() does not dispatch: ' . $intent::class),
+        };
+
+        return TableStep::dispatched($this, $next);
+    }
+
+    /**
+     * Model contract: one message in, the next table out.
+     *
+     * @return array{0: Table, 1: ?\Closure}
+     */
+    public function update(Msg $msg): array
+    {
+        $step = $this->step($msg);
+
+        return [$step->table(), $step->cmd()];
+    }
+
+    private function stepColumns(ScrollColumnMsg $intent): self
+    {
+        $next = $this;
+        for ($i = \abs($intent->delta); $i > 0; --$i) {
+            $next = $intent->delta < 0 ? $next->scrollLeft() : $next->scrollRight();
+        }
+
+        return $next;
+    }
+
+    private function stepScrollBy(ScrollByMsg $intent): self
+    {
+        $key = $intent->delta < 0 ? self::KEY_ARROW_UP : self::KEY_ARROW_DOWN;
+        $next = $this;
+        for ($i = \abs($intent->delta); $i > 0; --$i) {
+            $next = $next->handleScrollKey($key);
+        }
+
+        return $next;
     }
 
     // -------------------------------------------------------------------------

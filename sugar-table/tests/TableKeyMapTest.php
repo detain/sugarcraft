@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Table\Tests;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\MouseButton;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\KeyReleaseMsg;
+use SugarCraft\Core\Msg\KeyRepeatMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseMotionMsg;
+use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\Msg\QuitMsg;
+use SugarCraft\Table\ClearSortMsg;
+use SugarCraft\Table\ClickRowMsg;
+use SugarCraft\Table\PageNextMsg;
+use SugarCraft\Table\PagePrevMsg;
+use SugarCraft\Table\RowFirstMsg;
+use SugarCraft\Table\RowLastMsg;
+use SugarCraft\Table\RowNextMsg;
+use SugarCraft\Table\RowPrevMsg;
+use SugarCraft\Table\ScrollByMsg;
+use SugarCraft\Table\ScrollColumnMsg;
+use SugarCraft\Table\SortColumnMsg;
+use SugarCraft\Table\TableKeyMap;
+use SugarCraft\Table\ToggleCheckMsg;
+
+/**
+ * The vocabulary layer alone: which events resolve to which intents, and the
+ * pass-through law (null = the Table was never addressed). State transitions
+ * live in TableTeaUpdateTest; this file never touches a Table.
+ */
+final class TableKeyMapTest extends TestCase
+{
+    public function testTheStringRosterResolvesOntoCursorIntents(): void
+    {
+        $this->assertInstanceOf(RowPrevMsg::class, TableKeyMap::forName('arrowUp'));
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::forName('arrowDown'));
+        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::forName('pageUp'));
+        $this->assertInstanceOf(PageNextMsg::class, TableKeyMap::forName('pageDown'));
+        $this->assertInstanceOf(RowFirstMsg::class, TableKeyMap::forName('home'));
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('end'));
+    }
+
+    public function testForNameIsCaseInsensitiveAndRefusesUnknownNames(): void
+    {
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('END'));
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::forName('ArrowDown'));
+        $this->assertNull(TableKeyMap::forName('Enter'));
+        $this->assertNull(TableKeyMap::forName(''));
+        $this->assertNull(TableKeyMap::forName('ctrl+c'));
+    }
+
+    public function testNamedKeysResolveToTheCursorVocabulary(): void
+    {
+        $this->assertInstanceOf(RowPrevMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Up)));
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Down)));
+        $this->assertInstanceOf(ScrollColumnMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Left)));
+        $this->assertInstanceOf(ScrollColumnMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Right)));
+        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::PageUp)));
+        $this->assertInstanceOf(PageNextMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::PageDown)));
+        $this->assertInstanceOf(RowFirstMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Home)));
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::End)));
+        $this->assertInstanceOf(ToggleCheckMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Space)));
+    }
+
+    public function testLeftRightDeltaCarriesDirection(): void
+    {
+        $this->assertSame(-1, (TableKeyMap::resolve(new KeyMsg(KeyType::Left)) ?? throw new \RuntimeException('mapped'))->delta);
+        $this->assertSame(1, (TableKeyMap::resolve(new KeyMsg(KeyType::Right)) ?? throw new \RuntimeException('mapped'))->delta);
+    }
+
+    public function testVimRunesResolveAndShiftCarriesTheCapitalRune(): void
+    {
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'j')));
+        $this->assertInstanceOf(RowPrevMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'k')));
+        $this->assertInstanceOf(ScrollColumnMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'h')));
+        $this->assertInstanceOf(ScrollColumnMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'l')));
+        $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'G', false, false, true)));
+        $this->assertInstanceOf(ToggleCheckMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, ' ')));
+        $this->assertInstanceOf(PageNextMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'n')));
+        $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'p')));
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'x')));
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'g')));
+    }
+
+    public function testReleasesAndChordsAreNotAddressedToTheTable(): void
+    {
+        $this->assertNull(TableKeyMap::resolve(new KeyReleaseMsg(KeyType::Down)));
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Down, '', false, true)));
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'j', true)));
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Char, 'j', false, true)));
+        // Shift on a named key stays outside the vocabulary; on Char the
+        // rune itself carries it (tested above with 'G').
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Down, '', false, false, true)));
+    }
+
+    public function testKeyRepeatStillResolvesLikeAPress(): void
+    {
+        // Repeat is a key event the table may answer; only releases opt out.
+        $this->assertInstanceOf(RowNextMsg::class, TableKeyMap::resolve(new KeyRepeatMsg(KeyType::Down)));
+    }
+
+    public function testWheelNotchesBecomeScrollByAndNothingElse(): void
+    {
+        $this->assertInstanceOf(ScrollByMsg::class, TableKeyMap::resolve(new MouseWheelMsg(0, 0, MouseButton::WheelUp, MouseAction::Press)));
+        $this->assertSame(-1, (TableKeyMap::resolve(new MouseWheelMsg(0, 0, MouseButton::WheelUp, MouseAction::Press)) ?? throw new \RuntimeException('mapped'))->delta);
+        $this->assertSame(1, (TableKeyMap::resolve(new MouseWheelMsg(0, 0, MouseButton::WheelDown, MouseAction::Press)) ?? throw new \RuntimeException('mapped'))->delta);
+        $this->assertNull(TableKeyMap::resolve(new MouseWheelMsg(0, 0, MouseButton::WheelDown, MouseAction::Motion)));
+        $this->assertNull(TableKeyMap::resolve(new MouseWheelMsg(0, 0, MouseButton::Left, MouseAction::Press)));
+    }
+
+    public function testRawClicksAreNeverResolvedByTheMap(): void
+    {
+        // Coordinates are terminal-absolute; only the host can name a row.
+        $this->assertNull(TableKeyMap::resolve(new MouseClickMsg(4, 10, MouseButton::Left, MouseAction::Press)));
+        $this->assertNull(TableKeyMap::resolve(new MouseClickMsg(4, 10, MouseButton::Left, MouseAction::Release)));
+        $this->assertNull(TableKeyMap::resolve(new MouseMotionMsg(4, 10, MouseButton::Left, MouseAction::Motion)));
+    }
+
+    public function testIntentsResolveToThemselves(): void
+    {
+        foreach ($this->allIntents() as $intent) {
+            $this->assertSame($intent, TableKeyMap::resolve($intent), $intent::class . ' must pass through by identity');
+        }
+    }
+
+    public function testForeignMessagesResolveToNull(): void
+    {
+        $this->assertNull(TableKeyMap::resolve(new QuitMsg()));
+        $this->assertNull(TableKeyMap::resolve(new KeyMsg(KeyType::Enter)));
+    }
+
+    /**
+     * @return list<\SugarCraft\Core\Msg>
+     */
+    private function allIntents(): array
+    {
+        return [
+            new RowNextMsg(),
+            new RowPrevMsg(),
+            new RowFirstMsg(),
+            new RowLastMsg(),
+            new PageNextMsg(),
+            new PagePrevMsg(),
+            new ScrollColumnMsg(),
+            new ScrollByMsg(),
+            new ToggleCheckMsg(),
+            new SortColumnMsg('id'),
+            new ClearSortMsg(),
+            new ClickRowMsg(0),
+        ];
+    }
+}
