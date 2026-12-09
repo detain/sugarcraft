@@ -5,8 +5,9 @@ declare(strict_types=1);
 /**
  * SugarMetrics showcase — counter / gauge / histogram primitives,
  * collected by InMemoryBackend so the run is self-contained (no
- * StatsD, no Prometheus textfile, no SSH server). Mirrors what the
- * SessionMetrics middleware records under the hood.
+ * StatsD, no published textfile, no SSH server) plus a live
+ * HttpExposition frame from the never-written scrape surface.
+ * Mirrors what the SessionMetrics middleware records under the hood.
  *
  * Run: php examples/showcase.php
  */
@@ -14,6 +15,8 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Metrics\Backend\InMemoryBackend;
+use SugarCraft\Metrics\Backend\PrometheusFileBackend;
+use SugarCraft\Metrics\HttpExposition;
 use SugarCraft\Metrics\Registry;
 use SugarCraft\Metrics\Util;
 
@@ -93,5 +96,18 @@ foreach ($tally->snapshot() as $row) {
     echo '  ' . padCell($renderRow($row), 44) . sprintf('  count=%d  sum=%.6f  avg=%.6f', $summary['count'], $summary['sum'], $summary['mean']) . "\n";
 }
 
+echo "\n=== HttpExposition ===\n";
+// exposition() renders in memory — the scrape path never touches a file.
+$prom = new PrometheusFileBackend(sys_get_temp_dir() . '/sugar-metrics-showcase-never-written.prom');
+$prom->counter('ssh_sessions_total', 3.0, ['app' => 'demo']);
+$prom->gauge('ssh_sessions_active', 2.0);
+$prom->histogram('ssh_session_seconds', 0.25);
+$http = HttpExposition::new($prom);
+[$head, $body] = explode("\r\n\r\n", $http->response('GET'), 2);
+echo '  ' . strtok($head, "\r") . "\n";
+echo '  framed ' . strlen($body) . " exposition bytes in " . substr_count($body, "\n") . " lines\n";
+echo "  app owns the listener; serve(\$client) writes one whole response.\n";
+
 echo "\nBackends ship: InMemoryBackend, JsonStreamBackend, StatsdBackend,\n";
-echo "PrometheusFileBackend, MultiBackend (fan-out).\n";
+echo "PrometheusFileBackend, MultiBackend (fan-out) — plus HttpExposition,\n";
+echo "the HTTP response surface over the shared Prometheus render.\n";

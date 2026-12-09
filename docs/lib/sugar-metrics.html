@@ -189,7 +189,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">SugarMetrics is a telemetry library for PHP 8.3+ services and terminal apps. It provides counters, gauges, histograms, up-down counters and two callback-driven async instruments, collected by a <code>Registry</code> and sent to one of five backends: in-memory, JSON stream, StatsD, a Prometheus textfile, or a fan-out over several of them. A drop-in middleware records per-session telemetry for <code>sugarcraft/sugar-ssh-server</code>. The instrument model follows the OpenTelemetry metrics API, and the SSH middleware follows <a href="https://github.com/charmbracelet/promwish">charmbracelet/promwish</a>.</p>
+<p class="lede" style="margin-top: 28px;">SugarMetrics is a telemetry library for PHP 8.3+ services and terminal apps. It provides counters, gauges, histograms, up-down counters and two callback-driven async instruments, collected by a <code>Registry</code> and sent to one of five backends: in-memory, JSON stream, StatsD, a Prometheus textfile, or a fan-out over several of them. <code>HttpExposition</code> frames the very same exposition bytes as an HTTP/1.1 scrape response (P3-6), and <code>PrometheusFileBackend</code> renders incrementally. A drop-in middleware records per-session telemetry for <code>sugarcraft/sugar-ssh-server</code>. The instrument model follows the OpenTelemetry metrics API, and the SSH middleware follows <a href="https://github.com/charmbracelet/promwish">charmbracelet/promwish</a>.</p>
 
     <h2 id="install" style="margin-top: 40px;">Install</h2>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-metrics</code></pre>
@@ -324,7 +324,8 @@ Server::new()
     <tr><td><code>InMemoryBackend</code></td><td><code>new()</code>, <code>snapshot()</code>, <code>counterValue()</code>, <code>gaugeValue()</code>, <code>histogramSummary()</code>, <code>histogramValues()</code>, <code>seriesCount()</code></td><td>Holds state in memory for tests and fan-out.</td></tr>
     <tr><td><code>JsonStreamBackend</code></td><td><code>new()</code></td><td>Writes one JSON object per emit.</td></tr>
     <tr><td><code>StatsdBackend</code></td><td><code>new()</code></td><td>Sends StatsD or DogStatsD datagrams over UDP.</td></tr>
-    <tr><td><code>PrometheusFileBackend</code></td><td><code>new()</code>, <code>maxSeriesPerFamily()</code></td><td>Writes a Prometheus textfile, with fsync before the atomic rename.</td></tr>
+    <tr><td><code>PrometheusFileBackend</code></td><td><code>new()</code>, <code>maxSeriesPerFamily()</code>, <code>exposition()</code></td><td>Writes a Prometheus textfile, with fsync before the atomic rename; <code>exposition()</code> is the pure scrape surface over an incremental per-series render cache.</td></tr>
+    <tr><td><code>HttpExposition</code></td><td><code>new()</code>, <code>content()</code>, <code>headers()</code>, <code>response()</code>, <code>serve()</code></td><td>Frames exposition bytes as an HTTP/1.1 scrape response (GET/HEAD; others refused 405).</td></tr>
     <tr><td><code>MultiBackend</code></td><td><code>new()</code>, <code>withContinueOnError()</code></td><td>Fans each call out to child backends.</td></tr>
     <tr><td><code>MultiBackendException</code></td><td><code>errors()</code></td><td>Carries the child failures from a fan-out.</td></tr>
     <tr><td><code>Descriptor</code></td><td><code>new()</code></td><td>Name, help text, type and label keys for one metric family.</td></tr>
@@ -359,6 +360,19 @@ Server::new()
 <tbody>
 <tr><td><code>static new(string $name, string $help, string $type, array $labelKeys = []): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>Descriptor::new(name:, help:, type:)</code>.</td></tr>
 <tr><td><code>__construct(public readonly string $name, public readonly string $help, public readonly string $type, public readonly array $labelKeys = [])</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-metrics-httpexposition"><code>HttpExposition</code> <small>final class</small></h4>
+<p>HTTP exposition surface for PrometheusFileBackend (P3-6).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly PrometheusFileBackend $backend)</code></td><td></td></tr>
+<tr><td><code>static new(PrometheusFileBackend $backend): self</code></td><td></td></tr>
+<tr><td><code>content(): string</code></td><td>The current exposition bytes, rendered fresh from backend state. A scrape is live: two calls across a mutation differ, and idle calls ride the backend&#039;s incremental render cache without re-encoding.</td></tr>
+<tr><td><code>headers(): array</code></td><td>Response headers for a GET of the current content.</td></tr>
+<tr><td><code>response(string $method = &#039;GET&#039;): string</code></td><td>The complete HTTP/1.1 response bytes for $method. Anything other than GET/HEAD is refused with a 405 carrying the Allow list; the backend is never even rendered for a refused method.</td></tr>
+<tr><td><code>serve(mixed $client, string $method = &#039;GET&#039;): int</code></td><td>Write one response to a caller-owned connected stream and return the byte count sent. Total-or-refused: a stream that accepts zero new bytes twice in a row raises naming the failure instead of half- publishing a scrape (a truncated exposition poisons the whole file for a strict parser).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-metrics-lang"><code>Lang</code> <small>final class</small></h4>
@@ -510,6 +524,7 @@ Server::new()
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>describe(Descriptor $descriptor): void</code></td><td></td></tr>
+<tr><td><code>exposition(): string</code></td><td>The backend&#039;s current state as Prometheus text exposition bytes, WITHOUT writing the file or consuming any dirty state (P3-6). This is the scrape surface: a pull consumer that renders straight from the backend (rather than reading the textfile) gets exactly the bytes a successful flush() would publish, under the same fail-loud integrity guards. Repeated scrapes of an idle backend reuse the incremental render cache and never re-encode unchanged series.</td></tr>
 <tr><td><code>flush(): void</code></td><td></td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Drop one accumulated series (name + label set) from the backend&#039;s in-memory state, plus its collision-detector records and family index entry. The storage key is derived exactly like the write path, so this reclaims what counter()/gauge()/histogram()/... stored — including the Registry&#039;s cardinality-eviction forward, which arrives with the merged tag set. The next flush() simply no longer emits the removed series; the textfile itself is rewritten whole on every flush, so no stale line survives. remove() consults the same collision record the write path keeps: a call whose raw (name, tags) is NOT the identity recorded under that folded key would reach through the fold and silently wipe an innocent twin, so it is refused exactly like a colliding write; the honest reclaim drops the record with the series, freeing the fold for the twin to claim later.</td></tr>
 <tr><td><code>clear(): void</code></td><td>Reset the backend: forget every accumulated series, dirty flag, collision record, family index entry, and registered descriptor. The next flush() writes an empty textfile (the file itself is not unlinked — deleting the target from under a watching node_exporter is a deployment decision, not a metrics-library one).</td></tr>
@@ -520,8 +535,8 @@ Server::new()
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(string $host = &#039;127.0.0.1&#039;, int $port = 8125, bool $dogstatsd = true, bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>StatsdBackend::new()</code>.</td></tr>
-<tr><td><code>__construct(string $host = &#039;127.0.0.1&#039;, int $port = 8125, private readonly bool $dogstatsd = true, private readonly bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null)</code></td><td></td></tr>
+<tr><td><code>static new(string $host = &#039;127.0.0.1&#039;, int $port = 8125, bool $dogstatsd = true, bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null, int $maxPacketBytes = self::DEFAULT_MAX_PACKET_BYTES): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>StatsdBackend::new()</code>.</td></tr>
+<tr><td><code>__construct(string $host = &#039;127.0.0.1&#039;, int $port = 8125, private readonly bool $dogstatsd = true, private readonly bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null, private readonly int $maxPacketBytes = self::DEFAULT_MAX_PACKET_BYTES)</code></td><td></td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
@@ -632,13 +647,14 @@ Server::new()
     <tr><td><code>PrometheusFileBackend::new()</code></td><td><code>$fileMode</code></td><td>0600</td><td>Permissions on the textfile.</td></tr>
     <tr><td><code>StatsdBackend::new()</code></td><td><code>$host</code>, <code>$port</code></td><td>127.0.0.1, 8125</td><td>Destination of the datagrams.</td></tr>
     <tr><td><code>StatsdBackend::new()</code></td><td><code>$dogstatsd</code>, <code>$failSilently</code>, <code>$timeout</code></td><td>true, true, 1.0</td><td>DogStatsD framing, whether send errors are swallowed, and the socket timeout in seconds.</td></tr>
+    <tr><td><code>StatsdBackend::new()</code></td><td><code>$maxPacketBytes</code></td><td>1420</td><td>Pack ceiling in bytes for coalesced lines; 0 restores the legacy one-line-per-write shape.</td></tr>
     <tr><td><code>JsonStreamBackend::new()</code></td><td><code>$target</code>, <code>$throwOnError</code></td><td>null, true</td><td>Output stream, and whether write failures throw.</td></tr>
     <tr><td><code>SessionMetrics::new()</code></td><td><code>$extraTags</code>, <code>$fullExceptionClass</code></td><td>null, false</td><td>A callable adding tags per session, and whether the exception tag carries the full class name.</td></tr>
     </table>
 
     <h2 id="examples" style="margin-top: 40px;">Examples</h2>
     <ul>
-      <li><a href="https://github.com/sugarcraft/sugar-metrics/blob/master/examples/showcase.php"><code>examples/showcase.php</code></a> records counters, gauges and histogram samples into an in-memory backend, so it runs with no StatsD or Prometheus setup. It prints the counter and gauge values and the histogram summaries.</li>
+      <li><a href="https://github.com/sugarcraft/sugar-metrics/blob/master/examples/showcase.php"><code>examples/showcase.php</code></a> records counters, gauges and histogram samples into an in-memory backend, so it runs with no StatsD or Prometheus setup. It prints the counter and gauge values and the histogram summaries, and frames a live scrape through <code>HttpExposition</code>.</li>
       <li><a href="https://github.com/sugarcraft/sugar-metrics/blob/master/examples/ssh-server-with-metrics.php"><code>examples/ssh-server-with-metrics.php</code></a> runs a SugarSshServer with <code>SessionMetrics</code>, sending session telemetry to a Prometheus textfile and to an in-memory backend.</li>
     </ul>
     <p>Run an example from the package root with <code>php examples/showcase.php</code>.</p>

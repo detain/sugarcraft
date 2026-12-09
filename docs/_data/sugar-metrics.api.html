@@ -27,6 +27,19 @@
 <tr><td><code>__construct(public readonly string $name, public readonly string $help, public readonly string $type, public readonly array $labelKeys = [])</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-metrics-httpexposition"><code>HttpExposition</code> <small>final class</small></h4>
+<p>HTTP exposition surface for PrometheusFileBackend (P3-6).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly PrometheusFileBackend $backend)</code></td><td></td></tr>
+<tr><td><code>static new(PrometheusFileBackend $backend): self</code></td><td></td></tr>
+<tr><td><code>content(): string</code></td><td>The current exposition bytes, rendered fresh from backend state. A scrape is live: two calls across a mutation differ, and idle calls ride the backend&#039;s incremental render cache without re-encoding.</td></tr>
+<tr><td><code>headers(): array</code></td><td>Response headers for a GET of the current content.</td></tr>
+<tr><td><code>response(string $method = &#039;GET&#039;): string</code></td><td>The complete HTTP/1.1 response bytes for $method. Anything other than GET/HEAD is refused with a 405 carrying the Allow list; the backend is never even rendered for a refused method.</td></tr>
+<tr><td><code>serve(mixed $client, string $method = &#039;GET&#039;): int</code></td><td>Write one response to a caller-owned connected stream and return the byte count sent. Total-or-refused: a stream that accepts zero new bytes twice in a row raises naming the failure instead of half- publishing a scrape (a truncated exposition poisons the whole file for a strict parser).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-metrics-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-metrics.</p>
 <h4 id="api-sugarcraft-metrics-registry"><code>Registry</code> <small>final class</small></h4>
@@ -176,6 +189,7 @@
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>describe(Descriptor $descriptor): void</code></td><td></td></tr>
+<tr><td><code>exposition(): string</code></td><td>The backend&#039;s current state as Prometheus text exposition bytes, WITHOUT writing the file or consuming any dirty state (P3-6). This is the scrape surface: a pull consumer that renders straight from the backend (rather than reading the textfile) gets exactly the bytes a successful flush() would publish, under the same fail-loud integrity guards. Repeated scrapes of an idle backend reuse the incremental render cache and never re-encode unchanged series.</td></tr>
 <tr><td><code>flush(): void</code></td><td></td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Drop one accumulated series (name + label set) from the backend&#039;s in-memory state, plus its collision-detector records and family index entry. The storage key is derived exactly like the write path, so this reclaims what counter()/gauge()/histogram()/... stored — including the Registry&#039;s cardinality-eviction forward, which arrives with the merged tag set. The next flush() simply no longer emits the removed series; the textfile itself is rewritten whole on every flush, so no stale line survives. remove() consults the same collision record the write path keeps: a call whose raw (name, tags) is NOT the identity recorded under that folded key would reach through the fold and silently wipe an innocent twin, so it is refused exactly like a colliding write; the honest reclaim drops the record with the series, freeing the fold for the twin to claim later.</td></tr>
 <tr><td><code>clear(): void</code></td><td>Reset the backend: forget every accumulated series, dirty flag, collision record, family index entry, and registered descriptor. The next flush() writes an empty textfile (the file itself is not unlinked — deleting the target from under a watching node_exporter is a deployment decision, not a metrics-library one).</td></tr>
@@ -186,8 +200,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(string $host = &#039;127.0.0.1&#039;, int $port = 8125, bool $dogstatsd = true, bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>StatsdBackend::new()</code>.</td></tr>
-<tr><td><code>__construct(string $host = &#039;127.0.0.1&#039;, int $port = 8125, private readonly bool $dogstatsd = true, private readonly bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null)</code></td><td></td></tr>
+<tr><td><code>static new(string $host = &#039;127.0.0.1&#039;, int $port = 8125, bool $dogstatsd = true, bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null, int $maxPacketBytes = self::DEFAULT_MAX_PACKET_BYTES): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>StatsdBackend::new()</code>.</td></tr>
+<tr><td><code>__construct(string $host = &#039;127.0.0.1&#039;, int $port = 8125, private readonly bool $dogstatsd = true, private readonly bool $failSilently = true, float $timeout = 1.0, mixed $existingSocket = null, private readonly int $maxPacketBytes = self::DEFAULT_MAX_PACKET_BYTES)</code></td><td></td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
