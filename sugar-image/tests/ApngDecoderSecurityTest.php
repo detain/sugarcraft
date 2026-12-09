@@ -296,4 +296,70 @@ final class ApngDecoderSecurityTest extends TestCase
         $this->expectExceptionMessage('blend_op');
         ApngDecoder::decode($this->png($pairs), 50_000_000);
     }
+
+    /**
+     * MINOR-1 (a) — an fdAT standing in for frame 0's IDAT (zero IDAT chunks in
+     * the file) is refused on the spot as out of order, not walked into frame 0
+     * where composite() would blame the PNG key for APNG-sourced bytes.
+     */
+    public function testFdATInPlaceOfTheFirstFrameIdatIsRefusedAsSequence(): void
+    {
+        $pairs = [
+            ['IHDR', F::ihdr(1, 1)],
+            ['acTL', F::actl(1)],
+            ['fcTL', F::fctl(0, 1, 1, 0, 0, 1, 100)],
+            ['fdAT', pack('N', 1) . 'xx'],
+            ['IEND', ''],
+        ];
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('out of order');
+        ApngDecoder::decode($this->png($pairs), 50_000_000);
+    }
+
+    /**
+     * MINOR-1 (b) — the window guard, not a mere presence check: one IDAT does
+     * NOT license an fdAT before the NEXT fcTL closes frame 0. A decoder cure
+     * that only demanded "at least one IDAT" would stay green on this stream;
+     * the frame-0 window must be closed by an fcTL before fdAT bytes are legal.
+     */
+    public function testFdATInsideTheFirstFrameBodyIsRefusedAsSequence(): void
+    {
+        $pairs = [
+            ['IHDR', F::ihdr(1, 1)],
+            ['acTL', F::actl(1)],
+            ['fcTL', F::fctl(0, 1, 1, 0, 0, 1, 100)],
+            ['IDAT', 'x'],
+            ['fdAT', pack('N', 1) . 'xx'],
+            ['IEND', ''],
+        ];
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('out of order');
+        ApngDecoder::decode($this->png($pairs), 50_000_000);
+    }
+
+    /**
+     * Positive control — the guard is frame-window-scoped, not fdAT-wide: a
+     * legal animation (IDAT feeds frame 0, the next fcTL opens frame 1, fdAT
+     * feeds it) still decodes both frames.
+     */
+    public function testFrameZeroDrawsFromIdatAndFrameOneFromFdAT(): void
+    {
+        $pairs = [
+            ['IHDR', F::ihdr(1, 1)],
+            ['acTL', F::actl(2)],
+            ['fcTL', F::fctl(0, 1, 1, 0, 0, 1, 100)],
+            ['IDAT', F::frameStream([[255, 0, 0, 255]], 1, 1)],
+            ['fcTL', F::fctl(1, 1, 1, 0, 0, 1, 100)],
+            ['fdAT', pack('N', 2) . F::frameStream([[0, 255, 0, 255]], 1, 1)],
+            ['IEND', ''],
+        ];
+
+        $frames = ApngDecoder::decode($this->png($pairs), 50_000_000);
+
+        $this->assertCount(2, $frames);
+        $this->assertArrayHasKey('rgba', $frames[0]);
+        $this->assertArrayHasKey('rgba', $frames[1]);
+    }
 }

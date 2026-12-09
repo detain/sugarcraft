@@ -323,7 +323,9 @@ final class ApngDecoder
      * Pair each `fcTL` with its image data: frame 0 draws from the following
      * `IDAT` chunks, every later frame from the `fdAT` chunks until the next
      * `fcTL`. Sequence numbers must increase monotonically — an inversion means
-     * the stream is corrupt or hostile.
+     * the stream is corrupt or hostile. An `fdAT` that lands while frame 0 is
+     * still open is refused the same way: its foreign-sourced bytes must never
+     * reach the frame the PNG key still describes.
      *
      * Each frame keeps the offsets of its payload pieces in the file bytes,
      * not a copy of them.
@@ -368,6 +370,16 @@ final class ApngDecoder
 
                 case 'fdAT':
                     if ($pending === null) {
+                        throw new \InvalidArgumentException(Lang::t('apng.sequence'));
+                    }
+                    // Frame 0's body is IDAT by spec — an fdAT landing inside the
+                    // first-frame window would hand frame 0 foreign-sourced
+                    // bytes, and composite() then blames the PNG key ("PNG image
+                    // data inflated...") for an APNG forgery. The verifier
+                    // refuses this shape (its fcTL records idatFeed and its
+                    // fdAT arm rejects a frame so tagged); mirror the guard so
+                    // the walk refuses it on the spot with the sequence error.
+                    if ($frames === []) {
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     if ($c['length'] < 4) {
