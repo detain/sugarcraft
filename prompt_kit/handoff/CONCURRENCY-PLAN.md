@@ -117,7 +117,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-1c-pty | sugar-pty `Output/*` merged into vterm `Sgr`, then removed | lib:sugar-pty | P3-1, P1-8-REST (same lane) | S | OPEN |
 | P3-1c-vcr | vcr alt screen via vterm | app:candy-vcr | P3-1 | S | OPEN |
 | P3-2 | sugar-animation `GifEncoder` with frame differencing; renderer allocations | lib:sugar-animation | none | L | LANDED 2026-12-10 6ce28d1936 (chain-21, 7 picks) |
-| P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | OPEN |
+| P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | DONE on master at 84feca50f9 (landed 2026-12-09, chain-29; picks 77caf4195d,0dac19bda8,84feca50f9 from lane range 3ade451638..07a02064c0; verdict /tmp/opencode/P3-2c-gifview/REVIEW-07a02064.md APPROVE 0 0 0 0) |
 | P3-2c-vcr | vcr `PhpGifEncoder` replaced | app:candy-vcr | P3-2, P3-1c-vcr | S | OPEN |
 | P3-3 | sugar-video `renderDirect` via `GraphicsFrameSession`, `frameAtCmd`, async decoder | lib:sugar-video | none (P1-13 done) | M | OPEN |
 | P3-4 | sugar-diff Myers, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | DONE on master at 661a4bb4ba (landed 2026-12-09). Erratum 2026-12-10 (chain-21, adjudicated): `Intraline` is NOT-A-STEP — sugar-diff/README.md:150 records no Intraline surface and /tmp/opencode/P3-4/REVIEW-65fd786a.md:37 judged it not a separate deliverable; dropped from this row's scope. EditMatcher leg landed 2026-12-10 as P3-4b (791a74576e, chain-21, sub-step of this row). DiffPainter consumer legs stay open: see P3-4c-cc1 (:124) and P3-4c-cc2 (:125). |
