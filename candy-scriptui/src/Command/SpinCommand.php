@@ -230,34 +230,33 @@ final class SpinCommand extends Command
      */
     private function runHeadless(Process $process, LoopInterface $loop, float $timeoutSeconds): int
     {
-        $guard = TimeoutGuard::arm(
-            $loop,
-            $timeoutSeconds,
-            // Two statements on fire, so a real closure (not an arrow fn).
-            // A TERM-ignoring child must not spin this loop forever: the
-            // grace timer stops it, and close() escalates to KILL after the
-            // same grace the spinner arm's reap ladder uses.
-            // scriptui-05 (candy-scriptui-037): every statement of the
-            // callback is individually exception-proof — a terminate() that
-            // throws must still arm the stop timer, and the whole deadline
-            // must settle as 124 with a reap instead of unwinding the loop.
-            function () use ($process, $loop): void {
-                try {
-                    $process->terminate();
-                } catch (\Throwable) {
-                    // Signalling the child failed; the loop stop and the
-                    // finally-ladder close() below still bound the reap.
-                }
-                try {
-                    $loop->addTimer(RealProcess::TERM_GRACE_SECONDS + 0.5, static function () use ($loop): void {
-                        $loop->stop();
-                    });
-                } catch (\Throwable) {
-                    // A dead loop cannot receive the stop; the watch poll
-                    // settles once the child verdict (or close()) lands.
-                }
-            },
-        );
+        $guard = TimeoutGuard::arm($loop, $timeoutSeconds);
+        // P1-7c: the deadline reaction subscribes on the guard's token
+        // instead of being threaded through arm() as a kill closure.
+        // Two statements on fire, so a real closure (not an arrow fn).
+        // A TERM-ignoring child must not spin this loop forever: the
+        // grace timer stops it, and close() escalates to KILL after the
+        // same grace the spinner arm's reap ladder uses.
+        // scriptui-05 (candy-scriptui-037): every statement of the
+        // callback is individually exception-proof — a terminate() that
+        // throws must still arm the stop timer, and the whole deadline
+        // must settle as 124 with a reap instead of unwinding the loop.
+        $guard->token()->onCancel(function () use ($process, $loop): void {
+            try {
+                $process->terminate();
+            } catch (\Throwable) {
+                // Signalling the child failed; the loop stop and the
+                // finally-ladder close() below still bound the reap.
+            }
+            try {
+                $loop->addTimer(RealProcess::TERM_GRACE_SECONDS + 0.5, static function () use ($loop): void {
+                    $loop->stop();
+                });
+            } catch (\Throwable) {
+                // A dead loop cannot receive the stop; the watch poll
+                // settles once the child verdict (or close()) lands.
+            }
+        });
         $process->attachPump($loop);
 
         $watch = $loop->addPeriodicTimer(0.05, function () use ($process, $loop): void {
@@ -331,20 +330,18 @@ final class SpinCommand extends Command
             // statement is exception-proof, so a terminate() that throws can
             // no longer unwind the loop past the 124 verdict — the UI stops
             // painting, the guard records fired, and the finally ladder reaps.
-            $guard = TimeoutGuard::arm(
-                $loop,
-                $timeoutSeconds,
-                function () use ($process, $program): void {
-                    try {
-                        $program->kill();
-                    } catch (\Throwable) {
-                    }
-                    try {
-                        $process->terminate();
-                    } catch (\Throwable) {
-                    }
-                },
-            );
+            // P1-7c: both reactions ride the guard's cancellation token.
+            $guard = TimeoutGuard::arm($loop, $timeoutSeconds);
+            $guard->token()->onCancel(function () use ($process, $program): void {
+                try {
+                    $program->kill();
+                } catch (\Throwable) {
+                }
+                try {
+                    $process->terminate();
+                } catch (\Throwable) {
+                }
+            });
 
             // scriptui-02 (the 64KiB cure): the capture pipes ride the run
             // loop as read streams, so a child writing more than the OS pipe
