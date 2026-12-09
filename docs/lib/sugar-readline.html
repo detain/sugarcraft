@@ -597,9 +597,10 @@ $prompt = TextPrompt::new('> ')-&gt;withMode(new ViMode());</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(string $filePath, int $maxHistory = 0, string $tempDir = &#039;&#039;, bool $deferWrites = false)</code></td><td></td></tr>
-<tr><td><code>static tryOpen(string $filePath, int $maxHistory = 0, string $tempDir = &#039;&#039;, bool $deferWrites = false): ?self</code></td><td>Graceful-degradation entry point for host startup (finding 020).</td></tr>
+<tr><td><code>__construct(string $filePath, int $maxHistory = 0, string $tempDir = &#039;&#039;, bool $deferWrites = false, ?string $baseDir = null)</code></td><td></td></tr>
+<tr><td><code>static tryOpen(string $filePath, int $maxHistory = 0, string $tempDir = &#039;&#039;, bool $deferWrites = false, ?string $baseDir = null): ?self</code></td><td>Graceful-degradation entry point for host startup (finding 020).</td></tr>
 <tr><td><code>path(): string</code></td><td>The path this history file was opened over. Lets a host report WHERE persistence failed (after a null tryOpen) or where a loaded session&#039;s history actually lives, without catching and parsing an exception message out of a constructor call.</td></tr>
+<tr><td><code>droppedOversizedLines(): int</code></td><td>How many over-long rows the last load() pass dropped whole under the bounded-read law (P2-10, ported from the sugar-quickpick guard): a row that filled READ_CHUNK_BYTES without a terminating newline is discarded undivided and counted here, never decoded in parts. The count is surfaced, never silent — a host that wants to warn about a corrupt history file reads this after construction.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>__clone()</code></td><td></td></tr>
 <tr><td><code>push(string $line): void</code></td><td>Append $line to the history and update the in-memory state.</td></tr>

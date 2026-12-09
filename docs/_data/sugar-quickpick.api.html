@@ -72,14 +72,6 @@
 <tr><td><code>withNumbered(bool $numbered = true): self</code></td><td>Turn the printed ordinals on or off (-073).</td></tr>
 <tr><td><code>withFilterFn(\Closure $fn): self</code></td><td></td></tr>
 <tr><td><code>withRanker(?FuzzyMatcher $matcher): self</code></td><td>Set (or clear, with null) a sugar-fuzzy ranker. When set, a non-empty filter text ranks items by descending fuzzy score (true subsequence match) instead of the default contiguous-substring/anchor filter, and match highlighting follows the scored indices. The custom filterFn still applies as a predicate. Pass null to restore the default substring behaviour.</td></tr>
-<tr><td><code>setPrompt(string $prompt): self</code></td><td></td></tr>
-<tr><td><code>setMatchStyle(string $ansiStyle): self</code></td><td></td></tr>
-<tr><td><code>setWindowHeight(int $h): self</code></td><td></td></tr>
-<tr><td><code>setWindowWidth(int $w): self</code></td><td></td></tr>
-<tr><td><code>setOffset(int $x, int $y): self</code></td><td></td></tr>
-<tr><td><code>setItemFormatter(\Closure $fn): self</code></td><td></td></tr>
-<tr><td><code>setFilterFn(\Closure $fn): self</code></td><td></td></tr>
-<tr><td><code>setRanker(?FuzzyMatcher $matcher): self</code></td><td></td></tr>
 <tr><td><code>withBorder(?Border $border): self</code></td><td>Apply a border from sugar-style.</td></tr>
 <tr><td><code>withStyle(?Style $style): self</code></td><td>Apply a style from sugar-style.</td></tr>
 <tr><td><code>withHelpBar(?HelpBar $helpBar): self</code></td><td>Attach a help bar below the filter list.</td></tr>
@@ -97,6 +89,9 @@
 <tr><td><code>cursorDown(int $n = 1): self</code></td><td></td></tr>
 <tr><td><code>cursorTop(): self</code></td><td></td></tr>
 <tr><td><code>cursorBottom(): self</code></td><td></td></tr>
+<tr><td><code>rowZoneId(int $index): string</code></td><td>The zone id a host should attach to the row at filtered ordinal $index.</td></tr>
+<tr><td><code>itemAtRowZoneId(string $zoneId): ?Item</code></td><td>Resolve a row hit back to the Item it targets, or null when the hit is foreign, malformed, or STALE (the row list narrowed since the frame that carried the zone was painted).</td></tr>
+<tr><td><code>clickRow(int $index): self</code></td><td>Aim the cursor at the row the user clicked; selected() then answers that item. The index is a filtered ordinal — pair it with itemAtRowZoneId() from the same hit, never with a raw screen row, which would count header and hint rows too.</td></tr>
 <tr><td><code>isShown(): bool</code></td><td></td></tr>
 <tr><td><code>cursor(): int</code></td><td></td></tr>
 <tr><td><code>filterText(): string</code></td><td></td></tr>
@@ -151,22 +146,6 @@
 <tr><td><code>show(): self</code></td><td></td></tr>
 <tr><td><code>hide(): self</code></td><td></td></tr>
 <tr><td><code>isVisible(): bool</code></td><td></td></tr>
-</tbody>
-</table>
-<h3>SugarCraft\QuickPick\History</h3>
-<h4 id="api-sugarcraft-quickpick-history-filehistory"><code>FileHistory</code> <small>class</small></h4>
-<p>File-backed persistent history for QuickPick items.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(string $path, ?string $baseDir = null, ?int $maxEntries = null)</code></td><td></td></tr>
-<tr><td><code>static new(string $path, ?string $baseDir = null, ?int $maxEntries = null): self</code></td><td>House factory (<code>::new()</code>), mirroring \SugarCraft\QuickPick\QuickPick::new(): same signature as the constructor, which stays public (the docs promise a bare construction site).</td></tr>
-<tr><td><code>append(Item $item): void</code></td><td>Append an item to the history file.</td></tr>
-<tr><td><code>appendDistinct(Item $item): void</code></td><td>Append with last-wins dedupe, then trim to the newest cap: the managed row set for hosts that treat history as a MRU list (-030).</td></tr>
-<tr><td><code>all(): array</code></td><td>Read all items from the history file.</td></tr>
-<tr><td><code>droppedOversizedLines(): int</code></td><td>How many rows the last read pass (all() or appendDistinct()) dropped as oversized.</td></tr>
-<tr><td><code>clear(): void</code></td><td>Clear the history file.</td></tr>
-<tr><td><code>path(): string</code></td><td>Get the path to the history file.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\QuickPick\Support</h3>
