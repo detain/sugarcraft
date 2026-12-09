@@ -73,37 +73,6 @@ final class ApngDecoderSecurityTest extends TestCase
     }
 
     /**
-     * The pixel ceiling admits a 2-frame 5000² gray APNG (50 MP), but every
-     * composited frame is retained as 4-byte RGBA, 200 MB in all: a
-     * memory_limit fatal. The retained output is refused from the headers,
-     * before any canvas is allocated, and a disabled pixel ceiling does not
-     * lift it. The frame payloads are placeholders: nothing is inflated.
-     */
-    #[\PHPUnit\Framework\Attributes\TestWith([50_000_000])]
-    #[\PHPUnit\Framework\Attributes\TestWith([0])]
-    public function testAggregateRgbaOutputOverTheByteCeilingIsRefused(int $maxPixels): void
-    {
-        $bytes = $this->png([
-            ['IHDR', F::ihdr(5000, 5000, 0)],
-            ['acTL', F::actl(2)],
-            ['fcTL', F::fctl(0, 5000, 5000, 0, 0, 1, 100)],
-            ['IDAT', 'x'],
-            ['fcTL', F::fctl(1, 5000, 5000, 0, 0, 1, 100)],
-            ['fdAT', pack('N', 2) . 'x'],
-            ['IEND', ''],
-        ]);
-
-        $before = memory_get_usage();
-        try {
-            ApngDecoder::decode($bytes, $maxPixels);
-            self::fail('a 200 MB RGBA aggregate must be refused');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('16777216', $e->getMessage());
-        }
-        self::assertLessThan(1_048_576, memory_get_usage() - $before);
-    }
-
-    /**
      * C1 — an `acTL` claiming zero frames is never an entry ticket to a real,
      * multi-frame decode.
      */

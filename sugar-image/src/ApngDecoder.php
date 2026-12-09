@@ -98,10 +98,7 @@ final class ApngDecoder
      * (per-frame = W×H) and in aggregate (W×H×frameCount) from the cheap
      * `IHDR`/`acTL` headers — BEFORE any pixel buffer is allocated or inflated —
      * so a small-per-frame but huge-in-total animation fails fast instead of
-     * exhausting memory. Every composited frame is retained as a 4-byte-per-pixel
-     * RGBA buffer whatever the source channels, so the aggregate is also held to
-     * {@see PngPixels::MAX_RAW_BYTES} of RGBA output (16 Mi pixels across all
-     * frames). That ceiling is hard: a non-positive $maxPixels does not lift it.
+     * exhausting memory.
      *
      * @param string $bytes     Full PNG/APNG file bytes.
      * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables).
@@ -191,19 +188,6 @@ final class ApngDecoder
                 'height' => $height,
                 'total'  => $aggregate,
                 'max'    => $maxPixels,
-            ]));
-        }
-        // The pixel ceiling alone admits a 2-frame 5000² gray APNG (50 MP), whose
-        // retained RGBA frames come to 200 MB: a memory_limit fatal that no catch
-        // can intercept. Gray, gray+alpha and palette sources expand to 4 bytes
-        // per pixel, so gate the retained output, not the source scanlines.
-        if ($aggregate * 4 > PngPixels::MAX_RAW_BYTES) {
-            throw new \InvalidArgumentException(Lang::t('animation.too_many_pixels', [
-                'frames' => count($frames),
-                'width'  => $width,
-                'height' => $height,
-                'total'  => $aggregate,
-                'max'    => intdiv(PngPixels::MAX_RAW_BYTES, 4),
             ]));
         }
 

@@ -99,6 +99,19 @@ final readonly class MaskIngest
      */
     public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES, ?int $maxPixels = null): self
     {
+        // ImageIngress decodes the whole body through GD before it returns, and a
+        // 49 MP mask allocates about 196 MB there: a memory_limit fatal on the
+        // picker's key press. The cap is checked on the header geometry first.
+        // stream_is_local() keeps a URL shape away from the header read, so
+        // ImageIngress still refuses it with its own message.
+        $candidate = trim($path);
+        if ($maxPixels !== null && stream_is_local($candidate) && is_file($candidate)) {
+            $header = @getimagesize($candidate);
+            if (\is_array($header)) {
+                self::refuseOverPixels(basename($candidate), $header[0], $header[1], $maxPixels);
+            }
+        }
+
         return self::classify(ImageIngress::fromPath($path, $maxBytes), $maxPixels);
     }
 
@@ -137,13 +150,8 @@ final readonly class MaskIngest
     {
         // ImageIngress already holds the geometry, so the cap refuses before the
         // per-byte PngPixels decode or the GD pixel walk spends any time.
-        if ($maxPixels !== null && $source->width * $source->height > $maxPixels) {
-            throw new \InvalidArgumentException(Lang::t('media.mask.over_interactive_pixels', [
-                'name' => $source->name(),
-                'width' => $source->width,
-                'height' => $source->height,
-                'limit' => $maxPixels,
-            ]));
+        if ($maxPixels !== null) {
+            self::refuseOverPixels($source->name(), $source->width, $source->height, $maxPixels);
         }
 
         // PngPixels is the one PNG reader. It returns null, never throws, for every
@@ -169,6 +177,19 @@ final readonly class MaskIngest
         }
 
         return new self($source, $verdict[0], $verdict[1]);
+    }
+
+    /** @throws \InvalidArgumentException when width×height is over $maxPixels */
+    private static function refuseOverPixels(string $name, int $width, int $height, int $maxPixels): void
+    {
+        if ($width * $height > $maxPixels) {
+            throw new \InvalidArgumentException(Lang::t('media.mask.over_interactive_pixels', [
+                'name' => $name,
+                'width' => $width,
+                'height' => $height,
+                'limit' => $maxPixels,
+            ]));
+        }
     }
 
     /**

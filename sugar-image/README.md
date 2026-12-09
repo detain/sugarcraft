@@ -172,7 +172,7 @@ Codec matrix (sugar-image native paths only):
 
 | Container | sugar-image native | Notes |
 |---|---|---|
-| PNG (still + APNG) | ✅ decode | APNG frames via `fromAnimatedFile()` → an `Animation`; the retained RGBA frames are capped at 64 MiB in aggregate (`PngPixels::MAX_RAW_BYTES`, 16 Mi pixels across all frames) |
+| PNG (still + APNG) | ✅ decode | APNG frames via `fromAnimatedFile()` → an `Animation` |
 | JPEG, static GIF | ✅ decode | GIF animates via `fromAnimatedFile()` → an `Animation` |
 | WebP — static (VP8/VP8L/VP8X) | ✅ decode | via `fromString()` only — `fromFile()`'s declared-MIME allowlist is png/jpeg/gif; needs an ext-gd WebP build |
 | BMP | ✅ decode | via `fromString()` only — `fromFile()` refuses it: its declared-MIME allowlist is png/jpeg/gif |

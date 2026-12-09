@@ -812,9 +812,6 @@ final class ImageSource
       *   • MAX_PIXELS is enforced per frame AND in aggregate (frames × total
       *     pixels) so an animation that is small per-frame but huge across frames
       *     — the classic decompression bomb — is refused before it exhausts memory.
-      *   • The APNG path also holds its retained RGBA frames (4 bytes per pixel,
-      *     whatever the source channels) to {@see PngPixels::MAX_RAW_BYTES} in
-      *     aggregate, a hard ceiling a non-positive $maxPixels does not lift.
       *   • The APNG path reconciles its `acTL` attestation against the frames the
       *     stream actually carries, and the GIF path reconciles a structural
       *     descriptor count against the decoder's output, so neither can be fooled
