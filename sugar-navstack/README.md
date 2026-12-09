@@ -196,9 +196,21 @@ on VISIBLE CELLS, so SGR escape bytes are excluded and a styled trail elides
 exactly where the plain one does. The honest exception is the cut: when the cap
 forces a crumb to be truncated, the cut returns a plain byte-prefix (sugar-core
 `Width::truncate`), so the styling of a TRUNCATED crumb does not survive the
-cut — uncut crumbs pass through byte-for-byte untouched. All `set*` methods
-mutate and return `$this`; `withScanner()` is the one clone-returning method.
+cut — uncut crumbs pass through byte-for-byte untouched.
 `scan()`'s `row:` is 1-based — a `row: 0` is silently coerced to the first row.
+
+**Typed state (P2-5).** The bar's configuration (separator, truncator, width
+cap, zone prefix, empty label, item renderer, scanner) lives in an immutable
+`BreadcrumbSettings` value object, and what the last render painted (visible
+stack indices, scan state, left-elision cost, row offset, reflected focus)
+lives in an immutable `Frame`. The `set*` methods retune this bar in place and
+return `$this` — hosts written before P2-5 observe exactly the old behavior.
+The canonical family is `with*`: `withSeparator()`, `withTruncator()`,
+`withMaxWidth()`, `withZonePrefix()`, `withEmptyLabel()`,
+`withItemRenderer()`, `withFocusedIndex()`, and `withScanner()` each derive a
+NEW bar and leave the receiver untouched, validating at the door with the same
+refusals. New code should prefer the `with*` verbs; mixing both on one bar is
+legal and predictable (the slots are swapped, never shared-mutated).
 
 ### Click-Region Tracking
 
@@ -323,6 +335,13 @@ negative, or elided off the left edge is treated as no selection, and
 `focusedIndex()` reports what the most recent render actually reflected.
 Pair it with `visibleIndices()`: a key handler that sets focus is guaranteed
 to see, from one accessor, whether the selection survived the width math.
+The walking itself is built in: `focusFirst()`, `focusPrevious()`,
+`focusNext()`, and `focusLast()` move the intent among the VISIBLE crumbs —
+clamped at both ends (never wrapping), no-ops while nothing is visible, and
+fresh-starting at the first (or last) visible crumb when the stored intent is
+absent or was elided away. Like `setFocusedIndex()` they retune the bar in
+place and return `$this`; `withFocusedIndex()` is the immutable twin. Focus
+stays intent until a render reflects it.
 
 ## Accessibility & terminals
 
@@ -368,7 +387,7 @@ verb-named `pushDirectory` is a deprecated forwarder to it, NS-26) returns a NEW
 "immutable" suggests in one way: the item list carries the same
 `NavigationItem` objects (titles and payloads are readonly, so sharing is
 safe to read). The renderer does NOT leak: every derived Shell gets its own
-copy of the (mutable-by-design) `Breadcrumb`, so `setSeparator()`-style
+copy of the `Breadcrumb` (typed state, retunable in place — P2-5), so `setSeparator()`-style
 configuration on one Shell is invisible to its ancestors — pass a bar
 deliberately through `withBreadcrumb()` when you WANT one shared instance.
 The class docblock spells out the full boundary. Usage:
