@@ -90,6 +90,27 @@
 <tr><td><code>height(): int</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-animation-gifencoder"><code>GifEncoder</code> <small>final class</small></h4>
+<p>Pure-PHP GIF89a encoder with dirty-rectangle frame differencing.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>withLoops(int $loops): self</code></td><td>Loop count for the NETSCAPE extension: 0 = infinite (default), 1 = play once (the block is omitted entirely — the most compatible spelling), n &gt;= 2 = n plays.</td></tr>
+<tr><td><code>withDifferencing(bool $enabled): self</code></td><td>Transmit only the changed rect per frame (default) or a full-frame rect for every frame. False is the A/B reference mode the decode-back tests use to prove differencing equivalence.</td></tr>
+<tr><td><code>encode(iterable $frames): string</code></td><td>Encode the animation as complete GIF89a bytes.</td></tr>
+<tr><td><code>static isAvailable(): bool</code></td><td>Whether the GD-backed frame source is usable on this host. Encoding from GifFrame::new() needs no GD at all; this mirrors the lineage&#039;s availability probe.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-animation-gifframe"><code>GifFrame</code> <small>final class</small></h4>
+<p>One source frame for GifEncoder: a row-major RGB24 raster plus the milliseconds it should stay on screen.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $width, int $height, array $pixels, int $delayMs = self::DEFAULT_DELAY_MS): self</code></td><td></td></tr>
+<tr><td><code>static fromGdImage(\GdImage $image, int $delayMs = self::DEFAULT_DELAY_MS): self</code></td><td>Snapshot a GD image — truecolor or palette — into a frame.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-animation-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-animation.</p>
 <h4 id="api-sugarcraft-animation-player"><code>Player</code> <small>final class</small></h4>

@@ -97,6 +97,39 @@ if ($art !== null && $art->isAnimated()) {
 
 Caveat: parsed cells keep C0 control bytes that were not part of an escape sequence as literal glyph data — echoing `$cell->glyph` raw replays them to your terminal (an audible nuisance at best, cursor/log injection at worst). `sgrText()` is the safe reconstruction: it re-emits only the canonical SGR runs and the glyphs. For a self-contained GIF run, `php examples/play.php` generates a tiny synthetic animated GIF and plays it end-to-end through both presets.
 
+## GIF encoding (GifEncoder / GifFrame)
+
+`GifEncoder` is the family's pure-PHP GIF89a writer (ported from candy-vcr's
+PhpGifEncoder lineage): histogram-quantized per-frame local colour tables,
+an integer-keyed LZW trie, and the NETSCAPE2.0 looping extension. Output is
+host-invariant — palette order is a pure function of the frame's colour
+multiset (count DESC, RGB ASC), so the same rasters emit the same bytes on
+every machine, which is what makes the golden pins safe.
+
+Its headline is **dirty-rect frame differencing**: consecutive frames are
+compared at RGB level and only the bounding box of changed pixels ships;
+unchanged pixels keep the previous frame's display (disposal NONE). A frame
+whose pixels changed nowhere still transmits its delay as a 1×1 rect —
+dropping frames would lie about animation timing. The decoded display is
+pixel-identical to full-frame encoding (`withDifferencing(false)` is the A/B
+reference mode the decode-back tests drive), and the stream is strictly
+smaller whenever motion is local.
+
+```php
+use SugarCraft\Animation\GifEncoder;
+use SugarCraft\Animation\GifFrame;
+
+$gif = GifEncoder::new()
+    ->withLoops(0)                                  // 0 = forever, 1 = play once (omits NETSCAPE), n = n plays
+    ->encode([
+        GifFrame::fromGdImage($canvas0, delayMs: 90), // bulk BMP raster read
+        GifFrame::new(6, 4, $rowMajorRgb24, 90),      // or feed flat pixels, no GD needed
+    ]);
+```
+
+Per-frame transparency is intentionally not emitted (every GCE says
+"opaque"), mirroring the lineage; alpha is stripped at the frame door.
+
 ## Implementation notes
 
 The decoder is hand-rolled over the GIF89a byte stream — it never loads the whole animation into a `GdImage` at once — and uses PHP's `imagecreatefromstring()` for per-frame in-memory extraction; no temporary files are written. The walk:
@@ -120,6 +153,10 @@ The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output
 | `Player`          | SugarCraft Model — index + paused + preset + renderer state, driven by an ABSOLUTE prefix-sum schedule: each tick arms the DISTANCE to the next frame deadline, so slow renders cost lateness, never drift (late ticks skip ahead). Periods are the per-frame GIF delays (centiseconds) floored at 1cs, or a uniform 1/fps override via `withFixedFps()` (rates above the advertised `MAX_FPS` ceiling clamp to it); `withMaxSeconds()` bounds total play time with a model-side deadline (no wall-clock kill) — the total folds every re-anchored segment into a carried elapsed, so periodic pausing, `←`/`→` stepping and a `withFrames()` reload can no longer restart the count and launder the bound. `withLoops()`/`playOnce()` bound playthroughs on the same schedule — the stop rides the tick that crosses the final lap boundary, last frame left displayed, with forced-advance wraps counted through a carried lap counter. `withWatch()` re-runs a host probe every `WATCH_POLL_SECONDS` — chicle's 10 ms re-stat cycle as an event-loop timer, never a sleep — and `withFrames()` rebinds the stream in place on reload: position resets, policy survives. Handles `WindowSizeMsg` by re-clamping the renderer to the new viewport (rows-1 for the status line). |
 | `TickMsg`         | Frame-tick message produced by the Cmd.                                                            |
 | `WatchMsg`        | Watch-poll message, armed by the Player itself and re-armed after every run (including reloads and failed reads).                                                            |
+
+| `GifEncoder`      | Pure-PHP GIF89a writer (`SA-P3-2`): `GifEncoder::new()->withLoops($n)->encode($frames)` returns the complete byte stream — header without GCT, per-frame GCE + descriptor + 256-entry LCT + 8-bit LZW. Dirty-rect differencing ships only the changed bounding box per frame (zero-change frames keep a 1×1 rect so delays survive); `withDifferencing(false)` is the full-frame reference mode. Palette quantization is count DESC / RGB ASC with nearest-neighbour snapping (ties lowest index) — host-invariant, golden-pinned. |
+| `GifFrame`        | Value object for one encoder input: row-major 0xRRGGBB pixels + `delayMs`. `fromGdImage()` reads the whole raster in one bulk pass; `new()` takes flat pixels so encoding works without ext-gd. |
+| `PixelRows`       | `@internal` bulk raster reader: `imagebmp()` 24-bit rows (bottom-up + stride undone) — truecolor pixels match the masked `imagecolorat()` value byte-for-byte, palette pixels come back as colour-table resolutions (not indices), which is exactly what the colour-hungry paths need; alpha-carrying canvas paths keep their per-pixel loops on purpose. |
 
 ## Test
 
