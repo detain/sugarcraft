@@ -32,4 +32,29 @@ final class PumpDeadlineExceededExceptionTest extends TestCase
         $this->assertFalse($e->childRunning);
         $this->assertStringContainsString('exited during the final drain', $e->getMessage());
     }
+
+    public function testForSessionsCarriesTheMeasurementsAndNamesThem(): void
+    {
+        $e = PumpDeadlineExceededException::forSessions(3.0, 3.0049, 128, true, 2);
+
+        $this->assertInstanceOf(PtyException::class, $e);
+        $this->assertSame(3.0, $e->deadlineSec);
+        $this->assertSame(3.0049, $e->elapsedSec);
+        $this->assertSame(128, $e->readBytes);
+        $this->assertTrue($e->childRunning);
+        $this->assertStringContainsString('MultiPump::run()', $e->getMessage());
+        $this->assertStringContainsString('2 session(s)', $e->getMessage());
+        $this->assertStringContainsString('3.000s exit deadline', $e->getMessage());
+        $this->assertStringContainsString('3.005s elapsed', $e->getMessage());
+        $this->assertStringContainsString('128 bytes read from the masters', $e->getMessage());
+        $this->assertStringContainsString('still running', $e->getMessage());
+    }
+
+    public function testForSessionsSaysWhenNoChildIsStillRunning(): void
+    {
+        $e = PumpDeadlineExceededException::forSessions(1.0, 1.2, 0, false, 1);
+
+        $this->assertFalse($e->childRunning);
+        $this->assertStringContainsString('none of their children is still running', $e->getMessage());
+    }
 }

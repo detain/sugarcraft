@@ -46,8 +46,9 @@ use SugarCraft\Pty\PumpOptions;
  *   `sugar-pty/tests/Support/HangWatchdog` — inside the process a pump
  *   test can only hang, never fail).
  *
- * The same contract binds {@see MultiPump::run()} (which also takes a
- * `run($pumpDeadlineUs)` bound) and the {@see ReactPump} promise (bound by
+ * The same contract binds {@see MultiPump::run()} (which takes a resumable
+ * `$pumpDeadlineUs` bound and an `$exitDeadlineSec` that throws the same
+ * typed exception) and the {@see ReactPump} promise (bound by
  * `stop()`/cancellation, or by the same `$pumpDeadlineUs` option).
  *
  * ## Draining a live child

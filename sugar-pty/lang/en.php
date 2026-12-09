@@ -48,6 +48,8 @@ return [
     'pump.exit_deadline_exceeded' => 'PosixPump::run(): the child did not exit within its {deadline}s exit deadline ({elapsed}s elapsed, {read} bytes read from the master); it is {state}, and the caller owns the kill and the reap',
     'pump.exit_deadline_invalid' => 'PosixPump::run() exitDeadlineSec must be a finite number of seconds > 0, got {value}',
     'pump.exit_deadline_no_child' => 'PosixPump::run() exitDeadlineSec bounds the wait for a child to exit, so it needs a child; none was passed',
+    'multi.exit_deadline_exceeded' => 'MultiPump::run(): {live} session(s) did not finish within the {deadline}s exit deadline ({elapsed}s elapsed, {read} bytes read from the masters); {state}, and the caller owns the kill, the reap and the remove',
+    'multi.exit_deadline_invalid' => 'MultiPump::run() exitDeadlineSec must be a finite number of seconds > 0, got {value}',
     'multi.select_failed'      => 'stream_select() failed inside MultiPump::tick() — this is an error, not a timeout: {detail}',
     'windows.child.bridge_only' => 'ConPtyChild exposes only the pid property bridge, got ${name}',
     'windows.child.infinite_timeout' => 'the INFINITE wait on child process handle {handle} unexpectedly returned WAIT_TIMEOUT',

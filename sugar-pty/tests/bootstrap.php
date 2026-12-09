@@ -45,8 +45,10 @@ foreach (\SugarCraft\Core\Util\LegacyEnv::import(['CANDY_PTY_' => 'SUGAR_PTY_'])
 // FAIL with a name instead of stalling forever with none. Round 55's merged
 // floor take hung here for nine minutes at ~test 363/608 and had to be killed
 // by pid; several loops this suite drives (PosixPump::pump()'s `while (true)`,
-// MultiPump::run()'s `while (!allDone())`) have no deadline of their own, so a
-// test built on them can only hang, never fail.
+// MultiPump::run()'s `while (!allDone())`) have no deadline of their own unless
+// the caller passes one (run()'s `$exitDeadlineSec` on both throws a typed
+// PumpDeadlineExceededException), so a test built on an unbounded run can only
+// hang, never fail.
 //
 // Installed AFTER LoopPin above because the watchdog spawns a process and
 // LoopPin must be the first thing to touch Loop::get().

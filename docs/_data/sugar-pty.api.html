@@ -306,12 +306,13 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-exception-pumpdeadlineexceededexception"><code>PumpDeadlineExceededException</code> <small>final class</small></h4>
-<p>Raised when \SugarCraft\Pty\Posix\PosixPump::run() is given an exit deadline and the child has not exited when it lapses.</p>
+<p>Raised when \SugarCraft\Pty\Posix\PosixPump::run() is given an exit deadline and the child has not exited when it lapses, or when \SugarCraft\Pty\Posix\MultiPump::run() is given one and a session is still not done when it lapses.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(string $message, public readonly float $deadlineSec, public readonly float $elapsedSec, public readonly int $readBytes, public readonly bool $childRunning)</code></td><td></td></tr>
 <tr><td><code>static forChild(float $deadlineSec, float $elapsedSec, int $readBytes, bool $childRunning): self</code></td><td>Build the exception for a run whose exit deadline lapsed.</td></tr>
+<tr><td><code>static forSessions(float $deadlineSec, float $elapsedSec, int $readBytes, bool $childRunning, int $liveSessions): self</code></td><td>Build the exception for a \SugarCraft\Pty\Posix\MultiPump::run() whose exit deadline lapsed with sessions still not done.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-exception-unsupportedplatformexception"><code>UnsupportedPlatformException</code> <small>final class</small></h4>
@@ -390,7 +391,7 @@
 <tr><td><code>remove(int $id): bool</code></td><td>Drop a session from the multiplexer. Does NOT close the master — the caller owns its lifecycle. Returns false when the id is not registered (idempotent, safe in finally blocks).</td></tr>
 <tr><td><code>size(): int</code></td><td>Number of sessions currently registered.</td></tr>
 <tr><td><code>has(int $id): bool</code></td><td>Whether session $id is registered.</td></tr>
-<tr><td><code>run(?int $pumpDeadlineUs = null): array</code></td><td>Run the multiplexer until every registered session is done (child exited or master EOF&#039;d). Returns a map of session-id → exit code (null when there was no child or the child had not captured an exit code at teardown).</td></tr>
+<tr><td><code>run(?int $pumpDeadlineUs = null, ?float $exitDeadlineSec = null): array</code></td><td>Run the multiplexer until every registered session is done (child exited or master EOF&#039;d). Returns a map of session-id → exit code (null when there was no child or the child had not captured an exit code at teardown).</td></tr>
 <tr><td><code>runAsync(?LoopInterface $loop = null): PromiseInterface</code></td><td>Non-blocking variant of run(): drives every registered session through the React event loop (one ReactPump per session, master → stdoutSink, no stdin — same output-only model as the sync multiplexer) and returns a promise that resolves with the same session-id → exit-code map once every child has exited / every master has EOF&#039;d.</td></tr>
 <tr><td><code>tick(): int</code></td><td>Single iteration of the multiplexer: select across every live master (and every owed sink), drain bytes from those that are ready, fire idle callbacks otherwise. Returns the number of ready masters that were drained on this tick (0 on idle / no live sessions).</td></tr>
 <tr><td><code>allDone(): bool</code></td><td>Returns true when every session has reached its <code>done</code> flag. Sessions whose child has exited stay live until the flush deadline lapses inside tick() — that&#039;s where the post-child master drain happens.</td></tr>

@@ -8,6 +8,7 @@ use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
 use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Contract\MasterPty;
+use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
 use SugarCraft\Pty\Lang;
 use SugarCraft\Pty\PumpOptions;
 use SugarCraft\Pty\PtyException;
@@ -39,6 +40,9 @@ final class MultiPump
     private array $sessions = [];
 
     private int $nextId = 0;
+
+    /** Bytes read from every master since construction; run() reports its own share. */
+    private int $readBytes = 0;
 
     /**
      * Register a master / stdout-sink pair (and optional child handle)
@@ -108,33 +112,78 @@ final class MultiPump
      *
      * ## Caller-bounding contract (E717)
      *
-     * Carries no internal deadline; callers MUST bound. With the default
-     * `$pumpDeadlineUs = null` the loop only finishes once every session
-     * reaches its done state, so one live-but-silent child pins the whole
-     * multiplexer forever. Pass `$pumpDeadlineUs` (microseconds from this
-     * call) for an opt-in bound: on expiry run() returns the partial exit
-     * map WITHOUT marking anything done — sessions stay live and a later
-     * run() call resumes draining them. Nothing is killed.
+     * Carries no internal deadline unless one is passed; callers MUST
+     * bound. With both deadlines null the loop only finishes once every
+     * session reaches its done state, so one live-but-silent child pins the
+     * whole multiplexer forever. Two opt-in bounds, both measured from this
+     * call:
      *
-     * @param int<1, max>|null $pumpDeadlineUs optional wall-clock bound for
-     *                                         this drive of the loop, in
-     *                                         microseconds from call time
+     * - `$pumpDeadlineUs` (microseconds) hands control back: on expiry run()
+     *   returns the partial exit map WITHOUT marking anything done, sessions
+     *   stay live and a later run() call resumes draining them. This is the
+     *   supervisor's slice of a longer drive.
+     * - `$exitDeadlineSec` (seconds) is the whole run's budget and fails
+     *   loudly: if any session is still not done when it lapses, run() throws
+     *   {@see PumpDeadlineExceededException} (deadline, elapsed time, bytes
+     *   read from the masters during this call, whether a child is still
+     *   running). Sessions stay registered, so the caller can kill, reap and
+     *   remove them.
+     *
+     * If both are set, whichever lapses first decides. Nothing is ever killed.
+     *
+     * @param int<1, max>|null $pumpDeadlineUs  optional wall-clock bound for
+     *                                          this drive of the loop, in
+     *                                          microseconds from call time
+     * @param float|null       $exitDeadlineSec optional seconds every session
+     *                                          has to finish; null = none
      * @return array<int, int|null>
+     *
+     * @throws PumpDeadlineExceededException a session outlived `$exitDeadlineSec`
+     * @throws \InvalidArgumentException     a deadline is not > 0 (or not finite)
      */
-    public function run(?int $pumpDeadlineUs = null): array
+    public function run(?int $pumpDeadlineUs = null, ?float $exitDeadlineSec = null): array
     {
         if ($pumpDeadlineUs !== null && $pumpDeadlineUs <= 0) {
             throw new \InvalidArgumentException(
                 "pumpDeadlineUs must be > 0 or null (unbounded); got {$pumpDeadlineUs}"
             );
         }
+        if ($exitDeadlineSec !== null && (!\is_finite($exitDeadlineSec) || $exitDeadlineSec <= 0.0)) {
+            throw new \InvalidArgumentException(Lang::t('multi.exit_deadline_invalid', [
+                'value' => \var_export($exitDeadlineSec, true),
+            ]));
+        }
+        $startedAt = \microtime(true);
+        $readAtStart = $this->readBytes;
         $deadlineAt = $pumpDeadlineUs === null
             ? null
-            : \microtime(true) + $pumpDeadlineUs / 1_000_000;
+            : $startedAt + $pumpDeadlineUs / 1_000_000;
+        $exitDeadlineAt = $exitDeadlineSec === null ? null : $startedAt + $exitDeadlineSec;
 
         while (!$this->allDone()) {
-            if ($deadlineAt !== null && \microtime(true) >= $deadlineAt) {
+            $now = \microtime(true);
+            if ($deadlineAt !== null && $now >= $deadlineAt) {
                 break;
+            }
+            if ($exitDeadlineAt !== null && $now >= $exitDeadlineAt) {
+                $live = 0;
+                $childRunning = false;
+                foreach ($this->sessions as $session) {
+                    if ($session->isDone()) {
+                        continue;
+                    }
+                    $live++;
+                    if ($session->child !== null && !$session->child->exited()) {
+                        $childRunning = true;
+                    }
+                }
+                throw PumpDeadlineExceededException::forSessions(
+                    (float) $exitDeadlineSec,
+                    $now - $startedAt,
+                    $this->readBytes - $readAtStart,
+                    $childRunning,
+                    $live,
+                );
             }
             $this->tick();
         }
@@ -245,6 +294,7 @@ final class MultiPump
                 }
                 $tail = $session->master->read($session->opts->chunkBytes, 0.01);
                 if ($tail !== null && $tail !== '') {
+                    $this->readBytes += \strlen($tail);
                     if ($session->opts->recorder !== null) {
                         $session->opts->recorder->recordOutput($tail);
                     }
@@ -367,6 +417,7 @@ final class MultiPump
             $session->markDone();
             return;
         }
+        $this->readBytes += \strlen($bytes);
         if ($session->opts->recorder !== null) {
             $session->opts->recorder->recordOutput($bytes);
         }

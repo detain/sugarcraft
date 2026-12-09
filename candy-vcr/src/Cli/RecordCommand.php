@@ -38,6 +38,11 @@ final class RecordCommand implements DocumentedCommand
     private const SIGTERM = 15;
     private const SIGKILL = 9;
 
+    /**
+     * Seconds a child still alive when the pump returns -1 gets to exit on
+     * its own before the SIGTERM/SIGKILL ladder of {@see reapBounded()}.
+     */
+    private const LIVE_CHILD_EXIT_GRACE_SEC = 2.0;
 
     /** Default cassette path when `--output` is omitted. */
     public const DEFAULT_OUTPUT_PATTERN = 'session-%s.cas';
@@ -231,7 +236,20 @@ final class RecordCommand implements DocumentedCommand
                     $pumpOpts,
                 );
                 if ($exitCode === -1) {
-                    $exitCode = $child->wait();
+                    // -1: the pump ended with the child alive, on EPIPE from
+                    // STDOUT (`record -- seq 100000 | head -n 1`) or on the
+                    // stdin-EOF grace. Nothing reads the master after that,
+                    // so a child still writing blocks in a tty write once
+                    // the PTY fills, and a bare wait() never returned. Give
+                    // it a bounded window to exit on its own, which keeps
+                    // the exit code of a child finishing after stdin EOF,
+                    // then run the bounded reap ladder.
+                    $exitAt = \microtime(true) + self::LIVE_CHILD_EXIT_GRACE_SEC;
+                    while (!$child->exited() && \microtime(true) < $exitAt) {
+                        \usleep(10_000);
+                    }
+                    self::reapBounded($child);
+                    $exitCode = $child->exitCode() ?? -1;
                 }
             }
 
