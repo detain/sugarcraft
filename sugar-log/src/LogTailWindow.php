@@ -41,7 +41,9 @@ namespace SugarCraft\Log;
  * - Rotation (SL-ROT-1): when the whole current file fits the window but
  *   holds fewer lines than asked, the kept generations `.1`, `.2`, … are
  *   read through the same window, newest generation first, until the count
- *   is full or a generation is missing. The returned offset is still the
+ *   is full or the walk hits its ceiling: a missing generation, or the
+ *   {@see withMaxGenerations()} bound (default: unlimited, so a missing
+ *   generation alone ends the walk). The returned offset is still the
  *   current file's size, so a resume after a spill behaves exactly as
  *   before it: only the tail bytes of each generation are ever touched.
  *
@@ -57,6 +59,7 @@ final readonly class LogTailWindow
     private function __construct(
         public string $path,
         public int $windowBytes,
+        public int $maxGenerations = \PHP_INT_MAX,
     ) {
     }
 
@@ -85,6 +88,27 @@ final readonly class LogTailWindow
         }
 
         return $this->mutate(['windowBytes' => $bytes]);
+    }
+
+    /**
+     * How many rotated generations {@see lines()} walks back from the
+     * current file. Default {@see \PHP_INT_MAX} keeps the SL-ROT-1 law
+     * (walk to the count or the first missing generation); 0 reads the
+     * current file alone, the shape before rotation was introduced, and a
+     * smaller cap models an application's own keep ceiling, so a file
+     * planted past the retained stack never reaches the answer.
+     *
+     * @throws \InvalidArgumentException When $max is negative.
+     */
+    public function withMaxGenerations(int $max): self
+    {
+        if ($max < 0) {
+            throw new \InvalidArgumentException(
+                Lang::t('reader.negative_count', ['count' => (string) $max]),
+            );
+        }
+
+        return $this->mutate(['maxGenerations' => $max]);
     }
 
     /**
@@ -127,10 +151,11 @@ final readonly class LogTailWindow
         // SL-ROT-1: when the whole current file fit the window but still
         // holds fewer lines than asked, older generations (`path.1`,
         // `path.2`, …) carry the lines the rename left behind. Each is read
-        // through the same byte window, newest generation first, and stops
-        // at the first missing one — the keep ceiling.
+        // through the same byte window, newest generation first. The walk
+        // stops at whichever ceiling comes first: the first missing
+        // generation, or {@see $maxGenerations}.
         if ($from === 0) {
-            for ($i = 1; count($lines) < $n; ++$i) {
+            for ($i = 1; $i <= $this->maxGenerations && count($lines) < $n; ++$i) {
                 $generation = Rotator::generationPath($this->path, $i);
                 $older = $this->windowLines($generation);
 

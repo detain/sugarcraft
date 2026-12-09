@@ -311,4 +311,63 @@ final class LogTailWindowTest extends TestCase
             LogTailWindow::new($current)->withWindowBytes(6)->lines(3),
         );
     }
+
+    public function testWithMaxGenerationsReturnsANewInstance(): void
+    {
+        $tail = LogTailWindow::new('/some/log');
+        $capped = $tail->withMaxGenerations(2);
+
+        self::assertNotSame($tail, $capped);
+        self::assertSame(\PHP_INT_MAX, $tail->maxGenerations);
+        self::assertSame(2, $capped->maxGenerations);
+        self::assertSame('/some/log', $capped->path);
+        self::assertSame(LogTailWindow::WINDOW_BYTES, $capped->windowBytes);
+    }
+
+    public function testWithMaxGenerationsRejectsANegativeCeiling(): void
+    {
+        try {
+            LogTailWindow::new('/some/log')->withMaxGenerations(-1);
+            self::fail('withMaxGenerations(-1) should throw');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString('-1', $e->getMessage());
+        }
+    }
+
+    public function testMaxGenerationsBoundsTheWalkFromTheCurrentFile(): void
+    {
+        $this->file('keep.log.2', "deep\n");
+        $this->file('keep.log.1', "mid\n");
+        $current = $this->file('keep.log', "now\n");
+
+        self::assertSame(
+            [['mid', 'now'], 4],
+            LogTailWindow::new($current)->withMaxGenerations(1)->lines(3),
+        );
+        self::assertSame(
+            [['deep', 'mid', 'now'], 4],
+            LogTailWindow::new($current)->withMaxGenerations(2)->lines(3),
+        );
+        // 0 is the shape before SL-ROT-1: the current file alone.
+        self::assertSame(
+            [['now'], 4],
+            LogTailWindow::new($current)->withMaxGenerations(0)->lines(3),
+        );
+        self::assertSame([['deep', 'mid', 'now'], 4], LogTailWindow::new($current)->lines(3));
+    }
+
+    public function testMaxGenerationsCeilingKeepsAForgottenGenerationUnread(): void
+    {
+        $this->file('wall.log.3', "gone\n");
+        $this->file('wall.log.2', "deep\n");
+        $this->file('wall.log.1', "mid\n");
+        $current = $this->file('wall.log', "now\n");
+
+        // Asking past the ceiling still does not reach past it: `.3` is a
+        // generation the writer's retention policy no longer keeps.
+        self::assertSame(
+            [['deep', 'mid', 'now'], 4],
+            LogTailWindow::new($current)->withMaxGenerations(2)->lines(10),
+        );
+    }
 }

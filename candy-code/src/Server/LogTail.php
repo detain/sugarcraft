@@ -62,6 +62,11 @@ final class LogTail
      * it, the offset taken from the handle that read the window, and an
      * unopenable path answering no lines at offset 0.
      *
+     * The read is the ONE file at $path: the SL-ROT-1 generation walk is
+     * bound off here (cure 2026-12-09) so `serve logs` answers exactly the
+     * bytes of the file it follows and the offset stays that file's size
+     * for a resume. The cross-generation law lives in {@see self::answer()}.
+     *
      * The public surface is kept as it was before the read moved onto the
      * window, for direct callers that do not pre-check: $count is applied
      * as `array_slice($lines, -$count)` over every line in the window, so 0
@@ -81,6 +86,7 @@ final class LogTail
         $target = \realpath($path);
         [$lines, $offset] = LogTailWindow::new($target === false ? $path : $target)
             ->withWindowBytes(self::WINDOW_BYTES)
+            ->withMaxGenerations(0)
             ->lines(\PHP_INT_MAX);
 
         return [\array_slice($lines, -$count), $offset];
@@ -95,9 +101,15 @@ final class LogTail
      *
      * The live file's regular-file shape is the door: absent, or a symlink,
      * fifo or directory planted at `server.log`, and the answer is the empty
-     * list with {@see self::REASON_NO_LOG}. Rotated generations that are
-     * missing or non-regular are simply not read — the live file alone
-     * decides whether a log exists.
+     * list with {@see self::REASON_NO_LOG}. The generations are read as ONE
+     * bounded walk through {@see LogTailWindow}: it stops at the first
+     * missing or non-regular generation, and at the ceiling
+     * {@see StateDir::LOG_FILES} itself keeps (live over `.1` over `.2` —
+     * {@see StateDir::rotateLog()}), so a file planted past the retained
+     * stack never reaches the wire. The live file alone decides whether a
+     * log exists. Cure 2026-12-09 (SL-ROT-1): reading each generation
+     * through its own tail() double-counted the stack and walked past that
+     * ceiling.
      *
      * @return array{lines: list<string>, reason: ?string}
      */
@@ -110,18 +122,14 @@ final class LogTail
 
         $want = \max(1, \min($count, self::MAX_LINES));
 
+        [$lines] = LogTailWindow::new($live)
+            ->withWindowBytes(self::WINDOW_BYTES)
+            ->lines($want);
+
         /** @var list<string> $newestFirst flattened lines, newest first */
         $newestFirst = [];
-        for ($generation = 0; $generation < StateDir::LOG_FILES && \count($newestFirst) < $want; ++$generation) {
-            $path = $generation === 0 ? $live : $live . '.' . $generation;
-            if ($generation > 0 && !self::isRegular($path)) {
-                continue;
-            }
-
-            [$lines] = self::tail($path, $want - \count($newestFirst));
-            for ($index = \count($lines) - 1; $index >= 0 && \count($newestFirst) < $want; --$index) {
-                $newestFirst[] = ErrorLog::flatten($lines[$index]);
-            }
+        for ($index = \count($lines) - 1; $index >= 0 && \count($newestFirst) < $want; --$index) {
+            $newestFirst[] = ErrorLog::flatten($lines[$index]);
         }
 
         /** @var list<string> $kept newest-first subset inside the byte budget */
