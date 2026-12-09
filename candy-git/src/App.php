@@ -15,6 +15,7 @@ use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Clamp;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
+use SugarCraft\Widgets\Confirm\Confirm;
 
 /**
  * Three-pane git TUI: status (left), branches (top right), log (bottom
@@ -108,6 +109,16 @@ final class App implements Model
         public readonly string $rebaseMenuKind = 'rebase',
         /** Key of the destructive action armed for a second confirming press. */
         public readonly ?string $pendingConfirm = null,
+        /**
+         * The sugar-widgets Confirm carrying the live arm's answer state
+         * (DISC-GIT-1): built on the first press from the trigger key, armed
+         * with exactly that key (cancelOnOtherKey stays false so unrelated
+         * navigation neither cancels nor confirms). It is present only while
+         * a Char-triggered arm lives; a non-Char trigger (the cached-side
+         * Space unstage, candy-git-040) keeps the identity gate alone — the
+         * widget refuses multi-event and whitespace affirmatives by design.
+         */
+        public readonly ?Confirm $confirmWidget = null,
         /** Command history for undo/redo. */
         public readonly ?HistoryManager $history = null,
         /** Stash manager overlay (shown when 'S' is pressed). */
@@ -1190,6 +1201,7 @@ final class App implements Model
         ?string $rebaseMenuKind = null,
         ?string $pendingConfirm = null,
         bool $pendingConfirmSet = false,
+        ?Confirm $confirmWidget = null,
         ?string $notice = null,
         ?StashManager $stashManager = null,
         bool $stashManagerSet = false,
@@ -1240,14 +1252,17 @@ final class App implements Model
             mergeTarget: $mergeTarget ?? $this->mergeTarget,
             showRebaseMenu: $showRebaseMenu ?? $this->showRebaseMenu,
             rebaseMenuKind: $rebaseMenuKind ?? $this->rebaseMenuKind,
-            // The armed confirm, its amber notice, and the arm-set sentinel
-            // are one contract (candy-git-047): armConfirm writes the pair,
-            // navigation re-passes the pair, and every other lane drops the
-            // pair by leaving these parameters null — an arm can never
-            // outlive its visible warning, and a visible warning can never
-            // be erased while the arm still lives (the old shared-red-slot
-            // design allowed exactly that: candy-git-002).
+            // The armed confirm, its answer widget, its amber notice, and the
+            // arm-set sentinel are one contract (candy-git-047, DISC-GIT-1):
+            // armConfirm writes the trio, navigation re-passes the trio, and
+            // every other lane drops the trio by leaving these parameters
+            // null — an arm can never outlive its visible warning, a visible
+            // warning can never be erased while the arm still lives (the old
+            // shared-red-slot design allowed exactly that: candy-git-002),
+            // and the widget that answers the arm can never outlive the arm
+            // it belongs to.
             pendingConfirm: $pendingConfirmSet ? $pendingConfirm : null,
+            confirmWidget: $pendingConfirmSet ? $confirmWidget : null,
             notice: $notice,
             stashManager: $stashManagerSet ? $stashManager : ($stashManager ?? $this->stashManager),
             collectingStash: $collectingStash ?? $this->collectingStash,
@@ -1293,6 +1308,7 @@ final class App implements Model
             successMessage: $this->successMessage,
             pendingConfirm: $this->pendingConfirm,
             pendingConfirmSet: true,
+            confirmWidget: $this->confirmWidget,
             notice: $this->notice,
         );
     }
@@ -1319,10 +1335,37 @@ final class App implements Model
         return $this->moveCursor($type === KeyType::PageUp ? -$step : +$step);
     }
 
-    /** Arms a destructive action: the stored key is answered by a matching repeat press, and the amber notice lane shows the request for as long as the arm lives. */
-    private function armConfirm(string $key, string $warning): self
+    /** Arms a destructive action: the stored key is answered by a matching repeat press, and the amber notice lane shows the request for as long as the arm lives. The repeat-press gate is a real sugar-widgets Confirm armed with the trigger key alone (DISC-GIT-1); non-Char triggers carry the identity gate without a widget. */
+    private function armConfirm(string $key, string $warning, ?KeyMsg $trigger = null): self
     {
-        return $this->withAll(pendingConfirm: $key, pendingConfirmSet: true, notice: $warning);
+        $rune = $trigger === null ? null : $this->confirmTriggerRune($trigger);
+        $widget = $rune === null ? null : Confirm::new($warning)
+            ->withAffirmatives([$rune])
+            ->withCancelOnOtherKey(false);
+        return $this->withAll(
+            pendingConfirm: $key,
+            pendingConfirmSet: true,
+            confirmWidget: $widget,
+            notice: $warning,
+        );
+    }
+
+    /**
+     * The single printable rune a trigger press arms the widget with, or
+     * null when the press cannot be an affirmative (named keys, Space,
+     * control chords). Mirrors the sanitising the widget itself performs
+     * so the armed affirmative is exactly the key the amber lane names.
+     */
+    private function confirmTriggerRune(KeyMsg $msg): ?string
+    {
+        if ($msg->type !== KeyType::Char || $msg->ctrl || $msg->alt) {
+            return null;
+        }
+        $rune = mb_strtolower($msg->rune);
+        if (mb_strlen($rune) !== 1 || $rune === ' ' || ctype_cntrl($rune)) {
+            return null;
+        }
+        return $rune;
     }
 
     private function clearConfirm(): self
