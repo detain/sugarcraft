@@ -347,7 +347,7 @@ final class App implements Model
                 return [$this->executeStashApply(), null];
             }
             if ($msg->type === KeyType::Char && $msg->rune === 'p') {
-                return [$this->executeStashPop(), null];
+                return [$this->executeStashPop($msg), null];
             }
             if ($msg->type === KeyType::Char && $msg->rune === 's') {
                 return [$this->startStashPush(false), null];
@@ -356,7 +356,7 @@ final class App implements Model
                 return [$this->startStashPush(true), null];
             }
             if ($msg->type === KeyType::Char && $msg->rune === 'd') {
-                return [$this->executeStashDrop(), null];
+                return [$this->executeStashDrop($msg), null];
             }
             if ($msg->type === KeyType::Up || ($msg->type === KeyType::Char && $msg->rune === 'k')) {
                 return [$this->navigateStash(-1), null];
@@ -562,8 +562,8 @@ final class App implements Model
                 }
                 if ($dv->readOnly && $msg->type === KeyType::Char) {
                 return match ($msg->rune) {
-                    'r' => [$this->executeRevert($dv->commitSha), null],
-                    'R' => [$this->executeResetHard($dv->commitSha), null],
+                    'r' => [$this->executeRevert($dv->commitSha, $msg), null],
+                    'R' => [$this->executeResetHard($dv->commitSha, $msg), null],
                     'v' => $dv->commitSha === ''
                         ? [$this, null]
                         : [$this->withDiffViewer(null)->withCherryPick(CherryPick::collecting()->withCommitRef($dv->commitSha)), null],
@@ -633,7 +633,7 @@ final class App implements Model
             return [$this->toggleStage(), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'a' && $this->pane === Pane::Status) {
-            return [$this->stageAll(), null];
+            return [$this->stageAll($msg), null];
         }
         if ($msg->type === KeyType::Space && $this->pane === Pane::Branches) {
             return [$this->checkoutBranch(), null];
@@ -658,13 +658,13 @@ final class App implements Model
         // to others and a pull merges into the worktree, the same contract
         // discard/delete-drop already keep.
         if ($msg->type === KeyType::Char && $msg->rune === 'f') {
-            return [$this->handleRemote('fetch'), null];
+            return [$this->handleRemote('fetch', $msg), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'p') {
-            return [$this->handleRemote('pull'), null];
+            return [$this->handleRemote('pull', $msg), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'P') {
-            return [$this->handleRemote('push'), null];
+            return [$this->handleRemote('push', $msg), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'A') {
             return [$this->startAmend(), null];
@@ -682,7 +682,7 @@ final class App implements Model
         }
         // Delete branch: D key (branches pane only, not current branch)
         if ($msg->type === KeyType::Char && $msg->rune === 'D' && $this->pane === Pane::Branches) {
-            return [$this->executeDeleteBranch(), null];
+            return [$this->executeDeleteBranch($msg), null];
         }
         // Merge: M key
         if ($msg->type === KeyType::Char && $msg->rune === 'M') {
@@ -1478,7 +1478,7 @@ final class App implements Model
      * panes — fetch/pull move ahead/behind state, push changes what origin
      * knows, and all three are the point of the header summary.
      */
-    private function handleRemote(string $verb): self
+    private function handleRemote(string $verb, KeyMsg $msg): self
     {
         $arm     = 'remote:' . $verb;
         $warning = match ($verb) {
@@ -1486,8 +1486,9 @@ final class App implements Model
             'pull'  => Lang::t('confirm.pull'),
             default => Lang::t('confirm.push'),
         };
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, $warning);
+        [$pressed, $go] = $this->answerArm($arm, $warning, $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
@@ -1535,7 +1536,7 @@ final class App implements Model
     }
 
     /** Runs `git add -A` via the GitDriver, then refreshes the status list. */
-    private function stageAll(): self
+    private function stageAll(KeyMsg $msg): self
     {
         // The sweep must record what it is covering (candy-git-042): the
         // pre-existing staged set becomes the undo recipe, and a partially
@@ -1548,25 +1549,28 @@ final class App implements Model
         // arm embeds the list, so a conflict set that changed mid-session
         // re-arms rather than answering a stale question.
         $markerFiles = $this->git->conflictedPathsCarryingMarkers();
+        $base = $this;
         if ($markerFiles !== []) {
             $arm = 'stageall-markers:' . implode('|', $markerFiles);
-            if ($this->pendingConfirm !== $arm) {
-                $listed = implode(', ', array_slice($markerFiles, 0, 3));
-                if (count($markerFiles) > 3) {
-                    $listed .= ' +' . (count($markerFiles) - 3) . ' more';
-                }
-
-                return $this->armConfirm($arm, Lang::t('confirm.stage_markers', [
-                    'count' => (string) count($markerFiles),
-                    'files' => $listed,
-                ]));
+            $listed = implode(', ', array_slice($markerFiles, 0, 3));
+            if (count($markerFiles) > 3) {
+                $listed .= ' +' . (count($markerFiles) - 3) . ' more';
             }
+
+            [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.stage_markers', [
+                'count' => (string) count($markerFiles),
+                'files' => $listed,
+            ]), $msg);
+            if (!$go) {
+                return $pressed;
+            }
+            $base = $this->clearConfirm();
         }
         try {
             $this->git->stageAll();
-            return $this->withAll(history: $this->requireHistory()->push(HistoryEntry::stageAll($select, $partial)))->refresh();
+            return $base->withAll(history: $base->requireHistory()->push(HistoryEntry::stageAll($select, $partial)))->refresh();
         } catch (\RuntimeException $e) {
-            return $this->withError($e->getMessage());
+            return $base->withError($e->getMessage());
         }
     }
 
@@ -2146,7 +2150,7 @@ final class App implements Model
     }
 
     /** Delete the currently selected branch. */
-    private function executeDeleteBranch(): self
+    private function executeDeleteBranch(KeyMsg $msg): self
     {
         $branch = $this->branches[$this->branchesCursor] ?? null;
         if (!is_array($branch) || !isset($branch['name'])) {
@@ -2162,8 +2166,9 @@ final class App implements Model
         }
         // Branch deletion needs the same armed second press as discard.
         $arm = 'branch:' . $branch['name'];
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, Lang::t('confirm.delete_branch', ['name' => (string) $branch['name']]));
+        [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.delete_branch', ['name' => (string) $branch['name']]), $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
@@ -2417,7 +2422,7 @@ final class App implements Model
         }
     }
 
-    private function executeStashPop(): self
+    private function executeStashPop(KeyMsg $msg): self
     {
         $sm = $this->stashManager;
         if ($sm === null) return $this;
@@ -2426,8 +2431,9 @@ final class App implements Model
         // Pop consumes the entry (apply + drop): arm like a drop, since the
         // stash copy is destroyed either way (candy-git-014).
         $arm = 'stashpop:' . $current->stashRef();
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, Lang::t('confirm.stash_pop', ['ref' => $current->stashRef()]));
+        [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.stash_pop', ['ref' => $current->stashRef()]), $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
@@ -2463,7 +2469,7 @@ final class App implements Model
         }
     }
 
-    private function executeStashDrop(): self
+    private function executeStashDrop(KeyMsg $msg): self
     {
         $sm = $this->stashManager;
         if ($sm === null) return $this;
@@ -2471,8 +2477,9 @@ final class App implements Model
         if ($current === null) return $this;
         // Dropping a stash discards its only copy - arm first.
         $arm = 'stash:' . $current->stashRef();
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, Lang::t('confirm.stash_drop', ['ref' => $current->stashRef()]));
+        [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.stash_drop', ['ref' => $current->stashRef()]), $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
@@ -2543,11 +2550,12 @@ final class App implements Model
     }
 
     /** Revert the displayed commit - armed, press r twice (candy-git-015). */
-    private function executeRevert(string $sha): self
+    private function executeRevert(string $sha, KeyMsg $msg): self
     {
         $arm = 'revert:' . $sha;
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, Lang::t('confirm.revert', ['sha' => $sha]));
+        [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.revert', ['sha' => $sha]), $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
@@ -2563,11 +2571,12 @@ final class App implements Model
     }
 
     /** Move HEAD onto the displayed commit - armed twice (candy-git-015). */
-    private function executeResetHard(string $sha): self
+    private function executeResetHard(string $sha, KeyMsg $msg): self
     {
         $arm = 'resethard:' . $sha;
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, Lang::t('confirm.reset_hard', ['sha' => $sha]));
+        [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.reset_hard', ['sha' => $sha]), $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
