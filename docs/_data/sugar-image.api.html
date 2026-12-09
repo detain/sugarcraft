@@ -214,6 +214,12 @@
 </table>
 <h4 id="api-sugarcraft-image-imagetoolargeexception"><code>ImageTooLargeException</code> <small>final class</small></h4>
 <p>Thrown by PngPixels::verify() when a PNG&#039;s headers declare more than the check&#039;s budget: a pixel count over the pixel ceiling, image data that would inflate past PngPixels::MAX_RAW_BYTES, or an APNG with too many frames or too many pixels across them.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(string $message = &#039;&#039;, public readonly bool $bodyChecked = true, ?\Throwable $previous = null)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-image-kittyoptions"><code>KittyOptions</code> <small>final class</small></h4>
 <p>Options for the Kitty graphics protocol renderer.</p>
 <table class="api-table">

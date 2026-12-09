@@ -161,4 +161,5 @@ return [
     'png.plte_forbidden'     => 'PNG color type {type} must not carry a PLTE chunk',
     'png.bad_filter'         => 'PNG scanline filter {type} is not one of 0..4',
     'png.scanlines_too_large' => 'PNG image data would inflate to {bytes} bytes, over the {max}-byte ceiling',
+    'png.too_many_scanlines' => 'PNG image data declares {rows} scanlines, over the {max}-scanline ceiling',
 ];

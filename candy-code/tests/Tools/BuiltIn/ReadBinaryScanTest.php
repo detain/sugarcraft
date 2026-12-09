@@ -123,6 +123,24 @@ final class ReadBinaryScanTest extends TestCase
     }
 
     /**
+     * A valid PNG past sugar-image's verify ceilings, whose body the budget
+     * cut short, is not carried, but it is not damaged either: Read says it
+     * is too large to check, never that its image data is damaged.
+     */
+    public function testAPngTooLargeToCheckIsNotCalledDamaged(): void
+    {
+        $bytes = TinyPng::tooLargeToCheck();
+        $path = $this->file('huge.png', $bytes);
+
+        $result = (new Read())->execute(['file_path' => $path]);
+
+        self::assertFalse($result->hasImage());
+        self::assertStringContainsString('too large to check in full', $result->content());
+        self::assertStringContainsString(number_format(strlen($bytes)) . ' bytes', $result->content());
+        self::assertStringNotContainsString('damaged', $result->content());
+    }
+
+    /**
      * The other half of the flip's honesty: past the cap the old note stays,
      * because a truncated PNG is not a PNG — the same doctrine (and the same
      * constant) FileMentions applies to @-mention attachments. Boundary

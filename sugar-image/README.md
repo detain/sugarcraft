@@ -385,14 +385,21 @@ they decode or fetch:
   allows passes, so a file `decode()` declines can still verify. It is bounded:
   the inflate is streamed, so it holds one inflate slice and about 1 MiB of
   output at a time, and the pixel budget (per frame and summed over an APNG's
-  frames), the 64 MiB inflated-bytes ceiling and the frame cap are a CPU
-  budget, not a reason to skip the check. A PNG over them is still walked
-  whole (every chunk CRC, the chunk order, the closing IEND). While its pixel
-  count is within a positive `$maxPixels`, its image data is inflated to the
-  end even past 64 MiB, since the pixel ceiling bounds that work, so a
-  truncated or corrupt large PNG is refused like a small one. Past the pixel
-  or frame ceiling, or past 64 MiB with the pixel ceiling lifted, the image
-  data is inflated up to 64 MiB in all and no further. Only when the walk
+  frames), the 64 MiB inflated-bytes ceiling, the 2^20-scanline ceiling
+  (`PngVerifier::MAX_SCANLINES`, summed over the Adam7 passes and an APNG's
+  frames) and the frame cap are a CPU budget, not a reason to skip the
+  check. A PNG over them is still walked whole (every chunk CRC, the chunk
+  order, the closing IEND). While its pixel count is within a positive
+  `$maxPixels` and its scanline count within 2^20, its image data is
+  inflated to the end even past 64 MiB, since the pixel ceiling bounds the
+  bytes of that work and the scanline ceiling its per-row calls, so a
+  truncated or corrupt large PNG is refused like a small one. The scanline
+  ceiling is what keeps a tall, narrow image cheap: each row costs a PHP
+  call, so without it a 77 KB 1×40,000,000 gray PNG, within the pixel
+  ceiling, took about 30 s to verify; now about one second. Past the pixel,
+  scanline or frame ceiling, or past 64 MiB with the pixel ceiling lifted,
+  the image data is inflated up to 64 MiB and 2^20 scanlines in all and no
+  further. Only when the walk
   finds no defect does an over-ceiling PNG throw `ImageTooLargeException` (a
   subclass of `\InvalidArgumentException`): over a ceiling is not the same
   as damaged, so a caller can tell the two apart. Use it to refuse a PNG

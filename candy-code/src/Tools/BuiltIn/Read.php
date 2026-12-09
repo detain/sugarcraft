@@ -891,7 +891,15 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
                 $bytes = $head . (string) stream_get_contents($handle);
                 if (FileMentions::attachableImageMime($bytes) === null) {
-                    return $damagedPng();
+                    // Over the verify's ceilings with its body unread is not
+                    // damage, so it is not called damaged.
+                    return FileMentions::isUncheckedPng($bytes)
+                        ? new ToolResult(
+                            toolCallId: $callId,
+                            content: Lang::t('tools.read.png_too_large', ['size' => number_format(strlen($bytes))]),
+                            isError: false,
+                        )
+                        : $damagedPng();
                 }
 
                 return new ToolResult(

@@ -89,10 +89,23 @@ final class FileMentions
      * Most PNG verdicts {@see isIntactPng()} remembers. Sized past any real
      * session's image count, because every request re-reads every image in
      * the history: a memo smaller than that set misses on each lookup once
-     * the requests cycle through it. An entry is a hash and a bool, so 4096
+     * the requests cycle through it. An entry is a hash and a small int, so 4096
      * of them cost well under a megabyte.
      */
     private const PNG_VERDICT_MEMO = 4096;
+
+    /** {@see pngVerdict()}: no damage found and the image data read whole. */
+    private const PNG_INTACT = 0;
+
+    /** {@see pngVerdict()}: a damaged signature or a body the verify refuses. */
+    private const PNG_DAMAGED = 1;
+
+    /**
+     * {@see pngVerdict()}: no damage found, but over the verify's ceilings
+     * with its image data cut short by the budget, so it was never read
+     * whole. Refused like a damaged one, but not called damaged.
+     */
+    private const PNG_UNCHECKED = 2;
 
     /**
      * PNG verdicts by XXH128 of the bytes and their length. Every encoder
@@ -107,7 +120,7 @@ final class FileMentions
      * security boundary: a forged collision could only send a provider a PNG
      * it refuses.
      *
-     * @var array<string, bool>
+     * @var array<string, self::PNG_*>
      */
     private static array $pngVerdicts = [];
 
@@ -316,10 +329,12 @@ final class FileMentions
      * inflates past 64 MiB) but within its pixel ceiling still gets its
      * chunk CRCs, chunk order, IEND and all of its image data checked, so a
      * truncated or corrupt one is refused; one that passes all of that stays
-     * attachable, because over the ceiling is not damage. Past the pixel or
-     * frame ceiling the image data is inflated only up to the budget, and a
-     * PNG whose data runs past it is refused: its tail was never checked.
-     * JPEG, GIF and WebP are labelled by their magic number only.
+     * attachable, because over the ceiling is not damage. Past the pixel,
+     * scanline or frame ceiling the image data is inflated only up to the
+     * budget, and a PNG whose data runs past it is refused: its tail was
+     * never checked. Such a PNG is not damaged, so the refusal notices tell
+     * it apart ({@see isUncheckedPng()}). JPEG, GIF and WebP are labelled by
+     * their magic number only.
      */
     public static function attachableImageMime(string $bytes): ?string
     {
@@ -342,34 +357,57 @@ final class FileMentions
      */
     private static function isIntactPng(string $bytes): bool
     {
+        return self::pngVerdict($bytes) === self::PNG_INTACT;
+    }
+
+    /**
+     * Whether $bytes are a PNG that {@see attachableImageMime()} refuses only
+     * because it is over the verify's ceilings and its image data was cut
+     * short unread, not because any damage was found. An 8000×8000 solid
+     * PNG of 187 KB lands here: a refusal notice for it must say it is too
+     * large to check, not that it is damaged.
+     */
+    public static function isUncheckedPng(string $bytes): bool
+    {
+        return self::sniffImage($bytes) === 'image/png' && self::pngVerdict($bytes) === self::PNG_UNCHECKED;
+    }
+
+    /**
+     * The verify's verdict on $bytes ({@see PngPixels::verify()}), remembered
+     * by a content fingerprint ({@see $pngVerdicts}).
+     *
+     * @return self::PNG_*
+     */
+    private static function pngVerdict(string $bytes): int
+    {
         if (!str_starts_with($bytes, self::PNG_SIGNATURE)) {
-            return false;
+            return self::PNG_DAMAGED;
         }
 
         $key = hash('xxh128', $bytes) . ':' . \strlen($bytes);
         if (isset(self::$pngVerdicts[$key])) {
             // Moved to the end on a hit, so eviction takes the least recently
             // used verdict, never one the current request keeps reading.
-            $intact = self::$pngVerdicts[$key];
+            $verdict = self::$pngVerdicts[$key];
             unset(self::$pngVerdicts[$key]);
 
-            return self::$pngVerdicts[$key] = $intact;
+            return self::$pngVerdicts[$key] = $verdict;
         }
 
         try {
             PngPixels::verify($bytes);
-            $intact = true;
+            $verdict = self::PNG_INTACT;
         } catch (ImageTooLargeException $e) {
-            $intact = $e->bodyChecked;
+            $verdict = $e->bodyChecked ? self::PNG_INTACT : self::PNG_UNCHECKED;
         } catch (\InvalidArgumentException) {
-            $intact = false;
+            $verdict = self::PNG_DAMAGED;
         }
 
         if (\count(self::$pngVerdicts) >= self::PNG_VERDICT_MEMO) {
             unset(self::$pngVerdicts[array_key_first(self::$pngVerdicts)]);
         }
 
-        return self::$pngVerdicts[$key] = $intact;
+        return self::$pngVerdicts[$key] = $verdict;
     }
 
     /**
@@ -431,7 +469,9 @@ final class FileMentions
                 // a corrupt or truncated one gets the damaged-signature notice.
                 $mime = self::attachableImageMime($bytes);
                 if ($mime === null) {
-                    return [null, self::damagedPngNotice($display)];
+                    return [null, self::isUncheckedPng($bytes)
+                        ? Lang::t('chat.attach.png_too_large', ['path' => self::shown($display)])
+                        : self::damagedPngNotice($display)];
                 }
 
                 return [new Attachment($display, AttachmentType::Image, $bytes, $mime), null];

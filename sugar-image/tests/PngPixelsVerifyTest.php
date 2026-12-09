@@ -486,6 +486,40 @@ final class PngPixelsVerifyTest extends TestCase
     }
 
     /**
+     * Each scanline costs a PHP call however narrow it is, so the row count
+     * is a ceiling of its own. A 1×40,000,000 gray header (77 KB on disk)
+     * is within the pixel ceiling, and the 64 MiB byte ceiling did not cap
+     * its inflate, so the verify ran all 40 million rows in about 30 s.
+     * Past {@see PngVerifier::MAX_SCANLINES} the walk now stops at that many
+     * rows and reports the size with bodyChecked false. A 1-wide image at
+     * the ceiling is still read whole and accepted, and one row past it is
+     * over the ceiling even though its bytes are far under 64 MiB.
+     */
+    public function testATallNarrowPngIsBoundedByTheScanlineCeiling(): void
+    {
+        $max = PngVerifier::MAX_SCANLINES;
+        $tall = self::SIG . self::ihdr(1, 40_000_000, 0) . self::chunk('IDAT', self::zeroStream(80_000_000)) . self::chunk('IEND', '');
+        $start = hrtime(true);
+        try {
+            PngPixels::verify($tall);
+            $this->fail('40 million rows are over the scanline ceiling');
+        } catch (ImageTooLargeException $e) {
+            $this->assertFalse($e->bodyChecked);
+        }
+        $this->assertLessThan(10.0, (hrtime(true) - $start) / 1e9, 'the verify stops at the scanline ceiling');
+
+        PngPixels::verify(self::SIG . self::ihdr(1, $max, 0) . self::chunk('IDAT', self::zeroStream(2 * $max)) . self::chunk('IEND', ''));
+
+        try {
+            PngPixels::verify(self::SIG . self::ihdr(1, $max + 1, 0) . self::chunk('IDAT', self::zeroStream(2 * ($max + 1))) . self::chunk('IEND', ''));
+            $this->fail('one row past the scanline ceiling');
+        } catch (ImageTooLargeException $e) {
+            $this->assertStringContainsString('scanline ceiling', $e->getMessage());
+            $this->assertFalse($e->bodyChecked);
+        }
+    }
+
+    /**
      * A 1×1 image whose IDAT inflates to 8 MiB is refused after one inflate
      * slice, so the verify never holds the expansion.
      */

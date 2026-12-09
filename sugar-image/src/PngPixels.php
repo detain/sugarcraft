@@ -228,13 +228,16 @@ final class PngPixels
      * together inflate past it is over the ceiling too. A PNG over
      * those ceilings is still walked whole (every chunk CRC, the chunk order,
      * the closing IEND), and the ceilings are a CPU budget, not a reason to
-     * skip the check. While its pixel count is within a positive $maxPixels,
-     * its image data is inflated to the end even past {@see MAX_RAW_BYTES},
-     * because the pixel ceiling already bounds that work, so a truncated or
-     * corrupt large PNG is refused like a small one. Only past the pixel or
-     * frame ceiling, or past the byte one with the pixel ceiling lifted, is
-     * the image data inflated up to {@see MAX_RAW_BYTES} in all and no
-     * further, so damage past that point is not seen. The
+     * skip the check. While its pixel count is within a positive $maxPixels
+     * and its scanline count (summed over the Adam7 passes and an APNG's
+     * frames) within {@see PngVerifier::MAX_SCANLINES}, its image data is
+     * inflated to the end even past {@see MAX_RAW_BYTES}, because the pixel
+     * ceiling bounds the bytes of that work and the scanline ceiling its
+     * per-row calls, so a truncated or corrupt large PNG is refused like a
+     * small one. Only past the pixel, scanline or frame ceiling, or past the
+     * byte one with the pixel ceiling lifted, is the image data inflated up
+     * to {@see MAX_RAW_BYTES} and {@see PngVerifier::MAX_SCANLINES} rows in
+     * all and no further, so damage past that point is not seen. The
      * inflate is streamed from the file bytes and no RGBA is built, so a
      * verify holds one inflate slice at a time (and one header chunk),
      * whatever the image size. The RGBA ceiling of {@see decode()} does not
@@ -247,9 +250,10 @@ final class PngPixels
      *                       value lifts the pixel ceiling, never the byte one.
      * @throws ImageTooLargeException when the walk found no defect but the
      *                                headers declare more than the pixel,
-     *                                byte or frame ceiling: no damage was
-     *                                found, though past the pixel or frame
-     *                                ceiling the image data beyond the budget
+     *                                byte, scanline or frame ceiling: no
+     *                                damage was found, though past the pixel,
+     *                                scanline or frame ceiling the image data
+     *                                beyond the budget
      *                                was not inflated, and then its
      *                                bodyChecked is false
      * @throws \InvalidArgumentException naming the first defect found

@@ -65,6 +65,16 @@ final class PngScanlineStream
     /** Sample bytes of the current scanline still to skip (no-lines mode). */
     private int $rowLeft = 0;
 
+    /** Scanlines handed to the row callback so far. */
+    private int $rows = 0;
+
+    /**
+     * Whether the row budget left an inflated scanline unhanded: the last
+     * slice can reach the end of the zlib stream past the budget, so ending
+     * is no sign that every row was seen.
+     */
+    private bool $cut = false;
+
     /**
      * @param list<array{int, int}> $passes  [rowBytes, rows] per non-empty pass
      * @param \Closure(int, string, int, int): void $onRow  filter byte, row
@@ -76,6 +86,7 @@ final class PngScanlineStream
         private readonly \Closure $onRow,
         private readonly bool $wantLines,
         private readonly int $budget,
+        private readonly int $rowBudget,
     ) {
         $inflate = inflate_init(ZLIB_ENCODING_DEFLATE);
         if ($inflate === false) {
@@ -94,18 +105,35 @@ final class PngScanlineStream
      * $budget caps the inflated bytes this stream will produce: once it is
      * reached the stream stops inflating, ignores further input, and reports
      * {@see exhausted()} instead of being {@see finish()}ed. It bounds the CPU
-     * a verify spends on an image over its size ceilings.
+     * a verify spends on an image over its size ceilings. $rowBudget caps
+     * the scanlines handed to the row callback the same way: a row costs a
+     * PHP call however narrow it is, so the byte budget alone lets a
+     * one-pixel-wide image run tens of millions of them.
      *
      * @param \Closure(int, string, int, int): void $onRow  called once per
      *        scanline with the filter byte, the filtered row bytes (an empty
      *        string when $wantLines is false), the pass and the row index
      * @throws \InvalidArgumentException when the inflated size would not fit in int
      */
-    public static function open(int $width, int $height, int $bitsPerPixel, bool $interlaced, \Closure $onRow, bool $wantLines = true, int $budget = PHP_INT_MAX): self
+    public static function open(int $width, int $height, int $bitsPerPixel, bool $interlaced, \Closure $onRow, bool $wantLines = true, int $budget = PHP_INT_MAX, int $rowBudget = PHP_INT_MAX): self
     {
         $passes = self::passes($width, $height, $bitsPerPixel, $interlaced);
 
-        return new self($passes, self::sizeOf($passes), $onRow, $wantLines, $budget);
+        return new self($passes, self::sizeOf($passes), $onRow, $wantLines, $budget, $rowBudget);
+    }
+
+    /**
+     * The scanlines a $width × $height image declares, summed over the Adam7
+     * passes when interlaced: how many times the row callback runs.
+     */
+    public static function scanlines(int $width, int $height, bool $interlaced): int
+    {
+        $rows = 0;
+        foreach (self::passes($width, $height, 8, $interlaced) as [, $count]) {
+            $rows += $count;
+        }
+
+        return $rows;
     }
 
     /**
@@ -146,7 +174,7 @@ final class PngScanlineStream
         $this->fed = true;
         $end = $offset + $length;
 
-        for ($at = $offset; $at < $end && !$this->ended && $this->received < $this->budget; $at += self::SLICE_BYTES) {
+        for ($at = $offset; $at < $end && !$this->ended && $this->received < $this->budget && $this->rows < $this->rowBudget; $at += self::SLICE_BYTES) {
             $slice = $at === 0 && $length <= self::SLICE_BYTES && strlen($source) === $length
                 ? $source
                 : substr($source, $at, min(self::SLICE_BYTES, $end - $at));
@@ -185,14 +213,21 @@ final class PngScanlineStream
         return $this->received;
     }
 
+    /** Scanlines handed to the row callback so far. */
+    public function rows(): int
+    {
+        return $this->rows;
+    }
+
     /**
-     * Whether the budget ran out before the stream ended: the rest of the
-     * input was not inflated, so the stream is neither known good nor bad and
-     * must not be {@see finish()}ed.
+     * Whether the byte or row budget ran out before the stream was read
+     * whole: the rest of the input was not inflated, or a scanline was not
+     * handed over, so the stream is neither known good nor bad and must not
+     * be {@see finish()}ed.
      */
     public function exhausted(): bool
     {
-        return !$this->ended && $this->received >= $this->budget;
+        return $this->cut || (!$this->ended && ($this->received >= $this->budget || $this->rows >= $this->rowBudget));
     }
 
     /**
@@ -231,6 +266,12 @@ final class PngScanlineStream
 
         while ($pos < $available && $this->pass < $passCount) {
             if ($this->rowLeft === 0) {
+                if ($this->rows >= $this->rowBudget) {
+                    $this->cut = true;
+
+                    return;
+                }
+                $this->rows++;
                 ($this->onRow)(ord($out[$pos]), '', $this->pass, $this->row);
                 $this->rowLeft = $this->passes[$this->pass][0];
                 $pos++;
@@ -259,6 +300,11 @@ final class PngScanlineStream
             if ($available - $pos < $rowBytes + 1) {
                 break;
             }
+            if ($this->rows >= $this->rowBudget) {
+                $this->cut = true;
+                break;
+            }
+            $this->rows++;
             $line = $this->wantLines ? substr($pending, $pos + 1, $rowBytes) : '';
             ($this->onRow)(ord($pending[$pos]), $line, $this->pass, $this->row);
             $pos += $rowBytes + 1;

@@ -72,6 +72,34 @@ final class TinyPng
             . self::chunk('IEND', '');
     }
 
+    /**
+     * A valid 9000×9000 gray PNG of about 80 KB: 81 Mpx is past sugar-image's
+     * 50 Mpx verify ceiling and its 81 MB of image data past the 64 MiB
+     * budget, so the verify cuts the body short. Not damaged, but refused as
+     * too large to check. Built once per process.
+     */
+    public static function tooLargeToCheck(): string
+    {
+        static $png = null;
+        if ($png === null) {
+            $deflate = deflate_init(ZLIB_ENCODING_DEFLATE, ['level' => 9]);
+            if ($deflate === false) {
+                throw new \RuntimeException('deflate_init failed');
+            }
+            $row = str_repeat("\x00", 9001);
+            $idat = '';
+            for ($y = 0; $y < 9000; $y++) {
+                $idat .= deflate_add($deflate, $row, $y === 8999 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+            }
+            $png = substr(self::BYTES, 0, 8)
+                . self::chunk('IHDR', pack('NNCCCCC', 9000, 9000, 8, 0, 0, 0, 0))
+                . self::chunk('IDAT', $idat)
+                . self::chunk('IEND', '');
+        }
+
+        return $png;
+    }
+
     /** $type with $data inserted before the IEND chunk. */
     private static function withChunk(string $type, string $data): string
     {

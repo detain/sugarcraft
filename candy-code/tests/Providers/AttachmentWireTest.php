@@ -123,6 +123,23 @@ final class AttachmentWireTest extends TestCase
     }
 
     /**
+     * A restored PNG refused only because it is too large to check in full is
+     * not damaged, so its wire notice says it is too large, not damaged.
+     */
+    public function testARestoredPngTooLargeToCheckIsNamedAsTooLargeNotDamaged(): void
+    {
+        $message = (new UserMessage('what is this?'))
+            ->withAttachment(new Attachment('huge.png', AttachmentType::Image, TinyPng::tooLargeToCheck(), 'image/png'));
+
+        $this->assertSame([], $message->images());
+        $this->assertStringContainsString(
+            '[Attached image huge.png could not be included: the PNG image is too large to check in full.]',
+            $message->wireText(),
+        );
+        $this->assertStringNotContainsString('damaged', $message->wireText());
+    }
+
+    /**
      * Both image wire notices are lang keys, so a translated launch reads them
      * in its own language on the wire and in the transcript, as it reads the
      * mention and Read refusals. LangParityTest holds every locale to the

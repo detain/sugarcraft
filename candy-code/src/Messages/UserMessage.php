@@ -88,7 +88,9 @@ final readonly class UserMessage implements Message
                 // gets the notice in its own language on the wire and in the
                 // transcript.
                 if (self::isDamagedPng($attachment)) {
-                    $blocks[] = Lang::t('provider.attachment.image_damaged_png', ['path' => $path]);
+                    $blocks[] = FileMentions::isUncheckedPng((string) $attachment->data)
+                        ? Lang::t('provider.attachment.image_png_too_large', ['path' => $path])
+                        : Lang::t('provider.attachment.image_damaged_png', ['path' => $path]);
                 } elseif (!self::isSendableImage($attachment)) {
                     $blocks[] = Lang::t('provider.attachment.image_not_captured', ['path' => $path]);
                 }

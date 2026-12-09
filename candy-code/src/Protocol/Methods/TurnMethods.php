@@ -215,6 +215,10 @@ final class TurnMethods
                 throw RpcError::invalidParams(\sprintf('an image is %d decoded bytes; the ceiling is %d', \strlen($bytes), FileMentions::IMAGE_MAX_BYTES), 'image_too_large');
             }
             $sniffed = FileMentions::attachableImageMime($bytes);
+            if ($sniffed === null && FileMentions::isUncheckedPng($bytes)) {
+                // Not damaged: over the PNG check's ceilings, so too large.
+                throw RpcError::invalidParams('a png image is too large to check in full', 'image_too_large');
+            }
             if ($sniffed === null) {
                 throw RpcError::invalidParams('each image must carry real png/jpeg/gif/webp bytes', 'image_not_decodable');
             }

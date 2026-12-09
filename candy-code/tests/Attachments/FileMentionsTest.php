@@ -405,12 +405,42 @@ final class FileMentionsTest extends TestCase
         $r = FileMentions::resolve('@cut.png', $this->root);
 
         $this->assertSame([], $r['attachments']);
-        $this->assertSame(['@cut.png was not attached: it begins like a PNG image, but its signature or image data is damaged.'], $r['notices']);
+        $this->assertSame(['@cut.png was not attached: it is a PNG image too large to check in full, so its image data could not be verified.'], $r['notices']);
         $this->assertNull(FileMentions::attachableImageMime($cut));
+        $this->assertTrue(FileMentions::isUncheckedPng($cut));
 
         $bits = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 8000, 7000, 1, 0, 0, 0, 0))
             . $chunk('IDAT', (string) gzcompress(str_repeat("\x00" . str_repeat("\x00", 1000), 7000))) . $chunk('IEND', '');
         $this->assertSame('image/png', FileMentions::attachableImageMime($bits), 'read whole, over the ceiling is not damage');
+    }
+
+    /**
+     * A valid PNG past the 50 Mpx pixel ceiling is refused, because the
+     * budget cut its body short, but it is not damaged, so the notice must
+     * not say so. An 8000×8000 solid-color PNG is about 187 KB, well under
+     * the attachment cap; it used to get the damaged-PNG notice.
+     */
+    public function testAValidPngPastThePixelCeilingIsRefusedAsTooLargeNotDamaged(): void
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE);
+        $this->assertNotFalse($deflate);
+        $row = "\x00" . str_repeat("\x40\x80\xc0", 8000);
+        $idat = '';
+        for ($y = 0; $y < 8000; $y++) {
+            $idat .= deflate_add($deflate, $row, $y === 7999 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+        }
+        $png = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 8000, 8000, 8, 2, 0, 0, 0)) . $chunk('IDAT', $idat) . $chunk('IEND', '');
+        $this->assertLessThan(FileMentions::IMAGE_MAX_BYTES, strlen($png));
+        file_put_contents($this->root . '/huge.png', $png);
+
+        $r = FileMentions::resolve('@huge.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertSame(['@huge.png was not attached: it is a PNG image too large to check in full, so its image data could not be verified.'], $r['notices']);
+        $this->assertTrue(FileMentions::isUncheckedPng($png));
+        $this->assertFalse(FileMentions::isUncheckedPng(TinyPng::corruptBody()), 'a damaged PNG is not merely unchecked');
+        $this->assertFalse(FileMentions::isUncheckedPng(TinyPng::bytes()));
     }
 
     /**

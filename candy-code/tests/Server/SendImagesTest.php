@@ -107,6 +107,14 @@ final class SendImagesTest extends TestCase
         ]);
         self::assertSame('image_not_decodable', $torn['error']['data']['kind']);
 
+        // A valid PNG too large to check in full is not damaged: it is
+        // refused as too large, not as undecodable.
+        $huge = $client->request('session.send', [
+            'sessionId' => $sessionId, 'text' => 'x',
+            'images' => [['mime' => 'image/png', 'data' => \base64_encode(TinyPng::tooLargeToCheck())]],
+        ]);
+        self::assertSame('image_too_large', $huge['error']['data']['kind']);
+
         // An unnamed PNG gets the sniffed subtype for a chip label.
         $named = $client->call('session.send', [
             'sessionId' => $sessionId, 'text' => 'and this?',

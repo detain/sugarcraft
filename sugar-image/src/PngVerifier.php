@@ -15,16 +15,19 @@ namespace SugarCraft\Image;
  * APNG specification) also gets its sequence numbers, frame regions, frame
  * streams and declared frame count checked.
  *
- * The size ceilings (pixels, inflated bytes, frames) never cut the walk
- * short: a PNG over them still gets every chunk CRC, the chunk order and the
- * closing IEND checked. While the pixel count (per frame and summed over an
- * APNG's frames) is within a positive $maxPixels, every image stream is
- * inflated to its declared size even past {@see PngPixels::MAX_RAW_BYTES},
- * so a corrupt or truncated stream is refused however large it is: the
- * pixel ceiling already bounds that inflate. Once the pixel or frame
- * ceiling is crossed, or the byte one with the pixel ceiling lifted, the
- * image data is inflated only up to {@see PngPixels::MAX_RAW_BYTES} in all,
- * a CPU budget rather than a refusal. That budget holds across every image
+ * The size ceilings (pixels, inflated bytes, scanlines, frames) never cut
+ * the walk short: a PNG over them still gets every chunk CRC, the chunk
+ * order and the closing IEND checked. While the pixel count (per frame and
+ * summed over an APNG's frames) is within a positive $maxPixels and the
+ * scanline count (summed over the Adam7 passes and the frames) within
+ * {@see MAX_SCANLINES}, every image stream is inflated to its declared size
+ * even past {@see PngPixels::MAX_RAW_BYTES}, so a corrupt or truncated
+ * stream is refused however large it is: the pixel ceiling bounds the bytes
+ * of that inflate and the scanline ceiling its per-row work. Once the pixel,
+ * scanline or frame ceiling is crossed, or the byte one with the pixel
+ * ceiling lifted, the image data is inflated only up to
+ * {@see PngPixels::MAX_RAW_BYTES} and {@see MAX_SCANLINES} rows in all, a
+ * CPU budget rather than a refusal. That budget holds across every image
  * stream from the first, so an APNG whose frames together inflate past it
  * is over the ceiling as well. Only once the whole walk has found no defect
  * is the first ceiling crossed thrown, as {@see ImageTooLargeException},
@@ -48,6 +51,16 @@ final class PngVerifier
 
     /** The largest PNG dimension, 2^31 - 1 (ISO 15948 §11.2.2). */
     private const MAX_DIMENSION = 2_147_483_647;
+
+    /**
+     * Scanlines a verify hands to its filter check, summed over the Adam7
+     * passes and an APNG's frames. Each row costs a PHP call (about 0.8 µs)
+     * however narrow it is, so the pixel and byte ceilings alone let a
+     * 1×40,000,000 gray PNG of 77 KB run for about 30 s. 2^20 rows bound
+     * that to about a second, and still admit any image of 48 pixels or more
+     * per row under the 50 MP pixel ceiling.
+     */
+    public const MAX_SCANLINES = 1_048_576;
 
     /** Where the walk is relative to the IDAT run. */
     private const BEFORE_IDAT = 0;
@@ -81,7 +94,9 @@ final class PngVerifier
         // positive pixel ceiling still bounds the inflate, so it runs in full.
         $capped = false;
         $spent = 0;
+        $rowsSpent = 0;
         $declaredTotal = 0;
+        $declaredRows = 0;
         // Whether the budget cut an image stream short, leaving its tail unread.
         $unchecked = false;
         $checkFilter = static function (int $filter): void {
@@ -138,11 +153,11 @@ final class PngVerifier
                         if ($header['colorType'] === 3 && !$plte) {
                             throw new \InvalidArgumentException(Lang::t('png.no_plte'));
                         }
-                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $capped, $maxPixels, $spent, $declaredTotal));
+                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows));
                         $idat = self::IN_IDAT;
                     }
                     if ($base !== null) {
-                        $spent += self::feed($base, $bytes, $chunk['start'], $chunk['length']);
+                        self::feed($base, $bytes, $chunk['start'], $chunk['length'], $spent, $rowsSpent);
                     }
                     break;
 
@@ -223,8 +238,8 @@ final class PngVerifier
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
-                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $capped, $maxPixels, $spent, $declaredTotal));
-                    $spent += self::feed($frame['stream'], $bytes, $chunk['start'] + 4, $chunk['length'] - 4);
+                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows));
+                    self::feed($frame['stream'], $bytes, $chunk['start'] + 4, $chunk['length'] - 4, $spent, $rowsSpent);
                     break;
 
                 default:
@@ -334,8 +349,9 @@ final class PngVerifier
     }
 
     /**
-     * Inflated bytes a new $width × $height image stream may produce, with the
-     * running total of the declared stream sizes kept in $declaredTotal.
+     * Inflated bytes and scanlines a new $width × $height image stream may
+     * produce, with the running totals of the declared stream sizes and
+     * scanlines kept in $declaredTotal and $declaredRows.
      *
      * A stream inflates to its declared size, which it cannot pass, unless
      * the inflate is $capped: then every stream of one PNG shares one
@@ -347,9 +363,15 @@ final class PngVerifier
      * else bounding it is crossed, and a PNG within a positive $maxPixels
      * inflates in full, to a size that pixel count bounds.
      *
+     * The scanlines work the same way, except that no other ceiling bounds
+     * them: the first stream that takes the declared row total past
+     * {@see MAX_SCANLINES} trips the ceiling and always caps, and a capped
+     * stream gets only the rows left of that budget as well.
+     *
      * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
+     * @return array{int, int}  the byte budget and the row budget
      */
-    private static function budget(array $header, int $width, int $height, ?ImageTooLargeException &$tooLarge, bool &$capped, int $maxPixels, int $spent, int &$declaredTotal): int
+    private static function budget(array $header, int $width, int $height, ?ImageTooLargeException &$tooLarge, bool &$capped, int $maxPixels, int $spent, int $rowsSpent, int &$declaredTotal, int &$declaredRows): array
     {
         $size = PngScanlineStream::inflatedSize($width, $height, $header['bitsPerPixel'], $header['interlaced']);
         // Saturating, so the total stays an int whatever the frames declare.
@@ -363,17 +385,29 @@ final class PngVerifier
                 $capped = true;
             }
         }
+        $rows = PngScanlineStream::scanlines($width, $height, $header['interlaced']);
+        $declaredRows = $rows > PHP_INT_MAX - $declaredRows ? PHP_INT_MAX : $declaredRows + $rows;
+        if ($declaredRows > self::MAX_SCANLINES) {
+            $tooLarge ??= new ImageTooLargeException(Lang::t('png.too_many_scanlines', [
+                'rows' => $declaredRows,
+                'max'  => self::MAX_SCANLINES,
+            ]));
+            $capped = true;
+        }
 
-        return $capped ? max(0, PngPixels::MAX_RAW_BYTES - $spent) : PHP_INT_MAX;
+        return $capped
+            ? [max(0, PngPixels::MAX_RAW_BYTES - $spent), max(0, self::MAX_SCANLINES - $rowsSpent)]
+            : [PHP_INT_MAX, PHP_INT_MAX];
     }
 
-    /** Feed one chunk's image data and return the inflated bytes it produced. */
-    private static function feed(PngScanlineStream $stream, string $bytes, int $start, int $length): int
+    /** Feed one chunk's image data, adding the bytes and rows it produced to $spent and $rowsSpent. */
+    private static function feed(PngScanlineStream $stream, string $bytes, int $start, int $length, int &$spent, int &$rowsSpent): void
     {
         $before = $stream->inflated();
+        $rowsBefore = $stream->rows();
         $stream->feedRange($bytes, $start, $length);
-
-        return $stream->inflated() - $before;
+        $spent += $stream->inflated() - $before;
+        $rowsSpent += $stream->rows() - $rowsBefore;
     }
 
     /** @throws \InvalidArgumentException on a malformed acTL */
@@ -453,9 +487,10 @@ final class PngVerifier
     /**
      * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
      * @param \Closure(int): void $checkFilter
+     * @param array{int, int} $budget  the byte budget and the row budget
      */
-    private static function stream(array $header, int $width, int $height, \Closure $checkFilter, int $budget): PngScanlineStream
+    private static function stream(array $header, int $width, int $height, \Closure $checkFilter, array $budget): PngScanlineStream
     {
-        return PngScanlineStream::open($width, $height, $header['bitsPerPixel'], $header['interlaced'], $checkFilter, false, $budget);
+        return PngScanlineStream::open($width, $height, $header['bitsPerPixel'], $header['interlaced'], $checkFilter, false, $budget[0], $budget[1]);
     }
 }
