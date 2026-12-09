@@ -48,6 +48,37 @@
 </table>
 <h4 id="api-sugarcraft-readline-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-readline.</p>
+<h4 id="api-sugarcraft-readline-linebuffer"><code>LineBuffer</code> <small>final class</small></h4>
+<p>The line editor&#039;s whole state: the text and the caret inside it.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static empty(): self</code></td><td>An empty line with the caret at home.</td></tr>
+<tr><td><code>static of(string $text, ?int $caret = null): self</code></td><td>Wrap a text/caret pair, clamping the caret into the text. A null caret parks at the end of the line (the &quot;append&quot; convention prompts use when they replace content wholesale).</td></tr>
+<tr><td><code>text(): string</code></td><td></td></tr>
+<tr><td><code>caret(): int</code></td><td></td></tr>
+<tr><td><code>length(): int</code></td><td></td></tr>
+<tr><td><code>isEmpty(): bool</code></td><td></td></tr>
+<tr><td><code>insert(string $chars): self</code></td><td>Splice characters in at the caret and advance past them.</td></tr>
+<tr><td><code>insertText(string $chars): self</code></td><td>Alias used by paste paths: the splice law is identical.</td></tr>
+<tr><td><code>backspace(): self</code></td><td>Backspace: delete the character left of the caret; at 0 it is a no-op.</td></tr>
+<tr><td><code>deleteUnder(): self</code></td><td>Delete: remove the character under the caret; at end-of-line a no-op.</td></tr>
+<tr><td><code>killBefore(): self</code></td><td>Kill backwards (Ctrl-U): everything before the caret, caret to 0.</td></tr>
+<tr><td><code>killAfter(): self</code></td><td>Kill forwards (Ctrl-K): everything from the caret on, caret stays.</td></tr>
+<tr><td><code>deleteRange(int $from, int $to): self</code></td><td>Delete [from, to) in one atomic cut, clamping to the line edges. An empty or inverted range hands back the same instance; the caret lands at the cut&#039;s start (readline&#039;s <code>C-w</code> family convention, which keeps a single undo snapshot per call).</td></tr>
+<tr><td><code>caretTo(int $position): self</code></td><td>Move the caret to a position, clamped into the line.</td></tr>
+<tr><td><code>move(int $delta): self</code></td><td>Move the caret by a signed delta, clamped into the line.</td></tr>
+<tr><td><code>wordForwardTarget(): int</code></td><td>Walk the <code>w</code>/<code>W</code>/<code>D</code>-family forward motion: skip the word (or run of non-word characters) the caret starts inside, then land on the first character of the next token. At end-of-line the position is unchanged.</td></tr>
+<tr><td><code>wordBackwardTarget(): int</code></td><td>Walk the <code>b</code>/<code>B</code> backward motion: from the caret, step back over any non-word run, then over the word characters that remain, landing on the first character of the previous token.</td></tr>
+<tr><td><code>killWordStart(): int</code></td><td>The <code>C-w</code> cut boundary: walk left from the caret over non-word characters, then over the word characters ahead of them. Deleting [killWordStart, caret) removes exactly one &quot;word&quot; under readline&#039;s definition.</td></tr>
+<tr><td><code>wordForwardEnd(): int</code></td><td>The caret-inclusive end bound of a forward word cut.</td></tr>
+<tr><td><code>static charCount(string $text): int</code></td><td></td></tr>
+<tr><td><code>static sliceChars(string $text, int $start, ?int $length = null): string</code></td><td></td></tr>
+<tr><td><code>static isWordChar(string $text, int $position): bool</code></td><td>The single word-character law (see class docblock). An out-of-range position is NOT a word character — the walkers rely on the caller&#039;s bounds checks, exactly as the per-copy edits they replace did.</td></tr>
+<tr><td><code>static wordForwardTargetFrom(string $text, int $caret): int</code></td><td>Pure walker form for hosts that hold text/caret loosely (modes).</td></tr>
+<tr><td><code>static wordBackwardTargetFrom(string $text, int $caret): int</code></td><td>Pure backward walker form (also the <code>C-w</code> cut boundary).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-readline-multiselectprompt"><code>MultiSelectPrompt</code> <small>final class</small></h4>
 <p>Port-of-spirit (not literal) of erikgeiser/promptkit <code>selection</code> in multi-select mode.</p>
 <table class="api-table">
@@ -101,7 +132,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(?InputDriver $input = null, ?callable $idleSleeper = null)</code></td><td></td></tr>
+<tr><td><code>__construct(?InputDriver $input = null, ?callable $idleSleeper = null, $idlePollStream = null)</code></td><td></td></tr>
 <tr><td><code>static fromStdin(): self</code></td><td>Factory: build a Readline that reads from STDIN.</td></tr>
 <tr><td><code>static interactive(object $prompt, $output = null, ?self $readline = null): ReadlineResult</code></td><td>Run a prompt interactively: flip the terminal into raw mode for the duration of run(), then restore whatever settings it had.</td></tr>
 <tr><td><code>onKey(string $key, callable $handler): self</code></td><td>Register a handler for a symbolic key name.</td></tr>
