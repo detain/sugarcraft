@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Commands;
 
+use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Tui\Keys\KeyReference;
 
 /**
  * One keyboard (or mouse) binding, as {@see KeyBindingRegistry} declares it.
@@ -123,47 +125,19 @@ final class KeyBinding
     }
 
     /**
-     * The shapes a label's key part may spell out instead of a single rune.
-     * Values are `KeyType::$value` strings — the same alphabet
-     * {@see KeyMsg::string()} answers named presses with.
-     */
-    private const NAMED_CHORD_KEYS = [
-        'enter' => 'enter',
-        'tab' => 'tab',
-        'space' => 'space',
-        'backspace' => 'backspace',
-        'delete' => 'delete',
-        'esc' => 'escape',
-        'escape' => 'escape',
-        'home' => 'home',
-        'end' => 'end',
-        'pgup' => 'pageup',
-        'pageup' => 'pageup',
-        'pgdn' => 'pagedown',
-        'pagedown' => 'pagedown',
-        '↑' => 'up',
-        '↓' => 'down',
-        '←' => 'left',
-        '→' => 'right',
-        'up' => 'up',
-        'down' => 'down',
-        'left' => 'left',
-        'right' => 'right',
-    ];
-
-    /**
-     * This row's chord as a canonical key id — the shape
-     * {@see KeyMsg::string()} reports when the key is actually pressed — or
+     * This row's chord as a canonical key id — the shape a press answers with
+     * in the shared grammar ({@see KeyBindings::chordOf()}) — or
      * null when the label describes anything OTHER than one pressable chord:
      * a dual ("↑ / ↓"), a range ("Alt+1…9"), a sequence ("Esc Esc",
      * "Ctrl+X b"), a mouse gesture ("Wheel", "Click tab"), or free text
      * ("any text").
      *
-     * The id space is `KeyMsg::string()`'s own: modifiers lowercase in the
-     * order `ctrl`/`alt`/`shift`, then the key — a lowercased rune for
-     * printable keys, the `KeyType` value for named ones. That makes the
-     * parse an EQUALITY, not a convention: two spellings share an id exactly
-     * when the wire reports them identically (plan_comparison TUI-4c).
+     * The id space is sugar-core's, not a convention invented here:
+     * modifiers lowercase in the order `ctrl`/`alt`/`shift`, then the key —
+     * a lowercased rune for printable keys, the `KeyType` value for named
+     * ones. Two spellings share an id exactly when the wire reports them
+     * identically (plan_comparison TUI-4c; CC2-KEYS moved the alphabet onto
+     * the single source, {@see KeyReference::chordForLabel()}).
      */
     public function chord(): ?string
     {
@@ -175,78 +149,31 @@ final class KeyBinding
      * names, or null. `Ctrl+P` and `ctrl+p` and `CTRL+P` all parse to
      * `ctrl+p`; `Alt+Enter` to `alt+enter`; `F10` to `f10`; `?` to `?`.
      *
-     * Deliberately strict — a label that cannot be a single `KeyMsg` must
-     * return null rather than guess, because callers route on equality with
-     * {@see KeyMsg::string()}: a wrong parse is a silently dead alias.
+     * The parse is DELEGATED to the single chord grammar — sugar-core
+     * {@see KeyBindings::parseChord()} behind
+     * {@see KeyReference::chordForLabel()}, which adds only the arrow-glyph
+     * spelling this repo's labels use. Null (never a throw) is the contract
+     * this app's callers route on: {@see \SugarCraft\Code\Config\Settings\Validator\KeyBindingsValidator}
+     * refuses an override whose label parses to null, so a non-single-press
+     * label must answer null rather than guess — a wrong parse is a silently
+     * dead alias.
      */
     public static function parseChord(string $label): ?string
     {
-        // A space or an ellipsis means the label describes a dual, a
-        // sequence, a range, or prose — never one press. (Every dual in the
-        // shipped table is written with a spaced slash, so `str_contains` on
-        // the space is enough to reject them and a lone `/` key still
-        // parses.) Checked character-wise on purpose: the ellipsis shares a
-        // lead byte with the arrow glyphs, so a byte-mask function would
-        // reject `←` outright.
-        if ($label === '' || str_contains($label, ' ')
-            || str_contains($label, "\t") || str_contains($label, '…')) {
-            return null;
-        }
-
-        $ctrl = false;
-        $alt = false;
-        $shift = false;
-        $key = null;
-
-        foreach (explode('+', $label) as $part) {
-            $name = strtolower($part);
-            if ($key === null && $name === 'ctrl') {
-                $ctrl = true;
-                continue;
-            }
-            if ($key === null && $name === 'alt') {
-                $alt = true;
-                continue;
-            }
-            if ($key === null && $name === 'shift') {
-                $shift = true;
-                continue;
-            }
-            if ($key !== null) {
-                return null; // two key parts — "Ctrl+X+b" is not one chord
-            }
-            $key = $part;
-        }
-
-        if ($key === null || $key === '') {
-            return null; // bare modifier ("Ctrl+") or nothing at all
-        }
-
-        $base = self::NAMED_CHORD_KEYS[strtolower($key)]
-            ?? (preg_match('/^f[0-9]{1,2}$/', strtolower($key)) && KeyType::tryFrom(strtolower($key)) !== null
-                ? strtolower($key)
-                : null);
-        if ($base === null && mb_strlen($key) === 1) {
-            $base = mb_strtolower($key); // a printable rune, `?` and `,` included
-        }
-        if ($base === null) {
-            return null;
-        }
-
-        return ($ctrl ? 'ctrl+' : '') . ($alt ? 'alt+' : '') . ($shift ? 'shift+' : '') . $base;
+        return KeyReference::chordForLabel($label);
     }
 
     /**
      * The canonical id of a press, in {@see parseChord()}'s alphabet —
-     * `KeyMsg::string()` with the `Char` rune lowercased, so a decoder that
-     * reports `Ctrl+Shift+P` as rune `P` or rune `p` matches either spelling
-     * a binding declared.
+     * sugar-core {@see KeyBindings::chordOf()}, i.e. `KeyMsg::string()` with
+     * the `Char` rune lowercased. Lowercasing is what makes Shift+P answer as
+     * `p`: on a legacy terminal the two presses arrive identically, so
+     * chord-exact matching since P2-1 folds shift over printables and keeps
+     * it only where the wire can still tell (named keys, space).
      */
     public static function pressId(KeyMsg $msg): string
     {
-        $base = $msg->type === KeyType::Char ? mb_strtolower($msg->rune) : $msg->type->value;
-
-        return ($msg->ctrl ? 'ctrl+' : '') . ($msg->alt ? 'alt+' : '') . ($msg->shift ? 'shift+' : '') . $base;
+        return KeyBindings::chordOf($msg);
     }
 
     /**
