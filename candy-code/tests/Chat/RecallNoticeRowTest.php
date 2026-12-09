@@ -201,4 +201,44 @@ final class RecallNoticeRowTest extends TestCase
             putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS');
         }
     }
+
+    /**
+     * CC2-CHAT (collapse via folds): one expansion law per row namespace.
+     * Thought and recall ids answer CLOSED whatever `expandToolOutput`
+     * decides for tool rows — the prefix rule is absolute — and a tool id
+     * tracks the ambient default exactly. These pins hold under either
+     * ambient value, so they discriminate the unified law itself, not a
+     * setting accident.
+     */
+    public function testTheExpansionLawAnswersPerNamespaceNotPerSetting(): void
+    {
+        $ambient = \SugarCraft\Code\Renderer::toolOutputExpandedByDefault();
+
+        foreach (['thought.live', 'thought.' . str_repeat('0', 16), 'recall.' . str_repeat('0', 16)] as $folded) {
+            self::assertFalse(\SugarCraft\Code\Renderer::outputExpandedByDefault($folded), $folded);
+        }
+
+        self::assertSame($ambient, \SugarCraft\Code\Renderer::outputExpandedByDefault('tool-1'));
+        self::assertTrue(\SugarCraft\Code\Renderer::expandedFor(['tool-1' => true], 'tool-1'), 'the recorded override still outranks the default');
+        self::assertFalse(\SugarCraft\Code\Renderer::expandedFor(['tool-1' => false], 'tool-1'));
+        self::assertSame(\SugarCraft\Code\Renderer::expandedFor([], 'tool-1'), $ambient);
+    }
+
+    /**
+     * Structural half of the same law: the three parallel expansion
+     * spellings are gone from the renderer and Chat's default is a
+     * one-line delegation to the shared law — the drift that this step
+     * cures can no longer reappear silently.
+     */
+    public function testTheExpansionLookupsWereUnifiedInSource(): void
+    {
+        $rendererSrc = file_get_contents((new \ReflectionClass(\SugarCraft\Code\Renderer::class))->getFileName());
+        $chatSrc = file_get_contents((new \ReflectionClass(\SugarCraft\Code\Chat::class))->getFileName());
+        self::assertIsString($rendererSrc);
+        self::assertIsString($chatSrc);
+        self::assertSame(3, substr_count($rendererSrc, 'self::expandedFor('), 'thought, recall, and tool rows read one shared lookup');
+        self::assertSame(0, substr_count($rendererSrc, '?? false) === true'), 'the bare collapsed defaults are gone');
+        self::assertSame(0, substr_count($rendererSrc, '($expanded[$key] ?? self::toolOutputExpandedByDefault()) === true;'), 'the tool default no longer resolves beside the map');
+        self::assertStringContainsString('return Renderer::outputExpandedByDefault($id);', $chatSrc, 'Chat delegates its default to the shared law');
+    }
 }

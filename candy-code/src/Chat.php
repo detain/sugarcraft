@@ -8270,7 +8270,7 @@ final class Chat implements Model
      */
     private static function expandedByDefault(string $id): bool
     {
-        return !str_starts_with($id, 'thought.') && !str_starts_with($id, 'recall.') && Renderer::toolOutputExpandedByDefault();
+        return Renderer::outputExpandedByDefault($id);
     }
 
     /**

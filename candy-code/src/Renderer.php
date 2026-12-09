@@ -910,6 +910,34 @@ final class Renderer
         return \SugarCraft\Code\Config\Settings\UiSettings::bool('expandToolOutput');
     }
 
+    /**
+     * The expansion default for one row id under the shared fold law
+     * (CC2-CHAT): a thought row is collapsed whatever `expandToolOutput`
+     * says, and so is a memory-recall row (C-CTX-6.e) — the first click on
+     * one has to close it, like a thought — while a tool call follows the
+     * setting (roadmap N-P4g). Chat's map check answers through this same
+     * law ({@see Chat::expandedByDefault()}), so no row kind can drift to a
+     * second default.
+     */
+    public static function outputExpandedByDefault(string $id): bool
+    {
+        return !str_starts_with($id, 'thought.')
+            && !str_starts_with($id, 'recall.')
+            && self::toolOutputExpandedByDefault();
+    }
+
+    /**
+     * Whether row `$id` paints open: the recorded override when the user
+     * toggled it away from its default, the shared default otherwise (§8
+     * E5's one mechanism, now spelled exactly once for every row kind).
+     *
+     * @param array<string, bool> $expanded {@see Chat::expanded()}
+     */
+    public static function expandedFor(array $expanded, string $id): bool
+    {
+        return ($expanded[$id] ?? self::outputExpandedByDefault($id)) === true;
+    }
+
     private const TOOL_OUTPUT_MAX_CHARS = 2000;
 
     /**
@@ -5170,7 +5198,7 @@ final class Renderer
     private static function renderThought(string $reasoning, Theme $theme, array $expanded, string $key, RenderFrame $frame): string
     {
         $lines = self::thoughtLines($reasoning);
-        $isExpanded = ($expanded[$key] ?? false) === true;
+        $isExpanded = self::expandedFor($expanded, $key);
         $faint = self::dim($theme);
 
         $head = self::toolRowStyle($theme, self::isFocusedToolRow($key, $frame))->italic()->render('💭 ' . Lang::t(self::THOUGHT_ROW_LABEL));
@@ -5221,7 +5249,7 @@ final class Renderer
     private static function renderRecallRow(Message $msg, Theme $theme, array $expanded, RenderFrame $frame): string
     {
         $key = self::recallKey($msg);
-        $isExpanded = ($expanded[$key] ?? false) === true;
+        $isExpanded = self::expandedFor($expanded, $key);
         $faint = self::dim($theme);
 
         // untrusted() on the sentence even though every producer builds
@@ -5480,9 +5508,10 @@ final class Renderer
             $frame->recordToolRowHead($head);
             $row = $label . self::toolCallSuffix($result, $theme, $width, Width::of($label));
             $rawBody = $result->isError() ? ($result->error ?? '') : $result->result;
-            $isExpanded = ($expanded[$key] ?? self::toolOutputExpandedByDefault()) === true;
+            $isExpanded = self::expandedFor($expanded, $key);
             // §8 E5: the same key Ctrl+O toggles, so a click and the keystroke
-            // drive one expansion mechanism rather than two.
+            // drive one expansion mechanism rather than two — and the shared
+            // lookup is now the only spelling of it in this file.
             // The HEAD, not the whole label: the row is located by
             // `str_contains()` and only the head is guaranteed to survive
             // {@see fitToPane()}'s truncation. Below ~26 columns the status word
