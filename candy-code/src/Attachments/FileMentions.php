@@ -270,13 +270,15 @@ final class FileMentions
     }
 
     /**
-     * The image media type a mention attaches, or null. {@see sniffImage()} keeps
-     * sugar-image's label for a PNG whose signature tail is damaged, because the
-     * ImageSource paths decode the stream and refuse it there. A mention attaches
-     * its bytes unvalidated, so a damaged PNG prefix is not an attachable image:
-     * it falls through to the binary refusal instead of reaching a vision wire.
+     * The image media type an attachment may carry, or null. {@see sniffImage()}
+     * keeps sugar-image's label for a PNG whose signature tail is damaged,
+     * because the ImageSource paths decode the stream and refuse it there. A
+     * mention or a session.send image attaches its bytes unvalidated, so a
+     * damaged PNG prefix is not an attachable image: a mention falls through to
+     * the binary refusal and session.send refuses it, instead of either
+     * reaching a vision wire.
      */
-    private static function attachableImageMime(string $head): ?string
+    public static function attachableImageMime(string $head): ?string
     {
         $mime = self::sniffImage($head);
         if ($mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE)) {
