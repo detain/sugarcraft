@@ -195,7 +195,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
 
         // Only a failing $onToken ever cancels this source: a blocking call has
         // no caller token to forward.
-        $stop = new CancellationSource();
+        $stop = CancellationSource::new();
         $sink = new StreamingTokenSink($onToken, $stop->cancel(...));
 
         // The pid is registered the moment the child starts and forgotten once
@@ -267,7 +267,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
         // ONE source for everything that stops the child: the caller's token
         // (forwarded through its listener, detached at settle) and a failing
         // $onToken. ChildRun observes only one token, so the two are merged here.
-        $stop = new CancellationSource();
+        $stop = CancellationSource::new();
         /** @var int|null $pid */
         $pid = null;
         // SIGKILL at once, not the TERM grace: a user abort, and a $onToken that
