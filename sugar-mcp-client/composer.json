@@ -27,6 +27,7 @@
     },
     "require": {
         "php": "^8.3",
+        "sugarcraft/sugar-async": "@dev",
         "sugarcraft/sugar-core": "dev-master"
     },
     "require-dev": {
