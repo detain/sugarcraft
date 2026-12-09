@@ -96,4 +96,24 @@ final class RendererTest extends TestCase
         $this->assertSame(2, substr_count($out, $redSgr),
             'Transparent cells must break the colour run');
     }
+
+    /**
+     * SA-P3-2 allocation cut: render() reuses ONE shared unconstrained
+     * instance — the Renderer holds no per-call state, so building one per
+     * frame was pure waste.
+     */
+    public function testStaticRenderReusesTheSharedUnconstrainedInstance(): void
+    {
+        $f = Frame::new([[[1, 2, 3]]]);
+        Renderer::render($f);
+        $shared = (new \ReflectionProperty(Renderer::class, 'unconstrained'))->getValue(null);
+        $this->assertInstanceOf(Renderer::class, $shared);
+
+        Renderer::render($f);
+        $this->assertSame(
+            $shared,
+            (new \ReflectionProperty(Renderer::class, 'unconstrained'))->getValue(null),
+            'the shared instance must be built once, not swapped per call',
+        );
+    }
 }

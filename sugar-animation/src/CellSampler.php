@@ -147,6 +147,17 @@ final class CellSampler
      * Area-average one cell window to a packed 0xRRGGBB, or -1 when no
      * opaque pixel landed in it. Byte-identical math to the old inline
      * sampleCanvas sweep: same summation order, same per-channel rounding.
+     *
+     * SA-P3-2 (rank-33 raw-buffer): the bulk {@see PixelRows} BMP read is
+     * deliberately NOT used here. The canvas legitimately stores alpha —
+     * the transparent background fill lands as unblended 0x7F000000
+     * (measured on this build), and the alpha byte above is exactly what
+     * routes those pixels out of the average. A BMP read drops alpha, so
+     * transparent background would arrive as opaque black: null cells would
+     * become black cells, a user-visible difference. GD2 is the only bulk
+     * format carrying truecolor alpha and this PHP build disabled it
+     * (imagegd2() refuses; imagegetrawpixels()/GdImage::getRawPixels() are
+     * absent on 8.3.37). The per-pixel loop stays on purpose.
      */
     private function sampleCell(\GdImage $canvas, int $x0, int $x1, int $y0, int $y1): int
     {

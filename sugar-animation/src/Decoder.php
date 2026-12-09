@@ -537,19 +537,42 @@ final class Decoder
                 // lookup + imagesetpixel. Output is byte-identical:
                 // imagecolorallocate() on a truecolor canvas returns exactly
                 // ($r<<16)|($g<<8)|$b, which is what the map stores.
-                $srcTransparentIndex = imagecolortransparent($frameImg);
-                $packedMap = [];
-                for ($y = 0; $y < $frameImgH; $y++) {
-                    for ($x = 0; $x < $frameImgW; $x++) {
-                        $pixelIndex = imagecolorat($frameImg, $x, $y);
-                        if ($srcTransparentIndex >= 0 && $pixelIndex === $srcTransparentIndex) {
-                            continue; // Transparent pixel — leave canvas unchanged.
+                //
+                // SA-P3-2 (rank-33): the per-pixel imagecolorat() download is
+                // gone. An uncompressed BMP emission is one C call for the
+                // whole raster, and its payload already has the shape each
+                // branch needs — palette data bytes ARE the palette indices
+                // (identical to imagecolorat() on a palette image, so the
+                // transparent-index skip and the map keys match the old loop
+                // exactly), and truecolor data carries the stored low 24
+                // bits per pixel verbatim (identical to what the old lazy
+                // map resolved through imagecolorsforindex()). The canvas
+                // write side is untouched.
+                if (imageistruecolor($frameImg)) {
+                    $srcRows = PixelRows::colorRows($frameImg);
+                    for ($y = 0; $y < $frameImgH; $y++) {
+                        $line = $srcRows[$y];
+                        for ($x = 0; $x < $frameImgW; $x++) {
+                            imagesetpixel($canvas, $left + $x, $top + $y, PixelRows::colorAt($line, $x));
                         }
-                        if (!isset($packedMap[$pixelIndex])) {
-                            $rgb = imagecolorsforindex($frameImg, $pixelIndex);
-                            $packedMap[$pixelIndex] = ($rgb['red'] << 16) | ($rgb['green'] << 8) | $rgb['blue'];
+                    }
+                } else {
+                    $srcTransparentIndex = imagecolortransparent($frameImg);
+                    $srcRows = PixelRows::indexRows($frameImg);
+                    $packedMap = [];
+                    for ($y = 0; $y < $frameImgH; $y++) {
+                        $line = $srcRows[$y];
+                        for ($x = 0; $x < $frameImgW; $x++) {
+                            $pixelIndex = \ord($line[$x]);
+                            if ($srcTransparentIndex >= 0 && $pixelIndex === $srcTransparentIndex) {
+                                continue; // Transparent pixel — leave canvas unchanged.
+                            }
+                            if (!isset($packedMap[$pixelIndex])) {
+                                $rgb = imagecolorsforindex($frameImg, $pixelIndex);
+                                $packedMap[$pixelIndex] = ($rgb['red'] << 16) | ($rgb['green'] << 8) | $rgb['blue'];
+                            }
+                            imagesetpixel($canvas, $left + $x, $top + $y, $packedMap[$pixelIndex]);
                         }
-                        imagesetpixel($canvas, $left + $x, $top + $y, $packedMap[$pixelIndex]);
                     }
                 }
                 imagedestroy($frameImg);
@@ -664,6 +687,18 @@ final class Decoder
      * is what it always was; the old `.= chr()` chain re-allocated the
      * growing string four times per pixel, which at screen scale is the
      * walk's dominant cost next to the sampling itself.
+     *
+     * SA-P3-2 (rank-33, measured): a bulk raster read is NOT realizable
+     * for this canvas on this build. The background is
+     * imagecolorallocatealpha(..., 127) and GD stores that alpha byte
+     * UNBLENDED — imagecolorat() reads it back as 0x7F000000 — while the
+     * only bulk formats that carry truecolor alpha are GD2 (imagegd2()
+     * refuses: 'GD2 image support has been disabled' in this PHP) and a
+     * raw-pixel API (neither imagegetrawpixels() nor GdImage::getRawPixels
+     * exists on PHP 8.3). BMP emission drops the alpha byte, which would
+     * silently turn every transparent background pixel into opaque black —
+     * a user-visible change — so the per-pixel sweep stays, exactly as
+     * -013 left it. The blocked-plan evidence is in the P3-2 lane report.
      */
     private static function grabCanvasRgba(\GdImage $canvas, int $screenW, int $screenH): string
     {
@@ -700,13 +735,43 @@ final class Decoder
         $h = imagesy($img);
         $transparentIndex = imagecolortransparent($img);
         $format = 'C' . (4 * $w);
-        $rgbMap = [];
         $rows = [];
+
+        if (imageistruecolor($img)) {
+            // SA-P3-2: a truecolor image never carries a transparent index
+            // (the old loop's skip branch was dead here), and the old lazy
+            // map resolved imagecolorsforindex()'s channel breakdown of the
+            // pixel int — its low 24 stored bits — which is exactly what
+            // the BMP color rows emit. Alpha is 255 everywhere, as before.
+            foreach (PixelRows::colorRows($img) as $line) {
+                $ints = [];
+                for ($x = 0; $x < $w; $x++) {
+                    $o = 3 * $x;
+                    $ints[] = \ord($line[$o + 2]);
+                    $ints[] = \ord($line[$o + 1]);
+                    $ints[] = \ord($line[$o]);
+                    $ints[] = 255;
+                }
+                $rows[] = pack($format, ...$ints);
+            }
+
+            return implode('', $rows);
+        }
+
+        // SA-P3-2: the 8-bit uncompressed BMP payload IS the index raster —
+        // its bytes match imagecolorat() one-for-one on palette images
+        // (probed on this build), so the transparent-index skip and the
+        // lazy index→RGB map keep resolving the same quads as -013 left
+        // them, with one bulk read per frame instead of one imagecolorat
+        // per pixel.
+        $rgbMap = [];
+        $srcRows = PixelRows::indexRows($img);
         for ($y = 0; $y < $h; $y++) {
+            $line = $srcRows[$y];
             $ints = [];
             for ($x = 0; $x < $w; $x++) {
-                $index = imagecolorat($img, $x, $y);
-                if ($transparentIndex >= 0 && $index === $transparentIndex) {
+                $index = \ord($line[$x]);
+                if ($index === $transparentIndex) {
                     $ints[] = 0;
                     $ints[] = 0;
                     $ints[] = 0;

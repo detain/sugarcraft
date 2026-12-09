@@ -24,6 +24,12 @@ final class Renderer
 
     private const RAMP = ' .:-=+*#%@';
 
+    /** strlen(self::RAMP) - 1, hoisted for the per-cell hot path (SA-P3-2). */
+    private const RAMP_MAX_INDEX = 9;
+
+    /** Transparent-cell placeholder: default background + one space. */
+    private const TRANSPARENT_CELL = Ansi::CSI . '49m ';
+
     /** @var int<0, max>|null */
     private readonly ?int $adaptiveRows;
 
@@ -146,12 +152,19 @@ final class Renderer
     }
 
     /**
+     * Shared unconstrained instance for {@see self::render()}. The renderer
+     * is immutable and carries no per-call state, so allocating one per
+     * frame was pure churn (SA-P3-2 allocation cut).
+     */
+    private static ?self $unconstrained = null;
+
+    /**
      * Static-compatible render — delegates to a zero-sized (unconstrained) instance.
      * Preserved for backward compatibility; new code should use {@see self::new()}->renderFrame().
      */
     public static function render(Frame $f, string $preset = self::PRESET_SOLID): string
     {
-        return (new self())->renderFrame($f, $preset);
+        return (self::$unconstrained ??= new self())->renderFrame($f, $preset);
     }
 
     /**
@@ -165,34 +178,37 @@ final class Renderer
     {
         $maxRows = $this->adaptiveRows;
         $maxCols = $this->adaptiveCols;
+        $reset = Ansi::reset();
         $rows = [];
         foreach ($f->cells as $rowIndex => $row) {
             if ($maxRows !== null && $rowIndex >= $maxRows) {
                 break;
             }
             $line = '';
-            $lastColor = null; // null = transparent run break / no active color
+            $lastColor = -1; // packed rgb of the active run; -1 = no active color
             foreach ($row as $colIndex => $cell) {
                 if ($maxCols !== null && $colIndex >= $maxCols) {
                     break;
                 }
                 if ($cell === null) {
                     // Transparent cell: resets background and breaks any active run.
-                    $line .= $this->transparent();
-                    $lastColor = null;
+                    $line .= self::TRANSPARENT_CELL;
+                    $lastColor = -1;
                 } else {
-                    [$r, $g, $b] = $cell;
-                    if ($lastColor !== null && $lastColor[0] === $r && $lastColor[1] === $g && $lastColor[2] === $b) {
+                    // Packed-int run compare: no per-cell list destructuring and
+                    // no [r,g,b] array allocation per run (SA-P3-2 allocation cut).
+                    $packed = ($cell[0] << 16) | ($cell[1] << 8) | $cell[2];
+                    if ($lastColor === $packed) {
                         // Same color as previous cell — append glyph without new SGR.
-                        $line .= $this->glyphOnly($r, $g, $b, $preset);
+                        $line .= $this->glyphOnly($cell[0], $cell[1], $cell[2], $preset);
                     } else {
                         // New color — emit full SGR + glyph and start a new run.
-                        $line .= $this->cell($r, $g, $b, $preset);
-                        $lastColor = [$r, $g, $b];
+                        $line .= $this->cell($cell[0], $cell[1], $cell[2], $preset);
+                        $lastColor = $packed;
                     }
                 }
             }
-            $rows[] = $line . Ansi::reset();
+            $rows[] = $line . $reset;
         }
         return implode("\n", $rows);
     }
@@ -200,14 +216,24 @@ final class Renderer
     private function cell(int $r, int $g, int $b, string $preset): string
     {
         if ($preset === self::PRESET_DENSITY) {
-            // 0.299r + 0.587g + 0.114b is the standard luminance weight.
-            $lum = (int) (0.299 * $r + 0.587 * $g + 0.114 * $b);
-            $idx = (int) round($lum / 255 * (strlen(self::RAMP) - 1));
-            $glyph = self::RAMP[$idx] ?? ' ';
-            return sprintf(Ansi::CSI . "38;2;%d;%d;%dm%s", $r, $g, $b, $glyph);
+            return Ansi::CSI . '38;2;' . $r . ';' . $g . ';' . $b . 'm' . $this->rampGlyph($r, $g, $b);
         }
         // Solid block — full-cell colour fill via 24-bit truecolor escape.
-        return sprintf(Ansi::CSI . "48;2;%d;%d;%dm ", $r, $g, $b);
+        // Concatenation emits the same bytes sprintf(%d) did for int args
+        // (SA-P3-2: no per-cell format parse).
+        return Ansi::CSI . '48;2;' . $r . ';' . $g . ';' . $b . 'm ';
+    }
+
+    /**
+     * Density ramp glyph for a colour. 0.299r + 0.587g + 0.114b is the
+     * standard luminance weight; the arithmetic is byte-identical to the
+     * pre-SA-P3-2 inline form (same float ops, same round, same ramp).
+     */
+    private function rampGlyph(int $r, int $g, int $b): string
+    {
+        $lum = (int) (0.299 * $r + 0.587 * $g + 0.114 * $b);
+        $idx = (int) round($lum / 255 * self::RAMP_MAX_INDEX);
+        return self::RAMP[$idx] ?? ' ';
     }
 
     /**
@@ -217,9 +243,7 @@ final class Renderer
     private function glyphOnly(int $r, int $g, int $b, string $preset): string
     {
         if ($preset === self::PRESET_DENSITY) {
-            $lum = (int) (0.299 * $r + 0.587 * $g + 0.114 * $b);
-            $idx = (int) round($lum / 255 * (strlen(self::RAMP) - 1));
-            return self::RAMP[$idx] ?? ' ';
+            return $this->rampGlyph($r, $g, $b);
         }
         // Solid: just a space (color is already set by the active SGR).
         return ' ';
@@ -231,6 +255,6 @@ final class Renderer
      */
     private function transparent(): string
     {
-        return Ansi::sgr(49) . ' '; // Reset to default background.
+        return self::TRANSPARENT_CELL; // Reset to default background.
     }
 }
