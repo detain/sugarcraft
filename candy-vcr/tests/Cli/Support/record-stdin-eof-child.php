@@ -11,6 +11,8 @@ declare(strict_types=1);
 //             old 2 s exit window, then exits 0 on its own.
 //   chatty  - a child that never stops writing, recorded under a 64 KiB
 //             post-EOF output cap.
+//   stubborn - ignores SIGTERM, writes past the 64 KiB cap, then sleeps
+//             60 s in silence: only the SIGKILL step can stop it in time.
 
 require __DIR__ . '/../../../vendor/autoload.php';
 
@@ -20,6 +22,7 @@ use SugarCraft\Vcr\Cli\RecordCommand;
 $cmd = match ($mode) {
     'silent' => ['/bin/sh', '-c', 'sleep 3; echo done'],
     'chatty' => [\PHP_BINARY, '-r', 'for (;;) { echo str_repeat("x", 1023), "\n"; }'],
+    'stubborn' => ['/bin/sh', '-c', "trap '' TERM; head -c 300000 /dev/zero | tr '\\0' x; exec sleep 60"],
     default => null,
 };
 if ($cmd === null) {

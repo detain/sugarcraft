@@ -230,6 +230,45 @@ final class PosixPumpLiveChildDrainTest extends TestCase
         }
     }
 
+    public function testAChildThatClosedItsTtyDoesNotSpinThePumpUntilTheDeadline(): void
+    {
+        $this->requirePtySyscalls();
+
+        // With no slave fd open the master reads EOF (EIO) and select keeps
+        // reporting it readable. The pump used to loop on that with no wait,
+        // pinning a core for the whole exit deadline.
+        $pair = (new PosixPtySystem())->open(80, 24);
+        $child = $pair->slave()->spawn(['/bin/sh', '-c', 'exec 0<&- 1>&- 2>&-; exec sleep 30']);
+        $stdin = \fopen('/dev/null', 'r');
+        $stdout = \fopen('php://memory', 'w+b');
+        $this->assertIsResource($stdin);
+        $this->assertIsResource($stdout);
+        $cpu = static function (): float {
+            $ru = \getrusage();
+            return $ru['ru_utime.tv_sec'] + $ru['ru_utime.tv_usec'] / 1e6
+                + $ru['ru_stime.tv_sec'] + $ru['ru_stime.tv_usec'] / 1e6;
+        };
+        $cpuBefore = $cpu();
+        try {
+            (new PosixPump())->run(
+                $pair->master(),
+                $stdin,
+                $stdout,
+                $child,
+                (new PumpOptions())->withFlushDeadlineSec(0.05),
+                1.0,
+            );
+            $this->fail('a child that outlives the exit deadline must make run() throw');
+        } catch (PumpDeadlineExceededException) {
+            $this->assertLessThan(0.5, $cpu() - $cpuBefore, 'the pump must wait, not spin, on a master at EOF');
+        } finally {
+            $this->reap($child);
+            \fclose($stdin);
+            \fclose($stdout);
+            $pair->master()->close();
+        }
+    }
+
     public function testExitDeadlineNeedsAChild(): void
     {
         $this->expectException(\InvalidArgumentException::class);

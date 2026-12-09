@@ -248,25 +248,30 @@ final class RecordCommand implements DocumentedCommand
                 $exitCode = $this->runWindowsLoop($pair->master(), $stdin, $stdout, $child, $recorder, $cols, $rows);
             } else {
                 // Past the cap the child gets SIGTERM, then SIGKILL if it is
-                // still writing 2 s later. The kill ends the pump through its
+                // still alive 2 s later. The kill ends the pump through its
                 // child-exit condition, the bounding route PosixPump documents.
                 $cappedAt = null;
                 $killed = false;
-                $tap = self::eofOutputCap(
-                    $recorder,
-                    $stdin,
-                    $this->eofOutputCapBytes,
-                    static function () use (&$cappedAt, &$killed, $child): void {
-                        if ($cappedAt === null) {
-                            $cappedAt = \microtime(true);
-                            $child->kill(self::SIGTERM);
-                        } elseif (!$killed && \microtime(true) - $cappedAt >= 2.0) {
-                            $killed = true;
-                            $child->kill(self::SIGKILL);
+                $escalate = static function () use (&$cappedAt, &$killed, $child): void {
+                    if ($cappedAt === null) {
+                        $cappedAt = \microtime(true);
+                        $child->kill(self::SIGTERM);
+                    } elseif (!$killed && \microtime(true) - $cappedAt >= 2.0) {
+                        $killed = true;
+                        $child->kill(self::SIGKILL);
+                    }
+                };
+                $tap = self::eofOutputCap($recorder, $stdin, $this->eofOutputCapBytes, $escalate);
+                // A child that ignores SIGTERM and then goes silent sends no
+                // further chunk through the tap, so the SIGKILL step is also
+                // driven from the pump's idle ticks and the wait loop below.
+                $pumpOpts = (new PumpOptions())
+                    ->withRecorder($tap)
+                    ->withOnIdle(static function () use (&$cappedAt, $escalate): void {
+                        if ($cappedAt !== null) {
+                            $escalate();
                         }
-                    },
-                );
-                $pumpOpts = (new PumpOptions())->withRecorder($tap);
+                    });
                 $pump = new PosixPump();
                 $exitCode = $pump->run($pair->master(), $stdin, $stdout, $child, $pumpOpts);
                 // -1 with stdin at EOF and nothing dropped: the stdin-EOF
@@ -284,6 +289,9 @@ final class RecordCommand implements DocumentedCommand
                     && \is_resource($stdin)
                     && \feof($stdin)
                 ) {
+                    if ($cappedAt !== null) {
+                        $escalate();
+                    }
                     $exitCode = $pump->run($pair->master(), $stdin, $stdout, $child, $waitOpts);
                 }
                 if ($exitCode === -1 && !$child->exited()) {

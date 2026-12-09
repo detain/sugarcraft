@@ -72,6 +72,9 @@ use SugarCraft\Pty\PumpOptions;
  */
 final class PosixPump implements PumpContract
 {
+    /** pumpMasterToStdout(): the master read EOF (no slave fd is open). */
+    private const MASTER_AT_EOF = -2;
+
     /** Buffered stdin bytes not yet written to master (partial-write remainder). */
     private string $pendingStdin = '';
 
@@ -363,6 +366,7 @@ final class PosixPump implements PumpContract
                 && !($outputCounts && $this->pendingSink !== '')
                 && \microtime(true) > $stdinClosedDeadline;
             $progress = false;
+            $masterAtEof = false;
 
             // Back-pressure: while a write remainder is parked, stop reading
             // stdin (it would only grow the remainder) and watch the master
@@ -459,7 +463,9 @@ final class PosixPump implements PumpContract
                     }
                 } elseif ($stream === $masterStream) {
                     $read = $this->pumpMasterToStdout($master, $stdoutStream, $opts);
-                    if ($read < 0) {
+                    if ($read === self::MASTER_AT_EOF) {
+                        $masterAtEof = true;
+                    } elseif ($read < 0) {
                         return false;
                     }
                     if ($read > 0 && $stdinClosed && $outputCounts) {
@@ -475,6 +481,19 @@ final class PosixPump implements PumpContract
             // been silent for the whole grace window.
             if ($graceLapsed && !$progress) {
                 return false;
+            }
+
+            // A child that closed its end of the tty but is still alive
+            // leaves the master reading EOF (EIO) while select keeps reporting
+            // it readable, so the loop would spin a core until the child
+            // exits or a deadline lapses. Treat the pass as an idle tick: the
+            // child-exit and deadline checks at the top still run every
+            // selectTimeoutUs.
+            if ($masterAtEof && !$progress) {
+                if ($opts->onIdle !== null) {
+                    ($opts->onIdle)();
+                }
+                \usleep($opts->selectTimeoutUs);
             }
         }
     }
@@ -630,8 +649,9 @@ final class PosixPump implements PumpContract
 
     /**
      * @param resource $stdoutStream
-     * @return int bytes read from the master (0 when nothing was there), or
-     *             -1 if STDOUT hit EPIPE (caller should exit pump)
+     * @return int bytes read from the master (0 when nothing was there),
+     *             -1 if STDOUT hit EPIPE (caller should exit pump), or
+     *             {@see self::MASTER_AT_EOF} when the master read EOF
      */
     private function pumpMasterToStdout(
         MasterPty $master,
@@ -639,7 +659,10 @@ final class PosixPump implements PumpContract
         PumpOptions $opts,
     ): int {
         $bytes = $master->read($opts->chunkBytes);
-        if ($bytes === null || $bytes === '') {
+        if ($bytes === '') {
+            return self::MASTER_AT_EOF;
+        }
+        if ($bytes === null) {
             return 0;
         }
         $this->readBytes += \strlen($bytes);

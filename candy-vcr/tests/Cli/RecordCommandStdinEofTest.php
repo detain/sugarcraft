@@ -47,6 +47,18 @@ final class RecordCommandStdinEofTest extends TestCase
         $this->assertLessThan(1024 * 1024, \strlen($tape), 'the cassette stops near the 64 KiB cap');
     }
 
+    public function testACappedChildThatIgnoresSigtermAndFallsSilentIsKilled(): void
+    {
+        // The SIGKILL step used to run only when another chunk crossed the
+        // tap, so this child's 60 s sleep held record for its whole length.
+        [$exit, $out, $err, $tape] = $this->record('stubborn');
+
+        $this->assertSame(0, $exit, 'the child script must run to the end; stderr: ' . $err);
+        $this->assertMatchesRegularExpression('/^rc=(\d+)$/m', $out, 'RecordCommand::run() must return; stderr: ' . $err);
+        $this->assertDoesNotMatchRegularExpression('/^rc=0$/m', $out, 'a capped cassette is not a clean run');
+        $this->assertStringContainsString((string) (64 * 1024), $err, 'the cap is reported; stderr: ' . $err);
+    }
+
     public function testTheOutputCapMustBePositive(): void
     {
         $this->expectException(\InvalidArgumentException::class);
