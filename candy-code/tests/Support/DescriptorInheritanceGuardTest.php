@@ -272,6 +272,23 @@ final class DescriptorInheritanceGuardTest extends TestCase
             'reason' => 'async MCP OAuth login child held in self::$slots, reaped by poll() on '
                 . 'exit and by releaseAll() at test teardown; inherited-fd >=3 exposure for the slot lifetime',
         ],
+
+        // CIF-9 review fix. The Windows killer children of killTreeAsync():
+        // the MSYS group-kill step (it can start a cold powershell.exe), the
+        // plain taskkill walk, and the reap of a timed-out step, each left
+        // running and polled on a loop timer instead of waited on. The
+        // proc_close() sits in the settle closure, which runs on every leg
+        // (exit, bound passed, or the shutdown sweep), and the bound is the
+        // declared msysStepBoundSeconds() (the largest a killer child gets),
+        // so the child lives at most that long, plus the reap of its tree.
+        // Its stdio are the null device; what this row licenses is the
+        // inherited-fd >=3 half for that bounded window.
+        'Support/WindowsTaskKill.php::startStepAsync' => [
+            'count' => 1,
+            'reason' => 'bounded async MSYS kill step polled on the loop; proc_close in the settle '
+                . 'closure on every leg and in the shutdown sweep; inherited-fd >=3 exposure for at '
+                . 'most msysStepBoundSeconds() plus REAP_BOUND_SECONDS',
+        ],
     ];
 
     /**
@@ -2872,8 +2889,11 @@ final class DescriptorInheritanceGuardTest extends TestCase
         // above pass, which is the same dead-instrument shape one level up.
         self::assertNotSame([], $files, 'No source files were found to scan.');
 
+        // Rows are keyed with `/`; on Windows the iterator joins the path
+        // below the root with `\`, and the windows-smoke job runs this
+        // file's src legs there (CIF-9 async port), so the key is normalized.
         foreach ($files as $path) {
-            yield \substr($path, \strlen($root) + 1) => (string) \file_get_contents($path);
+            yield \str_replace('\\', '/', \substr($path, \strlen($root) + 1)) => (string) \file_get_contents($path);
         }
     }
 }

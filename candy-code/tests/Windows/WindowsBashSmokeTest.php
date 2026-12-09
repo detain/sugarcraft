@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Windows;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\StreamSelectLoop;
+use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\WindowsPipes;
 use SugarCraft\Code\Support\WindowsShell;
+use SugarCraft\Code\Support\WindowsTaskKill;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
@@ -134,6 +137,102 @@ final class WindowsBashSmokeTest extends TestCase
             $census,
             'the timeout tree-kill left a grandchild alive — neither the MSYS group kill nor taskkill /T /F collected it',
         );
+    }
+
+    /**
+     * The loop-side twin of the tree law: {@see ProcessContainment::killTreeAsync()}
+     * is what a Chat cancel uses, and on Windows it runs the MSYS step, the
+     * plain walk and any reap as children polled on the loop instead of
+     * through the synchronous tree() the Bash timeout leg drives. The same
+     * backgrounded tree is started under the located bash, killed through the
+     * async arm on a private loop, and the census must find no sleep.exe:
+     * a Windows regression in the async path goes red here, not only the
+     * synchronous one above.
+     */
+    public function testKillTreeAsyncKillsTheWholeProcessTreeOnTheLoop(): void
+    {
+        if (!SuiteSkipRoster::windowsSmokeRuns()) {
+            self::markTestSkipped(
+                'the Windows smoke legs need the real taskkill tree ladder, which only exists '
+                    . 'on the windows-smoke CI runner',
+            );
+        }
+
+        $bash = WindowsShell::bash();
+        if ($bash === '') {
+            self::fail('the runner has no bash.exe on PATH or under %ProgramFiles%\Git\bin');
+        }
+
+        // bash's stderr is read back without blocking (a Windows pipe cannot
+        // be made non-blocking) and printed by the failure messages.
+        $process = proc_open(
+            [$bash, '-c', 'sleep 40 & sleep 40 & wait'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process, 'the located bash must start');
+        fclose($pipes[0]);
+
+        try {
+            $loop = new StreamSelectLoop();
+            $settled = false;
+            $returnedAfter = null;
+            // The guard outlasts the kill's own worst case (every killer child at
+            // its bound), so only a kill that never settles trips it.
+            $guard = $loop->addTimer(WindowsTaskKill::TREE_BOUND_SECONDS + 5.0, static fn () => $loop->stop());
+            // The kill goes out from a loop callback, as a Chat cancel's does,
+            // once bash has had the time to fork both sleeps.
+            $loop->addTimer(1.5, static function () use ($loop, $process, $guard, &$settled, &$returnedAfter): void {
+                $started = microtime(true);
+                $promise = ProcessContainment::killTreeAsync((int) proc_get_status($process)['pid'], $loop);
+                $returnedAfter = microtime(true) - $started;
+                $promise->then(static function () use (&$settled, $loop, $guard): void {
+                    $settled = true;
+                    $loop->cancelTimer($guard);
+                    $loop->stop();
+                });
+            });
+            $loop->run();
+
+            $output = '[' . WindowsPipes::readAvailable($pipes[2]) . ']';
+            self::assertNotNull($returnedAfter, 'the kill was issued -- bash said: ' . $output);
+            self::assertLessThan(1.0, $returnedAfter, 'killTreeAsync() returned without waiting on its children');
+            self::assertTrue($settled, 'the async tree kill settled inside its declared window -- bash said: ' . $output);
+        } finally {
+            if (proc_get_status($process)['running']) {
+                proc_terminate($process, 9);
+            }
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($process);
+        }
+
+        self::assertStringNotContainsString(
+            'sleep.exe',
+            $this->sleepCensus(),
+            'the async tree kill left a grandchild alive',
+        );
+    }
+
+    /**
+     * tasklist's census of sleep.exe: serial CI means any row is ours.
+     */
+    private function sleepCensus(): string
+    {
+        $pipes = [];
+        $probe = proc_open(
+            ['tasklist', '/FI', 'IMAGENAME eq sleep.exe', '/FO', 'CSV', '/NH'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($probe, 'tasklist must start on a Windows runner');
+        fclose($pipes[0]);
+        $census = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($probe);
+
+        return $census;
     }
 
     /**

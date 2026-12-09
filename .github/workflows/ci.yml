@@ -1002,6 +1002,22 @@ jobs:
       - name: Run tests\Windows
         run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Windows\ --colors=never --do-not-fail-on-phpunit-warning
 
+      # CIF-9 async tree kill: WindowsTaskKillTest's seam, bound, verdict and
+      # loop-polled step legs (treeAsync, startStepAsync, the shutdown sweep,
+      # the wedged-killer reap) judged on a real Windows PHP, where the reap
+      # runs a real taskkill. The posix-only group (the MSYS script run under
+      # a POSIX bash against stand-in ps, powershell.exe and /proc, and the
+      # missing-taskkill leg) needs a POSIX host and stays on the Linux jobs.
+      - name: Run the Windows tree-kill unit tests
+        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\WindowsTaskKillTest.php --exclude-group posix-only --colors=never --do-not-fail-on-phpunit-warning
+
+      # The candy-code/src child-lifetime roster, which licenses the async
+      # step's proc_open (WindowsTaskKill.php::startStepAsync). Only its two
+      # src legs: the rest of the class measures POSIX fd inheritance
+      # (/dev/null identities) and walks the sibling closure.
+      - name: Run the src child-lifetime roster legs
+        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\DescriptorInheritanceGuardTest.php --filter "testEveryExposedSpawnIsHandledOrAccountedFor|testNoAccountedForRowIsStale" --colors=never --do-not-fail-on-phpunit-warning
+
   # Coverage report — runs once on PHP 8.3 + pcov for every lib in the
   # matrix, uploads a per-lib clover XML to codecov with the lib slug
   # as a flag. Codecov uses the flag to surface a separate badge per
