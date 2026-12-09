@@ -109,17 +109,43 @@ final class Readline
     private ?StreamInputDriver $ownedDriver = null;
 
     /**
+     * Stream the idle wait parks on via stream_select() — the owned
+     * php://stdin handle when this instance builds the pump, or any
+     * caller-supplied selectable resource (tests drive a socket pair through
+     * it). Null means there is no stream to wait on and the idle path falls
+     * back to usleep(), which is what an externally injected driver without
+     * a handle has always done.
+     *
+     * @var resource|null
+     */
+    private $idlePollStream = null;
+
+    /**
+     * Ladder delays (microseconds) actually spent waiting inside
+     * stream_select() — an internal observation seam so the no-busy-wait
+     * pin can prove the idle path parks in the kernel instead of spinning.
+     *
+     * @var list<int>
+     */
+    private array $idleSelectWaits = [];
+
+    /**
      * @param InputDriver|null $input       Null (default) opens a pump over
      *                                      php://stdin inside run(); that pump is
      *                                      EOF-aware (see run()) and stays owned by
      *                                      this instance across successive run() calls.
      * @param callable|null    $idleSleeper Test seam invoked with the computed idle-poll
      *                                      delay in microseconds; defaults to usleep().
+     * @param resource|null    $idlePollStream Selectable stream for the idle wait
+     *                                      (stream_select timeout). The owned pump
+     *                                      sets its own; supply one only when driving
+     *                                      an injected stream-backed driver from tests.
      */
-    public function __construct(?InputDriver $input = null, ?callable $idleSleeper = null)
+    public function __construct(?InputDriver $input = null, ?callable $idleSleeper = null, $idlePollStream = null)
     {
         $this->input = $input;
         $this->idleSleeper = $idleSleeper;
+        $this->idlePollStream = $idlePollStream;
     }
 
     /**
@@ -140,11 +166,14 @@ final class Readline
     /** @var bool True while this process holds an unrestored raw-mode flip. */
     private static bool $rawOwned = false;
 
-    /** One-time STDERR steer for the Windows cooked reality (finding 094). */
-    private static bool $winRawNoted = false;
-
-    /** @var string The stty `-g` snapshot exitRawMode() hands back. */
-    private static string $rawSaved = '';
+    /**
+     * The {@see Tty} that owns the live flip — present exactly while
+     * {@see self::$rawOwned} is true. This replaces the old stty `-g`
+     * snapshot string: the snapshot, its restore, and the fork guard all
+     * ride sugar-core's in-process façade now, so there is no settings
+     * string for this class to hand back.
+     */
+    private static ?Tty $rawTty = null;
 
     /** @var bool Whether the shutdown backstop is already registered. */
     private static bool $rawBackstopArmed = false;
@@ -163,25 +192,26 @@ final class Readline
      *
      *     $prompt = Readline::interactive(TextPrompt::new('> '), STDOUT);
      *
-     * The recipe, and why each part is load-bearing:
-     *  - `stream_isatty(STDIN)` guard: piped or CI input never shells out —
-     *    bytes arrive as written there, and stty on a non-tty only errors;
-     *  - `stty -g` snapshot captured BEFORE the flip and restored in a
-     *    finally — never `stty sane`, which would overwrite the host's own
-     *    settings with a generic guess;
-     *  - `-isig` so Ctrl+C arrives as an ordinary byte the prompt aborts
-     *    on, instead of raising SIGINT and stranding the shell with echo
-     *    off; `-ixon` so Ctrl+S opens forward search instead of XOFF-freezing
-     *    the terminal until Ctrl+Q;
+     * The recipe, and why each part is load-bearing — all of it now lives
+     * behind sugar-core's {@see Tty} façade, the in-process termios flip
+     * that replaced this class's old stty shell-out:
+     *  - `stream_isatty(STDIN)` guard: piped or CI input never touches a
+     *    device — bytes arrive as written there;
+     *  - Tty snapshots the terminal's current settings BEFORE the flip and
+     *    restores exactly that snapshot on the way out — never `stty sane`,
+     *    which would overwrite the host's own settings with a generic guess;
+     *  - the flip clears signals (ISIG), so Ctrl+C arrives as an ordinary
+     *    byte the prompt aborts on, instead of raising SIGINT and stranding
+     *    the shell with echo off; it clears IXON so Ctrl+S opens forward
+     *    search instead of XOFF-freezing the terminal until Ctrl+Q;
      *  - a shutdown backstop for hard exits (exit() or a fatal inside a
      *    handler): the snapshot is restored on the way out regardless.
      *
-     * Nesting is safe: only the outermost call owns the flip. On Windows —
-     * no stty, and sugar-pty is not a dependency — no raw-mode path exists
-     * in this dep tree at all: the first interactive() call on a real
-     * console warns loudly to STDERR and proceeds cooked (finding 094);
-     * hosts that need chords there bring their own console-API flip
-     * out-of-tree and drive run() directly.
+     * Nesting is safe: only the outermost call owns the flip. Windows
+     * consoles ride the same façade — the kernel32 backend flips console
+     * mode in-process — so interactive() delivers working chords there too;
+     * the cooked-mode dead corner an earlier revision warned about (finding
+     * 094) is closed.
      *
      * @param object    $prompt   Object with a handleKey(string): object method.
      * @param resource|null $output Paint stream (e.g. STDOUT); null paints nothing.
@@ -203,7 +233,15 @@ final class Readline
         }
     }
 
-    /** Flip STDIN's terminal to raw, remembering its snapshot. Guarded no-op off a TTY. */
+    /**
+     * Flip STDIN's terminal to raw through sugar-core's {@see Tty} façade,
+     * keeping the flip's owner for exitRawMode(). Guarded no-op off a TTY.
+     *
+     * Tty::enableRawMode() carries the whole ritual in-process: it snapshots
+     * the live settings before the flip, applies raw, and marks the stream
+     * non-blocking. The snapshot and its fork-safe restore live inside the
+     * façade, which is why this class no longer holds an `stty -g` string.
+     */
     private static function enterRawMode(): void
     {
         if (self::$rawOwned) {
@@ -212,30 +250,15 @@ final class Readline
         if (!stream_isatty(STDIN)) {
             return; // Piped or CI host: no device to flip, EOF rules the loop.
         }
-        if (PHP_OS_FAMILY === 'Windows') {
-            // No stty on Windows, and sugar-pty is deliberately NOT a
-            // dependency: no raw-mode path exists in this dep tree. A silent
-            // skip here is how demos used to eat chords unnoticed (finding
-            // 094) — say it once per process, loudly, and proceed cooked.
-            // Out-of-tree option: a host that owns a console-API flip can
-            // wrap run() the way interactive() wraps the stty recipe.
-            if (!self::$winRawNoted) {
-                self::$winRawNoted = true;
-                fwrite(STDERR, "sugar-readline: no raw-mode path on Windows; the console line discipline will eat arrows and Ctrl chords — use Readline::run() through your own raw flip or accept cooked input\n");
-            }
-            return;
-        }
-        $saved = self::stty(['-g']);
-        if ($saved === null || $saved === '') {
-            // No snapshot to restore means no safe flip: leave it cooked.
-            fwrite(STDERR, "sugar-readline: stty unavailable; running with cooked discipline (chords may be eaten)\n");
-            return;
-        }
-        if (self::stty(['-icanon', '-echo', '-isig', '-ixon', 'min', '1', 'time', '0']) === null) {
+        $tty = new Tty(STDIN);
+        try {
+            $tty->enableRawMode();
+        } catch (\Throwable) {
+            // No flip means no snapshot to restore: leave it cooked and say so.
             fwrite(STDERR, "sugar-readline: raw-mode flip failed; running with cooked discipline\n");
             return;
         }
-        self::$rawSaved = $saved;
+        self::$rawTty = $tty;
         self::$rawOwned = true;
         if (!self::$rawBackstopArmed) {
             self::$rawBackstopArmed = true;
@@ -259,37 +282,23 @@ final class Readline
         self::exitRawMode();
     }
 
-    /** Hand STDIN's terminal back the snapshot enterRawMode() captured. */
+    /** Hand STDIN's terminal back whatever enterRawMode() captured. */
     private static function exitRawMode(): void
     {
         if (!self::$rawOwned) {
             return;
         }
         self::$rawOwned = false;
-        $saved = self::$rawSaved;
-        self::$rawSaved = '';
-        if (self::stty([$saved]) === null) {
-            fwrite(STDERR, "sugar-readline: raw-mode restore failed; run 'stty sane' if the terminal looks wrong\n");
+        $tty = self::$rawTty;
+        self::$rawTty = null;
+        if ($tty === null) {
+            return;
         }
-    }
-
-    /**
-     * Run stty against this process's inherited STDIN — the same device the
-     * owned pump reads — with every token escaped.
-     *
-     * @param list<string> $args stty argument tokens (each one may carry a
-     *                           whole snapshot string, which stty parses as a
-     *                           settings sequence on GNU and BSD alike).
-     * @return string|null stdout on success, null when stty failed
-     */
-    private static function stty(array $args): ?string
-    {
-        $command = 'stty ' . implode(' ', array_map('escapeshellarg', $args)) . ' 2>/dev/null';
-        $lines = [];
-        $status = 0;
-        exec($command, $lines, $status);
-
-        return $status === 0 ? implode("\n", $lines) : null;
+        try {
+            $tty->restore();
+        } catch (\Throwable) {
+            fwrite(STDERR, "sugar-readline: raw-mode restore failed; run 'stty sane' or reopen the terminal if it looks wrong\n");
+        }
     }
 
 
@@ -445,22 +454,24 @@ final class Readline
      *
      * Terminal mode contract: run() does not touch termios. The ritual and
      * each flag's WHY are documented once, in README.md ("Terminal mode
-     * (raw vs cooked)") and in {@see self::interactive()}, which ships that
-     * recipe (stream_isatty guard, `stty -g` snapshot, finally-restore,
-     * shutdown backstop). A host driving run() over a real TTY must do the
+     * (raw vs cooked)") and in {@see self::interactive()}, which flips the
+     * terminal through sugar-core's {@see Tty} facade (stream_isatty guard,
+     * snapshot captured inside the backend, finally-restore, shutdown
+     * backstop). A host driving run() over a real TTY must do the
      * same steps itself:
-     *  1. Flip the terminal raw before the loop -
-     *     `stty -icanon -echo -isig -ixon min 1 time 0`. `-isig` and
-     *     `-ixon` are not optional: left on, Ctrl+C dies as SIGINT before
+     *  1. `new Tty(STDIN)` and `enableRawMode()` before the loop;
+     *     `restore()` in a finally block (the facade also self-restores
+     *     when the instance is destroyed). Raw deliberately clears
+     *     ICANON/ECHO/ISIG/IXON: left on, Ctrl+C dies as SIGINT before
      *     any restore runs and Ctrl+S freezes output as XOFF, so those
-     *     chords never reach the prompt (full mechanics in the README
+     *     chords never reach the prompt — signals off is this library's
+     *     long-standing reading, ctrl_c arrives as the in-band abort key
+     *     and ctrl_s reaches forward search (full mechanics in the README
      *     section cited above).
-     *  2. Capture `stty -g` BEFORE the flip and restore it in a finally
-     *     block - every exit path, never `stty sane`.
-     *  3. sugar-pty's FFI makeRaw() is turnkey for the whole switch;
-     *     sugar-core \Util\RawMode covers the `-ixon` half only and
-     *     deliberately leaves signal handling ON, so ctrl_c arrives there
-     *     as SIGINT, not as an abort key.
+     *  2. Full raw also clears OPOST, so nothing expands a bare LF at the
+     *     device any more — the painter emits its own CR before every line
+     *     feed on TTY sinks, byte-identical to the old cooked wire (see
+     *     repaint()).
      * Piped or socket input (tests, scripted drives) needs no such setup:
      * there is no line discipline to fight. The guarded example of this
      * contract is {@see self::interactive()} itself;
@@ -481,15 +492,14 @@ final class Readline
      * from IDLE_POLL_MIN_MICROSECONDS (1ms) doubling per consecutive empty
      * read up to the IDLE_POLL_MAX_MICROSECONDS cap (20ms), and snap back to
      * the floor on any activity; a fully idle pump costs at most 50 wake-ups
-     * per second. The wait is bounded by stop(): the loop checks the ceiling
-     * flag on every pass. How fast that pass comes depends on the driver:
-     * with the documented non-blocking recipe (`min 1 time 0`) or an
-     * injected driver, a pending byte still wakes the read, so stop() lands
-     * within one idle poll; with a BLOCKING read (a TTY without the `time 0`
-     * timeout, or a pipe with no writer left to time out), the read holds
-     * until the next byte or EOF arrives — stop() then takes effect at the
-     * first loop pass after that wake-up, not before. When the loop ends via
-     * stop() the current prompt state is returned untouched — neither
+     * per second. On the owned pump every idle wait parks in stream_select()
+     * at the ladder's timeout — a pending byte wakes the next pass
+     * immediately, so stop() lands within one idle poll and a quiet stream
+     * costs at most the ladder rate; a driver injected without a selectable
+     * stream keeps the same ladder through usleep(). The wait is bounded by
+     * stop(): the loop checks the ceiling flag on every pass, and when
+     * the loop ends via stop() the current prompt state is returned untouched
+     * — neither
      * submitted nor aborted; inspect isSubmitted()/isAborted() to learn how
      * the exchange ended. Note this is an input-side idle bound, not a
      * wall-clock timeout on any operation.
@@ -782,6 +792,7 @@ final class Readline
             if ($this->ownedDriver === null) {
                 $this->ownedStream = fopen('php://stdin', 'r');
                 $this->ownedDriver = new StreamInputDriver($this->ownedStream);
+                $this->idlePollStream = $this->ownedStream;
             }
             $driver = $this->ownedDriver;
         } else {
@@ -811,14 +822,24 @@ final class Readline
                 // EOF honesty (finding 070): the guarantee rides feof alone.
                 // The old owned-EOF latch could never become true — its
                 // set-site sat unreachable behind this very return — so the
-                // dead flag and its dead assignment are gone.
-                if ($this->ownedStream !== null && feof($this->ownedStream)) {
+                // dead flag and its dead assignment are gone. A stream
+                // handed to the constructor is judged the same way: naming
+                // a selectable stream is the caller claiming pump duty, so
+                // its EOF must end the loop — a closed peer reports
+                // readable to stream_select() forever, which would
+                // otherwise livelock the pump past every promise.
+                if (($this->ownedStream !== null && feof($this->ownedStream))
+                    || ($this->idlePollStream !== null && feof($this->idlePollStream))
+                ) {
                     return $prompt;
                 }
 
                 // No data this pass. Back off along the idle ladder instead
-                // of a fixed 20ms spin; the sleeper seam lets tests pin the
-                // schedule without wall-clock time.
+                // of a fixed 20ms spin; the wait parks in stream_select() on
+                // the pump's stream (a pending byte wakes it immediately),
+                // the sleeper seam lets tests pin the schedule without
+                // wall-clock time, and usleep() remains only for streams
+                // that cannot be selected on.
                 $consecutiveEmptyReads++;
                 $this->sleepIdlePoll(self::idlePollDelayMicroseconds($consecutiveEmptyReads));
                 continue;
@@ -949,18 +970,42 @@ final class Readline
     }
 
     /**
-     * Perform one idle-poll sleep: through the injected seam when present,
-     * otherwise usleep(). Never called while events are flowing.
+     * Perform one idle-poll wait. A selectable pump stream wins: the wait
+     * parks in stream_select() at the ladder's timeout, so a pending byte
+     * wakes the next pass immediately and a quiet pipe costs exactly one
+     * rung. With no selectable stream (a driver injected without one) the
+     * wait goes through the injected seam when present — tests pin the
+     * ladder schedule without wall-clock time — and otherwise falls back
+     * to usleep(); a failed select lands on the same seam-or-usleep path.
+     * Never called while events are flowing.
      */
     private function sleepIdlePoll(int $microseconds): void
     {
+        $stream = $this->idlePollStream;
+        if ($stream !== null) {
+            $read = [$stream];
+            $write = null;
+            $except = null;
+            $ready = @stream_select(
+                $read,
+                $write,
+                $except,
+                intdiv($microseconds, 1_000_000),
+                $microseconds % 1_000_000,
+            );
+            if ($ready !== false) {
+                $this->idleSelectWaits[] = $microseconds;
+                return;
+            }
+        }
+
         $sleeper = $this->idleSleeper;
-        if ($sleeper === null) {
-            usleep($microseconds);
+        if ($sleeper !== null) {
+            $sleeper($microseconds);
             return;
         }
 
-        $sleeper($microseconds);
+        usleep($microseconds);
     }
 
     /**
@@ -1108,20 +1153,29 @@ final class Readline
             // frames; the climb arithmetic survives it.
             return;
         }
+        // The Tty raw flip (interactive(), and hosts following the terminal
+        // mode contract) clears OPOST, so the device no longer expands a
+        // bare LF into CR+LF. On a TTY sink the painter emits the pair
+        // itself — the resulting wire is byte-identical to the old cooked
+        // ONLCR regime. Non-TTY sinks (log files, test capture streams)
+        // keep the bare LF exactly as before: what the code wrote is what
+        // the sink receives.
+        $newline = (is_resource($output) && stream_isatty($output)) ? "\r\n" : "\n";
         if ($this->dumbTerm !== null) {
             // Plain-text frames (finding 023): strip every SGR/CSI the
             // view carries and paint on fresh lines - no \r, no climb,
             // no clear-below. A dumb terminal cannot act on those, and
             // emitting them is precisely the pile-up noise.
             $this->lastPaintedRows = 0;
-            \fwrite($output, self::plainView($view) . "\n");
+            \fwrite($output, self::plainView($view) . $newline);
             return;
         }
         $sequence = "\r";
         if ($this->lastPaintedRows > 0) {
             $sequence .= "\x1b[" . $this->lastPaintedRows . "A";
         }
-        $sequence .= "\x1b[0J" . $view . "\n";
+        $paint = $newline === "\n" ? $view : str_replace("\n", "\r\n", $view);
+        $sequence .= "\x1b[0J" . $paint . $newline;
         $this->lastPaintedRows = substr_count($view, "\n") + 1;
         fwrite($output, $sequence);
     }
