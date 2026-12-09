@@ -308,83 +308,71 @@ long labels are the host's layout responsibility, bounded width or not.
 
 `run()` never touches termios — the library deliberately leaves terminal
 settings to the host program. `Readline::interactive()` carries the flip for
-the common case: it captures the `stty -g` snapshot, runs the recipe below
-around `run()`, and restores on every exit path — the `finally` and a
-shutdown backstop for hard exits — guarded by `stream_isatty(STDIN)` so
-piped and CI hosts never shell out at all. On a **cooked** TTY the line
-discipline consumes Enter, Backspace, and Ctrl+ combinations, so arrow keys
-and multi-key chords cannot reach the prompt — which is why the quick start
-uses `interactive()`. Hosts that own their loop can compose the recipe
-directly:
+the common case, and since the P2-11L consolidation the flip itself is
+delegated to sugar-core's `Util\Tty` façade: the device state is captured
+inside the backend, raw mode is applied around `run()`, and the terminal is
+handed back on every exit path — the `finally` plus a shutdown backstop for
+hard exits — guarded by `stream_isatty(STDIN)` so piped and CI hosts never
+touch the terminal at all. On a **cooked** TTY the line discipline consumes
+Enter, Backspace, and Ctrl+ combinations, so arrow keys and multi-key chords
+cannot reach the prompt — which is why the quick start uses `interactive()`.
+Hosts that own their loop compose the same flip through the façade:
 
 ```php
-$isTty = stream_isatty(STDIN);
-$saved = $isTty ? trim((string) shell_exec('stty -g')) : '';
-if ($isTty) {
-    shell_exec('stty -icanon -echo -isig -ixon min 1 time 0');
-}
+use SugarCraft\Core\Util\Tty;
+use SugarCraft\Readline\Readline;
+use SugarCraft\Readline\TextPrompt;
+
+$tty = stream_isatty(STDIN) ? new Tty(STDIN) : null;
+$tty?->enableRawMode();
 try {
     $result = Readline::fromStdin()->run(TextPrompt::new('> '), STDOUT);
 } finally {
-    if ($isTty && $saved !== '') {
-        shell_exec('stty ' . escapeshellarg($saved));
-    }
+    $tty?->restore();
 }
 ```
 
-The `stream_isatty(STDIN)` guard is load-bearing, not ceremony: run the
-unguarded recipe with piped stdin and `stty` errors "Inappropriate ioctl for
-device" on every call — the captured state is empty and the restore degrades
-to a usage dump (`interactive()` carries this guard; so did the hand-rolled
-ritual `examples/interactive.php` used to run before the entry point existed).
-`stty` is also POSIX-only — there is no such command on Windows, and
-sugar-readline deliberately carries no Windows raw-mode path: sugar-pty is
-NOT a dependency of this library (check its composer.json `require`). On a
-Windows console `interactive()` therefore warns once to STDERR and proceeds
-cooked — arrows and Ctrl chords reach the prompt only after the console
-discipline has had its say. A host that wants real raw input there owns the
-flip out-of-tree (a console-API layer, sugar-pty's ConPty stack if it is
-already a dependency of the host app, …) and drives `run()` the way
-`interactive()` drives it around stty.
+The `stream_isatty(STDIN)` guard is load-bearing, not ceremony: the flip
+belongs on a terminal device and nowhere else. Piped or socket input (tests,
+scripted drives, CI) has no line discipline to fight — bytes arrive as
+written, and constructing a flip for a non-TTY would only error or, worse,
+mask the EOF honesty the pump promises. The façade carries the guard inside
+`enableRawMode()` as well, but hosts should keep theirs: it is what makes
+the `finally` unconditional.
 
-`-isig` matters: with signals left enabled, Ctrl+C raises SIGINT, which
-kills the process **before** the `finally` restore runs — the shell is then
-left with echo and canonical mode off. With `-isig`, Ctrl+C arrives as an
-ordinary byte the prompt aborts on, and the restore always executes.
+Raw mode deliberately clears `ISIG` — that is this library's long-standing
+reading of "raw" (the old hand-rolled `-isig` recipe did the same, and full
+termios raw is what the flagship TUIs run). With signals on, Ctrl+C is a
+SIGINT death before any restore could run, and Ctrl+S freezes output as
+XOFF, so those chords never reach the prompt. Signals off means they arrive
+as ordinary bytes and the prompt acts on each one: Ctrl+C aborts (an
+`aborted` result, value left empty) and Ctrl+S reaches forward history
+search.
 
-`-ixon` matters for the same reason: with output flow control left enabled,
-the discipline swallows Ctrl+S (0x13, XOFF) as a stop-output request before
-the prompt ever sees it, so forward history search is unreachable and the
-terminal simply freezes until Ctrl+Q (0x11, XON) resumes it. With `-ixon`,
-Ctrl+S arrives as an ordinary byte and the prompt opens forward search.
+Full raw also clears `OPOST`, so nothing expands a bare LF into CR+LF at the
+device layer any more. The painter emits its own CR before every line feed
+on TTY sinks, which keeps the terminal wire byte-identical to the old
+cooked-ONLCR regime; non-TTY sinks (log files, capture streams) receive
+exactly what the code writes, as always.
 
-The captured `-g` string is implementation-specific — GNU `stty` prints it as
-dense single tokens (`-icanon`) while BSD/macOS `stty` uses space-separated
-words — so capture and restore on the same machine in the same run; never
-store the string to replay it on another platform.
+On native Windows the same façade routes to the kernel32 console backend,
+so `interactive()` gets a real raw flip there too — arrows and Ctrl chords
+arrive instead of being eaten by the console line discipline. There is no
+stty on Windows, and sugar-readline carries no platform branch of its own:
+platform routing is the façade's job (this closes the library's old
+cooked-degradation corner; hosts that need console chords *inside their own*
+flip out-of-tree can still drive `Readline::run()` directly, and
+`interactive()` remains the guarded example of the contract).
 
-`sugar-pty`'s FFI `Termios::makeRaw()` (`cfmakeraw`) clears signal generation
-and delivers the same transition. `sugar-core`'s
-`SugarCraft\Core\Util\RawMode` delivers the same flow-control half — it
-runs `-ixon` — but deliberately leaves signal generation on: Ctrl+C
-raises SIGINT there, and the abort chords documented below remain the
-stty `-isig` recipe's contract; only that recipe — shipped as
-`Readline::interactive()` with the `stream_isatty` guard, finally-restore and
-shutdown backstop built in — delivers them.
-Over a pipe or socket (no tty at all) no stty is needed — the bytes
-arrive as written, which is exactly how the test-suite drives chords.
-
-Escape discipline: on a real TTY every frame repaints with cursor escapes
-(`\r`, cursor-up `CSI nA`, clear-below `CSI 0J`); under `TERM=dumb` or an
-unrecognized terminal class the private-mode pushes (bracketed paste, kitty
-keyboard) are skipped and frames paint as plain text on fresh lines — no
-escape noise on assistive or dumb surfaces. Non-TTY sinks (log files,
-`php://memory`) keep the escape frames because they *are* the recording, but
-Ctrl+L clears below there instead of wiping the screen with `CSI 2J CSI H`, so
-captured streams stay parseable. For fully escape-free output in your own
-tests, drive the prompts as pure state machines (see the Quick start's
-terminal-free shape).
-
+The snapshot-and-replay detail that made the old recipe fussy — GNU `stty`
+prints `-g` snapshots as dense single tokens (`-icanon`) while BSD/macOS
+prints space-separated pairs (`-icanon on`) — still matters, but only
+inside the stty *fallback* that sugar-pty's termios layer keeps for boxes
+without FFI: the fallback sends the saved snapshot back as ONE argv token
+via `proc_open` so neither spelling can be re-tokenized by a second shell,
+and `sugar-pty/tests/Support/SttyTermiosRealPtyTest.php` pins the round
+trip on the real device. Where FFI is available the snapshot never touches
+a shell at all.
 ## Input driver
 
 `Readline` accepts an optional `SugarCraft\Input\InputDriver` to control where input comes from. `new Readline()` and `Readline::fromStdin()` both open `php://stdin` themselves — with that default pump the loop also detects a true EOF (see below). For testing, inject a driver over a fixture stream:
@@ -856,9 +844,9 @@ goes red.
 
 | symbol | what it does |
 | --- | --- |
-| `__construct()` | `(?SugarCraft\Input\InputDriver $input = null, ?callable $idleSleeper = null)` — inject a driver for headless use; the sleeper is the idle-backoff test seam |
+| `__construct()` | `(?SugarCraft\Input\InputDriver $input = null, ?callable $idleSleeper = null, $idlePollStream = null)` — inject a driver for headless use; the sleeper is the idle-backoff test seam (used only when no selectable stream is named); the stream parks the idle wait in `stream_select()` (the owned STDIN pump sets its own) |
 | `fromStdin()` | the ordinary-interactive factory |
-| `interactive()` | canonical recipe: guarded `stty` raw-mode flip, run, restore |
+| `interactive()` | canonical recipe: guarded `Tty` raw-mode flip, run, restore |
 | `run()` | drives one prompt to submit/abort/EOF; `mixed $output = self::PAINT_DEFAULT` (omitted paints STDOUT with a one-time notice, explicit `null` stays headless); returns a `ReadlineResult` |
 | `onKey()` / `onMouse()` / `onFocus()` / `onPaste()` | extra event handlers, additive, latest registration wins |
 | `stop()` | requests loop exit within one idle poll (non-blocking drivers) |
@@ -877,6 +865,26 @@ goes red.
 | `submitted` / `aborted` / `stopped` | the three exits |
 | `value` | the answer (resolution order above) |
 | `prompt` | the final prompt object |
+
+### `LineBuffer` — the owned line state (D7)
+
+| symbol | what it does |
+| --- | --- |
+| `LineBuffer::empty()` | an empty line with the caret at home |
+| `LineBuffer::of()` | `(string $text, ?int $caret = null)` — wrap a pair, caret clamped; null parks at the end |
+| `LineBuffer::text()` / `::caret()` / `::length()` / `::isEmpty()` | the read surfaces (caret and length count characters, not bytes) |
+| `LineBuffer::insert()` / `::insertText()` | splice at the caret and advance past the inserted characters |
+| `LineBuffer::backspace()` | delete left of the caret; at home returns the same value |
+| `LineBuffer::deleteUnder()` | delete the character under the caret; at end-of-line returns the same value |
+| `LineBuffer::killBefore()` / `::killAfter()` | Ctrl-U / Ctrl-K: drop everything left / right of the caret |
+| `LineBuffer::deleteRange()` | one atomic clamped cut, caret lands at the start; empty or inverted range returns the same value |
+| `LineBuffer::caretTo()` / `::move()` | absolute / delta caret motion, clamped; an unmoved caret returns the same value |
+| `LineBuffer::wordForwardTarget()` / `::wordBackwardTarget()` | where the `w` / `b` family motions land from the current state |
+| `LineBuffer::killWordStart()` | the Ctrl-W cut boundary: delete `[killWordStart, caret)` to kill one word |
+| `LineBuffer::wordForwardEnd()` | the Alt-D end bound of a forward word cut |
+| `LineBuffer::charCount()` / `::sliceChars()` | UTF-8 character math (mbstring), the library's single home for it |
+| `LineBuffer::isWordChar()` | the word law: `[a-zA-Z0-9_\p{L}]` |
+| `LineBuffer::wordForwardTargetFrom()` / `::wordBackwardTargetFrom()` | pure walker forms for hosts holding text and caret loosely (modes) |
 
 ### Contracts
 

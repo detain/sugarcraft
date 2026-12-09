@@ -11,6 +11,7 @@ use SugarCraft\Forms\Vim\VimKeyHandler;
 use SugarCraft\Forms\Vim\VimOperator;
 use SugarCraft\Forms\Vim\VimState;
 use SugarCraft\Readline\Key;
+use SugarCraft\Readline\LineBuffer;
 use SugarCraft\Readline\ViModeState;
 use SugarCraft\Readline\TextPrompt;
 
@@ -610,48 +611,26 @@ final class ViMode implements ModeInterface
         return $this->moveCursorTo($prompt, $target);
     }
 
+    /**
+     * The `w` motion: the walk law lives in {@see LineBuffer}; the landing
+     * keeps the per-column replay in moveCursorTo(), which is what
+     * distinguishes vi's motion semantics from a direct caret jump.
+     */
     private function wordForward(TextPrompt $prompt): TextPrompt
     {
-        // Move cursor to end of next word
-        $buffer = $prompt->value();
-        $cursor = $prompt->cursor();
-        $len = mb_strlen($buffer, 'UTF-8');
-
-        if ($cursor >= $len) {
-            return $prompt;
-        }
-
-        // Skip current word chars
-        while ($cursor < $len && $this->isWordChar($buffer, $cursor)) {
-            $cursor++;
-        }
-        // Skip non-word chars
-        while ($cursor < $len && !$this->isWordChar($buffer, $cursor)) {
-            $cursor++;
-        }
-
-        return $this->moveCursorTo($prompt, $cursor);
+        return $this->moveCursorTo(
+            $prompt,
+            LineBuffer::wordForwardTargetFrom($prompt->value(), $prompt->cursor()),
+        );
     }
 
+    /** The `b` motion; the walk law lives in {@see LineBuffer}. */
     private function wordBack(TextPrompt $prompt): TextPrompt
     {
-        $buffer = $prompt->value();
-        $cursor = $prompt->cursor();
-
-        if ($cursor <= 0) {
-            return $prompt;
-        }
-
-        // Skip previous word chars (backwards)
-        while ($cursor > 0 && !$this->isWordChar($buffer, $cursor - 1)) {
-            $cursor--;
-        }
-        // Skip word chars
-        while ($cursor > 0 && $this->isWordChar($buffer, $cursor - 1)) {
-            $cursor--;
-        }
-
-        return $this->moveCursorTo($prompt, $cursor);
+        return $this->moveCursorTo(
+            $prompt,
+            LineBuffer::wordBackwardTargetFrom($prompt->value(), $prompt->cursor()),
+        );
     }
 
     private function moveCursorTo(TextPrompt $prompt, int $position): TextPrompt
@@ -691,11 +670,7 @@ final class ViMode implements ModeInterface
         return $p;
     }
 
-    private function isWordChar(string $buffer, int $pos): bool
-    {
-        $char = mb_substr($buffer, $pos, 1, 'UTF-8');
-        return $char !== '' && preg_match('/[a-zA-Z0-9_\p{L}]/u', $char) === 1;
-    }
+
 
     // -------------------------------------------------------------------------
     // Builder helpers (immutable)
