@@ -33,7 +33,6 @@
     },
     "suggest": {
         "ext-curl": "Required by the Resend and Mailgun API transports (ResendTransport, MailgunTransport); direct SMTP works without it",
-        "ext-fileinfo": "Enables automatic MIME type detection for attachments created from file paths",
         "ext-openssl": "Required for STARTTLS and implicit-TLS SMTP connections"
     },
     "require-dev": {

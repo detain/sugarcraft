@@ -290,6 +290,59 @@ final class PickerInputIntegrityTest extends TestCase
         $this->assertStringContainsString('backspace or Esc', $output);
     }
 
+    /**
+     * The last row of the picker's first frame (empty filter, so the
+     * secondary key row is drawn): once it is on the pipe the child has
+     * entered raw mode, switched to the alternate buffer and is about to
+     * block in readKey(). Read from the English catalog file because the
+     * child runs with no locale variables, whatever this process's locale.
+     */
+    private static function firstFrameTail(): string
+    {
+        /** @var array<string, string> $en */
+        $en = require \dirname(__DIR__) . '/lang/en.php';
+        return $en['picker.help_keys'];
+    }
+
+    /**
+     * Collect a subprocess picker's stdout until its first frame is fully
+     * painted, parking on the pipe with stream_select (no fixed sleeps).
+     * The deadline only bounds a wedged child; a slow runner just waits
+     * longer for the condition. Returns everything read so far either way.
+     *
+     * @param resource $pipe
+     */
+    private static function readChildUntilFirstFrame($pipe, float $timeout = 20.0): string
+    {
+        $marker = self::firstFrameTail();
+        $seen = '';
+        stream_set_blocking($pipe, false);
+        $deadline = microtime(true) + $timeout;
+        while (!str_contains($seen, $marker)) {
+            $left = $deadline - microtime(true);
+            if ($left <= 0) {
+                break;
+            }
+            $read = [$pipe];
+            $write = null;
+            $except = null;
+            $seconds = (int) $left;
+            $ready = stream_select($read, $write, $except, $seconds, (int) (($left - $seconds) * 1_000_000));
+            if ($ready === false) {
+                break;
+            }
+            if ($ready === 0) {
+                continue;
+            }
+            $chunk = fread($pipe, 8192);
+            if ($chunk === false || ($chunk === '' && feof($pipe))) {
+                break;
+            }
+            $seen .= $chunk;
+        }
+        return $seen;
+    }
+
     public function testSigintRestoresTheTerminalAndExits130(): void
     {
         if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_signal') || !function_exists('posix_kill')) {
@@ -329,24 +382,16 @@ PHP;
 
         try {
             // Feed one letter so the picker is mid-loop (blocking fread),
-            // then wait until the child announced raw mode — the SIGINT arm
-            // lives inside pick(), so killing before this marker proves
-            // nothing.
+            // then wait until the child painted its first frame — the
+            // SIGINT arm lives inside pick() and the alternate-buffer
+            // assertions need the switch written, so killing at the bare
+            // RAW:ON marker raced the buffer switch on a slow runner.
             fwrite($pipes[0], 'a');
             fflush($pipes[0]);
 
-            $seen = '';
-            stream_set_blocking($pipes[1], false);
-            $deadline = microtime(true) + 5.0;
-            while (!str_contains($seen, 'RAW:ON') && microtime(true) < $deadline) {
-                $chunk = fread($pipes[1], 64);
-                if ($chunk === false || $chunk === '') {
-                    usleep(20000);
-                    continue;
-                }
-                $seen .= $chunk;
-            }
+            $seen = self::readChildUntilFirstFrame($pipes[1]);
             $this->assertStringContainsString('RAW:ON', $seen, 'child never entered raw mode');
+            $this->assertStringContainsString(self::firstFrameTail(), $seen, 'child never painted its first frame');
 
             $pid = proc_get_status($proc)['pid'];
             $this->assertTrue(posix_kill($pid, \SIGINT));
@@ -399,6 +444,131 @@ PHP;
             }
             @unlink($script);
         }
+    }
+
+    /**
+     * A signal that lands while PHP is autoloading a class inside pick()
+     * must still restore and exit 130. The handler runs at the next opcode
+     * boundary, which can be the middle of a class declaration; any class
+     * the handler names that is still being declared throws "Class not
+     * found" and the process dies 255 with no cancel line (seen on CI as a
+     * SIGINT racing draw()'s first Lang::t()). The child prepends an
+     * autoloader that sends itself SIGINT on the first autoload while the
+     * handler is armed, which makes the race deterministic.
+     */
+    public function testSigintDuringAnAutoloadStillRestoresAndExits130(): void
+    {
+        if (
+            !function_exists('pcntl_async_signals') || !function_exists('pcntl_signal')
+            || !function_exists('pcntl_signal_get_handler')
+            || !function_exists('posix_kill') || !function_exists('posix_getpid')
+        ) {
+            $this->markTestSkipped('the autoload-race pin needs ext-pcntl and ext-posix');
+        }
+
+        $autoload = realpath(__DIR__ . '/../vendor/autoload.php');
+        $this->assertIsString($autoload);
+
+        $child = <<<'PHP'
+<?php
+declare(strict_types=1);
+require '__AUTOLOAD__';
+use SugarCraft\SshLauncher\Endpoint;
+use SugarCraft\SshLauncher\Picker;
+$c = new class (STDIN, STDOUT) extends Picker {
+    public function setRawMode(bool $on): void
+    {
+        fwrite(STDOUT, ($on ? 'RAW:ON' : 'RAW:OFF') . "\n");
+    }
+};
+$endpoints = [new Endpoint(name: 'a', host: 'a.test')];
+$fired = false;
+spl_autoload_register(static function (string $class) use (&$fired): void {
+    if (!$fired && pcntl_signal_get_handler(\SIGINT) !== \SIG_DFL) {
+        $fired = true;
+        fwrite(STDOUT, 'SIGINT-IN-AUTOLOAD:' . $class . "\n");
+        posix_kill(posix_getpid(), \SIGINT);
+    }
+}, true, true);
+$c->pick($endpoints);
+fwrite(STDOUT, "RETURNED\n");
+PHP;
+        $child = str_replace('__AUTOLOAD__', $autoload, $child);
+        $script = tempnam(sys_get_temp_dir(), 'sshlaunch-sigint-autoload-') . '.php';
+        file_put_contents($script, $child);
+
+        $proc = proc_open(
+            [PHP_BINARY, $script],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            \dirname(__DIR__),
+            ['PATH' => '/usr/bin:/bin', 'HOME' => \sys_get_temp_dir()],
+        );
+        $this->assertIsResource($proc);
+
+        try {
+            // The child signals itself, so no input is needed; stdin stays
+            // open so an EOF cancel can never stand in for the signal path.
+            $out = self::readChildUntilFirstFrame($pipes[1]);
+            $this->assertStringContainsString('SIGINT-IN-AUTOLOAD:', $out, 'no class was autoloaded while the handler was armed');
+            stream_set_blocking($pipes[1], true);
+            $out .= (string) stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            $pipes[1] = null;
+            $err = (string) stream_get_contents($pipes[2]);
+            fclose($pipes[2]);
+            $pipes[2] = null;
+            fclose($pipes[0]);
+            $pipes[0] = null;
+            $code = proc_close($proc);
+            $proc = null;
+
+            $this->assertSame(130, $code, 'stdout: ' . $out . ' stderr: ' . $err);
+            $this->assertStringContainsString('RAW:OFF', $out, 'the handler restored the terminal');
+            $this->assertStringNotContainsString('RETURNED', $out, 'the handler exits; pick() never returns');
+            $this->assertSame(
+                substr_count($out, "\x1b[?1049h"),
+                substr_count($out, "\x1b[?1049l"),
+                'the handler leaves the alternate buffer exactly when the session entered it',
+            );
+            $this->assertStringContainsString(\SugarCraft\SshLauncher\Lang::t('cli.cancelled'), $err);
+        } finally {
+            foreach ((array) $pipes as $pipe) {
+                if (is_resource($pipe)) {
+                    fclose($pipe);
+                }
+            }
+            if ($proc !== null) {
+                proc_terminate($proc);
+                proc_close($proc);
+            }
+            @unlink($script);
+        }
+    }
+
+    /**
+     * A signal that lands after raw entry but before the alternate-buffer
+     * switch must not leave a buffer the terminal never entered, and once
+     * pick() has left the buffer a late restore must not leave it again.
+     */
+    public function testSignalRestoreLeavesOnlyAScreenThisSessionEntered(): void
+    {
+        $restore = new \ReflectionMethod(Picker::class, 'restoreTerminalForSignal');
+        $restore->setAccessible(true);
+
+        [, $out, $p] = $this->makePicker('');
+        $restore->invoke($p);
+        rewind($out);
+        $this->assertSame("\n", stream_get_contents($out), 'nothing entered, nothing left');
+
+        [, $out, $p] = $this->drive("\x1b");
+        $restore->invoke($p);
+        rewind($out);
+        $stream = (string) stream_get_contents($out);
+        $this->assertSame(1, substr_count($stream, "\x1b[?1049h"), 'pick() entered once');
+        $this->assertSame(1, substr_count($stream, "\x1b[?1049l"), 'left once: the late restore wrote no second leave');
+        $this->assertSame(1, substr_count($stream, "\x1b[?2004l"), 'paste bracketing unwound once');
+        $this->assertStringEndsWith("\x1b[?1049l\n\n", $stream);
     }
 
     public function testBracketedPasteLandsInTheFilterAndNeverDispatches(): void
@@ -552,20 +722,12 @@ PHP;
         $this->assertIsResource($proc);
 
         try {
-            // Wait for the child to enter raw mode WITHOUT typing anything:
-            // it is now blocked inside readKey's first leg.
-            $seen = '';
-            stream_set_blocking($pipes[1], false);
-            $deadline = microtime(true) + 5.0;
-            while (!str_contains($seen, 'RAW:ON') && microtime(true) < $deadline) {
-                $chunk = fread($pipes[1], 128);
-                if ($chunk === false || $chunk === '') {
-                    usleep(20000);
-                    continue;
-                }
-                $seen .= $chunk;
-            }
+            // Wait for the child's first frame WITHOUT typing anything:
+            // the frame's last row is written right before readKey, so
+            // the child is now blocked inside readKey's first leg.
+            $seen = self::readChildUntilFirstFrame($pipes[1]);
             $this->assertStringContainsString('RAW:ON', $seen, 'child never entered raw mode');
+            $this->assertStringContainsString(self::firstFrameTail(), $seen, 'child never painted its first frame');
             $this->assertStringContainsString(
                 'ARM:HANDLED',
                 $seen,
@@ -752,18 +914,9 @@ PHP;
         $this->assertIsResource($proc);
 
         try {
-            $seen = '';
-            stream_set_blocking($pipes[1], false);
-            $deadline = microtime(true) + 5.0;
-            while (!str_contains($seen, 'RAW:ON') && microtime(true) < $deadline) {
-                $chunk = fread($pipes[1], 128);
-                if ($chunk === false || $chunk === '') {
-                    usleep(20000);
-                    continue;
-                }
-                $seen .= $chunk;
-            }
+            $seen = self::readChildUntilFirstFrame($pipes[1]);
             $this->assertStringContainsString('RAW:ON', $seen, 'child never entered raw mode');
+            $this->assertStringContainsString(self::firstFrameTail(), $seen, 'child never painted its first frame');
 
             $pid = proc_get_status($proc)['pid'];
             $this->assertTrue(posix_kill($pid, $sig));

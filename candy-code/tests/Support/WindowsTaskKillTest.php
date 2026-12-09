@@ -104,6 +104,242 @@ final class WindowsTaskKillTest extends TestCase
         );
     }
 
+    /**
+     * CIF-9 review fix: the MSYS step may start powershell.exe for a CIM
+     * query, and a cold one can outlast the 5 s taskkill bound. Terminating
+     * the step there kills only the native process at the top, and the plain
+     * walk that follows cannot reach the fork-orphaned children, so the step
+     * runs under its own, larger bound (the query's bound with a child bound
+     * on each side, master's CIF-9 sync decision) while taskkill keeps its
+     * own.
+     */
+    public function testTheMsysStepRunsUnderItsOwnBoundAndTheWalkUnderTheTaskkillBound(): void
+    {
+        $step = 2 * WindowsTaskKill::CHILD_BOUND_SECONDS + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS;
+        self::assertGreaterThan(
+            WindowsTaskKill::CHILD_BOUND_SECONDS,
+            WindowsTaskKill::msysStepBoundSeconds(),
+            'a cold powershell.exe plus its first Get-CimInstance call needs more than the taskkill bound',
+        );
+        self::assertSame(WindowsTaskKill::CHILD_BOUND_SECONDS, WindowsTaskKill::childBoundSeconds());
+        self::assertSame($step, WindowsTaskKill::msysStepBoundSeconds());
+
+        $calls = [];
+        WindowsTaskKill::setMsysBashForTesting('C:\\Git\\usr\\bin\\bash.exe');
+        WindowsTaskKill::setRunnerForTesting(static function (array $argv, float $bound) use (&$calls): bool {
+            $calls[] = [$argv[0], $bound];
+
+            return $argv[0] === 'taskkill';
+        });
+
+        self::assertTrue(WindowsTaskKill::tree(5151));
+        self::assertSame(
+            [
+                ['C:\\Git\\usr\\bin\\bash.exe', $step],
+                ['taskkill', WindowsTaskKill::CHILD_BOUND_SECONDS],
+            ],
+            $calls,
+        );
+
+        // The test seam shrinks the child bound on both sides of the query
+        // and the walk's bound, so the wedge legs stay tick-scale; the query
+        // bound is MSYS timeout(1)'s, inside the script, and does not move.
+        WindowsTaskKill::setChildBoundForTesting(0.4);
+        self::assertSame(0.8 + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS, WindowsTaskKill::msysStepBoundSeconds());
+        self::assertSame(0.4, WindowsTaskKill::childBoundSeconds());
+    }
+
+    /**
+     * CIF-9 review fix: a wedged MSYS step (say powershell.exe stuck on WMI)
+     * times out and the plain walk then runs under its own bound. The walk's
+     * success does not make the kill a success: the fork-orphaned members it
+     * cannot reach may still be alive. The two bounds handed out by one
+     * tree() call, plus the reap of the timed-out step's tree, must sum to
+     * the declared TREE_BOUND_SECONDS. That window (about 31 s) can exceed
+     * the windows-smoke timeout leg's 20 s ceiling on a wedged WMI: master's
+     * CIF-9 sync decision accepts an overrun that kills over a prompt return
+     * that does not, so no ceiling is asserted against it here.
+     */
+    public function testAWedgedMsysStepPlusTheFallbackWalkStayInsideTheDeclaredTreeWindow(): void
+    {
+        $bounds = [];
+        WindowsTaskKill::setMsysBashForTesting('C:\\Git\\usr\\bin\\bash.exe');
+        WindowsTaskKill::setRunnerForTesting(static function (array $argv, float $bound) use (&$bounds): int {
+            $bounds[] = $bound;
+
+            // The MSYS step hit its deadline; taskkill answers.
+            return $argv[0] === 'taskkill' ? 0 : WindowsTaskKill::STEP_TIMED_OUT;
+        });
+
+        self::assertFalse(WindowsTaskKill::tree(5252), 'a timed-out group kill is never narrated as done');
+        self::assertCount(2, $bounds, 'a timed-out MSYS step falls through to the plain walk');
+        self::assertSame(WindowsTaskKill::TREE_BOUND_SECONDS, \array_sum($bounds) + WindowsTaskKill::REAP_BOUND_SECONDS);
+        self::assertSame(
+            3 * WindowsTaskKill::CHILD_BOUND_SECONDS + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS + WindowsTaskKill::REAP_BOUND_SECONDS,
+            WindowsTaskKill::TREE_BOUND_SECONDS,
+        );
+    }
+
+    /**
+     * CIF-9 review fix: the MSYS step exits 2 when the group signal failed
+     * while a member is still listed. tree() then ran the plain walk, whose
+     * exit 0 on the launcher's tree made it answer true, and the Bash result
+     * said the process group was killed while a fork-orphaned sleep.exe
+     * still ran. The walk still runs, for the native descendants, but the
+     * kill is reported as failed. Only exit 1 (no MSYS process at or under
+     * the pid) lets the walk's verdict stand.
+     */
+    public function testAFailedMsysGroupKillIsNotRescuedByASuccessfulWalk(): void
+    {
+        $calls = [];
+        WindowsTaskKill::setMsysBashForTesting('C:\\Git\\usr\\bin\\bash.exe');
+        WindowsTaskKill::setRunnerForTesting(static function (array $argv) use (&$calls): int {
+            $calls[] = $argv;
+
+            return $argv[0] === 'taskkill' ? 0 : 2;
+        });
+
+        self::assertFalse(WindowsTaskKill::tree(5353), 'a group member still listed means the kill failed');
+        self::assertSame(
+            [WindowsTaskKill::msysGroupKillArgv(5353, 'C:\\Git\\usr\\bin\\bash.exe'), WindowsTaskKill::treeArgv(5353)],
+            $calls,
+            'the walk still runs for the native descendants',
+        );
+
+        // Control: exit 1 is "no MSYS process here", and the walk's verdict stands.
+        WindowsTaskKill::setRunnerForTesting(static fn (array $argv): int => $argv[0] === 'taskkill' ? 0 : 1);
+        self::assertTrue(WindowsTaskKill::tree(5354));
+    }
+
+    /**
+     * CIF-9 review fix: a step that could not determine the launcher's MSYS
+     * child (the PowerShell query failed), or could not be started at all,
+     * answered exit 1 like a proven native pid. tree() then ran the plain
+     * walk and reported its success as the whole kill, while the usr\bin bash
+     * and its fork-orphaned sleep.exe children survived. The walk still runs,
+     * but neither verdict lets it speak for the tree.
+     */
+    public function testAnUndeterminedOrUnstartedMsysStepIsNotRescuedByASuccessfulWalk(): void
+    {
+        WindowsTaskKill::setMsysBashForTesting('C:\\Git\\bin\\bash.exe');
+        foreach ([WindowsTaskKill::STEP_UNDETERMINED, WindowsTaskKill::STEP_NOT_STARTED] as $step) {
+            $calls = [];
+            WindowsTaskKill::setRunnerForTesting(static function (array $argv) use (&$calls, $step): int {
+                $calls[] = $argv[0];
+
+                return $argv[0] === 'taskkill' ? 0 : $step;
+            });
+
+            self::assertFalse(WindowsTaskKill::tree(5355), "step {$step} must not be narrated as a whole-tree kill");
+            self::assertSame(['C:\\Git\\bin\\bash.exe', 'taskkill'], $calls, 'the walk still runs for the native descendants');
+        }
+    }
+
+    public function testTheDefaultRunnerReportsATimedOutKillerDistinctlyFromAnExitStatus(): void
+    {
+        $method = new \ReflectionMethod(WindowsTaskKill::class, 'runTreeKill');
+
+        $status = null;
+        $verdict = $method->invokeArgs(null, [[\PHP_BINARY, '-r', 'exit(2);'], 5.0, &$status]);
+        self::assertFalse($verdict);
+        self::assertSame(2, $status);
+
+        $verdict = $method->invokeArgs(null, [[\PHP_BINARY, '-r', 'sleep(2);'], 0.4, &$status]);
+        self::assertFalse($verdict);
+        self::assertSame(WindowsTaskKill::STEP_TIMED_OUT, $status);
+    }
+
+    public function testTheDefaultRunnerEnforcesTheBoundItIsHanded(): void
+    {
+        // No test override: the declared 5 s bound would let the 2 s stand-in
+        // finish. The explicit 0.4 s bound must be the one that fires.
+        $started = \hrtime(true);
+        $method = new \ReflectionMethod(WindowsTaskKill::class, 'runTreeKill');
+        $verdict = (bool) $method->invoke(null, [\PHP_BINARY, '-r', 'sleep(2);'], 0.4);
+        $elapsedSeconds = (\hrtime(true) - $started) / 1_000_000_000;
+
+        self::assertFalse($verdict);
+        self::assertGreaterThanOrEqual(0.3, $elapsedSeconds);
+        self::assertLessThan(1.8, $elapsedSeconds, 'the handed bound must fire, not the declared one');
+    }
+
+    /**
+     * CIF-9 review fix: a wedged MSYS step was stopped with proc_terminate
+     * alone, which on Windows reaches only the direct child, Git's
+     * bin\bash.exe launcher. The usr\bin\bash running the script and its
+     * powershell.exe query outlived tree(). The wedged killer's own tree now
+     * gets a taskkill /T, by the killer's real pid and under the reap bound,
+     * before proc_terminate. The stand-in child is real; the injected Windows
+     * family and runner record the reap without claiming a taskkill ran, and
+     * proc_terminate still stops the stand-in afterwards.
+     */
+    public function testAWedgedMsysKillerHasItsOwnTreeReapedBeforeItIsTerminated(): void
+    {
+        $reaps = [];
+        $this->armWindowsKill(static function (array $argv, float $bound) use (&$reaps): bool {
+            $reaps[] = [$argv, $bound];
+
+            return true;
+        });
+        WindowsTaskKill::setChildBoundForTesting(0.4);
+
+        $started = \hrtime(true);
+        $method = new \ReflectionMethod(WindowsTaskKill::class, 'runTreeKill');
+        $verdict = (bool) $method->invoke(null, [\PHP_BINARY, '-r', 'sleep(2);'], 0.4);
+        $elapsedSeconds = (\hrtime(true) - $started) / 1_000_000_000;
+
+        self::assertFalse($verdict, 'a wedged killer is still a failed kill');
+        self::assertLessThan(1.8, $elapsedSeconds, 'proc_terminate still stops the wedged killer after the reap');
+        self::assertCount(1, $reaps, 'exactly one reap of the wedged killer\'s tree');
+        [$argv, $bound] = $reaps[0];
+        self::assertSame('taskkill', $argv[0]);
+        self::assertSame(['/T', '/F', '/PID'], \array_slice($argv, 1, 3));
+        self::assertGreaterThan(0, (int) $argv[4], 'the reap targets the killer\'s real pid');
+        self::assertSame(0.4, $bound, 'the reap runs under the (test-shrunk) reap bound');
+        self::assertSame(0.4, WindowsTaskKill::reapBoundSeconds());
+
+        WindowsTaskKill::setChildBoundForTesting(null);
+        self::assertSame(WindowsTaskKill::REAP_BOUND_SECONDS, WindowsTaskKill::reapBoundSeconds());
+    }
+
+    /**
+     * The reap is a taskkill, and a wedged taskkill has no children of its
+     * own, so it is never reaped: that also keeps the reap from recursing.
+     * Off Windows the step does not exist, and proc_terminate stays the only
+     * stop.
+     */
+    public function testAWedgedTaskkillAndAnyNonWindowsKillerAreNotReaped(): void
+    {
+        $reaps = 0;
+        WindowsTaskKill::setRunnerForTesting(static function () use (&$reaps): bool {
+            $reaps++;
+
+            return true;
+        });
+        $method = new \ReflectionMethod(WindowsTaskKill::class, 'reapWedgedKiller');
+        $process = \proc_open([\PHP_BINARY, '-r', 'sleep(5);'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+
+        try {
+            WindowsShell::setOsFamilyForTesting('Linux');
+            $method->invoke(null, $process, [\PHP_BINARY, '-r', 'sleep(5);']);
+            self::assertSame(0, $reaps, 'no reap off Windows');
+
+            WindowsShell::setOsFamilyForTesting('Windows');
+            $method->invoke(null, $process, WindowsTaskKill::treeArgv(1234));
+            self::assertSame(0, $reaps, 'a wedged taskkill is never reaped');
+
+            $method->invoke(null, $process, [\PHP_BINARY, '-r', 'sleep(5);']);
+            self::assertSame(1, $reaps, 'control: the same handle under any other killer is reaped');
+        } finally {
+            foreach ($pipes as $pipe) {
+                \fclose($pipe);
+            }
+            \proc_terminate($process, 9);
+            \proc_close($process);
+        }
+    }
+
     public function testTheMsysArgvCarriesThePidAsAPositionalNeverInTheScript(): void
     {
         $argv = WindowsTaskKill::msysGroupKillArgv(6060, '/usr/bin/bash');
@@ -118,6 +354,297 @@ final class WindowsTaskKillTest extends TestCase
         self::assertLessThan(\strpos($script, 'taskkill'), \strpos($script, '/pgid'));
         self::assertLessThan(\strpos($script, 'kill -9'), \strpos($script, 'taskkill'));
         self::assertStringContainsString('kill -9 -- "-$g"', $script);
+    }
+
+    /**
+     * CIF-9 review fix: the script used to end `kill -9 -- "-$g"; exit 0`, so
+     * a group signal that failed while members were still alive reported
+     * success, the plain walk was skipped and the Bash result narrated the
+     * group as killed. Only a successful signal exits 0 at once; a failed one
+     * re-scans /proc and exits non-zero while any member of the group is
+     * still listed, and 0 only when nothing is left to kill.
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    public function testAFailedGroupSignalWithAMemberStillListedIsNotReportedAsAKill(): void
+    {
+        $script = WindowsTaskKill::msysGroupKillArgv(6161, '/usr/bin/bash')[2];
+
+        self::assertStringContainsString('kill -9 -- "-$g" 2>/dev/null || u=-; ', $script);
+        self::assertStringNotContainsString(
+            'kill -9 -- "-$g" 2>/dev/null; ',
+            $script,
+            'the group signal\'s own status must gate the verdict, never be discarded',
+        );
+
+        $tail = \substr($script, (int) \strpos($script, 'kill -9 -- "-$g"'));
+        self::assertStringContainsString('read -r p < "$d/pgid"', $tail, 'survivors are re-read after the signal');
+        self::assertStringContainsString('[ "$p" = "$g" ] && exit 2', $tail);
+        self::assertStringEndsWith('exit 0', $script, 'exit 0 only after no member of the group is listed');
+
+        // The script is real bash: a syntax slip here would make every MSYS
+        // step exit 2 and silently fall through to the plain walk.
+        $process = \proc_open(['bash', '-n', '-c', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        $stderr = (string) \stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        self::assertSame(0, \proc_close($process), $stderr);
+    }
+
+    /**
+     * Each row: the `ps -W` listing, whether the PowerShell query must run,
+     * the script's expected exit, and the stand-in query's own exit status.
+     *
+     * The gate is master's (CIF-9 sync fix, a8c30d10d7 through 4704639009):
+     * the pid is matched in the WINPID column only, and only under a header
+     * that names WINPID as the fourth column; a bash.exe image is recognized
+     * with or without argv after it. The verdicts are the async branch's:
+     * exit 1 needs a listing that proves it, and every row that leaves the
+     * pid's MSYS children unknown exits STEP_UNDETERMINED.
+     *
+     * @return array<string, array{string, bool, int, int}>
+     */
+    public static function psListings(): array
+    {
+        $header = "      PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND\n";
+        $launcher = $header . "     7070       0       0       7070  ?              0 10:01:02 C:\\Program Files\\Git\\bin\\BASH.EXE\r\n";
+        $noRow = $header . "     8080       0       0       8080  ?              0 10:01:02 C:\\Program Files\\nodejs\\node.exe\n";
+        $undetermined = WindowsTaskKill::STEP_UNDETERMINED;
+
+        return [
+            // A row without bash says what the pid is, never what it started:
+            // a node.exe running `bash -c 'sleep 40 & wait'` leaves
+            // fork-orphaned sleeps the plain walk cannot reach, and its
+            // children were never listed, so this is no proof either.
+            'a native node.exe pid' => [
+                $header . "     7070       0       0       7070  ?              0 10:01:02 C:\\Program Files\\nodejs\\node.exe\n"
+                    . "     8080       0       0       8080  ?              0 10:01:02 C:\\Program Files\\Git\\bin\\bash.exe\n",
+                false,
+                $undetermined,
+                0,
+            ],
+            // A launcher whose MSYS child was not found is not proof of "no
+            // MSYS process": its fork-orphaned children may still be alive.
+            'Git\'s bin\\bash.exe launcher' => [$launcher, true, $undetermined, 0],
+            // No header, no listing: the gate fails open and asks Windows; a
+            // query that succeeded and named no MSYS child is the proof.
+            'an empty ps -W listing' => ['', true, 1, 0],
+            'a listing with an unrecognized header' => [
+                "PID PPID COMMAND\n 7070 1 C:\\Program Files\\nodejs\\node.exe\n",
+                true,
+                1,
+                0,
+            ],
+            'the launcher row shown as a full command line' => [
+                $header . "     7070       0       0       7070  ?              0 10:01:02 C:\\Program Files\\Git\\bin\\bash.exe -c sleep 40 & sleep 40 & wait\n",
+                true,
+                $undetermined,
+                0,
+            ],
+            'the launcher row shown as a bare Cygwin name' => [
+                $header . "     7070       0       0       7070  ?              0 10:01:02 bash\n",
+                true,
+                $undetermined,
+                0,
+            ],
+            'the launcher row with a status letter before the PID' => [
+                $header . "I    7070       0       0       7070  ?              0 10:01:02 /usr/bin/bash\n",
+                true,
+                $undetermined,
+                0,
+            ],
+            // A non-bash image whose argv names bash.exe is still not a
+            // launcher: the line is cut at its first `.exe ` first.
+            'a non-bash image whose argv names bash.exe' => [
+                $header . "     7070       0       0       7070  ?              0 10:01:02 C:\\Program Files\\nodejs\\node.exe C:\\Program Files\\Git\\bin\\bash.exe\n",
+                false,
+                $undetermined,
+                0,
+            ],
+            // A recognized listing without the pid in the WINPID column says
+            // it is gone (master's decision): no query, and nothing to kill.
+            'a listing with no row for the pid' => [$noRow, false, 1, 0],
+            'a pid that appears only as a bash row\'s PPID' => [
+                $header . "     8080    7070    8080       8080  ?              0 10:01:02 C:\\Program Files\\Git\\bin\\bash.exe\n",
+                false,
+                1,
+                0,
+            ],
+            'a failed query under a launcher row' => [$launcher, true, $undetermined, 1],
+            'a failed query under a listing with no row for the pid' => [$noRow, false, 1, 1],
+            'a query that could not start under an empty listing' => ['', true, $undetermined, 127],
+        ];
+    }
+
+    /**
+     * CIF-9 review fix: the PowerShell child query ran for every pid that was
+     * not an MSYS process, so killing a native node.exe or php.exe on a host
+     * with Git bash first started powershell.exe for a CIM query (seconds
+     * cold, up to its 15 s timeout(1) bound on a wedged WMI). Master's gate
+     * runs it only when `ps -W` lists the pid in the WINPID column under a
+     * bash image (image path, command line or bare name), or when the
+     * listing's header is not recognized at all.
+     * The script runs for real under bash here, with stand-in `ps` and
+     * `powershell.exe` on PATH (the real timeout(1) wraps the stand-in);
+     * Linux has no /proc/<pid>/winpid, so the pid lookup misses exactly as it
+     * does for a native Windows pid.
+     *
+     * CIF-9 review fix: a failed query, or a launcher row with no MSYS child
+     * found, used to exit 1 like a proven native pid, so the plain walk's
+     * success was narrated as the whole tree's kill while the launcher's usr\bin
+     * bash and its fork-orphaned children survived. Those exit
+     * STEP_UNDETERMINED now; exit 1 is left to a listing that proves it.
+     *
+     * CIF-9 review fix: a native pid whose `ps -W` row names no bash also
+     * exited 1, although its children were never listed. A node.exe running
+     * `bash -c 'sleep 40 & wait'` then had the plain walk's success reported
+     * as a whole-tree kill while the fork-orphaned sleep.exe survived. That
+     * row still skips the PowerShell query, but exits STEP_UNDETERMINED, so
+     * the kill is reported as failed.
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    #[\PHPUnit\Framework\Attributes\DataProvider('psListings')]
+    public function testThePowershellChildQueryRunsOnlyForABashLauncherPid(
+        string $listing,
+        bool $queries,
+        int $expectedExit,
+        int $queryExit,
+    ): void {
+        $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
+        if ($bash === '') {
+            self::markTestSkipped('needs bash to run the MSYS script');
+        }
+
+        $dir = \sys_get_temp_dir() . '/wtk-ps-' . \bin2hex(\random_bytes(6));
+        self::assertTrue(\mkdir($dir));
+        $listingFile = $dir . '/listing';
+        $marker = $dir . '/powershell-ran';
+        \file_put_contents($listingFile, $listing);
+        \file_put_contents($dir . '/ps', "#!/bin/sh\ncat " . \escapeshellarg($listingFile) . "\n");
+        \file_put_contents($dir . '/powershell.exe', "#!/bin/sh\n: > " . \escapeshellarg($marker) . "\nexit {$queryExit}\n");
+        \chmod($dir . '/ps', 0755);
+        \chmod($dir . '/powershell.exe', 0755);
+
+        try {
+            $env = ['PATH' => $dir . ':' . (string) \getenv('PATH')];
+            $process = \proc_open(
+                WindowsTaskKill::msysGroupKillArgv(7070, $bash),
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                null,
+                $env,
+            );
+            self::assertIsResource($process);
+            \fclose($pipes[0]);
+            $stderr = (string) \stream_get_contents($pipes[2]);
+            \fclose($pipes[1]);
+            \fclose($pipes[2]);
+
+            self::assertSame($expectedExit, \proc_close($process), 'the step\'s verdict on the pid: ' . $stderr);
+            self::assertSame($queries, \is_file($marker), $queries
+                ? 'a bash launcher pid (or a listing whose header is not recognized) must still be asked for its children'
+                : 'a native non-bash pid must never start powershell.exe');
+        } finally {
+            foreach (['ps', 'powershell.exe', 'listing', 'powershell-ran'] as $name) {
+                @\unlink($dir . '/' . $name);
+            }
+            @\rmdir($dir);
+        }
+    }
+
+    /**
+     * Each row: the fake /proc pids taskkill's walk removes, the pids whose
+     * own SIGKILL is refused, and the script's expected exit.
+     *
+     * @return array<string, array{list<int>, list<int>, int}>
+     */
+    public static function groupLeavers(): array
+    {
+        return [
+            // The review scenario: the walk took bash, the group signal found
+            // no member, and a sleep under its own pgid is still alive.
+            'a descendant outside the group whose signal fails' => [[100], [200], 2],
+            'a descendant outside the group that is signalled' => [[100], [], 0],
+            'every process already gone after the walk' => [[100, 200, 400], [], 0],
+        ];
+    }
+
+    /**
+     * CIF-9 review fix: a group signal that failed with no /proc entry left
+     * on the pgid exited 0, so a member that had left the group (its own
+     * pgid) was never signalled or checked, the walk was skipped and the
+     * result narrated "the command and its process group were killed" while
+     * that member ran on. The script now records the MSYS descendants of the
+     * bash it found before anything dies, signals each one by pid, and exits
+     * 2 while a refused one is still listed.
+     *
+     * The script runs for real under bash against a fake /proc (its paths
+     * rewritten to a temp dir), a stand-in taskkill on PATH and a `kill`
+     * function that shadows the builtin and logs every target.
+     *
+     * @param list<int> $walked
+     * @param list<int> $refused
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    #[\PHPUnit\Framework\Attributes\DataProvider('groupLeavers')]
+    public function testADescendantThatLeftTheGroupIsSignalledAndCheckedByPid(array $walked, array $refused, int $expectedExit): void
+    {
+        $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
+        if ($bash === '') {
+            self::markTestSkipped('needs bash to run the MSYS script');
+        }
+
+        $dir = \sys_get_temp_dir() . '/wtk-proc-' . \bin2hex(\random_bytes(6));
+        $fake = $dir . '/proc';
+        $bin = $dir . '/bin';
+        $log = $dir . '/killed';
+        self::assertTrue(\mkdir($fake, 0777, true));
+        self::assertTrue(\mkdir($bin));
+        // 100 is the MSYS bash (winpid 7070); 200 is its backgrounded sleep
+        // under its own pgid; 400 is 200's child; 300 is unrelated.
+        $procs = [100 => [7070, 100, 1], 200 => [7171, 200, 100], 400 => [7272, 400, 200], 300 => [7373, 300, 1]];
+        foreach ($procs as $pid => [$winpid, $pgid, $ppid]) {
+            \mkdir($fake . '/' . $pid);
+            \file_put_contents("{$fake}/{$pid}/winpid", "{$winpid}\n");
+            \file_put_contents("{$fake}/{$pid}/pgid", "{$pgid}\n");
+            \file_put_contents("{$fake}/{$pid}/ppid", "{$ppid}\n");
+            if (\in_array($pid, $walked, true)) {
+                \touch("{$fake}/{$pid}/walked");
+            }
+            if (\in_array($pid, $refused, true)) {
+                \touch("{$fake}/{$pid}/refuse");
+            }
+        }
+        \file_put_contents($bin . '/taskkill', "#!/bin/sh\nfor f in \"\$FAKE\"/*/walked; do [ -e \"\$f\" ] && rm -rf \"\${f%/walked}\"; done\nexit 0\n");
+        \chmod($bin . '/taskkill', 0755);
+
+        // The group signal always fails here, as it does once the walk has
+        // taken every member still in the group.
+        $stub = 'kill() { [ "$1" = -9 ] && shift; [ "$1" = -- ] && shift; echo "$1" >> "$LOG"; '
+            . 'case "$1" in -*) return 1;; esac; [ -e "$FAKE/$1" ] || return 1; '
+            . '[ -e "$FAKE/$1/refuse" ] && return 1; return 0; }; ';
+        $argv = WindowsTaskKill::msysGroupKillArgv(7070, $bash);
+        $argv[2] = $stub . \str_replace('/proc/', $fake . '/', $argv[2]);
+
+        try {
+            $env = ['PATH' => $bin . ':' . (string) \getenv('PATH'), 'FAKE' => $fake, 'LOG' => $log];
+            $process = \proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+            self::assertIsResource($process);
+            \fclose($pipes[0]);
+            $stderr = (string) \stream_get_contents($pipes[2]);
+            \fclose($pipes[1]);
+            \fclose($pipes[2]);
+
+            self::assertSame($expectedExit, \proc_close($process), 'the step\'s verdict: ' . $stderr);
+            $killed = \is_file($log) ? \explode("\n", \trim((string) \file_get_contents($log))) : [];
+            self::assertSame('-100', $killed[0] ?? null, 'the group signal goes out first');
+            foreach (['200', '400'] as $descendant) {
+                self::assertContains($descendant, $killed, "descendant {$descendant} is signalled by pid");
+            }
+            self::assertNotContains('300', $killed, 'a process outside the tree is never signalled');
+        } finally {
+            \exec('rm -rf ' . \escapeshellarg($dir) . ' 2>&1');
+        }
     }
 
     public function testANonPositivePidIsRefusedBeforeTheRunnerIsEvenTouched(): void
@@ -169,6 +696,7 @@ final class WindowsTaskKillTest extends TestCase
         self::assertFalse($this->driveTreeKillRunner([\PHP_BINARY, '-r', 'exit(1);']));
     }
 
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
     public function testTheMissingBinaryLegReturnsFalseQuicklyThroughTheRealTreePath(): void
     {
         // tree()'s un-seamed default runner on THIS host: 'taskkill' is a
@@ -369,9 +897,10 @@ final class WindowsTaskKillTest extends TestCase
             }
         );
 
-        // The promise resolves SYNCHRONOUSLY on Windows: there is no grace
-        // to spend and no ladder to walk, so awaiting is never part of the
-        // contract — and the kill itself already went out.
+        // With no MSYS bash and a runner that answers at once, the promise
+        // resolves SYNCHRONOUSLY: there is no grace to spend and no ladder to
+        // walk. A real walk child is polled on the loop instead (see the
+        // async legs below), but the grace is never consulted either way.
         self::assertTrue($settled, 'the Windows arm resolves at once');
         self::assertNull($value);
         self::assertSame([WindowsTaskKill::treeArgv(909)], $calls);
@@ -382,6 +911,251 @@ final class WindowsTaskKillTest extends TestCase
         });
         self::assertTrue($refused, 'a refused pid still resolves, silently');
         self::assertSame([WindowsTaskKill::treeArgv(909)], $calls, 'without a second kill going out');
+    }
+
+    /**
+     * CIF-9 review fix: the MSYS step may start powershell.exe for a CIM
+     * query, which takes seconds cold, and killTreeAsync() ran it through the
+     * synchronous tree(), so the Chat cancel of three Bash jobs froze the
+     * loop for three cold starts. The Windows arm now leaves the step to the
+     * loop: each call returns a pending promise with only the step started,
+     * and the plain walk goes out once that step answers.
+     */
+    public function testKillTreeAsyncLeavesTheMsysStepToTheLoopInsteadOfWaitingOnIt(): void
+    {
+        $bash = 'C:\\Git\\bin\\bash.exe';
+        $calls = [];
+        $steps = [];
+        WindowsTaskKill::setMsysBashForTesting($bash);
+        $this->armWindowsKill(static function (array $argv) use (&$calls, &$steps): mixed {
+            $calls[] = $argv;
+            if ($argv[0] === 'taskkill') {
+                return 0;
+            }
+            $steps[] = $step = new \React\Promise\Deferred();
+
+            return $step->promise();
+        });
+
+        $settled = [];
+        foreach ([601, 602, 603] as $pid) {
+            ProcessContainment::killTreeAsync($pid)->then(static function () use (&$settled, $pid): void {
+                $settled[] = $pid;
+            });
+        }
+
+        self::assertSame([], $settled, 'no kill may settle while its MSYS step is still running');
+        self::assertSame(
+            [
+                WindowsTaskKill::msysGroupKillArgv(601, $bash),
+                WindowsTaskKill::msysGroupKillArgv(602, $bash),
+                WindowsTaskKill::msysGroupKillArgv(603, $bash),
+            ],
+            $calls,
+            'all three steps start at once; none is waited on before the next kill goes out',
+        );
+
+        // The step answers "no MSYS process here" (exit 1): the walk follows.
+        $steps[1]->resolve(1);
+        self::assertSame([602], $settled);
+        self::assertSame(WindowsTaskKill::treeArgv(602), $calls[3]);
+
+        // A confirmed step already ran the walk itself; nothing else goes out.
+        $steps[0]->resolve(0);
+        $steps[2]->resolve(0);
+        self::assertSame([602, 601, 603], $settled);
+        self::assertCount(4, $calls);
+    }
+
+    public function testTreeAsyncAnswersThroughTheSameVerdictsAsTree(): void
+    {
+        $bash = 'C:\\Git\\bin\\bash.exe';
+        WindowsTaskKill::setMsysBashForTesting($bash);
+        $verdicts = [];
+        $verdictTable = [
+            0 => true,
+            1 => true,
+            2 => false,
+            WindowsTaskKill::STEP_UNDETERMINED => false,
+            WindowsTaskKill::STEP_TIMED_OUT => false,
+            WindowsTaskKill::STEP_NOT_STARTED => false,
+        ];
+        foreach ($verdictTable as $step => $expected) {
+            WindowsTaskKill::setRunnerForTesting(
+                static fn (array $argv): mixed => $argv[0] === 'taskkill' ? 0 : \React\Promise\resolve($step),
+            );
+            WindowsTaskKill::treeAsync(4321)->then(static function (bool $v) use (&$verdicts, $step): void {
+                $verdicts[$step] = $v;
+            });
+            WindowsTaskKill::setRunnerForTesting(static fn (array $argv): int => $argv[0] === 'taskkill' ? 0 : $step);
+            self::assertSame($expected, WindowsTaskKill::tree(4321), "tree() on step {$step}");
+            self::assertSame($expected, $verdicts[$step] ?? null, "treeAsync() on step {$step}");
+        }
+
+        $refused = null;
+        WindowsTaskKill::treeAsync(0)->then(static function (bool $v) use (&$refused): void {
+            $refused = $v;
+        });
+        self::assertFalse($refused);
+    }
+
+    /**
+     * The real async step: started, left running, and polled on the loop it
+     * is handed. The PHP binary stands in for the MSYS bash; only the
+     * polling discipline is under test here.
+     */
+    public function testTheAsyncStepIsPolledOnTheLoopAndAnswersItsExitStatus(): void
+    {
+        $loop = new \React\EventLoop\StreamSelectLoop();
+
+        $started = \hrtime(true);
+        $promise = $this->startStepAsync([\PHP_BINARY, '-r', 'usleep(300000); exit(1);'], 5.0, $loop);
+        $returnedAfter = (\hrtime(true) - $started) / 1_000_000_000;
+
+        $status = $this->settleOn($loop, $promise);
+        $elapsedSeconds = (\hrtime(true) - $started) / 1_000_000_000;
+
+        self::assertLessThan(0.2, $returnedAfter, 'starting the step must not wait on it');
+        self::assertSame(1, $status, 'the exit status rides the promise');
+        self::assertGreaterThanOrEqual(0.25, $elapsedSeconds);
+    }
+
+    public function testAnAsyncStepPastItsBoundIsTerminatedAndReportedAsTimedOut(): void
+    {
+        $loop = new \React\EventLoop\StreamSelectLoop();
+
+        $started = \hrtime(true);
+        $status = $this->settleOn($loop, $this->startStepAsync([\PHP_BINARY, '-r', 'sleep(2);'], 0.3, $loop));
+        $elapsedSeconds = (\hrtime(true) - $started) / 1_000_000_000;
+
+        self::assertSame(WindowsTaskKill::STEP_TIMED_OUT, $status);
+        self::assertGreaterThanOrEqual(0.25, $elapsedSeconds, 'the bound must actually be waited to');
+        self::assertLessThan(1.8, $elapsedSeconds, 'the bound must fire, not be waited out by the stand-in');
+    }
+
+    public function testTheShutdownSweepSettlesAStepTheLoopNeverPolled(): void
+    {
+        $loop = new \React\EventLoop\StreamSelectLoop();
+        $status = null;
+        $this->startStepAsync([\PHP_BINARY, '-r', 'usleep(200000); exit(2);'], 5.0, $loop)
+            ->then(static function (int $s) use (&$status): void {
+                $status = $s;
+            });
+        self::assertNull($status);
+
+        WindowsTaskKill::finishPendingSteps();
+
+        self::assertSame(2, $status, 'a loop that stopped mid-step still gets the step settled at shutdown');
+    }
+
+    /**
+     * CIF-9 review fix: the plain walk after an unconfirmed step ran
+     * synchronously inside the tick that saw the step exit, so a wedged
+     * taskkill held the loop for up to CHILD_BOUND_SECONDS. The walk is now
+     * one more child answered through a promise: the kill stays pending
+     * until the walk answers, and nothing waits on it.
+     */
+    public function testTreeAsyncLeavesThePlainWalkToTheLoopToo(): void
+    {
+        $bash = 'C:\\Git\\bin\\bash.exe';
+        WindowsTaskKill::setMsysBashForTesting($bash);
+        $walk = new \React\Promise\Deferred();
+        $calls = [];
+        $this->armWindowsKill(static function (array $argv) use (&$calls, $walk): mixed {
+            $calls[] = $argv;
+
+            return $argv[0] === 'taskkill' ? $walk->promise() : 1;
+        });
+
+        $verdict = null;
+        WindowsTaskKill::treeAsync(707)->then(static function (bool $v) use (&$verdict): void {
+            $verdict = $v;
+        });
+
+        self::assertSame(
+            [WindowsTaskKill::msysGroupKillArgv(707, $bash), WindowsTaskKill::treeArgv(707)],
+            $calls,
+            'the walk goes out as soon as the step answers',
+        );
+        self::assertNull($verdict, 'the kill is not settled while its walk is still running');
+
+        $walk->resolve(0);
+        self::assertTrue($verdict, 'a step that proved no MSYS process plus a clean walk is the whole kill');
+    }
+
+    /**
+     * CIF-9 review fix: a step past its bound had its own tree reaped by a
+     * synchronous taskkill inside the timer tick (up to REAP_BOUND_SECONDS on
+     * the loop thread). From the timer the reap is now a polled child: the
+     * tick returns while it runs, and the step is terminated, closed and
+     * reported as timed out only once the reap answers. The stand-in step is
+     * a real child; the injected Windows family and runner record the reap
+     * without claiming a taskkill ran.
+     */
+    public function testATimedOutAsyncStepHasItsTreeReapedOnTheLoopNotInsideTheTick(): void
+    {
+        $reaps = [];
+        $reap = new \React\Promise\Deferred();
+        $this->armWindowsKill(static function (array $argv, float $bound) use (&$reaps, $reap): mixed {
+            $reaps[] = [$argv, $bound];
+
+            return $reap->promise();
+        });
+        WindowsTaskKill::setChildBoundForTesting(0.4);
+        $loop = new \React\EventLoop\StreamSelectLoop();
+
+        $status = null;
+        $this->startStepAsync([\PHP_BINARY, '-r', 'sleep(5);'], 0.3, $loop)
+            ->then(static function (int $s) use (&$status): void {
+                $status = $s;
+            });
+
+        $ticks = 0;
+        $counter = $loop->addPeriodicTimer(0.05, static function () use (&$ticks): void {
+            $ticks++;
+        });
+        $loop->addTimer(0.9, static fn () => $loop->stop());
+        $started = \hrtime(true);
+        $loop->run();
+        $loop->cancelTimer($counter);
+        $elapsedSeconds = (\hrtime(true) - $started) / 1_000_000_000;
+
+        self::assertCount(1, $reaps, 'the timed-out step\'s tree is reaped exactly once');
+        [$argv, $bound] = $reaps[0];
+        self::assertSame(['taskkill', '/T', '/F', '/PID'], \array_slice($argv, 0, 4));
+        self::assertGreaterThan(0, (int) $argv[4], 'the reap targets the step\'s real pid');
+        self::assertSame(0.4, $bound, 'the reap runs under the (test-shrunk) reap bound');
+        self::assertNull($status, 'the step is not terminated before its reap answers');
+        self::assertLessThan(1.5, $elapsedSeconds, 'the loop kept its own schedule while the reap was open');
+        self::assertGreaterThanOrEqual(8, $ticks, 'the loop kept ticking after the bound passed');
+
+        $reap->resolve(0);
+        self::assertSame(WindowsTaskKill::STEP_TIMED_OUT, $status, 'the step is stopped and reported once the reap answers');
+    }
+
+    /**
+     * A step settled by the shutdown sweep starts its walk during that sweep,
+     * and the sweep settles that walk too instead of dropping it with the
+     * copy of the roster it started from.
+     */
+    public function testTheShutdownSweepAlsoSettlesAChildStartedDuringIt(): void
+    {
+        $loop = new \React\EventLoop\StreamSelectLoop();
+        $status = null;
+        $this->startStepAsync([\PHP_BINARY, '-r', 'usleep(100000); exit(1);'], 5.0, $loop)
+            ->then(fn (int $s): \React\Promise\PromiseInterface => $this->startStepAsync(
+                [\PHP_BINARY, '-r', 'usleep(100000); exit(' . ($s + 3) . ');'],
+                5.0,
+                $loop,
+            ))
+            ->then(static function (int $s) use (&$status): void {
+                $status = $s;
+            });
+        self::assertNull($status);
+
+        WindowsTaskKill::finishPendingSteps();
+
+        self::assertSame(4, $status, 'the child started mid-sweep is settled by the same sweep');
     }
 
     public function testLocateOnPathDelegatesEntirelyToTheWindowsLadder(): void
@@ -415,6 +1189,36 @@ final class WindowsTaskKillTest extends TestCase
     {
         WindowsShell::setOsFamilyForTesting('Windows');
         WindowsTaskKill::setRunnerForTesting($runner);
+    }
+
+    /**
+     * @param non-empty-list<string> $argv
+     * @return \React\Promise\PromiseInterface<int>
+     */
+    private function startStepAsync(array $argv, float $bound, \React\EventLoop\LoopInterface $loop): \React\Promise\PromiseInterface
+    {
+        $method = new \ReflectionMethod(WindowsTaskKill::class, 'startStepAsync');
+
+        return $method->invoke(null, $argv, $bound, $loop);
+    }
+
+    /**
+     * Run $loop until $promise settles (5 s safety stop) and answer its value.
+     *
+     * @param \React\Promise\PromiseInterface<int> $promise
+     */
+    private function settleOn(\React\EventLoop\LoopInterface $loop, \React\Promise\PromiseInterface $promise): ?int
+    {
+        $value = null;
+        $guard = $loop->addTimer(5.0, static fn () => $loop->stop());
+        $promise->then(static function (int $v) use (&$value, $loop, $guard): void {
+            $value = $v;
+            $loop->cancelTimer($guard);
+            $loop->stop();
+        });
+        $loop->run();
+
+        return $value;
     }
 
     /**

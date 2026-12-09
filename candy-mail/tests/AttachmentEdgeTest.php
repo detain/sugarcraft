@@ -152,28 +152,55 @@ final class AttachmentEdgeTest extends TestCase
 
     public function testFromPathWithUnknownExtensionFallsBackToOctetStream(): void
     {
-        // The old arm fed fromContent its own expected type — a tautology.
-        // Exercise the real detector: an unmapped extension must land
-        // octet-stream through both roads of the sniff-then-map precedence
-        // law, and a mapped one must resolve to its recorded type.
-        $unknown = (string) \tempnam(sys_get_temp_dir(), 'candy-mail-unknown-');
-        \rename($unknown, $unknown . '.qqz-unknown-ext');
-        $unknown .= '.qqz-unknown-ext';
-        \file_put_contents($unknown, 'x' . \random_bytes(64));
+        // The suffix table is the whole contract, independent of the host's
+        // magic database. The unknown-suffix files open with bytes libmagic
+        // recognizes (a zlib header, a PNG signature) and the empty file is
+        // what libmagic calls application/x-empty: a sniffing detector would
+        // answer with those, so each arm proves the bytes are never read.
+        // The .txt file holds PNG bytes for the same reason in reverse.
+        $cases = [
+            ['.qqz-unknown-ext', "x\x9c" . \str_repeat("\x11", 62), 'application/octet-stream'],
+            ['.qqz-unknown-ext', "\x89PNG\r\n\x1a\n" . \str_repeat("\x00", 24), 'application/octet-stream'],
+            ['', '', 'application/octet-stream'],
+            ['.txt', "\x89PNG\r\n\x1a\n" . \str_repeat("\x00", 24), 'text/plain'],
+            ['.PDF', 'hello', 'application/pdf'],
+        ];
+        foreach ($cases as [$suffix, $bytes, $expected]) {
+            $base = (string) \tempnam(sys_get_temp_dir(), 'candy-mail-mime-');
+            $path = $base . $suffix;
+            if ($path !== $base) {
+                \rename($base, $path);
+            }
+            \file_put_contents($path, $bytes);
+            try {
+                $this->assertSame($expected, Attachment::fromPath($path)->mimeType, "suffix '{$suffix}'");
+            } finally {
+                @\unlink($path);
+            }
+        }
+    }
 
-        $known = (string) \tempnam(sys_get_temp_dir(), 'candy-mail-known-');
-        \rename($known, $known . '.txt');
-        $known .= '.txt';
-        \file_put_contents($known, 'hello');
-
-        $detect = new \ReflectionMethod(Attachment::class, 'detectMimeType');
-        $detect->setAccessible(true);
+    public function testFromPathTypesByTheDisplayedNameThenThePathSuffix(): void
+    {
+        // The recipient's client dispatches on the name it is shown, so that
+        // suffix wins; the path's suffix only fills in when the display
+        // name carries none the table knows.
+        $bare = (string) \tempnam(sys_get_temp_dir(), 'candy-mail-mime-');
+        $pdf  = (string) \tempnam(sys_get_temp_dir(), 'candy-mail-mime-');
+        \rename($pdf, $pdf . '.pdf');
+        $pdf .= '.pdf';
+        \file_put_contents($bare, 'hello');
+        \file_put_contents($pdf, 'hello');
         try {
-            $this->assertSame('application/octet-stream', $detect->invoke(null, $unknown));
-            $this->assertMatchesRegularExpression('/^text\/plain(;|$)/', $detect->invoke(null, $known));
+            $this->assertSame('image/png', Attachment::fromPath($bare, 'chart.png')->mimeType);
+            $this->assertSame('image/png', Attachment::fromPath($pdf, 'chart.png')->mimeType);
+            $this->assertSame('application/pdf', Attachment::fromPath($pdf, 'report')->mimeType);
+            $this->assertSame('application/pdf', Attachment::fromPath($pdf, 'report.qqz-unknown-ext')->mimeType);
+            $this->assertSame('application/octet-stream', Attachment::fromPath($bare, 'report')->mimeType);
+            $this->assertSame('image/png', Attachment::inline($bare, 'logo', 'logo.png')->mimeType);
         } finally {
-            @\unlink($unknown);
-            @\unlink($known);
+            @\unlink($bare);
+            @\unlink($pdf);
         }
     }
 
