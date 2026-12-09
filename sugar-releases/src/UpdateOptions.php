@@ -33,6 +33,50 @@ final class UpdateOptions
         return new self(false, false, false, null, []);
     }
 
+    /**
+     * Parse a raw argv tail (candy-top's inline loop, P3-8, adopted as the
+     * shared grammar): `--check`, `--rollback` and `--allow-unsigned` are
+     * exact bare tokens; the channel token is the `--channel=VALUE`
+     * equals-form ONLY (a bare `--channel` is an operand, like any unknown
+     * token). The LAST valid channel value wins, but the FIRST invalid one
+     * is what {@see validate()} reports — even when a valid token followed
+     * it — so a mistyped channel can never be quietly overridden.
+     *
+     * @param list<string> $argv tokens after the verb name
+     */
+    public static function fromArgvList(array $argv): self
+    {
+        $options = self::new();
+        $channel = null;
+        $invalidChannel = null;
+        foreach ($argv as $token) {
+            if ($token === '--check') {
+                $options = $options->withCheck();
+                continue;
+            }
+            if ($token === '--rollback') {
+                $options = $options->withRollback();
+                continue;
+            }
+            if ($token === '--allow-unsigned') {
+                $options = $options->withAllowUnsigned();
+                continue;
+            }
+            if (str_starts_with($token, '--channel=')) {
+                $value = substr($token, strlen('--channel='));
+                if ($value === self::CHANNEL_STABLE || $value === self::CHANNEL_LATEST) {
+                    $channel = $value;
+                } else {
+                    $invalidChannel ??= $value;
+                }
+                continue;
+            }
+            $options = $options->withOperands([...$options->operands, $token]);
+        }
+
+        return $options->withChannel($invalidChannel ?? $channel);
+    }
+
     public function withCheck(bool $check = true): self
     {
         return new self($check, $this->rollback, $this->allowUnsigned, $this->channel, $this->operands);
