@@ -79,6 +79,14 @@ final class FileMentions
      */
     public const DOCUMENT_MAX_PAGES = 100;
 
+    /**
+     * Largest over-cap PNG read whole so {@see isDamagedOversizePng()} can
+     * tell a damaged body from a merely large one. Past it the size notice
+     * stands: reading an arbitrarily large refused file to choose a notice
+     * is not worth the memory.
+     */
+    public const OVERSIZE_PNG_CHECK_MAX_BYTES = 4 * self::IMAGE_MAX_BYTES;
+
     /** Most directory entries one completion looks at. */
     private const COMPLETION_SCAN_LIMIT = 2000;
 
@@ -411,6 +419,26 @@ final class FileMentions
     }
 
     /**
+     * Whether a PNG file over {@see IMAGE_MAX_BYTES} is damaged, so its
+     * refusal says so instead of naming its size: a corrupt or truncated body
+     * gets the damaged-PNG notice at any size (owner, 2026-12-08), as a
+     * damaged signature does. $head is what was already read from $handle,
+     * which is read on to the end. A file over
+     * {@see OVERSIZE_PNG_CHECK_MAX_BYTES} is not read and counts as not
+     * damaged; one over the verify's ceilings is not damage either.
+     *
+     * @param resource $handle positioned just past $head
+     */
+    public static function isDamagedOversizePng($handle, string $head, int $size): bool
+    {
+        if ($size > self::OVERSIZE_PNG_CHECK_MAX_BYTES || self::sniffImage($head) !== 'image/png') {
+            return false;
+        }
+
+        return self::pngVerdict($head . (string) stream_get_contents($handle)) === self::PNG_DAMAGED;
+    }
+
+    /**
      * The media type of document bytes, by magic number - PDF, the one
      * document type a wire here carries as its own block (CTX-2) - or null.
      */
@@ -453,10 +481,14 @@ final class FileMentions
             $damagedPng = $mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE);
 
             if ($mime !== null && !$damagedPng) {
-                // A known limit: the body is checked only once the file is read
-                // whole, so an over-cap PNG with a corrupt body gets the size
-                // notice, not the damaged one. Either way nothing is attached.
                 if ($size > self::IMAGE_MAX_BYTES) {
+                    // An over-cap PNG with a damaged body is refused as
+                    // damaged, not as too large (within the check's read
+                    // ceiling, past which the size notice stands).
+                    if (self::isDamagedOversizePng($handle, $head, $size)) {
+                        return [null, self::damagedPngNotice($display)];
+                    }
+
                     return [null, sprintf(
                         '@%s was not attached: the image is %s, over the %s limit.',
                         self::shown($display),

@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Media;
 
 use SugarCraft\Code\Lang;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\ImageTooLargeException;
+use SugarCraft\Image\PngPixels;
 
 /**
  * One image admitted into a generation request (crush-media W4.1).
@@ -64,8 +66,10 @@ final readonly class ImageIngress
      *        header is sized and BEFORE the body is decoded; it refuses by
      *        throwing. A caller with its own pixel ceiling checks it here, so
      *        the GD decode below never runs on an image over it.
-     * @throws \RuntimeException when ext-gd is unavailable or a header-valid
-     *         file's pixel data fails to decode (ImageSource gd_load_failed)
+     * @throws \RuntimeException when ext-gd is unavailable, a header-valid
+     *         file's pixel data fails to decode (ImageSource gd_load_failed),
+     *         or a PNG's body fails {@see PngPixels::verify()} (a corrupt or
+     *         truncated body, or one too large to check to its end)
      */
     public static function fromPath(string $path, int $maxBytes = ImageSource::MAX_BYTES, ?\Closure $vetGeometry = null): self
     {
@@ -95,7 +99,8 @@ final readonly class ImageIngress
      *
      * @param \Closure(string, int, int): void|null $vetGeometry as for
      *        {@see self::fromPath()}: run on the header geometry before the decode
-     * @throws \InvalidArgumentException on an over-cap size or an unsupported/corrupt image
+     * @throws \InvalidArgumentException on an over-cap size or an unsupported/corrupt image,
+     *         a PNG whose body {@see PngPixels::verify()} refuses included
      * @throws \RuntimeException when ext-gd is unavailable
      */
     public static function fromBytes(string $bytes, string $origin, int $maxBytes = ImageSource::MAX_BYTES, ?\Closure $vetGeometry = null): self
@@ -136,23 +141,37 @@ final readonly class ImageIngress
         // sugar-image SI-32 sizes intake from the header alone, so a file with
         // a valid header and a broken body is no longer refused by
         // ImageSource. This is the form's door: an unreadable image must never
-        // occupy a slot, so the body is decoded once here (the declared-pixel
+        // occupy a slot, so the body is checked once here (the declared-pixel
         // guard already bounded the allocation) and refused with the
-        // renderers' own message.
-        //
-        // GD is the whole gate here, by design: no PngPixels::verify(). These
-        // bytes go to an image-generation backend that decodes them, not to a
-        // vision wire undecoded, so a PNG libpng loads is admitted even where
-        // the attach paths (FileMentions::attachableImageMime()) refuse it: a
-        // bad ancillary-chunk CRC, or an IDAT that inflates past the image
-        // ("Too much image data" is only a libpng warning). MaskIngestTest
-        // pins that tolerance.
+        // renderers' own message. Exception classes keep the pre-SI-32 split:
+        // the in-memory door refused with InvalidArgumentException, the file
+        // door with RuntimeException.
+        $message = Lang::t('media.ingress.decode_failed');
+        $refuse = static fn (string $why, ?\Throwable $previous = null): \Throwable => $fromBytes
+            ? new \InvalidArgumentException($why, 0, $previous)
+            : new \RuntimeException($why, 0, $previous);
+
+        // A PNG is held to the attach paths' rule (owner, 2026-12-08): a valid
+        // signature over a corrupt or truncated body is refused like a damaged
+        // signature, so it goes through PngPixels::verify() as well as GD.
+        // libpng alone would admit a bad ancillary-chunk CRC or an IDAT that
+        // inflates past the image ("Too much image data" is only a warning).
+        // Over the verify's ceilings is not damage; a body the budget cut
+        // short was never read to its end, so it is refused, not admitted.
+        if ($source->format === 'image/png') {
+            try {
+                PngPixels::verify($source->bytes);
+            } catch (ImageTooLargeException $tooLarge) {
+                if (!$tooLarge->bodyChecked) {
+                    throw $refuse($tooLarge->getMessage(), $tooLarge);
+                }
+            } catch (\InvalidArgumentException $damaged) {
+                throw $refuse($message, $damaged);
+            }
+        }
+
         if (@imagecreatefromstring($source->bytes) === false) {
-            // Exception classes keep the pre-SI-32 split: the in-memory door
-            // refused with InvalidArgumentException, the file door with
-            // RuntimeException.
-            $message = Lang::t('media.ingress.decode_failed');
-            throw $fromBytes ? new \InvalidArgumentException($message) : new \RuntimeException($message);
+            throw $refuse($message);
         }
 
         return new self(

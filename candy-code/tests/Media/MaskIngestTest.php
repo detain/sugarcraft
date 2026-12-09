@@ -84,12 +84,11 @@ final class MaskIngestTest extends TestCase
         MaskIngest::fromBytes((string) file_get_contents(self::CORRUPT), 'corrupt.png');
     }
 
-    public function testADamagedTransparencyChunkFallsThroughToGdAndIsNotReadAsAKey(): void
+    public function testADamagedTransparencyChunkIsRefusedNotDroppedByGd(): void
     {
-        // PngPixels declines a stream with any failed CRC, so the damaged tRNS key
-        // is never applied. libpng drops a bad ancillary chunk and still loads the
-        // picture, so the GD pixel walk classifies the opaque gray pixels: luminance.
-        // The intact file is alpha, which is what the damaged copy must NOT keep.
+        // libpng drops a bad ancillary chunk and still loads the picture, but a
+        // PNG with any failed CRC is a damaged PNG (owner, 2026-12-08), so the
+        // ImageIngress door refuses it before GD gets the chance.
         $good = self::rawPng(2, 2, 0, str_repeat("\x00\x00\xff", 2), 8, "\x00\x00");
         $this->assertSame(MaskIngest::MODE_ALPHA, MaskIngest::fromBytes($good, 'good.png')->mode, 'the intact file still classifies');
 
@@ -98,15 +97,13 @@ final class MaskIngestTest extends TestCase
         $damaged = $good;
         $damaged[46] = chr(ord($good[46]) ^ 0x01);
 
-        $mask = MaskIngest::fromBytes($damaged, 'damaged.png');
-        $this->assertSame(MaskIngest::MODE_LUMINANCE, $mask->mode, 'the damaged key is dropped, not applied');
+        $this->assertDamagedPngRefused($damaged, 'damaged.png');
     }
 
-    public function testADamagedAncillaryChunkStillClassifiesAsItDidBeforeTheCrcCheck(): void
+    public function testADamagedAncillaryChunkIsRefused(): void
     {
-        // A bad CRC on a chunk the walk never reads (tEXt) must not refuse the file:
-        // PngPixels declines it, GD drops the chunk and loads the picture, and the
-        // pixels classify exactly as they do with the chunk intact.
+        // A bad CRC on a chunk the walk never reads (tEXt): GD would drop the
+        // chunk and load the picture, but the body is damaged, so it is refused.
         $rows = "\x00\x00\xff\x00\x00\xff";
         $text = self::chunk('tEXt', "Comment\x00hello");
         $text[strlen($text) - 1] = chr(ord($text[strlen($text) - 1]) ^ 0x01);
@@ -116,10 +113,7 @@ final class MaskIngestTest extends TestCase
             . self::chunk('IDAT', \gzcompress($rows))
             . self::chunk('IEND', '');
 
-        $mask = MaskIngest::fromBytes($png, 'damaged-text.png');
-
-        $this->assertSame(MaskIngest::MODE_LUMINANCE, $mask->mode);
-        $this->assertNull($mask->advisory, 'half black, half white: varied, so no advisory');
+        $this->assertDamagedPngRefused($png, 'damaged-text.png');
     }
 
     public function testNotAnImageAtAllIsRefused(): void
@@ -448,22 +442,43 @@ final class MaskIngestTest extends TestCase
 
     // ---- W7 seam cure: capped IDAT inflate (PngPixels owns the cap) ---------------
 
-    public function testAnOverCapIdatBombRidesTheGdFallbackWithTheSameVerdict(): void
+    public function testAnIdatThatInflatesPastTheImageIsRefused(): void
     {
-        // MED-1 family (sibling of the Png tEXt cure): a 1×1 header paired
-        // with a ratio-bomb IDAT. libpng inflates only the declared rows —
-        // "Too much image data" is a warning, so ImageIngress ADMITS the
-        // file. PngPixels caps its inflate at the declared scanline budget and
-        // declines, and GD answers; the verdict is the one GD gives the picture.
+        // MED-1 family: a 1×1 header paired with a ratio-bomb IDAT. libpng
+        // inflates only the declared rows ("Too much image data" is a warning)
+        // and would load it, but image data that does not inflate to exactly
+        // the declared size is a damaged body, so the door refuses it on both
+        // the bytes and the path door.
         $png = "\x89PNG\r\n\x1a\n"
             . self::chunk('IHDR', \pack('NNCCCCC', 1, 1, 8, 0, 0, 0, 0))
             . self::chunk('IDAT', \gzcompress("\x00\xFF" . \str_repeat("\x00", 200_000)))
             . self::chunk('IEND', '');
 
-        $mask = MaskIngest::fromBytes($png, 'bomb.png');
+        $this->assertDamagedPngRefused($png, 'bomb.png');
 
-        $this->assertSame(MaskIngest::MODE_LUMINANCE, $mask->mode, 'one white pixel via GD');
-        $this->assertSame(MaskIngest::ADVISORY_COVERS_EVERYTHING, $mask->advisory);
+        $path = \tempnam(\sys_get_temp_dir(), 'mask');
+        $this->assertNotFalse($path);
+        $caught = null;
+        try {
+            \file_put_contents($path, $png);
+            MaskIngest::fromPath($path);
+        } catch (\RuntimeException $error) {
+            $caught = $error;
+        } finally {
+            @\unlink($path);
+        }
+        $this->assertNotNull($caught, 'the path door must refuse the damaged body too');
+        $this->assertSame(Lang::t('media.ingress.decode_failed'), $caught->getMessage());
+    }
+
+    private function assertDamagedPngRefused(string $png, string $origin): void
+    {
+        try {
+            MaskIngest::fromBytes($png, $origin);
+            $this->fail('a PNG with a damaged body must be refused');
+        } catch (\InvalidArgumentException $error) {
+            $this->assertSame(Lang::t('media.ingress.decode_failed'), $error->getMessage());
+        }
     }
 
     // ---- builders --------------------------------------------------------------

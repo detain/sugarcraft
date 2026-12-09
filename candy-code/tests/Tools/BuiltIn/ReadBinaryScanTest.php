@@ -160,6 +160,25 @@ final class ReadBinaryScanTest extends TestCase
         self::assertStringContainsString(number_format(FileMentions::IMAGE_MAX_BYTES) . '-byte display cap', $result->content());
     }
 
+    /**
+     * Over the cap a damaged PNG body is still called damaged, not too large
+     * (owner, 2026-12-08: a corrupt body is refused like a damaged signature).
+     */
+    public function testAnOverCapPngWithADamagedBodyGetsTheDamagedNotice(): void
+    {
+        $bytes = TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 1, 'a');
+        $crcEnd = strlen($bytes) - 13; // last CRC byte of the padding chunk, before IEND
+        $bytes[$crcEnd] = chr(ord($bytes[$crcEnd]) ^ 0x01);
+        $path = $this->file('huge-torn.png', $bytes);
+
+        $result = (new Read())->execute(['file_path' => $path]);
+
+        self::assertFalse($result->isError());
+        self::assertFalse($result->hasImage());
+        self::assertStringContainsString('begins like a PNG image', $result->content());
+        self::assertStringNotContainsString('display cap', $result->content());
+    }
+
     public function testAnImageExactlyAtTheCapStillRidesTheResult(): void
     {
         $bytes = TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES, 'a');

@@ -6,7 +6,9 @@ namespace SugarCraft\Code\Tests\Media;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Media\ImageIngress;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Image\ImageSource;
 
 /**
@@ -84,6 +86,44 @@ final class ImageIngressTest extends TestCase
         $this->expectException(\RuntimeException::class);
 
         ImageIngress::fromPath(self::FIXTURES . '/corrupt.png');
+    }
+
+    /**
+     * A PNG whose signature is whole but whose body is damaged is refused on
+     * both doors, even where GD would load it: libpng drops an ancillary
+     * chunk with a bad CRC and still decodes the picture. The attach paths
+     * refuse the same bytes (owner, 2026-12-08), so this door does too.
+     */
+    public function testAPngWithADamagedBodyIsRefusedEvenWhereGdLoadsIt(): void
+    {
+        $damaged = TinyPng::tagged('x');
+        $crcEnd = \strlen($damaged) - 13; // last CRC byte of prVt, before IEND
+        $damaged[$crcEnd] = \chr(\ord($damaged[$crcEnd]) ^ 0x01);
+        self::assertInstanceOf(\GdImage::class, @imagecreatefromstring($damaged), 'GD alone would admit it');
+        self::assertSame('image/png', ImageIngress::fromBytes(TinyPng::tagged('x'), 'ok.png')->mime, 'the intact copy is admitted');
+
+        foreach ([$damaged, TinyPng::corruptBody()] as $bytes) {
+            try {
+                ImageIngress::fromBytes($bytes, 'clip.png');
+                self::fail('the bytes door must refuse a damaged PNG body');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame(Lang::t('media.ingress.decode_failed'), $error->getMessage());
+            }
+
+            $path = tempnam(sys_get_temp_dir(), 'ingress');
+            self::assertNotFalse($path);
+            $caught = null;
+            try {
+                file_put_contents($path, $bytes);
+                ImageIngress::fromPath($path);
+            } catch (\RuntimeException $error) {
+                $caught = $error;
+            } finally {
+                @unlink($path);
+            }
+            self::assertNotNull($caught, 'the path door must refuse a damaged PNG body');
+            self::assertSame(Lang::t('media.ingress.decode_failed'), $caught->getMessage());
+        }
     }
 
     /**

@@ -190,15 +190,44 @@ final class FileMentionsTest extends TestCase
 
     public function testAnOversizedImageIsRefusedNotHalved(): void
     {
-        $fh = fopen($this->root . '/huge.png', 'wb');
-        fwrite($fh, "\x89PNG\r\n\x1a\n");
-        ftruncate($fh, FileMentions::IMAGE_MAX_BYTES + 1);
-        fclose($fh);
+        file_put_contents($this->root . '/huge.png', TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 1));
 
         $r = FileMentions::resolve('@huge.png', $this->root);
 
         $this->assertSame([], $r['attachments']);
         $this->assertStringContainsString('over the 5 MiB limit', $r['notices'][0]);
+    }
+
+    /**
+     * Over the cap, a damaged body is still called damaged, not too large: the
+     * owner's rule refuses a corrupt or truncated PNG body like a damaged
+     * signature at any size. Past the check's read ceiling the file is not
+     * read, and the size notice stands.
+     */
+    public function testAnOversizedPngWithADamagedBodyGetsTheDamagedNotice(): void
+    {
+        $torn = TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 1);
+        $crcEnd = strlen($torn) - 13; // last CRC byte of the padding chunk, before IEND
+        $torn[$crcEnd] = chr(ord($torn[$crcEnd]) ^ 0x01);
+        file_put_contents($this->root . '/torn.png', $torn);
+        file_put_contents($this->root . '/cut.png', substr(TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 13), 0, -12));
+
+        foreach (['torn.png', 'cut.png'] as $name) {
+            $r = FileMentions::resolve('@' . $name, $this->root);
+
+            $this->assertSame([], $r['attachments'], $name);
+            $this->assertSame(["@{$name} was not attached: it begins like a PNG image, but its signature or image data is damaged."], $r['notices'], $name);
+        }
+
+        $fh = fopen($this->root . '/vast.png', 'wb');
+        fwrite($fh, "\x89PNG\r\n\x1a\n");
+        ftruncate($fh, FileMentions::OVERSIZE_PNG_CHECK_MAX_BYTES + 1);
+        fclose($fh);
+
+        $r = FileMentions::resolve('@vast.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertStringContainsString('over the 5 MiB limit', $r['notices'][0], 'past the read ceiling the size notice stands');
     }
 
     public function testOnePromptAttachesAtMostTheCap(): void
