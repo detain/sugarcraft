@@ -18,3 +18,10 @@ CC2-KEYS	dc22033b	c01eefc9b8..e8725513fc	LANDED	2026-12-10	keyboard scope: KeyBi
 NL-clipboard	ec032184	b48aad280c..c7d31b084f	LANDED	2026-12-10	OSC52 lib + api-ref union enable; gen-api-reference conflict resolved per verdict recipe
 SL-ROT-1	b3b43e75	9746d70068..3cc8531e7c	LANDED	2026-12-10	size rotation + LogReader/LogTailWindow/LogViewer (5 picks; brief 3-ahead note stale)
 P2-11	b0618e75ee	55493b06b7d826f694d020bdcaea20ff96bd517b	LANDED	2026-12-10	datepicker consumer i18n+integration
+VT-PALETTE-1	863fb3dd	b408a00dbb..df639876be	LANDED	2026-12-10	vterm consumer-owned palette + malformed-SGR opt-in (8 picks; chain-21)
+KFIXFF	3e3d55b0	bf64a83f91..b1e2296b88	LANDED	2026-12-10	deterministic fork-safety waits + relay-poll + naked-sleep roster (3 picks; chain-21; plan row K-FIX)
+P1-7c-sql	11950717	869bf9a919..55664a3a2b	LANDED	2026-12-10	shared cancellation surface in async query wrappers (5 picks; chain-21)
+CC2-POINTER	f5a430f0	a73cb0f7e2..a73cb0f7e2	LANDED	2026-12-10	pointer zones dispatched on sugar-mouse typed ZoneIds (1 pick; chain-21)
+P3-4b	8ca123d3	791a74576e..791a74576e	LANDED	2026-12-10	EditMatcher chain extracted into sugar-diff, P3-4 leg 3 (1 pick; sub-step, no plan row; chain-21)
+P3-2	c203c041	b7fe456c53..6ce28d1936	LANDED	2026-12-10	GifEncoder dirty-rect + cached renderer + BMP palette/bpp fixes + LZW pin (7 picks; chain-21)
+P2-6	24f27dbb	6ee1ed5c5e..a08b0c963e	LANDED	2026-12-10	P2-6 PARTIAL: facade-deletion landed; feature legs open (2 picks; chain-21)

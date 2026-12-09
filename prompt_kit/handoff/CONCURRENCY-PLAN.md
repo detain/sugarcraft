@@ -81,7 +81,7 @@ VERIFY-PACK; and 2 are BLOCKED-WIN (P1-5d and E2).
 |---|---|---|---|---|---|
 | P1-7c-cc1 | candy-code `Backend/CancellationToken.php` replaced by sugar-async `CancellationSource` and its token. | **36 src files**: `Backend/*` (11), `Backend.php`, `Host/*` (11, SessionHost, TurnController, TurnRunner, CompactionService), `Chat.php`, `Chat/Handlers/{HandlesKeys,HandlesPointer,HandlesRunControl,HandlesSessionSurface,HandlesTurnCompletion}.php`, `App/{BackendToolEventsMsg,BangShellResultMsg}.php`, `Commands/BangShell.php`, `Permissions/PermissionPrompt.php`, `Protocol/Methods/MediaMethods.php`, `Workflows/WorkflowEngine*.php`; **145 test files**. Holds cc-1, cc-5 (Host) and **cc-2h** (Chat hot spots). | P1-7 (done `052c068150`) | L | LANDED 2026-12-10 d2fbc80abc..cf0e53e163 |
 | P1-7c-scriptui | `candy-scriptui/src/Runtime/TimeoutGuard.php` onto CancellationSource | app:candy-scriptui | P1-7 | S | OPEN |
-| P1-7c-sql | `candy-sql/src/Admin/{CancellableQuery,QueryTimeout,QueryCancelledException}.php` | app:candy-sql | P1-7 | S | OPEN |
+| P1-7c-sql | `candy-sql/src/Admin/{CancellableQuery,QueryTimeout,QueryCancelledException}.php` | app:candy-sql | P1-7 | S | LANDED 2026-12-10 55664a3a2b (chain-21, 5 picks) |
 | P1-7c-ssh | `sugar-ssh-server/src/Context.php` replaced | lib:sugar-ssh-server | P1-7, A4 (same lane) | S | OPEN |
 | P1-8c-ssh | InProcessTransport teardown on sugar-pty TerminationPolicy | lib:sugar-ssh-server | P1-7c-ssh (same lane) | S | VERIFY |
 | P1-8-REST | sugar-pty: MultiPump tick leftover bytes counted (needs a new public API); ReactPump EOF race (recorded pre-existing red `ReactPumpTest` exit -1). The Windows ConPty items are left out (BLOCKED-WIN, go to WIN-CHECK). | lib:sugar-pty (PTY-heavy suite) | none | M | OPEN |
@@ -102,7 +102,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | P2-7a | sugar-table TEA `update`, `TableKeyMap`, mouse, sort | lib:sugar-table | none (P2-1 done) | M | Status: DONE on master at 34f899693f5d16c4bc78976b304c9ddf7df89314 (landed 2026-12-09 by P2-7a lander) |
 | P2-11 | sugar-datepicker mouse day selection, keymap help | lib:sugar-datepicker | P2-11 LANDED b0618e75ee->55493b06b7 (4 picks: src/tests/docs-regen/README; datepicker full OK 527/2353; CC2-PANES+CC2-POINTER halted this chain) | L | OPEN |
 | P2-10 | sugar-quickpick setters removed, mouse rows, narrowing. The `FileHistory` merge **also edits sugar-readline**. | lib:sugar-quickpick, lib:sugar-readline | P2-11L | M | OPEN |
-| P2-6 | sugar-forms typed update, `FormResult`, multi-select, groups, `LineBuffer` via readline, validators, `FormKeyMap`; **alias surface deleted, including the sugar-widgets façade aliases** | lib:sugar-forms, lib:sugar-widgets | P2-11L, P2-9; caller grep of `php-dup-finder` and `webhooks` (plan 9b) | L | OPEN |
+| P2-6 | sugar-forms typed update, `FormResult`, multi-select, groups, `LineBuffer` via readline, validators, `FormKeyMap`; **alias surface deleted, including the sugar-widgets façade aliases** | lib:sugar-forms, lib:sugar-widgets | P2-11L, P2-9; caller grep of `php-dup-finder` and `webhooks` (plan 9b) | L | PARTIAL 2026-12-10: sugar-widgets facade surface deleted (chain-21 a08b0c963e, 2 picks); feature legs (typed update, FormResult, multi-select, groups, LineBuffer, validators, FormKeyMap) remain |
 | P2-7b | sugar-widgets `Table` (`src/Table/*`) merged into sugar-table, then removed | lib:sugar-widgets, lib:sugar-table | P2-7a, P2-6 (sugar-widgets lane) | M | OPEN |
 | CC2-TABS | candy-code `Tui/SessionTabs.php`, `Tui/Window/WindowStrip.php`, the session strip and the MenuBar pane tabs onto sugar-widgets Tabs (the P2-2 consumers that are left; FormTabs, SettingsTabStrip, candy-files and candy-sql are done) | cc-2l (cc-2h if the session strip lives in `Tui/Renderer.php`) | VERIFY-PACK | M | VERIFY |
 | DISC-GIT-1 | candy-git armed confirm onto sugar-widgets Confirm/Disclosure (a handoff item 4 consumer) | app:candy-git | none | S | OPEN |
@@ -116,13 +116,13 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-1c-codeshot | codeshot SGR and colour tables onto vterm | app:candy-codeshot | P3-1 | S | OPEN |
 | P3-1c-pty | sugar-pty `Output/*` merged into vterm `Sgr`, then removed | lib:sugar-pty | P3-1, P1-8-REST (same lane) | S | OPEN |
 | P3-1c-vcr | vcr alt screen via vterm | app:candy-vcr | P3-1 | S | OPEN |
-| P3-2 | sugar-animation `GifEncoder` with frame differencing; renderer allocations | lib:sugar-animation | none | L | OPEN |
+| P3-2 | sugar-animation `GifEncoder` with frame differencing; renderer allocations | lib:sugar-animation | none | L | LANDED 2026-12-10 6ce28d1936 (chain-21, 7 picks) |
 | P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | OPEN |
 | P3-2c-vcr | vcr `PhpGifEncoder` replaced | app:candy-vcr | P3-2, P3-1c-vcr | S | OPEN |
 | P3-3 | sugar-video `renderDirect` via `GraphicsFrameSession`, `frameAtCmd`, async decoder | lib:sugar-video | none (P1-13 done) | M | OPEN |
-| P3-4 | sugar-diff Myers, `Intraline`, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | Status: DONE on master at 661a4bb4ba5b611f14394b1a39eb0712baca2bc4 (landed 2026-12-09 by P3-4 lander) |
+| P3-4 | sugar-diff Myers, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | DONE on master at 661a4bb4ba (landed 2026-12-09). Erratum 2026-12-10 (chain-21, adjudicated): `Intraline` is NOT-A-STEP — sugar-diff/README.md:150 records no Intraline surface and /tmp/opencode/P3-4/REVIEW-65fd786a.md:37 judged it not a separate deliverable; dropped from this row's scope. EditMatcher leg landed 2026-12-10 as P3-4b (791a74576e, chain-21, sub-step of this row). DiffPainter consumer legs stay open: see P3-4c-cc1 (:124) and P3-4c-cc2 (:125). |
 | P3-4c-cc1 | candy-code `Tools/Concerns/BuildsUnifiedDiff.php`, `Tools/Edit/*Matcher.php`, `PatchParser` | cc-1 (Tools) | P3-4 | M | OPEN |
-| P3-4c-cc2 | candy-code `Tui/Renderer.php` diff rows, `Tui/DiffGutter.php` onto DiffPainter | **cc-2h** | P3-4, CC2-CHAT | M | OPEN |
+| P3-4c-cc2 | candy-code `Tui/Renderer.php` diff rows, `Tui/DiffGutter.php` onto DiffPainter | **cc-2h** | P3-4, CC2-CHAT | M | OPEN (DiffPainter landing deferred; chain-21 note 2026-12-10) |
 | P3-4c-git | candy-git `DiffViewer`, `Renderer` diff, `Patch` | app:candy-git | P3-4, DISC-GIT-1 | M | OPEN |
 | P3-5c-bundles | bundles `Support/Log.php` on sugar-log. `candy-discord/src/Support/Log.php` has no file-read call (grep), so it is probably not applicable, like the five consumers the owner dropped. | bundles | VERIFY-PACK | S | VERIFY |
 | SL-API-1 | owner answer I: Logger `setTimeFormat`, `setPrefix`, `setOutput`, `setErrorStream` and `setPartsOrder` removed (`sugar-log/src/Logger.php:585-724`). Callers move to `with*()`. All callers are inside sugar-log (grep). | lib:sugar-log | none | S | OPEN |
@@ -196,7 +196,7 @@ candy-code remainders of P4-12 (CC-1 and its closure are landed). Lane notes are
 |---|---|---|---|---|---|
 | CC2-PANES | `Tui/SplitLayout.php`, `Tui/PaneDragController.php` (stack-divider no-op), `Tui/Components/{PaneFrame,AgentSplitColumn}.php` onto sugar-panels; `Tui/MultiplexerSplitPane.php` real tmux and iTerm2 splits (D17 finish) | cc-2l | none | L | OPEN |
 | CC2-KEYS | `Chat/Handlers/HandlesKeys.php` (54 comparisons) onto KeyBindings; `Commands/KeyBindingRegistry.php` generated; `docs/KEYBINDINGS.md` (KeyBindingDriftTest) | cc-2h | P1-7c-cc1 | L | LANDED 2026-12-10 e8725513fc19370d5701c6baedd91f1bb5d7e198 |
-| CC2-POINTER | `Chat/Handlers/HandlesPointer.php` and `Tui/TextSelection.php` onto sugar-mouse typed ids and `SelectionRange` | cc-2h | CC2-KEYS | M | OPEN |
+| CC2-POINTER | `Chat/Handlers/HandlesPointer.php` and `Tui/TextSelection.php` onto sugar-mouse typed ids and `SelectionRange` | cc-2h | CC2-KEYS | M | LANDED 2026-12-10 a73cb0f7e2 (chain-21) |
 | CC2-CHAT | Chat collapse via Disclosure and folds (`Chat.php:8338-8345`, `:8585`, `Renderer.php:5157, 6089-6120`); legacy `cycleSessionTab` deleted; `renderKeyHelp` onto Help; menu tree memo (rank 45); named vim registers and `V` alias (D6) | cc-2h | CC2-POINTER | M | OPEN |
 | CC2-FORMS | `Tui/MediaForm/*`, `Tui/Settings/SettingsEditor.php`, `Tui/FirstRunWizard/*` onto sugar-forms; `Tui/ComposerVim.php` onto TextArea and VimMotions | cc-2l | P2-6, CC4-VALID | L | OPEN |
 | CC2-PICKERS | `Tui/SessionPicker.php`, `Tui/HistorySearch.php`, `Tui/MessagePicker/*` onto sugar-quickpick (D29). DirectoryPicker keeps its tree. | cc-2l | P2-10, CC2-FORMS | M | OPEN |
@@ -236,7 +236,7 @@ phlix.
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | D20 | `candy-code/src/Session/EnhancedSessionStore.php`: `PRAGMA journal_mode=WAL` and `synchronous=NORMAL` on open, with a test for each; document the -wal/-shm files and the network-filesystem caveat in the matching `candy-code/docs/*.md` | cc-5 (Session) | none | S | OPEN |
-| K-FIX | `candy-code/tests/LSP/LspConnectionForkSafetyTest.php`: replace the wall-clock wait with a deterministic event or loop-tick wait | cc-4 (LSP tests) | none | S | OPEN |
+| K-FIX | `candy-code/tests/LSP/LspConnectionForkSafetyTest.php`: replace the wall-clock wait with a deterministic event or loop-tick wait | cc-4 (LSP tests) | none | S | LANDED 2026-12-10 b1e2296b88 (chain-21, 3 picks; verdicts KFIXFF/K-FIX_F_FIX naming live tips) |
 | F-FIX | `candy-code/tests/Host/Commands/ShellsCommandTest.php`: relay-attach poll raised to 500 ticks (about 5 s), keep `drainLoop()`. Product `RELAY_ATTACH_BUDGET_MS` stays 2000. | cc-5 (tests) | none | S | OPEN |
 | G | record in `reviews/UPSTREAM-PLAN.md` that the CC5-1 thunk starts one tick later by design. No code. | orchestrator only (plan file) | none | XS | OPEN |
 | DOC-J | `docs/MATCHUPS.md:218`, `docs/index.html:284`, `PROJECT_NAMES.md:370`, the lede and the "Not ported" row in `docs/_data/sugar-cli.body.html`, then `php tools/gen-docs.php` | **merge lane** (root hot spots) | none | S | OPEN |
