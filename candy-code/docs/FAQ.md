@@ -27,7 +27,7 @@ Every provider is built in `src/Providers/ProviderFactory.php`.
 No provider is selected for that run. `candy-code doctor` reports
 `WARN provider` in that state. The selection order is the environment variable
 first, then the provider saved by a previous model switch
-(`src/Cli/LaunchContext.php:2268`). If `CANDY_CODE_PROVIDER` is set but the
+(`src/Cli/LaunchContext.php:2318-2330`). If `CANDY_CODE_PROVIDER` is set but the
 provider cannot be constructed, the run also falls back to echo
 (`src/Cli/LaunchContext.php:2238-2250`). `candy-code models` shows which provider
 the run selected.
@@ -57,7 +57,7 @@ say who operates its endpoint, so do not use it for private code. The details ar
 
 Under `~/.candy-code/`. `config.json` holds settings and any saved key,
 `session.db` holds sessions, transcripts and checkpoints
-(`src/Cli/Bootstrap.php:10345`), and `logs/candy-code.log` holds the TUI's
+(`src/Cli/Bootstrap.php:10380`), and `logs/candy-code.log` holds the TUI's
 error log (`src/Diagnostics/TuiErrorLog.php:73`). Project settings live in
 `<project>/.candy-code/`.
 
@@ -137,7 +137,7 @@ what your own files leave unset, so a trusted clone cannot override a value you 
 In `~/.candy-code/config.json`, as plain text, unless you saved it with
 `candy-code login --keychain`, which keeps it in the OS keychain and writes only a
 reference. The file is written at mode `0600`, so only your user can read it
-(`src/Cli/Bootstrap.php:5159`).
+(`src/Cli/Bootstrap.php:5189-5192`).
 Anything that can read files as you can read the key too, including backups and
 dotfile sync. The full list of stored secrets is in
 [SECURITY.md](SECURITY.md#credentials-on-disk).
@@ -194,7 +194,7 @@ Only with `--allow-remote`. The server binds `127.0.0.1` by default
 `--allow-remote` is given (`src/Server/ServerConfig.php:754`). Put TLS in front
 of it, as the refusal message says. Also set `--allowed-ips` to narrow who may
 connect, because an empty list admits every address beside loopback
-(`src/Server/ServerConfig.php:115`). The full model is in [SERVER.md](SERVER.md).
+(`src/Server/ServerConfig.php:116`). The full model is in [SERVER.md](SERVER.md).
 
 ### Why does `serve` refuse `bypass-permissions` and `dont-ask`?
 

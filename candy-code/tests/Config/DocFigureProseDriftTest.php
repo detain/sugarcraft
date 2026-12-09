@@ -5407,6 +5407,13 @@ final class DocFigureProseDriftTest extends TestCase
             ['SECURITY.md', 'Any other address needs `--allow-remote`', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
             ['SECURITY.md', 'binds loopback by default, and any', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
             ['SECURITY.md', 'is listed under `trustedProjectSettings`', 'Config/LayeredSettings.php', 'full', ["PROJECT_SETTINGS_TRUST_KEY = 'trustedProjectSettings'"], 'the project settings trust gate'],
+            ['TUTORIAL.md', 'Sessions, transcripts and checkpoints (', 'Cli/Bootstrap.php', 'full', ["new EnhancedSessionStore(self::configDir() . '/session.db')"], 'the session.db open'],
+            ['FAQ.md', 'holds sessions, transcripts and checkpoints', 'Cli/Bootstrap.php', 'full', ["new EnhancedSessionStore(self::configDir() . '/session.db')"], 'the session.db open'],
+            ['SECURITY.md', 'can be read back from it (', 'Cli/Bootstrap.php', 'full', ["new EnhancedSessionStore(self::configDir() . '/session.db')"], 'the session.db open'],
+            ['FAQ.md', 'then the provider saved by a previous model switch', 'Cli/LaunchContext.php', 'full', ["getenv('CANDY_CODE_PROVIDER')", "readUserConfig()['provider']"], 'the provider selection order'],
+            ['FAQ.md', 'an empty list admits every address beside loopback', 'Server/ServerConfig.php', 'full', ['$allowedIps', 'empty admits every address'], 'the empty allowed-IPs list'],
+            ['FAQ.md', 'so only your user can read it', 'Cli/Bootstrap.php', 'full', ['@chmod($target, 0600)'], 'the config.json mode'],
+            ['SECURITY.md', 'The file is written at mode `0600` (', 'Cli/Bootstrap.php', 'full', ['@chmod($target, 0600)'], 'the config.json mode'],
         ];
 
         $pages = [];
