@@ -115,7 +115,8 @@ final class WindowsTaskKillTest extends TestCase
      */
     public function testTheMsysStepRunsUnderItsOwnBoundAndTheWalkUnderTheTaskkillBound(): void
     {
-        $step = 2 * WindowsTaskKill::CHILD_BOUND_SECONDS + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS;
+        $step = 2 * WindowsTaskKill::CHILD_BOUND_SECONDS + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS
+            + WindowsTaskKill::KILL_SETTLE_SECONDS;
         self::assertGreaterThan(
             WindowsTaskKill::CHILD_BOUND_SECONDS,
             WindowsTaskKill::msysStepBoundSeconds(),
@@ -143,9 +144,13 @@ final class WindowsTaskKillTest extends TestCase
 
         // The test seam shrinks the child bound on both sides of the query
         // and the walk's bound, so the wedge legs stay tick-scale; the query
-        // bound is MSYS timeout(1)'s, inside the script, and does not move.
+        // bound is MSYS timeout(1)'s and the settle wait is bash's own, both
+        // inside the script, and neither moves.
         WindowsTaskKill::setChildBoundForTesting(0.4);
-        self::assertSame(0.8 + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS, WindowsTaskKill::msysStepBoundSeconds());
+        self::assertSame(
+            0.8 + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS + WindowsTaskKill::KILL_SETTLE_SECONDS,
+            WindowsTaskKill::msysStepBoundSeconds(),
+        );
         self::assertSame(0.4, WindowsTaskKill::childBoundSeconds());
     }
 
@@ -155,7 +160,7 @@ final class WindowsTaskKillTest extends TestCase
      * success does not make the kill a success: the fork-orphaned members it
      * cannot reach may still be alive. The two bounds handed out by one
      * tree() call, plus the reap of the timed-out step's tree, must sum to
-     * the declared TREE_BOUND_SECONDS. That window (about 31 s) can exceed
+     * the declared TREE_BOUND_SECONDS. That window (about 36 s) can exceed
      * the windows-smoke timeout leg's 20 s ceiling on a wedged WMI: master's
      * CIF-9 sync decision accepts an overrun that kills over a prompt return
      * that does not, so no ceiling is asserted against it here.
@@ -175,7 +180,8 @@ final class WindowsTaskKillTest extends TestCase
         self::assertCount(2, $bounds, 'a timed-out MSYS step falls through to the plain walk');
         self::assertSame(WindowsTaskKill::TREE_BOUND_SECONDS, \array_sum($bounds) + WindowsTaskKill::REAP_BOUND_SECONDS);
         self::assertSame(
-            3 * WindowsTaskKill::CHILD_BOUND_SECONDS + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS + WindowsTaskKill::REAP_BOUND_SECONDS,
+            3 * WindowsTaskKill::CHILD_BOUND_SECONDS + WindowsTaskKill::CHILD_QUERY_BOUND_SECONDS
+                + WindowsTaskKill::KILL_SETTLE_SECONDS + WindowsTaskKill::REAP_BOUND_SECONDS,
             WindowsTaskKill::TREE_BOUND_SECONDS,
         );
     }
@@ -643,11 +649,10 @@ final class WindowsTaskKillTest extends TestCase
      * SIGKILL with a `taskkill /F` of every member still listed, mid-exit
      * sleeps included: a second termination either way. A landed group kill
      * is now the only termination its members get, as in the pre-port
-     * script; the only taskkill is the walk. Whether the second termination
-     * caused CI run 48209200983's leftover sleep.exe is a hypothesis this
-     * test cannot check: it pins the script's shape, and the CI
-     * windows-latest job is the check. 600 is in another group and is never
-     * named.
+     * script; the only taskkill is the walk. 600 is in another group and is
+     * never named. No tasklist runs here, so the /proc verdict decides; the
+     * settle wait that answers CI run 48209200983 is pinned by
+     * testASignalledProcessStillInTasklistHoldsTheVerdictUntilItIsGone().
      */
     #[\PHPUnit\Framework\Attributes\Group('posix-only')]
     public function testALandedGroupKillIsTheOnlyTerminationItsMembersGet(): void
@@ -703,6 +708,77 @@ final class WindowsTaskKillTest extends TestCase
     }
 
     /**
+     * Each row: whether the group signal lands, how many tasklist reads list
+     * the two sleeps (-1: every read, until the settle bound), the step's
+     * expected exit, and the tasklist reads expected (null: at least two).
+     *
+     * @return array<string, array{bool, int, int, ?int}>
+     */
+    public static function settleListings(): array
+    {
+        return [
+            // CI run 48209200983: the group kill landed, the sleeps were
+            // still running when the step used to exit 0, gone seconds later.
+            'the sleeps leave tasklist on its third read' => [true, 2, 0, 3],
+            'the sleeps are gone at the first read' => [true, 0, 0, 1],
+            'a sleep still running at the settle bound' => [true, -1, 2, null],
+            // Review fix (CIF-9-WIN-FIX): the group signal failed, the
+            // TerminateProcess backstop ended both sleeps, and their /proc
+            // entries linger. The /proc checks alone exit 2 here; tasklist,
+            // which no longer lists them, decides.
+            'a backstop that ended processes /proc still lists' => [false, 0, 0, 1],
+        ];
+    }
+
+    /**
+     * CIF-9-WIN-FIX review fix, the root cause of CI run 48209200983: the
+     * step exited 0 as soon as its signals went out, so tree() said "killed"
+     * while both sleep.exe still ran, and the sync timeout leg's census found
+     * them. The script now reads `tasklist` until no process it recorded
+     * before the kill (by Windows pid) is listed, up to KILL_SETTLE_SECONDS
+     * (shortened to 2 s here), and exits 2 if one still is.
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    #[\PHPUnit\Framework\Attributes\DataProvider('settleListings')]
+    public function testASignalledProcessStillInTasklistHoldsTheVerdictUntilItIsGone(
+        bool $groupSucceeds,
+        int $listedReads,
+        int $expectedExit,
+        ?int $expectedReads,
+    ): void {
+        $procs = [
+            100 => [7070, 100, 1],
+            200 => [7171, 100, 100],
+            201 => [7172, 100, 100],
+            600 => [7676, 600, 1],
+        ];
+        $started = \microtime(true);
+        [$exit, $killed, $taskkills, $stderr, $reads] = $this->runMsysScriptAgainstFakeProc(
+            $procs,
+            [100],
+            [],
+            $groupSucceeds,
+            [],
+            false,
+            [[7171, 7172], $listedReads],
+        );
+        $elapsed = \microtime(true) - $started;
+
+        self::assertSame($expectedExit, $exit, 'the step\'s verdict: ' . $stderr);
+        self::assertSame(['-100'], $killed, 'the group kill is the only signal');
+        self::assertSame('/NH /FO CSV', $reads[0] ?? null, 'the census is the Windows process table');
+        if ($expectedReads === null) {
+            self::assertGreaterThanOrEqual(2, \count($reads), 'a process still listed is read again');
+            self::assertLessThan(10.0, $elapsed, 'the wait ends at its bound');
+        } else {
+            self::assertCount($expectedReads, $reads, 'tasklist is read until no recorded process is listed');
+        }
+        if (!$groupSucceeds) {
+            self::assertSame(['/T /F /PID 7070', '/F /PID 7171 /PID 7172'], $taskkills, 'the backstop named both sleeps');
+        }
+    }
+
+    /**
      * Run the MSYS step's script under a real bash against a fake /proc.
      *
      * $procs maps an MSYS pid to [winpid, pgid, ppid]; the stand-in taskkill
@@ -712,12 +788,18 @@ final class WindowsTaskKillTest extends TestCase
      * $backstopEnds; the `kill` function logs every target and refuses the
      * $refused pids, and the group signal succeeds only when $groupSucceeds.
      * The pid handed to the script is 7070, the winpid of /proc/100.
+     * With $tasklist = [winpids, n] a stand-in tasklist logs its argv and
+     * lists those winpids on its first n reads (every read, 0.2 s apart,
+     * when n is -1), and the settle bound is cut to 2 s (bash's whole-second
+     * SECONDS, so at least one full second); without it no
+     * tasklist is on PATH, as on Linux, and the /proc checks decide.
      *
      * @param array<int, array{int, int, int}> $procs
      * @param list<int> $walked
      * @param list<int> $refused
      * @param list<int> $denied
-     * @return array{int, list<string>, list<string>, string}
+     * @param null|array{list<int>, int} $tasklist
+     * @return array{int, list<string>, list<string>, string, list<string>}
      */
     private function runMsysScriptAgainstFakeProc(
         array $procs,
@@ -726,6 +808,7 @@ final class WindowsTaskKillTest extends TestCase
         bool $groupSucceeds,
         array $denied = [],
         bool $backstopEnds = false,
+        ?array $tasklist = null,
     ): array {
         $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
         if ($bash === '') {
@@ -737,6 +820,7 @@ final class WindowsTaskKillTest extends TestCase
         $bin = $dir . '/bin';
         $log = $dir . '/killed';
         $taskkillLog = $dir . '/taskkill';
+        $tasklistLog = $dir . '/tasklist';
         self::assertTrue(\mkdir($fake, 0777, true));
         self::assertTrue(\mkdir($bin));
         foreach ($procs as $pid => [$winpid, $pgid, $ppid]) {
@@ -766,12 +850,31 @@ final class WindowsTaskKillTest extends TestCase
                 . "for f in \"\$FAKE\"/*/walked; do [ -e \"\$f\" ] && rm -rf \"\${f%/walked}\"; done\nexit 0\n",
         );
         \chmod($bin . '/taskkill', 0755);
+        if ($tasklist !== null) {
+            [$listedPids, $listedReads] = $tasklist;
+            \file_put_contents(
+                $bin . '/tasklist',
+                "#!/bin/sh\necho \"\$*\" >> \"\$TASKLIST_LOG\"\nn=\$((\$(wc -l < \"\$TASKLIST_LOG\")))\n"
+                    . "printf '\"System\",\"4\",\"Services\",\"0\",\"144 K\"\\r\\n'\n"
+                    . "if [ {$listedReads} -lt 0 ] || [ \$n -le {$listedReads} ]; then "
+                    . "for y in " . \implode(' ', $listedPids) . "; do "
+                    . "printf '\"sleep.exe\",\"%s\",\"Console\",\"2\",\"5,188 K\"\\r\\n' \"\$y\"; done; fi\n"
+                    . ($listedReads < 0 ? "sleep 0.2\n" : '')
+                    . "exit 0\n",
+            );
+            \chmod($bin . '/tasklist', 0755);
+        }
 
         $stub = 'kill() { [ "$1" = -9 ] && shift; [ "$1" = -- ] && shift; echo "$1" >> "$LOG"; '
             . 'case "$1" in -*) ' . ($groupSucceeds ? 'return 0' : 'return 1') . ';; esac; [ -e "$FAKE/$1" ] || return 1; '
             . '[ -e "$FAKE/$1/refuse" ] && return 1; return 0; }; ';
         $argv = WindowsTaskKill::msysGroupKillArgv(7070, $bash);
         $argv[2] = $stub . \str_replace('/proc/', $fake . '/', $argv[2]);
+        if ($tasklist !== null) {
+            $settle = 'SECONDS+' . WindowsTaskKill::KILL_SETTLE_SECONDS . ')';
+            self::assertStringContainsString($settle, $argv[2], 'the settle bound is the declared constant');
+            $argv[2] = \str_replace($settle, 'SECONDS+2)', $argv[2]);
+        }
 
         try {
             $env = [
@@ -779,6 +882,7 @@ final class WindowsTaskKillTest extends TestCase
                 'FAKE' => $fake,
                 'LOG' => $log,
                 'TASKKILL_LOG' => $taskkillLog,
+                'TASKLIST_LOG' => $tasklistLog,
             ];
             $process = \proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
             self::assertIsResource($process);
@@ -792,7 +896,7 @@ final class WindowsTaskKillTest extends TestCase
                 ? \explode("\n", \trim((string) \file_get_contents($file)))
                 : [];
 
-            return [$exit, $read($log), $read($taskkillLog), $stderr];
+            return [$exit, $read($log), $read($taskkillLog), $stderr, $read($tasklistLog)];
         } finally {
             \exec('rm -rf ' . \escapeshellarg($dir) . ' 2>&1');
         }

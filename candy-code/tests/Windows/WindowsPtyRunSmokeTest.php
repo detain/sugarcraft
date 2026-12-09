@@ -42,12 +42,6 @@ final class WindowsPtyRunSmokeTest extends TestCase
 {
     use CensusesWindowsImagesTrait;
 
-    /**
-     * How long the census lets the leg's bash.exe leave the listing after
-     * the session saw it exit, before it counts as left behind.
-     */
-    private const SETTLE_SECONDS = 5.0;
-
     protected function setUp(): void
     {
         if (SuiteSkipRoster::windowsSmokeRuns()) {
@@ -85,7 +79,7 @@ final class WindowsPtyRunSmokeTest extends TestCase
         self::assertStringContainsString('exited code=0', $result->content());
         self::assertSame(
             [],
-            $this->newImagePidsAfterSettling('bash.exe', self::SETTLE_SECONDS),
+            $this->newImagePidsAfterSettling('bash.exe', self::CENSUS_SETTLE_SECONDS),
             'the PtyRun session left its bash.exe running; census: [' . $this->census('bash.exe') . ']',
         );
     }

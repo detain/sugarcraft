@@ -120,13 +120,27 @@ final class WindowsTaskKill
     public const REAP_BOUND_SECONDS = 1.0;
 
     /**
+     * How long the MSYS step waits, after its signals, for every process it
+     * signalled to leave the Windows process table, enforced inside the
+     * script on bash's own SECONDS clock (see {@see MSYS_GROUP_KILL_SCRIPT}).
+     * A SIGKILL and a TerminateProcess both return once termination is
+     * requested, not once the target is gone, so a step that exited at once
+     * answered "killed" while the targets still ran (CI run 48209200983).
+     * Whole seconds, like {@see CHILD_QUERY_BOUND_SECONDS}: it is a literal
+     * in the script.
+     */
+    public const KILL_SETTLE_SECONDS = 5;
+
+    /**
      * The longest one {@see self::tree()} call can hold a teardown: the MSYS
      * step at its bound ({@see msysStepBoundSeconds()}: a child bound on each
-     * side of {@see CHILD_QUERY_BOUND_SECONDS}), the reap of its tree, then
-     * the plain walk at its own bound. Every other path is shorter.
+     * side of {@see CHILD_QUERY_BOUND_SECONDS}, plus
+     * {@see KILL_SETTLE_SECONDS}), the reap of its tree, then the plain walk
+     * at its own bound. Every other path is shorter.
      */
     public const TREE_BOUND_SECONDS = 3 * self::CHILD_BOUND_SECONDS
         + self::CHILD_QUERY_BOUND_SECONDS
+        + self::KILL_SETTLE_SECONDS
         + self::REAP_BOUND_SECONDS;
 
     /**
@@ -229,11 +243,14 @@ final class WindowsTaskKill
      * kill). With a single child bound shared by both sides, a slow start
      * plus a query that answered late (or ran to its own timeout) ended the
      * bash before its taskkill and group-kill lines, which fell back to the
-     * plain walk and left the backgrounded MSYS children alive.
+     * plain walk and left the backgrounded MSYS children alive. The
+     * {@see KILL_SETTLE_SECONDS} wait after the signals is added on top, so
+     * a slow teardown is answered by the script's own verdict, not by this
+     * bound cutting the bash short.
      */
     public static function msysStepBoundSeconds(): float
     {
-        return 2 * self::childBoundSeconds() + self::CHILD_QUERY_BOUND_SECONDS;
+        return 2 * self::childBoundSeconds() + self::CHILD_QUERY_BOUND_SECONDS + self::KILL_SETTLE_SECONDS;
     }
 
     /**
@@ -599,25 +616,41 @@ final class WindowsTaskKill
      *
      * Each MSYS process gets one termination on the normal path. A member of
      * the group is signalled by the group kill only, never again by pid
-     * (CIF-9-WIN-FIX). The async port signalled every recorded descendant by
-     * pid right after the group kill, so each backgrounded sleep of the
-     * windows-smoke timeout leg got a second SIGKILL. CI run 48209200983 saw
-     * both sleep.exe alive at the sync timeout leg's census after a step that
-     * answered "killed", gone again a few seconds later. That the second
-     * signal caused the leftover is a HYPOTHESIS, and the same run argues
-     * against it: the async leg (testKillTreeAsyncKillsTheWholeProcessTreeOnTheLoop)
-     * ran this same script, second signal included, against the same
-     * `sleep 40 & sleep 40 & wait` tree, and its census found no sleep.exe.
-     * What differs is the sync path around the step: the Bash tool's
-     * CapturesProcessOutput::runCaptured() kills through ChildRun's
-     * withOnKill() hook, then ChildRun::killAndReap(), terminateBounded()
-     * and a wait while the captured pipes are still held. That path is not
-     * examined by this change and is a candidate cause. Sending one
-     * termination per process restores the shape the pre-port script sent
-     * (it passed every windows-smoke run), so it removes one suspect; it is
-     * not shown to be the fix. The CI windows-latest job is the only check,
-     * and a red windows-smoke run after this change points at the sync path.
+     * (CIF-9-WIN-FIX); the async port signalled every recorded descendant by
+     * pid right after the group kill as well, so each backgrounded sleep got
+     * a second SIGKILL. That is one of the two things this fix removes.
      *
+     * The other, and the cause of CI run 48209200983's red, is the verdict:
+     * the step exited 0 as soon as its signals went out, and "sent" is not
+     * "gone". A SIGKILL under MSYS is delivered through the target's own
+     * signal thread, which then exits the process, and TerminateProcess
+     * (taskkill /F) is documented as asynchronous: both return once
+     * termination is requested. In that run the step answered 0 (the Bash
+     * result said the group was killed), the census taken at once after
+     * Bash::execute() returned listed both sleep.exe with their full working
+     * sets (5,188 K and 5,176 K, live processes, not exited objects), and
+     * the next leg's image-wide census, seconds later, found none. So tree()
+     * reported a kill whose targets were still running, and nothing on the
+     * synchronous path waits after the step (ChildRun::killAndReap() waits
+     * on the launcher's handle only). Why delivery took seconds there is not
+     * measured; the second SIGKILL of a process already exiting is the
+     * suspect, which is why it is gone too.
+     *
+     * So after its signals the script waits, up to
+     * {@see KILL_SETTLE_SECONDS}, until no process it recorded (every group
+     * member and every descendant outside the group, by the Windows pid /proc
+     * gave it before the kill) is still in `tasklist`, the Windows process
+     * table the smoke census reads. It exits 2 if one still is at the bound.
+     * When tasklist confirms they are all gone the step exits 0 whatever the
+     * signals answered and whether or not /proc still lists them, because a
+     * Cygwin /proc entry can outlive its Windows process; only a /proc entry
+     * of the group that was not recorded before the kill (a member that
+     * joined later) still exits 2 after a failed group signal. A pid Windows
+     * reuses for an unrelated process within the wait is counted as the old
+     * one, which costs the wait and a failed verdict, never a false kill.
+     * When tasklist cannot run (no Windows host: the Linux script tests) the
+     * /proc checks below decide, as before.
+
      * A process whose own signal failed gets a second chance, and only then:
      * MSYS delivers a signal through the target's own signal thread, so a
      * group member whose group kill failed, or a descendant outside the group
@@ -630,18 +663,22 @@ final class WindowsTaskKill
      * not close, the window in which a pid Windows has already handed to
      * another process is named: the process can still exit between the /proc
      * read and the taskkill. The backstop's own status does not decide the
-     * verdict: every backstop target is a failed signal, so the checks after
-     * it exit 2 while that target is still listed, whatever taskkill said.
+     * verdict: the settle wait after it does, so a target still running
+     * exits 2 whatever taskkill said, and one it ended exits 0 even while
+     * its /proc entry lingers.
      *
-     * Exits: 0 means every signal went out, or each one that failed did so
-     * because its target is no longer listed (no group member left, no
-     * recorded descendant still in /proc). 1 means a listing proved neither
+     * Exits: 0 means tasklist no longer lists any recorded process, or,
+     * where tasklist cannot run, every signal went out or each one that
+     * failed did so because its target is no longer listed (no group member
+     * left, no recorded descendant still in /proc). 1 means a listing proved neither
      * the pid nor any Windows child of it is an MSYS process: either the
      * PowerShell query succeeded and named no MSYS child of a pid not known
      * to be a bash launcher, or a recognized `ps -W` listing does not carry
-     * the pid at all (already gone). 2 means a signal failed and its target
-     * is still listed (a group member, or a recorded descendant outside the
-     * group), whether or not its taskkill /F backstop reported success.
+     * the pid at all (already gone). 2 means a recorded process is still in
+     * tasklist at the end of the settle wait, or, where tasklist cannot run,
+     * a signal failed and its target is still listed (a group member, or a
+     * recorded descendant outside the group), whether or not its taskkill /F
+     * backstop reported success.
      * {@see STEP_UNDETERMINED} means the MSYS child could not be
      * determined: the PowerShell query failed
      * or ran to its timeout, the pid is a bash launcher and none of the
@@ -700,7 +737,8 @@ final class WindowsTaskKill
      * plus {@see CHILD_BOUND_SECONDS} on each side of it, so a query that
      * answers late or runs to its timeout still leaves the script a full
      * child bound for its taskkill and group kill, provided bash startup and
-     * `ps -W` fit in the child bound before the query.
+     * `ps -W` fit in the child bound before the query, and
+     * {@see KILL_SETTLE_SECONDS} more for the settle wait.
      */
     private const MSYS_GROUP_KILL_SCRIPT = 'w=$1; g=; m=; '
         . 'lookup() { for d in /proc/[0-9]*; do '
@@ -744,6 +782,15 @@ final class WindowsTaskKill
         . 't=; for e in $c; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
         . '[ -n "$y" ] && [ "$y" = "${e#*:}" ] && t="$t /PID $y"; done; '
         . '[ -z "$t" ] || MSYS_NO_PATHCONV=1 taskkill /F $t >/dev/null 2>&1; '
+        . 'q=\'","\'; r=-; s=$((SECONDS+' . self::KILL_SETTLE_SECONDS . ')); while [ -n "$x$z" ]; do '
+        . 'l=$(MSYS_NO_PATHCONV=1 tasklist /NH /FO CSV 2>/dev/null) || { r=-; break; }; r=; '
+        . 'for e in $x $z; do case "$l" in *"$q${e#*:}$q"*) r=1; break;; esac; done; '
+        . '{ [ -z "$r" ] || [ $SECONDS -ge $s ]; } && break; done; '
+        . '[ "$r" = 1 ] && exit 2; '
+        . 'if [ -z "$r" ]; then case "$u" in -*) for d in /proc/[0-9]*; do i=${d#/proc/}; '
+        . 'case "$x " in *" $i:"*) continue;; esac; '
+        . 'read -r p < "$d/pgid" 2>/dev/null || continue; '
+        . '[ "$p" = "$g" ] && exit 2; done;; esac; exit 0; fi; '
         . '[ -z "$u" ] && exit 0; '
         . 'for i in $u; do [ "$i" = - ] || [ ! -e "/proc/$i" ] || exit 2; done; '
         . 'case "$u" in -*) for d in /proc/[0-9]*; do '

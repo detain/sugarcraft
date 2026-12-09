@@ -18,6 +18,15 @@ namespace SugarCraft\Code\Tests\Support;
 trait CensusesWindowsImagesTrait
 {
     /**
+     * How long {@see newImagePidsAfterSettling()} lets a leg's process leave
+     * the listing before it counts as left behind. Windows ends a process
+     * asynchronously, so one already confirmed gone, or seen to exit, can
+     * still be read once more by a census taken at once; a process the leg
+     * failed to end (a 40 s sleep, a bash waiting on it) is still counted.
+     */
+    private const CENSUS_SETTLE_SECONDS = 5.0;
+
+    /**
      * Pids of each watched image alive before the leg ran.
      *
      * @var array<string, list<int>>

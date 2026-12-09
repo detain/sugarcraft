@@ -132,10 +132,12 @@ final class WindowsBashSmokeTest extends TestCase
         // not to this leg's tree (Bash::execute() exposes no pid of it): a
         // sleep.exe something else started during the leg would be counted
         // too, which the serial windows-smoke job on its own VM rules out.
-        // A sleep.exe alive before the leg is never counted.
+        // A sleep.exe alive before the leg is never counted, and one still
+        // being torn down gets CENSUS_SETTLE_SECONDS to leave, far short of the 40 s
+        // a missed grandchild would run.
         self::assertSame(
             [],
-            $this->newImagePids('sleep.exe'),
+            $this->newImagePidsAfterSettling('sleep.exe', self::CENSUS_SETTLE_SECONDS),
             'the timeout tree-kill left a grandchild alive — neither the MSYS group kill nor taskkill /T /F collected it; '
                 . 'census: [' . $this->census('sleep.exe') . ']',
         );
@@ -211,7 +213,7 @@ final class WindowsBashSmokeTest extends TestCase
 
         self::assertSame(
             [],
-            $this->newImagePids('sleep.exe'),
+            $this->newImagePidsAfterSettling('sleep.exe', self::CENSUS_SETTLE_SECONDS),
             'the async tree kill left a grandchild alive; census: [' . $this->census('sleep.exe') . ']',
         );
     }
