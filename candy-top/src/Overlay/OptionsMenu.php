@@ -117,7 +117,7 @@ final class OptionsMenu implements Overlay
         public readonly ?MsgBox $warning = null,
         private readonly ?int $wanted = null,
     ) {
-        $this->category = $tabs->current()?->id ?? 'general';
+        $this->category = $tabs->current()->id ?? 'general';
     }
 
     public static function new(): self
