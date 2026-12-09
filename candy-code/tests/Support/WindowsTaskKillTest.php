@@ -657,21 +657,70 @@ final class WindowsTaskKillTest extends TestCase
     }
 
     /**
+     * Review fix (CIF-9-WIN-FIX): the TerminateProcess backstop's status was
+     * discarded and the script exited 0 whenever every MSYS signal went out,
+     * so a member whose taskkill /F was refused (access denied) and that was
+     * still listed under its Windows pid was reported as killed. A failed
+     * backstop now re-reads its targets and exits 2 while one is still
+     * listed under the same winpid; a target that is a zombie (exited, only
+     * awaiting its reap) or gone does not count against the kill.
+     *
+     * @return array<string, array{array<int, string>, int}>
+     */
+    public static function refusedBackstops(): array
+    {
+        return [
+            'a refused member still running' => [[200 => 'S', 201 => 'S'], 2],
+            'a refused member with no readable state' => [[], 2],
+            'a refused member that is only a zombie' => [[200 => 'Z', 201 => 'Z'], 0],
+        ];
+    }
+
+    /**
+     * @param array<int, string> $states
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedBackstops')]
+    public function testARefusedBackstopWithItsTargetStillListedIsNotReportedAsAKill(array $states, int $expected): void
+    {
+        $procs = [
+            100 => [7070, 100, 1],
+            200 => [7171, 100, 100],
+            201 => [7172, 100, 100],
+        ];
+        [$exit, $killed, $taskkills, $stderr] = $this->runMsysScriptAgainstFakeProc($procs, [100], [], true, [200], $states);
+
+        self::assertSame($expected, $exit, 'the step\'s verdict: ' . $stderr);
+        self::assertSame(['-100'], $killed, 'the group kill is the only signal');
+        self::assertSame(['/T /F /PID 7070', '/F /PID 7171 /PID 7172'], $taskkills);
+    }
+
+    /**
      * Run the MSYS step's script under a real bash against a fake /proc.
      *
      * $procs maps an MSYS pid to [winpid, pgid, ppid]; the stand-in taskkill
-     * logs its argv and removes the $walked entries; the `kill` function
-     * logs every target and refuses the $refused pids, and the group signal
-     * succeeds only when $groupSucceeds. The pid handed to the script is
-     * 7070, the winpid of /proc/100.
+     * logs its argv and removes the $walked entries, and its backstop call
+     * (no /T) exits 1 while any $denied entry exists, leaving every entry in
+     * place; the `kill` function logs every target and refuses the $refused
+     * pids, and the group signal succeeds only when $groupSucceeds. $states
+     * writes a /proc/<pid>/stat carrying that state letter. The pid handed
+     * to the script is 7070, the winpid of /proc/100.
      *
      * @param array<int, array{int, int, int}> $procs
      * @param list<int> $walked
      * @param list<int> $refused
+     * @param list<int> $denied
+     * @param array<int, string> $states
      * @return array{int, list<string>, list<string>, string}
      */
-    private function runMsysScriptAgainstFakeProc(array $procs, array $walked, array $refused, bool $groupSucceeds): array
-    {
+    private function runMsysScriptAgainstFakeProc(
+        array $procs,
+        array $walked,
+        array $refused,
+        bool $groupSucceeds,
+        array $denied = [],
+        array $states = [],
+    ): array {
         $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
         if ($bash === '') {
             self::markTestSkipped('needs bash to run the MSYS script');
@@ -695,10 +744,17 @@ final class WindowsTaskKillTest extends TestCase
             if (\in_array($pid, $refused, true)) {
                 \touch("{$fake}/{$pid}/refuse");
             }
+            if (\in_array($pid, $denied, true)) {
+                \touch("{$fake}/{$pid}/deny");
+            }
+            if (isset($states[$pid])) {
+                \file_put_contents("{$fake}/{$pid}/stat", "{$pid} (sleep) {$states[$pid]} {$ppid} {$pgid}\n");
+            }
         }
         \file_put_contents(
             $bin . '/taskkill',
             "#!/bin/sh\necho \"\$*\" >> \"\$TASKKILL_LOG\"\n"
+                . "if [ \"\$1\" != /T ]; then for f in \"\$FAKE\"/*/deny; do [ -e \"\$f\" ] && exit 1; done; fi\n"
                 . "for f in \"\$FAKE\"/*/walked; do [ -e \"\$f\" ] && rm -rf \"\${f%/walked}\"; done\nexit 0\n",
         );
         \chmod($bin . '/taskkill', 0755);

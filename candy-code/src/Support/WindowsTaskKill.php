@@ -610,8 +610,15 @@ final class WindowsTaskKill
      * every recorded member still listed in /proc under the Windows pid it
      * had before the kill is terminated by that pid with `taskkill /F`
      * (TerminateProcess, which needs nothing from the target). A pid is
-     * used only while /proc still maps the member to it, so a pid Windows
-     * has already handed to another process is never named. Why a second
+     * used only while /proc still maps the member to it. That check narrows,
+     * but does not close, the window in which a pid Windows has already
+     * handed to another process is named: the member can still exit between
+     * the /proc read and the taskkill. The backstop's own status is not
+     * discarded: when taskkill reports a failure, every target is re-read,
+     * and one still listed under the same Windows pid that is not a zombie
+     * (state Z in /proc/<pid>/stat, already exited and only awaiting its
+     * reap) exits 2, so a refused TerminateProcess is never reported as a
+     * kill. Why a second
      * SIGKILL delays an MSYS exit, and whether the census sees what /proc
      * no longer lists, are not measured: the CI windows-latest job is the
      * check.
@@ -624,13 +631,15 @@ final class WindowsTaskKill
      * to be a bash launcher, or a recognized `ps -W` listing does not carry
      * the pid at all (already gone). 2 means a signal failed and its target
      * is still listed (a group member, or a recorded descendant outside the
-     * group). {@see STEP_UNDETERMINED} means the MSYS child could not be
-     * determined: the PowerShell query failed or ran to its timeout, the pid
-     * is a bash launcher and none of the children the query named is an MSYS
-     * process, or `ps -W` named the pid under a non-bash image, so its
-     * children were never listed (a node.exe that ran `bash -c 'sleep 40 &
-     * wait'` leaves fork-orphaned sleeps the walk cannot reach). Exits 2 and
-     * 3 are reported as a failed kill, never narrated as done.
+     * group, or a backstop target whose taskkill /F failed and that is
+     * still listed under its Windows pid). {@see STEP_UNDETERMINED} means
+     * the MSYS child could not be determined: the PowerShell query failed
+     * or ran to its timeout, the pid is a bash launcher and none of the
+     * children the query named is an MSYS process, or `ps -W` named the
+     * pid under a non-bash image, so its children were never listed (a
+     * node.exe that ran `bash -c 'sleep 40 & wait'` leaves fork-orphaned
+     * sleeps the walk cannot reach). Exits 2 and 3 are reported as a failed
+     * kill, never narrated as done.
      *
      * The child step exists because the pid is often not the MSYS bash. The
      * bash.exe a plain Windows PATH finds is Git for Windows' `bin\bash.exe`,
@@ -719,9 +728,12 @@ final class WindowsTaskKill
         . 'MSYS_NO_PATHCONV=1 taskkill /T /F /PID "$w" >/dev/null 2>&1; '
         . 'u=; kill -9 -- "-$g" 2>/dev/null || u=-; '
         . 'for i in $o; do kill -9 "$i" 2>/dev/null || u="$u $i"; done; '
-        . 't=; for e in $x; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
-        . '[ -n "$y" ] && [ "$y" = "${e#*:}" ] && t="$t /PID $y"; done; '
-        . '[ -z "$t" ] || MSYS_NO_PATHCONV=1 taskkill /F $t >/dev/null 2>&1; '
+        . 't=; v=; for e in $x; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
+        . '[ -n "$y" ] && [ "$y" = "${e#*:}" ] && t="$t /PID $y" && v="$v $e"; done; '
+        . '[ -z "$t" ] || MSYS_NO_PATHCONV=1 taskkill /F $t >/dev/null 2>&1 || '
+        . 'for e in $v; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
+        . '[ "$y" = "${e#*:}" ] || continue; s=; read -r s < "/proc/${e%%:*}/stat" 2>/dev/null; '
+        . 's=${s##*") "}; [ "${s%% *}" = Z ] || exit 2; done; '
         . '[ -z "$u" ] && exit 0; '
         . 'for i in $u; do [ "$i" = - ] || [ ! -e "/proc/$i" ] || exit 2; done; '
         . 'case "$u" in -*) for d in /proc/[0-9]*; do '

@@ -24,6 +24,15 @@ use SugarCraft\Code\Tools\BuiltIn\PtyRun;
  * first real execution. The POSIX parity of this exact drive shape is
  * already proven live on every host by tests/Tools/PtyRunToolTest.php.
  *
+ * No process census or tearDown sweep here, unlike WindowsBashSmokeTest:
+ * the command starts nothing in the background, and PtyRun reaps its own
+ * child on every path out of the session, a timed-out expect included. Its
+ * teardown (PtyRun::teardownSession(), run from a `finally`) sends a still
+ * running child through ProcessContainment::terminatePid(), which on Windows
+ * is the same WindowsTaskKill::tree() kill the Bash census legs measure.
+ * WindowsBootSmokeTest's only child is `candy-code --version`, waited out by
+ * proc_close().
+ *
  * @see PtyRun
  * @see ProcessContainment
  */
