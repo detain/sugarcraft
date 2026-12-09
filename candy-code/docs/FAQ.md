@@ -201,7 +201,7 @@ connect, because an empty list admits every address beside loopback
 Because both modes answer every permission ask without a human: `bypass-permissions`
 approves it, and `dont-ask` refuses it. The server refuses either mode unless you
 pass `--allow-bypass` or set `server.allowBypass`
-(`src/Server/ServerConfig.php:262-305`, and the check at `:677`).
+(`src/Server/ServerConfig.php:263-306`, and the check at `:677`).
 
 ### How do I update it?
 

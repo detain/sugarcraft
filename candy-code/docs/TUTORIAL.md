@@ -33,7 +33,7 @@ With no provider configured, the TUI answers from the offline `EchoProvider`.
 the provider cannot be built (`src/Cli/LaunchContext.php:2198`). Type
 `say hello` and press Enter. The reply is your own words quoted back, and
 nothing leaves the machine. `/exit` quits, and it still quits while a reply is
-streaming (`src/Host/TurnController.php:309-310`, `src/Chat.php:9595`).
+streaming (`src/Host/TurnController.php:309-310`, `src/Chat.php:9605`).
 
 On a machine where nothing is chosen or configured, a first-run wizard can open
 (its code is in `src/Tui/FirstRunWizard/`). If you skip it, the status line names
@@ -55,7 +55,7 @@ candy-code
 
 `candy-code models` lists every provider this install can select, with the model
 each one defaults to. The selected one is marked `*`. OpenAI defaults to
-`gpt-4o` (`src/Providers/ProviderFactory.php:581`), the same model `models`
+`gpt-4o` (`src/Providers/ProviderFactory.php:580`), the same model `models`
 prints for it; set `CANDY_CODE_MODEL` to override it.
 
 Exporting variables in every shell gets tedious. `candy-code login openai`
@@ -101,9 +101,9 @@ In `default` mode a `Write` waits for your reply. The keys are bound in
 | `y` | `Once` | Runs this one call. |
 | `a` | `Always` | Allows calls like this one for the rest of the session. |
 | `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1318-1320`). |
-| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3595`). |
-| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3565`, `src/Commands/KeyBindingRegistry.php:1328`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3578`, `src/Commands/KeyBindingRegistry.php:1329`). |
+| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3605`). |
+| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3575`, `src/Commands/KeyBindingRegistry.php:1328`). |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3588`, `src/Commands/KeyBindingRegistry.php:1329`). |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
 turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1132`).
