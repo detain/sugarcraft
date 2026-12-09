@@ -295,7 +295,8 @@ final class Log
      * is a no-op — it never pops a handler sugar-log does not own.
      * {@see self::reset()} deliberately does NOT uninstall the panic
      * handler; this method is its counterpart (install is process-lifetime
-     * state like setOutput, and must be undoable without one).
+     * state like the shared logger's output destination, and must be undoable
+     * without one).
      */
     public static function removePanicHandler(): void
     {

@@ -70,7 +70,7 @@
 <tr><td><code>static errorf(string $format, mixed $context = [], mixed ...$args): void</code></td><td></td></tr>
 <tr><td><code>static fatalf(string $format, mixed $context = [], mixed ...$args): void</code></td><td></td></tr>
 <tr><td><code>static installPanicHandler(?PanicFormatter $formatter = null, bool $showLocals = false, array $redactPaths = []): void</code></td><td>Install a panic handler that catches uncaught exceptions and renders them as a styled panic report.</td></tr>
-<tr><td><code>static removePanicHandler(): void</code></td><td>Uninstall the handler registered by self::installPanicHandler(), restoring the exception handling that existed before the FIRST install (PHP&#039;s builtin default when there was none). PHP cannot unregister the companion shutdown hook, so the install epoch is advanced and every registered hook self-retires. Idempotent: with nothing installed this is a no-op — it never pops a handler sugar-log does not own. self::reset() deliberately does NOT uninstall the panic handler; this method is its counterpart (install is process-lifetime state like setOutput, and must be undoable without one).</td></tr>
+<tr><td><code>static removePanicHandler(): void</code></td><td>Uninstall the handler registered by self::installPanicHandler(), restoring the exception handling that existed before the FIRST install (PHP&#039;s builtin default when there was none). PHP cannot unregister the companion shutdown hook, so the install epoch is advanced and every registered hook self-retires. Idempotent: with nothing installed this is a no-op — it never pops a handler sugar-log does not own. self::reset() deliberately does NOT uninstall the panic handler; this method is its counterpart (install is process-lifetime state like the shared logger&#039;s output destination, and must be undoable without one).</td></tr>
 <tr><td><code>static restoreTerminal(bool $force = false): void</code></td><td>Restore the terminal to a usable state: exit altscreen and show cursor.</td></tr>
 </tbody>
 </table>
@@ -148,6 +148,7 @@
 <tr><td><code>static new(string $path): self</code></td><td>A tail of $path through the default WINDOW_BYTES window.</td></tr>
 <tr><td><code>withPath(string $path): self</code></td><td></td></tr>
 <tr><td><code>withWindowBytes(int $bytes): self</code></td><td>The most bytes lines() reads from the end of the file.</td></tr>
+<tr><td><code>withMaxGenerations(int $max): self</code></td><td>How many rotated generations lines() walks back from the current file. Default \PHP_INT_MAX keeps the SL-ROT-1 law (walk to the count or the first missing generation); 0 reads the current file alone, the shape before rotation was introduced, and a smaller cap models an application&#039;s own keep ceiling, so a file planted past the retained stack never reaches the answer.</td></tr>
 <tr><td><code>lines(int $n): array</code></td><td>The last $n lines inside the window, oldest first, and the byte offset the read stopped at (the file&#039;s size). $n = 0 answers no lines but still the offset.</td></tr>
 </tbody>
 </table>
@@ -212,29 +213,24 @@
 <tr><td><code>printf(string $format, mixed $context = [], mixed ...$args): void</code></td><td></td></tr>
 <tr><td><code>with(array $fields): self</code></td><td>Create a child logger with additional persistent fields.</td></tr>
 <tr><td><code>withError(string|\Throwable $err): self</code></td><td>Create a child logger carrying $err under the house-named <code>err</code> field (parity with charm&#039;s WithError).</td></tr>
-<tr><td><code>withPrefix(string $prefix): self</code></td><td></td></tr>
+<tr><td><code>withPrefix(string $prefix): self</code></td><td>Child logger carrying $prefix on every line.</td></tr>
 <tr><td><code>withFormatter(Formatter $formatter): self</code></td><td>Child logger rendering through $formatter (a plain TextFormatter is re-seeded with this logger&#039;s presentation knobs, see the adopt seam).</td></tr>
 <tr><td><code>withMinLevel(Level $level): self</code></td><td>Child logger whose threshold is $level.</td></tr>
-<tr><td><code>withPartsOrder(PartsOrder $partsOrder): self</code></td><td></td></tr>
+<tr><td><code>withPartsOrder(PartsOrder $partsOrder): self</code></td><td>Child logger rendering its text line in $partsOrder.</td></tr>
 <tr><td><code>setReportCaller(bool $on): void</code></td><td></td></tr>
 <tr><td><code>setReportTimestamp(bool $on): void</code></td><td></td></tr>
-<tr><td><code>setTimeFormat(?string $timeFormat): void</code></td><td>Change the timestamp format in place (parity with charm&#039;s SetTimeFormat).</td></tr>
-<tr><td><code>withTimeFormat(?string $timeFormat): self</code></td><td>Clone-with-time-format twin of setTimeFormat().</td></tr>
-<tr><td><code>setPrefix(?string $prefix): void</code></td><td></td></tr>
-<tr><td><code>setOutput(mixed $stream): void</code></td><td>Set the main output stream in-place (the error stream, if any, is kept).</td></tr>
-<tr><td><code>withOutput(mixed $stream): self</code></td><td>Create a child logger with a different main output stream.</td></tr>
-<tr><td><code>setErrorStream(mixed $stream, ?Level $errorStreamAt = null): void</code></td><td>Install (or replace) the secondary error stream in-place.</td></tr>
+<tr><td><code>withTimeFormat(?string $timeFormat): self</code></td><td>Child logger with a changed timestamp format (parity with charm&#039;s WithTimeFormat).</td></tr>
+<tr><td><code>withOutput(mixed $stream): self</code></td><td>Create a child logger with a different main output stream (the error stream, if any, is kept).</td></tr>
 <tr><td><code>withErrorStream(mixed $stream, ?Level $errorStreamAt = null): self</code></td><td>Create a child logger routing severe records to a second stream.</td></tr>
 <tr><td><code>styles(): Styles</code></td><td>Styles object for text-formatter styling.</td></tr>
 <tr><td><code>formatter(): Formatter</code></td><td>The formatter currently rendering records. A bare <code>TextFormatter</code> handed to the constructor or withFormatter() comes back re-seeded with this logger&#039;s caller/timestamp/time-format state (SL-14 adopt seam), so the returned object is the one actually on the write path.</td></tr>
 <tr><td><code>level(): Level</code></td><td>Minimum level this logger writes. Named for the constructor parameter (<code>level:</code>), not <code>withMinLevel()</code> — the ctor noun is the source of truth.</td></tr>
 <tr><td><code>prefix(): ?string</code></td><td>Prefix string, or null when none is set.</td></tr>
-<tr><td><code>output(): mixed</code></td><td>Main output stream (mixed: resource or sink accepted by the ctor). Errors at/above the setErrorStream() threshold go to that secondary stream instead; this accessor returns the primary one.</td></tr>
+<tr><td><code>output(): mixed</code></td><td>Main output stream (mixed: resource or sink accepted by the ctor). Errors at/above the withErrorStream() threshold go to that secondary stream instead; this accessor returns the primary one.</td></tr>
 <tr><td><code>rotation(): ?Rotator</code></td><td>The rotation policy in force, or null when this logger never rotates.</td></tr>
 <tr><td><code>withRotation(Rotator $rotation): self</code></td><td>Create a child logger carrying a rotation policy (SL-ROT-1).</td></tr>
 <tr><td><code>setRotation(Rotator $rotation): void</code></td><td>Install a rotation policy in-place. withRotation() for the semantics.</td></tr>
 <tr><td><code>setStyles(Styles $styles): void</code></td><td></td></tr>
-<tr><td><code>setPartsOrder(PartsOrder $partsOrder): void</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-log-panicformatter"><code>PanicFormatter</code> <small>final class</small></h4>

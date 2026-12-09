@@ -497,6 +497,16 @@ final class Logger
         return $this->with(['err' => $value]);
     }
 
+    /**
+     * Child logger carrying $prefix on every line.
+     *
+     * The only spelling for this option: the in-place setPrefix() twin was
+     * removed (SL-API-1, 2026-12-10, owner answer I). Where the setter
+     * accepted null to clear, this wither takes the prefix string; the no-
+     * prefix state is the constructor's (`prefix:` named arg), and to drop a
+     * prefix mid-flight you install a prefixless child built from the same
+     * knobs.
+     */
     public function withPrefix(string $prefix): self
     {
         $child = clone $this;
@@ -533,6 +543,14 @@ final class Logger
         return $child;
     }
 
+    /**
+     * Child logger rendering its text line in $partsOrder.
+     *
+     * The only spelling for this option: the in-place setPartsOrder() twin
+     * was removed (SL-API-1, 2026-12-10, owner answer I). A live
+     * TextFormatter is rewired through its immutable wither, exactly as the
+     * retired setter did; other formatter types carry no parts order.
+     */
     public function withPartsOrder(PartsOrder $partsOrder): self
     {
         $child = clone $this;
@@ -547,7 +565,7 @@ final class Logger
      * [PHP-02] Adopt-seam re-seed. A bare `new TextFormatter()` carries default
      * presentation state — handing it to a Logger that had caller reporting, a
      * custom time format, styles, or parts order configured silently lost all
-     * of it (the inverse of setStyles()/setPartsOrder(), which rewire the live
+     * of it (the inverse of setStyles()/withPartsOrder(), which rewire the live
      * formatter). When the incoming formatter is a TextFormatter, the logger's
      * presentation knobs win. Non-text formatters (Json, Logfmt) carry none of
      * this state and are adopted untouched; on those the Logger-side knobs
@@ -600,50 +618,35 @@ final class Logger
     }
 
     /**
-     * Change the timestamp format in place (parity with charm's SetTimeFormat).
+     * Child logger with a changed timestamp format (parity with charm's
+     * WithTimeFormat).
      *
-     * null reverts to the active formatter's default. A live TextFormatter is
-     * re-seeded through its immutable wither, so its class and every other
-     * formatter option survive; Json/Logfmt resolve their format at
-     * construction and keep it. The Logger-side value is retained either way
-     * and flows into any TextFormatter adopted later through the adopt seam.
-     */
-    public function setTimeFormat(?string $timeFormat): void
-    {
-        $this->timeFormat = $timeFormat;
-        if ($this->formatter instanceof TextFormatter) {
-            $this->formatter = $this->formatter->withTimeFormat($timeFormat);
-        }
-    }
-
-    /**
-     * Clone-with-time-format twin of setTimeFormat().
+     * The only spelling for this option: the in-place setTimeFormat() twin
+     * was removed (SL-API-1, 2026-12-10, owner answer I — one spelling per
+     * option). null reverts to the active formatter's default. A live
+     * TextFormatter is re-seeded through its immutable wither, so its class
+     * and every other formatter option survive; Json/Logfmt resolve their
+     * format at construction and keep it. The Logger-side value is retained
+     * either way and flows into any TextFormatter adopted later through the
+     * adopt seam. To change this on a logger already shared by reference,
+     * install the child: `Log::setLogger(Log::logger()->withTimeFormat($f))`.
      */
     public function withTimeFormat(?string $timeFormat): self
     {
         $child = clone $this;
-        $child->setTimeFormat($timeFormat);
+        $child->timeFormat = $timeFormat;
+        if ($child->formatter instanceof TextFormatter) {
+            $child->formatter = $child->formatter->withTimeFormat($timeFormat);
+        }
         return $child;
     }
 
-    public function setPrefix(?string $prefix): void
-    {
-        $this->prefix = $prefix;
-    }
-
     /**
-     * Set the main output stream in-place (the error stream, if any, is kept).
+     * Create a child logger with a different main output stream (the error
+     * stream, if any, is kept).
      *
-     * @param resource|string $stream A stream resource or a file path (opened append-mode).
-     * @throws \InvalidArgumentException If $stream is not a resource.
-     */
-    public function setOutput(mixed $stream): void
-    {
-        [$this->stream, $this->streamPath] = self::requireStream($stream);
-    }
-
-    /**
-     * Create a child logger with a different main output stream.
+     * The only spelling for this option: the in-place setOutput() twin was
+     * removed (SL-API-1, 2026-12-10, owner answer I).
      *
      * @param resource|string $stream A stream resource or a file path (opened append-mode).
      * @throws \InvalidArgumentException If $stream is not a resource.
@@ -656,7 +659,10 @@ final class Logger
     }
 
     /**
-     * Install (or replace) the secondary error stream in-place.
+     * Create a child logger routing severe records to a second stream.
+     *
+     * The only spelling for this option: the in-place setErrorStream() twin
+     * was removed (SL-API-1, 2026-12-10, owner answer I).
      *
      * Records whose level is at or above $errorStreamAt go to this stream
      * instead of the main one; pass null to disable routing again.
@@ -665,28 +671,17 @@ final class Logger
      *                                      append-mode), or null to disable.
      * @throws \InvalidArgumentException If a non-null $stream is not a resource.
      */
-    public function setErrorStream(mixed $stream, ?Level $errorStreamAt = null): void
-    {
-        if ($stream === null) {
-            $this->errorStream = null;
-            $this->errorStreamAt = null;
-            $this->errorStreamPath = null;
-            return;
-        }
-        [$this->errorStream, $this->errorStreamPath] = self::requireStream($stream);
-        $this->errorStreamAt = $errorStreamAt ?? Level::Error;
-    }
-
-    /**
-     * Create a child logger routing severe records to a second stream.
-     *
-     * @see setErrorStream() for the semantics.
-     * @throws \InvalidArgumentException If a non-null $stream is not a resource.
-     */
     public function withErrorStream(mixed $stream, ?Level $errorStreamAt = null): self
     {
         $child = clone $this;
-        $child->setErrorStream($stream, $errorStreamAt);
+        if ($stream === null) {
+            $child->errorStream = null;
+            $child->errorStreamAt = null;
+            $child->errorStreamPath = null;
+            return $child;
+        }
+        [$child->errorStream, $child->errorStreamPath] = self::requireStream($stream);
+        $child->errorStreamAt = $errorStreamAt ?? Level::Error;
         return $child;
     }
 
@@ -732,7 +727,7 @@ final class Logger
 
     /**
      * Main output stream (mixed: resource or sink accepted by the ctor).
-     * Errors at/above the setErrorStream() threshold go to that secondary
+     * Errors at/above the withErrorStream() threshold go to that secondary
      * stream instead; this accessor returns the primary one.
      */
     public function output(): mixed
@@ -771,14 +766,6 @@ final class Logger
         $this->styles = $styles;
         if ($this->formatter instanceof TextFormatter) {
             $this->formatter = $this->formatter->withStyles($styles);
-        }
-    }
-
-    public function setPartsOrder(PartsOrder $partsOrder): void
-    {
-        $this->partsOrder = $partsOrder;
-        if ($this->formatter instanceof TextFormatter) {
-            $this->formatter = $this->formatter->withPartsOrder($partsOrder);
         }
     }
 

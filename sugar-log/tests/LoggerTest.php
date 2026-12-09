@@ -400,7 +400,7 @@ final class LoggerTest extends TestCase
     {
         // [PHP-02] The adopt seam used to take a bare TextFormatter verbatim:
         // the logger's caller reporting and custom time format silently
-        // vanished (the inverse of setStyles/setPartsOrder rewiring the live
+        // vanished (the inverse of setStyles()/withPartsOrder() rewiring the live
         // formatter). Adoption now re-seeds presentation state from the logger.
         $stream = \fopen($this->tempPath, 'w');
         $log = Logger::new(
@@ -479,7 +479,7 @@ final class LoggerTest extends TestCase
         // Create a new temp file and redirect output there
         $newPath = \sys_get_temp_dir() . '/sugar-log-redirect-' . \uniqid() . '.log';
         $newStream = \fopen($newPath, 'w');
-        $log->setOutput($newStream);
+        $log = $log->withOutput($newStream);
         $log->info('after redirect');
         \fclose($newStream);
 
@@ -542,7 +542,7 @@ final class LoggerTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('stream must be a valid resource');
-        $log->setOutput(42);
+        $log->withOutput(42);
     }
 
     // -------------------------------------------------------------------------
@@ -666,7 +666,7 @@ final class LoggerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // setPartsOrder / withPartsOrder - text formatter part ordering
+    // withPartsOrder - text formatter part ordering
     // -------------------------------------------------------------------------
 
     public function testWithPartsOrderCreatesChildWithReorderedParts(): void
@@ -697,7 +697,7 @@ final class LoggerTest extends TestCase
         $this->assertLessThan($levelPos, $msgPos);
     }
 
-    public function testSetPartsOrderUpdatesTextFormatter(): void
+    public function testWithPartsOrderRewiresTheLiveTextFormatter(): void
     {
         $stream = \fopen($this->tempPath, 'w');
         $log = Logger::new(
@@ -707,13 +707,35 @@ final class LoggerTest extends TestCase
             stream: $stream,
         );
 
-        $log->setPartsOrder(\SugarCraft\Log\PartsOrder::new());
+        $log = $log->withPartsOrder(\SugarCraft\Log\PartsOrder::new());
         $log->info('test');
         \fclose($stream);
 
         $content = \file_get_contents($this->tempPath);
         $this->assertStringContainsString('INF', $content);
         $this->assertStringContainsString('test', $content);
+    }
+
+    /**
+     * [SL-API-1] The five in-place setters retired 2026-12-10 (owner answer
+     * I) must stay gone: setTimeFormat, setPrefix, setOutput, setErrorStream
+     * and setPartsOrder are expressed only through their with* twins. A
+     * re-added setter reddens this pin instead of silently doubling the API.
+     */
+    public function testTheRetiredInPlaceSettersStayRemoved(): void
+    {
+        foreach ([
+            'setTimeFormat',
+            'setPrefix',
+            'setOutput',
+            'setErrorStream',
+            'setPartsOrder',
+        ] as $retired) {
+            $this->assertFalse(
+                \method_exists(Logger::class, $retired),
+                "The retired in-place setter {$retired}() reappeared on Logger."
+            );
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1046,12 +1068,12 @@ final class LoggerTest extends TestCase
         $this->assertSame("ERR ctx collision err=other stage=2\n", \stream_get_contents($stream));
     }
 
-    public function testSetTimeFormatSwitchesTheActiveTextFormatterMidProcess(): void
+    public function testWithTimeFormatSwitchesTheActiveTextFormatterMidProcess(): void
     {
         $stream = \fopen('php://memory', 'w+');
         $logger = Logger::new(stream: $stream);
         $logger->info('before');
-        $logger->setTimeFormat(\DateTimeInterface::ATOM);
+        $logger = $logger->withTimeFormat(\DateTimeInterface::ATOM);
         $logger->info('after');
         \rewind($stream);
         $bytes = \stream_get_contents($stream);
@@ -1066,7 +1088,7 @@ final class LoggerTest extends TestCase
     {
         $stream = \fopen('php://memory', 'w+');
         $logger = Logger::new(stream: $stream, reportCaller: true);
-        $logger->setTimeFormat('H:i:s');
+        $logger = $logger->withTimeFormat('H:i:s');
         $logger->info('caller-kept');
         \rewind($stream);
         $bytes = \stream_get_contents($stream);
@@ -1077,14 +1099,14 @@ final class LoggerTest extends TestCase
         // ATOM shape it resolved at construction.
         $json = new JsonFormatter();
         $logger = $logger->withFormatter($json);
-        $logger->setTimeFormat(\DateTimeInterface::ATOM);
+        $logger = $logger->withTimeFormat(\DateTimeInterface::ATOM);
         $this->assertSame($json, $logger->formatter());
 
         // But the Logger-side value flows into a TextFormatter adopted later
         // through the SL-14 seam.
         $stream2 = \fopen('php://memory', 'w+');
         $pick = Logger::new(stream: $stream2, reportCaller: false);
-        $pick->setTimeFormat('H:i:s');
+        $pick = $pick->withTimeFormat('H:i:s');
         $pick = $pick->withFormatter(new TextFormatter());
         $pick->info('adopted');
         \rewind($stream2);
@@ -1099,7 +1121,7 @@ final class LoggerTest extends TestCase
         $this->assertNotSame($logger, $child);
         $child->info('child-line');
         $logger->info('parent-line');
-        $child->setTimeFormat(null);
+        $child = $child->withTimeFormat(null);
         $child->info('reverted');
         \rewind($stream);
         $bytes = \stream_get_contents($stream);

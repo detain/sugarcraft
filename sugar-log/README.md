@@ -142,11 +142,12 @@ try {
 }
 
 $fh = fopen('php://stderr', 'w');
-Log::logger()->setOutput($fh); // reach the shared logger itself
-// setOutput is process-lifetime state — the shared logger keeps $fh until it
-// is re-pointed, so closing the handle here would leave every later Log::
-// call that writes to a dead resource. Tear down by re-pointing first, then close:
-// Log::logger()->setOutput(STDERR);
+Log::setLogger(Log::logger()->withOutput($fh)); // install a child on the facade
+// The swapped-in destination is process-lifetime state — the shared logger
+// keeps $fh until it is re-pointed, so closing the handle here would leave
+// every later Log:: call writing to a dead resource. Tear down by re-pointing
+// first, then close:
+// Log::setLogger(Log::logger()->withOutput(STDERR));
 // fclose($fh);
 ```
 
@@ -187,20 +188,25 @@ validation.
 | Knob | Clone | In place |
 |---|---|---|
 | Persistent fields | `with(array $fields)` | — |
-| Prefix | `withPrefix(string)` | `setPrefix(?string)` |
+| Prefix | `withPrefix(string)` | — |
 | Formatter | `withFormatter(Formatter)` | — |
 | Minimum level | `withMinLevel(Level)` | — |
-| Parts order | `withPartsOrder(PartsOrder)` | `setPartsOrder(PartsOrder)` |
-| Output stream | `withOutput(mixed)` | `setOutput(mixed)` |
-| Error stream | `withErrorStream(mixed, ?Level)` | `setErrorStream(mixed, ?Level)` |
+| Parts order | `withPartsOrder(PartsOrder)` | — |
+| Output stream | `withOutput(mixed)` | — |
+| Time format | `withTimeFormat(?string)` | — |
+| Error stream | `withErrorStream(mixed, ?Level)` | — |
 | Timestamps | — | `setReportTimestamp(bool)` |
 | Caller info | — | `setReportCaller(bool)` |
 | Styles | — | `setStyles(Styles)` |
 
-The formatter and the minimum level have one spelling each, the clone form:
-there is no `setFormatter()` or `setMinLevel()`. To change either on a logger
-that is already shared, install the child — for the facade,
-`Log::setLogger(Log::logger()->withMinLevel(Level::Debug))`.
+Most knobs have one spelling each, the clone form: there is no
+`setFormatter()` or `setMinLevel()`, and as of SL-API-1 (2026-12-10) the
+in-place `setPrefix()`, `setPartsOrder()`, `setOutput()`, `setErrorStream()`
+and `setTimeFormat()` twins are removed too. The remaining in-place setters —
+`setReportTimestamp()`, `setReportCaller()`, `setStyles()` and `setRotation()`
+— cover process-level reporting knobs that do not need a clone. To change a
+clone-only option on a logger that is already shared, install the child — for
+the facade, `Log::setLogger(Log::logger()->withMinLevel(Level::Debug))`.
 
 When `withFormatter()` receives a plain `TextFormatter`, the
 logger's timestamp/caller settings are preserved into the adopted formatter
@@ -225,8 +231,8 @@ argument, `$timeFormat` — a `DateTime` format string; it defaults to
 shape, so change it deliberately, not casually. A `TextFormatter` line's
 timestamp defaults to `Y/m/d H:i:s` — full date, then time (the sample output
 below shows that default).
-Mid-process changes exist too: `setTimeFormat()`/`withTimeFormat()`
-re-seed a live `TextFormatter` through its immutable wither (class and every
+Mid-process changes exist too: `withTimeFormat()` (the only spelling
+since SL-API-1) re-seeds a live `TextFormatter` through its immutable wither (class and every
 other option preserved); `Json`/`Logfmt` keep the format they resolved at
 construction. Inside a **text** line,
 array context values render as `[a b c]`: elements joined positionally,
@@ -430,8 +436,8 @@ $one = $log->withErrorStream(null);                                // back to a 
 ```
 
 Routing is decided per record when it is emitted; `Fatal` still throws
-`RuntimeException` after writing. Constructor and `setOutput()`/
-`withOutput()`/`setErrorStream()`/`withErrorStream()` reject streams that are
+`RuntimeException` after writing. Constructor and `withOutput()`/
+`withErrorStream()` reject streams that are
 neither resources nor openable paths with an `InvalidArgumentException`. A record that cannot be written
 (closed or unwritable handle) never throws: it is retried once after a flush
 and the loss is announced as a sanitized `[sugar-log] log write failed:`

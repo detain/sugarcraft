@@ -46,7 +46,7 @@ final class WritePathTest extends TestCase
         // The logger stays usable after switching to a live destination.
         $path2 = $this->dir . '/revived.log';
         $stream2 = \fopen($path2, 'w');
-        $log->setOutput($stream2);
+        $log = $log->withOutput($stream2);
         $log->info('revived');
         \fclose($stream2);
 

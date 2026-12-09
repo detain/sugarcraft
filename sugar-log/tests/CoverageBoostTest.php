@@ -111,7 +111,7 @@ final class CoverageBoostTest extends TestCase
     {
         [$l, $read] = $this->newLogger(Level::Info);
         $l = $l->withMinLevel(Level::Debug); // the one spelling (P3-5)
-        $l->setPrefix('[svc]');
+        $l = $l->withPrefix('[svc]'); // [SL-API-1] the one spelling
         $l->setReportCaller(false);
         $l->setReportTimestamp(false);
         $l->setStyles(Styles::shared());
