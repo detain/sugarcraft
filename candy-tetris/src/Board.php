@@ -9,9 +9,14 @@ namespace SugarCraft\Tetris;
  * buffer above it where new pieces spawn before they cross into
  * the visible area.
  *
- * Cells are stored as a list of rows, each row a list of nullable
- * {@see Tetromino} values indexed by column. `null` = empty; a
- * Tetromino value = locked-in cell painted that piece's colour.
+ * Cells are stored packed (P4-3a residual, 2026-12-10): ONE flat
+ * list of ROWS * COLS nullable {@see Tetromino} values addressed as
+ * `y * COLS + x`. `null` = empty; a Tetromino value = locked-in
+ * cell painted that piece's colour. The row-of-lists shape callers
+ * pass to the constructor (and read back from `rows()`) is derived,
+ * never stored — the packed store makes `isOccupied()` a single
+ * index and keeps `place()` / `clearLines()` copying one array
+ * instead of a grid of row arrays.
  * This shape is deliberately small and mutation-free: every
  * `place()` / `clearLines()` returns a brand-new Board.
  */
@@ -22,8 +27,8 @@ final class Board
     public const HIDDEN_ROWS  = 4;
     public const ROWS = self::VISIBLE_ROWS + self::HIDDEN_ROWS;
 
-    /** @var list<list<?Tetromino>> outer index = row, inner = col */
-    private array $cells;
+    /** @var list<?Tetromino> flat store, index = row * COLS + col */
+    private array $packed;
 
     /**
      * @param list<list<?Tetromino>>|null $cells
@@ -54,11 +59,34 @@ final class Board
                     ));
                 }
             }
-            $this->cells = $cells;
+            $packed = [];
+            foreach ($cells as $cellsInRow) {
+                foreach ($cellsInRow as $cell) {
+                    $packed[] = $cell;
+                }
+            }
+            $this->packed = $packed;
             return;
         }
-        $row = array_fill(0, self::COLS, null);
-        $this->cells = array_fill(0, self::ROWS, $row);
+        $this->packed = array_fill(0, self::ROWS * self::COLS, null);
+    }
+
+    /**
+     * Internal named constructor for stores already in packed shape.
+     *
+     * The public constructor speaks the callers' nested shape; `place()`
+     * and `clearLines()` build packed stores directly and must not pay a
+     * nested round-trip (plus the external guard's re-scan) on every
+     * lock or clear.
+     *
+     * @param list<?Tetromino> $packed
+     */
+    private static function fromPacked(array $packed): self
+    {
+        $board = new self();
+        $board->packed = $packed;
+
+        return $board;
     }
 
     public function isOccupied(int $x, int $y): bool
@@ -66,7 +94,7 @@ final class Board
         if ($x < 0 || $x >= self::COLS || $y < 0 || $y >= self::ROWS) {
             return true; // walls + floor count as "occupied"
         }
-        return $this->cells[$y][$x] !== null;
+        return $this->packed[$y * self::COLS + $x] !== null;
     }
 
     public function cellAt(int $x, int $y): ?Tetromino
@@ -74,7 +102,7 @@ final class Board
         if ($x < 0 || $x >= self::COLS || $y < 0 || $y >= self::ROWS) {
             return null;
         }
-        return $this->cells[$y][$x];
+        return $this->packed[$y * self::COLS + $x];
     }
 
     /**
@@ -98,14 +126,14 @@ final class Board
      */
     public function place(Piece $piece): self
     {
-        $next = $this->cells;
+        $next = $this->packed;
         foreach ($piece->cells() as [$x, $y]) {
             if ($x < 0 || $x >= self::COLS || $y < 0 || $y >= self::ROWS) {
                 continue;
             }
-            $next[$y][$x] = $piece->kind;
+            $next[$y * self::COLS + $x] = $piece->kind;
         }
-        return new self($next);
+        return self::fromPacked($next);
     }
 
     /**
@@ -120,10 +148,11 @@ final class Board
     {
         $remaining = [];
         $cleared = 0;
-        foreach ($this->cells as $row) {
+        for ($y = 0; $y < self::ROWS; $y++) {
+            $start = $y * self::COLS;
             $full = true;
-            foreach ($row as $c) {
-                if ($c === null) {
+            for ($x = 0; $x < self::COLS; $x++) {
+                if ($this->packed[$start + $x] === null) {
                     $full = false;
                     break;
                 }
@@ -131,12 +160,13 @@ final class Board
             if ($full === true) {
                 $cleared++;
             } else {
-                $remaining[] = $row;
+                for ($x = 0; $x < self::COLS; $x++) {
+                    $remaining[] = $this->packed[$start + $x];
+                }
             }
         }
-        $emptyRow = array_fill(0, self::COLS, null);
-        $padded = array_merge(array_fill(0, $cleared, $emptyRow), $remaining);
-        return [new self($padded), $cleared];
+        $next = array_merge(array_fill(0, $cleared * self::COLS, null), $remaining);
+        return [self::fromPacked($next), $cleared];
     }
 
     /**
@@ -169,7 +199,9 @@ final class Board
      */
     public function rows(): array
     {
-        return $this->cells;
+        // Derived view: the store is packed (see class docblock), so the
+        // nested shape consumers iterate is sliced out on demand.
+        return array_chunk($this->packed, self::COLS);
     }
 
     /**
@@ -178,11 +210,9 @@ final class Board
      */
     public function isPerfectClear(): bool
     {
-        foreach ($this->cells as $row) {
-            foreach ($row as $cell) {
-                if ($cell !== null) {
-                    return false;
-                }
+        foreach ($this->packed as $cell) {
+            if ($cell !== null) {
+                return false;
             }
         }
         return true;
