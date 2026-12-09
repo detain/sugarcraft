@@ -142,12 +142,11 @@ final class Terminal
     }
 
     /**
-     * Alt screen (DEC 1049) belongs to the full emulator path; the vcr
-     * renderer has no screen-swap machinery. These parity stubs exist so
-     * consumers written against both entry points fail loudly rather than
-     * discovering the asymmetry via a silent method-not-found.
-     *
-     * @throws \LogicException always — use {@see \SugarCraft\Vterm\Terminal\Terminal}
+     * Install (or clear, with null) a DCS passthrough sink on the renderer.
+     * With no sink the parser still consumes the DCS string through ST and
+     * silently drops the payload — byte-identical to history; installing one
+     * never changes grid or frame bytes (the return value is ignored here;
+     * only the full emulator queues replies).
      */
     public function withOnDcs(?\Closure $onDcs): self
     {
@@ -156,6 +155,14 @@ final class Terminal
         return $this;
     }
 
+    /**
+     * Alt screen (DEC 1049) belongs to the full emulator path; the vcr
+     * renderer has no screen-swap machinery. These parity stubs exist so
+     * consumers written against both entry points fail loudly rather than
+     * discovering the asymmetry via a silent method-not-found.
+     *
+     * @throws \LogicException always — use {@see \SugarCraft\Vterm\Terminal\Terminal}
+     */
     public function enableAltScreen(): never
     {
         throw new \LogicException('Alt screen requires the full Terminal\Terminal path');

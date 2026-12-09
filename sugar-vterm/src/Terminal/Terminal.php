@@ -738,8 +738,10 @@ final class Terminal
     }
 
     /**
-     * Programmatically enter the alternate screen buffer (DEC 1049 mode).
-     * Saves the main screen buffer, cursor, and SGR state.
+     * Install (or clear, with null) a DCS passthrough sink. The parser has
+     * already consumed the DCS string through ST when the sink fires; a
+     * string returned from the sink is queued as a terminal reply, and with
+     * no sink installed the silent drop stays byte-identical to history.
      */
     public function withOnDcs(?\Closure $onDcs): self
     {
@@ -748,6 +750,10 @@ final class Terminal
         return $this;
     }
 
+    /**
+     * Programmatically enter the alternate screen buffer (DEC 1049 mode).
+     * Saves the main screen buffer, cursor, and SGR state.
+     */
     public function enableAltScreen(): void
     {
         $this->handler->enterAltScreen();
