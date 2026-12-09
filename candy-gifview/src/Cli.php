@@ -156,6 +156,7 @@ final class Cli
         $speedMax = false;
         $duration = null;
         $watch = false;
+        $watchInterval = null;
         $paused = false;
         $noMoreFlags = false;
 
@@ -196,7 +197,7 @@ final class Cli
                     return 1;
                 }
 
-                if (!\in_array($flag, ['fps', 'speed', 'duration', 'watch', 'paused', 'lang'], true)) {
+                if (!\in_array($flag, ['fps', 'speed', 'duration', 'watch', 'watch-interval', 'paused', 'lang'], true)) {
                     \fwrite($stderr, Lang::t('cli.bad_flag', ['flag' => self::printable($flag)]) . "\n");
                     \fwrite($stderr, Lang::t('cli.usage') . "\n");
 
@@ -279,6 +280,14 @@ final class Cli
                             return 1;
                         }
                         break;
+                    case 'watch-interval':
+                        $watchInterval = self::parseSecondsLike($raw);
+                        if ($watchInterval === null) {
+                            \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--watch-interval', 'value' => self::printable($raw)]) . "\n");
+
+                            return 1;
+                        }
+                        break;
                 }
                 continue;
             }
@@ -329,6 +338,13 @@ final class Cli
 
         if ($path === null) {
             \fwrite($stderr, Lang::t('cli.usage') . "\n");
+
+            return 1;
+        }
+
+        // P3-2c: a cadence with no watcher is a contract slip — refuse loudly.
+        if ($watchInterval !== null && !$watch) {
+            \fwrite($stderr, Lang::t('cli.interval_without_watch') . "\n");
 
             return 1;
         }
@@ -431,7 +447,7 @@ final class Cli
         // WATCH_POLL_SECONDS tick whenever the probe reports no change, and
         // rebinds frames + loop count when it does.
         if ($watch) {
-            $player = $player->withWatch(self::watchProbe($path, $cellsW, $cellsH, $watchStat, $decode));
+            $player = $player->withWatch(self::watchProbe($path, $cellsW, $cellsH, $watchStat, $decode), $watchInterval);
         }
 
         if ($play !== null) {

@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'usage candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'usage candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview : impossible de trouver composer autoload.php',
     'cli.bad_flag'    => 'candy-gifview : option inconnue --{flag}',
     'cli.empty_flag'  => 'candy-gifview : nom d\'option manquant après --',
     'cli.bad_value'   => 'candy-gifview : valeur invalide \'{value}\' pour {flag} (attendu : un nombre positif)',
     'cli.too_many'    => 'candy-gifview : argument inattendu \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview : --{flag} n\'attend aucune valeur',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval nécessite --watch',
     'cli.bad_preset' => 'candy-gifview: préréglage inconnu \'{preset}\' (attendu : solid ou density)',
     'cli.no_frames' => 'candy-gifview: aucune image à lire dans \'{path}\'',
     'cli.cannot_play' => 'candy-gifview: impossible de lire \'{path}\' : {reason}',

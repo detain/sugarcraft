@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'الاستخدام: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'الاستخدام: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview: تعذر العثور على composer autoload.php',
     'cli.bad_flag'    => 'candy-gifview: خيار غير معروف --{flag}',
     'cli.empty_flag'  => 'candy-gifview: اسم الخيار مفقود بعد --',
     'cli.bad_value'   => 'candy-gifview: قيمة غير صالحة \'{value}\' الخاص بـ {flag} (المطلوب رقم موجب)',
     'cli.too_many'    => 'candy-gifview: وسيط غير متوقع \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: لا يقبل --{flag} أي قيمة',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval يتطلب --watch',
     'cli.bad_preset' => 'candy-gifview: إعداد غير معروف \'{preset}\' (المطلوب solid أو density)',
     'cli.no_frames' => 'candy-gifview: لا توجد لقطات للتشغيل في \'{path}\'',
     'cli.cannot_play' => 'candy-gifview: تعذّر تشغيل \'{path}\': {reason}',

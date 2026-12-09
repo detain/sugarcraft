@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => '用法：candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => '用法：candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview：无法找到 composer autoload.php',
     'cli.bad_flag'    => 'candy-gifview: 未知选项 --{flag}',
     'cli.empty_flag'  => 'candy-gifview: -- 后缺少选项名称',
     'cli.bad_value'   => 'candy-gifview: {flag} 的值 \'{value}\' 无效（需要正数）',
     'cli.too_many'    => 'candy-gifview: 多余参数 \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} 不接受值',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval 需要 --watch',
     'cli.bad_preset' => 'candy-gifview: 未知预设 \'{preset}\'（应为 solid 或 density）',
     'cli.no_frames' => 'candy-gifview: \'{path}\' 中没有可播放的帧',
     'cli.cannot_play' => 'candy-gifview: 无法播放 \'{path}\'：{reason}',

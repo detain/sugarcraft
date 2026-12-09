@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'Использование: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'Использование: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview: невозможно найти composer autoload.php',
     'cli.bad_flag'    => 'candy-gifview: неизвестный параметр --{flag}',
     'cli.empty_flag'  => 'candy-gifview: после -- отсутствует имя параметра',
     'cli.bad_value'   => 'candy-gifview: недопустимое значение \'{value}\' для {flag} (ожидается положительное число)',
     'cli.too_many'    => 'candy-gifview: неожиданный аргумент \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} не принимает значение',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval требует --watch',
     'cli.bad_preset' => 'candy-gifview: неизвестный пресет \'{preset}\' (ожидается solid или density)',
     'cli.no_frames' => 'candy-gifview: нет кадров для воспроизведения в \'{path}\'',
     'cli.cannot_play' => 'candy-gifview: не удалось воспроизвести \'{path}\': {reason}',

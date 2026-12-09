@@ -72,6 +72,7 @@ works — inline-protocol rendering is a different route, offered by
 | `--speed=max`         | Burn frames as fast as the scheduler's floors allow.              |
 | `--duration=N`        | Stop after N seconds of playback time — paused time never accrues (a schedule deadline in the model — no wall-clock kill). N positive, fractions accepted. Needs at least two frames: a single-frame file combined with `--duration` is refused. |
 | `--watch`             | Reload automatically when the source file changes, via a 10 ms event-loop poll. Bare flag — it takes no value. |
+| `--watch-interval=N`  | Poll cadence for `--watch` — N seconds between change probes (default 10 ms, chicle parity). Refused without `--watch`. |
 | `--paused`            | Start paused on the first frame (step with the arrow keys, `Space` resumes). Bare flag — it takes no value. |
 | `--lang=CODE`         | Answer in one of the 16 bundled locales regardless of the environment — the hatch for hosts where `LC_*` never exists (native Windows cmd). Resolved before the first message prints; unknown codes refuse with a plain English line naming the roster. |
 | `--help` / `-h`       | Print the usage line (localised) and exit 0.                      |

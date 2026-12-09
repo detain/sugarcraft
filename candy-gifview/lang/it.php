@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'uso: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'uso: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview: impossibile trovare composer autoload.php',
     'cli.bad_flag'    => 'candy-gifview: opzione sconosciuta --{flag}',
     'cli.empty_flag'  => 'candy-gifview: nome dell\'opzione mancante dopo --',
     'cli.bad_value'   => 'candy-gifview: valore non valido \'{value}\' per {flag} (è previsto un numero positivo)',
     'cli.too_many'    => 'candy-gifview: argomento imprevisto \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} non accetta valori',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval richiede --watch',
     'cli.bad_preset' => 'candy-gifview: preset sconosciuto \'{preset}\' (atteso solid o density)',
     'cli.no_frames' => 'candy-gifview: nessun fotogramma da riprodurre in \'{path}\'',
     'cli.cannot_play' => 'candy-gifview: impossibile riprodurre \'{path}\': {reason}',

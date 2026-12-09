@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'Kullanım: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'Kullanım: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview: composer autoload.php bulunamadı',
     'cli.bad_flag'    => 'candy-gifview: bilinmeyen seçenek --{flag}',
     'cli.empty_flag'  => 'candy-gifview: -- sonrasında seçenek adı eksik',
     'cli.bad_value'   => 'candy-gifview: {flag} için geçersiz değer \'{value}\' (pozitif bir sayı bekleniyor)',
     'cli.too_many'    => 'candy-gifview: beklenmeyen bağımsız değişken \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} değer almaz',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval için --watch gerekli',
     'cli.bad_preset' => 'candy-gifview: bilinmeyen ön ayar \'{preset}\' (solid veya density bekleniyor)',
     'cli.no_frames' => 'candy-gifview: \'{path}\' içinde oynatılacak kare yok',
     'cli.cannot_play' => 'candy-gifview: \'{path}\' oynatılamadı: {reason}',

@@ -90,6 +90,7 @@ candy-gifview clip.gif &lt; /dev/null               # stdin at end of file: exit
     <tr><td><code>--speed=max</code></td><td>Burn frames as fast as the scheduler's floors allow.</td></tr>
     <tr><td><code>--duration=N</code></td><td>Stop after N seconds of playback time. Needs at least two frames.</td></tr>
     <tr><td><code>--watch</code></td><td>Reload when the source file changes. A bare flag.</td></tr>
+    <tr><td><code>--watch-interval=SECONDS</code></td><td>Poll cadence for <code>--watch</code>; refused without it. Bare <code>--watch</code> keeps the 10 ms default.</td></tr>
     <tr><td><code>--paused</code></td><td>Start paused on the first frame. A bare flag.</td></tr>
     <tr><td><code>--lang=CODE</code></td><td>Answer in one of the 16 bundled locales, regardless of the environment.</td></tr>
     <tr><td><code>-h</code>, <code>--help</code></td><td>Print the localized usage line and exit 0.</td></tr>

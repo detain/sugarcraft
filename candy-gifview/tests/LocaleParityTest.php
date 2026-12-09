@@ -194,7 +194,9 @@ final class LocaleParityTest extends TestCase
 
         preg_match_all("/case '([a-z-]+)':/", $src, $valueCases);
         $takesValue = array_intersect($names[1], $valueCases[1]);
-        self::assertCount(3, $takesValue, 'exactly fps/speed/duration consume values');
+        // P3-2c: --watch-interval joins the value-taking roster; a new
+        // value flag must flip this count in-step, never sit uncounted.
+        self::assertCount(4, $takesValue, 'exactly fps/speed/duration/watch-interval consume values');
 
         $spellings = [];
         foreach ($names[1] as $flag) {

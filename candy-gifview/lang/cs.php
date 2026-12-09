@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'Použití: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'Použití: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview: nelze najít composer autoload.php',
     'cli.bad_flag'    => 'candy-gifview: neznámá volba --{flag}',
     'cli.empty_flag'  => 'candy-gifview: chybí název volby za --',
     'cli.bad_value'   => 'candy-gifview: neplatná hodnota \'{value}\' pro {flag} (očekává se kladné číslo)',
     'cli.too_many'    => 'candy-gifview: neočekávaný argument \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} nepřijímá hodnotu',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval vyžaduje --watch',
     'cli.bad_preset' => 'candy-gifview: neznámá předvolba \'{preset}\' (očekává se solid nebo density)',
     'cli.no_frames' => 'candy-gifview: v \'{path}\' nejsou žádné snímky k přehrání',
     'cli.cannot_play' => 'candy-gifview: nelze přehrát \'{path}\': {reason}',

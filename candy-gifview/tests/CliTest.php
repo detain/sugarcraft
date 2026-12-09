@@ -741,6 +741,32 @@ final class CliTest extends TestCase
     }
 
     /** @return array<string, array{string, string}> */
+    // P3-2c: --watch-interval rides the Player poll seam (C1).
+    public function testWatchIntervalWiresThePlayerCadence(): void
+    {
+        $this->assertSame(0.5, $this->wiredPlayer(['{gif}', '--watch', '--watch-interval=0.5'])->watchInterval);
+
+        // Order is irrelevant: the parse collects, the post-loop guard only
+        // checks the pairing — a cadence token before --watch is legal.
+        $this->assertSame(2.0, $this->wiredPlayer(['{gif}', '--watch-interval=2', '--watch'])->watchInterval);
+
+        // Bare --watch keeps the chicle-parity default (null = the const).
+        $this->assertNull($this->wiredPlayer(['{gif}', '--watch'])->watchInterval);
+    }
+
+    public function testWatchIntervalWithoutWatchIsRefusedLoudly(): void
+    {
+        $gif = $this->gifFixture();
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', $gif, '--watch-interval=0.5'], $stdout, $stderr,
+            static fn (Player $p): int => 0);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('--watch-interval needs --watch', self::drain($stderr));
+        $this->assertSame('', self::drain($stdout), 'refusals never write to stdout');
+    }
+
     public static function refusalCases(): array
     {
         return [
@@ -755,6 +781,13 @@ final class CliTest extends TestCase
             // other `=`-form now; flipping the guard back reddens these.
             'watch armed by empty value' => ['--watch=', 'takes no value'],
             'paused armed by empty value' => ['--paused=', 'takes no value'],
+            // P3-2c: --watch-interval shares the value-taking refusal grammar
+            // (bare and `=`-empty forms ride the shared gate).
+            'zero interval' => ['--watch-interval=0', 'invalid value'],
+            'negative interval' => ['--watch-interval=-2', 'invalid value'],
+            'word interval' => ['--watch-interval=soon', 'invalid value'],
+            'empty interval' => ['--watch-interval=', 'invalid value'],
+            'bare interval' => ['--watch-interval', 'invalid value'],
         ];
     }
 

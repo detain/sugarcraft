@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage'       => 'Aufruf: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
+    'cli.usage'       => 'Aufruf: candy-gifview <gif> [solid|density] [--fps=N] [--speed=N|Nfps|max] [--duration=SECONDS] [--watch] [--watch-interval=SECONDS] [--paused] [--lang=CODE] [--help|-h] [--version|-v]',
     'cli.no_autoload' => 'candy-gifview: composer autoload.php nicht gefunden',
     'cli.bad_flag'    => 'candy-gifview: unbekannte Option --{flag}',
     'cli.empty_flag'  => 'candy-gifview: fehlender Optionsname nach --',
     'cli.bad_value'   => 'candy-gifview: ungültiger Wert \'{value}\' für {flag} (erwartet eine positive Zahl)',
     'cli.too_many'    => 'candy-gifview: unerwartetes Argument \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} erwartet keinen Wert',
+    'cli.interval_without_watch' => 'candy-gifview: --watch-interval erwartet --watch',
     'cli.bad_preset' => 'candy-gifview: unbekanntes Preset \'{preset}\' (erwartet solid oder density)',
     'cli.no_frames' => 'candy-gifview: keine Frames zum Abspielen in \'{path}\'',
     'cli.cannot_play' => 'candy-gifview: konnte \'{path}\' nicht abspielen: {reason}',
