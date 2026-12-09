@@ -156,7 +156,7 @@ The caps — 256 frames, a 2,000,000-pixel logical screen, a 100,000-cell output
 
 | `GifEncoder`      | Pure-PHP GIF89a writer (`SA-P3-2`): `GifEncoder::new()->withLoops($n)->encode($frames)` returns the complete byte stream — header without GCT, per-frame GCE + descriptor + 256-entry LCT + 8-bit LZW. Dirty-rect differencing ships only the changed bounding box per frame (zero-change frames keep a 1×1 rect so delays survive); `withDifferencing(false)` is the full-frame reference mode. Palette quantization is count DESC / RGB ASC with nearest-neighbour snapping (ties lowest index) — host-invariant, golden-pinned. |
 | `GifFrame`        | Value object for one encoder input: row-major 0xRRGGBB pixels + `delayMs`. `fromGdImage()` reads the whole raster in one bulk pass; `new()` takes flat pixels so encoding works without ext-gd. |
-| `PixelRows`       | `@internal` bulk raster reader: `imagebmp()` 24-bit rows (bottom-up + stride undone) — truecolor pixels match the masked `imagecolorat()` value byte-for-byte, palette pixels come back as colour-table resolutions (not indices), which is exactly what the colour-hungry paths need; alpha-carrying canvas paths keep their per-pixel loops on purpose. |
+| `PixelRows`       | `@internal` bulk raster reader via `imagebmp()` (bottom-up + stride undone) — truecolor images come back as 24-bit rows matching the masked `imagecolorat()` value byte-for-byte, and palette images come back as one index byte per pixel, the same integer `imagecolorat()` returns for them; color-table resolution is lazy via `imagecolorsforindex()` inside `colors()`, which is what the color-hungry paths need, while index-keyed paths consume `indexRows()` directly; alpha-carrying canvas paths keep their per-pixel loops on purpose. |
 
 ## Test
 
