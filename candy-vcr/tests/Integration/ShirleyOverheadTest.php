@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Vcr\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Posix\PosixPump;
 use SugarCraft\Pty\PtySystemFactory;
 use SugarCraft\Pty\PumpOptions;
@@ -55,29 +54,6 @@ final class ShirleyOverheadTest extends TestCase
 
     /** Hard cap on the total integration runtime (seconds). */
     private const MAX_TOTAL_SEC = 45.0;
-
-    /**
-     * Per-iteration pump bound (microseconds). PosixPump::run() carries no
-     * internal deadline, so an unbounded iteration whose child stalls hangs
-     * the whole suite instead of failing; one healthy iteration takes well
-     * under a second.
-     */
-    private const RUN_DEADLINE_US = 15_000_000;
-
-    /**
-     * How long a child the pump has let go of may take to be reaped before
-     * the iteration counts as stalled (seconds).
-     */
-    private const REAP_GRACE_SEC = 5.0;
-
-    /**
-     * A wallclock ratio is only meaningful when the bench has the CPU to
-     * itself: on an oversubscribed host the scheduler, not the recorder,
-     * decides the gap (measured 78 % at a load average of about 77 on a
-     * 64-core host, -2.6 % on the same host at load 5). Above this many
-     * runnable tasks per core the benchmark skips instead of asserting.
-     */
-    private const MAX_LOAD_PER_CORE = 1.0;
 
     private function requirePosixBench(): void
     {
@@ -173,49 +149,11 @@ final class ShirleyOverheadTest extends TestCase
             'perf bench must stay under 45 s wallclock',
         );
 
-        // Checked after the bench, not before it: the load
-        // that matters is the load the samples were taken under.
-        $this->skipWhenHostIsOversubscribed($report);
-
         $this->assertLessThan(
             self::OVERHEAD_BUDGET,
             $overhead,
             $report,
         );
-    }
-
-    /**
-     * Skip, rather than fail, a timing ratio sampled on a host whose
-     * one-minute load average exceeds {@see self::MAX_LOAD_PER_CORE} per
-     * core. Hosts without a load average or a core count keep asserting.
-     */
-    private function skipWhenHostIsOversubscribed(string $report): void
-    {
-        $load = \function_exists('sys_getloadavg') ? \sys_getloadavg() : false;
-        $cores = self::onlineCores();
-        if ($load === false || $cores === null) {
-            return;
-        }
-        if ($load[0] > $cores * self::MAX_LOAD_PER_CORE) {
-            $this->markTestSkipped(\sprintf(
-                'host oversubscribed (1-min load %.1f on %d cores); timing ratio is not meaningful: %s',
-                $load[0],
-                $cores,
-                $report,
-            ));
-        }
-    }
-
-    private static function onlineCores(): ?int
-    {
-        $cpuinfo = @\file_get_contents('/proc/cpuinfo');
-        if (\is_string($cpuinfo)) {
-            $n = \preg_match_all('/^processor\s*:/m', $cpuinfo);
-            if (\is_int($n) && $n > 0) {
-                return $n;
-            }
-        }
-        return null;
     }
 
     /**
@@ -237,15 +175,7 @@ final class ShirleyOverheadTest extends TestCase
         $this->assertIsResource($stdin);
         $this->assertIsResource($stdout);
 
-        // stdin is /dev/null, so the pump sees stdin EOF at once and, with
-        // the default 0.3 s grace, returns 0.3 s later whether or not the
-        // child is done. On a loaded host seq outlives that grace, nobody
-        // drains the master any more, seq blocks on a full PTY and a
-        // blocking wait() never returns. Stretch the grace to the run
-        // deadline so only child exit, master EOF or the deadline end it.
-        $opts = (new PumpOptions())
-            ->withStdinEofGraceSec(self::RUN_DEADLINE_US / 1_000_000)
-            ->withPumpDeadlineUs(self::RUN_DEADLINE_US);
+        $opts = new PumpOptions();
         $cassette = null;
         if ($withRecorder) {
             $cassette = \tempnam(\sys_get_temp_dir(), 'shirley-perf-');
@@ -261,20 +191,10 @@ final class ShirleyOverheadTest extends TestCase
             $child,
             $opts,
         );
-        // Reap by polling, never a bare wait(): the pump deadline is an
-        // exit condition, not a kill, so a stalled child would block
-        // wait() forever. One still running after the grace is killed and
-        // the iteration fails.
-        $reapBy = \microtime(true) + self::REAP_GRACE_SEC;
-        while (!$child->exited() && \microtime(true) < $reapBy) {
-            \usleep(100);
-        }
-        $elapsed = \microtime(true) - $start;
-        $stalled = !$child->exited();
-        if ($stalled) {
-            $child->kill(Child::SIGKILL);
+        if (!$child->exited()) {
             $child->wait();
         }
+        $elapsed = \microtime(true) - $start;
 
         \fclose($stdin);
         \fclose($stdout);
@@ -283,13 +203,6 @@ final class ShirleyOverheadTest extends TestCase
         }
         if ($cassette !== null && \file_exists($cassette)) {
             @\unlink($cassette);
-        }
-        if ($stalled) {
-            $this->fail(\sprintf(
-                'seq 100000 under the pump did not exit within %.1f s (recorder %s); child killed',
-                $elapsed,
-                $withRecorder ? 'on' : 'off',
-            ));
         }
         return $elapsed;
     }
