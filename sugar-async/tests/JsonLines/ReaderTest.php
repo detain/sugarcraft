@@ -72,6 +72,17 @@ final class ReaderTest extends TestCase
         self::assertSame(1, $r->takeOversized());
     }
 
+    public function testRetainedTailExactlyAtTheCapIsKeptNotDropped(): void
+    {
+        $r = new Reader(4);
+        self::assertSame([], $r->feed('abcd'));
+        self::assertSame('abcd', $r->partial());
+        self::assertSame(4, $r->pendingBytes());
+        self::assertSame(0, $r->takeOversized());
+        self::assertSame([], $r->feed("ef\n"));
+        self::assertSame(1, $r->takeOversized());
+    }
+
     public function testResetClearsEverything(): void
     {
         $r = new Reader(4);

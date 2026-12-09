@@ -572,6 +572,10 @@ The loop-side primitives that used to be hand-rolled in each app:
 
 `AsyncOps` keeps its public names, now forwarding to `Timeouts` (`withTimeout`, `withDeadline`), `Pending` (`pendingNotice`, `boundWait`) and `Retry` (`retry`). `AsyncCache` evicts the least-recently stored entry when `maxEntries` is exceeded and exposes `generation()`, an epoch advanced by `invalidate()` and `clear()`.
 
+### Framing readers
+
+Two loop-agnostic incremental readers turn raw byte chunks into protocol units; neither touches a loop, a clock or a socket, so they sit under the pumps rather than beside them. `JsonLines\Reader` splits a byte stream on newlines: `feed()` returns the complete lines received so far (a trailing `\r` stays the caller's business), the unfinished tail is retained and never re-scanned, and an optional byte cap drops over-long lines instead of throwing — `takeOversized()` counts them. `SseReader` frames Server-Sent Events the same incremental way: `feed()` and `end()` return `event`/`data` pairs, blank lines dispatch, comment lines keep connections warm and unknown fields like `id:` are ignored per the port's own contract, a lone `\r` at a chunk edge is held until the next byte decides whether it was half of a CRLF pair, and the same drop-not-throw cap guards the framing lines. Both moved here or were introduced here in P3-10; `sugar-mcp-client`'s `JsonLines::reader()` factory now mints the async-home reader.
+
 ## AsyncCache
 
 `AsyncCache` is a generic, loop-free cache-aside primitive — loop-free meaning
