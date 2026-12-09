@@ -554,18 +554,19 @@ final class WindowsTaskKillTest extends TestCase
 
     /**
      * Each row: the fake /proc pids taskkill's walk removes, the pids whose
-     * own SIGKILL is refused, and the script's expected exit.
+     * own SIGKILL is refused, the script's expected exit, and the Windows
+     * pids the TerminateProcess backstop must name (in /proc order).
      *
-     * @return array<string, array{list<int>, list<int>, int}>
+     * @return array<string, array{list<int>, list<int>, int, list<int>}>
      */
     public static function groupLeavers(): array
     {
         return [
             // The review scenario: the walk took bash, the group signal found
             // no member, and a sleep under its own pgid is still alive.
-            'a descendant outside the group whose signal fails' => [[100], [200], 2],
-            'a descendant outside the group that is signalled' => [[100], [], 0],
-            'every process already gone after the walk' => [[100, 200, 400], [], 0],
+            'a descendant outside the group whose signal fails' => [[100, 500], [200], 2, [7171, 7272]],
+            'a descendant outside the group that is signalled' => [[100, 500], [], 0, [7171, 7272]],
+            'every process already gone after the walk' => [[100, 200, 400, 500], [], 0, []],
         ];
     }
 
@@ -575,8 +576,13 @@ final class WindowsTaskKillTest extends TestCase
      * pgid) was never signalled or checked, the walk was skipped and the
      * result narrated "the command and its process group were killed" while
      * that member ran on. The script now records the MSYS descendants of the
-     * bash it found before anything dies, signals each one by pid, and exits
-     * 2 while a refused one is still listed.
+     * bash it found before anything dies, signals each one outside the group
+     * by pid, and exits 2 while a refused one is still listed.
+     *
+     * CIF-9-WIN-FIX: 500 is a descendant inside the group, so the group kill
+     * is its only signal and it is never signalled again by pid; every
+     * recorded member still listed after the signals is terminated by its
+     * Windows pid.
      *
      * The script runs for real under bash against a fake /proc (its paths
      * rewritten to a temp dir), a stand-in taskkill on PATH and a `kill`
@@ -584,10 +590,87 @@ final class WindowsTaskKillTest extends TestCase
      *
      * @param list<int> $walked
      * @param list<int> $refused
+     * @param list<int> $terminated
      */
     #[\PHPUnit\Framework\Attributes\Group('posix-only')]
     #[\PHPUnit\Framework\Attributes\DataProvider('groupLeavers')]
-    public function testADescendantThatLeftTheGroupIsSignalledAndCheckedByPid(array $walked, array $refused, int $expectedExit): void
+    public function testADescendantThatLeftTheGroupIsSignalledAndCheckedByPid(
+        array $walked,
+        array $refused,
+        int $expectedExit,
+        array $terminated,
+    ): void {
+        // 100 is the MSYS bash (winpid 7070); 200 is its backgrounded sleep
+        // under its own pgid; 400 is 200's child; 500 is a sleep inside the
+        // group; 300 is unrelated.
+        $procs = [
+            100 => [7070, 100, 1],
+            200 => [7171, 200, 100],
+            400 => [7272, 400, 200],
+            500 => [7474, 100, 100],
+            300 => [7373, 300, 1],
+        ];
+        // The group signal always fails here, as it does once the walk has
+        // taken every member still in the group.
+        [$exit, $killed, $taskkills, $stderr] = $this->runMsysScriptAgainstFakeProc($procs, $walked, $refused, false);
+
+        self::assertSame($expectedExit, $exit, 'the step\'s verdict: ' . $stderr);
+        self::assertSame('-100', $killed[0] ?? null, 'the group signal goes out first');
+        foreach (['200', '400'] as $descendant) {
+            self::assertContains($descendant, $killed, "descendant {$descendant} is signalled by pid");
+        }
+        self::assertNotContains('300', $killed, 'a process outside the tree is never signalled');
+        self::assertNotContains('500', $killed, 'a group member is signalled by the group kill only');
+        self::assertNotContains('100', $killed, 'the bash is signalled by the group kill only');
+        self::assertSame('/T /F /PID 7070', $taskkills[0] ?? null, 'the walk runs first');
+        self::assertSame(
+            $terminated === [] ? null : '/F /PID ' . \implode(' /PID ', $terminated),
+            $taskkills[1] ?? null,
+            'members still listed are terminated by their Windows pid, and nobody else',
+        );
+    }
+
+    /**
+     * CIF-9-WIN-FIX, the windows-smoke timeout leg's shape: bash and both
+     * backgrounded sleeps share one group, and the group signal lands. The
+     * async port also signalled each sleep by pid right after the group
+     * kill, a second SIGKILL to a process already handling the first, and
+     * CI run 48209200983 saw both sleep.exe outlive a step that answered
+     * "killed". Each member now gets one SIGKILL, and the sleeps still
+     * listed after it are terminated by Windows pid before the step exits 0.
+     * 600 is in another group and is never named.
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    public function testAGroupMemberGetsOneSignalAndIsTerminatedByWinpidWhileStillListed(): void
+    {
+        $procs = [
+            100 => [7070, 100, 1],
+            200 => [7171, 100, 100],
+            201 => [7172, 100, 100],
+            600 => [7676, 600, 1],
+        ];
+        [$exit, $killed, $taskkills, $stderr] = $this->runMsysScriptAgainstFakeProc($procs, [100], [], true);
+
+        self::assertSame(0, $exit, 'the step\'s verdict: ' . $stderr);
+        self::assertSame(['-100'], $killed, 'the group kill is the only signal: no member is signalled twice');
+        self::assertSame(['/T /F /PID 7070', '/F /PID 7171 /PID 7172'], $taskkills);
+    }
+
+    /**
+     * Run the MSYS step's script under a real bash against a fake /proc.
+     *
+     * $procs maps an MSYS pid to [winpid, pgid, ppid]; the stand-in taskkill
+     * logs its argv and removes the $walked entries; the `kill` function
+     * logs every target and refuses the $refused pids, and the group signal
+     * succeeds only when $groupSucceeds. The pid handed to the script is
+     * 7070, the winpid of /proc/100.
+     *
+     * @param array<int, array{int, int, int}> $procs
+     * @param list<int> $walked
+     * @param list<int> $refused
+     * @return array{int, list<string>, list<string>, string}
+     */
+    private function runMsysScriptAgainstFakeProc(array $procs, array $walked, array $refused, bool $groupSucceeds): array
     {
         $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
         if ($bash === '') {
@@ -598,11 +681,9 @@ final class WindowsTaskKillTest extends TestCase
         $fake = $dir . '/proc';
         $bin = $dir . '/bin';
         $log = $dir . '/killed';
+        $taskkillLog = $dir . '/taskkill';
         self::assertTrue(\mkdir($fake, 0777, true));
         self::assertTrue(\mkdir($bin));
-        // 100 is the MSYS bash (winpid 7070); 200 is its backgrounded sleep
-        // under its own pgid; 400 is 200's child; 300 is unrelated.
-        $procs = [100 => [7070, 100, 1], 200 => [7171, 200, 100], 400 => [7272, 400, 200], 300 => [7373, 300, 1]];
         foreach ($procs as $pid => [$winpid, $pgid, $ppid]) {
             \mkdir($fake . '/' . $pid);
             \file_put_contents("{$fake}/{$pid}/winpid", "{$winpid}\n");
@@ -615,33 +696,39 @@ final class WindowsTaskKillTest extends TestCase
                 \touch("{$fake}/{$pid}/refuse");
             }
         }
-        \file_put_contents($bin . '/taskkill', "#!/bin/sh\nfor f in \"\$FAKE\"/*/walked; do [ -e \"\$f\" ] && rm -rf \"\${f%/walked}\"; done\nexit 0\n");
+        \file_put_contents(
+            $bin . '/taskkill',
+            "#!/bin/sh\necho \"\$*\" >> \"\$TASKKILL_LOG\"\n"
+                . "for f in \"\$FAKE\"/*/walked; do [ -e \"\$f\" ] && rm -rf \"\${f%/walked}\"; done\nexit 0\n",
+        );
         \chmod($bin . '/taskkill', 0755);
 
-        // The group signal always fails here, as it does once the walk has
-        // taken every member still in the group.
         $stub = 'kill() { [ "$1" = -9 ] && shift; [ "$1" = -- ] && shift; echo "$1" >> "$LOG"; '
-            . 'case "$1" in -*) return 1;; esac; [ -e "$FAKE/$1" ] || return 1; '
+            . 'case "$1" in -*) ' . ($groupSucceeds ? 'return 0' : 'return 1') . ';; esac; [ -e "$FAKE/$1" ] || return 1; '
             . '[ -e "$FAKE/$1/refuse" ] && return 1; return 0; }; ';
         $argv = WindowsTaskKill::msysGroupKillArgv(7070, $bash);
         $argv[2] = $stub . \str_replace('/proc/', $fake . '/', $argv[2]);
 
         try {
-            $env = ['PATH' => $bin . ':' . (string) \getenv('PATH'), 'FAKE' => $fake, 'LOG' => $log];
+            $env = [
+                'PATH' => $bin . ':' . (string) \getenv('PATH'),
+                'FAKE' => $fake,
+                'LOG' => $log,
+                'TASKKILL_LOG' => $taskkillLog,
+            ];
             $process = \proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
             self::assertIsResource($process);
             \fclose($pipes[0]);
             $stderr = (string) \stream_get_contents($pipes[2]);
             \fclose($pipes[1]);
             \fclose($pipes[2]);
+            $exit = \proc_close($process);
 
-            self::assertSame($expectedExit, \proc_close($process), 'the step\'s verdict: ' . $stderr);
-            $killed = \is_file($log) ? \explode("\n", \trim((string) \file_get_contents($log))) : [];
-            self::assertSame('-100', $killed[0] ?? null, 'the group signal goes out first');
-            foreach (['200', '400'] as $descendant) {
-                self::assertContains($descendant, $killed, "descendant {$descendant} is signalled by pid");
-            }
-            self::assertNotContains('300', $killed, 'a process outside the tree is never signalled');
+            $read = static fn (string $file): array => \is_file($file)
+                ? \explode("\n", \trim((string) \file_get_contents($file)))
+                : [];
+
+            return [$exit, $read($log), $read($taskkillLog), $stderr];
         } finally {
             \exec('rm -rf ' . \escapeshellarg($dir) . ' 2>&1');
         }

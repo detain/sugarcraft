@@ -591,10 +591,30 @@ final class WindowsTaskKill
      * pgid) is reached by its MSYS parent link instead, so before anything
      * dies the script also records every MSYS descendant of the process it
      * found (/proc/<pid>/ppid, followed to a fixed point) and SIGKILLs each
-     * one by pid after the group. Only shell builtins sit on the /proc lookup
-     * and the descendant scan, so neither spawns anything per entry. Not
-     * verified on Windows: that MSYS /proc carries `ppid` with the MSYS
-     * parent's pid is from the Cygwin documentation, not a measured run.
+     * one that is outside the group by pid after the group. Only shell
+     * builtins sit on the /proc lookup and the descendant scan, so neither
+     * spawns anything per entry. Not verified on Windows: that MSYS /proc
+     * carries `ppid` with the MSYS parent's pid is from the Cygwin
+     * documentation, not a measured run.
+     *
+     * Each MSYS process gets one SIGKILL. A member of the group is signalled
+     * by the group kill only, never again by pid (CIF-9-WIN-FIX): the async
+     * port signalled every recorded descendant by pid right after the group
+     * kill, so each backgrounded sleep of the windows-smoke timeout leg got a
+     * second SIGKILL while it was still handling the first, and CI run
+     * 48209200983 then saw both sleep.exe alive at the census after a step
+     * that answered "killed", gone again by the next test a few seconds
+     * later. The group kill alone was what the pre-port script sent, and
+     * that script passed every windows-smoke run. The MSYS signal is also
+     * delivered through the target's own signal thread, so after the signals
+     * every recorded member still listed in /proc under the Windows pid it
+     * had before the kill is terminated by that pid with `taskkill /F`
+     * (TerminateProcess, which needs nothing from the target). A pid is
+     * used only while /proc still maps the member to it, so a pid Windows
+     * has already handed to another process is never named. Why a second
+     * SIGKILL delays an MSYS exit, and whether the census sees what /proc
+     * no longer lists, are not measured: the CI windows-latest job is the
+     * check.
      *
      * Exits: 0 means every signal went out, or each one that failed did so
      * because its target is no longer listed (no group member left, no
@@ -692,9 +712,16 @@ final class WindowsTaskKill
         . 'case "$k" in *" $i "*) continue;; esac; '
         . 'read -r a < "$d/ppid" 2>/dev/null || continue; '
         . 'case "$k" in *" $a "*) k="$k$i "; n=1;; esac; done; done; '
+        . 'o=; x=; for d in /proc/[0-9]*; do i=${d#/proc/}; p=; read -r p < "$d/pgid" 2>/dev/null; '
+        . 'case "$k" in *" $i "*) [ -n "$p" ] && [ "$p" = "$g" ] || o="$o $i";; '
+        . '*) [ -n "$p" ] && [ "$p" = "$g" ] || continue;; esac; '
+        . 'read -r y < "$d/winpid" 2>/dev/null && x="$x $i:$y"; done; '
         . 'MSYS_NO_PATHCONV=1 taskkill /T /F /PID "$w" >/dev/null 2>&1; '
         . 'u=; kill -9 -- "-$g" 2>/dev/null || u=-; '
-        . 'for i in $k; do kill -9 "$i" 2>/dev/null || u="$u $i"; done; '
+        . 'for i in $o; do kill -9 "$i" 2>/dev/null || u="$u $i"; done; '
+        . 't=; for e in $x; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
+        . '[ -n "$y" ] && [ "$y" = "${e#*:}" ] && t="$t /PID $y"; done; '
+        . '[ -z "$t" ] || MSYS_NO_PATHCONV=1 taskkill /F $t >/dev/null 2>&1; '
         . '[ -z "$u" ] && exit 0; '
         . 'for i in $u; do [ "$i" = - ] || [ ! -e "/proc/$i" ] || exit 2; done; '
         . 'case "$u" in -*) for d in /proc/[0-9]*; do '
