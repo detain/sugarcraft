@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Overlay;
 
+use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Top\Input\KeyName;
 use SugarCraft\Top\Msg\QuitRequestMsg;
 use SugarCraft\Top\View\Banner;
 use SugarCraft\Top\View\Logo;
 use SugarCraft\Top\View\Surface;
+use SugarCraft\Widgets\Menu\Menu;
+use SugarCraft\Widgets\Menu\MenuItem;
+use SugarCraft\Widgets\Menu\MenuSelectedMsg;
 
 /**
  * btop's main menu: the banner over three block-letter entries — Options,
@@ -25,6 +30,10 @@ use SugarCraft\Top\View\Surface;
  *
  * The entries are btop's own box-drawing artwork (menu_normal /
  * menu_selected), so they read in English whatever the locale.
+ *
+ * The selection and its wrapping walk are a sugar-widgets {@see Menu}
+ * over three leaf rows (ids {@see IDS}); this class translates btop's key
+ * names onto its Up / Down / Enter and paints the artwork from its cursor.
  *
  * Mirrors aristocratos/btop Menu::mainMenu (src/btop_menu.cpp:1219-1296).
  */
@@ -78,14 +87,25 @@ final class MainMenu implements Overlay
     /** btop colors_normal: "#CC", "#AA", "#80" (grey shorthand). */
     private const NORMAL_GREYS = [0xCC, 0xAA, 0x80];
 
+    /** The row ids of the {@see Menu}, by entry. */
+    private const IDS = [self::OPTIONS => 'options', self::HELP => 'help', self::QUIT => 'quit'];
+
+    /** The entry under the cursor: {@see OPTIONS}, {@see HELP} or {@see QUIT}. */
+    public readonly int $selected;
+
     private function __construct(
-        public readonly int $selected = 0,
+        public readonly Menu $menu,
     ) {
+        $this->selected = $menu->cursor()->index();
     }
 
     public static function new(): self
     {
-        return new self();
+        return new self(Menu::new([
+            MenuItem::new('Options', self::IDS[self::OPTIONS]),
+            MenuItem::new('Help', self::IDS[self::HELP]),
+            MenuItem::new('Quit', self::IDS[self::QUIT]),
+        ]));
     }
 
     public function capturesInput(): bool
@@ -159,32 +179,45 @@ final class MainMenu implements Overlay
         if (str_starts_with($key, 'button_')) {
             $pick = (int) substr($key, 7);
 
-            return $pick === $this->selected ? $this->enter() : OverlayResult::keep(new self($pick));
+            return $pick === $this->selected ? $this->enter() : OverlayResult::keep(new self($this->menu->openAt($pick)));
         }
         if (in_array($key, ['enter', 'space'], true)) {
             return $this->enter();
         }
         if (in_array($key, ['down', 'tab', 'mouse_scroll_down', 'j'], true)) {
-            return OverlayResult::keep(new self($this->selected + 1 > 2 ? 0 : $this->selected + 1));
+            return $this->step(KeyType::Down);
         }
         if (in_array($key, ['up', 'shift_tab', 'mouse_scroll_up', 'k'], true)) {
-            return OverlayResult::keep(new self($this->selected - 1 < 0 ? 2 : $this->selected - 1));
+            return $this->step(KeyType::Up);
         }
 
         return OverlayResult::keep($this);
     }
 
+    /** One wrapping Up or Down on the {@see Menu}. */
+    private function step(KeyType $key): OverlayResult
+    {
+        $step = $this->menu->step(new KeyMsg($key));
+
+        return OverlayResult::keep($step->changed() ? new self($step->menu()) : $this);
+    }
+
     /** btop MainEntering: Options / Help switch on top (the menu returns reset), Quit quits. */
     private function enter(): OverlayResult
     {
+        $cmd = $this->menu->step(new KeyMsg(KeyType::Enter))->cmd();
+        $chosen = $cmd === null ? null : $cmd();
+        if (!$chosen instanceof MenuSelectedMsg) {
+            return OverlayResult::keep($this);
+        }
         // The App answers with its quit Cmd (config save first). Named rather
         // than inlined: sugar-core's descriptor census reads the argument of
         // anything called close(), and has no word for a closure literal.
         $quit = static fn (): Msg => new QuitRequestMsg();
 
-        return match ($this->selected) {
-            self::OPTIONS => new OverlayResult(self::new(), null, Menus::options()),
-            self::HELP => new OverlayResult(self::new(), null, Menus::help()),
+        return match ($chosen->id) {
+            self::IDS[self::OPTIONS] => new OverlayResult(self::new(), null, Menus::options()),
+            self::IDS[self::HELP] => new OverlayResult(self::new(), null, Menus::help()),
             default => OverlayResult::close($quit),
         };
     }
