@@ -20,6 +20,7 @@ use SugarCraft\Image\Scale;
 use SugarCraft\Image\Symbol\CanvasMode;
 use SugarCraft\Image\Symbol\SymbolMap;
 use SugarCraft\Image\TermDb;
+use SugarCraft\Releases\PharVersion;
 
 /**
  * Command-line entry point: parse argv, detect the terminal (or honor the
@@ -55,6 +56,9 @@ final class Cli
     /** Last-resort answer for non-Composer runtime shapes (see runningVersion). */
     public const VERSION = '0.1.0';
 
+    /** The tag family this app's stamps live in (shared with the phar builder). */
+    public const TAG_PREFIX = 'candy-image/';
+
     /**
      * The version this run reports: the phar archive's build stamp when
      * executing inside one (InstalledVersions lies under the frozen
@@ -66,7 +70,7 @@ final class Cli
      */
     public static function runningVersion(): string
     {
-        return Support\Version::resolve(\Phar::running(false) ?: '', self::installedVersion());
+        return PharVersion::new(self::TAG_PREFIX, self::installedVersion())->withPharPath(\Phar::running(false))->current();
     }
 
     /**
