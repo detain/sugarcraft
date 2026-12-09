@@ -887,6 +887,7 @@ candy-code/tests/Tools/GenerateVideoTest.php	0.174	20
 candy-code/tests/Tui/SessionPickerGoldenTest.php	0.172	14
 candy-code/tests/Chat/FastCommandTest.php	0.170	18
 candy-code/tests/Tui/DirectoryPickerTest.php	0.169	12
+candy-code/tests/Tui/Keys/KeyReferenceTest.php	0.168	8
 candy-code/tests/Server/GatewayForwardDeadlineTest.php	0.166	1
 candy-code/tests/Config/Settings/SettingsWriterTest.php	0.166	57
 candy-code/tests/Chat/MentionFilePopupTest.php	0.166	12
