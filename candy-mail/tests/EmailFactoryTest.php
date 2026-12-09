@@ -49,7 +49,7 @@ final class EmailFactoryTest extends TestCase
         }
     }
 
-    public function testWithAttachmentUsesPathForMimeDetection(): void
+    public function testWithAttachmentTypesByTheDisplayedFilename(): void
     {
         $tmp = \tempnam(\sys_get_temp_dir(), 'sp-');
         \file_put_contents($tmp, 'plain text content');

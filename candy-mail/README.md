@@ -65,8 +65,7 @@ store, or manage an inbox.
   translated error messages (the CLI translates at startup; library errors route through
   the same facade — see [Internationalisation](#internationalisation))
 - **PHP 8.3+** — pure PHP. The composer `suggest` entries are honestly scoped:
-  `ext-curl` is needed only for the Resend and Mailgun transports, `ext-fileinfo` improves
-  automatic MIME detection for path attachments, and `ext-openssl` is required for
+  `ext-curl` is needed only for the Resend and Mailgun transports and `ext-openssl` is required for
   TLS — without it the SMTP transport refuses every encrypted connection (STARTTLS
   and port-465 alike); only plain, unencrypted SMTP works without it.
 
@@ -139,11 +138,10 @@ composer global require sugarcraft/candy-mail
 | Any TLS — STARTTLS or port-465 implicit | `ext-openssl` | named refusal (`smtp.openssl_missing`) before dialling; only plain SMTP works |
 | The Resend transport | `ext-curl` | named refusal (`resend.curl_missing`) at send time; SMTP is unaffected |
 | The Mailgun transport | `ext-curl` | named refusal (`mailgun.curl_missing`) at send time; SMTP is unaffected |
-| MIME types for path attachments | `ext-fileinfo` | sniffing degrades to the extension-suffix table (`Attachment::EXT_TO_MIME`), unknown suffixes become `application/octet-stream` — sends still work |
 | The forked fake-server test legs | `pcntl` (dev only) | dialogue suites skip (or fail loudly under `CANDY_MAIL_REQUIRE_DIALOGUE_TESTS=1`) |
 
-Check what your interpreter has: `php -m | grep -E 'curl|openssl|fileinfo'`. On Debian and
-Ubuntu the three ship as `sudo apt install php8.3-curl php8.3-openssl php8.3-fileinfo`
+Check what your interpreter has: `php -m | grep -E 'curl|openssl'`. On Debian and
+Ubuntu the two ship as `sudo apt install php8.3-curl php8.3-openssl`
 (other distros carry the same extension names through their PHP package manager).
 
 ## Quick Start
@@ -248,6 +246,14 @@ $email2 = new Email(
     attachments: [Attachment::fromContent($csvBytes, 'report.csv', 'text/csv')],
 );
 ```
+
+A path attachment's Content-Type comes from a file suffix alone: a suffix in the built-in
+table (`txt`, `pdf`, `png`, `docx`, ...) maps to its recorded type and any other suffix becomes
+`application/octet-stream`. The displayed filename's suffix is checked first, because that is
+what the recipient's mail client goes by, and the path's suffix fills in when the displayed name
+has none the table knows. The file's bytes are never sniffed, so the same attachment gets the
+same type on every host. To send a different type, read the bytes yourself and pass the type to
+`Attachment::fromContent()`.
 
 > **Note:** `--attach` / `withAttachment()` read arbitrary local paths. The caller is responsible for validating that passed paths are trusted. No path allow-list is enforced by design.
 
