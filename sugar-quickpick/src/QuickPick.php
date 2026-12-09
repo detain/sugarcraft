@@ -117,6 +117,26 @@ final class QuickPick
      */
     private int $anchorDropped = 0;
 
+    /**
+     * P2-10 narrowing (rank 59): the raw filter text of the last substring
+     * pass, and the corpus orders whose folded value contained that pass's
+     * needle — the complete substring-hit set, BEFORE the anchor rule and
+     * the host predicate were applied. When a keystroke only EXTENDS the
+     * previous text, the next walk can start from these survivors: case
+     * folding in mb_strtolower is a context-free per-codepoint map, so the
+     * folded previous needle is a prefix of the folded new needle, and any
+     * value containing the new needle must also contain the old one. The
+     * seed is therefore a superset of the true hits, the per-item
+     * {@see mb_strpos()} still decides every one, and the output stays
+     * byte-identical to a full-corpus walk. Reset whenever a pass cannot
+     * chain: the empty-text and ranker paths, withItems() corpus swaps, and
+     * the show()/clear() resets that assign filtered state directly.
+     */
+    private ?string $narrowFrom = null;
+
+    /** @var list<int> corpus orders, ascending — the last pass's full hit set */
+    private array $narrowOrders = [];
+
     private bool $isShown = false;
 
     /** 0-based cursor index within filteredItems. */
@@ -270,6 +290,10 @@ final class QuickPick
         $clone->widthMemo->invalidateItems();
         $clone->allItems = $clone->coerceItems($items);
         $clone->installCorpusMemos();
+        // P2-10: corpus orders just changed meaning — the old survivor list
+        // indexes a corpus that no longer exists. Force the next pass full.
+        $clone->narrowFrom   = null;
+        $clone->narrowOrders = [];
         // Early exit when no filter active — avoid applyFilter() overhead for the common empty-text case.
         $clone->filteredItems = $clone->filterText === ''
             ? $clone->allItems
@@ -695,6 +719,9 @@ final class QuickPick
         $clone->isShown = true;
         $clone->cursor  = 0;
         $clone->filterText = '';
+        // P2-10: direct state assignment bypasses applyFilter — drop the stale seed.
+        $clone->narrowFrom   = null;
+        $clone->narrowOrders = [];
         $clone->filteredItems = $clone->allItems;
         return $clone;
     }
@@ -786,6 +813,9 @@ final class QuickPick
         $clone = clone $this;
         $clone->widthMemo->invalidate();
         $clone->filterText = '';
+        // P2-10: direct state assignment bypasses applyFilter — drop the stale seed.
+        $clone->narrowFrom   = null;
+        $clone->narrowOrders = [];
         $clone->filteredItems = $clone->allItems;
         $clone->cursor = 0;
         return $clone;
@@ -1290,6 +1320,9 @@ final class QuickPick
         if ($text === '') {
             // Single-pass collect — avoids array_filter + array_values creating two intermediate arrays.
             $this->anchorDropped = 0; // no needle, no bias to drop anything
+            // P2-10: no prior substring pass to extend — drop the narrowing seed.
+            $this->narrowFrom   = null;
+            $this->narrowOrders = [];
             $filtered = [];
             foreach ($this->allItems as $item) {
                 if ($fn($item)) {
@@ -1300,6 +1333,11 @@ final class QuickPick
         }
         if ($this->ranker !== null) {
             $this->anchorDropped = 0; // the ranker replaces the anchor rule entirely
+            // P2-10: ranked passes produce an reordered, score-thresholded
+            // set — not a substring-hit superset — so they neither chain
+            // forward nor seed a later substring walk.
+            $this->narrowFrom   = null;
+            $this->narrowOrders = [];
             return $this->applyRankedFilter($this->ranker, $text);
         }
         // The anchor rule is computed in CODEPOINTS, not bytes: a multibyte
@@ -1315,15 +1353,29 @@ final class QuickPick
         // rejected (a host-predicate rejection is not the bias's doing).
         $substringHits = 0;
         $anchored      = 0;
+        // P2-10 (rank 59): when this text strictly extends the previous
+        // substring pass, walk only that pass's survivors — they are the
+        // complete hit set for a needle that is a prefix of this one, so
+        // nothing reachable is skipped and the mb_strpos below still judges
+        // every candidate. The seed stays corpus-ascending because hits are
+        // appended in walk order, keeping the result byte-identical to the
+        // full walk.
+        $canNarrow = $this->narrowFrom !== null
+            && $this->narrowFrom !== ''
+            && \str_starts_with($text, $this->narrowFrom);
+        $orders    = $canNarrow ? $this->narrowOrders : \array_keys($this->foldedMemo);
+        $hits      = [];
         // -009: the folded spelling and codepoint length are the corpus
         // memo built at install; a keystroke now pays only one mb_strpos
         // per item plus the host predicate — no per-keystroke fold of the
         // whole corpus.
-        foreach ($this->foldedMemo as $order => $memo) {
-            $pos = \mb_strpos($memo['folded'], $lower, 0, 'UTF-8');
+        foreach ($orders as $order) {
+            $memo = $this->foldedMemo[$order];
+            $pos  = \mb_strpos($memo['folded'], $lower, 0, 'UTF-8');
             if ($pos === false) {
                 continue;
             }
+            $hits[] = $order;
             $substringHits++;
             $isAnchored = $pos * 2 < $memo['length'];
             if ($isAnchored) {
@@ -1334,6 +1386,8 @@ final class QuickPick
             }
         }
         $this->anchorDropped = $substringHits - $anchored;
+        $this->narrowFrom    = $text;
+        $this->narrowOrders  = $hits;
         return $filtered;
     }
 
