@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Flappy\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Flappy\Support\Version;
+use SugarCraft\Releases\PharVersion;
 
 /**
  * The phar packaging contract, pinned WITHOUT building an archive inside the
@@ -18,11 +18,12 @@ use SugarCraft\Flappy\Support\Version;
  *     '/x.phar/entry' path is refused by is_file()).
  *  2. The build script fails fast (exit 2, usage on stderr, stdout clean) on
  *     options it does not know — the door its guard wording relies on.
- *  3. Support\Version answers CURRENT outside an archive, refuses every
- *     un-stampable path with null, and judges the stamp itself as a pure
- *     function: CURRENT is overridden ONLY under a stamped phar — and the
- *     stamped-positive arm of current() runs from INSIDE a synthetic
- *     archive (flappy-30);
+ *  3. the runtime reader — the vendored sugar-releases PharVersion (P3-8c
+ *     retired the app-side copy) — consumes exactly the metadata['version']
+ *     field the builder stamps (DST-1), and the builder's grammar gate and
+ *     the describe --match filter agree with the consumer's tag prefix;
+ *     the consumer-side stamp legs (CURRENT fallback, line bytes,
+ *     from-inside override) live in tests/VersionTest.php (flappy-30);
  *  4. the RENAMED, suffix-less archive boots through the Phar::mapPhar()
  *     door, whose alias the builder stamps — both sides pinned, and a
  *     faithful stub subprocess actually executes it (flappy-34).
@@ -201,73 +202,148 @@ final class PharBuildScriptTest extends TestCase
         self::assertSame('', $out, 'refusals are stderr-only; stdout stays clean');
     }
 
-    public function testVersionAnswersCurrentOutsideAnArchiveAndNullForUnopenablePaths(): void
+    public function testTheBuilderRefusesAnUnstampableVersionBeforeAnyBuildWork(): void
     {
-        self::assertSame('', Version::hostArchive(), 'a phpunit process never lives inside an archive');
-        self::assertSame(Version::CURRENT, Version::current(), 'outside an archive CURRENT is the whole answer');
-        self::assertSame("candy-flappy " . Version::CURRENT . "\n", Version::line());
+        // The grammar gate is the FIRST thing an explicit --version= meets:
+        // the refusal must not leak a phar.readonly complaint behind it,
+        // and stdout stays clean — the same door the unknown-option pin
+        // guards. A 'release-0.2' stamp is exactly what the old builder
+        // accepted and the runtime reader would then silently drop.
+        [$exit, $out, $err] = self::runBuild(['--version=release-0.2']);
 
-        self::assertNull(Version::fromPharMetadata(''), 'an empty path is a refusal, not an error');
-        $junk = tempnam(sys_get_temp_dir(), 'pharjunk');
-        self::assertIsString($junk);
-        file_put_contents($junk, 'not a phar');
-        try {
-            self::assertNull(Version::fromPharMetadata($junk), 'an unreadable archive answers null, never throws');
-        } finally {
-            @unlink($junk);
-        }
+        self::assertSame(2, $exit, 'an un-stampable explicit version must refuse with exit 2, got: ' . $err);
+        self::assertStringContainsString('not consumable', $err);
+        self::assertStringNotContainsString('phar.readonly', $err, 'the grammar gate must sit BEFORE the readonly guard');
+        self::assertSame('', $out, 'refusals are stderr-only; stdout stays clean');
     }
 
-    public function testTheStampJudgementIsAPureFunctionOverMetadata(): void
+    public function testAStampedArchiveFeedsTheVendoredReader(): void
     {
-        self::assertSame('v1.2.3', Version::versionFromMetadata(['version' => 'candy-flappy/v1.2.3']), 'the release namespace is decoration, stripped for the report');
-        self::assertSame('dev-test1', Version::versionFromMetadata(['version' => 'dev-test1']), 'an explicit build stamp is reported verbatim — no self-update means no ordering to fail closed on');
-        self::assertNull(Version::versionFromMetadata(['version' => 'dev-build']), 'the working-tree sentinel is not a version');
-        self::assertNull(Version::versionFromMetadata([]), 'a stamp-less manifest answers null');
-        self::assertNull(Version::versionFromMetadata(['version' => 42]), 'a stamp of the wrong type answers null');
-        self::assertNull(Version::versionFromMetadata(null), 'getMetadata() answering null is a refusal, not an error');
-    }
-
-    public function testAStampedArchiveDrivesCurrentFromInsideIt(): void
-    {
-        // flappy-30 (finding -033): the positive arm of current(). Every
-        // other leg asserts Version from OUTSIDE an archive — the exact
-        // shape where it must answer CURRENT — so the one branch the class
-        // exists to serve (a stamped archive overrides CURRENT) was never
-        // executed. A synthetic child build (gifview's precedent) stamps
-        // candy-flappy's REAL Version.php into a minimal archive; a second
-        // child loads the class from the phar:// stream, where
-        // Phar::running() answers the archive path, and current() must
-        // report the stripped stamp — not CURRENT, not the raw tag.
-        $built = self::stampArchive('candy-flappy/v9.9.9');
+        // The builder->reader chain, end to end: whatever metadata a build
+        // stamps, the vendored PharVersion reads back stripped to the bare
+        // reportable identity. The old lenient app copy kept the 'v'; the
+        // strict family grammar strips it (the P3-8c delta candy-gifview
+        // landed first).
+        $built = self::stampArchive('candy-flappy/v1.2.3');
         if ($built === null) {
             $this->markTestSkipped('phar.readonly=0 unavailable even in a child — archive stamp legs cannot run here');
         }
 
-        // In-process read: opening an archive is allowed under phar.readonly,
-        // so the metadata leg round-trips without a second boot. The tag
-        // prefix strips; the 'v' is kept (the grammar versionFromMetadata
-        // already pins above).
-        self::assertSame('v9.9.9', Version::fromPharMetadata($built), 'the release namespace must strip on the round trip');
-
-        // From inside: require the packed class and let current() discover
-        // its host archive itself. A current() that ignored the stamp (the
-        // DST-1 lie) answers 'dev-master' here and reddens this assert.
-        $child = proc_open(
-            [PHP_BINARY, '-r', 'require ' . var_export('phar://' . $built . '/version.php', true)
-                . '; echo \\SugarCraft\\Flappy\\Support\\Version::current();'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
+        self::assertSame(
+            '1.2.3',
+            PharVersion::fromPharMetadata('candy-flappy/', PharVersion::readMetadata($built)),
+            'the tag prefix and the v both strip on the round trip'
         );
-        self::assertIsResource($child);
-        $out = (string) stream_get_contents($pipes[1]);
-        $err = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($child);
+        self::assertSame(
+            'dev-abcdefa',
+            PharVersion::normalizeStamp('candy-flappy/', 'dev-abcdefa'),
+            'a dev-<hex> identity is reportable verbatim'
+        );
+        self::assertSame(
+            'dev-build',
+            PharVersion::normalizeStamp('candy-flappy/', 'candy-flappy/dev-build'),
+            'the working-tree sentinel self-identifies rather than falling back — an honest identity, not a fake release'
+        );
+    }
 
-        self::assertSame(0, $code, 'the from-inside child must boot cleanly, got: ' . $err);
-        self::assertSame('v9.9.9', $out, 'inside a stamped phar, current() must report the stamp');
+    public function testTheVendoredReaderCarriesTheGrammarTheBuilderGatesOn(): void
+    {
+        $vendored = self::readVendoredPharVersion();
+
+        // The builder gate calls isStampable and the consumer calls
+        // normalizeStamp/fromPharMetadata on the SAME vendored bytes; if
+        // the dependency ever vendors a different shape, these pins name
+        // it before a silent grammar drift can.
+        self::assertStringContainsString('public static function normalizeStamp', $vendored);
+        self::assertStringContainsString('public static function isStampable', $vendored);
+        self::assertStringContainsString('fromPharMetadata', $vendored);
+        self::assertStringContainsString("metadata['version']", $vendored);
+        self::assertStringContainsString('public function current', $vendored);
+        self::assertStringContainsString('withPharPath', $vendored);
+    }
+
+    public function testTheConsumerFacadeCarriesTheDelegationWiring(): void
+    {
+        $facade = self::readConsumerFacade();
+
+        // What the app owns is the wiring: the identity constants, the
+        // PharVersion hand-off, the `php -n` empty-path arm, and the byte
+        // --version line. The grammar members must NOT live here — a
+        // reintroduced app-side reader is exactly the drift P3-8c retired,
+        // and the family's single-grammar law fails closed on it. The
+        // CURRENT literal is pinned by spelling (not just by symbol) so a
+        // bogus re-stamp of the fallback cannot stay green suite-wide.
+        self::assertStringContainsString("public const TAG_PREFIX = 'candy-flappy/';", $facade);
+        self::assertStringContainsString("public const CURRENT = 'dev-master';", $facade);
+        self::assertStringContainsString('PharVersion::new(', $facade);
+        self::assertStringContainsString('->withPharPath(', $facade);
+        self::assertStringContainsString("class_exists('Phar') ? \\Phar::running(false) : ''", $facade);
+        self::assertStringContainsString("'candy-flappy ' . self::current()", $facade);
+        self::assertStringNotContainsString('function versionFromMetadata', $facade);
+        self::assertStringNotContainsString('const DEV_BUILD', $facade);
+        self::assertStringNotContainsString('function fromPharMetadata', $facade);
+    }
+
+    public function testTheTagPrefixAgreesAcrossConsumerBuilderAndDescribe(): void
+    {
+        $facade = self::readConsumerFacade();
+        $builder = self::readBuilder();
+
+        // One tag prefix, three spellings: the consumer's constant, the
+        // builder's isStampable argument, and the describe --match filter.
+        // A single-file copy could not drift structurally; delegation made
+        // this agreement pin load-bearing (the candy-gifview precedent).
+        $consumerPrefix = [];
+        self::assertSame(1, preg_match("/TAG_PREFIX = '([^']+)'/", $facade, $consumerPrefix));
+        $builderPrefix = [];
+        self::assertSame(1, preg_match("/PharVersion::isStampable\\('([^']+)'/", $builder, $builderPrefix));
+        self::assertSame('candy-flappy/', $consumerPrefix[1]);
+        self::assertSame(
+            $consumerPrefix[1],
+            $builderPrefix[1],
+            'the builder gate no longer validates what the consumer tags'
+        );
+
+        self::assertStringContainsString(
+            "escapeshellarg('" . $consumerPrefix[1] . "v*')",
+            $builder,
+            'the describe --match filter no longer agrees with the tag prefix'
+        );
+    }
+
+    private static function readVendoredPharVersion(): string
+    {
+        $path = realpath(__DIR__ . '/../vendor/sugarcraft/sugar-releases/src/PharVersion.php');
+        if ($path === false) {
+            self::markTestSkipped('sugar-releases is not vendored (scripts/refresh-deps.php --mode=linked)');
+        }
+
+        $bytes = file_get_contents($path);
+        self::assertIsString($bytes, 'sanity: the vendored reader is readable');
+
+        return $bytes;
+    }
+
+    private static function readConsumerFacade(): string
+    {
+        $path = realpath(__DIR__ . '/../src/Support/Version.php');
+        self::assertIsString($path, 'sanity: the consumer facade exists');
+
+        $bytes = file_get_contents($path);
+        self::assertIsString($bytes, 'sanity: the consumer facade is readable');
+
+        return $bytes;
+    }
+
+    private static function readBuilder(): string
+    {
+        $path = realpath(__DIR__ . '/../tools/build-phar.php');
+        self::assertIsString($path, 'sanity: the build script exists');
+
+        $bytes = file_get_contents($path);
+        self::assertIsString($bytes, 'sanity: the build script is readable');
+
+        return $bytes;
     }
 
     /**

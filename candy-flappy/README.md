@@ -190,7 +190,7 @@ that is the loop standing down, not a control.
 | `Game.php` (Model)  | Pure-state world: bird + pipes + score + crashed flag. Injects PRNG closure for deterministic gap placements in tests. |
 | `Renderer.php`      | Pure view — single playfield walk, ANSI-styled glyphs, rounded border.         |
 | `PipeGenerator.php` | Generates pipes with variable gap height — gap shrinks as score increases, raising difficulty. Gap starts at 6 cells, shrinks by 1 every 5 points, floors at 3. |
-| `Support/Version.php` | Version single source: reads the build-phar stamp from the running phar's metadata — or reports the baked-in `CURRENT` outside a stamped archive — and so answers `--version` in the bin and the example; the only reader of the stamp. |
+| `Support/Version.php` | App-side consumer façade: carries the `TAG_PREFIX`/`CURRENT` identity, hands the running phar's path to the vendored `sugar-releases` `PharVersion` — the family's single stamp grammar since P3-8c — and so answers `--version` in the bin and the example; `tools/build-phar.php` gates every stamp through the same reader. |
 | `Lang.php`          | i18n wrapper over the sugar-core base — every user-visible board string rides `Lang::t` through the 16-locale `lang/` catalogue (exact → base → `en` → raw). |
 
 The PRNG is injected as a `Closure(int $maxInclusive): int` so unit tests can pin the pipe layout to a specific sequence — the standard SugarCraft pattern.
@@ -323,8 +323,10 @@ such a run is impossible.
 Runtime: PHP `^8.3`, [`sugarcraft/sugar-core`](https://packagist.org/packages/sugarcraft/sugar-core)
 (program loop, messages, `Subscriptions`, `AtomicJsonFile`),
 [`sugarcraft/sugar-style`](https://packagist.org/packages/sugarcraft/sugar-style)
-(the styled-cell renderer), and [`sugarcraft/sugar-spring`](https://packagist.org/packages/sugarcraft/sugar-spring)
-(spring physics: the bird's flap impulse and gravity ride `Projectile`).
+(the styled-cell renderer), [`sugarcraft/sugar-spring`](https://packagist.org/packages/sugarcraft/sugar-spring)
+(spring physics: the bird's flap impulse and gravity ride `Projectile`), and
+[`sugarcraft/sugar-releases`](https://packagist.org/packages/sugarcraft/sugar-releases)
+(`PharVersion`: the phar-metadata stamp grammar `Support/Version.php` consults and `tools/build-phar.php` gates against).
 Development only: PHPUnit `^10` and [`sugarcraft/sugar-testing`](https://packagist.org/packages/sugarcraft/sugar-testing)
 (`assertGoldenAnsi`).
 
