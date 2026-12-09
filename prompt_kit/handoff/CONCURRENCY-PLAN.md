@@ -112,6 +112,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | P3-1 | sugar-vterm alt screen, DEC mode table, DCS, `Sgr::applyParams`, perf ranks 75 to 77 | lib:sugar-vterm | none | L | OPEN |
+Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-12-09 by P3-1 lander)
 | P3-1c-codeshot | codeshot SGR and colour tables onto vterm | app:candy-codeshot | P3-1 | S | OPEN |
 | P3-1c-pty | sugar-pty `Output/*` merged into vterm `Sgr`, then removed | lib:sugar-pty | P3-1, P1-8-REST (same lane) | S | OPEN |
 | P3-1c-vcr | vcr alt screen via vterm | app:candy-vcr | P3-1 | S | OPEN |
@@ -119,7 +120,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | OPEN |
 | P3-2c-vcr | vcr `PhpGifEncoder` replaced | app:candy-vcr | P3-2, P3-1c-vcr | S | OPEN |
 | P3-3 | sugar-video `renderDirect` via `GraphicsFrameSession`, `frameAtCmd`, async decoder | lib:sugar-video | none (P1-13 done) | M | OPEN |
-| P3-4 | sugar-diff Myers, `Intraline`, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | OPEN |
+| P3-4 | sugar-diff Myers, `Intraline`, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | Status: DONE on master at 661a4bb4ba5b611f14394b1a39eb0712baca2bc4 (landed 2026-12-09 by P3-4 lander) |
 | P3-4c-cc1 | candy-code `Tools/Concerns/BuildsUnifiedDiff.php`, `Tools/Edit/*Matcher.php`, `PatchParser` | cc-1 (Tools) | P3-4 | M | OPEN |
 | P3-4c-cc2 | candy-code `Tui/Renderer.php` diff rows, `Tui/DiffGutter.php` onto DiffPainter | **cc-2h** | P3-4, CC2-CHAT | M | OPEN |
 | P3-4c-git | candy-git `DiffViewer`, `Renderer` diff, `Patch` | app:candy-git | P3-4, DISC-GIT-1 | M | OPEN |
@@ -132,7 +133,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | P3-7pre-cc4 | dedupe candy-code `MCP/HttpMcpServer.php` and `MCP/SseMcpServer.php` (shared base or trait inside candy-code) | cc-4 (MCP) | none | M | OPEN |
 | P3-7 | sugar-mcp-client HTTP, SSE and OAuth transports, `McpTool` annotations, `list_changed`, `StdioMcpServer::new()`. `ExchangeLock` and `Protocol/JsonRpc` already exist there. | lib:sugar-mcp-client | P3-7pre-cc4, P3-10 (P3-10 moves `JsonLines\Reader` out of sugar-mcp-client) | L | OPEN |
 | P3-7c-cc4 | candy-code `MCP/*` (45 files), `LSP/LspExchangeLock.php`, `Session/SessionLock.php`, `Protocol/JsonRpc.php` onto sugar-mcp-client; `docs/MCP.md` | cc-4, cc-5 (Session) | P3-7, K-FIX, D20 | L | OPEN |
-| P3-8 | owner answer C: sugar-releases `ReleaseProvider`, `RetryPolicy`, streamed hash, `PharVersion`. Includes the parity diff of the two self-update engines. | lib:sugar-releases | none | M | OPEN |
+| P3-8 | owner answer C: sugar-releases `ReleaseProvider`, `RetryPolicy`, streamed hash, `PharVersion`. Includes the parity diff of the two self-update engines. | lib:sugar-releases | none | M | Status: DONE on master at ac1a23f630e870bd6ecdc8920f631f62f541d409 (landed 2026-12-09 by P3-8 lander) |
 | P3-8c-top | `candy-top/src/Cli/SelfUpdate.php` (949 lines) deleted onto sugar-releases. Keep the sidecar, detached-signature and rollback cases. `Support/Version.php` moves to PharVersion. | app:candy-top | P3-8 | M | OPEN |
 | P3-8c-cc5 | `candy-code/src/Cli/SelfUpdate.php` forwarders deleted; `Cli/HelpPageReflow.php` (287 lines) deleted; `Cli/Help.php` renders via sugar-cli `HelpText::fromSpec`; `tests/Cli/HelpTest.php`; docs | cc-5 (Cli) | P3-8 | M | OPEN |
 | P3-8c-tetris / -minesweeper / -flappy / -gifview / -image | five `Support/Version.php` copies onto `PharVersion` (5 steps) | one app lane each | P3-8 | S each | OPEN |
@@ -621,3 +622,7 @@ The `plan` text of each step must contain:
 | R8 | **Hot-spot merge churn:** `candy-code/lang/*.php`, `durations.tsv`, root README and MATCHUPS rows, `search-index.json`. | The section 2b rules. Generated files are regenerated, never hand-merged. |
 | R9 | **Windows-only items stay unverified** (P1-5d, CIF-9, CG-WIN-1, the ConPty items). P1-5d must also move `AsyncOps.php:692`'s internal `ChildPump::drain` call. | End lane E2, report only. |
 | R10 | **Rough counts:** the tracker-ID hit counts come from a broad grep; the S/M/L sizes are schedule units, not hours. | Each PD-TRACKER step re-probes with the generator's own guard before scrubbing. |
+
+## Follow-ups landed (salvage agent, 2026-12-09)
+
+- C1: Status: DONE on master at 43532940ee (C1 landed 2026-12-09). Note: the C1-FOLLOWUP dirty work (Housekeeping checkActive directory-mode preservation + 0700 home test + docs truth edits) was never persisted on disk — wt-C1 clean, stash list empty, git log --all shows no trace of checkActive or Housekeeping.php at any path; the follow-up is lost and needs a redo lane, not salvage. What was salvaged and landed is the committed tmp/C1 branch itself: its content (2.0 legacy-surface removal: 88 get* forwarders + 9 class_alias shims) was provably absent from origin/master (git cherry '+', forwarders still live). Landed after a clean merge of origin/master: sugar-dashboard suite 8755T/32930A/5 deprecations RC=0; gates check-path-repos, check-child-lifetimes, gen-docs --check, gen-ansi-readme --check all rc0. Co-Authored-By: Qwen trailer on eb2bb0d3b4 disclosed, not rewritten.

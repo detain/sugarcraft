@@ -206,30 +206,12 @@ final class StatusIndicator implements \SugarCraft\Dashboard\Foundation\SizedIte
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::symbol()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getSymbol(): string { return $this->symbol(); }
-
-    /**
      * Get the current status type.
      */
     public function status(): string
     {
         return $this->status;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::status()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getStatus(): string { return $this->status(); }
 
     /**
      * Calculate the natural dimensions of this indicator.

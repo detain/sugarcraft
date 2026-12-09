@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Tests\Modules\Weather;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Dashboard\Modules\Weather\HttpClient;
-use SugarCraft\Dashboard\Modules\Weather\TickMsg;
+use SugarCraft\Dashboard\Msg\TickMsg;
 use SugarCraft\Dashboard\Modules\Weather\WeatherModule;
 use SugarCraft\Dashboard\Modules\Weather\WeatherSnapshot;
 use SugarCraft\Dashboard\Modules\Weather\WttrInClient;

@@ -13,38 +13,14 @@ use SugarCraft\Dashboard\Modules\System\SystemModule;
 use SugarCraft\Dashboard\Modules\Uptime\UptimeModule;
 
 /**
- * sugar-dashboard-096: the five per-module tick markers collapsed onto
- * one shared vocabulary type; these pins are the acceptance proof that
- * the legacy names still resolve and that routing identity rides on the
- * message instead of on five byte-identical classes.
+ * sugar-dashboard-096: the per-module tick markers share one vocabulary
+ * type; routing identity rides on the message, not on five byte-identical
+ * classes. The legacy per-namespace names were class_alias shims and are
+ * removed (lane C1): the shared type is the only spelling, and these pins
+ * prove addressing works on it.
  */
 final class TickMsgVocabularyTest extends TestCase
 {
-    /** @return array<string, array{0: string}> */
-    public static function legacyNameProvider(): array
-    {
-        return [
-            'clock' => ['SugarCraft\Dashboard\Modules\Clock\TickMsg'],
-            'uptime' => ['SugarCraft\Dashboard\Modules\Uptime\TickMsg'],
-            'weather' => ['SugarCraft\Dashboard\Modules\Weather\TickMsg'],
-            'generic' => ['SugarCraft\Dashboard\Modules\Generic\TickMsg'],
-            'system refresh' => ['SugarCraft\Dashboard\Modules\System\RefreshMsg'],
-        ];
-    }
-
-    /**
-     * @dataProvider legacyNameProvider
-     */
-    public function testLegacyMarkerNameResolvesToTheSharedType(string $legacy): void
-    {
-        self::assertTrue(class_exists($legacy), $legacy . ' must still resolve');
-        self::assertSame(TickMsg::class, (new \ReflectionClass($legacy))->getName());
-
-        $instance = new $legacy();
-        self::assertInstanceOf(TickMsg::class, $instance);
-        self::assertNull($instance->source, 'constructing through a legacy name yields a broadcast tick');
-    }
-
     public function testAddressedTickServesOnlyItsModule(): void
     {
         $clock = new ClockModule();
@@ -73,6 +49,12 @@ final class TickMsgVocabularyTest extends TestCase
         $uptime = new UptimeModule();
         self::assertNotSame($clock, $clock->update($broadcast)[0]);
         self::assertNotSame($uptime, $uptime->update($broadcast)[0]);
+    }
+
+    public function testConstructingTheSharedTypeYieldsABroadcastTick(): void
+    {
+        $instance = new TickMsg();
+        self::assertNull($instance->source, 'a bare shared tick broadcasts to every module');
     }
 
     public function testEveryModuleProducerMintsItsAddressedTick(): void

@@ -75,15 +75,15 @@ final class GridTableTest extends TestCase
 
         // First sort - should be ascending
         $grid = $grid->sort($nameCol);
-        $this->assertSame(SortDirection::Asc, $grid->getSortState()->direction);
+        $this->assertSame(SortDirection::Asc, $grid->sortState()->direction);
 
         // Second sort on same column - should toggle to descending
         $grid = $grid->sort($nameCol);
-        $this->assertSame(SortDirection::Desc, $grid->getSortState()->direction);
+        $this->assertSame(SortDirection::Desc, $grid->sortState()->direction);
 
         // Third sort - back to ascending
         $grid = $grid->sort($nameCol);
-        $this->assertSame(SortDirection::Asc, $grid->getSortState()->direction);
+        $this->assertSame(SortDirection::Asc, $grid->sortState()->direction);
     }
 
     public function testSortDifferentColumnResetsToAsc(): void
@@ -101,13 +101,13 @@ final class GridTableTest extends TestCase
 
         // Sort by name ascending
         $grid = $grid->sort($nameCol);
-        $this->assertSame('name', $grid->getSortState()->key);
-        $this->assertSame(SortDirection::Asc, $grid->getSortState()->direction);
+        $this->assertSame('name', $grid->sortState()->key);
+        $this->assertSame(SortDirection::Asc, $grid->sortState()->direction);
 
         // Sort by age - should reset to ascending
         $grid = $grid->sort($ageCol);
-        $this->assertSame('age', $grid->getSortState()->key);
-        $this->assertSame(SortDirection::Asc, $grid->getSortState()->direction);
+        $this->assertSame('age', $grid->sortState()->key);
+        $this->assertSame(SortDirection::Asc, $grid->sortState()->direction);
     }
 
     public function testSortNonSortableColumnDoesNothing(): void
@@ -136,7 +136,7 @@ final class GridTableTest extends TestCase
             restore_error_handler();
         }
 
-        $this->assertNull($grid->getSortState()->key);
+        $this->assertNull($grid->sortState()->key);
         $this->assertCount(1, $notices);
         $this->assertStringContainsString('name', $notices[0]);
         $this->assertStringContainsString('not sortable', $notices[0]);
@@ -225,23 +225,23 @@ final class GridTableTest extends TestCase
         // With height of 10 and perPage of 20, we'd have ~3 pages visible
         // Page 1 should work
         $paged = $grid->setSize(80, 10)->page(1);
-        $this->assertSame(1, $paged->getPagination()->page);
+        $this->assertSame(1, $paged->pagination()->page);
 
         // Page 3 should work
         $paged = $grid->page(3);
-        $this->assertSame(3, $paged->getPagination()->page);
+        $this->assertSame(3, $paged->pagination()->page);
 
         // Page 4 should be clamped to max (3)
         $paged = $grid->page(4);
-        $this->assertSame(3, $paged->getPagination()->page);
+        $this->assertSame(3, $paged->pagination()->page);
 
         // Page 0 should be clamped to 1
         $paged = $grid->page(0);
-        $this->assertSame(1, $paged->getPagination()->page);
+        $this->assertSame(1, $paged->pagination()->page);
 
         // Negative page should be clamped to 1
         $paged = $grid->page(-1);
-        $this->assertSame(1, $paged->getPagination()->page);
+        $this->assertSame(1, $paged->pagination()->page);
     }
 
     // ═══════════════════════════════════════════════════════════════

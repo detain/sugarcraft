@@ -99,11 +99,11 @@ final class LoadingTextTest extends TestCase
         $loading = LoadingText::new()->withStyle(LoadingText::Dots);
 
         // Get frames at different indices
-        $frame0 = $loading->getFrameAt(0); // 0 dots
-        $frame1 = $loading->getFrameAt(1); // 1 dot
-        $frame2 = $loading->getFrameAt(2); // 2 dots
-        $frame3 = $loading->getFrameAt(3); // 3 dots
-        $frame4 = $loading->getFrameAt(4); // wraps to 0 dots
+        $frame0 = $loading->frameAt(0); // 0 dots
+        $frame1 = $loading->frameAt(1); // 1 dot
+        $frame2 = $loading->frameAt(2); // 2 dots
+        $frame3 = $loading->frameAt(3); // 3 dots
+        $frame4 = $loading->frameAt(4); // wraps to 0 dots
 
         $this->assertSame('', $frame0);
         $this->assertSame('.', $frame1);
@@ -116,10 +116,10 @@ final class LoadingTextTest extends TestCase
     {
         $loading = LoadingText::new()->withStyle(LoadingText::Bouncing);
 
-        $frame0 = $loading->getFrameAt(0);
-        $frame1 = $loading->getFrameAt(1);
-        $frame2 = $loading->getFrameAt(2);
-        $frame3 = $loading->getFrameAt(3);
+        $frame0 = $loading->frameAt(0);
+        $frame1 = $loading->frameAt(1);
+        $frame2 = $loading->frameAt(2);
+        $frame3 = $loading->frameAt(3);
 
         $this->assertSame(' ●', $frame0);
         $this->assertSame(' ○', $frame1);
@@ -131,9 +131,9 @@ final class LoadingTextTest extends TestCase
     {
         $loading = LoadingText::new()->withStyle(LoadingText::Pulsing);
 
-        $frame0 = $loading->getFrameAt(0);
-        $frame1 = $loading->getFrameAt(1);
-        $frame2 = $loading->getFrameAt(2);
+        $frame0 = $loading->frameAt(0);
+        $frame1 = $loading->frameAt(1);
+        $frame2 = $loading->frameAt(2);
 
         $this->assertSame('*', $frame0);
         $this->assertSame('', $frame1);
@@ -144,10 +144,10 @@ final class LoadingTextTest extends TestCase
     {
         $loading = LoadingText::new()->withStyle(LoadingText::Arrows);
 
-        $frame0 = $loading->getFrameAt(0);
-        $frame1 = $loading->getFrameAt(1);
-        $frame2 = $loading->getFrameAt(2);
-        $frame3 = $loading->getFrameAt(3);
+        $frame0 = $loading->frameAt(0);
+        $frame1 = $loading->frameAt(1);
+        $frame2 = $loading->frameAt(2);
+        $frame3 = $loading->frameAt(3);
 
         $this->assertSame(' < ', $frame0);
         $this->assertSame('   ', $frame1);
@@ -162,19 +162,19 @@ final class LoadingTextTest extends TestCase
     public function testWithIntervalAcceptsPositiveValues(): void
     {
         $loading = LoadingText::new()->withInterval(100);
-        $this->assertSame(100, $loading->getInterval());
+        $this->assertSame(100, $loading->interval());
     }
 
     public function testWithIntervalClampsNegativeToOne(): void
     {
         $loading = LoadingText::new()->withInterval(-50);
-        $this->assertSame(1, $loading->getInterval());
+        $this->assertSame(1, $loading->interval());
     }
 
     public function testWithIntervalClampsZeroToOne(): void
     {
         $loading = LoadingText::new()->withInterval(0);
-        $this->assertSame(1, $loading->getInterval());
+        $this->assertSame(1, $loading->interval());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -218,7 +218,7 @@ final class LoadingTextTest extends TestCase
         $updated = $original->withStyle(LoadingText::Bouncing);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(LoadingText::Bouncing, $updated->getStyle());
+        $this->assertSame(LoadingText::Bouncing, $updated->style());
     }
 
     public function testWithColorReturnsNewInstance(): void
@@ -236,7 +236,7 @@ final class LoadingTextTest extends TestCase
         $updated = $original->withInterval(200);
 
         $this->assertNotSame($original, $updated);
-        $this->assertSame(200, $updated->getInterval());
+        $this->assertSame(200, $updated->interval());
     }
 
     public function testSetSizeReturnsNewInstance(): void
@@ -263,7 +263,7 @@ final class LoadingTextTest extends TestCase
     public function testGetFrameAtDotsWithEmptyText(): void
     {
         $loading = (new LoadingText(''))->withStyle(LoadingText::Dots);
-        $frame = $loading->getFrameAt(2);
+        $frame = $loading->frameAt(2);
 
         // Frame should still work with empty base text
         $this->assertSame('..', $frame);

@@ -121,15 +121,6 @@ final class Node implements Item
         return $this->children;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::children()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getChildren(): array { return $this->children(); }
-
     public function isLeaf(): bool
     {
         return $this->address !== '';
@@ -140,42 +131,15 @@ final class Node implements Item
         return $this->address;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::address()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getAddress(): string { return $this->address(); }
-
     public function width(): int
     {
         return $this->width;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::width()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getWidth(): int { return $this->width(); }
-
     public function height(): int
     {
         return $this->height;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::height()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getHeight(): int { return $this->height(); }
 
     public function isVerticalStacked(): bool
     {

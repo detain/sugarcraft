@@ -23,7 +23,7 @@ composer require sugarcraft/sugar-dashboard
 | `Registry\` | Registry pattern for modules |
 | `Plugin\` | Plugin system with JSON protocol |
 | `Modules\` | Built-in modules (Clock, System, Weather, etc.) |
-| `Msg\` | Host-traffic message types — `TickMsg`, the one shared module refresh tick (addressed via `TickMsg::for($module)` it drives a single module; source-less it serves every ticking module — the five legacy per-module markers `Modules\{Clock,Uptime,Weather,Generic}\TickMsg` and `Modules\System\RefreshMsg` are `class_alias` shims, REMOVED-IN: 2.0.0), and `AdapterTickMsg`, the scheduled refresh tick that drives legacy panel updates (kept a dedicated type so unrelated traffic, keystrokes above all, passes through without a blocking plugin round-trip) |
+| `Msg\` | Host-traffic message types — `TickMsg`, the one shared module refresh tick (addressed via `TickMsg::for($module)` it drives a single module; source-less it serves every ticking module — the five legacy per-module markers `Modules\{Clock,Uptime,Weather,Generic}\TickMsg` and `Modules\System\RefreshMsg` were `class_alias` shims and are gone as of the 2.0 legacy-surface cleanup), and `AdapterTickMsg`, the scheduled refresh tick that drives legacy panel updates (kept a dedicated type so unrelated traffic, keystrokes above all, passes through without a blocking plugin round-trip) |
 | `Keys\` | Key registry and mappings |
 | `Position\` | ANSI-aware geometry helpers |
 | `Output\` | Extracted helpers (truncate, render bar) |
@@ -51,7 +51,6 @@ composer require sugarcraft/sugar-dashboard
 | `Rect` | Rectangle geometry (rectmath bounds model: minX/minY/maxX/maxY) — distinct from `\SugarCraft\Core\Rect` (offset+size model) | `contains()`, `intersect()`, `dx()`, `dy()` |
 | `Style` | Terminal styling (inline foreground/background Color slots) — the package's own single source of truth, distinct from `\SugarCraft\Style\Style` (padding/margin/borders) | `withForeground()`, `withBackground()`, `withBold()`, `toAnsi()` |
 | `StyleParser` | Parses `[text](fg:red,bg:blue)` into Dash Cell arrays — the package's own single source of truth, NOT drop-in compatible with `\SugarCraft\Style\StyleParser` | |
-| `Color` | Backward-compat alias for `\SugarCraft\Core\Util\Color` (true duplicate, replaced by `class_alias` shim — prefer Core import in new code) | |
 | `Theme` | Pre-defined theme palettes (9 color slots + helpers; `fg()`/`bg()` emit at the process-wide `ColorMode` capability, `NO_COLOR` → empty string) — the package's own single source of truth, distinct from `\SugarCraft\Style\Theme` (13 slots, readonly properties, immutable `with*()` builders, no render helpers) | `dark()`, `dracula()`, `oneDark()`, `githubDark()`, `light()` |
 | `ColorMode` | Process-wide color capability gate for every renderer in the library — charts, gauges and chrome route through it instead of each deciding on its own — the one capability authority; it deliberately diverges from `ColorProfile::detect()` in three documented, probe-pinned places, see Color Environment | `use(?ColorProfile): void`, `profile(): ColorProfile` |
 | `Threshold` | Maps a numeric value (typically a 0..1 ratio) to a `Color` via ordered stops — the shared "green below 60%, yellow below 80%, red above" pattern that gauges, meters and status indicators would otherwise each reinvent; `health()` is the preset triple | `of(array $stops)`, `health(?ok, ?warn, ?critical)`, `colorFor(float): Color`, `stops()` |
@@ -59,7 +58,7 @@ composer require sugarcraft/sugar-dashboard
 | `EdgeStyle` | String enum `Solid`/`Dashed`/`Dotted`/`Bold` — currently dormant: no consumers in the library (the live tree-edge variant is `Components\Tree\EdgeStyle`, which carries `Double` in place of `Bold` and is consumed by `Network`) | |
 | `Segment` | 7-segment display component (digital-clock/calculator style) — renders characters from horizontal and vertical segments | `new(string)`, `withDigitWidth()`, `withShowColon()`, `withOnColor()`, `withOffColor()`, `withContent()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/segment.gif) |
 
-> **Dual-source-of-truth (SSOT) note.** Five Foundation primitives (`Style`/`Theme`/`Rect`/`Buffer`/`Cell`) plus `StyleParser` are intentionally distinct from same-named canonical types in `sugar-style`/`sugar-core`/`sugar-vterm`. The two families have distinct design lineages and the API shapes diverge. Only `Color` was a true duplicate and is now a `class_alias` to `\SugarCraft\Core\Util\Color`. See `CALIBER_LEARNINGS.md` entries `[pattern:dual-foundation-ssot]`, `[pattern:dual-style-ssot]`, `[pattern:dual-theme-ssot]`, `[pattern:dual-rect-models]`, `[pattern:dual-buffer-roles]`, `[pattern:dual-cell-shapes]`.
+> **Dual-source-of-truth (SSOT) note.** Five Foundation primitives (`Style`/`Theme`/`Rect`/`Buffer`/`Cell`) plus `StyleParser` are intentionally distinct from same-named canonical types in `sugar-style`/`sugar-core`/`sugar-vterm`. The two families have distinct design lineages and the API shapes diverge. Only `Color` was a true duplicate; its `class_alias` shim was removed in the 2.0 cleanup — import `\SugarCraft\Core\Util\Color` directly. See `CALIBER_LEARNINGS.md` entries `[pattern:dual-foundation-ssot]`, `[pattern:dual-style-ssot]`, `[pattern:dual-theme-ssot]`, `[pattern:dual-rect-models]`, `[pattern:dual-buffer-roles]`, `[pattern:dual-cell-shapes]`.
 
 ---
 
@@ -743,7 +742,7 @@ in the same namespace are its value parts.
 > write lock and is deliberately **never deleted** — removing it re-opens the race
 > it exists to close.
 
-> **Note:** `TransitionType`, `StateNode`, and `StateTransition` moved to `Components\Tree\` namespace (PSR-4 one-class-per-file) and are retained here as `@internal` backward-compatibility re-exports via `class_alias`. `StateMachine` lives only in `Components\Tree\` — there is no `State\StateMachine` re-export, and no `State\State` type exists; the state-machine diagram component is documented under the Tree section.
+> **Note:** `TransitionType`, `StateNode`, and `StateTransition` moved to `Components\Tree\` namespace (PSR-4 one-class-per-file); their `State\` backward-compatibility `class_alias` re-exports were removed in the 2.0 legacy-surface cleanup — import them from `Components\Tree\`. `StateMachine` lives only in `Components\Tree\` — there is no `State\StateMachine` re-export, and no `State\State` type exists; the state-machine diagram component is documented under the Tree section.
 
 ## Position Namespace (ANSI-Aware Geometry)
 
@@ -1048,104 +1047,21 @@ The table lists the headline demos only — `examples/` carries the full set
 (one file per component family and beyond); see the directory for anything
 not named above.
 
-## Accessor deprecation (2026-10-24)
+## Accessor cleanup (2026-12-09)
 
-Per the house bare-accessor convention *"Bare accessors (no `get`")* (`AGENTS.md`), 89 `get*()` accessors across 41 classes were renamed to their bare twins (8 of them collide with `TreeProvider` members on classes that do **not** implement that interface — the remediation pass swept those in as violations, not protocol members). The legacy names remain as byte-identical BC forwarders, each marked `@deprecated` with `REMOVED-IN: 2.0.0` in its docblock — they will be removed in sugar-dashboard v2.0.0.
-
-The protocol members the first pass left on `get*()` were completed by the 2026-11-06 protocol-completion sweep: `SizedItem::getInnerSize()` → `innerSize()` (the interface plus its 187 implementations), `Drawable::getRect()` → `rect()` (the interface plus `Plot`, `Badge`, `Card`, and `Buffer`; `setRect()` is a mutator and keeps its name), and the `TreeProvider` quintet → `roots()/children()/node()/depth()/totalValue()` on both the interface and its sole implementor `ArrayTreeProvider`. These carry **no** BC forwarders: the sweep's consumer census found zero call sites outside the lib reaching any of them, and every in-lib call site was re-armed in the same commit, so shims would only have doubled the public surface. The same names on classes that do **not** implement `TreeProvider` were violations, not protocol members, and the 2026-10-24 remediation pass swept them into the marked table below (`Boxer::getNode`, `Node::getChildren`, the `PartitionSegment` and `DendrogramNode` `getTotalValue`/`getDepth` pairs, `SunburstSegment::getTotalValue`, `HeatmapCalendar::getTotalValue`). `Address::getChild()` was the roster's only named carve-out — the bare name `child()` was taken by its static factory; D-133 (2026-11-14) removed the `Address` VO itself (no production door ever consumed it: boxer addresses are dotted strings end to end), so the carve-out seat is gone with its class. Boolean `is*()`/`has*()` predicates are convention-compliant and stay as-is. External consumers (`candy-sql`, `candy-top`, `sugar-charts`) do import sugar-dashboard classes (`Gauge`, `Badge`, `Card`, `BrailleCanvas`, and more); no external call site reaches a renamed accessor, and the BC forwarders carry any such call until v2.0.0.
-
-Internal call sites in `src/` and `examples/` were switched to the bare forms in the same commit.
-
-| Namespace | Class | Deprecated | Use instead |
-|-----------|-------|------------|-------------|
-| `Components\Calendar` | `HeatmapCalendar` | `getAverageValue()` | `averageValue()` |
-| `Components\Calendar` | `HeatmapCalendar` | `getDataDimensions()` | `dataDimensions()` |
-| `Components\Calendar` | `HeatmapCalendar` | `getTotalValue()` | `totalValue()` |
-| `Components\Card` | `Diff` | `getStats()` | `stats()` |
-| `Components\Feedback` | `LoadingText` | `getCurrentFrame()` | `currentFrame()` |
-| `Components\Feedback` | `LoadingText` | `getFrameAt()` | `frameAt()` |
-| `Components\Feedback` | `LoadingText` | `getInterval()` | `interval()` |
-| `Components\Feedback` | `LoadingText` | `getStyle()` | `style()` |
-| `Components\Feedback` | `Spinner` | `getCurrentFrame()` | `currentFrame()` |
-| `Components\Feedback` | `Spinner` | `getFrameAt()` | `frameAt()` |
-| `Components\Feedback` | `Spinner` | `getFrameCount()` | `frameCount()` |
-| `Components\Form` | `CommandPalette` | `getFilteredCommands()` | `filteredCommands()` |
-| `Components\Form` | `Cursor` | `getCursorChar()` | `cursorChar()` |
-| `Components\Form` | `Editor` | `getContent()` | `content()` |
-| `Components\Form` | `Editor` | `getCursorPosition()` | `cursorPosition()` |
-| `Components\Form` | `Editor` | `getLine()` | `line()` |
-| `Components\Form` | `Editor` | `getLineCount()` | `lineCount()` |
-| `Components\GridTable` | `Cell` | `getFormat()` | `format()` |
-| `Components\GridTable` | `Cell` | `getValue()` | `value()` |
-| `Components\GridTable` | `Filter` | `getFilter()` | `filter()` |
-| `Components\GridTable` | `Filter` | `getFilters()` | `filters()` |
-| `Components\GridTable` | `Footer` | `getSummaryColumns()` | `summaryColumns()` |
-| `Components\GridTable` | `GridTable` | `getFilterText()` | `filterText()` |
-| `Components\GridTable` | `GridTable` | `getFrozenColumns()` | `frozenColumns()` |
-| `Components\GridTable` | `GridTable` | `getHeight()` | `height()` |
-| `Components\GridTable` | `GridTable` | `getPagination()` | `pagination()` |
-| `Components\GridTable` | `GridTable` | `getSortState()` | `sortState()` |
-| `Components\GridTable` | `GridTable` | `getWidth()` | `width()` |
-| `Components\GridTable` | `Header` | `getColumns()` | `columns()` |
-| `Components\GridTable` | `Header` | `getSortedColumn()` | `sortedColumn()` |
-| `Components\GridTable` | `Overflow` | `getHorizontal()` | `horizontal()` |
-| `Components\GridTable` | `Overflow` | `getVertical()` | `vertical()` |
-| `Components\GridTable` | `Scrolling` | `getRowHeight()` | `rowHeight()` |
-| `Components\GridTable` | `Scrolling` | `getTotalHeight()` | `totalHeight()` |
-| `Components\GridTable` | `Scrolling` | `getVisibleRows()` | `visibleRows()` |
-| `Components\GridTable` | `Sort` | `getColumn()` | `column()` |
-| `Components\GridTable` | `Sort` | `getDirection()` | `direction()` |
-| `Components\Media` | `Video` | `getProgressWidth()` | `progressWidth()` |
-| `Components\StatusBar` | `StatusIndicator` | `getStatus()` | `status()` |
-| `Components\StatusBar` | `StatusIndicator` | `getSymbol()` | `symbol()` |
-| `Components\System` | `LogViewer` | `getEntryCount()` | `entryCount()` |
-| `Components\System` | `Stopwatch` | `getElapsedMilliseconds()` | `elapsedMilliseconds()` |
-| `Components\System` | `Stopwatch` | `getElapsedSeconds()` | `elapsedSeconds()` |
-| `Components\System` | `Terminal` | `getHistory()` | `history()` |
-| `Components\System` | `Terminal` | `getInput()` | `input()` |
-| `Components\System` | `Terminal` | `getOutput()` | `output()` |
-| `Components\System` | `Terminal` | `getPrompt()` | `prompt()` |
-| `Components\System` | `Timer` | `getRemainingSeconds()` | `remainingSeconds()` |
-| `Components\Tree` | `BranchStyle` | `getConnectorChar()` | `connectorChar()` |
-| `Components\Tree` | `BranchStyle` | `getEndConnectorChar()` | `endConnectorChar()` |
-| `Components\Tree` | `BranchStyle` | `getLineChar()` | `lineChar()` |
-| `Components\Tree` | `DendrogramNode` | `getDepth()` | `depth()` |
-| `Components\Tree` | `DendrogramNode` | `getTotalValue()` | `totalValue()` |
-| `Components\Tree` | `DrilldownTree` | `getBreadcrumbItems()` | `breadcrumbItems()` |
-| `Components\Tree` | `DrilldownTree` | `getNavigationStack()` | `navigationStack()` |
-| `Components\Tree` | `SunburstSegment` | `getTotalValue()` | `totalValue()` |
-| `Components\Tree` | `UMLClass` | `getAttributes()` | `attributes()` |
-| `Components\Tree` | `UMLClass` | `getMethods()` | `methods()` |
-| `Components\Tree` | `UMLClass` | `getTemplateParams()` | `templateParams()` |
-| `Foundation` | `Buffer` | `getCell()` | `cell()` |
-| `Foundation` | `Theme` | `getName()` | `name()` |
-| `Keys` | `KeyMap` | `getRegisteredKeys()` | `registeredKeys()` |
-| `Layout` | `FocusManager` | `getFocusedId()` | `focusedId()` |
-| `Layout\Boxer` | `Boxer` | `getHeight()` | `height()` |
-| `Layout\Boxer` | `Boxer` | `getItem()` | `item()` |
-| `Layout\Boxer` | `Boxer` | `getModelMap()` | `modelMap()` |
-| `Layout\Boxer` | `Boxer` | `getNode()` | `node()` |
-| `Layout\Boxer` | `Boxer` | `getRoot()` | `root()` |
-| `Layout\Boxer` | `Boxer` | `getWidth()` | `width()` |
-| `Layout\Boxer` | `Node` | `getAddress()` | `address()` |
-| `Layout\Boxer` | `Node` | `getChildren()` | `children()` |
-| `Layout\Boxer` | `Node` | `getHeight()` | `height()` |
-| `Layout\Boxer` | `Node` | `getWidth()` | `width()` |
-| `Layout\Tile` | `BaseTile` | `getName()` | `name()` |
-| `Layout\Tile` | `BaseTile` | `getSize()` | `size()` |
-| `Layout\Tile` | `Tile` | `getContent()` | `content()` |
-| `Layout\Tile` | `Tile` | `getParent()` | `parent()` |
-| `Module` | `BaseModule` | `getState()` | `state()` |
-| `Plot\Braille` | `BrailleCanvas` | `getCell()` | `cell()` |
-| `Plot\Braille` | `BrailleCanvas` | `getPixelSize()` | `pixelSize()` |
-| `Plot\Canvas` | `Canvas` | `getPixel()` | `pixel()` |
-| `Plot\Chart` | `Heatmap` | `getDataDimensions()` | `dataDimensions()` |
-| `Plot\Chart` | `Heatmap` | `getMaxValue()` | `maxValue()` |
-| `Plot\Chart` | `Heatmap` | `getMinValue()` | `minValue()` |
-| `Plot\Chart` | `OHLCPoint` | `getBodySize()` | `bodySize()` |
-| `Plot\Chart` | `OHLCPoint` | `getRange()` | `range()` |
-| `Plot\Chart` | `PartitionSegment` | `getDepth()` | `depth()` |
-| `Plot\Chart` | `PartitionSegment` | `getTotalValue()` | `totalValue()` |
+The 2026-10-24 ruling 3b started the accessor-deprecation era: every
+swept legacy `get*()` accessor became a byte-identical BC forwarder to
+its bare twin (89 pairs, reduced to 88 when D-133 retired `Address`).
+The 2.0 legacy-surface cleanup (lane C1) has now **removed all 88
+forwarders** — bare accessors are the only public spelling, matching
+the fleet-wide accessor law. External consumers must move to the bare
+names; `tests/AccessorDeprecationTest.php` keeps the 88-pair roster as
+a regression pin so no forwarder can re-grow. Protocol-bound `get*()`
+implementations (contracts that declare the name themselves) remain by
+contract, unchanged. The four non-get `@deprecated` holdovers
+(`BrailleCanvas::copyGrids()`, `Chart::resetPreviousFrame()`,
+`Stopwatch::withElapsed()`, `Timer::withElapsed()`) are scheduled for
+the follow-up removal pass.
 
 ## Dependencies
 

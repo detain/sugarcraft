@@ -194,7 +194,7 @@ final class DashboardModelForTest implements Model
     public function view(): string
     {
         $lines = [];
-        $focusedId = $this->focus->getFocusedId();
+        $focusedId = $this->focus->focusedId();
 
         foreach ($this->modules as $addr => $module) {
             $content = $module->view();

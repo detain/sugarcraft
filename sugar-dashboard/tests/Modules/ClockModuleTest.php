@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Tests\Modules;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Msg;
 use SugarCraft\Dashboard\Modules\Clock\ClockModule;
-use SugarCraft\Dashboard\Modules\Clock\TickMsg;
+use SugarCraft\Dashboard\Msg\TickMsg;
 
 final class ClockModuleTest extends TestCase
 {

@@ -61,7 +61,7 @@ final class DendrogramTest extends TestCase
         $child2 = new DendrogramNode('1b', 'Child 2', 50);
         $node = (new DendrogramNode('1', 'Root', 100))->withChildren([$child1, $child2]);
 
-        $this->assertSame(200.0, $node->getTotalValue());
+        $this->assertSame(200.0, $node->totalValue());
     }
 
     public function testNodeGetDepth(): void
@@ -70,7 +70,7 @@ final class DendrogramTest extends TestCase
         $child = (new DendrogramNode('1a', 'Child', 50))->withChildren([$grandchild]);
         $root = (new DendrogramNode('1', 'Root', 100))->withChildren([$child]);
 
-        $this->assertSame(3, $root->getDepth());
+        $this->assertSame(3, $root->depth());
     }
 
     public function testNodeWithColorReturnsNewInstance(): void

@@ -109,15 +109,6 @@ final class Spinner implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::currentFrame()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getCurrentFrame(): string { return $this->currentFrame(); }
-
-    /**
      * Get the frame at a specific index (for testing/ deterministic output).
      */
     public function frameAt(int $index): string
@@ -133,15 +124,6 @@ final class Spinner implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         return $this->frames[$index];
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::frameAt()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getFrameAt(int $index): string { return $this->frameAt($index); }
 
     /**
      * Calculate the natural dimensions of this spinner.
@@ -164,15 +146,6 @@ final class Spinner implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         return count($this->frames);
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::frameCount()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getFrameCount(): int { return $this->frameCount(); }
 
     // ─── Withers ──────────────────────────────────────────────────
 

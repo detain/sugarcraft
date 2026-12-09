@@ -126,15 +126,6 @@ final class Editor implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::content()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getContent(): string { return $this->content(); }
-
-    /**
      * Get a specific line.
      */
     public function line(int $index): string
@@ -146,30 +137,12 @@ final class Editor implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::line()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getLine(int $index): string { return $this->line($index); }
-
-    /**
      * Get the number of lines.
      */
     public function lineCount(): int
     {
         return count($this->lines);
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::lineCount()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getLineCount(): int { return $this->lineCount(); }
 
     /**
      * Get the cursor position.
@@ -180,15 +153,6 @@ final class Editor implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         return [$this->cursorX, $this->cursorY];
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::cursorPosition()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getCursorPosition(): array { return $this->cursorPosition(); }
 
     /**
      * Set the allocated dimensions for this editor.

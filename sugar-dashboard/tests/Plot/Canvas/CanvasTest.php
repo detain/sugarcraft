@@ -63,27 +63,27 @@ final class CanvasTest extends TestCase
     public function testGetPixelOutOfBoundsReturnsNull(): void
     {
         $c = Canvas::new(10, 10);
-        $this->assertNull($c->getPixel(100, 100));
-        $this->assertNull($c->getPixel(-1, 5));
+        $this->assertNull($c->pixel(100, 100));
+        $this->assertNull($c->pixel(-1, 5));
     }
 
     public function testGetPixelReturnsNullWhenNotSet(): void
     {
         $c = Canvas::new(10, 10);
-        $this->assertNull($c->getPixel(5, 5));
+        $this->assertNull($c->pixel(5, 5));
     }
 
     public function testSetAndGetPixel(): void
     {
         $c = Canvas::new(10, 10)->setPixel(5, 5, 'X');
-        $this->assertSame('X', $c->getPixel(5, 5));
+        $this->assertSame('X', $c->pixel(5, 5));
     }
 
     public function testSetPixelWithColor(): void
     {
         $c = Canvas::new(10, 10)
             ->setPixel(3, 4, '●', Color::hex('#FF0000'), Color::hex('#0000FF'));
-        $this->assertSame('●', $c->getPixel(3, 4));
+        $this->assertSame('●', $c->pixel(3, 4));
     }
 
     public function testDrawLineReturnsNewInstance(): void
@@ -147,7 +147,7 @@ final class CanvasTest extends TestCase
     public function testClearRemovesPixels(): void
     {
         $c = Canvas::new(10, 10)->setPixel(5, 5, 'X')->clear();
-        $this->assertNull($c->getPixel(5, 5));
+        $this->assertNull($c->pixel(5, 5));
     }
 
     public function testRenderReturnsString(): void

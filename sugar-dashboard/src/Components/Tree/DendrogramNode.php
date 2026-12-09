@@ -44,15 +44,6 @@ final class DendrogramNode
         return $total;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::totalValue()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getTotalValue(): float { return $this->totalValue(); }
-
     public function depth(): int
     {
         $maxChildDepth = 0;
@@ -61,13 +52,4 @@ final class DendrogramNode
         }
         return 1 + $maxChildDepth;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::depth()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getDepth(): int { return $this->depth(); }
 }

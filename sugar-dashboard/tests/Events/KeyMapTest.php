@@ -270,7 +270,7 @@ final class KeyMapTest extends TestCase
             ->on('b', fn() => Text::new('B'))
             ->on('c', fn() => Text::new('C'), ctrl: true);
 
-        $keys = $keymap->getRegisteredKeys();
+        $keys = $keymap->registeredKeys();
 
         $this->assertCount(3, $keys);
     }

@@ -13,7 +13,7 @@ use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Dashboard\Module\BaseModule;
 use SugarCraft\Dashboard\Modules\Clock\ClockModule;
-use SugarCraft\Dashboard\Modules\Clock\TickMsg as ClockTickMsg;
+use SugarCraft\Dashboard\Msg\TickMsg as ClockTickMsg;
 
 /**
  * sugar-dashboard-007: first-party modules must tick inside an

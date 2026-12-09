@@ -103,19 +103,19 @@ final class TileTest extends TestCase
     public function testTileGetName(): void
     {
         $tile = new Tile('my-tile');
-        $this->assertSame('my-tile', $tile->getName());
+        $this->assertSame('my-tile', $tile->name());
     }
 
     public function testTileGetSize(): void
     {
         $size = new Size(width: 100, height: 50);
         $tile = new Tile('test', $size);
-        $this->assertSame($size, $tile->getSize());
+        $this->assertSame($size, $tile->size());
     }
 
     public function testTileParentIsNullByDefault(): void
     {
         $tile = new Tile();
-        $this->assertNull($tile->getParent());
+        $this->assertNull($tile->parent());
     }
 }

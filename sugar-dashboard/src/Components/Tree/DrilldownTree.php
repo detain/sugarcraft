@@ -199,15 +199,6 @@ final class DrilldownTree implements \SugarCraft\Dashboard\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::navigationStack()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getNavigationStack(): array { return $this->navigationStack(); }
-
-    /**
      * Get breadcrumb items from the navigation stack.
      *
      * @return list<string>
@@ -227,15 +218,6 @@ final class DrilldownTree implements \SugarCraft\Dashboard\Foundation\SizedItem
         }
         return $items;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::breadcrumbItems()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getBreadcrumbItems(): array { return $this->breadcrumbItems(); }
 
     /**
      * Find a node by its ID in the tree.

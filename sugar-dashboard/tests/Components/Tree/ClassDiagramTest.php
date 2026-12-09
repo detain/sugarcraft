@@ -191,7 +191,7 @@ final class ClassDiagramTest extends TestCase
         $class = new UMLClass('user', 'User');
         $attr = ClassMember::public('name', 'string');
         $classWithAttr = $class->withAttribute($attr);
-        $this->assertNotEmpty($classWithAttr->getAttributes());
+        $this->assertNotEmpty($classWithAttr->attributes());
     }
 
     public function testUMLClassWithMethod(): void
@@ -199,14 +199,14 @@ final class ClassDiagramTest extends TestCase
         $class = new UMLClass('user', 'User');
         $method = ClassMember::public('getName', 'string');
         $classWithMethod = $class->withMethod($method);
-        $this->assertNotEmpty($classWithMethod->getMethods());
+        $this->assertNotEmpty($classWithMethod->methods());
     }
 
     public function testUMLClassWithTemplateParam(): void
     {
         $class = new UMLClass('pair', 'Pair');
         $classWithTemplate = $class->withTemplateParam('T');
-        $this->assertContains('T', $classWithTemplate->getTemplateParams());
+        $this->assertContains('T', $classWithTemplate->templateParams());
     }
 
     public function testClassMemberVisibilityHelpers(): void

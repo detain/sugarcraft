@@ -24,7 +24,7 @@ final class DrilldownTreeTest extends TestCase
             ->pushNode('child1')
             ->pushNode('child2');
 
-        $items = $tree->getBreadcrumbItems();
+        $items = $tree->breadcrumbItems();
         $this->assertCount(3, $items);
         $this->assertSame('Root', $items[0]);
         $this->assertSame('Child 1', $items[1]);
@@ -70,7 +70,7 @@ final class DrilldownTreeTest extends TestCase
             ->pushNode('child1')
             ->pushNode('child2');
 
-        $stack = $tree->getNavigationStack();
+        $stack = $tree->navigationStack();
         $this->assertCount(2, $stack);
         $this->assertSame('child1', $stack[0]);
         $this->assertSame('child2', $stack[1]);
@@ -83,7 +83,7 @@ final class DrilldownTreeTest extends TestCase
 
         // Popping from empty stack should not cause errors
         $tree = $tree->popNode();
-        $this->assertEmpty($tree->getNavigationStack());
+        $this->assertEmpty($tree->navigationStack());
     }
 
     public function testWithPathInstallsExactAncestorChainAndLightsIt(): void

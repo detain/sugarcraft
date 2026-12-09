@@ -24,8 +24,9 @@ use SugarCraft\Core\Msg;
  * that just construct the marker.
  *
  * The five legacy names (Modules\{Clock,Uptime,Weather,Generic}\TickMsg
- * and Modules\System\RefreshMsg) resolve here as class_alias shims;
- * REMOVED-IN: 2.0.0.
+ * and Modules\System\RefreshMsg) were class_alias shims to this type;
+ * the shims are gone as of the 2.0 legacy-surface removal — construct
+ * this class ({@see self::for()}) directly.
  */
 final class TickMsg implements Msg
 {

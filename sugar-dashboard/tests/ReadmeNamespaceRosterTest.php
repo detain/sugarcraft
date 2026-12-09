@@ -11,12 +11,12 @@ use PHPUnit\Framework\TestCase;
  *
  * Every `## X Namespace` table row claims "type T is an X (or X\Y) member". This
  * guard re-derives the truth from src/ (class/interface/trait/enum declarations,
- * plus the class_alias shim files as documented re-exports) and fails, per
+ * plus any class_alias re-export file, should one ever ship again) and fails, per
  * section, on any row whose col1 token does not resolve under the namespace the
  * enclosing table heading asserts:
  *
  *  - unqualified token  -> a type whose namespace == base or starts with base\
- *    (or the base-relative class_alias shim, e.g. Foundation\Color);
+ *    (or a base-relative class_alias re-export — none ship today);
  *  - backslash token    -> exact membership of the token itself OR of
  *    base\token (the btop rows spell from the library root, the Modules rows
  *    spell relative to their section).
@@ -200,8 +200,10 @@ final class ReadmeNamespaceRosterTest extends TestCase
     }
 
     /**
-     * class_alias shim files (Foundation/Color.php, State/* re-exports) define a
-     * namespace-visible name without declaring it — directory path spells it.
+     * class_alias re-export files would define a namespace-visible name without
+     * declaring it — directory path spells it. The 2.0 legacy-surface removal
+     * deleted the last of them (Foundation/Color.php, State/*, per-module tick
+     * markers), so this walk returns empty unless a shim ever returns.
      *
      * @return list<string>
      */

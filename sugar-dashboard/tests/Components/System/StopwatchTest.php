@@ -119,7 +119,7 @@ final class StopwatchTest extends TestCase
     public function testGetElapsedSeconds(): void
     {
         $stopwatch = Stopwatch::new()->withElapsedMillis(125000); // 125 seconds
-        $seconds = $stopwatch->getElapsedSeconds();
+        $seconds = $stopwatch->elapsedSeconds();
 
         $this->assertSame(125, $seconds);
     }
@@ -127,7 +127,7 @@ final class StopwatchTest extends TestCase
     public function testGetElapsedMilliseconds(): void
     {
         $stopwatch = Stopwatch::new()->withElapsedMillis(125000);
-        $ms = $stopwatch->getElapsedMilliseconds();
+        $ms = $stopwatch->elapsedMilliseconds();
 
         $this->assertSame(125000, $ms);
     }
@@ -252,7 +252,7 @@ final class StopwatchTest extends TestCase
     public function testNegativeElapsedClamped(): void
     {
         $stopwatch = Stopwatch::new()->withElapsedMillis(-100);
-        $ms = $stopwatch->getElapsedMilliseconds();
+        $ms = $stopwatch->elapsedMilliseconds();
 
         // Should be clamped to 0
         $this->assertGreaterThanOrEqual(0, $ms);

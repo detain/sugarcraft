@@ -88,7 +88,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         });
 
-        $this->assertInstanceOf(Node::class, $boxer->getRoot());
+        $this->assertInstanceOf(Node::class, $boxer->root());
     }
 
     public function testGetModelMap(): void
@@ -97,7 +97,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         };
         $boxer = Boxer::leaf('test', $item);
-        $map = $boxer->getModelMap();
+        $map = $boxer->modelMap();
 
         $this->assertIsArray($map);
         $this->assertArrayHasKey('test', $map);
@@ -110,7 +110,7 @@ final class BoxerTest extends TestCase
         };
         $boxer = Boxer::leaf('my-address', $item);
 
-        $retrieved = $boxer->getItem('my-address');
+        $retrieved = $boxer->item('my-address');
 
         $this->assertSame($item, $retrieved);
     }
@@ -121,7 +121,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         });
 
-        $this->assertNull($boxer->getItem('non-existent'));
+        $this->assertNull($boxer->item('non-existent'));
     }
 
     public function testGetNode(): void
@@ -130,7 +130,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         });
 
-        $node = $boxer->getNode('0');
+        $node = $boxer->node('0');
 
         $this->assertInstanceOf(Node::class, $node);
     }
@@ -141,7 +141,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         });
 
-        $this->assertNull($boxer->getNode('non-existent'));
+        $this->assertNull($boxer->node('non-existent'));
     }
 
     public function testEditLeafUpdatesModelMap(): void
@@ -156,8 +156,8 @@ final class BoxerTest extends TestCase
         $boxer = Boxer::leaf('0', $originalItem);
         $edited = $boxer->editLeaf('0', fn($item) => $newItem);
 
-        $this->assertSame('original', $boxer->getItem('0')->render());
-        $this->assertSame('modified', $edited->getItem('0')->render());
+        $this->assertSame('original', $boxer->item('0')->render());
+        $this->assertSame('modified', $edited->item('0')->render());
     }
 
     public function testEditLeafNotFoundThrows(): void
@@ -181,7 +181,7 @@ final class BoxerTest extends TestCase
         $boxer = Boxer::leaf('0', $item);
         $edited = $boxer->editLeaf('0', fn($item) => [$item, null]);
 
-        $this->assertSame('original', $edited->getItem('0')->render());
+        $this->assertSame('original', $edited->item('0')->render());
     }
 
     public function testEditLeafWithError(): void
@@ -228,7 +228,7 @@ final class BoxerTest extends TestCase
 
         $empty = $boxer->setSize(0, 10);
 
-        $this->assertSame(0, $empty->getWidth());
+        $this->assertSame(0, $empty->width());
     }
 
     public function testRenderWithoutSizeReturnsWaitingMessage(): void
@@ -328,7 +328,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         })->setSize(100, 50);
 
-        $this->assertSame(100, $boxer->getWidth());
+        $this->assertSame(100, $boxer->width());
     }
 
     public function testGetHeight(): void
@@ -337,7 +337,7 @@ final class BoxerTest extends TestCase
             public function render(): string { return 'x'; }
         })->setSize(100, 50);
 
-        $this->assertSame(50, $boxer->getHeight());
+        $this->assertSame(50, $boxer->height());
     }
     /**
      * D-39 (finding sugar-dashboard-033): the README-documented primary
@@ -474,10 +474,10 @@ final class BoxerTest extends TestCase
     public function testCreateLeafReturnsNodeWithAddress(): void
     {
         $boxer = Boxer::leaf('0.1.2', $this->strItem('content'));
-        $node = $boxer->getNode('0.1.2');
+        $node = $boxer->node('0.1.2');
 
         $this->assertNotNull($node);
-        $this->assertSame('0.1.2', $node->getAddress());
+        $this->assertSame('0.1.2', $node->address());
         $this->assertTrue($node->isLeaf());
     }
 
@@ -494,9 +494,9 @@ final class BoxerTest extends TestCase
 
         $boxer = Boxer::horizontal($child1, $child2);
 
-        $this->assertFalse($boxer->getRoot()->isLeaf());
-        $this->assertFalse($boxer->getRoot()->isVerticalStacked());
-        $this->assertCount(2, $boxer->getRoot()->getChildren());
+        $this->assertFalse($boxer->root()->isLeaf());
+        $this->assertFalse($boxer->root()->isVerticalStacked());
+        $this->assertCount(2, $boxer->root()->children());
     }
 
     public function testVerticalFactoryCreatesVerticalNode(): void
@@ -506,9 +506,9 @@ final class BoxerTest extends TestCase
 
         $boxer = Boxer::vertical($child1, $child2);
 
-        $this->assertFalse($boxer->getRoot()->isLeaf());
-        $this->assertTrue($boxer->getRoot()->isVerticalStacked());
-        $this->assertCount(2, $boxer->getRoot()->getChildren());
+        $this->assertFalse($boxer->root()->isLeaf());
+        $this->assertTrue($boxer->root()->isVerticalStacked());
+        $this->assertCount(2, $boxer->root()->children());
     }
 
     public function testEditLeafModifiesNode(): void
@@ -517,10 +517,10 @@ final class BoxerTest extends TestCase
         $modifiedBoxer = $boxer->editLeaf('0', fn($item) => $this->strItem('modified'));
 
         // Original unchanged
-        $this->assertSame('original', $boxer->getItem('0')->render());
+        $this->assertSame('original', $boxer->item('0')->render());
 
         // New instance has modified content
-        $this->assertSame('modified', $modifiedBoxer->getItem('0')->render());
+        $this->assertSame('modified', $modifiedBoxer->item('0')->render());
     }
 
     public function testEditLeafAutoSaves(): void
@@ -537,8 +537,8 @@ final class BoxerTest extends TestCase
         });
 
         // Verify the modification persisted
-        $this->assertSame(15, $modifiedBoxer->getItem('0')->capturedW ?? 0);
-        $this->assertSame(3, $modifiedBoxer->getItem('0')->capturedH ?? 0);
+        $this->assertSame(15, $modifiedBoxer->item('0')->capturedW ?? 0);
+        $this->assertSame(3, $modifiedBoxer->item('0')->capturedH ?? 0);
     }
 
     public function testEditLeafThrowsNotFoundForUnknownAddress(): void
@@ -569,14 +569,14 @@ final class BoxerTest extends TestCase
         $boxer = $boxer->setSize(30, 10);
 
         // Each child should get 10 width (30 / 3)
-        $this->assertSame(10, $boxer->getNode('0')->getWidth());
-        $this->assertSame(10, $boxer->getNode('1')->getWidth());
-        $this->assertSame(10, $boxer->getNode('2')->getWidth());
+        $this->assertSame(10, $boxer->node('0')->width());
+        $this->assertSame(10, $boxer->node('1')->width());
+        $this->assertSame(10, $boxer->node('2')->width());
 
         // All should have full height
-        $this->assertSame(10, $boxer->getNode('0')->getHeight());
-        $this->assertSame(10, $boxer->getNode('1')->getHeight());
-        $this->assertSame(10, $boxer->getNode('2')->getHeight());
+        $this->assertSame(10, $boxer->node('0')->height());
+        $this->assertSame(10, $boxer->node('1')->height());
+        $this->assertSame(10, $boxer->node('2')->height());
     }
 
     public function testEvenSplitVertical(): void
@@ -589,14 +589,14 @@ final class BoxerTest extends TestCase
         $boxer = $boxer->setSize(20, 30);
 
         // Each child should get 10 height (30 / 3)
-        $this->assertSame(10, $boxer->getNode('0')->getHeight());
-        $this->assertSame(10, $boxer->getNode('1')->getHeight());
-        $this->assertSame(10, $boxer->getNode('2')->getHeight());
+        $this->assertSame(10, $boxer->node('0')->height());
+        $this->assertSame(10, $boxer->node('1')->height());
+        $this->assertSame(10, $boxer->node('2')->height());
 
         // All should have full width
-        $this->assertSame(20, $boxer->getNode('0')->getWidth());
-        $this->assertSame(20, $boxer->getNode('1')->getWidth());
-        $this->assertSame(20, $boxer->getNode('2')->getWidth());
+        $this->assertSame(20, $boxer->node('0')->width());
+        $this->assertSame(20, $boxer->node('1')->width());
+        $this->assertSame(20, $boxer->node('2')->width());
     }
 
     public function testEvenSplitWithRemainder(): void
@@ -609,9 +609,9 @@ final class BoxerTest extends TestCase
         $boxer = $boxer->setSize(31, 10);  // 31 / 3 = 10 remainder 1
 
         // First child gets the extra
-        $this->assertSame(11, $boxer->getNode('0')->getWidth());
-        $this->assertSame(10, $boxer->getNode('1')->getWidth());
-        $this->assertSame(10, $boxer->getNode('2')->getWidth());
+        $this->assertSame(11, $boxer->node('0')->width());
+        $this->assertSame(10, $boxer->node('1')->width());
+        $this->assertSame(10, $boxer->node('2')->width());
     }
 
     public function testSizeFuncOverridesEvenSplit(): void
@@ -629,8 +629,8 @@ final class BoxerTest extends TestCase
         $boxer = Boxer::tree($root)->setSize(100, 20);
 
         // Should use the sizeFunc distribution
-        $this->assertEquals(70, $boxer->getNode('0')->getWidth());
-        $this->assertEquals(30, $boxer->getNode('1')->getWidth());
+        $this->assertEquals(70, $boxer->node('0')->width());
+        $this->assertEquals(30, $boxer->node('1')->width());
     }
 
     public function testAddressUniqueness(): void
@@ -638,9 +638,9 @@ final class BoxerTest extends TestCase
         $boxer1 = Boxer::leaf('leaf-a', $this->strItem('content1'));
         $boxer2 = Boxer::leaf('leaf-b', $this->strItem('content2'));
 
-        $this->assertSame('leaf-a', $boxer1->getNode('leaf-a')->getAddress());
-        $this->assertSame('leaf-b', $boxer2->getNode('leaf-b')->getAddress());
-        $this->assertNotSame($boxer1->getNode('leaf-a')->getAddress(), $boxer2->getNode('leaf-b')->getAddress());
+        $this->assertSame('leaf-a', $boxer1->node('leaf-a')->address());
+        $this->assertSame('leaf-b', $boxer2->node('leaf-b')->address());
+        $this->assertNotSame($boxer1->node('leaf-a')->address(), $boxer2->node('leaf-b')->address());
     }
 
     public function testNestedAddresses(): void
@@ -655,10 +655,10 @@ final class BoxerTest extends TestCase
             Node::horizontal($leaf3, $leaf4),
         );
 
-        $this->assertSame('0', $boxer->getNode('0')->getAddress());
-        $this->assertSame('1', $boxer->getNode('1')->getAddress());
-        $this->assertSame('0.0', $boxer->getNode('0.0')->getAddress());
-        $this->assertSame('0.1', $boxer->getNode('0.1')->getAddress());
+        $this->assertSame('0', $boxer->node('0')->address());
+        $this->assertSame('1', $boxer->node('1')->address());
+        $this->assertSame('0.0', $boxer->node('0.0')->address());
+        $this->assertSame('0.1', $boxer->node('0.1')->address());
     }
 
     public function testBoxerRendersWithContent(): void
@@ -677,10 +677,10 @@ final class BoxerTest extends TestCase
         $resized = $original->setSize(10, 5);
 
         $this->assertNotSame($original, $resized);
-        $this->assertSame(0, $original->getWidth());
-        $this->assertSame(0, $original->getHeight());
-        $this->assertSame(10, $resized->getWidth());
-        $this->assertSame(5, $resized->getHeight());
+        $this->assertSame(0, $original->width());
+        $this->assertSame(0, $original->height());
+        $this->assertSame(10, $resized->width());
+        $this->assertSame(5, $resized->height());
     }
 
     public function testNestedBoxerLayout(): void
@@ -716,8 +716,8 @@ final class BoxerTest extends TestCase
         $boxer = $boxer->setSize(10, 5);
         $boxer = $boxer->setSize(0, 0);
 
-        $this->assertSame(0, $boxer->getWidth());
-        $this->assertSame(0, $boxer->getHeight());
+        $this->assertSame(0, $boxer->width());
+        $this->assertSame(0, $boxer->height());
         $this->assertSame('waiting for size information', $boxer->render());
     }
 
@@ -727,7 +727,7 @@ final class BoxerTest extends TestCase
         $item = $this->strItem('content');
         $boxer = Boxer::leaf('my-address', $item);
 
-        $map = $boxer->getModelMap();
+        $map = $boxer->modelMap();
 
         $this->assertArrayHasKey('my-address', $map);
         $this->assertSame($item, $map['my-address']);
@@ -739,8 +739,8 @@ final class BoxerTest extends TestCase
         $item = $this->strItem('content');
         $boxer = Boxer::leaf('addr', $item);
 
-        $this->assertSame($item, $boxer->getItem('addr'));
-        $this->assertNull($boxer->getItem('non-existent'));
+        $this->assertSame($item, $boxer->item('addr'));
+        $this->assertNull($boxer->item('non-existent'));
     }
 
     public function testGetNodeResolvesStringAddressNotation(): void
@@ -748,24 +748,24 @@ final class BoxerTest extends TestCase
         // Moved-leg pin (D-159): string-address notation lookup
         $boxer = Boxer::leaf('test-addr', $this->strItem('test'));
 
-        $node = $boxer->getNode('test-addr');
+        $node = $boxer->node('test-addr');
 
         $this->assertNotNull($node);
-        $this->assertSame('test-addr', $node->getAddress());
+        $this->assertSame('test-addr', $node->address());
     }
 
     public function testGetNodeReturnsNullForNonexistent(): void
     {
         $boxer = Boxer::leaf('exists', $this->strItem('test'));
 
-        $this->assertNull($boxer->getNode('does-not-exist'));
+        $this->assertNull($boxer->node('does-not-exist'));
     }
 
     public function testTreeWithEmptyModelMapSeedsPlaceholders(): void
     {
         $boxer = Boxer::tree(Node::horizontal(Node::leaf('0'), Node::leaf('1')));
 
-        $map = $boxer->getModelMap();
+        $map = $boxer->modelMap();
         // PHP coerces numeric-string addresses to int array keys; the
         // lib casts them back on every read (setSize does (string) $addr).
         $this->assertSame(['0', '1'], array_map('strval', array_keys($map)));
@@ -790,8 +790,8 @@ final class BoxerTest extends TestCase
         $modified = $original->editLeaf('0', fn($item) => $this->strItem('modified'));
 
         $this->assertNotSame($original, $modified);
-        $this->assertSame('original', $original->getItem('0')->render());
-        $this->assertSame('modified', $modified->getItem('0')->render());
+        $this->assertSame('original', $original->item('0')->render());
+        $this->assertSame('modified', $modified->item('0')->render());
     }
 
     public function testSizeErrorMessageCannotLeakControlBytes(): void
