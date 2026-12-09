@@ -54,7 +54,7 @@ final class CancellableQuery
         return AsyncOps::cancellable($promise, $cancellation, $onServerCancel)->otherwise(
             static function (\Throwable $e): never {
                 if ($e instanceof OperationCancelledException) {
-                    throw new QueryCancelledException(Lang::t('query.cancelled'), previous: $e);
+                    throw new QueryCancelledException(Lang::t('query.cancelled'), 0, $e);
                 }
 
                 throw $e;

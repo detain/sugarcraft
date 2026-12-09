@@ -9,13 +9,14 @@ use SugarCraft\Async\OperationCancelledException;
 /**
  * Rejection reason for an async query aborted via a cancellation token.
  *
- * Domain alias for the shared {@see OperationCancelledException}: callers
- * that branch on "the user cancelled this query" keep catching this name,
- * while callers that handle any cancelled operation fleet-wide can catch
- * the shared family instead. It extends that exception rather than a
- * private RuntimeException, so the RuntimeException ancestry every existing
- * catch relies on is intact.
+ * Distinct from the timeout RuntimeException so callers can tell "the user
+ * cancelled this query" apart from "the deadline fired". The shared
+ * {@see OperationCancelledException} from sugar-async is final, so it cannot
+ * be a parent here; the wrappers delegate to the shared combinators and
+ * re-throw with that exception chained as the PREVIOUS rejection instead.
+ * The RuntimeException lineage every existing catch relies on is intact,
+ * and this domain alias keeps catch-by-name working unchanged.
  */
-final class QueryCancelledException extends OperationCancelledException
+final class QueryCancelledException extends \RuntimeException
 {
 }
