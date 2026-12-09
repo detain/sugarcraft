@@ -814,10 +814,11 @@ final class ImageSource
       *     — the classic decompression bomb — is refused before it exhausts memory.
       *   • The APNG path also holds the RGBA it keeps (4 bytes per pixel,
       *     whatever the source channels) to {@see PngPixels::MAX_RAW_BYTES}
-      *     (64 MiB, 16 Mi pixels) per frame and across all frames, the ceiling a
-      *     still PNG decode enforces. It is hard: a non-positive $maxPixels does
-      *     not lift it, so a 2-frame 5000×5000 APNG is refused rather than ending
-      *     in a memory_limit fatal.
+      *     (64 MiB, 16 Mi pixels) per frame and across all frames, the ceiling
+      *     {@see PngPixels::decode()} enforces on a still PNG (the GD still path
+      *     of fromFile()/fromString() is not held to it). It is hard: a
+      *     non-positive $maxPixels does not lift it, so a 2-frame 5000×5000
+      *     APNG is refused rather than ending in a memory_limit fatal.
       *   • The APNG path reconciles its `acTL` attestation against the frames the
       *     stream actually carries, and the GIF path reconciles a structural
       *     descriptor count against the decoder's output, so neither can be fooled

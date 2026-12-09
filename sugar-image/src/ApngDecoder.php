@@ -103,8 +103,10 @@ final class ApngDecoder
      * Every composited frame is kept as a 4-byte-per-pixel RGBA canvas whatever
      * the source channels, so the RGBA output is held to
      * {@see PngPixels::MAX_RAW_BYTES} (64 MiB) as well: per frame and across all
-     * the frames kept, which is 16 Mi pixels in total. That is the ceiling a still
-     * PNG decode already enforces. It is checked from the same headers, before any
+     * the frames kept, which is 16 Mi pixels in total. That is the ceiling
+     * {@see PngPixels::decode()} enforces on a still PNG; the GD still path
+     * ({@see ImageSource::fromFile()}, {@see ImageSource::fromString()}) is not
+     * held to it. It is checked from the same headers, before any
      * canvas is allocated, and it is hard: a non-positive $maxPixels lifts the
      * pixel ceiling but not this one, because past it the decode ends in a
      * memory_limit fatal that no caller can catch. A 2-frame 3000×3000 APNG
