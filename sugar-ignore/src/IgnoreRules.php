@@ -39,6 +39,14 @@ final class IgnoreRules
     public const INFO_EXCLUDE = '.git/info/exclude';
 
     /**
+     * Ceiling on the verdict memo ({@see remembered()}). A few thousand entries
+     * hold every directory of a typical walk; a walk that names more paths
+     * pays re-matching on evicted prefixes, never a wrong answer, and the
+     * bound holds against hostile path floods.
+     */
+    public const VERDICT_MEMO_CAP = 4096;
+
+    /**
      * Ignore-file contents by root-relative path, in the order supplied.
      *
      * @var array<string, string>
@@ -52,8 +60,14 @@ final class IgnoreRules
      */
     private array $rulesets = [];
 
-    /** @var array<string, array{0: ?bool, 1: ?string}> */
-    private array $directoryVerdicts = [];
+    /**
+     * Verdict memo: `"<path>\0<d|f>"` => [?bool verdict, ?string rule], stored
+     * oldest-first so the freshest entry sits at the end. Bounded by
+     * {@see VERDICT_MEMO_CAP}; see {@see remembered()} for the discipline.
+     *
+     * @var array<string, array{0: ?bool, 1: ?string}>
+     */
+    private array $verdictMemo = [];
 
     /** @var array<string, array{0: string, 1: string}> */
     private array $undecidable = [];
@@ -146,13 +160,9 @@ final class IgnoreRules
 
         for ($i = 0; $i < $depth; $i++) {
             $prefix = implode('/', array_slice($segments, 0, $i + 1));
-            if ($i < $depth - 1 || $isDir) {
-                $verdict = array_key_exists($prefix, $this->directoryVerdicts)
-                    ? $this->directoryVerdicts[$prefix]
-                    : ($this->directoryVerdicts[$prefix] = $this->verdict($prefix, true));
-            } else {
-                $verdict = $this->verdict($prefix, false);
-            }
+            $asDir = $i < $depth - 1 || $isDir;
+            $key = $prefix . "\0" . ($asDir ? 'd' : 'f');
+            $verdict = $this->recalled($key) ?? $this->remembered($key, $this->verdict($prefix, $asDir));
             if ($verdict[0] === true) {
                 return $verdict[1];
             }
@@ -250,6 +260,49 @@ final class IgnoreRules
 
         // Keyed by regex so twenty copies of one hostile line share one automaton.
         return ($this->automata[$rule->regex] ??= Automaton::for($rule))->match($subject);
+    }
+
+    /**
+     * A memo hit, refreshed to the freshest end (LRU touch); null on a miss.
+     *
+     * @return array{0: ?bool, 1: ?string}|null
+     */
+    private function recalled(string $key): ?array
+    {
+        if (!array_key_exists($key, $this->verdictMemo)) {
+            return null;
+        }
+        $verdict = $this->verdictMemo[$key];
+        unset($this->verdictMemo[$key]);
+        $this->verdictMemo[$key] = $verdict;
+
+        return $verdict;
+    }
+
+    /**
+     * Store a verdict and hold the memo inside its ceiling. Eviction is O(1)
+     * — reset()/key() on an insertion-ordered map, never a shift that walks
+     * the whole array: a tree walk can name an unbounded number of distinct
+     * paths, and a cache that grows with its input is not a cache. Evicting
+     * only costs re-matching, because every entry is a pure function of the
+     * immutable rulesets this instance was built from; a recomputed hostile
+     * verdict re-records itself in the undecidable report idempotently.
+     *
+     * @param array{0: ?bool, 1: ?string} $verdict
+     *
+     * @return array{0: ?bool, 1: ?string}
+     */
+    private function remembered(string $key, array $verdict): array
+    {
+        unset($this->verdictMemo[$key]);
+        $this->verdictMemo[$key] = $verdict;
+
+        while (count($this->verdictMemo) > self::VERDICT_MEMO_CAP) {
+            reset($this->verdictMemo);
+            unset($this->verdictMemo[key($this->verdictMemo)]);
+        }
+
+        return $verdict;
     }
 
     private static function dirOf(string $file): string
