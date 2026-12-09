@@ -126,7 +126,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-4c-git | candy-git `DiffViewer`, `Renderer` diff, `Patch` | app:candy-git | P3-4, DISC-GIT-1 | M | OPEN |
 | P3-5c-bundles | bundles `Support/Log.php` on sugar-log. `candy-discord/src/Support/Log.php` has no file-read call (grep), so it is probably not applicable, like the five consumers the owner dropped. | bundles | VERIFY-PACK | S | VERIFY |
 | SL-API-1 | owner answer I: Logger `setTimeFormat`, `setPrefix`, `setOutput`, `setErrorStream` and `setPartsOrder` removed (`sugar-log/src/Logger.php:585-724`). Callers move to `with*()`. All callers are inside sugar-log (grep). | lib:sugar-log | none | S | OPEN |
-| SL-ROT-1 | owner answer H: size rotation on write (keep N), and `LogReader`, `LogTailWindow` and `LogViewer` follow across rename and truncate and read into `.1` | lib:sugar-log | SL-API-1 (same file `Logger.php`) | M | OPEN |
+| SL-ROT-1 | owner answer H: size rotation on write (keep N), and `LogReader`, `LogTailWindow` and `LogViewer` follow across rename and truncate and read into `.1` | lib:sugar-log | SL-API-1 (same file `Logger.php`) | M | LANDED 2026-12-10 3cc8531e7cf0a670ac9b35fb48ee9d187cf196ab |
 | SL-ROT-2 | consumer: candy-code `Hooks/BuiltIn/AuditHook.php` (own `audit.log.1` roll, `:618`), `Diagnostics/TuiErrorLog.php` (own `.1` rename, `:252`), and the `.1` fill in `Hooks/BuiltIn/AuditLogReader.php` move onto sugar-log rotation; `docs/HOOKS.md` | cc-4 (Hooks, Diagnostics) | SL-ROT-1 | M | OPEN |
 | P3-6 | sugar-metrics `HttpExposition`, incremental Prometheus, packed StatsD | lib:sugar-metrics | none | M | LANDED 2026-12-09 28e5d5f5fb48c82ce0941c98a21d7beb86abfe95 |
 | P3-6c-gitserver | git-server `Stats` on sugar-metrics | app:candy-git-server | P3-6 | S | OPEN |
@@ -158,7 +158,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | NL-wsrpc | JSON-RPC over WebSocket client in `sugar-ws-rpc/src` | lib:sugar-ws-rpc. If it adds a third-party dependency, the root `composer.json` and `composer.lock` change: merge lane. | none (P1-5 done) | L | LANDED 2026-12-09 ac66bc33c03fdc5495df4929efbce9f994e9f72b |
 | NL-codec | flat YAML codec (best of candy-kv `YamlDialect.php` and candy-ssh-launcher `Config.php:289-560`) | lib:sugar-codec | none | M | OPEN |
 | NL-jwt | RS256 verify and JWKS (from candy-msteams `Jwt.php` and `Jwk.php`, and `scripts/channel-bridge/src/Teams/JwtValidator.php`) | lib:sugar-jwt | none | M | OPEN |
-| NL-clipboard | clipboard and OSC 52. Decide the relation to `sugar-core/src/Util/Clipboard/Clipboard.php` and `candy-git-server/src/Clipboard/Osc52.php` in the brief. | lib:sugar-clipboard | none | S | OPEN |
+| NL-clipboard | clipboard and OSC 52. Decide the relation to `sugar-core/src/Util/Clipboard/Clipboard.php` and `candy-git-server/src/Clipboard/Osc52.php` in the brief. | lib:sugar-clipboard | none | S | LANDED 2026-12-10 c7d31b084fbcb2943debbb013baaa54f46d99eaa |
 | DOC-LATE-wsrpc / -codec / -jwt / -clipboard | doc plan item 2: depth pass to the section 5.3 bar (4 steps) | `docs/_data/<slug>.{json,body.html}`, regenerated `docs/lib/<slug>.html`, `docs/js/search-index.json` | the matching NL step | S each | OPEN |
 
 ### 1f. Phase 4 apps and bundles
@@ -195,7 +195,7 @@ candy-code remainders of P4-12 (CC-1 and its closure are landed). Lane notes are
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | CC2-PANES | `Tui/SplitLayout.php`, `Tui/PaneDragController.php` (stack-divider no-op), `Tui/Components/{PaneFrame,AgentSplitColumn}.php` onto sugar-panels; `Tui/MultiplexerSplitPane.php` real tmux and iTerm2 splits (D17 finish) | cc-2l | none | L | OPEN |
-| CC2-KEYS | `Chat/Handlers/HandlesKeys.php` (54 comparisons) onto KeyBindings; `Commands/KeyBindingRegistry.php` generated; `docs/KEYBINDINGS.md` (KeyBindingDriftTest) | cc-2h | P1-7c-cc1 | L | OPEN |
+| CC2-KEYS | `Chat/Handlers/HandlesKeys.php` (54 comparisons) onto KeyBindings; `Commands/KeyBindingRegistry.php` generated; `docs/KEYBINDINGS.md` (KeyBindingDriftTest) | cc-2h | P1-7c-cc1 | L | LANDED 2026-12-10 e8725513fc19370d5701c6baedd91f1bb5d7e198 |
 | CC2-POINTER | `Chat/Handlers/HandlesPointer.php` and `Tui/TextSelection.php` onto sugar-mouse typed ids and `SelectionRange` | cc-2h | CC2-KEYS | M | OPEN |
 | CC2-CHAT | Chat collapse via Disclosure and folds (`Chat.php:8338-8345`, `:8585`, `Renderer.php:5157, 6089-6120`); legacy `cycleSessionTab` deleted; `renderKeyHelp` onto Help; menu tree memo (rank 45); named vim registers and `V` alias (D6) | cc-2h | CC2-POINTER | M | OPEN |
 | CC2-FORMS | `Tui/MediaForm/*`, `Tui/Settings/SettingsEditor.php`, `Tui/FirstRunWizard/*` onto sugar-forms; `Tui/ComposerVim.php` onto TextArea and VimMotions | cc-2l | P2-6, CC4-VALID | L | OPEN |

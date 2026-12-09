@@ -14,3 +14,6 @@ P3-6	28e5d5f5fb48c82ce0941c98a21d7beb86abfe95	2026-12-09
 NL-wsrpc	ac66bc33c03fdc5495df4929efbce9f994e9f72b	2026-12-09
 P3-11	3194a3533f224dc0aa6259aa96e71af705a3dc08	2026-12-09
 P1-7c-cc1	cf0e53e1638b1cfe84a2aba24db26a9bf9029fc7	2026-12-10
+CC2-KEYS	dc22033b	c01eefc9b8..e8725513fc	LANDED	2026-12-10	keyboard scope: KeyBindings bridge + registry + docs regen (5 picks)
+NL-clipboard	ec032184	b48aad280c..c7d31b084f	LANDED	2026-12-10	OSC52 lib + api-ref union enable; gen-api-reference conflict resolved per verdict recipe
+SL-ROT-1	b3b43e75	9746d70068..3cc8531e7c	LANDED	2026-12-10	size rotation + LogReader/LogTailWindow/LogViewer (5 picks; brief 3-ahead note stale)
