@@ -139,6 +139,14 @@ final readonly class ImageIngress
         // occupy a slot, so the body is decoded once here (the declared-pixel
         // guard already bounded the allocation) and refused with the
         // renderers' own message.
+        //
+        // GD is the whole gate here, by design: no PngPixels::verify(). These
+        // bytes go to an image-generation backend that decodes them, not to a
+        // vision wire undecoded, so a PNG libpng loads is admitted even where
+        // the attach paths (FileMentions::attachableImageMime()) refuse it: a
+        // bad ancillary-chunk CRC, or an IDAT that inflates past the image
+        // ("Too much image data" is only a libpng warning). MaskIngestTest
+        // pins that tolerance.
         if (@imagecreatefromstring($source->bytes) === false) {
             // Exception classes keep the pre-SI-32 split: the in-memory door
             // refused with InvalidArgumentException, the file door with

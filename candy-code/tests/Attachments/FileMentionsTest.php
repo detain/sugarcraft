@@ -399,8 +399,32 @@ final class FileMentionsTest extends TestCase
         $verdicts = $memo->getValue();
         $this->assertCount(70, $verdicts);
         foreach ($images as $png) {
-            $this->assertArrayHasKey(hash('sha256', $png), $verdicts);
+            $this->assertArrayHasKey(hash('xxh128', $png) . ':' . strlen($png), $verdicts);
         }
+        $memo->setValue(null, []);
+    }
+
+    /**
+     * Every encoder call re-reads every image in the history, so a memo hit
+     * must cost far less than the verify it saves. A SHA-256 key cost about
+     * 23 ms per 5 MiB on each lookup: ten 5 MiB screenshots took about 230 ms
+     * a call. The XXH128 fingerprint takes well under a millisecond for the
+     * same ten, so the bound here leaves wide room for a loaded runner.
+     */
+    public function testAPngVerdictMemoHitOnLargeImagesIsCheap(): void
+    {
+        $memo = new \ReflectionProperty(FileMentions::class, 'pngVerdicts');
+        $memo->setValue(null, []);
+        $png = TinyPng::ofSize(5 * 1024 * 1024);
+        $this->assertSame('image/png', FileMentions::attachableImageMime($png));
+
+        $started = hrtime(true);
+        for ($i = 0; $i < 10; $i++) {
+            $this->assertSame('image/png', FileMentions::attachableImageMime($png));
+        }
+        $elapsedMs = (hrtime(true) - $started) / 1e6;
+
+        $this->assertLessThan(100.0, $elapsedMs, 'ten memo hits on a 5 MiB PNG');
         $memo->setValue(null, []);
     }
 

@@ -95,11 +95,17 @@ final class FileMentions
     private const PNG_VERDICT_MEMO = 4096;
 
     /**
-     * PNG verdicts by SHA-256 of the bytes. Every encoder re-reads a turn's
-     * images on each request ({@see \SugarCraft\Code\Messages\UserMessage::images()}
-     * and the tool-result wires), and a full verify inflates the image data:
-     * about 50 ms for a 2560×1440 screenshot. The memo keeps that to once per
-     * image; a hash is under a millisecond for an image under the size cap.
+     * PNG verdicts by XXH128 of the bytes and their length. Every encoder
+     * re-reads a turn's images on each request
+     * ({@see \SugarCraft\Code\Messages\UserMessage::images()}, wireText(),
+     * textOnly() and the tool-result wires), and a full verify inflates the
+     * image data: about 50 ms for a 2560×1440 screenshot. The memo keeps that
+     * to once per image. The key is XXH128, not SHA-256, because it is
+     * recomputed on every lookup: measured on PHP 8.3, SHA-256 costs about
+     * 23 ms per 5 MiB (230 ms a request for ten 5 MiB screenshots in the
+     * history), XXH128 about 0.04 ms. A lookup is a fingerprint, not a
+     * security boundary: a forged collision could only send a provider a PNG
+     * it refuses.
      *
      * @var array<string, bool>
      */
@@ -325,7 +331,7 @@ final class FileMentions
 
     /**
      * Whether $bytes are a PNG with no damage found ({@see PngPixels::verify()}),
-     * remembered by content hash ({@see $pngVerdicts}). One over the verify's
+     * remembered by a content fingerprint ({@see $pngVerdicts}). One over the verify's
      * ceilings counts as intact only once the verify's walk found no defect
      * ({@see ImageTooLargeException} is thrown after it): over the budget is
      * not damage.
@@ -336,7 +342,7 @@ final class FileMentions
             return false;
         }
 
-        $key = hash('sha256', $bytes);
+        $key = hash('xxh128', $bytes) . ':' . \strlen($bytes);
         if (isset(self::$pngVerdicts[$key])) {
             // Moved to the end on a hit, so eviction takes the least recently
             // used verdict, never one the current request keeps reading.

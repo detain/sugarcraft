@@ -19,6 +19,8 @@ namespace SugarCraft\Image;
  * short: a PNG over them still gets every chunk CRC, the chunk order and the
  * closing IEND checked, and its image data inflated up to
  * {@see PngPixels::MAX_RAW_BYTES} in all, a CPU budget rather than a refusal.
+ * That budget holds across every image stream from the first, so an APNG
+ * whose frames together inflate past it is over the ceiling as well.
  * Only once the whole walk has found no defect is the first ceiling crossed
  * thrown, as {@see ImageTooLargeException}.
  *
@@ -69,6 +71,7 @@ final class PngVerifier
         $frame = null;
         $tooLarge = null;
         $spent = 0;
+        $declaredTotal = 0;
         $checkFilter = static function (int $filter): void {
             if ($filter > 4) {
                 throw new \InvalidArgumentException(Lang::t('png.bad_filter', ['type' => $filter]));
@@ -122,7 +125,7 @@ final class PngVerifier
                         if ($header['colorType'] === 3 && !$plte) {
                             throw new \InvalidArgumentException(Lang::t('png.no_plte'));
                         }
-                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($tooLarge, $spent));
+                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $spent, $declaredTotal));
                         $idat = self::IN_IDAT;
                     }
                     if ($base !== null) {
@@ -199,7 +202,7 @@ final class PngVerifier
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
-                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($tooLarge, $spent));
+                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $spent, $declaredTotal));
                     $spent += self::feed($frame['stream'], $bytes, $chunk['start'] + 4, $chunk['length'] - 4);
                     break;
 
@@ -310,13 +313,31 @@ final class PngVerifier
     }
 
     /**
-     * Inflated bytes a new image stream may produce. Under the ceilings the
-     * declared sizes already bound the work; over them, every stream shares
-     * one {@see PngPixels::MAX_RAW_BYTES} budget, so an over-ceiling PNG costs
-     * no more than the largest in-ceiling one.
+     * Inflated bytes a new $width × $height image stream may produce, with the
+     * running total of the declared stream sizes kept in $declaredTotal.
+     *
+     * Every stream of one PNG shares one {@see PngPixels::MAX_RAW_BYTES}
+     * budget from the first. While the declared sizes so far fit it, a
+     * stream inflates to its declared size, which it cannot pass. The first
+     * stream that would take the total past it trips the ceiling ($tooLarge,
+     * if nothing tripped earlier) and, like every stream after, gets only
+     * what is left of the budget. So no PNG, however many frames it declares
+     * and whatever $maxPixels is, inflates more than the budget in all.
+     *
+     * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
      */
-    private static function budget(?ImageTooLargeException $tooLarge, int $spent): int
+    private static function budget(array $header, int $width, int $height, ?ImageTooLargeException &$tooLarge, int $spent, int &$declaredTotal): int
     {
+        $size = PngScanlineStream::inflatedSize($width, $height, $header['bitsPerPixel'], $header['interlaced']);
+        // Saturating, so the total stays an int whatever the frames declare.
+        $declaredTotal = $size > PHP_INT_MAX - $declaredTotal ? PHP_INT_MAX : $declaredTotal + $size;
+        if ($tooLarge === null && $declaredTotal > PngPixels::MAX_RAW_BYTES) {
+            $tooLarge = new ImageTooLargeException(Lang::t('png.scanlines_too_large', [
+                'bytes' => $declaredTotal,
+                'max'   => PngPixels::MAX_RAW_BYTES,
+            ]));
+        }
+
         return $tooLarge === null ? PHP_INT_MAX : max(0, PngPixels::MAX_RAW_BYTES - $spent);
     }
 

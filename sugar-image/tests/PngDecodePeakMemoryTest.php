@@ -111,6 +111,36 @@ final class PngDecodePeakMemoryTest extends TestCase
         self::assertLessThan(2 * 1024 * 1024, $peak, 'the verify holds no copy of the 4 MiB IDAT payload');
     }
 
+    /**
+     * A large ancillary chunk ahead of the image data is CRC-checked a slice
+     * at a time and never copied: before, its payload was copied out for
+     * every chunk the walk yielded, so a 20 MiB private chunk raised the peak
+     * of both verify() and decode() by 20 MiB on top of the file bytes. At
+     * the 64 MiB file ceiling that copy reached the 128M memory_limit.
+     */
+    public function testALargeAncillaryChunkIsNeverCopied(): void
+    {
+        [$raw, $rgba] = self::scanlines(64, 64);
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', 64, 64, 8, 6, 0, 0, 0))
+            . self::chunk('prVt', str_repeat('x', 20 * 1024 * 1024))
+            . self::split('IDAT', $raw) . self::chunk('IEND', '');
+        unset($raw);
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        PngPixels::verify($png);
+        $peak = memory_get_peak_usage() - $base;
+        self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('verify peak %d bytes beside a 20 MiB ancillary chunk', $peak));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $decoded = PngPixels::decode($png);
+        $peak = memory_get_peak_usage() - $base;
+        self::assertNotNull($decoded);
+        self::assertSame($rgba, $decoded->rgba);
+        self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('decode peak %d bytes beside a 20 MiB ancillary chunk', $peak));
+    }
+
     /** @return iterable<string, array{int}> */
     public static function disposeOps(): iterable
     {

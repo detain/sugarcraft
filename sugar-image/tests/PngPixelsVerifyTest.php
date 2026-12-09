@@ -378,6 +378,41 @@ final class PngPixelsVerifyTest extends TestCase
     }
 
     /**
+     * The inflate budget is shared by every image stream from the first, not
+     * only once a ceiling trips: six 2048×2048 RGBA frames are each under
+     * the ceilings and together inflate to about 96 MiB. The fourth stream
+     * takes the total past 64 MiB, so the sixth frame, whose first filter
+     * byte is out of range, is never inflated, and the verify reports the
+     * size instead of the damage. Before, every frame was inflated in full
+     * (with the pixel ceiling lifted, up to 10,000 frames of 64 MiB each)
+     * and the bad filter byte was found.
+     */
+    public function testTheInflateBudgetIsSharedByEveryApngFrameFromTheFirst(): void
+    {
+        $size = 2048 * (2048 * 4 + 1);
+        $good = self::zeroStream($size);
+        $bad = (string) gzcompress("\x07" . str_repeat("\x00", $size - 1));
+        $png = self::SIG . self::ihdr(2048, 2048)
+            . self::chunk('acTL', F::actl(6))
+            . self::chunk('fcTL', F::fctl(0, 2048, 2048, 0, 0, 1, 10))
+            . self::chunk('IDAT', $good);
+        for ($frame = 1, $seq = 1; $frame < 6; $frame++, $seq += 2) {
+            $png .= self::chunk('fcTL', F::fctl($seq, 2048, 2048, 0, 0, 1, 10))
+                . self::chunk('fdAT', pack('N', $seq + 1) . ($frame === 5 ? $bad : $good));
+        }
+        $png .= self::chunk('IEND', '');
+
+        foreach ([PngPixels::MAX_PIXELS, 0] as $maxPixels) {
+            try {
+                PngPixels::verify($png, $maxPixels);
+                $this->fail("maxPixels {$maxPixels}: over the shared budget");
+            } catch (ImageTooLargeException $e) {
+                $this->assertStringContainsString('ceiling', $e->getMessage(), "maxPixels {$maxPixels}");
+            }
+        }
+    }
+
+    /**
      * A 1×1 image whose IDAT inflates to 8 MiB is refused after one inflate
      * slice, so the verify never holds the expansion.
      */

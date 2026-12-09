@@ -30,12 +30,15 @@ final class PngPixels
     private const SIGNATURE = "\x89PNG\r\n\x1a\n";
 
     /**
-     * Chunks {@see chunks()} yields without a `data` copy: the image data,
-     * read back from the file bytes by offset instead.
+     * The only chunks {@see chunks()} yields with a `data` copy: the headers
+     * a reader parses (IHDR, PLTE, tRNS, acTL, fcTL), each a few hundred bytes
+     * at most in a valid stream. Every other chunk, the image data and any
+     * ancillary chunk alike, is CRC-checked a slice at a time and yielded by
+     * offset only, so a large chunk is never copied whole.
      *
      * @internal
      */
-    public const STREAMED_CHUNKS = ['IDAT' => true, 'fdAT' => true];
+    public const COPIED_CHUNKS = ['IHDR' => true, 'PLTE' => true, 'tRNS' => true, 'acTL' => true, 'fcTL' => true];
 
     /** Bytes of a streamed chunk hashed per CRC update. */
     private const CRC_SLICE_BYTES = 65536;
@@ -189,13 +192,15 @@ final class PngPixels
      *
      * Bounded: the declared pixel count is held to $maxPixels (per frame, and
      * across an APNG's frames as {@see ApngDecoder::decode()} holds it) and
-     * each image stream's inflated size to {@see MAX_RAW_BYTES}. A PNG over
+     * the inflated size of all its image streams together to
+     * {@see MAX_RAW_BYTES}, so an APNG whose frames are each in bounds but
+     * together inflate past it is over the ceiling too. A PNG over
      * those ceilings is still walked whole (every chunk CRC, the chunk order,
      * the closing IEND) and its image data inflated up to {@see MAX_RAW_BYTES}
      * in all, so a truncated or corrupt large PNG is refused like a small one;
      * the ceilings are a CPU budget, not a reason to skip the check. The
      * inflate is streamed from the file bytes and no RGBA is built, so a
-     * verify holds one inflate slice at a time (and one non-image chunk),
+     * verify holds one inflate slice at a time (and one header chunk),
      * whatever the image size. The RGBA ceiling of {@see decode()} does not
      * apply, because nothing here is expanded to RGBA.
      *
@@ -224,11 +229,12 @@ final class PngPixels
      * chunk list. `start` and `length` locate the chunk's data in $bytes. The
      * walk stops after IEND, or at the end of the bytes when there is none.
      *
-     * The image data chunks ({@see STREAMED_CHUNKS}: IDAT and fdAT) are yielded
-     * with an empty `data`: their payload is CRC-checked a slice at a time and
-     * read back from $bytes by `start` and `length`
-     * ({@see PngScanlineStream::feedRange()}), so a PNG whose image data is one
-     * large chunk is never copied whole. Every other chunk carries its `data`.
+     * Only the header chunks a reader parses ({@see COPIED_CHUNKS}) carry their
+     * `data`. Every other chunk, the image data (IDAT, fdAT) and any ancillary
+     * chunk, is yielded with an empty `data`: its payload is CRC-checked a
+     * slice at a time and read back from $bytes by `start` and `length`
+     * ({@see PngScanlineStream::feedRange()}), so a PNG whose image data or
+     * ancillary chunk is one large chunk is never copied whole.
      *
      * @return \Generator<int, array{type: string, data: string, start: int, length: int}>
      * @throws \InvalidArgumentException  on a truncated stream or a bad CRC
@@ -261,12 +267,12 @@ final class PngPixels
                 throw new \InvalidArgumentException(Lang::t('apng.truncated'));
             }
 
-            $streamed = isset(self::STREAMED_CHUNKS[$type]);
+            $streamed = !isset(self::COPIED_CHUNKS[$type]);
             $data = $streamed ? '' : substr($bytes, $dataStart, $dataLen);
             $crcUn = unpack('N', substr($bytes, $crcStart, 4));
             $storedCrc = $crcUn === false ? 0 : $crcUn[1];
             // Hashed in pieces, never over `$type . $data`: the join would copy
-            // a multi-megabyte IDAT payload, and image data is hashed a slice
+            // a multi-megabyte payload, and a streamed chunk is hashed a slice
             // at a time so it is not copied at all.
             $crc = hash_init('crc32b');
             hash_update($crc, $type);
