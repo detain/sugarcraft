@@ -36,7 +36,6 @@
     "require": {
         "php": "^8.3",
         "sugarcraft/sugar-core": "dev-master",
-        "sugarcraft/sugar-forms": "dev-master",
         "sugarcraft/sugar-style": "dev-master",
         "sugarcraft/sugar-mouse": "dev-master",
         "sugarcraft/sugar-spring": "dev-master"

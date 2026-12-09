@@ -16,7 +16,7 @@
 
 ![spinners](.vhs/spinners.gif)
 
-sugar-widgets — TUI components for PHP 8.3+: 15 first-party components (Table, Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button, Rule, Disclosure, CollapsibleList, Confirm, Menu), 8 deprecated alias re-exports from `sugarcraft/sugar-forms` (TextInput, TextArea, Viewport, Cursor, ItemList, FilePicker, Scrollbar, Spinner), two btop-derived render helpers (`Input\TextEdit`, `Menu\OptionRow`), and the pure `Window::around` scroll-window helper — including the interactive `Tree` and per-cell `Table::styleFunc(...)`.
+sugar-widgets — TUI components for PHP 8.3+: 15 first-party components (Table, Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button, Rule, Disclosure, CollapsibleList, Confirm, Menu), two btop-derived render helpers (`Input\TextEdit`, `Menu\OptionRow`), and the pure `Window::around` scroll-window helper — including the interactive `Tree` and per-cell `Table::styleFunc(...)`.
 
 ```sh
 composer require sugarcraft/sugar-widgets
@@ -29,13 +29,7 @@ siblings resolve from Packagist.
 > The canonical setter vocabulary is `with*()` everywhere. The Bubbles
 > short forms still forward, one line each, and every one is dated for
 > removal at **2.0**: `Help` — `styles()` / `separator()` / `ellipsis()` /
-> `fullSeparator()` / `showAll()` / `width()`; `TextInput` —
-> `placeholder` / `prompt` / `charLimit` / `width` / `echoMode` /
-> `echoChar` / `suggest` / `validator` / `styles` / `prefix` / `suffix` /
-> `placeholderStyle`; `TextArea` — `placeholder` / `charLimit` / `width` /
-> `height` / `prompt` / `validator` (the `TextInput`/`TextArea` short
-> forms live in canonical `sugar-forms` — their deprecation cadence is
-> ruled there, not here). New code: `withShowAll()` / `withWidth()` etc.
+> `fullSeparator()` / `showAll()` / `width()`. New code: `withShowAll()` / `withWidth()` etc.
 > Likewise `Table`'s `set*` verbs — `setColumns()` / `setCursor()` /
 > `setRows()` / `setHeaders()` / `setSize()` — are dated BC aliases (they
 > always returned new instances; the `with*()` spellings are canonical),
@@ -52,26 +46,20 @@ siblings resolve from Packagist.
 The table below lists the first-party components — Help, Key, Progress
 (includes the AnimatedProgress spring-variant), Timer, Stopwatch,
 Paginator, Tree, Table, Tabs, Disclosure, CollapsibleList, Confirm, Menu — plus the two btop-derived render helpers,
-`Input\TextEdit` and `Menu\OptionRow`, and the `Window\Window` helper, followed by the deprecated alias
-re-exports from `sugarcraft/sugar-forms` (the alias rows name their origin explicitly).
+`Input\TextEdit` and `Menu\OptionRow`, and the `Window\Window` helper.
 The counted inventory lives once, in the intro at the top of this file.
 
 | Component | What it does | Notable messages |
 |---|---|---|
-| `Cursor\Cursor` | Animated text cursor _(deprecated alias — re-exported from `SugarCraft\Forms\Cursor`)_ | `BlinkMsg` |
 | `Help\Help` | Render short / full key-help footer from a `KeyMap` or, generated row for row, from a sugar-core `KeyBindings` registry; `Help::updateWithBinding($msg, $toggle)` flips show-all in response to a key. `Help::new(...)` is the house factory (all eight styling params optional; the constructor is private); gap knobs via `withKeyDescGap()` / `withColumnGap()` / `withWidth()`; `withShowDisabled()` pins greyed-out bindings into the footer so a host can document commands that exist but are inactive (off by default; a disabled toggle never flips show-all) | — |
 | `Help\HelpOverlay` | Scrollable full-help TEA model over a `KeyMap` or a sugar-core `KeyBindings` registry: `update(Msg): [HelpOverlay, ?Cmd]` scrolls on ↑/↓, `k`/`j`, PageUp/PageDown/space, Home/End and the mouse wheel, `view()` shows `withHeight()` rows from the offset; its own keys are a `KeyBindings` registry (`defaultKeys()`, remap with `withKeys()`); `withOpen()` opens it, and the close binding (Escape, `q`, `?`) closes it | `HelpOverlayClosedMsg` (via Cmd on close) |
 | `Key\KeyView` | The `KeyMap` a sugar-core `Keys\KeyBindings` registry presents to `Help`: every binding is generated from the registry (keys = its chords, help key = `label($id, '/')`, description = `help($id)` or the action id), so help text is never hand-maintained and a user override from `KeyBindings::fromFile()` shows up in the help as soon as it is loaded. `withShort(...$ids)`, `withColumns($cols)`, `withColumnSize($rows)`, `withKeySeparator()`, `withBindings()`; `Help::fullView($bindings)` wraps a bare registry in one for you | — |
 | `Key\Binding` | One key list + label + help row: readonly `keys`/`help`/`disabled`, `matches()` / static `any()` for dispatch, `withHelp()`, `disable()`/`withEnabled()` (the `setKeys()`/`setHelp()`/`setEnabled()` spellings are dated BC aliases), `unbind()`; factories `Binding::new(...)`, `Binding::withDisabled(...)` | — |
 | `Key\KeyMap` | Interface — implement it so `Help` can render your bindings: `shortHelp(): list<Binding>` for the inline row, `fullHelp(): list<list<Binding>>` for the expanded pane (one inner list per column); `Tabs\TabsKeyMap` is the shipped example. Naming, spelled out: three things answer to *KeyMap* in this ecosystem — **this** help-collection contract (`SugarCraft\Widgets\Key\KeyMap`), the sugar-forms submit/abort chords class (`SugarCraft\Forms\...KeyMap`, a different shape entirely), and `Tabs\TabsKeyMap`, which merely *implements* this interface. Likewise two types are called *Help*: the `Key\Help` `{key, desc}` label value object bindings render through, and the `Help\Help` footer component. In a file that needs both, alias one at import: `use SugarCraft\Widgets\Help\Help as HelpFooter;` (or `…Key\Help as HelpLabel`) | — |
-| `Spinner\Spinner` | Animated loading glyph — 12 built-in styles _(deprecated alias — re-exported from `SugarCraft\Forms\Spinner`)_ | `Spinner\TickMsg` |
 | `Progress\Progress` | Static progress bar (gradient fill optional, `withColors(...)` / `withColorFunc(...)` / `withShowValue(...)`; render modes via `withRenderMode(ProgressRenderMode)` — `Block` / `Line` / `Slim`, see *Render-mode feature matrix* below — and custom percent copy via `withPercentFormat(string)`) | — |
 | `Progress\AnimatedProgress` | Spring-physics-animated progress bar (powered by `sugarcraft/sugar-spring`); reduced motion is honoured BY THE ENGINE — every `Spring` consults `Probe::reducedMotion()` (`sugar-colorprofile`; any value outside `''`/`0`/`false`/`no`/`off`) and snaps to target, a per-spring override always winning — not by widget code | `SpringTickMsg` |
 | `Timer\Timer` | Countdown timer — `Timer::new($duration, $interval = 1.0)` (duration is required); `remaining` / `interval` are promoted readonly properties, the methods are `interval(): float`, `timeout(): float` (remaining seconds — `0` once `TimeoutMsg` has fired) and `withInterval(float)`; there is no `remaining()` method. When not running, `view()` appends a dim state tag (`paused`, or `timeout` once `TimeoutMsg` has fired) so the state is visible in the frame — running bytes are byte-identical; hosts style it themselves from the plain-text `stateLabel()`. In-flight ticks from stopped generations are refused via the tick `epoch` | `Timer\TimerTick` (deprecated alias `TickMsg`), `TimeoutMsg` |
 | `Stopwatch\Stopwatch` | Count-up timer; `elapsed()`, `interval()`, `withInterval(float)`. `elapsed()` measures **wall-clock seconds** — a running stopwatch accrues real time (`microtime(true)`; tests script it via `Stopwatch::setClock()`), ticks are repaint drivers only, matching charmbracelet/bubbles stopwatch which adds message-time deltas; stop/reset freeze the reading. Same dim state tag as `Timer` while not running, with `not started` and `paused` distinct (`stateLabel()`) | `Stopwatch\StopwatchTick` (deprecated alias `TickMsg`) |
-| `TextInput\TextInput` | Single-line input with autocomplete + validators + `ValidateOn` timing + restrict pattern + vim mode + placeholder styling + prefix/suffix + `Styles` _(deprecated alias — re-exported from `SugarCraft\Forms\TextInput`)_ | — |
-| `TextArea\TextArea` | Multi-line editor with line numbers / set-prompt-func / `focused()` / `cursor()` / `line()` / `column()`; `Ctrl+O` opens the buffer in `$EDITOR` (`withEditorExtension('.md')` to control the syntax-highlight suffix) _(deprecated alias — re-exported from `SugarCraft\Forms\TextArea`)_ | `TextArea\TextAreaEditedMsg` |
-| `Viewport\Viewport` | Scrollable text region with mouse-wheel, scrollbar, horizontal scroll, `setWidth(int)` / `setHeight(int)` _(deprecated alias — re-exported from `SugarCraft\Forms\Viewport`)_ | `ViewportTickMsg` |
 | `Button\Button` | One-line `[ Label ]` push button — a SugarCraft original (upstream bubbles has no Button; antecedent: tview `AddButton`). `Button::new($label)`, `withFocused()` / `withDisabled()` / `withStyles()` / `withZoneManager()`; Enter or Space while focused, or a click on its sugar-mouse zone, makes `update()` return a Cmd yielding a `ButtonPressedMsg` (its `announcement()` is localised); a disabled button is inert and registers no zone | `ButtonPressedMsg` |
 | `Rule\Rule` | Horizontal / vertical divider — a SugarCraft original (no bubbles Ruler; antecedent: tview separators). `Rule::new($length)` / `Rule::vertical($length)`, `withTitle()` (horizontal only, clips to the budget), `withRune()` (exactly one cell), `withStyle()`; length `0` = auto (`Rule::AUTO_LENGTH`, 40 cells); unstyled output carries no SGR, so it is `NO_COLOR`-safe | — |
 | `Disclosure\Disclosure` | Titled section that shows or hides its body — a SugarCraft original (bubbles has no disclosure; antecedent: HTML `<details>`). `Disclosure::new($title, $body)`, `withOpen()` / `toggle()` / `withTitle()` / `withBody()` / `withIndicators($open, $closed)` (`▾`/`▸` by default) / `withIndent()` / `withTitleStyle()` / `withFocusedStyle()`; starts closed and blurred. The title is sanitized to one line; the body keeps its SGR, but every other escape, C0 control and C1 introducer is removed (as `Sanitize::untrusted()` does) and zone sentinels are stripped, so model or tool output is safe to pass as the body | `DisclosureToggledMsg` (via Cmd when a key changes the state) |
@@ -79,12 +67,9 @@ The counted inventory lives once, in the intro at the top of this file.
 | `Confirm\Confirm` | Yes/no prompt with an optional typed confirmation word — a SugarCraft original (bubbles has no confirm; huh's form toggle is sugar-forms `Field\Confirm`). `Confirm::new($prompt)`, `withTypedConfirm($word)` (throws on a word that is empty once sanitized) / `withoutTypedConfirm()` / `withPrompt()` / `reset()`; `isConfirmed()` / `isCancelled()` / `isPending()` / `isRejected()`. With a word set, only the exact word (case-sensitive, untrimmed) submitted with Enter confirms; a wrong word stays pending with the text kept. Four opt-in modes, all off by default: **affirmative set** `withAffirmatives(['y', 'j'])` (the keys that confirm, matched case-insensitively and multibyte-safe; default `['y']`, which covers `Y`; throws on an empty set, a non-string key, a key longer than one character, or a whitespace key, since Space, Enter and Tab never arrive as character keys), **cancel on other key** `withCancelOnOtherKey()` (any non-affirmative key press cancels instead of staying pending, Ctrl+Y and Enter included), **no hint** `withHint(false)` (view() drops the ` [y/n]` suffix), and **silent resolution** `withResolvedCmd(false)` (the resolving key returns a null Cmd; read `answer()`: true, false, or null while pending). The first two apply to single-key mode only. Accessors `affirmatives()` / `cancelsOnOtherKey()` / `showsHint()` / `sendsResolvedCmd()`. A `with*()` setter on an answered prompt makes it pending again with no typed text. The prompt, word and typed keys are sanitized to one line | `ConfirmResolvedMsg` (via Cmd from the key that answers; none in silent-resolution mode) |
 | `Menu\Menu` | Keyboard menu over a tree of `Menu\MenuItem`s with cascades — a SugarCraft original (bubbles has no menu). `Menu::new($tree)` with `MenuItem::new($label, $id = null, $children = [])` entries (a non-`MenuItem` entry throws a `\TypeError`), `withItems()` (resets the cursor) / `withDropdown()`; `cursor()` (an immutable `Menu\MenuCursor` index path, no statics) / `depth()` / `isOpen()` / `level()` / `current()`. The default layout draws each open level as a column beside its parent row; `withDropdown()` draws the root as a one-line bar and the open cascade as a dropdown under its bar item. Labels are sanitized to one line. Row kinds: `MenuItem::separator()` (drawn as a rule) and `MenuItem::toggle($label, $id, $checked)` (drawn with a check column), plus `withEnabled(false)`; a separator or disabled row is never opened or chosen. Opt-in modes through `Menu::new($tree, $options)` / `withOptions()` with a `Menu\MenuOptions` (all off by default; see [Menu modes](#menu--opt-in-modes)) | `MenuSelectedMsg` (via Cmd from `Enter` on a leaf; carries the leaf id, label and index path, plus the root title and the toggled flag when those modes are on) |
 | `Paginator\Paginator` | Dot / arabic page indicator; nav gated on focus — `focus()` / `blur()` like the family; BLURRED by default (call `focus()` for key routing, as with Table/Tabs/Tree) | — |
-| `ItemList\ItemList` | Selectable / scrollable / filterable list with status messages; items are `ItemList\Item` / `ItemList\StringItem` values — `list<Item>` is a phpdoc contract, there is no runtime element guard _(deprecated alias — re-exported from `SugarCraft\Forms\ItemList` — depend on `sugarcraft/sugar-forms` directly)_ | — |
 | `Tree\Tree` | Interactive tree — cursor, expand/collapse, viewport scroll. Roots are `Tree\Node` values: `Node::branch($label, ...$children)` / `Node::leaf($label)`. Mind the raw constructor — its second parameter is `$value`, not children, so a 2-arg `new Node(...)` parks the child list in the value slot and renders flat; prefer the factories. Chrome glyphs and prefixes are immutable via `withStyle(...)`, checked at ingress; node labels are sanitised at RENDER (control characters stripped, `Sanitize::untrustedForMarkedFrames()` applied). | — |
 | `Table\Table` | Selectable data table with `Column` struct + nav + multi-column sort | — |
 | `Tabs\Tabs` | Tabbed panel — keyboard (`Tab`/`Shift+Tab`/`1-9`) + mouse navigation, wrap/clamp modes, scrollable overflow. Setter enforcement matches the vocabulary: `withActive()` throws `tabs.bad_index` out of range (an empty bar is a no-op) and `withWidth()` rejects negatives with `tabs.neg_width`; render-time clamping stays as a defensive belt, not a silent rewriter. Mouse *zones* are opt-in: labels are only advertised to `sugar-mouse` when you attach a supplied manager with `withZoneManager()` or a `Mark` with `withMark()` (passing `null` detaches either); until then, clicks find nothing. Zone ids are scoped per bar by `zoneKey`, so bars built with `new()` on one manager never answer each other's clicks. Bars that share a template share a key, so give each bar its own `withZoneKey()` (non-empty, unique per manager; an empty key throws). `withZoneKey()` also pins ids across frame rebuilds. A click on a zone activates that tab whether or not the bar is focused, and does not grant focus (keyboard input stays focus-gated). While focused, the active tab renders underlined; blurred it renders plain — the focus state is visible in the frame bytes, and forward selection scrolls the window by the minimum that reveals the new tab (no paging). Interactive bars: `Tabs::interactive($labels, $zones)` attaches a `Manager` or a manager-free sugar-mouse `Mark` in one call; `withBadge($i, '3')` draws a badge after a label (null removes it, `withBadgeStyle()` styles it); `withClosable()` draws a close affordance (`×`, `withCloseGlyph()` replaces it) whose click, or `ctrl+w` while focused, closes the tab and returns a `Cmd` carrying `TabClosedMsg` (index and label as they were); `closeTab($i)` and `moveTab($from, $to)` are the value verbs, and badges and the active tab follow their tab. Clicks route three ways, none focus-gated: `MsgZoneInBounds` through `update()` (Manager), `clickZone($id)` with the id a `Scanner` hit returns (Mark, ids `<zoneKey>tab-N` / `<zoneKey>close-N`), or `clickAt($col)` against `spans()`, the `TabSpan` list of each visible tab's bar-relative cells (`tabAt($col)` resolves one column). `withLabelPadding($left, $right)` sets the blank cells around each label (default 1 and 1; `withLabelPadding(0, 0)` draws bare labels, a negative value throws `tabs.neg_padding`), and spans, hit-tests and the scroll window measure the padded text. Chrome options, each defaulting to the frame above: `withDividerStyle($style)` draws the divider in its own style (null, the default, keeps the inactive style); `withScrollMarks($left, $right, $markStyle = null, $separatorAfterLeft = true, $separatorBeforeRight = true)` replaces the `…` marks drawn when tabs are scrolled off each side (the right one also ends a clipped line), styles them, with `$separatorAfterLeft = false` joins the first visible tab to the left mark without a divider, and with `$separatorBeforeRight = false` draws the right mark straight after the last visible tab (a clipped line then keeps no empty SGR pairs before it); a mark with no width throws `tabs.scroll_mark_empty`; `withScrollWindow(ScrollWindow::FirstKeepingActive)` scans from the first tab and shows the first run of tabs that keeps the active tab in view, instead of the default `ScrollWindow::Offset` sliding window | — |
-| `FilePicker\FilePicker` | Directory browser with icons / size / sort modes _(deprecated alias — re-exported from `SugarCraft\Forms\FilePicker`)_ | — |
-| `Scrollbar\Scrollbar` | Scrollbar indicator for scrollable viewports _(deprecated alias — re-exported from `SugarCraft\Forms\Scrollbar`)_ | — |
 | `Input\TextEdit` | Inline single-line editor value object with an underline caret (no hardware cursor), grapheme-cluster caret, cell-budget windowing, digits-only mode — btop `Draw::TextEdit` | — |
 | `Menu\OptionRow` | Static renderer for btop's two-line options-menu row (bold centred name + `← value →` / `↵` line, live `TextEdit` while editing) | — |
 | `Window\Window` | Pure scroll-window math for lists, menus and pickers — a SugarCraft original (bubbles has no windowing helper). `Window::around($count, $selected, $size)` returns a readonly `Window\WindowSlice` with `start()`, `end()` (exclusive) and `length()`, so `array_slice($rows, $w->start(), $w->length())` is the visible rows. The window keeps the selection visible and centered as far as the bounds allow (btop's follow placement: an even size leaves one more row below). Every input is clamped, never rejected: a negative count or size is 0, a size past the count is the count, an out-of-range selection moves to the nearest end, and nothing to show is `[0, 0)` | — |
@@ -109,24 +94,18 @@ The first-party widgets below decode these keys inside their own
 `Input\TextEdit` is likewise a value object with no key decoding: the
 consumer feeds edits.
 
-For the aliased widgets, this table lists the keys the canonical
-component decodes (verified against `sugar-forms` dev-master, 2026-11);
-the authoritative, kept-current key source is the sugar-forms README:
+The form primitives (`TextInput`, `TextArea`, `ItemList`, `Viewport`,
+`FilePicker`, `Scrollbar`, `Spinner`, `Cursor`) and their key decoding —
+including vim mode via the shared `VimKeyHandler` — live in canonical
+`sugarcraft/sugar-forms`; see its README for their bindings.
 
-| Component | Keys |
-|---|---|
-| `Viewport` _(alias)_ | `↑`/`k` line up, `↓`/`j` line down, `←`/`h` scroll left, `→`/`l` scroll right, `PageUp`/`b`, `PageDown`/`f`/`Space`, `Ctrl+u`/`Ctrl+d` half pages, `Home`/`g`, `End`/`G` (decoded by `sugar-forms` — verified against `sugar-forms` dev-master, 2026-11) |
-| `TextInput` / `TextArea` / `ItemList` / `FilePicker` / `Cursor` / `Spinner` / `Scrollbar` _(aliases)_ | decoded in `sugar-forms` — see its Keyboard section; `TextInput` vim-mode bindings are the shared `VimKeyHandler` (next section) |
+## Deleted aliases
 
-### Vim mode
-
-`TextInput` vim mode (Insert/Normal/Visual/VisualLine keybindings) is
-powered by `sugar-forms`'s shared `VimKeyHandler` — the same handler
-backing `sugar-forms`' own fields and `sugar-readline`; this package's
-`TextInput` is a façade re-export riding that handler, not an
-independent third home. Adding a new binding to the `VimAction` enum
-benefits the forms and readline consumers at once. The per-library switch
-`withVimMode(true)` is preserved: each consumer decides whether vim mode is on.
+The 22 `SugarCraft\Widgets\*` re-export shims (TextInput, TextArea, ItemList,
+Viewport, FilePicker, Entry, SortMode, Scrollbar, Spinner, Cursor, BlinkMsg,
+Mode, EchoMode, Styles, ValidateOn, TickMsg, Item, StringItem,
+TextAreaEditedMsg, ViewportTickMsg) were removed on 2026-12-09 (P2-6). No
+backward compatibility: import the canonical `SugarCraft\Forms\*` names.
 
 ### Msg routing cheat-sheet
 
@@ -140,19 +119,19 @@ ruled-out dispositions of the five unported bubbles components
 instead.
 
 Forward these into your model's `update()` so the embedded component
-can react: `SugarCraft\Widgets\Cursor\BlinkMsg` (Cursor / TextInput,
-deprecated alias of `Forms\Cursor\BlinkMsg`),
-`SugarCraft\Widgets\Spinner\TickMsg` (Spinner),
+can react: `SugarCraft\Forms\Cursor\BlinkMsg` (the canonical home —
+Cursor is a `sugar-forms` component now),
+`SugarCraft\Forms\Spinner\TickMsg` (likewise),
 `SugarCraft\Widgets\Timer\TimerTick` + `SugarCraft\Widgets\Timer\TimeoutMsg`,
 `SugarCraft\Widgets\Stopwatch\StopwatchTick`,
 `SugarCraft\Widgets\Progress\SpringTickMsg` (AnimatedProgress),
-`SugarCraft\Widgets\TextArea\TextAreaEditedMsg` (TextArea's Ctrl+O
-round-trip), `SugarCraft\Widgets\Viewport\ViewportTickMsg` (Viewport's
-auto-scroll tick — the alias of `Forms\Viewport\ViewportTickMsg` the
-component arms through `subscriptions()`). `ItemList\LoadMoreMsg` has
-**no** widgets alias — import `SugarCraft\Forms\ItemList\LoadMoreMsg`.
-The id-carrying components (`Timer`, `Stopwatch`, `Cursor`,
-`Spinner`) filter in `update()` by their own `id()`, so multiple
+`SugarCraft\Forms\TextArea\TextAreaEditedMsg` (TextArea's Ctrl+O
+round-trip), `SugarCraft\Forms\Viewport\ViewportTickMsg` (Viewport's
+auto-scroll tick, armed through `subscriptions()`), and
+`SugarCraft\Forms\ItemList\LoadMoreMsg` — the text/list/viewport family is
+forwarded under its canonical `SugarCraft\Forms\*` names.
+The id-carrying components (`Timer`, `Stopwatch` here; `Cursor`,
+`Spinner` in `sugar-forms`) filter in `update()` by their own `id()`, so multiple
 instances of the same component coexist on one event loop. Every
 tick is id-routed: `SpringTickMsg` carries the destination bar's `id`
 and generation `epoch` exactly like the Timer/Stopwatch ticks, and
@@ -173,7 +152,7 @@ outside `''`/`0`/`false`/`no`/`off`) are read by `sugar-spring` — every
 probed once per process
 — `Spring::resetReducedMotionProbe()` is the test seam) and snaps
 straight to its target; a per-spring `$reducedMotionOverride` always
-wins over the environment. The alias components are different:
+wins over the environment. The sugar-forms components are different:
 `Cursor\BlinkMsg` and `Spinner\TickMsg` are not gated in the widget —
 hosts that follow WCAG 2.2.2 (Pause, Stop, Hide: moving content that
 starts automatically needs a pause/stop/hide mechanism) must stop
@@ -258,12 +237,8 @@ the `*WithCmd` spellings. A static→animated drop-in that calls
 
 ## Quickstart — TextInput with autocomplete
 
-> `TextInput` (and `Spinner`) are deprecated `sugar-forms` re-exports.
-> New code should `composer require sugarcraft/sugar-forms` and import
-> `SugarCraft\Forms\…` — as the example below does; the
-> `SugarCraft\Widgets\TextInput\…` spellings resolve to the very same
-> classes through the alias and keep working until the aliases are
-> removed in the next major.
+> `TextInput` and `Spinner` live in canonical `sugarcraft/sugar-forms`
+> — `composer require sugarcraft/sugar-forms` to follow the example below.
 ```php
 use SugarCraft\Forms\TextInput\TextInput;
 use SugarCraft\Core\{Cmd, Model, Msg, Program};

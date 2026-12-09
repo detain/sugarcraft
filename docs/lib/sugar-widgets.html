@@ -204,7 +204,6 @@
             <li class="toc-h3"><a href="#viewport">Viewport</a></li>
             <li class="toc-h3"><a href="#filepicker">FilePicker</a></li>
             <li class="toc-h3"><a href="#progress">Progress</a></li>
-            <li class="toc-h3"><a href="#cursor">Cursor</a></li>
             <li class="toc-h3"><a href="#help">Help</a></li>
             <li class="toc-h3"><a href="#paginator">Paginator</a></li>
             <li class="toc-h3"><a href="#stopwatch">Stopwatch</a></li>
@@ -213,7 +212,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">Table, Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button and Rule — first-party components — plus the btop render helpers <code>Input\TextEdit</code> and <code>Menu\OptionRow</code>, and the <em>deprecated alias</em> re-exports from <code>sugarcraft/sugar-forms</code> — the canonical counted inventory lives in the README: depend on <code>sugarcraft/sugar-forms</code> directly for those, the re-exports here exist only for migration. Everything you'd hand-roll on day one of a TUI project, ready to drop into your Model.</p>
+<p class="lede" style="margin-top: 28px;">Table, Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button and Rule — first-party components — plus the btop render helpers <code>Input\TextEdit</code> and <code>Menu\OptionRow</code>. The text-input, list and viewport primitives live in canonical <code>sugarcraft/sugar-forms</code>. Everything you'd hand-roll on day one of a TUI project, ready to drop into your Model.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-widgets</code></pre>
@@ -291,14 +290,6 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
     <h3 id="api-reference" style="margin-top: 32px;">API reference</h3>
 <table class="api-table">
 <tr><th>Class</th><th>Method</th><th>Description</th></tr>
-<tr><td>TextInput</td><td>new()</td><td>Create a new text input instance <em>(deprecated alias — depend on sugarcraft/sugar-forms)</em></td></tr>
-<tr><td>TextInput</td><td>update(Msg)</td><td>Handle input events</td></tr>
-<tr><td>TextInput</td><td>withValidateOn(ValidateOn)</td><td>Set validation timing — None (default) and Change validate on every edit; Blur and Submit defer validation</td></tr>
-<tr><td>TextInput</td><td>withRestrict(string $pattern)</td><td>PCRE regex filter — only matching keystrokes are accepted</td></tr>
-<tr><td>ValidateOn</td><td>enum</td><td>Cases: None (default) / Change — validate on every edit; Blur / Submit — deferred until focus loss or submit</td></tr>
-<tr><td>TextArea</td><td>new()</td><td>Create a multi-line text area <em>(deprecated alias — depend on sugarcraft/sugar-forms)</em></td></tr>
-<tr><td>Spinner</td><td>new(?Style $style = null)</td><td>Create spinner; style optional (defaults to line) <em>(deprecated alias — depend on sugarcraft/sugar-forms)</em></td></tr>
-<tr><td>Spinner</td><td>tick()</td><td>Return tick command for animation</td></tr>
 <tr><td>Table</td><td>new(headers, rows)</td><td>Create data table</td></tr>
 <tr><td>Table</td><td>withSort(string $column, SortDirection $dir = Asc)</td><td>Set primary sort column and direction — clears prior sort chain</td></tr>
 <tr><td>Table</td><td>thenSortBy(string $column, SortDirection $dir = Asc)</td><td>Add secondary (or further) sort tiebreaker</td></tr>
@@ -326,7 +317,6 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
 <tr><td>Table</td><td>paginator(): Paginator</td><td>Return a Paginator wired to the table's current page state</td></tr>
 <tr><td>Tree</td><td>new(Node ...$roots)</td><td>Create tree view from root nodes via the <code>Tree::new()</code> factory — immutable-fluent; the constructor itself is private</td></tr>
 <tr><td>Tree</td><td>withStyle(...)</td><td>Immutable override of the chrome knobs — cursorPrefix / unselectedPrefix / expandedGlyph / collapsedGlyph / leafGlyph (sanitized to single-line)</td></tr>
-<tr><td>Viewport</td><td>new(width = 80, height = 24)</td><td>Create scrollable viewport; content arrives via <code>setContent(string)</code> <em>(deprecated alias — depend on sugarcraft/sugar-forms)</em></td></tr>
 <tr><td>Progress</td><td>new(ratio)</td><td>Create progress bar from a 0.0–1.0 ratio (clamped; NaN renders 0%)</td></tr>
 <tr><td>Progress</td><td>withPercent(float)</td><td>Return a new bar at the given ratio (same clamp; accepts NaN → 0%)</td></tr>
 <tr><td>Progress</td><td>withColorFunc(?Closure)</td><td>Per-filled-cell color <code>fn(int $i, int $filledCells, float $percent, int $barWidth): Color</code> — the 4th arg (true bar width) enables btop position-colored ramps; 3-arg closures still work</td></tr>
@@ -359,8 +349,6 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
 <tr><td>TextEdit</td><td>withNumeric(bool)</td><td>Digits-only mode — strips existing non-digits</td></tr>
 <tr><td>TextEdit</td><td>view(int $limit = 0)</td><td>Render with SGR 4 underline caret, windowed to $limit display cells</td></tr>
 <tr><td>OptionRow</td><td>render(name, value, selected, editing, hasArrows, …)</td><td>btop options-menu two-line row (bold centered name + <code>← value →</code> / <code>↵</code>) <em>(deprecated — use <code>renderRow()</code> for the width-correct single-line row)</em></td></tr>
-<tr><td>FilePicker</td><td>new(?string $cwd = null, int $height = 10)</td><td>Create file picker — cwd optional (defaults to the process cwd), height in rows <em>(deprecated alias — depend on sugarcraft/sugar-forms)</em></td></tr>
-<tr><td>ItemList</td><td>new(items)</td><td>Create selectable item list; items are <code>Item</code>/<code>StringItem</code> values <em>(deprecated alias — depend on sugarcraft/sugar-forms)</em></td></tr>
 </table>
 
     <h3 id="configuration" style="margin-top: 32px;">Configuration</h3>
@@ -1333,7 +1321,7 @@ $bottom = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('bottom');
     </ul>
 
     <h2 id="changelog-and-versioning" style="margin-top: 40px;">Changelog and versioning</h2>
-    <p>The package has no separate changelog file and no release tag yet, so it publishes only <code>dev-master</code>. Its history is the commit log of the <code>sugar-widgets/</code> directory in the monorepo, at <a href="https://github.com/detain/sugarcraft/commits/master/sugar-widgets">github.com/detain/sugarcraft/commits/master/sugar-widgets</a>. The re-exports from sugar-forms, such as <code>Spinner</code>, <code>TextArea</code> and <code>FilePicker</code>, are deprecated in their docblocks. None of them names a removal version yet, so do not plan their removal for a fixed release. Depend on <code>sugarcraft/sugar-forms</code> directly for new code.</p>
+    <p>The package has no separate changelog file and no release tag yet, so it publishes only <code>dev-master</code>. Its history is the commit log of the <code>sugar-widgets/</code> directory in the monorepo, at <a href="https://github.com/detain/sugarcraft/commits/master/sugar-widgets">github.com/detain/sugarcraft/commits/master/sugar-widgets</a>. The former sugar-forms alias re-exports (TextInput, TextArea, ItemList, Viewport, FilePicker, Scrollbar, Spinner, Cursor and their message types) were removed on 2026-12-09; depend on <code>sugarcraft/sugar-forms</code> directly for those components.</p>
     </div>
   </div>
 </section>
@@ -1392,11 +1380,6 @@ $bottom = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('bottom');
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/progress.gif" alt="Progress" onerror="this.parentElement.style.display='none'">
                 <h3 id="progress">Progress</h3>
                 <span class="demo-caption">Progress bars driven by the example loop — percent labels, gradients and render modes (<code>AnimatedProgress</code> adds the spring physics).</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/cursor.gif" alt="Cursor" onerror="this.parentElement.style.display='none'">
-                <h3 id="cursor">Cursor</h3>
-                <span class="demo-caption">Animated text cursor with BlinkMsg tick.</span>
             </div>
             <div class="demo-card">
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/help.gif" alt="Help" onerror="this.parentElement.style.display='none'">
