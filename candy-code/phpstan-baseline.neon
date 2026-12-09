@@ -2203,12 +2203,6 @@ parameters:
 			path: src/Support/SystemClipboard.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between non\-empty\-array\{0\?\: resource, 1\?\: resource\} and array\{\} will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: src/Support/WindowsTaskKill.php
-
-		-
 			message: '#^Match expression does not handle remaining value\: string$#'
 			identifier: match.unhandled
 			count: 1
