@@ -11,7 +11,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\Code\MCP\McpClient;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 

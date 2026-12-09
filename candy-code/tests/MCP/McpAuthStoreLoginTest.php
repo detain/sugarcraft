@@ -11,13 +11,13 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
-use SugarCraft\Code\MCP\OAuthLoopbackFlow;
+use SugarCraft\McpClient\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthLoopbackFlow;
 use SugarCraft\McpClient\OAuthPkce;
 use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 
 // OAuthClientRegistration carries AuthEntry in the same file (project law).
-require_once __DIR__ . '/../../src/MCP/OAuthClientRegistration.php';
+require_once __DIR__ . '/../../../sugar-mcp-client/src/OAuthClientRegistration.php';
 
 /**
  * E701: the whole `login()` end to end — discovery, loopback bind, dynamic

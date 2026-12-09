@@ -2887,7 +2887,6 @@ API and stay as-is. Boolean `is*()`/`has*()` predicates are convention-compliant
 | `Tui\Components` | `MenuBar` | `getActiveMenu()` | `activeMenu()` |
 | `Tui\Components` | `MenuBar` | `getMenuItems()` | `menuItems()` |
 | `Tui` | `MultiplexerSplitPane` | `getMultiplexerType()` | `multiplexerType()` |
-| `MCP` | `OAuthClientRegistration` | `getValidAuth()` | `validAuth()` |
 | `Tui` | `Renderer` | `getTerminalSize()` | `terminalSize()` |
 | `Session` | `SessionStore` | `getMessages()` | `messages()` |
 | `Session` | `SessionStore` | `getPdo()` | `pdo()` |

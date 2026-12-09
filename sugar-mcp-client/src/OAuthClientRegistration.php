@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use SugarCraft\Core\Util\AtomicJsonFile;
-use SugarCraft\Code\Support\TimedFileLock;
 
 /**
  * Handles OAuth 2.0 Dynamic Client Registration (RFC 7591) for MCP servers.
@@ -48,12 +47,17 @@ final class OAuthClientRegistration
 
     private string $authFilePath;
 
+    /** @var \Closure(string): callable */
+    private readonly \Closure $lockGuard;
+
     public function __construct(
         ?Client $httpClient = null,
         ?string $authFilePath = null,
+        ?callable $lockGuard = null,
     ) {
         $this->httpClient = $httpClient ?? new Client(['timeout' => 30]);
         $this->authFilePath = $authFilePath ?? $this->defaultAuthFilePath();
+        $this->lockGuard = $lockGuard !== null ? \Closure::fromCallable($lockGuard) : self::timedFlockGuard();
     }
 
     /**
@@ -792,6 +796,45 @@ final class OAuthClientRegistration
      *
      * @param callable(array<array-key, mixed>): (array<array-key, mixed>|null) $mutate
      */
+    /**
+     * The library's default guard: an exclusive flock on the sidecar, waiting
+     * in slices up to the deadline and failing CLOSED — a writer that cannot
+     * get the lock must not rewrite the file under another writer. The release
+     * callable unlocks and closes but NEVER unlinks: removing a lock races a
+     * writer blocked on the old inode into a new one.
+     *
+     * @return \Closure(string): callable
+     */
+    public static function timedFlockGuard(float $deadlineSeconds = 30.0): \Closure
+    {
+        return static function (string $lockPath) use ($deadlineSeconds): callable {
+            $handle = @fopen($lockPath, 'cb+');
+
+            if ($handle === false) {
+                throw new \RuntimeException("Could not open lock sidecar: {$lockPath}");
+            }
+
+            @chmod($lockPath, 0600);
+
+            $deadline = \microtime(true) + $deadlineSeconds;
+
+            while (!flock($handle, \LOCK_EX | \LOCK_NB)) {
+                if (\microtime(true) >= $deadline) {
+                    fclose($handle);
+
+                    throw new \RuntimeException("Could not acquire lock sidecar within {$deadlineSeconds}s: {$lockPath}");
+                }
+
+                \usleep(50_000);
+            }
+
+            return static function () use ($handle): void {
+                flock($handle, \LOCK_UN);
+                fclose($handle);
+            };
+        };
+    }
+
     private function mutateAuthFile(callable $mutate): void
     {
         $dir = \dirname($this->authFilePath);
@@ -800,7 +843,7 @@ final class OAuthClientRegistration
             throw new \RuntimeException("Failed to create auth directory: {$dir}");
         }
 
-        $lock = TimedFileLock::guard($this->authFilePath . '.lock');
+        $release = ($this->lockGuard)($this->authFilePath . '.lock');
 
         try {
             $raw = $this->readRawAuth();
@@ -827,12 +870,14 @@ final class OAuthClientRegistration
             $this->authCache = $this->decodeEntries($raw);
             $this->authCacheSignature = $this->fileSignature();
         } finally {
-            $lock->release();
+            $release();
         }
     }
 
-    // The exclusive SIDECAR lock that serialises mutateAuthFile() is
-    // TimedFileLock::guard() (sugar-core LockFile, rider R6). A sidecar, never
+    // The exclusive SIDECAR lock that serialises mutateAuthFile() comes from
+    // the lockGuard seam: the host injects its TimedFileLock-backed guard so the
+    // two share exclusivity (rider R6); the library default is timedFlockGuard()
+    // below, which never imports anything back from the host. A sidecar, never
     // the auth file itself: every write replaces that file's inode by rename(),
     // so a lock on it would guard a file no longer on disk. Fails CLOSED.
 

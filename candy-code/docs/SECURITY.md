@@ -106,7 +106,7 @@ them all.
 | Secret | Where | Protection |
 |---|---|---|
 | Provider API keys, saved by `candy-code login` or the first-run wizard | `~/.candy-code/config.json` | Plain text, unless you pass `--keychain` to `candy-code login`, which keeps the secret in the OS keychain and writes only a `${keychain:<provider>}` reference (`src/Support/Keychain.php`). The file is written at mode `0600` (`src/Cli/Bootstrap.php:5189-5192`). |
-| MCP OAuth tokens | `~/.local/share/candy-code/mcp-auth.json` (`src/MCP/OAuthClientRegistration.php:772`) | Written at mode `0600` through an atomic rename, so no looser copy is ever on disk (`src/MCP/OAuthClientRegistration.php:821`). |
+| MCP OAuth tokens | `~/.local/share/candy-code/mcp-auth.json` (`sugar-mcp-client/src/OAuthClientRegistration.php`, `defaultAuthFilePath()`) | Written at mode `0600` through an atomic rename, so no looser copy is ever on disk (`mutateAuthFile()` in the same file — P3-7 S4 moved the class into sugar-mcp-client). |
 | MCP trust pins | The MCP trust file | Hashes and display summaries only, at mode `0600` (`src/MCP/McpTrustPins.php:37`, `:197`). |
 | TUI error log | `~/.candy-code/logs/candy-code.log` | The directory is made `0700` and the file `0600` before the log is opened (`src/Diagnostics/TuiErrorLog.php:24-25`). |
 | Session transcripts | `~/.candy-code/session.db` | A plain SQLite database that candy-code does not encrypt. Anything the model saw in a session can be read back from it (`src/Cli/Bootstrap.php:10380`). |

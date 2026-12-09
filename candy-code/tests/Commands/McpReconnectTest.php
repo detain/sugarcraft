@@ -10,7 +10,7 @@ use GuzzleHttp\Client;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\Code\MCP\McpClient;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * Roadmap VIS-3b (MCP-6 folded): the fifth `/mcp` verb, `reconnect`.

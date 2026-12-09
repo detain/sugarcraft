@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\OAuthDiscovery;
+use SugarCraft\McpClient\OAuthDiscovery;
 
 /**
  * Audit MCP-6: the RFC 9728 / RFC 8414 discovery order shared by

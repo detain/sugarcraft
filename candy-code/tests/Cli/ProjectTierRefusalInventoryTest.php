@@ -472,7 +472,6 @@ final class ProjectTierRefusalInventoryTest extends TestCase
         // 5.3-2: the memory-recall embedding cache, `~/.candy-code/cache/`,
         // the same home-anchored cache directory — a checkout cannot place it.
         'Memory/EmbeddingCache.php|.candy-code/cache' => self::USER,
-        'MCP/OAuthClientRegistration.php|.local/share' => self::USER,
         'Session.php|.config/candy-code' => self::USER,
         // SHL-1: the background-shell capture root, `~/.candy-code/shells`,
         // anchored at HomeDirectory::owned() — files THIS launch writes.
@@ -600,8 +599,6 @@ final class ProjectTierRefusalInventoryTest extends TestCase
         // adding the RFC 9728 protected-resource suffix beside the RFC 8414
         // one. Not a tier: each is a URL path segment on an HTTP origin, never
         // joined to a filesystem root.
-        'MCP/OAuthDiscovery.php|.well-known/oauth-authorization-server' => self::NOT_A_TIER,
-        'MCP/OAuthDiscovery.php|.well-known/oauth-protected-resource' => self::NOT_A_TIER,
         // Roadmap 5.7-1: where plan mode's one allowed write may land — a
         // write DESTINATION, like the worktrees directory above, never a file
         // the session reads configuration from. `PermissionGate::isPlanFile()`
@@ -633,8 +630,8 @@ final class ProjectTierRefusalInventoryTest extends TestCase
      *
      * This walks `src/` with `token_get_all()`, takes every string literal, and
      * pulls out every `.<dot-dir>/<segment>` it contains, KEYED BY THE FILE IT
-     * APPEARS IN. On this tree that is NINETY-FOUR occurrences — one per entry
-     * in {@see DOT_PATHS} — of SIXTY-FOUR distinct paths. THIRTY-NINE of those
+     * APPEARS IN. On this tree that is NINETY-ONE occurrences — one per entry
+     * in {@see DOT_PATHS} — of SIXTY-TWO distinct paths. THIRTY-NINE of those
      * occurrences are repository-chosen by this file's own definition
      * ({@see repositoryChosenPaths()}: class `REPOSITORY` or class `BOTH`), and
      * they are TWENTY-NINE distinct paths — which is the figure
@@ -808,7 +805,7 @@ final class ProjectTierRefusalInventoryTest extends TestCase
             $distinct[$path] = true;
         }
 
-        self::assertCount(64, $distinct, 'distinct dot-DIRECTORY paths in src/');
+        self::assertCount(62, $distinct, 'distinct dot-DIRECTORY paths in src/');
         self::assertCount(29, $this->repositoryChosenPaths(), 'of which repository-chosen');
 
         $enumeration = $this->docBlockAbove(
@@ -819,14 +816,14 @@ final class ProjectTierRefusalInventoryTest extends TestCase
         self::assertStringContainsString('TWENTY-NINE repository-chosen', $enumeration);
         // C-EXT-4.b (wave 16) left this arm deliberately red so the prose fix
         // could not be laundered past the guard; the §7 closeout IS that fix —
-        // the derived truth is now SIXTY-FOUR distinct paths (57 at this file's
+        // the derived truth is now SIXTY-TWO distinct paths (57 at this file's
         // last re-derivation, plus the marketplace pin reads and the
         // twenty-three occurrences the closeout classified), and the
         // collector's doc-block below carries it. The arm keeps its design:
         // the doc-block is what needs editing when a number moves, and
         // laundering a literal down to a stale figure recreates the defect
         // this test exists to catch.
-        self::assertStringContainsString('SIXTY-FOUR distinct', $enumeration);
+        self::assertStringContainsString('SIXTY-TWO distinct', $enumeration);
 
         // AND THIS FILE'S OWN DOC-BLOCK, which is where all four figures went
         // stale unnoticed — the assertions above only ever read `Bootstrap`'s.

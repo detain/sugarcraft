@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * ISS-092: `/mcp` answered for the CURRENT DIRECTORY while the same command

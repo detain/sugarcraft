@@ -11,11 +11,11 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\MockObject\MockObject;
-use SugarCraft\Code\MCP\AuthEntry;
+use SugarCraft\McpClient\AuthEntry;
 use SugarCraft\Code\MCP\HttpMcpServer;
 use SugarCraft\Code\MCP\McpAuthStore;
 use SugarCraft\Code\MCP\McpTool;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * @see HttpMcpServer

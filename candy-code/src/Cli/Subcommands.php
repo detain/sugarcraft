@@ -6251,7 +6251,7 @@ final class Subcommands
         }
 
         $operands = [];
-        $timeout = \SugarCraft\Code\MCP\OAuthLoopbackFlow::DEFAULT_TIMEOUT_SECONDS;
+        $timeout = \SugarCraft\McpClient\OAuthLoopbackFlow::DEFAULT_TIMEOUT_SECONDS;
         $count = \count($args->subcommandArgs);
         for ($i = 2; $i < $count; $i++) {
             $token = (string) $args->subcommandArgs[$i];
@@ -6283,8 +6283,10 @@ final class Subcommands
         // The flow owns every echo of the browser leg and returns the exit
         // code; the store is the same file `mcp auth add` writes, so a
         // login's entry attaches exactly like an add's does (E695 path).
-        $flow = new \SugarCraft\Code\MCP\OAuthLoopbackFlow(
+        $flow = new \SugarCraft\McpClient\OAuthLoopbackFlow(
             \SugarCraft\Code\MCP\McpAuthStore::new()->oauth(),
+            metadataFetcher: static fn (string $url): array => \SugarCraft\Code\Commands\McpAuthCommand::fetchOAuthMetadata($url),
+            label: static fn (string $key, array $params = []): string => Lang::t($key, $params),
         );
 
         return $flow->login(

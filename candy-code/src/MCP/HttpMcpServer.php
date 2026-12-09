@@ -13,6 +13,7 @@ use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\McpClient\RequestIdSequence;
 use SugarCraft\McpClient\SseLineParser;
 use SugarCraft\McpClient\SseStreamDeadlineException;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * Client half of the MCP **Streamable HTTP** transport: one endpoint URL, every

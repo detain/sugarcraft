@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
 /**
  * Locate an MCP server's OAuth authorization-server metadata the
  * way RFC 9728 and RFC 8414 place it — the ONE discovery path both
- * `mcp auth add` ({@see \SugarCraft\Code\Commands\McpAuthCommand}) and
+ * `mcp auth add` (the host `McpAuthCommand` in candy-code) and
  * `candy-code mcp auth login` ({@see OAuthLoopbackFlow}) use, so the two can
  * no longer drift apart.
  *
@@ -66,7 +66,7 @@ final class OAuthDiscovery
     /**
      * @param callable(string): array<mixed> $fetcher fetch-and-decode one URL;
      *        throws when nothing usable is there. Production passes
-     *        {@see \SugarCraft\Code\Commands\McpAuthCommand::fetchOAuthMetadata()};
+     *        `fetchOAuthMetadata()` on the host `McpAuthCommand`, injected at the metadataFetcher seam;
      *        tests pass a table so the suite never touches the network.
      */
     public function __construct(callable $fetcher)

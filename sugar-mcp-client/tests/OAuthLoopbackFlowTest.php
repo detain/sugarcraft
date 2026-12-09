@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
-use SugarCraft\Code\MCP\OAuthLoopbackFlow;
+use SugarCraft\McpClient\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthLoopbackFlow;
 
 // OAuthClientRegistration carries AuthEntry in the same file (project law).
-require_once __DIR__ . '/../../src/MCP/OAuthClientRegistration.php';
+require_once __DIR__ . '/../src/OAuthClientRegistration.php';
 
 /**
  * E701: the loopback listener — bind discipline and every callback verdict.
@@ -52,7 +52,7 @@ final class OAuthLoopbackFlowTest extends TestCase
 
     public function testTheListenerIsBoundToTheLoopbackLiteralInSource(): void
     {
-        $source = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/MCP/OAuthLoopbackFlow.php');
+        $source = (string) file_get_contents(\dirname(__DIR__) . '/src/OAuthLoopbackFlow.php');
 
         self::assertSame(
             1,
@@ -295,6 +295,35 @@ final class OAuthLoopbackFlowTest extends TestCase
         self::assertIsResource($client, 'the client socket vanished before the answer was read');
 
         return (string) stream_get_contents($client);
+    }
+
+    public function testTheEmbeddedLoginTableMatchesThePinnedHostCopy(): void
+    {
+        self::assertSame([
+            'no-endpoints' => '✗ OAuth endpoints could not be discovered for `{server}`.',
+            'no-endpoints-hint' => 'login needs registration, token and authorize endpoints; pass the missing ones as [token-url] [authorize-url] [registration-url].',
+            'bind-failed' => '✗ Could not bind a loopback callback socket: {reason}',
+            'open-url' => 'Open this URL in a browser to authorize `{server}`:',
+            'waiting' => 'Waiting up to {seconds} s for the callback (Ctrl+C cancels)...',
+            'signed-in' => '✓ Signed in `{server}`',
+            'client-id' => 'Client ID: `{id}`',
+            'failed' => '✗ Login failed: {reason}',
+            'nothing-stored' => 'Nothing was stored — fix the cause and re-run.',
+        ], OAuthLoopbackFlow::loginTable());
+    }
+
+    public function testALoginThatNeedsDiscoveryWithoutAFetcherRefusesLoudly(): void
+    {
+        $authFile = sys_get_temp_dir() . '/loopback_no_fetcher_' . uniqid((string) getmypid(), true) . '.json';
+
+        $flow = new OAuthLoopbackFlow(
+            new OAuthClientRegistration(new Client(['handler' => HandlerStack::create(new MockHandler([]))]), $authFile),
+        );
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('needs a metadataFetcher');
+
+        $flow->login('https://discovery-needed.invalid/mcp');
     }
 
     private function flow(?callable $clock = null): OAuthLoopbackFlow

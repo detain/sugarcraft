@@ -20,7 +20,7 @@ use SugarCraft\Code\MCP\McpClient;
  *   mcp auth login <server>          — E701: print the shell command for the
  *                                      interactive authorization-code + PKCE
  *                                      login (guidance only — the flow runs
- *                                      in {@see \SugarCraft\Code\MCP\OAuthLoopbackFlow}
+ *                                      in {@see \SugarCraft\McpClient\OAuthLoopbackFlow}
  *                                      from `candy-code mcp auth login`)
  *   /mcp reconnect                   — VIS-3b: stop and start the session's
  *                                      declared servers WITHOUT re-deriving
@@ -33,7 +33,7 @@ use SugarCraft\Code\MCP\McpClient;
  *                                      the user `disabledMcpServers` setting
  *
  * The command delegates token lifecycle (registration, fetch, refresh) to
- * {@see McpAuthStore} which wraps {@see \SugarCraft\Code\MCP\OAuthClientRegistration}.
+ * {@see McpAuthStore} which wraps {@see \SugarCraft\McpClient\OAuthClientRegistration}.
  *
  * @mirrors charmbracelet/<repo>.McpAuthCommand
  */
@@ -122,7 +122,7 @@ final class McpAuthCommand
 
     /**
      * @param callable(string): array<mixed>|null $metadataFetcher discovery
-     *        seam for `add`, the twin of {@see \SugarCraft\Code\MCP\OAuthLoopbackFlow}'s:
+     *        seam for `add`, the twin of {@see \SugarCraft\McpClient\OAuthLoopbackFlow}'s:
      *        production leaves it null and gets {@see self::fetchOAuthMetadata()};
      *        tests inject a table so no request leaves the process.
      * @param callable(string): ?McpClient|null $clientResolver VIS-3b seam for
@@ -551,7 +551,7 @@ final class McpAuthCommand
         // after the server path, which on a path-bearing MCP URL asks the MCP
         // endpoint itself and gets a 401. Operands win over discovered values.
         if ($registrationUrl === null || $tokenUrl === null) {
-            $metadata = (new \SugarCraft\Code\MCP\OAuthDiscovery($this->metadataFetcher))->discover($serverUrl);
+            $metadata = (new \SugarCraft\McpClient\OAuthDiscovery($this->metadataFetcher))->discover($serverUrl);
             $registrationUrl ??= isset($metadata['registration_endpoint']) && is_string($metadata['registration_endpoint'])
                 ? $metadata['registration_endpoint']
                 : null;
@@ -592,13 +592,13 @@ final class McpAuthCommand
             // validAuthFor()) reads the token/registration URLs back off this
             // row; a store entry without them can be attached but never
             // refreshed.
-            $entry = new \SugarCraft\Code\MCP\AuthEntry(
+            $entry = new \SugarCraft\McpClient\AuthEntry(
                 clientId: $registered['clientId'],
                 clientSecret: $registered['clientSecret'],
                 registrationAccessToken: $registered['registrationAccessToken'],
                 accessToken: $token['accessToken'],
                 refreshToken: $token['refreshToken'],
-                expiresAt: \SugarCraft\Code\MCP\OAuthClientRegistration::expiresAtFor($token['expiresIn']),
+                expiresAt: \SugarCraft\McpClient\OAuthClientRegistration::expiresAtFor($token['expiresIn']),
                 tokenUrl: $tokenUrl,
                 registrationUrl: $registrationUrl,
                 registrationClientUri: $registered['registrationClientUri'],
@@ -661,7 +661,7 @@ final class McpAuthCommand
      * policy for one endpoint, and drift between two fetchers would be a
      * silent security difference. `add` reads `registration_endpoint` and
      * `token_endpoint` out of the returned document; the login flow in
-     * {@see \SugarCraft\Code\MCP\OAuthLoopbackFlow} additionally reads
+     * {@see \SugarCraft\McpClient\OAuthLoopbackFlow} additionally reads
      * `authorization_endpoint` — the raw array is the whole document, the
      * consumers choose.
      *
@@ -674,7 +674,7 @@ final class McpAuthCommand
      *
      * S-N01: redirects are NOT followed (CURLOPT_FOLLOWLOCATION off) and a
      * 3xx answer throws by name, matching the Guzzle MCP transports and
-     * {@see \SugarCraft\Code\MCP\OAuthClientRegistration}; discovery reads
+     * {@see \SugarCraft\McpClient\OAuthClientRegistration}; discovery reads
      * the throw as "not here".
      *
      * @return array<string, mixed>

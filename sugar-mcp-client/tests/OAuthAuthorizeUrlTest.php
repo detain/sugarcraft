@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\OAuthLoopbackFlow;
+use SugarCraft\McpClient\OAuthLoopbackFlow;
 use SugarCraft\McpClient\OAuthPkce;
 
 /**

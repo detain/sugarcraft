@@ -4180,7 +4180,7 @@ final class DocFigureProseDriftTest extends TestCase
         self::assertStringContainsString("Lang::t('cmd.mcp-auth.unknown'", $authSource, 'the unknown-sub-command arm stopped printing its message');
         self::assertStringContainsString('Use: list, add, remove, login, reconnect, enable, disable', \SugarCraft\Code\Lang::inLocale('en', static fn (): string => \SugarCraft\Code\Lang::t('cmd.mcp-auth.unknown')), 'the unknown-sub-command message stopped enumerating the roster');
         self::assertTrue(class_exists('SugarCraft\Code\MCP\McpAuthStore'), 'McpAuthStore vanished — the page credits it as backing');
-        self::assertTrue(class_exists('SugarCraft\Code\MCP\OAuthClientRegistration'), 'OAuthClientRegistration vanished — the page credits it as backing');
+        self::assertTrue(class_exists('SugarCraft\McpClient\OAuthClientRegistration'), 'OAuthClientRegistration vanished — the page credits it as backing');
 
         $bold = \chr(42) . \chr(42);
         self::assertTrue(class_exists(ArgvParser::class), 'ArgvParser vanished — ParsedArgs has no loader without it');
@@ -4254,12 +4254,12 @@ final class DocFigureProseDriftTest extends TestCase
         $httpSource = self::sourceOf('MCP/HttpMcpServer.php');
         self::assertStringContainsString('validAuthFor($this->url)', $httpSource, 'the request path no longer consults the store by server URL — the page exact-URL key claim is unfounded');
         self::assertTrue(
-            method_exists(\SugarCraft\Code\MCP\OAuthClientRegistration::class, 'validAuthFor'),
+            method_exists(\SugarCraft\McpClient\OAuthClientRegistration::class, 'validAuthFor'),
             'validAuthFor vanished — the page names validAuth as the refresh leg it rides',
         );
         self::assertStringContainsString(
             'return $this->validAuth(',
-            self::sourceOf('MCP/OAuthClientRegistration.php'),
+            self::libSourceOf('OAuthClientRegistration.php'),
             'the store stopped delegating to validAuth — the page refresh-before-attach sentence drifts',
         );
         self::assertSame(
@@ -4282,7 +4282,7 @@ final class DocFigureProseDriftTest extends TestCase
     {
         $raw = (string) file_get_contents(\dirname(__DIR__, 2) . '/docs/MCP.md');
         $mcp = self::markdownProse($raw);
-        $flowSource = self::sourceOf('MCP/OAuthLoopbackFlow.php');
+        $flowSource = self::libSourceOf('OAuthLoopbackFlow.php');
 
         preg_match_all("/\\\$metadata\['([a-z_]+)'\]/", $flowSource, $reads);
         $keys = array_values(array_unique($reads[1]));
@@ -4299,7 +4299,7 @@ final class DocFigureProseDriftTest extends TestCase
 
         // Audit MCP-6: the well-known literals live in the ONE discovery
         // helper both `add` and `login` call, and the flow must call it.
-        $discoverySource = self::sourceOf('MCP/OAuthDiscovery.php');
+        $discoverySource = self::libSourceOf('OAuthDiscovery.php');
         self::assertStringContainsString('new OAuthDiscovery(', $flowSource, 'the flow stopped discovering through the shared helper — the page sentence about discovery must move with it');
         foreach (['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource'] as $suffix) {
             self::assertStringContainsString("'{$suffix}'", $discoverySource, "the well-known literal {$suffix} left the discovery helper — the page sentence about discovery must move with it");
@@ -4318,7 +4318,7 @@ final class DocFigureProseDriftTest extends TestCase
         $raw = (string) file_get_contents(\dirname(__DIR__, 2) . '/docs/MCP.md');
         $mcp = self::markdownProse($raw);
 
-        $budget = constant('SugarCraft\Code\MCP\OAuthLoopbackFlow::DEFAULT_TIMEOUT_SECONDS');
+        $budget = constant('SugarCraft\McpClient\OAuthLoopbackFlow::DEFAULT_TIMEOUT_SECONDS');
         self::assertSame(300.0, $budget, 'the default wait moved — the page figure moves with it');
         self::assertSame(1, preg_match('/bounded by 300 s/', $mcp), 'the page no longer prints the 300 s the constant holds');
 
@@ -7208,6 +7208,19 @@ final class DocFigureProseDriftTest extends TestCase
     private static function englishCatalogue(): array
     {
         return require \dirname(__DIR__, 2) . '/lang/en.php';
+    }
+
+    /**
+     * A moved class's LIBRARY-side source (P3-7 S4): prose pins that read the
+     * OAuth cluster now see sugar-mcp-client/src/.
+     */
+    private static function libSourceOf(string $relative): string
+    {
+        $text = file_get_contents(\dirname(__DIR__, 3) . '/sugar-mcp-client/src/' . $relative);
+
+        self::assertIsString($text, "sugar-mcp-client/src/{$relative} vanished — a prose pin lost its file");
+
+        return $text;
     }
 
     private static function sourceOf(string $relative): string

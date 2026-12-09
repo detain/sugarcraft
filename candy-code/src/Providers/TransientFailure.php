@@ -432,7 +432,7 @@ final class TransientFailure
      * shares the same rate limiter.
      *
      * @param callable(int):void|null $sleeper
-     *        Sleep seam (same family as {@see \SugarCraft\Code\MCP\OAuthLoopbackFlow}'s
+     *        Sleep seam (same family as {@see \SugarCraft\McpClient\OAuthLoopbackFlow}'s
      *        clock): the loop calls it with the microseconds owed instead of
      *        `usleep()`. Production passes nothing and behaves exactly as
      *        before; a test can count calls to prove the no-debt path never

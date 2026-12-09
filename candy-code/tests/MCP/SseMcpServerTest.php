@@ -11,10 +11,10 @@ use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
-use SugarCraft\Code\MCP\AuthEntry;
+use SugarCraft\McpClient\AuthEntry;
 use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 use SugarCraft\Code\MCP\SseMcpServer;
 use SugarCraft\McpClient\SseStreamDeadlineException;
 

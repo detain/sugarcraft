@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\MCP\HttpMcpServer;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * MCP-4 (audit re-run F-1): evil-redirect pins for the HTTP transport's

@@ -899,9 +899,6 @@ final class ReadPathCensusTest extends TestCase
                 . '`~/.candy-code/mcp-trust.json` through trustedConfigDirPath(). Hashes and summaries only, '
                 . 'never executed',
         ],
-        'MCP/OAuthClientRegistration.php|file_get_contents' => [
-            'SELF_LOCATED — `~/.local/share/candy-code/mcp-auth.json`, written by this class',
-        ],
         'Memory/AutoMemoryConsolidator.php|file_get_contents' => [
             'SELF_LOCATED — readState(): the `.auto-memory-<key>.json` throttle this class writes beside '
                 . 'the home store\'s notes (roadmap 5.2); decoded as JSON, never executed',

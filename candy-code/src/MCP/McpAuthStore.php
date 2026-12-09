@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\MCP;
 
+use SugarCraft\McpClient\OAuthClientRegistration;
 /**
  * Storage layer for MCP server OAuth credentials.
  *
@@ -18,6 +19,18 @@ namespace SugarCraft\Code\MCP;
  */
 final class McpAuthStore
 {
+    /**
+     * P3-7 S4: the host keeps its timed guard vocabulary for the moved
+     * registration class, so an OAuthClientRegistration built here serialises
+     * against the other writers sharing this process' lock (rider R6).
+     *
+     * @return \Closure(string): callable
+     */
+    private static function hostLockGuard(): \Closure
+    {
+        return static fn (string $lockPath): callable => [\SugarCraft\Code\Support\TimedFileLock::guard($lockPath), 'release'];
+    }
+
     public function __construct(
         private readonly OAuthClientRegistration $oauth,
     ) {
@@ -31,7 +44,7 @@ final class McpAuthStore
      */
     public static function new(): self
     {
-        return new self(new OAuthClientRegistration());
+        return new self(new OAuthClientRegistration(lockGuard: self::hostLockGuard()));
     }
 
     /**

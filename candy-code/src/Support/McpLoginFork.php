@@ -13,7 +13,7 @@ use SugarCraft\Code\App\McpLoginProgressMsg;
  * MCP-5: the process slots behind an in-TUI `mcp auth login <server>`.
  *
  * The login itself is not reimplemented here — the child runs the very CLI
- * arm (`candy-code mcp auth login …` → {@see \SugarCraft\Code\MCP\OAuthLoopbackFlow}),
+ * arm (`candy-code mcp auth login …` → {@see \SugarCraft\McpClient\OAuthLoopbackFlow}),
  * so endpoints, loopback binding, storage and the 300 s human-wait bound
  * (which that class owns — E646 forbids this class from adding its own) all
  * stay in one place. This class only owns the PIPES: spawn with

@@ -2,11 +2,8 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
-use SugarCraft\Code\Commands\McpAuthCommand;
-use SugarCraft\Code\Lang;
-use SugarCraft\McpClient\OAuthPkce;
 
 /**
  * E701: the interactive OAuth authorization-code login with PKCE (RFC 8252
@@ -61,31 +58,99 @@ final class OAuthLoopbackFlow
     /** Hard cap on the bytes read from one callback connection. */
     private const MAX_REQUEST_BYTES = 8192;
 
-    private readonly \Closure $metadataFetcher;
+    private readonly ?\Closure $metadataFetcher;
 
     private readonly \Closure $clock;
 
+    /** @var \Closure(string, array<string, string>): string */
+    private readonly \Closure $label;
+
     /**
      * @param callable(string): array<string, mixed>|null $metadataFetcher
-     *        Discovery seam. Production leaves it null and gets
-     *        {@see McpAuthCommand::fetchOAuthMetadata()} — the one curl path,
-     *        options byte-unchanged since `add` shipped; tests inject a table
-     *        so the suite stays hermetic (zero network egress is the law).
+     *        Discovery seam. The host wires its one curl metadata path
+     *        (`fetchOAuthMetadata()`, options byte-unchanged since `add`
+     *        shipped); tests inject a table so the suite stays hermetic (zero
+     *        network egress is the law). Null still logs in when all three
+     *        endpoints are supplied; a login that NEEDS discovery fails LOUD.
      * @param callable(): float|null $clock
      *        Monotone wall clock in Unix seconds, overridable so the deadline
      *        arithmetic is testable at sub-second budgets.
+     * @param callable(string, array<string, string>): string|null $label
+     *        Login-copy seam rendering a `cmd.mcp-auth.login.*` key. The host
+     *        injects `Lang::t()` so the printed bytes match the shipped
+     *        catalogue; null falls back to the embedded English table below
+     *        (the library ships no lang/ catalogue of its own).
      */
     public function __construct(
         private readonly OAuthClientRegistration $oauth,
         ?callable $metadataFetcher = null,
         ?callable $clock = null,
+        ?callable $label = null,
     ) {
-        $this->metadataFetcher = $metadataFetcher !== null
-            ? \Closure::fromCallable($metadataFetcher)
-            : static fn (string $url): array => McpAuthCommand::fetchOAuthMetadata($url);
+        $this->metadataFetcher = $metadataFetcher !== null ? \Closure::fromCallable($metadataFetcher) : null;
         $this->clock = $clock !== null
             ? \Closure::fromCallable($clock)
             : static fn (): float => microtime(true);
+        $this->label = $label !== null ? \Closure::fromCallable($label) : self::englishLabels();
+    }
+
+    /**
+     * The discovery fetcher, or a loud refusal when a login actually needed
+     * endpoints and none was wired — failing CLOSED beats dialing a URL this
+     * library was never authorized to reach.
+     */
+    private function requireFetcher(): \Closure
+    {
+        if ($this->metadataFetcher === null) {
+            throw new \RuntimeException(
+                'OAuthLoopbackFlow needs a metadataFetcher to discover endpoints; the host passes '
+                . 'its fetchOAuthMetadata() callable through the seam.'
+            );
+        }
+
+        return $this->metadataFetcher;
+    }
+
+    /**
+     * The shipped login copy, byte-for-byte. The VALUES are pinned against
+     * the host catalogue (candy-code/lang/en.php keys `cmd.mcp-auth.login.*`)
+     * by OAuthLoopbackFlowTest; drift in either copy goes red loudly.
+     * The host injects `Lang::t()` through the label seam, so what a user
+     * sees is still the translated catalogue, not this table.
+     *
+     * @return array<string, string>
+     */
+    public static function loginTable(): array
+    {
+        return [
+            'no-endpoints' => '✗ OAuth endpoints could not be discovered for `{server}`.',
+            'no-endpoints-hint' => 'login needs registration, token and authorize endpoints; pass the missing ones as [token-url] [authorize-url] [registration-url].',
+            'bind-failed' => '✗ Could not bind a loopback callback socket: {reason}',
+            'open-url' => 'Open this URL in a browser to authorize `{server}`:',
+            'waiting' => 'Waiting up to {seconds} s for the callback (Ctrl+C cancels)...',
+            'signed-in' => '✓ Signed in `{server}`',
+            'client-id' => 'Client ID: `{id}`',
+            'failed' => '✗ Login failed: {reason}',
+            'nothing-stored' => 'Nothing was stored — fix the cause and re-run.',
+        ];
+    }
+
+    /**
+     * @return \Closure(string, array<string, string>): string
+     */
+    private static function englishLabels(): \Closure
+    {
+        $table = self::loginTable();
+
+        return static function (string $key, array $params = []) use ($table): string {
+            $template = $table[\substr($key, \strlen('cmd.mcp-auth.login.'))] ?? $key;
+
+            foreach ($params as $name => $value) {
+                $template = \str_replace('{' . $name . '}', (string) $value, $template);
+            }
+
+            return $template;
+        };
     }
 
     /**
@@ -121,22 +186,22 @@ final class OAuthLoopbackFlow
 
         $metadata = $registrationUrl !== null && $tokenUrl !== null && $authorizeUrl !== null
             ? []
-            : (new OAuthDiscovery($this->metadataFetcher))->discover($serverUrl);
+            : (new OAuthDiscovery($this->requireFetcher()))->discover($serverUrl);
 
         $registrationUrl = $registrationUrl ?? (isset($metadata['registration_endpoint']) && is_string($metadata['registration_endpoint']) ? $metadata['registration_endpoint'] : null);
         $tokenUrl = $tokenUrl ?? (isset($metadata['token_endpoint']) && is_string($metadata['token_endpoint']) ? $metadata['token_endpoint'] : null);
         $authorizeUrl = $authorizeUrl ?? (isset($metadata['authorization_endpoint']) && is_string($metadata['authorization_endpoint']) ? $metadata['authorization_endpoint'] : null);
 
         if ($registrationUrl === null || $tokenUrl === null || $authorizeUrl === null) {
-            echo '  ' . Lang::t('cmd.mcp-auth.login.no-endpoints', ['server' => $serverUrl]) . "\n";
-            echo '  ' . Lang::t('cmd.mcp-auth.login.no-endpoints-hint') . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.no-endpoints', ['server' => $serverUrl]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.no-endpoints-hint') . "\n";
 
             return 1;
         }
 
         $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
         if ($server === false) {
-            echo '  ' . Lang::t('cmd.mcp-auth.login.bind-failed', ['reason' => $errstr]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.bind-failed', ['reason' => $errstr]) . "\n";
 
             return 1;
         }
@@ -157,11 +222,11 @@ final class OAuthLoopbackFlow
                 OAuthPkce::challengeFor($verifier),
             );
 
-            echo '  ' . Lang::t('cmd.mcp-auth.login.open-url', ['server' => $serverUrl]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.open-url', ['server' => $serverUrl]) . "\n";
             echo "\n";
             echo "    {$url}\n";
             echo "\n";
-            echo '  ' . Lang::t('cmd.mcp-auth.login.waiting', ['seconds' => self::secondsWord($timeoutSeconds)]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.waiting', ['seconds' => self::secondsWord($timeoutSeconds)]) . "\n";
 
             if ($browser !== null) {
                 $browser($url);
@@ -193,13 +258,13 @@ final class OAuthLoopbackFlow
             );
             $this->oauth->saveAuth($serverUrl, $entry);
 
-            echo '  ' . Lang::t('cmd.mcp-auth.login.signed-in', ['server' => $serverUrl]) . "\n";
-            echo '  ' . Lang::t('cmd.mcp-auth.login.client-id', ['id' => $registered['clientId']]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.signed-in', ['server' => $serverUrl]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.client-id', ['id' => $registered['clientId']]) . "\n";
 
             return 0;
         } catch (\Throwable $e) {
-            echo '  ' . Lang::t('cmd.mcp-auth.login.failed', ['reason' => $e->getMessage()]) . "\n";
-            echo '  ' . Lang::t('cmd.mcp-auth.login.nothing-stored') . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.failed', ['reason' => $e->getMessage()]) . "\n";
+            echo '  ' . ($this->label)('cmd.mcp-auth.login.nothing-stored') . "\n";
 
             return 1;
         } finally {

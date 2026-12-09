@@ -13,7 +13,7 @@ use SugarCraft\Code\Commands\AgentsCommand;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\Commands\TranscriptTable;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
  * `/agents` and `mcp auth list` hand-built their columns with `strlen()` and

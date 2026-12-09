@@ -13,8 +13,8 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
-use SugarCraft\Code\MCP\OAuthDiscovery;
+use SugarCraft\McpClient\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthDiscovery;
 
 /**
  * Audit MCP-6, the `mcp auth add` half and the fetcher itself.

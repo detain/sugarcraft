@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\MCP\GitOperationResult;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionStore;
 use SugarCraft\Code\Skills\SkillRegistry;
@@ -69,7 +69,6 @@ final class AccessorDeprecationTest extends TestCase
             'MenuBar::getActiveMenu' => ['SugarCraft\Code\Tui\Components\MenuBar', 'Tui/Components/MenuBar.php', 'getActiveMenu', 'activeMenu', true],
             'MenuBar::getMenuItems' => ['SugarCraft\Code\Tui\Components\MenuBar', 'Tui/Components/MenuBar.php', 'getMenuItems', 'menuItems', true],
             'MultiplexerSplitPane::getMultiplexerType' => ['SugarCraft\Code\Tui\MultiplexerSplitPane', 'Tui/MultiplexerSplitPane.php', 'getMultiplexerType', 'multiplexerType', false],
-            'OAuthClientRegistration::getValidAuth' => ['SugarCraft\Code\MCP\OAuthClientRegistration', 'MCP/OAuthClientRegistration.php', 'getValidAuth', 'validAuth', false],
             'Renderer::getTerminalSize' => ['SugarCraft\Code\Tui\Renderer', 'Tui/Renderer.php', 'getTerminalSize', 'terminalSize', true],
             'SessionStore::getMessages' => ['SugarCraft\Code\Session\SessionStore', 'Session/SessionStore.php', 'getMessages', 'messages', false],
             'SessionStore::getPdo' => ['SugarCraft\Code\Session\SessionStore', 'Session/SessionStore.php', 'getPdo', 'pdo', false],
@@ -97,7 +96,6 @@ final class AccessorDeprecationTest extends TestCase
             'HookRegistry::getForEvent' => [HookRegistry::class, 'getForEvent', 'forEvent', ['nope.event'], static fn (string $d): object => new HookRegistry(), false],
             'GitOperationResult::getOutputOrNull' => [GitOperationResult::class, 'getOutputOrNull', 'outputOrNull', [], static fn (string $d): object => new GitOperationResult(true, 'out', null, 'op', 'grp'), false],
             'McpAuthStore::getServerStatus' => [McpAuthStore::class, 'getServerStatus', 'serverStatus', ['https://example.invalid/mcp'], static fn (string $d): object => new McpAuthStore(new OAuthClientRegistration(null, $d . '/auth.json')), false],
-            'OAuthClientRegistration::getValidAuth' => [OAuthClientRegistration::class, 'getValidAuth', 'validAuth', ['https://s', 'https://t'], static fn (string $d): object => new OAuthClientRegistration(null, $d . '/auth2.json'), false],
             'SessionStore::getSession' => [SessionStore::class, 'getSession', 'session', ['nope'], static fn (string $d): object => new SessionStore($d . '/sessions.db'), false],
             'SessionStore::getSessionByName' => [SessionStore::class, 'getSessionByName', 'sessionByName', ['nope'], static fn (string $d): object => new SessionStore($d . '/sessions.db'), false],
             'SessionStore::getMessages' => [SessionStore::class, 'getMessages', 'messages', ['nope'], static fn (string $d): object => new SessionStore($d . '/sessions.db'), false],
@@ -210,7 +208,7 @@ final class AccessorDeprecationTest extends TestCase
         $roster = array_keys(self::eraPairs());
         sort($roster);
         self::assertSame($roster, $marked, 'the marked-forwarder census and the era roster moved apart — add/remove rows in lockstep');
-        self::assertCount(31, $marked, 'the era carries exactly 31 marked forwarders');
+        self::assertCount(30, $marked, 'the era carries exactly 30 marked forwarders (P3-7 S4 retired the OAuthClientRegistration row with the class move)');
     }
 
     public function testNoUnmarkedPublicGetAccessorSurvivesOutsideTheCarveOuts(): void

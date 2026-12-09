@@ -275,7 +275,7 @@ final class McpLoginForkTest extends TestCase
     {
         $package = \dirname(__DIR__, 2);
         $fork = file_get_contents($package . '/src/Support/McpLoginFork.php');
-        $oauth = file_get_contents($package . '/src/MCP/OAuthLoopbackFlow.php');
+        $oauth = file_get_contents(\dirname($package) . '/sugar-mcp-client/src/OAuthLoopbackFlow.php');
         self::assertIsString($fork, 'the fork class source must be readable for this pin');
         self::assertIsString($oauth, 'the OAuth flow source must be readable for this pin');
 

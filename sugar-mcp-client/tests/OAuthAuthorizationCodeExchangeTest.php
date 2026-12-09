@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -10,12 +10,12 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\AuthEntry;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
-use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
+use SugarCraft\McpClient\AuthEntry;
+use SugarCraft\McpClient\OAuthClientRegistration;
+use SugarCraft\McpClient\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 
 // AuthEntry is defined in the same file as OAuthClientRegistration
-require_once __DIR__ . '/../../src/MCP/OAuthClientRegistration.php';
+require_once __DIR__ . '/../src/OAuthClientRegistration.php';
 
 /**
  * E701: the authorization-code leg of the login flow — the POST that trades

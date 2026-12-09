@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\AuthEntry;
+use SugarCraft\McpClient\AuthEntry;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 use SugarCraft\Code\MCP\ServerAuthStatus;
 use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 

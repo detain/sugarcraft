@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -10,15 +10,12 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Chat;
-use SugarCraft\Code\Commands\McpAuthCommand;
-use SugarCraft\Code\MCP\AuthEntry;
-use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
-use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
+use SugarCraft\McpClient\AuthEntry;
+use SugarCraft\McpClient\OAuthClientRegistration;
+use SugarCraft\McpClient\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 
 // AuthEntry is defined in the same file as OAuthClientRegistration
-require_once __DIR__ . '/../../src/MCP/OAuthClientRegistration.php';
+require_once __DIR__ . '/../src/OAuthClientRegistration.php';
 
 /**
  * @see OAuthClientRegistration
@@ -539,23 +536,6 @@ final class OAuthClientRegistrationTest extends TestCase
         $this->assertSame(1060, OAuthClientRegistration::expiresAtFor(60, 1000));
     }
 
-    public function testAddCommandStoresATokenWithoutExpiresInWithUnknownExpiry(): void
-    {
-        $serverUrl = 'https://add-noexp.example.com/mcp';
-        $store = new McpAuthStore(new OAuthClientRegistration($this->clientAnswering([
-            new Response(200, [], (string) json_encode(['client_id' => 'cid-n', 'registration_access_token' => 'reg-n'])),
-            new Response(200, [], (string) json_encode(['access_token' => 'at-n'])),
-        ]), $this->authFilePath));
-
-        ob_start();
-        $rc = (new McpAuthCommand($store))->execute(new Chat([]), ['add', $serverUrl, 'https://add-noexp.example.com/register', 'https://add-noexp.example.com/token']);
-        $output = (string) ob_get_clean();
-
-        $this->assertSame(0, $rc, $output);
-        $this->assertSame('at-n', $this->onDisk()[$serverUrl]['accessToken']);
-        $this->assertNull($this->onDisk()[$serverUrl]['expiresAt']);
-    }
-
     // =========================================================================
     // MCP-8: RFC 7592 registration updates go to registration_client_uri
     // =========================================================================
@@ -1026,43 +1006,6 @@ final class OAuthClientRegistrationTest extends TestCase
      * OAuthClientRegistration so the assertion proves the on-disk entry, not
      * the store's in-memory cache.
      */
-    public function testAddCommandPersistsRefreshEndpoints(): void
-    {
-        $serverUrl = 'https://add-arm.example.com/mcp';
-        $registrationUrl = 'https://add-arm.example.com/register';
-        $tokenUrl = 'https://add-arm.example.com/token';
-
-        $httpClient = new Client(['handler' => HandlerStack::create(new MockHandler([
-            new Response(200, ['Content-Type' => 'application/json'], json_encode([
-                'client_id' => 'cid-add',
-                'client_secret' => 'secret-add',
-                'registration_access_token' => 'reg-add',
-                'registration_client_uri' => 'https://add-arm.example.com/register/cid-add',
-            ])),
-            new Response(200, ['Content-Type' => 'application/json'], json_encode([
-                'access_token' => 'at-add',
-                'refresh_token' => 'rt-add',
-                'expires_in' => 3600,
-            ])),
-        ]))]);
-
-        $store = new McpAuthStore(new OAuthClientRegistration($httpClient, $this->authFilePath));
-
-        ob_start();
-        $rc = (new McpAuthCommand($store))->execute(new Chat([]), ['add', $serverUrl, $registrationUrl, $tokenUrl]);
-        $output = (string) ob_get_clean();
-
-        $this->assertSame(0, $rc, $output);
-
-        $persisted = (new OAuthClientRegistration(new Client(), $this->authFilePath))->loadAuth();
-
-        $this->assertArrayHasKey($serverUrl, $persisted);
-        $this->assertSame($tokenUrl, $persisted[$serverUrl]->tokenUrl);
-        $this->assertSame($registrationUrl, $persisted[$serverUrl]->registrationUrl);
-        $this->assertSame('at-add', $persisted[$serverUrl]->accessToken);
-        $this->assertSame('https://add-arm.example.com/register/cid-add', $persisted[$serverUrl]->registrationClientUri, 'the RFC 7592 management URI is carried onto the row');
-    }
-
     // =========================================================================
     // MCP-7: the store is shared between processes — locked merge, atomic write
     // =========================================================================
@@ -1137,7 +1080,7 @@ final class OAuthClientRegistrationTest extends TestCase
         (new OAuthClientRegistration(null, $this->authFilePath))
             ->saveAuth('https://x/mcp', $this->storeEntry('X1', time() + 3600));
 
-        (new McpAuthStore($tui))->removeServer('https://y/mcp');
+        $tui->deleteAuth('https://y/mcp');
 
         $this->assertSame(['https://x/mcp'], array_keys($this->onDisk()));
     }

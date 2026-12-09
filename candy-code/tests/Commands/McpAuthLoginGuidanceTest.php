@@ -11,10 +11,10 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\MCP\McpAuthStore;
-use SugarCraft\Code\MCP\OAuthClientRegistration;
+use SugarCraft\McpClient\OAuthClientRegistration;
 
 // OAuthClientRegistration carries AuthEntry in the same file (project law).
-require_once __DIR__ . '/../../src/MCP/OAuthClientRegistration.php';
+require_once __DIR__ . '/../../../sugar-mcp-client/src/OAuthClientRegistration.php';
 
 /**
  * E701: the in-chat `/mcp auth login` arm GUIDES and never runs. The loopback
@@ -27,7 +27,7 @@ require_once __DIR__ . '/../../src/MCP/OAuthClientRegistration.php';
  * wire call the arm dared to make would surface as a "queue is empty" error,
  * which is exactly the guarantee.
  *
- * @see \SugarCraft\Code\MCP\OAuthLoopbackFlow (where the flow actually lives)
+ * @see \SugarCraft\McpClient\OAuthLoopbackFlow (where the flow actually lives)
  */
 final class McpAuthLoginGuidanceTest extends TestCase
 {
