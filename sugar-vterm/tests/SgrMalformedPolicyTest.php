@@ -44,6 +44,10 @@ final class SgrMalformedPolicyTest extends TestCase
         self::assertFalse($pen->bold, 'the reset implied by the malformed slot must erase bold');
         self::assertTrue($pen->underline);
         self::assertSame(UnderlineStyle::Single, $pen->underlineStyle);
+        self::assertFalse(
+            $pen->equals(Sgr::applyParams([1, -1, 4], Sgr::empty(), null, MalformedPolicy::KeepPrevious)),
+            'cross-policy witness: if both policies ever collapsed to one path, this pen would equal the keep-previous pen'
+        );
     }
 
     /**
@@ -58,6 +62,11 @@ final class SgrMalformedPolicyTest extends TestCase
         self::assertTrue($pen->bold);
         self::assertTrue($pen->underline);
         self::assertSame(UnderlineStyle::Single, $pen->underlineStyle);
+        self::assertFalse(
+            $pen->equals(Sgr::applyParams([1, -1, 4])),
+            'cross-policy witness: the keep-previous pen must NOT be the repaint-defaults pen of the same vector — '
+                . 'a neutered KeepPrevious branch (this pen collapsing to [1,0,4]) reddens exactly here'
+        );
     }
 
     /**
