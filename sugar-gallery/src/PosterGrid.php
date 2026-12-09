@@ -64,6 +64,16 @@ final class PosterGrid
     private int $cols = 80;
     private int $rows = 24;
 
+    /**
+     * Optional injected box memo (P3-13b). Null means the process-wide
+     * $boxCache above — the historical default every existing caller keeps,
+     * byte-identical. An injected cache instead receives the same geometry-
+     * joined keys, so an embedder owns the store's size and lifetime per
+     * grid instance. One grid never consults both doors: injection replaces
+     * the static path, it does not layer under it.
+     */
+    private ?PosterCache $cache = null;
+
     private function __construct(
         private int $cardWidth,
         private int $posterHeight,
@@ -311,6 +321,23 @@ final class PosterGrid
         $clone->rows = max(1, $rows);
 
         return $clone->synced($clone->cursor);
+    }
+
+    /**
+     * Route this grid's box memo through an injected cache instead of the
+     * process-wide statics; pass null to return to the default door.
+     *
+     * The cached bytes are keyed by geometry and content only, so switching
+     * doors never rewrites anything an existing clone holds — the injected
+     * store is SHARED by every clone made afterwards (shallow clone), which
+     * is the point: one owned cache, many grid values riding it.
+     */
+    public function withCache(?PosterCache $cache): self
+    {
+        $clone = clone $this;
+        $clone->cache = $cache;
+
+        return $clone;
     }
 
     // ---- navigation ----------------------------------------------------
@@ -770,7 +797,12 @@ final class PosterGrid
     private function box(string $block, ?string $contentKey = null): string
     {
         $key = $this->boxKey($contentKey ?? 'h|' . strlen($block) . '|' . md5($block));
-        if (isset(self::$boxCache[$key])) {
+        if ($this->cache !== null) {
+            $injected = $this->cache->get($key);
+            if ($injected !== null) {
+                return $injected;
+            }
+        } elseif (isset(self::$boxCache[$key])) {
             return self::$boxCache[$key];
         }
 
@@ -797,6 +829,12 @@ final class PosterGrid
         }
 
         $boxed = implode("\n", $lines);
+
+        if ($this->cache !== null) {
+            $this->cache->set($key, $boxed);
+
+            return $boxed;
+        }
 
         self::$boxCache = RenderMemo::evictIfFull(self::$boxCache);
         self::$boxCache[$key] = $boxed;
@@ -830,7 +868,12 @@ final class PosterGrid
         // only on the miss path, so the bytes are unchanged by construction.
         $contentKey = 'k|' . ($focused ? 'f' : '-');
         $fullKey = $this->boxKey($contentKey);
-        if (isset(self::$boxCache[$fullKey])) {
+        if ($this->cache !== null) {
+            $injected = $this->cache->get($fullKey);
+            if ($injected !== null) {
+                return $injected;
+            }
+        } elseif (isset(self::$boxCache[$fullKey])) {
             return self::$boxCache[$fullKey];
         }
 
