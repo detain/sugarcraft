@@ -1348,7 +1348,7 @@ candy-code/tests/Providers/ThinkingCeilingTest.php	0.022	20
 candy-code/tests/Chat/SummarySafeguardLandingTest.php	0.022	4
 candy-code/tests/Config/Settings/SettingsResolverTest.php	0.022	14
 candy-code/tests/Skills/SkillMentionTest.php	0.022	14
-candy-code/tests/Providers/AttachmentWireTest.php	0.021	40
+candy-code/tests/Providers/AttachmentWireTest.php	0.021	41
 candy-code/tests/Chat/RecallNoticeRowTest.php	0.021	9
 candy-code/tests/Chat/CompactionHidesNotDeletesTest.php	0.021	10
 candy-code/tests/Tui/Menu/ShellMenuTest.php	0.021	11
