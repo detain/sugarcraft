@@ -580,6 +580,7 @@ final class Gateway implements MessageHandler
         $deferred = new Deferred();
         // Exactly one of the answer, a failure or the deadline settles the call.
         $settled = false;
+        /** @var \React\EventLoop\TimerInterface|null $timer */
         $timer = null;
         $tracksSubscribe = $method === 'session.subscribe' && $sessionId !== null;
         $settle = function () use (&$settled, &$timer, $root, $tracksSubscribe, $sessionId): bool {
@@ -805,7 +806,7 @@ final class Gateway implements MessageHandler
                     $this->retire($root, 'closed by a client');
                     $this->send($connection, JsonRpc::result($id, ['closed' => true]));
                 },
-                static function (\Throwable $e) use ($connection, $id): void {
+                function (\Throwable $e) use ($connection, $id): void {
                     $this->send($connection, JsonRpc::error($id, RpcError::of(ErrorCode::Internal, \substr($e->getMessage(), 0, 300), 'workspace_failed')->toLibrary()));
                 },
             );

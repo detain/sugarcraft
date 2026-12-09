@@ -200,6 +200,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
 
         // The pid is registered the moment the child starts and forgotten once
         // run() has reaped it, so a quit during the wait can still abandon it.
+        /** @var int|null $pid */
         $pid = null;
         try {
             $result = $this->child($payload, $sink, $stop->token(), function (int $started) use (&$pid): void {
@@ -267,6 +268,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
         // (forwarded through its listener, detached at settle) and a failing
         // $onToken. ChildRun observes only one token, so the two are merged here.
         $stop = new CancellationSource();
+        /** @var int|null $pid */
         $pid = null;
         // SIGKILL at once, not the TERM grace: a user abort, and a $onToken that
         // throws, must not wait on a child that traps TERM. ChildRun's ladder then

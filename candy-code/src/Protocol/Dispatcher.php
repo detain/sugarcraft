@@ -232,7 +232,7 @@ final class Dispatcher implements MessageHandler
      * would end the daemon for every client. The cause goes to the server log
      * and this tick's work is dropped; the timer stays armed for the next one.
      *
-     * @param \Closure(): void $body
+     * @param \Closure(): mixed $body the work; whatever it returns is dropped
      */
     private function guarded(string $where, \Closure $body): void
     {

@@ -181,7 +181,7 @@ final class DrainsStreamedChild
             $failures = 0;
             $reason = self::CLOSED;
 
-            while ($poll && $open !== []) {
+            while ($poll) {
                 if ($keepGoing !== null && !$keepGoing()) {
                     $reason = self::STOPPED;
                     break;

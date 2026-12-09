@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\App\Tabs;
 
 use Closure;
+use DateTimeImmutable;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\EveryRequest;
@@ -154,8 +155,16 @@ final class TabScope
         if ($msg instanceof EveryRequest) {
             // sugar-core-004: Cmd::every()'s shared periodic producer. Every
             // value it returns is scoped to the owning tab; a null (stepping
-            // down from the shared chain) stays null.
-            return new EveryRequest($msg->period, self::cmd($tabKey, $msg->produce));
+            // down from the shared chain) stays null. Program hands every
+            // seated producer the tick's stamp, so the wrapper forwards it:
+            // the zero-argument cmd() wrapper would drop it and a producer
+            // that declares its DateTimeImmutable would die on the call.
+            $produce = $msg->produce;
+
+            return new EveryRequest(
+                $msg->period,
+                static fn (DateTimeImmutable $at): ?Msg => self::msg($tabKey, $produce($at)),
+            );
         }
 
         if ($msg instanceof AsyncCmd) {

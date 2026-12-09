@@ -63,15 +63,7 @@ final class BundleDiscovery
         // and a refused container entry is not walked into (its children would
         // otherwise be loaded from a bundle whose own manifest was refused).
         $this->scanner = new PluginDiscovery(
-            function (string $dir): bool {
-                if (Bundle::hasManifest($dir)) {
-                    return true;
-                }
-
-                $this->warnRefusedLink($dir);
-
-                return false;
-            },
+            $this->hasManifestOrWarn(...),
             static fn (string $dir, string $tier, ?string $boundary): ?Bundle
                 => Bundle::fromDir($dir, $tier, self::ownerOf($tier, $boundary)),
             static fn (string $dir, string $real, string $tier, string $boundary): string
@@ -200,6 +192,22 @@ final class BundleDiscovery
         }
 
         $this->scanner->scan([$root]);
+    }
+
+    /**
+     * The scanner's manifest probe: true when $dir carries a manifest; a
+     * manifest that links outside the bundle is named through
+     * {@see warnRefusedLink()} and answers false.
+     */
+    private function hasManifestOrWarn(string $dir): bool
+    {
+        if (Bundle::hasManifest($dir)) {
+            return true;
+        }
+
+        $this->warnRefusedLink($dir);
+
+        return false;
     }
 
     /**
