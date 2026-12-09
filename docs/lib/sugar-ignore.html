@@ -259,6 +259,14 @@ $rules-&gt;ignores('/etc/passwd', false);             // null</code></pre>
 <tr><td><code>match(string $subject): ?bool</code></td><td>Match the WHOLE of $subject; null when it cannot be decided in budget.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-ignore-glob"><code>Glob</code> <small>final class</small></h4>
+<p>Single-line gitignore matching: one pattern, one path, one answer.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static matches(string $patternLine, string $path, bool $isDir = false): ?bool</code></td><td>Does $patternLine accept $path?</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-ignore-ignorerules"><code>IgnoreRules</code> <small>final class</small></h4>
 <p>gitignore-style ignore matching over INJECTED file contents (no IO).</p>
 <table class="api-table">
@@ -271,6 +279,20 @@ $rules-&gt;ignores('/etc/passwd', false);             // null</code></pre>
 <tr><td><code>isIgnored(string $relPath, bool $isDir): bool</code></td><td>Boolean form of ignores().</td></tr>
 <tr><td><code>undecidableRules(): array</code></td><td>Rules too expensive to decide, resolved toward hiding, as <code>[ignore file, pattern]</code> once each. Empty is the normal case; exposed so a caller can say WHY a path it expected is missing.</td></tr>
 <tr><td><code>undecidablePatterns(): array</code></td><td>undecidableRules() as <code>&lt;file&gt;: &lt;pattern&gt;</code> strings.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-ignore-ignorewalker"><code>IgnoreWalker</code> <small>final class</small></h4>
+<p>A directory walk that never re-asks about what an ignored directory hides.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static over(IgnoreRules $rules): self</code></td><td></td></tr>
+<tr><td><code>withRules(IgnoreRules $rules): self</code></td><td>A walker over $rules, starting CLEAN. The pruned lattice recorded the OLD ruleset&#039;s verdicts, and those are the only memo entries in this library that could produce a WRONG answer under a changed ruleset: a directory hidden before may be visible now, and replaying the stale record would hide files the new rules reveal. Everything else here is a pure-function cache; this one is reset, not inherited.</td></tr>
+<tr><td><code>enters(string $dirPath): ?string</code></td><td>Should the walk descend into $dirPath? Null says yes (it is visible); a non-null answer is the deciding rule hiding it — and the whole subtree with it, so the caller never has to open the directory at all.</td></tr>
+<tr><td><code>ignores(string $path, bool $isDir): ?string</code></td><td>The deciding rule hiding $path, or null when it is visible — the same answer IgnoreRules::ignores() gives, served from the recorded lattice when a known-hidden directory covers the path.</td></tr>
+<tr><td><code>visible(iterable $entries): \Generator</code></td><td>The visible slice of a stream of <code>[path, isDir]</code> entries — a generator, so a caller that enumerates lazily never asks about more than it consumes. Exactly the flat filter over $this-&gt;rules, plus the recording that makes repeat walks cheap.</td></tr>
+<tr><td><code>verdicts(): int</code></td><td>Engine verdicts paid for so far.</td></tr>
+<tr><td><code>prunedHits(): int</code></td><td>Paths answered from the recorded lattice so far.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ignore-pattern"><code>Pattern</code> <small>final class</small></h4>
