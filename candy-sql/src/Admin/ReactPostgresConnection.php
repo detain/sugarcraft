@@ -30,9 +30,10 @@ use SugarCraft\Sql\Lang;
  * disposable sends a wire-protocol CancelRequest — the pg_cancel_backend()
  * equivalent, using the connection's BackendKeyData — on a separate socket.
  * Both an explicit {@see CancellationToken} and the {@see QueryTimeout}
- * deadline take this path (promise-timer cancels the underlying promise when
- * the timer fires), so a cancelled or timed-out statement actually stops
- * executing on the server. No extra side-channel is needed here.
+ * deadline take this path (the shared deadline and cancellation combinators
+ * cancel the underlying promise on expiry, abandon, or token fire), so a
+ * cancelled or timed-out statement actually stops executing on the server.
+ * No extra side-channel is needed here.
  *
  * TLS: unlike the react/mysql connector (which takes only a plaintext
  * mysql:// URI), PgAsync carries a real TLS story — the libpq `sslmode`
@@ -107,8 +108,9 @@ final class ReactPostgresConnection implements AsyncConnection
         // the full result set into one emission, toPromise() bridges to react/promise.
         $promise = $this->client->query($sql)->toArray()->toPromise();
 
-        // No onTimeout hook needed: promise-timer cancels $promise on deadline,
-        // which disposes the Rx subscription → PgAsync sends CancelRequest.
+        // No onTimeout hook needed: the shared deadline combinator cancels
+        // $promise on expiry (or abandon), which disposes the Rx subscription
+        // → PgAsync sends CancelRequest.
         $timed = QueryTimeout::wrap($promise, $this->queryTimeout, $this->loop);
 
         // No onServerCancel hook either — CancellableQuery::wrap() cancels the

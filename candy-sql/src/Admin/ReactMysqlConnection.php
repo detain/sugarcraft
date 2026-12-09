@@ -124,19 +124,39 @@ final class ReactMysqlConnection implements AsyncConnection
             static fn(MysqlResult $result): array => $result->resultRows ?? [],
         );
 
-        $timed = QueryTimeout::wrap($promise, $this->queryTimeout, $this->loop, function (): void {
+        // At most one server-side KILL per query, whichever path reaches it
+        // first. A token cancel unwinds through the deadline wrapper too (the
+        // shared combinators cancel the inner promise on abort), so both hooks
+        // share the $killed flag, and the deadline-only client retirement is
+        // gated by $userCancel below.
+        $killed = false;
+        $userCancel = false;
+        $kill = function () use (&$killed): void {
+            if ($killed) {
+                return;
+            }
+            $killed = true;
             $this->killQueryOnServer();
-            // admindata-015: the deadline fired precisely because the leg is
-            // not settling — react/mysql keeps the queued command and its
-            // buffered rows pending on this client forever (one wedged leg per
-            // timeout across a days-long session). The vendor rejects queued
-            // commands on close, so close and re-mint: later queries dial a
-            // fresh connection instead of queueing behind the ghost.
-            $this->invalidateClient();
+        };
+
+        $timed = QueryTimeout::wrap($promise, $this->queryTimeout, $this->loop, function () use ($kill, &$userCancel): void {
+            $kill();
+            if (!$userCancel) {
+                // admindata-015: the deadline fired precisely because the leg is
+                // not settling — react/mysql keeps the queued command and its
+                // buffered rows pending on this client forever (one wedged leg per
+                // timeout across a days-long session). The vendor rejects queued
+                // commands on close, so close and re-mint: later queries dial a
+                // fresh connection instead of queueing behind the ghost. A user
+                // cancel carries no such premise: the leg is abandoned on
+                // request and the client itself is healthy.
+                $this->invalidateClient();
+            }
         });
 
-        return CancellableQuery::wrap($timed, $cancellation, function (): void {
-            $this->killQueryOnServer();
+        return CancellableQuery::wrap($timed, $cancellation, function () use ($kill, &$userCancel): void {
+            $userCancel = true;
+            $kill();
         });
     }
 
