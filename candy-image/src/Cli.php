@@ -7,6 +7,12 @@ namespace SugarCraft\CandyImage;
 use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Player;
 use SugarCraft\Animation\Renderer;
+use SugarCraft\Cli\CommandSpec;
+use SugarCraft\Cli\Option;
+use SugarCraft\Cli\ParseOptions;
+use SugarCraft\Cli\UsageError;
+use SugarCraft\Cli\UsageErrorKind;
+use SugarCraft\Cli\ValueType;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\Sanitize;
@@ -155,6 +161,334 @@ final class Cli
     }
 
     /**
+     * Value-flag vocabulary the app-side semantic walk owns; the spec is
+     * built from it, so parser recognition and validation can never drift
+     * apart (the roster parity test derives one from the other).
+     */
+    private const VALUE_ROSTER = ['format', 'width', 'height', 'size', 'scale', 'passthrough', 'symbols', 'canvas', 'work'];
+
+    /**
+     * The sugar-cli spec for this viewer's argv surface (P4-3e). Values are
+     * declared raw Strings on purpose: every flag's coercion (cell digits,
+     * size pairs, scale names, symbol selectors, canvas modes, work
+     * integers) carries its own refusal message, and typing them here would
+     * move that wording into the parser — a wider change than this row
+     * sanctions. --polite is the one value option whose bare spelling IS a
+     * value (the empty on/off no-op), so it declares withOptionalValue().
+     * -v is deliberately NOT declared: this viewer never had a --version
+     * short, and inventing one here would be a behavior change.
+     */
+    private static function candyImageSpec(): CommandSpec
+    {
+        $spec = CommandSpec::new('candy-image');
+
+        foreach (self::VALUE_ROSTER as $name) {
+            $spec = $spec->withOption(Option::value($name)->withType(ValueType::String));
+        }
+
+        return $spec
+            ->withOption(Option::value('polite')->withType(ValueType::String)->withOptionalValue(true))
+            ->withOption(Option::flag('help')->withShort('h'))
+            ->withOption(Option::flag('version'))
+            ->withOption(Option::flag('dump-detect'))
+            ->withOption(Option::flag('animate'));
+    }
+
+    /**
+     * Every option the spec declares, in declaration order. The parity test
+     * pins this against the visible flag surface; the doctrine is
+     * gifview's (roster derives from the spec, never hand-maintained).
+     *
+     * @return list<string>
+     */
+    public static function optionRoster(): array
+    {
+        return \array_values(\array_map(static fn (Option $option): string => $option->name(), self::candyImageSpec()->options()));
+    }
+
+    /**
+     * Parse knobs: short grouping stays OFF so '-vh' refuses as one unknown
+     * token (this viewer spells no grouped shorts), and every other knob
+     * keeps its default — dash-shaped values are NOT consumed, so
+     * '--format --oops' refuses at --format, and a space-form value that
+     * the parser DOES consume never reaches output because the semantic
+     * walk refuses the bare spelling at its own earlier position.
+     */
+    private static function parseOptions(): ParseOptions
+    {
+        return ParseOptions::new()->withShortGroupingOff();
+    }
+
+    /**
+     * Phase one: the events that end the walk immediately — help, version,
+     * the bare-'--' refusal this viewer keeps, and the one-file positional
+     * bound — found in raw token order. Positionals are counted over RAW
+     * tokens (a parser-consumed space-form value still occupies its slot
+     * here), which is exactly how the retired loop counted them.
+     *
+     * @param list<string> $tokens
+     *
+     * @return array{0: ?int, 1: string, 2: string, 3: ?string} [position, kind, arg, file]
+     */
+    private static function decisionScan(array $tokens): array
+    {
+        $file = null;
+
+        foreach ($tokens as $index => $token) {
+            if ($token === '--help' || $token === '-h') {
+                return [$index, 'help', '', $file];
+            }
+
+            if ($token === '--version') {
+                return [$index, 'version', '', $file];
+            }
+
+            if ($token === '--') {
+                return [$index, 'dashdash', '', $file];
+            }
+
+            // Lone '-' is a real filename spelling (stdin conventions in
+            // the wild); anything else starting with a dash is grammar,
+            // owned by the spec/semantic phases.
+            if ($token === '-' || !\str_starts_with($token, '-')) {
+                if ($file === null) {
+                    $file = $token;
+                    continue;
+                }
+
+                return [$index, 'path', $token, $file];
+            }
+        }
+
+        return [null, '', '', $file];
+    }
+
+    /**
+     * Phase three: every value's meaning, validated in argv order with the
+     * old loop's immediate-return cadence (the first refusal in walk order
+     * is the only one the caller ever sees). The parser already proved the
+     * shapes are attached-to-known-flags form; this walk never reads
+     * ParsedArgs values on purpose — coercion and its wording stay app-side
+     * (the gifview doctrine). State is written through by-reference so a
+     * clean walk leaves main() holding exactly what the retired loop built.
+     *
+     * @param list<string>           $tokens
+     * @param-out string             $format
+     * @param-out int|null           $width
+     * @param-out int|null           $height
+     * @param-out bool               $sizeSeen
+     * @param-out Scale|null         $scale
+     * @param-out bool               $animate
+     * @param-out bool               $dump
+     * @param-out string             $passthrough
+     * @param-out string|null        $symbols
+     * @param-out CanvasMode|null    $canvas
+     * @param-out float|null         $work
+     * @param-out array<string,bool> $animateDials
+     *
+     * @return ?array{0: int, 1: string} [position, refusal message]
+     */
+    private static function semanticPass(array $tokens, string &$format, ?int &$width, ?int &$height, bool &$sizeSeen, ?Scale &$scale, bool &$animate, bool &$dump, string &$passthrough, ?string &$symbols, ?CanvasMode &$canvas, ?float &$work, array &$animateDials): ?array
+    {
+        foreach ($tokens as $index => $token) {
+            if ($token === '--dump-detect') {
+                $dump = true;
+                continue;
+            }
+
+            if ($token === '--animate') {
+                $animate = true;
+                continue;
+            }
+
+            // chafa's --polite selects its async-worker render model; this
+            // viewer is inline and synchronous by construction, so the flag
+            // is accepted for muscle-memory and changes nothing (documented).
+            // Its value slot takes the empty, on and off spellings only —
+            // str_starts_with alone would otherwise swallow any junk tail.
+            if ($token === '--polite') {
+                continue;
+            }
+
+            if (\str_starts_with($token, '--polite=')) {
+                $raw = \substr($token, \strlen('--polite='));
+
+                if (!\in_array(strtolower($raw), ['', 'on', 'off'], true)) {
+                    return [$index, Lang::t('cli.bad_value', ['flag' => '--polite', 'value' => $raw])];
+                }
+
+                continue;
+            }
+
+            if (!\str_starts_with($token, '--')) {
+                continue;
+            }
+
+            $flag = \substr($token, 2);
+            $raw = null;
+
+            if (($eq = \strpos($flag, '=')) !== false) {
+                $raw = \substr($flag, $eq + 1);
+                $flag = \substr($flag, 0, $eq);
+            }
+
+            if (!\in_array($flag, self::VALUE_ROSTER, true)) {
+                // Not this walk's problem: the spec arms map unknown
+                // options and unexpected attached values onto the same
+                // cli.bad_flag line the retired loop printed.
+                continue;
+            }
+
+            if ($raw === null || $raw === '') {
+                return [$index, Lang::t('cli.bad_value', ['flag' => '--' . $flag, 'value' => ''])];
+            }
+
+            switch ($flag) {
+                case 'format':
+                    if ($raw === 'chafa') {
+                        return [$index, Lang::t('cli.chafa_refused')];
+                    }
+                    // Validation only needs the spelling, so it runs probe-free. The default
+                    // auto() probe here ran before --passthrough was applied, and under tmux
+                    // it could turn allow-passthrough on although the user asked for none.
+                    // Behavior change: the auto() probe now runs at render, after the
+                    // passthrough choice is applied. Under tmux with --passthrough=none,
+                    // Kitty APC and wrapped sixel may fall back to symbols.
+                    if (!\in_array(strtolower($raw), self::FORMATS, true) || Mosaic::fromModeString($raw, probe: false) === null) {
+                        return [$index, Lang::t('cli.bad_format', ['value' => $raw])];
+                    }
+                    $format = strtolower($raw);
+                    $animateDials['--format'] = true;
+                    break;
+                case 'width':
+                    if ($sizeSeen) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--width', 'value' => $raw])];
+                    }
+                    $width = self::parseCells($raw);
+                    if ($width === null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--width', 'value' => $raw])];
+                    }
+                    break;
+                case 'height':
+                    if ($sizeSeen) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--height', 'value' => $raw])];
+                    }
+                    $height = self::parseCells($raw);
+                    if ($height === null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--height', 'value' => $raw])];
+                    }
+                    break;
+                case 'size':
+                    if ($width !== null || $height !== null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--size', 'value' => $raw])];
+                    }
+                    $box = self::parseSize($raw);
+                    if ($box === null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--size', 'value' => $raw])];
+                    }
+                    [$width, $height] = $box;
+                    $sizeSeen = true;
+                    break;
+                case 'scale':
+                    $case = Scale::fromName(strtolower($raw));
+                    if ($case === null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--scale', 'value' => $raw])];
+                    }
+                    $scale = $case;
+                    $animateDials['--scale'] = true;
+                    break;
+                case 'symbols':
+                    // Chafa's tag-selector grammar; the
+                    // library validates (unknown class = configuration
+                    // error, never a silently empty corpus).
+                    try {
+                        SymbolMap::new()->withSelectors($raw);
+                    } catch (\InvalidArgumentException) {
+                        return [$index, Lang::t('cli.bad_symbols', ['value' => $raw])];
+                    }
+                    $symbols = $raw;
+                    $animateDials['--symbols'] = true;
+                    break;
+                case 'canvas':
+                    $mode = CanvasMode::tryFrom(strtolower($raw));
+                    if ($mode === null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--canvas', 'value' => $raw])];
+                    }
+                    $canvas = $mode;
+                    $animateDials['--canvas'] = true;
+                    break;
+                case 'work':
+                    $factor = self::workDialToFactor($raw);
+                    if ($factor === null) {
+                        return [$index, Lang::t('cli.bad_value', ['flag' => '--work', 'value' => $raw])];
+                    }
+                    $work = $factor;
+                    $animateDials['--work'] = true;
+                    break;
+                case 'passthrough':
+                    $value = strtolower($raw);
+                    if ($value === 'auto' || $value === 'none') {
+                        $passthrough = $value;
+                        break;
+                    }
+
+                    return [$index, Lang::t('cli.passthrough_refused', ['value' => $raw])];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Map a sugar-cli UsageError onto this viewer's existing refusal
+     * lines, byte-for-byte (P4-3e). The parser stops at its first error,
+     * and only a few kinds can come from this spec: MissingValue (a value
+     * flag with neither attached nor consumable spelling) and
+     * UnknownOption / UnexpectedValue (names and shapes the retired
+     * loop's flag table rejected the same way).
+     *
+     * @param resource $stderr
+     */
+    private static function usageRefusal(UsageError $error, $stderr): int
+    {
+        $option = (string) $error->option();
+
+        switch ($error->kind()) {
+            case UsageErrorKind::MissingValue:
+            case UsageErrorKind::EmptyValue:
+                self::err($stderr, Lang::t('cli.bad_value', ['flag' => $option, 'value' => '']));
+
+                return self::EXIT_USAGE;
+            case UsageErrorKind::UnknownOption:
+            case UsageErrorKind::UnexpectedValue:
+                self::err($stderr, Lang::t('cli.bad_flag', ['flag' => self::refusalFlagName($option)]));
+
+                return self::EXIT_USAGE;
+            default:
+                // Fail loud rather than mislabel: an unhandled grammar kind
+                // is parser drift, not the user's input (candy-image-028's
+                // internal-fault wording; exit codes stay inside 0/1/2).
+                return self::internalFault(new \RuntimeException('the argv parser produced an unhandled refusal: ' . $error->kind()->name), $stderr);
+        }
+    }
+
+    /**
+     * The flag name a parser refusal should name: full token text minus
+     * its leading dashes, cut at the first '=' (so --colors=1 answers as
+     * '--colors' did in the retired loop).
+     */
+    private static function refusalFlagName(string $option): string
+    {
+        $name = \ltrim($option, '-');
+
+        if (($eq = \strpos($name, '=')) !== false) {
+            $name = \substr($name, 0, $eq);
+        }
+
+        return $name;
+    }
+
+    /**
      * Run the viewer front end.
      *
      * @param list<string> $argv   full argument vector, script name at index 0
@@ -181,181 +515,72 @@ final class Cli
         /** @var array<string,true> render dials explicitly accepted this run */
         $animateDials = [];
 
-        foreach (array_slice($argv, 1) as $token) {
-            if ($token === '--help' || $token === '-h') {
-                \fwrite($stdout, Lang::t('cli.usage') . "\n");
+        // P4-3e — argv recognition rides sugar-cli's CommandSpec. The
+        // hand-rolled token walk is gone; its ORDERING contract is
+        // re-implemented byte-for-byte on top of the parse: all three
+        // phases run over the same token list, every candidate refusal
+        // carries the position of the token that provoked it, and the
+        // earliest fires — exactly as the old loop's immediate returns
+        // did. The spec owns recognition (unknown options, attached
+        // values on switches); the app-side semantic walk owns every
+        // value's coercion, so no message, exit code or validation
+        // cadence moved.
+        $tokens = \array_slice($argv, 1);
+        [$decisionPos, $decisionKind, $decisionArg, $decisionFile] = self::decisionScan($tokens);
+        $parse = self::candyImageSpec()->parse($tokens, [], self::parseOptions());
+        $semanticFault = self::semanticPass($tokens, $format, $width, $height, $sizeSeen, $scale, $animate, $dump, $passthrough, $symbols, $canvas, $work, $animateDials);
 
-                return self::EXIT_OK;
-            }
+        /** @var list<array{int, string, mixed}> $events */
+        $events = [];
 
-            if ($token === '--version') {
-                \fwrite($stdout, 'candy-image ' . self::runningVersion() . "\n");
-
-                return self::EXIT_OK;
-            }
-
-            if ($token === '--dump-detect') {
-                $dump = true;
-                continue;
-            }
-
-            if ($token === '--animate') {
-                $animate = true;
-                continue;
-            }
-
-            // chafa's --polite selects its async-worker render model; this
-            // viewer is inline and synchronous by construction, so the flag
-            // is accepted for muscle-memory and changes nothing (documented).
-            // Its value slot takes the empty, on and off spellings only —
-            // str_starts_with alone would otherwise swallow any junk tail.
-            if ($token === '--polite' || str_starts_with($token, '--polite=')) {
-                $value = $token === '--polite' ? '' : strtolower(substr($token, strlen('--polite=')));
-                if (!in_array($value, ['', 'on', 'off'], true)) {
-                    self::err($stderr, Lang::t('cli.bad_value', ['flag' => '--polite', 'value' => substr($token, strlen('--polite='))]));
-
-                    return self::EXIT_USAGE;
-                }
-
-                continue;
-            }
-
-            if (\str_starts_with($token, '--')) {
-                $flag = substr($token, 2);
-                $raw = null;
-                if (($eq = strpos($flag, '=')) !== false) {
-                    $raw = substr($flag, $eq + 1);
-                    $flag = substr($flag, 0, $eq);
-                }
-
-                if (!in_array($flag, ['format', 'width', 'height', 'size', 'scale', 'passthrough', 'symbols', 'canvas', 'work'], true)) {
-                    self::err($stderr, Lang::t('cli.bad_flag', ['flag' => $flag]));
-
-                    return self::EXIT_USAGE;
-                }
-
-                if ($raw === null || $raw === '') {
-                    self::err($stderr, Lang::t('cli.bad_value', ['flag' => '--' . $flag, 'value' => '']));
-
-                    return self::EXIT_USAGE;
-                }
-
-                $bad = static function () use ($stderr, $flag, $raw): int {
-                    self::err($stderr, Lang::t('cli.bad_value', ['flag' => '--' . $flag, 'value' => $raw]));
-
-                    return self::EXIT_USAGE;
-                };
-
-                switch ($flag) {
-                    case 'format':
-                        if ($raw === 'chafa') {
-                            self::err($stderr, Lang::t('cli.chafa_refused'));
-
-                            return self::EXIT_USAGE;
-                        }
-                        // Validation only needs the spelling, so it runs probe-free. The default
-                        // auto() probe here ran before --passthrough was applied, and under tmux
-                        // it could turn allow-passthrough on although the user asked for none.
-                        // Behavior change: the auto() probe now runs at render, after the
-                        // passthrough choice is applied. Under tmux with --passthrough=none,
-                        // Kitty APC and wrapped sixel may fall back to symbols.
-                        if (!in_array(strtolower($raw), self::FORMATS, true) || Mosaic::fromModeString($raw, probe: false) === null) {
-                            self::err($stderr, Lang::t('cli.bad_format', ['value' => $raw]));
-
-                            return self::EXIT_USAGE;
-                        }
-                        $format = strtolower($raw);
-                        $animateDials['--format'] = true;
-                        break;
-                    case 'width':
-                        if ($sizeSeen) {
-                            return $bad();
-                        }
-                        $width = self::parseCells($raw);
-                        if ($width === null) {
-                            return $bad();
-                        }
-                        break;
-                    case 'height':
-                        if ($sizeSeen) {
-                            return $bad();
-                        }
-                        $height = self::parseCells($raw);
-                        if ($height === null) {
-                            return $bad();
-                        }
-                        break;
-                    case 'size':
-                        if ($width !== null || $height !== null) {
-                            return $bad();
-                        }
-                        $box = self::parseSize($raw);
-                        if ($box === null) {
-                            return $bad();
-                        }
-                        [$width, $height] = $box;
-                        $sizeSeen = true;
-                        break;
-                    case 'scale':
-                        $case = Scale::fromName(strtolower($raw));
-                        if ($case === null) {
-                            return $bad();
-                        }
-                        $scale = $case;
-                        $animateDials['--scale'] = true;
-                        break;
-                    case 'symbols':
-                        // Chafa's tag-selector grammar; the
-                        // library validates (unknown class = configuration
-                        // error, never a silently empty corpus).
-                        try {
-                            SymbolMap::new()->withSelectors($raw);
-                        } catch (\InvalidArgumentException) {
-                            self::err($stderr, Lang::t('cli.bad_symbols', ['value' => $raw]));
-
-                            return self::EXIT_USAGE;
-                        }
-                        $symbols = $raw;
-                        $animateDials['--symbols'] = true;
-                        break;
-                    case 'canvas':
-                        $mode = CanvasMode::tryFrom(strtolower($raw));
-                        if ($mode === null) {
-                            return $bad();
-                        }
-                        $canvas = $mode;
-                        $animateDials['--canvas'] = true;
-                        break;
-                    case 'work':
-                        $factor = self::workDialToFactor($raw);
-                        if ($factor === null) {
-                            return $bad();
-                        }
-                        $work = $factor;
-                        $animateDials['--work'] = true;
-                        break;
-                    case 'passthrough':
-                        $value = strtolower($raw);
-                        if ($value === 'auto' || $value === 'none') {
-                            $passthrough = $value;
-                            break;
-                        }
-                        self::err($stderr, Lang::t('cli.passthrough_refused', ['value' => $raw]));
-
-                        return self::EXIT_USAGE;
-                }
-                continue;
-            }
-
-            if ($file === null) {
-                $file = $token;
-                continue;
-            }
-
-            self::err($stderr, Lang::t('cli.too_many', ['arg' => $token]));
-
-            return self::EXIT_USAGE;
+        if ($decisionPos !== null) {
+            $events[] = [$decisionPos, $decisionKind, $decisionArg];
         }
+
+        if ($parse instanceof UsageError) {
+            $events[] = [$parse->position() ?? 0, 'spec', $parse];
+        }
+
+        if ($semanticFault !== null) {
+            $events[] = [$semanticFault[0], 'semantic', $semanticFault[1]];
+        }
+
+        if ($events !== []) {
+            // Same-position ties fire the decision/spec first: when the
+            // parser refused a token the old loop never reached that
+            // flag's validator, so the spec's line must win the tie.
+            \usort($events, static fn (array $a, array $b): int => [$a[0], $a[1] === 'semantic' ? 1 : 0] <=> [$b[0], $b[1] === 'semantic' ? 1 : 0]);
+            [, $kind, $payload] = $events[0];
+
+            switch ($kind) {
+                case 'help':
+                    \fwrite($stdout, Lang::t('cli.usage') . "\n");
+
+                    return self::EXIT_OK;
+                case 'version':
+                    \fwrite($stdout, 'candy-image ' . self::runningVersion() . "\n");
+
+                    return self::EXIT_OK;
+                case 'dashdash':
+                    // candy-image never grew the end-of-options hatch: a
+                    // bare '--' keeps refusing with the empty-flag line.
+                    self::err($stderr, Lang::t('cli.bad_flag', ['flag' => '']));
+
+                    return self::EXIT_USAGE;
+                case 'path':
+                    self::err($stderr, Lang::t('cli.too_many', ['arg' => $payload]));
+
+                    return self::EXIT_USAGE;
+                case 'spec':
+                    return self::usageRefusal($payload, $stderr);
+                default:
+                    self::err($stderr, (string) $payload);
+
+                    return self::EXIT_USAGE;
+            }
+        }
+
+        $file = $decisionFile;
 
         // m19 — the tmux/GNU-Screen transaction switch is a process-global in
         // sugar-image; a CLI run must scope it, not leave it stamped after

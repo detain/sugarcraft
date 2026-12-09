@@ -35,6 +35,7 @@
         "php": "^8.3",
         "ext-gd": "*",
         "sugarcraft/sugar-core": "dev-master",
+        "sugarcraft/sugar-cli": "dev-master",
         "sugarcraft/sugar-animation": "dev-master",
         "sugarcraft/sugar-image": "dev-master",
         "sugarcraft/sugar-releases": "dev-master"

@@ -1066,6 +1066,114 @@ final class CliTest extends TestCase
         }
     }
 
+    /**
+     * P4-3e (disclosed widening): unknown single-dash spellings stopped
+     * being file names. The retired loop only looked at '--' tokens, so a
+     * bare '-x' silently became the image path; the sugar-cli spec refuses
+     * it as grammar, and the viewer answers with its own bad_flag line.
+     */
+    public function testUnknownSingleDashSpellingIsRefusedAsGrammar(): void
+    {
+        [$exit, , $err] = self::drive(['-x', 'a.png']);
+
+        $this->assertSame(Cli::EXIT_USAGE, $exit, 'the spec must refuse -x as an unknown option: ' . $err);
+        $this->assertStringContainsString('unknown option --x', $err, $err);
+        $this->assertStringNotContainsString('a.png', $err, 'the refusal names the grammar, not the file');
+    }
+
+    /**
+     * P4-3e: lone '-' is NOT widened — the probe proves sugar-cli keeps it
+     * as a positional argument, so the viewer still accepts the
+     * stdin-convention filename spelling and fails on the missing input,
+     * exactly as the retired loop did.
+     */
+    public function testLoneDashRemainsAFileNameSpelling(): void
+    {
+        [$exit, , $err] = self::drive(['-']);
+
+        $this->assertSame(Cli::EXIT_INPUT, $exit, 'lone - must reach the file path leg: ' . $err);
+        $this->assertStringNotContainsString('unknown option', $err, $err);
+    }
+
+    /**
+     * P4-3e: candy-image deliberately does NOT take gifview's end-of-options
+     * hatch. A bare '--' keeps the empty-flag refusal it printed under the
+     * hand-rolled loop — before the file leg, and wherever it appears.
+     */
+    public function testBareDoubleDashKeepsTheEmptyFlagRefusal(): void
+    {
+        [$exit, , $err] = self::drive(['--']);
+
+        $this->assertSame(Cli::EXIT_USAGE, $exit, $err);
+        $this->assertStringContainsString('unknown option -- (see --help)', $err, $err);
+
+        [$exit, , $err] = self::drive(['a.png', '--']);
+
+        $this->assertSame(Cli::EXIT_USAGE, $exit, $err);
+        $this->assertStringContainsString('unknown option -- (see --help)', $err, $err);
+    }
+
+    /**
+     * P4-3e: sugar-cli happily takes the next bare word as a value flag's
+     * space-form value, but the old contract refused bare spellings at the
+     * flag's own token. The semantic walk refuses at that position, which
+     * is earlier than any positional event the consumption would provoke —
+     * so '--format sixel a.png' still answers with the empty-value line and
+     * the consumed value never reaches output.
+     */
+    public function testSpaceFormValueNeverReachesTheRenderLeg(): void
+    {
+        [$exit, , $err] = self::drive(['--format', 'sixel', 'a.png']);
+
+        $this->assertSame(Cli::EXIT_USAGE, $exit, $err);
+        $this->assertStringContainsString("invalid value '' for --format", $err, $err);
+        $this->assertStringNotContainsString('a.png', $err, 'the refusal must fire before any file leg');
+    }
+
+    /**
+     * P4-3e: the parser hands an attached-empty '--format=' through as the
+     * empty string (no EmptyValue error), so the semantic walk owns the
+     * refusal — same bytes the retired loop printed.
+     */
+    public function testAttachedEmptyValueIsRefusedByTheSemanticWalk(): void
+    {
+        [$exit, , $err] = self::drive(['--format=']);
+
+        $this->assertSame(Cli::EXIT_USAGE, $exit, $err);
+        $this->assertStringContainsString("invalid value '' for --format", $err, $err);
+    }
+
+    /**
+     * P4-3e: --polite's value slot reaches the walk with dash-shaped tails
+     * intact (the parser keeps attached text verbatim); the accepted roster
+     * is still exactly empty/on/off, case-folded, and the message names the
+     * raw spelling.
+     */
+    public function testPoliteDashShapeTailIsStillRefusedWithItsRawSpelling(): void
+    {
+        [$exit, , $err] = self::drive(['--polite=--on']);
+
+        $this->assertSame(Cli::EXIT_USAGE, $exit, $err);
+        $this->assertStringContainsString("invalid value '--on' for --polite", $err, $err);
+    }
+
+    /**
+     * P4-3e guard doctrine (gifview's): the accepted vocabulary is derived
+     * from the spec declaration itself — a flag added to the walk without
+     * the spec (or the reverse) reddens this before any user finds it.
+     */
+    public function testTheSpecRosterMatchesTheSemanticVocabulary(): void
+    {
+        $roster = (new \ReflectionClass(Cli::class))->getConstant('VALUE_ROSTER');
+        $this->assertIsArray($roster);
+
+        $this->assertSame(
+            [...$roster, 'polite', 'help', 'version', 'dump-detect', 'animate'],
+            Cli::optionRoster(),
+            'the parser roster and the semantic walk must name the same flags',
+        );
+    }
+
     private function armConsoleCodepage(Kernel32Interface $kernel32): ?callable
     {
         $method = new \ReflectionMethod(Cli::class, 'armConsoleCodepage');
