@@ -172,7 +172,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P4-3c | flappy keymap, wrap | app:candy-flappy | P3-8c-flappy | S | OPEN |
 | P4-3d | gifview argv, watch interval on ASYNC-FW | app:candy-gifview | P3-2c-gifview, P3-8c-gifview, ASYNC-FW | S | DONE 2026-12-10 (chain-33 picks 806cbb49d7/2073186ac5/bfc2e68c83/8d86a931c8; r1 APPROVE 0C/0M/2m/2n) |
 | P4-3e | candy-image argv, viewport, decode off the loop | app:candy-image | P3-8c-image | S | OPEN |
-| P4-3f | candy-starter async and subscription example | app:candy-starter | none | S | OPEN (no commit found; check the example is absent) |
+| P4-3f | candy-starter async and subscription example | app:candy-starter | none | S | DONE 2026-12-10 |
 | P4-4 | candy-top remainder: off-loop collectors, P1-16 diff hook, unwired options (D6), PlaceholderPanel, tables, KeyBindings HelpMenu, ClickCapture, sysctl and cpuinfo caching. **The Windows CI job edits `ci.yml`** (merge lane). The D13 wording conflicts (section 6 recommends B, the P4-4 text says "finish"); SETTLED: option A, finish (owner 2026-12-08). | app:candy-top | P3-8c-top, P3-11c-top, P2-7a | L | OPEN |
 | P4-5 | candy-sql `QueryResult`, async DML count, tx pinning (D26), ResultTable on sugar-table, focus, reports and export | app:candy-sql | P1-7c-sql, P3-11c-sql, P2-7a, P2-9 | L | OPEN |
 | P4-6a | candy-git ChildRun refresh, UndoStack, FocusRing, sugar-diff, mouse (D23), refresh on ASYNC-FW | app:candy-git | P3-4c-git, P2-9, ASYNC-FW | L | OPEN |
