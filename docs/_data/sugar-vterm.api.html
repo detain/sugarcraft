@@ -291,7 +291,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>apply(array $params, Sgr $current, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults): Sgr</code></td><td></td></tr>
+<tr><td><code>apply(array $params, Sgr $current, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults, bool $underlineColorSurface = false): Sgr</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-handler-tabhandler"><code>TabHandler</code> <small>final class</small></h4>
@@ -504,7 +504,7 @@
 <tr><td><code>withBackground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>withUnderlineColor(?Color $c): self</code></td><td>Set (or clear, with null) the underline colour carried by the pen.</td></tr>
 <tr><td><code>equals(self $other): bool</code></td><td></td></tr>
-<tr><td><code>static applyParams(array $params, ?self $current = null, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults): self</code></td><td>Shared SGR parameter application: the canonical home for walking a CSI SGR parameter list (including colon subparameters) onto a pen. Consumers that carried their own copies fold onto this method; the renderer path keeps its deliberately divergent pen-tuple walk, pinned by candy-vcr&#039;s parity suite.</td></tr>
+<tr><td><code>static applyParams(array $params, ?self $current = null, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults, bool $underlineColorSurface = false): self</code></td><td>Shared SGR parameter application: the canonical home for walking a CSI SGR parameter list (including colon subparameters) onto a pen. Consumers that carried their own copies fold onto this method; the renderer path keeps its deliberately divergent pen-tuple walk, pinned by candy-vcr&#039;s parity suite.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-sgr-underlinestyle"><code>UnderlineStyle</code> <small>enum</small></h4>

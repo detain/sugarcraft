@@ -15,8 +15,17 @@ use SugarCraft\Vterm\Sgr\Sgr;
  */
 final class SgrHandler
 {
-    public function apply(array $params, Sgr $current, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults): Sgr
+    /**
+     * @param list<int> $params
+     * @param list<bool>|null $subparams
+     *
+     * The trailing $underlineColorSurface is the opt-in for the
+     * whole-group 4:N underline-colour surface (documented at
+     * {@see Sgr::applyParams()}); the default reproduces the historical
+     * per-subparam walk byte-for-byte.
+     */
+    public function apply(array $params, Sgr $current, ?array $subparams = null, MalformedPolicy $malformed = MalformedPolicy::RepaintDefaults, bool $underlineColorSurface = false): Sgr
     {
-        return Sgr::applyParams($params, $current, $subparams, $malformed);
+        return Sgr::applyParams($params, $current, $subparams, $malformed, $underlineColorSurface);
     }
 }
