@@ -361,7 +361,8 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\KeyType;
 
 [$next, $cmd] = $table->update(new KeyMsg(KeyType::Down));  // cursor down
-// $cmd is always null: selection, scroll, page and sort are state, not effects.
+// $cmd carries the one announcement: a consumed transition that MOVES the
+// selection emits RowSelectedMsg; scroll, check and sort-in-place answer null.
 ```
 
 `update()` pairs with `step()`, which answers a `TableStep` carrying
@@ -394,13 +395,28 @@ Two deliberate omissions from the keyboard map: releases and ctrl/alt chords
 return unconsumed (host command territory), and shift on a named key is outside
 the vocabulary — shift-carrying letters like `G` ride the rune instead.
 
-Mouse clicks are NOT resolved from coordinates: a table embedded in a pane
-cannot know its screen origin, so the host hit-tests the click (its render
-geometry is public via `view()` line math and `computeColumnWidths()`) and
-sends the row's `ClickRowMsg`. The wheel is position-free and the map answers
-it directly. `TableKeyMap::forName()` bridges the string roster
-(`Table::KEY_ARROW_UP` …) onto the same intents for hosts on the imperative
-input style.
+Migrating hosts, note the dual Home/End roster: the imperative
+`handleKey()`/`handleScrollKey()` pair treats `KEY_HOME`/`KEY_END` as viewport
+scroll offsets (the ST-15 scroll-only doctrine), while the TEA path maps the
+same keys to the cursor intents `RowFirstMsg`/`RowLastMsg`. Same names, two
+entry points — do not mix them mid-migration.
+
+Mouse clicks resolve from coordinates only with a zone manager attached:
+`withZoneManager()` makes `view()` stamp sugar-mouse markers over the header
+line (`<zoneId>:header`) and every painted data row (`<zoneId>:row:<n>` — the
+page-global index, the same identity `selectedIndex()` carries). The host
+scans the frame (`$manager->scan($table->view())`) and routes the resulting
+`MsgZoneInBounds` to `update()`; row presses resolve to `ClickRowMsg` and
+header presses map their frame cell onto the column painted there, landing
+`SortColumnMsg` — repeated clicks on one header toggle asc/desc through
+`sortBy()`'s primary flip, no host code required. Left press only: releases,
+other buttons, and clicks over gutters or borders consume the event without
+effect. A table embedded in a pane still cannot know its screen origin, so the
+host-less path stays fully supported: hit-test the click (`view()` line math
+and `computeColumnWidths()` are public) and send `ClickRowMsg` directly — the
+fallback. The wheel is position-free and answers either way.
+`TableKeyMap::forName()` bridges the string roster (`Table::KEY_ARROW_UP` …)
+onto the same intents for hosts on the imperative input style.
 
 ```php
 use SugarCraft\Table\TableKeyMap;
@@ -1460,7 +1476,10 @@ get/has/is vocabulary are ruled lookups, not property accessors:
 `RowData::get($key)` and `RowData::has($key)` are keyed map lookup and
 key-presence test (the fleet's single-word lookup vocabulary), and
 `Table::isExpanded($rowIndex)` is a page-indexed predicate with no bare
-accessor to duplicate. Nothing in this lib carries a `@deprecated` accessor.
+accessor to duplicate, and `TableKeyMap::isIntent()` names the gate of the
+`resolve()` ingress — "intent" is the noun the map returns, so the bare form
+would read as the answer itself. Nothing in this lib carries a `@deprecated`
+accessor.
 
 `tests/BareAccessorEraTest.php` fails closed if a `getFoo()` accessor is ever
 shipped here, if a keeper above disappears without a ruling, or if this list
