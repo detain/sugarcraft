@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\NavStack;
 
-use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\Scanner;
@@ -21,12 +20,19 @@ use SugarCraft\Mouse\Zone;
  * crumb item is wrapped in a named zone marker so the parent can
  * {@see scan()} to record bounding boxes for mouse routing.
  *
- * **Mutable by design** — `setSeparator`, `setTruncator`, `setMaxWidth`,
- * and `setItemRenderer` mutate `$this` and return `$this` for fluent
- * chaining. This is a deliberate exception to the repo-wide immutable
- * `with*()` convention: the `with*()` methods here DO return new
- * instances, but the `set*` setters mutate in place. Callers must not
- * assume copy-on-write for the `set*` family.
+ * **Typed state (P2-5)** — configuration lives in the immutable
+ * {@see BreadcrumbSettings} value object, and the per-render geometry
+ * lives in the immutable {@see Frame} value object; this class holds a
+ * reference to one of each and swaps references, never field values.
+ * Two setter families ride the same objects: the legacy `set*` family
+ * (`setSeparator`, `setTruncator`, `setMaxWidth`, `setZonePrefix`,
+ * `setEmptyLabel`, `setItemRenderer`) retunes THIS bar's reference in
+ * place and returns `$this` for fluent chaining — callers that ignore
+ * the return see exactly the pre-P2-5 behavior, and must still not
+ * assume copy-on-write for the `set*` family. The canonical `with*`
+ * family (`withSeparator` … `withItemRenderer`, `withScanner`,
+ * `withFocusedIndex`) derives a NEW Breadcrumb and leaves the receiver
+ * untouched, in line with the repo-wide immutable convention.
  *
  * **Trust split** — titles taken from the stack (or handed to
  * {@see renderTitles()}) are untrusted and run through
@@ -58,33 +64,25 @@ final class Breadcrumb
         return new self();
     }
 
-    // Glyph defaults reference the single source (NS-13): NavStack::SEPARATOR / NavStack::TRUNCATOR.
-    private string $separator  = NavStack::SEPARATOR;
-    private string $truncator  = NavStack::TRUNCATOR;
-    private int    $maxWidth   = 0;  // 0 = no limit
+    /**
+     * Immutable configuration (P2-5): separator, truncator, cap, zone
+     * prefix, empty label, renderer, scanner — validated at the
+     * {@see BreadcrumbSettings} doors. Null until first touched; the
+     * shipped defaults live in {@see BreadcrumbSettings::new()} (glyph
+     * defaults reference the single source, NS-13). Writes swap THIS
+     * bar's reference, so a shallow clone never sees another bar's
+     * retunes even though the object itself is shared until swapped.
+     */
+    private ?BreadcrumbSettings $settings = null;
 
     /**
-     * Prefix for per-crumb zone ids (`{prefix}-{stackIndex}`).
-     * Validated against sugar-mouse's zone-id alphabet so a hostile
-     * prefix cannot smuggle sentinel or delimiter bytes into ids.
+     * The painted-frame ledger (P2-5): visible indices, scan state,
+     * elision cost (NS-21), scan row offset, and reflected focus — the
+     * five facts that used to be loose fields. Null until first touched;
+     * {@see Frame::empty()} is the pre-render blank. Every render and
+     * scan swaps this reference with a transition-derived Frame.
      */
-    private string $zonePrefix = 'crumb';
-
-    /**
-     * Depth-0 render label (NS-15). '' preserves the legacy empty bytes;
-     * a set label runs through the same width pipeline as a crumb but
-     * never carries a clickable zone (there is no item to dispatch).
-     */
-    private string $emptyLabel = '';
-
-    /** @var \Closure(NavigationItem, int): ?string */
-    private ?\Closure $itemRenderer = null;
-
-    /**
-     * Private scanner for mouse-click hit-testing (copied in at
-     * {@see withScanner()}), or null if disabled.
-     */
-    private ?Scanner $scanner = null;
+    private ?Frame $frame = null;
 
     /**
      * Zone marker helper (lazy init on first use). Stateless beyond its
@@ -93,30 +91,11 @@ final class Breadcrumb
     private ?Mark $marker = null;
 
     /**
-     * Stack indices the most recent render made visible
-     * (see {@see visibleIndices()}); empty before the first render.
-     *
-     * @var list<int>
-     */
-    private array $lastVisible = [];
-
-    /**
-     * Focus INTENT from setFocusedIndex() (NS-16); resolved against the
-     * visible set at each render — a stale field here never reaches a host.
+     * Focus INTENT from setFocusedIndex()/withFocusedIndex() (NS-16);
+     * resolved against the visible set at each render — a stale field
+     * here never reaches a host.
      */
     private ?int $focusedRaw = null;
-
-    /**
-     * The focus the most recent render reflected (null when the intent
-     * fell off the visible set) — see {@see focusedIndex()}.
-     */
-    private ?int $focusedVisible = null;
-
-    /** True between a scan() of the current output and the next render. */
-    private bool $scanned = false;
-
-    /** Width in cells of the left-elision marker on the current render (NS-21); 0 when no marker. */
-    private int $elidedPrefixCells = 0;
 
     /**
      * Render stamp (NS-08): identity of the exact stack object the LAST
@@ -129,12 +108,35 @@ final class Breadcrumb
     private ?\WeakReference $stampedStack = null;
     private int $stampedGeneration = 0;
 
-    /** Row the last scan() was told the breadcrumb occupies (1-based). */
-    private int $scanRowOffset = 0;
+    /** The bar's settings object, minting the shipped defaults on first read. */
+    private function settings(): BreadcrumbSettings
+    {
+        return $this->settings ??= BreadcrumbSettings::new();
+    }
+
+    /** The bar's frame ledger, minting the blank frame on first read. */
+    private function frame(): Frame
+    {
+        return $this->frame ??= Frame::empty();
+    }
 
     /**
      * Set the string drawn between crumbs (and folded into each zone's
      * click region except after the last crumb).
+     *
+     * In-place sibling of {@see withSeparator()}; validation rules and
+     * refusal messages are documented there.
+     *
+     * @throws \InvalidArgumentException On an empty or multi-line separator
+     */
+    public function setSeparator(string $s): self
+    {
+        $this->settings = $this->settings()->withSeparator($s);
+        return $this;
+    }
+
+    /**
+     * New bar configured with $s as its separator; this bar untouched.
      *
      * Host ANSI styling survives; sugar-mouse zone sentinels are stripped
      * (a separator carrying `\x{E000}crumb-0\x{E001}` would forge a fake
@@ -143,62 +145,88 @@ final class Breadcrumb
      *
      * @throws \InvalidArgumentException On an empty or multi-line separator
      */
-    public function setSeparator(string $s): self
+    public function withSeparator(string $s): self
     {
-        $s = Sanitize::stripZoneSentinels($s);
-        if ($s === '') {
-            throw new \InvalidArgumentException('Breadcrumb separator must be non-empty');
-        }
-        if (preg_match('/[\r\n]/', $s) === 1) {
-            throw new \InvalidArgumentException('Breadcrumb separator must be single-line');
-        }
-        $this->separator = $s;
-        return $this;
+        $new           = $this->copy();
+        $new->settings = $this->settings()->withSeparator($s);
+        return $new;
     }
 
     /**
      * Set the elision marker shown in place of dropped leftmost crumbs.
      *
-     * An empty truncator is allowed (a silent "older crumbs were dropped"
-     * marker); zone sentinels are stripped and CR/LF refused for the same
-     * single-line/zone-forgery reasons as {@see setSeparator()}.
+     * In-place sibling of {@see withTruncator()}; rules documented there.
      *
      * @throws \InvalidArgumentException On a multi-line truncator
      */
     public function setTruncator(string $s): self
     {
-        $s = Sanitize::stripZoneSentinels($s);
-        if (preg_match('/[\r\n]/', $s) === 1) {
-            throw new \InvalidArgumentException('Breadcrumb truncator must be single-line');
-        }
-        $this->truncator = $s;
+        $this->settings = $this->settings()->withTruncator($s);
         return $this;
     }
 
     /**
-     * Label painted when the stack is empty (NS-15).
+     * New bar using $s as its elision marker; this bar untouched.
      *
-     * A fixed-row bar otherwise cannot distinguish "cold app" from
-     * "deliberately blank" — depth 0 rendered '' everywhere. When a label
-     * is set, the EMPTY render emits it through the same pipeline a title
-     * runs: {@see TitleSanitizer}'s sweep at the boundary, then the
-     * {@see setMaxWidth()} cap with the {@see setTruncator()} vocabulary.
-     * It is never a clickable zone: with no item behind it, a scanned
-     * empty render carries zero zones and {@see hit()}/{@see hitItem()}
-     * answer null over the label's cells. Mirrors nothing upstream —
-     * bubbleo's Breadcrumb has no empty state; this is a SugarCraft
-     * affordance for host chrome. The HTML surface takes no label state
-     * (NavStack owns none); screen-reader hosts pass their own copy to
-     * `viewHtml()`'s `$label`.
+     * An empty truncator is allowed (a silent "older crumbs were dropped"
+     * marker); zone sentinels are stripped and CR/LF refused for the same
+     * single-line/zone-forgery reasons as {@see withSeparator()}.
+     *
+     * @throws \InvalidArgumentException On a multi-line truncator
+     */
+    public function withTruncator(string $s): self
+    {
+        $new           = $this->copy();
+        $new->settings = $this->settings()->withTruncator($s);
+        return $new;
+    }
+
+    /**
+     * Label painted when the stack is empty (NS-15) — in-place sibling of
+     * {@see withEmptyLabel()}; the depth-0 contract is documented there.
      */
     public function setEmptyLabel(string $label): self
     {
-        $this->emptyLabel = $label;
+        $this->settings = $this->settings()->withEmptyLabel($label);
         return $this;
     }
 
     /**
-     * Hard cap on rendered cell width; 0 disables the cap.
+     * New bar painting $label at depth 0; this bar untouched (NS-15).
+     *
+     * A fixed-row bar otherwise cannot distinguish "cold app" from
+     * "deliberately blank" — depth 0 rendered '' everywhere. When a label
+     * is set, the EMPTY render emits it through the same width pipeline a
+     * title runs: {@see TitleSanitizer}'s sweep at the boundary, then the
+     * width cap with the truncator vocabulary. It is never a clickable
+     * zone: with no item behind it, a scanned empty render carries zero
+     * zones and {@see hit()}/{@see hitItem()} answer null over the
+     * label's cells. Mirrors nothing upstream — bubbleo's Breadcrumb has
+     * no empty state; this is a SugarCraft affordance for host chrome.
+     * The HTML surface takes no label state (NavStack owns none);
+     * screen-reader hosts pass their own copy to `viewHtml()`'s `$label`.
+     */
+    public function withEmptyLabel(string $label): self
+    {
+        $new           = $this->copy();
+        $new->settings = $this->settings()->withEmptyLabel($label);
+        return $new;
+    }
+
+    /**
+     * Hard cap on rendered cell width; 0 disables the cap — in-place
+     * sibling of {@see withMaxWidth()}; cap law documented there.
+     *
+     * @throws \InvalidArgumentException On a negative cap
+     */
+    public function setMaxWidth(int $w): self
+    {
+        $this->settings = $this->settings()->withMaxWidth($w);
+        return $this;
+    }
+
+    /**
+     * New bar capped at $w cells; this bar untouched.
      *
      * When the cap is smaller than the truncator marker itself, the marker
      * is dropped so the surviving crumb still receives cells — the cap is
@@ -206,19 +234,29 @@ final class Breadcrumb
      *
      * @throws \InvalidArgumentException On a negative cap
      */
-    public function setMaxWidth(int $w): self
+    public function withMaxWidth(int $w): self
     {
-        if ($w < 0) {
-            throw new \InvalidArgumentException('Breadcrumb maxWidth must be >= 0 (0 disables the cap)');
-        }
-        $this->maxWidth = $w;
+        $new           = $this->copy();
+        $new->settings = $this->settings()->withMaxWidth($w);
+        return $new;
+    }
+
+    /**
+     * Rename the per-crumb zone id prefix — in-place sibling of
+     * {@see withZonePrefix()}; alphabet law documented there.
+     *
+     * @throws \InvalidArgumentException On an empty or out-of-alphabet prefix
+     */
+    public function setZonePrefix(string $prefix): self
+    {
+        $this->settings = $this->settings()->withZonePrefix($prefix);
         return $this;
     }
 
     /**
-     * Rename the per-crumb zone id prefix (default `crumb`, ids
-     * `crumb-{stackIndex}`). Note that {@see withScanner()} CLONES the
-     * Scanner, so two breadcrumb widgets can never share one scanner
+     * New bar minting zone ids as `{prefix}-{stackIndex}`; this bar
+     * untouched (default `crumb`). Note that {@see withScanner()} CLONES
+     * the Scanner, so two breadcrumb widgets can never share one scanner
      * instance; the prefix serves the reachable multi-widget shape
      * instead — a host merging the zone enumerations (or one dispatch
      * table) of several breadcrumbs, each with its own scanner, keeps
@@ -230,17 +268,30 @@ final class Breadcrumb
      *
      * @throws \InvalidArgumentException On an empty or out-of-alphabet prefix
      */
-    public function setZonePrefix(string $prefix): self
+    public function withZonePrefix(string $prefix): self
     {
-        if ($prefix === '' || preg_match('/[^A-Za-z0-9._:-]/', $prefix) === 1) {
-            throw new \InvalidArgumentException('Breadcrumb zone prefix must be non-empty and use only [A-Za-z0-9._:-]');
-        }
-        $this->zonePrefix = $prefix;
+        $new           = $this->copy();
+        $new->settings = $this->settings()->withZonePrefix($prefix);
+        return $new;
+    }
+
+    /**
+     * Custom per-item renderer — in-place sibling of
+     * {@see withItemRenderer()}; the closure contract and NS-17 smoke
+     * call are documented there.
+     *
+     * @throws \InvalidArgumentException On a smoke-call violation
+     */
+    public function setItemRenderer(\Closure $fn): self
+    {
+        $this->settings = $this->settings()->withItemRenderer($fn);
         return $this;
     }
 
     /**
-     * Custom per-item renderer. The closure MUST return string|null:
+     * New bar rendering items through $fn; this bar untouched.
+     *
+     * The closure MUST return string|null:
      * fn(NavigationItem $item, int $index, bool $focused): ?string.
      * Return null to fall back to the default (sanitized) title rendering.
      *
@@ -278,17 +329,11 @@ final class Breadcrumb
      *                                   throws (second line of defense for
      *                                   closures that break lazily)
      */
-    public function setItemRenderer(\Closure $fn): self
+    public function withItemRenderer(\Closure $fn): self
     {
-        $probe = $fn(new NavigationItem('probe', null), 0, false);
-        if ($probe !== null && \is_string($probe) === false) {
-            throw new \InvalidArgumentException(
-                'itemRenderer rejected by smoke call: renderer returned ' . \get_debug_type($probe) . ', expected string|null'
-            );
-        }
-
-        $this->itemRenderer = $fn;
-        return $this;
+        $new           = $this->copy();
+        $new->settings = $this->settings()->withItemRenderer($fn);
+        return $new;
     }
 
     /**
@@ -308,8 +353,8 @@ final class Breadcrumb
     public function withScanner(?Scanner $scanner): self
     {
         $clone          = $this->copy();
-        $clone->scanner = $scanner === null ? null : clone $scanner;
-        $clone->scanned = false;
+        $clone->settings = $this->settings()->withScanner($scanner === null ? null : clone $scanner);
+        $clone->frame    = $clone->frame()->invalidateScan();
         return $clone;
     }
 
@@ -318,13 +363,14 @@ final class Breadcrumb
      * clone, routed through by every derive-a-new-bar site.
      *
      * Why raw clone instead of sugar-core's Mutable trait: Mutable/mutate()
-     * fits value objects whose field set is immutable; the Breadcrumb is
-     * MUTABLE by design (set* retunes in place — see the class docblock),
-     * and the shallow clone's only sharing is the documented-harmless one
-     * (sugar-core Width math is stateless; the scanner is re-cloned here
-     * so two bars never co-write zones, and the mutable stamps — scanned/
-     * lastVisible/generation pairing — are reset by every render path
-     * above). A trait adoption would be ceremony around one line.
+     * fits value objects whose field set is immutable; the Breadcrumb
+     * holds its field set in two immutable value objects (P2-5 — settings
+     * and frame) and the shallow clone's only sharing is the documented-
+     * harmless one (sugar-core Width math is stateless; the scanner is
+     * re-cloned at {@see withScanner()} so two bars never co-write zones;
+     * the shared settings/frame objects can only be CHANGED by swapping a
+     * receiver's own reference, never through the object). A trait
+     * adoption would be ceremony around one line.
      */
     private function copy(): self
     {
@@ -337,7 +383,7 @@ final class Breadcrumb
      */
     public function scanner(): ?Scanner
     {
-        return $this->scanner;
+        return $this->settings()->scanner;
     }
 
     /**
@@ -373,12 +419,12 @@ final class Breadcrumb
      */
     public function scan(string $rendered, int $viewportWidth, int $row = 1): self
     {
-        if ($this->scanner === null) {
+        $scanner = $this->settings()->scanner;
+        if ($scanner === null) {
             throw new \LogicException('Breadcrumb::scan() requires a scanner attached via withScanner()');
         }
-        $this->scanner->scan($rendered, $viewportWidth);
-        $this->scanRowOffset = max(0, $row - 1);
-        $this->scanned       = true;
+        $scanner->scan($rendered, $viewportWidth);
+        $this->frame = $this->frame()->recordScan(max(0, $row - 1));
         return $this;
     }
 
@@ -399,17 +445,18 @@ final class Breadcrumb
      */
     public function hit(int $col, int $row): ?Zone
     {
-        if ($this->scanner === null) {
+        $scanner = $this->settings()->scanner;
+        if ($scanner === null) {
             return null;
         }
-        if ($this->scanned === false) {
+        if ($this->frame()->isScanned() === false) {
             throw new \LogicException('Breadcrumb::hit() called before scan() of the current render');
         }
-        $localRow = $row - $this->scanRowOffset;
+        $localRow = $row - $this->frame()->scanRowOffset();
         if ($localRow < 1) {
             return null;
         }
-        return $this->scanner->hit($col, $localRow);
+        return $scanner->hit($col, $localRow);
     }
 
     /**
@@ -438,7 +485,7 @@ final class Breadcrumb
         if ($zone === null) {
             return null;
         }
-        $pattern = '/\A' . preg_quote($this->zonePrefix, '/') . '-(\d+)\z/';
+        $pattern = '/\A' . preg_quote($this->settings()->zonePrefix, '/') . '-(\d+)\z/';
         if (preg_match($pattern, $zone->id, $m) !== 1) {
             return null;
         }
@@ -468,7 +515,7 @@ final class Breadcrumb
      */
     public function visibleIndices(): array
     {
-        return $this->lastVisible;
+        return $this->frame()->visibleIndices();
     }
 
     /**
@@ -489,13 +536,96 @@ final class Breadcrumb
     }
 
     /**
+     * New bar carrying $index as its focus intent; this bar untouched
+     * (NS-16). Same intent-not-resolution law as {@see setFocusedIndex()}:
+     * the flag reaches a host only after the next render reflects it.
+     */
+    public function withFocusedIndex(?int $index): self
+    {
+        $new             = $this->copy();
+        $new->focusedRaw = $index;
+        return $new;
+    }
+
+    /**
+     * Move the focus intent to the FIRST visible crumb (key-handling
+     * companion of {@see setFocusedIndex()} — intent, resolved at the
+     * next render, NS-16). No-ops on an empty visible set; returns
+     * `$this` in the retune-in-place style of the `set*` family.
+     */
+    public function focusFirst(): self
+    {
+        $visible = $this->frame()->visibleIndices();
+        if ($visible === []) {
+            return $this;
+        }
+        $this->focusedRaw = $visible[0];
+        return $this;
+    }
+
+    /** Move the focus intent to the LAST visible crumb; see {@see focusFirst()}. */
+    public function focusLast(): self
+    {
+        $visible = $this->frame()->visibleIndices();
+        if ($visible === []) {
+            return $this;
+        }
+        $this->focusedRaw = $visible[\count($visible) - 1];
+        return $this;
+    }
+
+    /**
+     * Move the focus intent one crumb RIGHT within the visible set (home
+     * key rule for a focused breadcrumb; see {@see focusFirst()}). From no
+     * intent, or an intent the last render could not reflect (hidden or
+     * elided), the movement FRESH-STARTS at the first visible crumb —
+     * same spirit as {@see NavStack::canPop()} refusing a jump the state
+     * cannot honestly make. Clamped at the right end; never wraps.
+     */
+    public function focusNext(): self
+    {
+        $visible = $this->frame()->visibleIndices();
+        if ($visible === []) {
+            return $this;
+        }
+        if ($this->focusedRaw !== null
+            && ($pos = \array_search($this->focusedRaw, $visible, true)) !== false) {
+            $this->focusedRaw = $visible[min($pos + 1, \count($visible) - 1)];
+            return $this;
+        }
+        $this->focusedRaw = $visible[0];
+        return $this;
+    }
+
+    /**
+     * Move the focus intent one crumb LEFT within the visible set; see
+     * {@see focusNext()} for the fresh-start and no-wrap rules (mirrored:
+     * from no/hidden intent the movement lands on the LAST visible
+     * crumb). Clamped at the left end.
+     */
+    public function focusPrevious(): self
+    {
+        $visible = $this->frame()->visibleIndices();
+        if ($visible === []) {
+            return $this;
+        }
+        if ($this->focusedRaw !== null
+            && ($pos = \array_search($this->focusedRaw, $visible, true)) !== false) {
+            $this->focusedRaw = $visible[max($pos - 1, 0)];
+            return $this;
+        }
+        $this->focusedRaw = $visible[\count($visible) - 1];
+        return $this;
+    }
+
+    /**
      * The focus the most recent render reflected: the raw intent when it
      * survived into the visible set, otherwise null (NS-16). Renders
      * without a stack (renderTitles(), empty renders) never carry focus.
      */
     public function focusedIndex(): ?int
     {
-        return $this->focusedVisible;
+        return $this->frame()->focusedVisibleIndex();
     }
 
     /**
@@ -524,11 +654,12 @@ final class Breadcrumb
      */
     public function elisionSpan(): ?array
     {
-        if ($this->scanner === null || $this->scanned === false || $this->elidedPrefixCells === 0) {
+        $frame = $this->frame();
+        if ($this->settings()->scanner === null || $frame->isScanned() === false || $frame->elidedPrefixCells() === 0) {
             return null;
         }
 
-        return [1, $this->elidedPrefixCells, 1 + $this->scanRowOffset];
+        return [1, $frame->elidedPrefixCells(), 1 + $frame->scanRowOffset()];
     }
 
     /**
@@ -543,13 +674,14 @@ final class Breadcrumb
             return $this->renderEmptyLabel();
         }
 
-        $titles = [];
+        $settings = $this->settings();
+        $titles   = [];
         foreach ($items as $i => $item) {
-            $title = $this->itemRenderer !== null
+            $title = $settings->itemRenderer !== null
                 // NS-16: the third argument carries the focus flag; 2-arg
                 // host closures keep working (PHP extra-arg tolerance,
                 // pinned in BreadcrumbTest).
-                ? ($this->itemRenderer)($item, $i, $i === $this->focusedRaw)
+                ? ($settings->itemRenderer)($item, $i, $i === $this->focusedRaw)
                 : null;
 
             if ($title !== null && \is_string($title) === false) {
@@ -568,9 +700,11 @@ final class Breadcrumb
         $this->stampedStack      = \WeakReference::create($stack);
         $this->stampedGeneration = $stack->generation();
         // NS-16: focus survives only if its crumb survived the width math.
-        $this->focusedVisible = \in_array($this->focusedRaw, $this->lastVisible, true)
-            ? $this->focusedRaw
-            : null;
+        $this->frame = $this->frame()->reflectFocus(
+            \in_array($this->focusedRaw, $this->frame()->visibleIndices(), true)
+                ? $this->focusedRaw
+                : null
+        );
         return $out;
     }
 
@@ -609,7 +743,7 @@ final class Breadcrumb
         // against — clear any previous render stamp (NS-08). There is no
         // renderer path here either, so no crumb can carry focus (NS-16).
         $this->clearStamp();
-        $this->focusedVisible = null;
+        $this->frame = $this->frame()->reflectFocus(null);
         return $out;
     }
 
@@ -630,21 +764,18 @@ final class Breadcrumb
      */
     private function renderEmptyLabel(): string
     {
-        $this->lastVisible       = [];
-        $this->scanned           = false;
-        $this->focusedVisible    = null;
-        $this->elidedPrefixCells = 0;
+        $this->frame = $this->frame()->paint([], 0)->reflectFocus(null);
         $this->clearStamp();
 
-        if ($this->emptyLabel === '') {
+        $emptyLabel = $this->settings()->emptyLabel;
+        if ($emptyLabel === '') {
             return '';
         }
 
-        $out = $this->doRender([TitleSanitizer::sanitize($this->emptyLabel)], false);
+        $out = $this->doRender([TitleSanitizer::sanitize($emptyLabel)], false);
         // doRender recorded the pseudo-crumb (range(0,0)) and possibly a
         // marker; a depth-0 stack has no visible indices and no elision.
-        $this->lastVisible       = [];
-        $this->elidedPrefixCells = 0;
+        $this->frame = $this->frame()->paint([], 0);
         return $out;
     }
 
@@ -661,16 +792,17 @@ final class Breadcrumb
      */
     private function doRender(array $titles, bool $clickable = true): string
     {
-        $this->scanned = false;
+        $settings    = $this->settings();
+        $this->frame = $this->frame()->invalidateScan();
 
         $prefix      = '';
         $visibleFrom = 0;   // stack index of the first surviving crumb
         $all         = $titles;
 
         // Truncate from the left if too wide
-        if ($this->maxWidth > 0 && $this->effectiveWidth(\implode($this->separator, $titles)) > $this->maxWidth) {
+        if ($settings->maxWidth > 0 && $this->effectiveWidth(\implode($settings->separator, $titles)) > $settings->maxWidth) {
             [$titles, $elided] = $this->truncate($titles);
-            $prefix      = $elided === true ? $this->truncator : '';
+            $prefix      = $elided === true ? $settings->truncator : '';
             $visibleFrom = \count($all) - \count($titles);
         }
 
@@ -680,14 +812,14 @@ final class Breadcrumb
         // alone already breaches the cap, it is dropped so the survivor
         // still gets cells (setMaxWidth is a cap that is never breached,
         // and no crumb ever renders empty/unclickable).
-        $result = $prefix . \implode($this->separator, $titles);
-        if ($this->maxWidth > 0 && $this->effectiveWidth($result) > $this->maxWidth) {
+        $result = $prefix . \implode($settings->separator, $titles);
+        if ($settings->maxWidth > 0 && $this->effectiveWidth($result) > $settings->maxWidth) {
             if (\count($titles) === 1) {
-                if ($this->effectiveWidth($prefix) < $this->maxWidth) {
-                    $titles = [$this->truncateSegment($titles[0], $this->maxWidth - $this->effectiveWidth($prefix))];
+                if ($this->effectiveWidth($prefix) < $settings->maxWidth) {
+                    $titles = [$this->truncateSegment($titles[0], $settings->maxWidth - $this->effectiveWidth($prefix))];
                 } else {
                     $prefix = '';
-                    $titles = [$this->truncateSegment($titles[0], $this->maxWidth)];
+                    $titles = [$this->truncateSegment($titles[0], $settings->maxWidth)];
                 }
             } else {
                 // Unreachable by construction: whenever two or more crumbs
@@ -702,30 +834,31 @@ final class Breadcrumb
                 // above and stay pinned in ZoneGeometryTest.
                 throw new \LogicException('unreachable: truncate() kept ' . \count($titles) . ' crumbs yet the cap is breached');
             }
-            $result = $prefix . \implode($this->separator, $titles);
+            $result = $prefix . \implode($settings->separator, $titles);
         }
 
         // The marker's final form (kept, or dropped by a degenerate corner
         // above) is what the row actually shows — publish its cell count for
         // elisionSpan() (NS-21). Assigned unconditionally: a re-render that
         // stops eliding must clear the previous span.
-        $this->elidedPrefixCells = $prefix === '' ? 0 : $this->effectiveWidth($prefix);
+        $elidedCells = $prefix === '' ? 0 : $this->effectiveWidth($prefix);
 
         // Record the survivors' full-stack positions for visibleIndices():
         // either the whole stack, or the contiguous newest tail truncate()
         // kept (its loop breaks at the first non-fit, so survivors are a
         // suffix, never a scattering).
-        $total = \count($all);
-        $this->lastVisible = $visibleFrom > 0
+        $total       = \count($all);
+        $visible     = $visibleFrom > 0
             ? \range($visibleFrom, $total - 1)
             : \range(0, $total - 1);
+        $this->frame = $this->frame()->paint($visible, $elidedCells);
 
         // Wrap each crumb in a zone marker when a scanner is attached. The
         // truncator prefix rides OUTSIDE the zone wrapping (it is not a
         // clickable crumb) (bind it via elisionSpan(), NS-21) and the zones carry stack indices, so a
         // "crumb-N" hit always dispatches to stack position N even after
         // left-elision renumbers what is visible.
-        if ($clickable && $this->scanner !== null) {
+        if ($clickable && $settings->scanner !== null) {
             $result = $prefix . $this->wrapAllCrumbs($titles, $visibleFrom);
         }
 
@@ -772,6 +905,8 @@ final class Breadcrumb
      */
     private function truncate(array $titles): array
     {
+        $settings = $this->settings();
+
         // Single right-to-left running-sum walk (NS-19). The old loop
         // re-imploded, re-reversed and re-measured the whole candidate on
         // every iteration, O(n^2) cell math at MAX_STACK_DEPTH (measured
@@ -783,8 +918,8 @@ final class Breadcrumb
         // or more crumbs survive, the truncator plus this sum IS the string
         // doRender() re-measures (its hard-cap LogicException is the
         // tripwire if that invariant ever breaks).
-        $truncatorWidth = $this->effectiveWidth($this->truncator);
-        $separatorWidth = $this->effectiveWidth($this->separator);
+        $truncatorWidth = $this->effectiveWidth($settings->truncator);
+        $separatorWidth = $this->effectiveWidth($settings->separator);
 
         $total     = \count($titles);
         $joinWidth = $this->effectiveWidth($titles[$total - 1]);
@@ -792,7 +927,7 @@ final class Breadcrumb
 
         for ($i = $total - 2; $i >= 0; $i--) {
             $grown = $joinWidth + $separatorWidth + $this->effectiveWidth($titles[$i]);
-            if ($truncatorWidth + $grown > $this->maxWidth) {
+            if ($truncatorWidth + $grown > $settings->maxWidth) {
                 break;
             }
             $joinWidth = $grown;
@@ -829,11 +964,12 @@ final class Breadcrumb
         if ($this->marker === null) {
             $this->marker = new Mark();
         }
-        $last = \count($titles) - 1;
-        $wrapped = [];
+        $settings = $this->settings();
+        $last     = \count($titles) - 1;
+        $wrapped  = [];
         foreach ($titles as $i => $title) {
-            $content = $title . ($i < $last ? $this->separator : '');
-            $wrapped[] = $this->marker->wrap($this->zonePrefix . '-' . ($stackOffset + $i), $content);
+            $content   = $title . ($i < $last ? $settings->separator : '');
+            $wrapped[] = $this->marker->wrap($settings->zonePrefix . '-' . ($stackOffset + $i), $content);
         }
         return \implode('', $wrapped);
     }

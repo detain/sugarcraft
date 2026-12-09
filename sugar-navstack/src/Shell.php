@@ -172,12 +172,6 @@ final class Shell
      * `\`/`:` on POSIX hosts misroutes more than it helps, so this port
      * documents the law instead of guessing the OS.
      *
-     * Returns a NEW Shell despite the verb name. The name is historical;
-     * the honest immutable verb is {@see withDirectory()}, to which this
-     * is now a deprecated forwarder (NS-26).
-     *
-     * Project addition (research §10) — upstream KevM/bubbleo Shell has no
-     * pushDirectory.
      */
     public function withDirectory(string $path): self
     {
@@ -214,7 +208,11 @@ final class Shell
      * @deprecated NS-26 naming outlier — verb name, immutable return.
      *             {@see withDirectory()} is the canonical spelling; this
      *             forwarder delegates byte-for-byte and keeps the shipped
-     *             call surface working unchanged.
+     *             call surface working unchanged. Returns a NEW Shell
+     *             despite the verb name; the name is historical.
+     *
+     * Project addition (research §10) — upstream KevM/bubbleo Shell has no
+     * pushDirectory.
      */
     public function pushDirectory(string $path): self
     {
