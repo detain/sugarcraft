@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Flappy;
 
 use SugarCraft\Core\Cmd;
-use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\BlurMsg;
@@ -17,6 +17,7 @@ use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Flappy\Support\Keymap;
 
 /**
  * Flappy-Bird as a SugarCraft Model. The world is `width × height`
@@ -139,6 +140,10 @@ final class Game implements Model
      *  survives instead of silently reverting to the default. */
     private readonly ?string $configDir;
 
+    /** P4-3c: memoized key table — bindings is nullable, so the shipped
+     *  default resolves once per game and is held for its whole life. */
+    private ?KeyBindings $keymapCache = null;
+
     /**
      * @param list<Pipe> $pipes
      * @param list<int>  $highScores
@@ -192,10 +197,25 @@ final class Game implements Model
          * purpose.
          */
         public readonly ?int $settledScore = null,
+        /**
+         * P4-3c: the live key table (null = the shipped Keymap::table());
+         * bindings ride every reset, so a rebound flap survives restart.
+         */
+        public readonly ?KeyBindings $bindings = null,
     ) {
         $this->rand = $rand ?? static fn(int $maxInclusive): int => random_int(0, $maxInclusive);
         $this->configDir = $configDir;
         $this->highScoreFilePath = self::scoreFilePath($configDir);
+    }
+
+    /**
+     * P4-3c: the table this game actuates keys through — the caller's
+     * bindings when given, the shipped table otherwise. Memoised because
+     * update() consults it on every key.
+     */
+    private function keymap(): KeyBindings
+    {
+        return $this->keymapCache ??= $this->bindings ?? Keymap::table();
     }
 
     /** Single path resolution shared by the constructor and start()
@@ -313,7 +333,7 @@ final class Game implements Model
         return null;
     }
 
-    public static function start(?\Closure $rand = null, ?string $configDir = null): self
+    public static function start(?\Closure $rand = null, ?string $configDir = null, ?KeyBindings $bindings = null): self
     {
         [$scores, $archived] = self::readScores(self::scoreFilePath($configDir));
 
@@ -324,6 +344,7 @@ final class Game implements Model
             rand:  $rand,
             configDir: $configDir,
             quarantinedSave: $archived,
+            bindings: $bindings,
         );
     }
 
@@ -405,6 +426,9 @@ final class Game implements Model
             // phase ends its shift in the renderer, not here.
             quarantinedSave: $changes['quarantinedSave'] ?? $this->quarantinedSave,
             settledScore: $changes['settledScore'] ?? $this->settledScore,
+            // P4-3c: the key table is part of the game's identity - every
+            // mutation carries it, so a rebound flap survives to the next frame.
+            bindings: $this->bindings,
         );
     }
 
@@ -543,20 +567,16 @@ final class Game implements Model
             return [$this->withBird($this->bird->flap())->withStarted(), null];
         }
         if ($msg instanceof KeyMsg) {
-            // m4: a Shift-ed letter arrives as the uppercase rune; the game must not
-            // silently ignore it.
-            $rune = strtolower($msg->rune);
-            // m1 (r2): Ctrl+C is the ONLY chord action; plain keys behind
-            // chords (Ctrl+Q) must not fire them. Ctrl+W/Ctrl+Enter are text
-            // editor idioms — a flap on a chord would be a surprise.
-            // n4 (step 13): the Escape leg lacked the ctrl gate its q/r
-            // siblings carry; under kitty extended reporting Ctrl+Esc
-            // arrives as Escape+ctrl and must not quit. Legacy Ctrl+[ is
-            // byte-identical to Esc (bare 0x1B) and still quits — the
-            // decoder cannot separate the two.
-            if (($msg->type === KeyType::Escape && $msg->ctrl === false)
-                || ($msg->type === KeyType::Char && $rune === 'q' && $msg->ctrl === false)
-                || ($msg->ctrl && $msg->rune === 'c')) {
+            // P4-3c: dispatch now consults the Keymap table; the shipped
+            // defaults reproduce these historic gates byte-for-byte. The
+            // chord laws live on in Keymap::actuates(): under Ctrl ONLY a
+            // 'ctrl+…' entry actuates (m1: Ctrl+Q must not quit), the
+            // Escape leg stays ctrl-gated (n4: kitty reports Ctrl+Esc as
+            // Escape+ctrl), and a Shift-ed letter still answers its bare
+            // token because the decoder lowercases char runes (m4). Legacy
+            // Ctrl+[ remains byte-identical to Esc (bare 0x1B) and still
+            // quits — the decoder cannot separate the two.
+            if (Keymap::actuates($this->keymap(), $msg, 'quit')) {
                 // M18: quitting mid-flight used to discard a qualifying
                 // score entirely — only a crash could persist. Settle first,
                 // then quit, in one batched Cmd.
@@ -573,7 +593,7 @@ final class Game implements Model
                 }
                 return [$this, Cmd::quit()];
             }
-            if ($msg->type === KeyType::Char && $rune === 'r' && $msg->ctrl === false) {
+            if (Keymap::actuates($this->keymap(), $msg, 'restart')) {
                 // Emit no timer: the stable-id subscription carries over.
                 // m30: restart is a fresh board IN THE SAME viewport — the
                 // old trip through start() silently reset the frame to the
@@ -597,6 +617,7 @@ final class Game implements Model
                             frameCols: $this->frameCols,
                             frameRows: $this->frameRows,
                             colorProfile: $this->colorProfile,
+                            bindings: $this->bindings,
                         ), $merged->persistCmd()];
                     }
                 }
@@ -615,6 +636,7 @@ final class Game implements Model
                     frameCols: $this->frameCols,
                     frameRows: $this->frameRows,
                     colorProfile: $this->colorProfile,
+                    bindings: $this->bindings,
                 ), null];
             }
             if ($this->crashed === true) {
@@ -628,11 +650,7 @@ final class Game implements Model
             if ($this->tooSmall() === true) {
                 return [$this, null];
             }
-            $isFlap = $msg->ctrl === false      // m1 (r2): chords are inert (see quit arm)
-                && ($msg->type === KeyType::Space
-                || $msg->type === KeyType::Enter   // M20: Enter flaps too
-                || $msg->type === KeyType::Up
-                || ($msg->type === KeyType::Char && $rune === 'w'));
+            $isFlap = Keymap::actuates($this->keymap(), $msg, 'flap');  // P4-3c: table-driven (m1 chords inert, M20 Enter rides the table)
             if ($isFlap === true) {
                 return [$this->withBird($this->bird->flap())->withStarted(), null];
             }

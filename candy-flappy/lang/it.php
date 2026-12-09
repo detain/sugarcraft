@@ -44,4 +44,5 @@ return [
     'size.notice'            => 'candy-flappy richiede un terminale {need}; questo è {have}.',
     'size.resume'            => 'Ridimensiona la finestra e il gioco riprende esattamente qui.',
     'config.no_dir'          => 'impossibile trovare la posizione della configurazione — imposta $HOME o $XDG_CONFIG_HOME sulla cartella che la contiene.',
+    'config.problem'         => '{detail} in {path}',
 ];

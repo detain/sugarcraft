@@ -53,4 +53,5 @@ return [
     'size.notice'            => 'candy-flappy needs a {need} terminal; this one is {have}.',
     'size.resume'            => 'Resize the window and the game resumes right here.',
     'config.no_dir'          => 'cannot find where your configuration lives — set $HOME or $XDG_CONFIG_HOME to where your configuration lives.',
+    'config.problem'         => '{detail} in {path}',
 ];

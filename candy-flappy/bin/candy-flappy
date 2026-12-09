@@ -75,6 +75,7 @@ use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\LegacyPaths;
 use SugarCraft\Flappy\Game;
+use SugarCraft\Flappy\Support\Keymap;
 use SugarCraft\Flappy\Support\Version;
 
 // Diagnostic flags answer before anything else runs — notably before the
@@ -194,6 +195,19 @@ if ($legacyConfigBase !== '') {
     }
 }
 
+// P4-3c: the user's key table. keys.json sits beside the scores in the
+// config directory; a malformed file costs the session its overrides, not
+// the game (same contract candy-tetris ships) — warn on stderr, play the
+// shipped table. When no config base resolved, Game::start() below raises
+// its own fail-closed error, so there is nothing to read here.
+$keySlot = $legacyConfigBase !== '' ? $legacyConfigBase . '/.candy-flappy/keys.json' : null;
+try {
+    $bindings = Keymap::load($keySlot, Keymap::table());
+} catch (\RuntimeException $e) {
+    fwrite(STDERR, 'candy-flappy: keys file ignored: ' . $e->getMessage() . "\n");
+    $bindings = Keymap::table();
+}
+
 // CP-22: detectTerminal() keeps TERM=dumb on the NoTty refusal posture (the
 // chain alone answers Ascii); a force rung still lifts it and plays.
 $profile = ColorProfile::detectTerminal(null, STDOUT);
@@ -204,7 +218,7 @@ $profile = ColorProfile::detectTerminal(null, STDOUT);
 // internals on display, contradicting this bin's own one-line exit-2 shape.
 // Catch at the call site; library consumers keep the exception.
 try {
-    $game = Game::start();
+    $game = Game::start(bindings: $bindings);
 } catch (\RuntimeException $e) {
     fwrite(STDERR, 'candy-flappy: ' . $e->getMessage() . "\n");
     exit(2);

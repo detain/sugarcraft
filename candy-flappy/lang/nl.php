@@ -44,4 +44,5 @@ return [
     'size.notice'            => 'candy-flappy heeft een {need}-terminal nodig; deze is {have}.',
     'size.resume'            => 'Maak het venster groter en het spel gaat precies hier verder.',
     'config.no_dir'          => 'kan de locatie van uw configuratie niet vinden — stel $HOME of $XDG_CONFIG_HOME in op de map met uw configuratie.',
+    'config.problem'         => '{detail} in {path}',
 ];

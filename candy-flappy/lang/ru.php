@@ -44,4 +44,5 @@ return [
     'size.notice'            => 'candy-flappy нужен терминал {need}; этот — {have}.',
     'size.resume'            => 'Измените размер окна, и игра продолжится прямо здесь.',
     'config.no_dir'          => 'не удаётся найти расположение конфигурации — укажите $HOME или $XDG_CONFIG_HOME на каталог с конфигурацией.',
+    'config.problem'         => '{detail} в {path}',
 ];
