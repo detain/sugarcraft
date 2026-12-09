@@ -4,100 +4,62 @@ declare(strict_types=1);
 
 namespace SugarCraft\Sql\Admin;
 
-use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Async\AsyncOps;
 use SugarCraft\Async\CancellationToken;
+use SugarCraft\Async\OperationCancelledException;
 use SugarCraft\Sql\Lang;
 
 /**
- * Bridges sugar-async's {@see CancellationToken} onto a ReactPHP query promise.
+ * Bind a query promise to a cancellation token: cooperative, two-sided
+ * cancellation.
  *
- * Cancellation is cooperative and two-sided:
+ * On the client side the returned promise rejects with a
+ * {@see QueryCancelledException} the moment the token fires — no loop turn
+ * is needed — and a late-arriving driver result is dropped, never
+ * resurrected. On the server side the optional hook gets one shot at the
+ * abort the driver's own promise cancellation cannot perform (MySQL KILL
+ * QUERY, closing a socket); hook errors are swallowed so a failed kill
+ * cannot mask the caller's cancellation.
  *
- *  - Client side (always): the caller's promise rejects IMMEDIATELY with
- *    {@see QueryCancelledException}; a late-arriving driver result is dropped,
- *    never resurrected.
- *  - Server side (driver-dependent): the `$onServerCancel` hook fires once so
- *    the connection can stop the query on the server (MySQL: `KILL QUERY` on a
- *    side-channel connection; Postgres: PgAsync's protocol CancelRequest via
- *    the underlying promise's own cancel chain).
- *
- * The wrapped promise is also cancel()led so drivers that support promise
- * cancellation (RxPHP's toPromise → subscription dispose) clean up themselves.
- *
- * Note: {@see CancellationToken} has no callback unregistration, so a token
- * reused across many queries accumulates one (settled-guarded, cheap) closure
- * per query until the token fires. Prefer one token per logical operation.
+ * The machinery is delegated to the shared {@see AsyncOps::cancellable()}
+ * — P1-7 lifted exactly this pattern out of this class into sugar-async,
+ * and P1-7c moves the domain back onto it so every lib's cancellation
+ * rides one implementation: synchronous pre-cancelled rejection, abort
+ * hook fired at most once, inner promise cancellation, and (unlike the old
+ * hand-rolled wrapper, whose docblock claimed otherwise) the token
+ * registration is unsubscribed as soon as the operation settles OR is
+ * abandoned, so a long-lived shared token never accumulates handlers for
+ * dead queries. This class keeps only the domain remap: the shared
+ * OperationCancelledException becomes the translated, catch-by-name
+ * QueryCancelledException the result panes render.
  */
 final class CancellableQuery
 {
     /**
+     * Bind a query promise to a cancellation token.
+     *
      * @template T
      * @param PromiseInterface<T> $promise The in-flight query
-     * @param CancellationToken|null $cancellation Optional cancel handle; null returns the promise untouched
-     * @param callable(): void|null $onServerCancel Server-side abort hook (e.g. KILL QUERY); errors are swallowed —
-     *                                              cancellation must never fail the caller a second time
+     * @param CancellationToken|null $cancellation Null disables cancellation and returns the promise untouched
+     * @param callable(): void|null $onServerCancel Optional abort hook, fired at most once when cancellation hits
      * @return PromiseInterface<T>
      */
-    public static function wrap(
-        PromiseInterface $promise,
-        ?CancellationToken $cancellation,
-        ?callable $onServerCancel = null,
-    ): PromiseInterface {
+    public static function wrap(PromiseInterface $promise, ?CancellationToken $cancellation, ?callable $onServerCancel = null): PromiseInterface
+    {
         if ($cancellation === null) {
             return $promise;
         }
 
-        $settled = false;
-
-        $abort = static function () use (&$settled, $promise, $onServerCancel): void {
-            if ($settled) {
-                return;
-            }
-            $settled = true;
-            if ($onServerCancel !== null) {
-                try {
-                    $onServerCancel();
-                } catch (\Throwable) {
-                    // A failed server-side kill must not mask the cancellation.
+        return AsyncOps::cancellable($promise, $cancellation, $onServerCancel)->otherwise(
+            static function (\Throwable $e): never {
+                if ($e instanceof OperationCancelledException) {
+                    throw new QueryCancelledException(Lang::t('query.cancelled'), previous: $e);
                 }
-            }
-            $promise->cancel();
-        };
 
-        // Cancelling the returned promise directly (e.g. via promise-timer)
-        // behaves exactly like cancelling through the token.
-        $deferred = new Deferred(static function () use ($abort): never {
-            $abort();
-            throw new QueryCancelledException(Lang::t('query.cancelled'));
-        });
-
-        // onCancel fires synchronously when the token is already cancelled,
-        // so a pre-cancelled token rejects before the query result can land.
-        $cancellation->onCancel(static function () use (&$settled, $abort, $deferred): void {
-            if ($settled) {
-                return;
-            }
-            $abort();
-            $deferred->reject(new QueryCancelledException(Lang::t('query.cancelled')));
-        });
-
-        $promise->then(
-            static function (mixed $value) use (&$settled, $deferred): void {
-                if (!$settled) {
-                    $settled = true;
-                    $deferred->resolve($value);
-                }
-            },
-            static function (\Throwable $e) use (&$settled, $deferred): void {
-                if (!$settled) {
-                    $settled = true;
-                    $deferred->reject($e);
-                }
+                throw $e;
             },
         );
-
-        return $deferred->promise();
     }
 
     private function __construct()
