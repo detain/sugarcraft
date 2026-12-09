@@ -11,7 +11,10 @@ use SugarCraft\ScriptUi\Runtime\TimeoutGuard;
 /**
  * Deterministic timing tests for {@see TimeoutGuard} driven by a real
  * {@see StreamSelectLoop}. Delays are kept tiny (20-50ms) so the suite stays
- * fast without racing the scheduler.
+ * fast without racing the scheduler. P1-7c: the deadline trigger is a
+ * cooperative cancellation — these pins subscribe on the guard's token and
+ * assert token state; nothing uses a sleep as an oracle, because a
+ * cancellation subscriber runs synchronously inside the timer callback.
  */
 final class TimeoutGuardTest extends TestCase
 {
@@ -26,21 +29,23 @@ final class TimeoutGuardTest extends TestCase
     {
         $loop = new StreamSelectLoop();
         $ran  = false;
-        $guard = TimeoutGuard::arm($loop, 0.02, function () use (&$ran): void {
+        $guard = TimeoutGuard::arm($loop, 0.02);
+        $guard->token()->onCancel(function () use (&$ran): void {
             $ran = true;
         });
 
         $loop->run();
 
         $this->assertTrue($guard->fired());
-        $this->assertTrue($ran, 'onFire must run when the deadline elapses');
+        $this->assertTrue($ran, 'the cancellation subscriber must run when the deadline elapses');
     }
 
     public function testZeroSecondsIsInert(): void
     {
-        $loop = new StreamSelectLoop();
-        $ran  = false;
-        $guard = TimeoutGuard::arm($loop, 0.0, function () use (&$ran): void {
+        $loop  = new StreamSelectLoop();
+        $guard = TimeoutGuard::arm($loop, 0.0);
+        $ran   = false;
+        $guard->token()->onCancel(function () use (&$ran): void {
             $ran = true;
         });
 
@@ -50,14 +55,15 @@ final class TimeoutGuardTest extends TestCase
         $loop->run();
 
         $this->assertFalse($guard->fired());
-        $this->assertFalse($ran, 'onFire must never run for a zero-second guard');
+        $this->assertFalse($ran, 'a zero-second guard must never cancel its token');
     }
 
     public function testDisarmBeforeDeadlineCancelsTimer(): void
     {
         $loop = new StreamSelectLoop();
         $ran  = false;
-        $guard = TimeoutGuard::arm($loop, 0.05, function () use (&$ran): void {
+        $guard = TimeoutGuard::arm($loop, 0.05);
+        $guard->token()->onCancel(function () use (&$ran): void {
             $ran = true;
         });
 
@@ -74,7 +80,7 @@ final class TimeoutGuardTest extends TestCase
     public function testDisarmIsIdempotentAfterFire(): void
     {
         $loop  = new StreamSelectLoop();
-        $guard = TimeoutGuard::arm($loop, 0.01, static fn () => null);
+        $guard = TimeoutGuard::arm($loop, 0.01);
         $loop->run();
 
         $this->assertTrue($guard->fired());
@@ -83,6 +89,51 @@ final class TimeoutGuardTest extends TestCase
         $guard->disarm();
         $guard->disarm();
         $this->assertTrue($guard->fired());
+    }
+
+    public function testDeadlineCancelsToken(): void
+    {
+        // P1-7c core pin: the guard's deadline is a cooperative cancellation
+        // signal, not a hand-passed closure — the token is the observable.
+        $loop  = new StreamSelectLoop();
+        $guard = TimeoutGuard::arm($loop, 0.02);
+        $this->assertFalse($guard->token()->isCancelled(), 'a live deadline must not pre-cancel');
+
+        $loop->run();
+
+        $this->assertTrue($guard->token()->isCancelled(), 'the deadline must cancel the token');
+    }
+
+    public function testFiredMirrorsTokenState(): void
+    {
+        // fired() delegates to the source's token state: the two must never
+        // disagree, in either settled shape (deadline elapsed vs inert).
+        $loop  = new StreamSelectLoop();
+        $guard = TimeoutGuard::arm($loop, 0.01);
+        $inert = TimeoutGuard::arm($loop, 0.0);
+        $loop->addTimer(0.02, static fn () => null);
+        $loop->run();
+
+        $this->assertSame($guard->token()->isCancelled(), $guard->fired());
+        $this->assertTrue($guard->fired());
+        $this->assertFalse($inert->fired());
+        $this->assertFalse($inert->token()->isCancelled());
+    }
+
+    public function testSubscriberRegisteredAfterCancelRunsImmediately(): void
+    {
+        // CancellationToken law: onCancel() on an already-cancelled token
+        // invokes immediately (handle born spent). A reaction wired after the
+        // deadline must still land instead of haunting a cleared list.
+        $loop  = new StreamSelectLoop();
+        $guard = TimeoutGuard::arm($loop, 0.01);
+        $loop->run();
+
+        $ran = false;
+        $guard->token()->onCancel(function () use (&$ran): void {
+            $ran = true;
+        });
+        $this->assertTrue($ran, 'late registration on a cancelled token fires immediately');
     }
 
     public function testTryParseSecondsAcceptsValidValues(): void
