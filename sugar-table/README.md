@@ -10,7 +10,7 @@
 
 # SugarTable
 
-sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: programmatic row cursor, keyboard-driven scrolling, and per-cell styling. It does not handle mouse input itself — wire events from sugar-input/sugar-mouse to the cursor + scroll API.
+sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: programmatic row cursor, keyboard-driven scrolling, and per-cell styling. The TEA path (`update()`/`step()`) consumes key and wheel events directly, resolving them through `TableKeyMap` onto shared intents; raw clicks carry terminal-absolute coordinates, so the host hit-tests those and sends the row's `ClickRowMsg` (the imperative cursor + scroll API stays for hosts that prefer to wire events themselves).
 
 ## Features
 
@@ -350,6 +350,71 @@ Combine scrolling with cursor selection in one frame:
 $t = $t->withScrollY($t->scrollYForKey($key))  // update scroll
        ->selectNext();                         // move selection
 ```
+
+## TEA Update Path (Model)
+
+`Table` implements `SugarCraft\Core\Model`, so a TEA host can keep the table
+in its model tree and route input through `update()`:
+
+```php
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\KeyType;
+
+[$next, $cmd] = $table->update(new KeyMsg(KeyType::Down));  // cursor down
+// $cmd is always null: selection, scroll, page and sort are state, not effects.
+```
+
+`update()` pairs with `step()`, which answers a `TableStep` carrying
+`table()`, `cmd()`, `consumed()` and `changed()` — `consumed()` says the table
+answered the message (even when nothing moved), so a host can tell a key it
+owns from one to route elsewhere. `init()` and `subscriptions()` return null:
+the table has no startup effects and arms nothing on the shared loop.
+
+**Intents are the one dispatch point.** Every transition is an intent message
+in `SugarCraft\Table` (`RowNextMsg`, `RowPrevMsg`, `RowFirstMsg`, `RowLastMsg`,
+`PageNextMsg`, `PagePrevMsg`, `ScrollColumnMsg`, `ScrollByMsg`,
+`ToggleCheckMsg`, `SortColumnMsg`, `ClearSortMsg`, `ClickRowMsg`), and each one
+rides exactly one of the imperative methods above. `update()` accepts the raw
+event or the intent — `TableKeyMap::resolve()` turns key and wheel events into
+intents and lets intents pass through, so keyboard, mouse and direct intent
+traffic cannot diverge from the imperative API.
+
+| Event                             | Intent            | Imperative twin                  |
+|-----------------------------------|-------------------|----------------------------------|
+| Up / Down / `k` / `j`             | `RowPrevMsg` / `RowNextMsg` | `selectPrevious()` / `selectNext()` |
+| Home / End / `G`                  | `RowFirstMsg` / `RowLastMsg` | `withSelectedIndex(0 / totalRows()-1)` |
+| PageUp / PageDown / `p` / `n`     | `PagePrevMsg` / `PageNextMsg` | `previousPage()` / `nextPage()` |
+| Left / Right / `h` / `l`          | `ScrollColumnMsg(∓1)` | `scrollLeft()` / `scrollRight()` |
+| Wheel up / down                   | `ScrollByMsg(∓1)` | `handleScrollKey(KEY_ARROW_UP / DOWN)` |
+| Space (rune or named)             | `ToggleCheckMsg`  | `toggleChecked()` on the cursor row |
+| — (host-mapped)                   | `SortColumnMsg` / `ClearSortMsg` | `sortBy()` / `clearSort()` |
+| — (host hit-tested)               | `ClickRowMsg(i)`  | `withSelectedIndex(i)` |
+
+Two deliberate omissions from the keyboard map: releases and ctrl/alt chords
+return unconsumed (host command territory), and shift on a named key is outside
+the vocabulary — shift-carrying letters like `G` ride the rune instead.
+
+Mouse clicks are NOT resolved from coordinates: a table embedded in a pane
+cannot know its screen origin, so the host hit-tests the click (its render
+geometry is public via `view()` line math and `computeColumnWidths()`) and
+sends the row's `ClickRowMsg`. The wheel is position-free and the map answers
+it directly. `TableKeyMap::forName()` bridges the string roster
+(`Table::KEY_ARROW_UP` …) onto the same intents for hosts on the imperative
+input style.
+
+```php
+use SugarCraft\Table\TableKeyMap;
+
+// The string roster arrives at the same cursor intents:
+$intent = TableKeyMap::forName(Table::KEY_ARROW_DOWN);  // RowNextMsg
+$step = $table->step($intent);
+```
+
+Errors ride the imperative grammar: `SortColumnMsg` on an unknown column
+throws the `InvalidArgumentException` `sortBy()` documents, and an explicit
+`ToggleCheckMsg` naming a missing row throws like `toggleChecked()`.
+Cursor-addressed intents (`ClickRowMsg`, `RowFirstMsg`, `RowLastMsg`) clamp
+exactly as `withSelectedIndex()` does.
 
 ## Global Search
 
