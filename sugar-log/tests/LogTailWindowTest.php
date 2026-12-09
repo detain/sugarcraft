@@ -276,4 +276,39 @@ final class LogTailWindowTest extends TestCase
 
         self::assertEquals($before, $tail);
     }
+
+    public function testLinesReadBackThroughARotatedGeneration(): void
+    {
+        $older = $this->file('rot.log.1', "a1\na2\n");
+        $this->assertSame($older !== '', true, 'the generation fixture exists');
+
+        $current = $this->file('rot.log', "b\n");
+
+        self::assertSame([['a1', 'a2', 'b'], 2], LogTailWindow::new($current)->lines(3));
+        self::assertSame([['a2', 'b'], 2], LogTailWindow::new($current)->lines(2));
+    }
+
+    public function testGenerationWalkStopsAtTheFirstMissingGeneration(): void
+    {
+        $this->file('gap.log.2', "far\n");
+        $current = $this->file('gap.log', "here\n");
+
+        // `.1` was never kept (or is beyond the ceiling): the walk stops at
+        // the first missing generation rather than skipping ahead to `.2`.
+        self::assertSame([['here'], 5], LogTailWindow::new($current)->lines(3));
+    }
+
+    public function testWindowRuleDropsHeadLineOfAGenerationTheSameWay(): void
+    {
+        $this->file('big.log.1', "head\nmid\ntail\n");
+        $current = $this->file('big.log', "now\n");
+
+        // The 6-byte window into the generation starts at its byte 8 (the
+        // newline ending 'mid'), so the partial head row is dropped exactly
+        // as it is for the current file: only 'tail' survives.
+        self::assertSame(
+            [['tail', 'now'], 4],
+            LogTailWindow::new($current)->withWindowBytes(6)->lines(3),
+        );
+    }
 }

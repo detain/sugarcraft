@@ -38,6 +38,12 @@ namespace SugarCraft\Log;
  * - A symlink at the path is refused the same way, even one pointing at a
  *   regular file: the shape is checked with lstat, never stat, so the tail
  *   is never followed out of the directory that holds the log.
+ * - Rotation (SL-ROT-1): when the whole current file fits the window but
+ *   holds fewer lines than asked, the kept generations `.1`, `.2`, … are
+ *   read through the same window, newest generation first, until the count
+ *   is full or a generation is missing. The returned offset is still the
+ *   current file's size, so a resume after a spill behaves exactly as
+ *   before it: only the tail bytes of each generation are ever touched.
  *
  * Immutable: every with*() returns a new instance through mutate().
  *
@@ -96,7 +102,7 @@ final readonly class LogTailWindow
             throw new \InvalidArgumentException(Lang::t('reader.negative_count', ['count' => (string) $n]));
         }
 
-        $handle = $this->open();
+        $handle = $this->open($this->path);
         if ($handle === null) {
             return [[], 0];
         }
@@ -118,7 +124,57 @@ final readonly class LogTailWindow
             return [[], $size];
         }
 
+        // SL-ROT-1: when the whole current file fit the window but still
+        // holds fewer lines than asked, older generations (`path.1`,
+        // `path.2`, …) carry the lines the rename left behind. Each is read
+        // through the same byte window, newest generation first, and stops
+        // at the first missing one — the keep ceiling.
+        if ($from === 0) {
+            for ($i = 1; count($lines) < $n; ++$i) {
+                $generation = Rotator::generationPath($this->path, $i);
+                $older = $this->windowLines($generation);
+
+                if ($older === null) {
+                    break;
+                }
+
+                $lines = [...$older, ...$lines];
+            }
+        }
+
         return [\array_slice($lines, -$n), $size];
+    }
+
+    /**
+     * The windowed lines of one generation, or null when it cannot be read.
+     * The head-line drop rule applies to it exactly as to the current file.
+     *
+     * @return list<string>|null
+     */
+    private function windowLines(string $path): ?array
+    {
+        $handle = $this->open($path);
+
+        if ($handle === null) {
+            return null;
+        }
+
+        try {
+            $size = (int) (\fstat($handle)['size'] ?? 0);
+            $from = \max(0, $size - $this->windowBytes);
+            \fseek($handle, $from);
+            $text = $size > $from ? (string) \stream_get_contents($handle, $size - $from) : '';
+        } finally {
+            \fclose($handle);
+        }
+
+        $lines = \explode("\n", \rtrim($text, "\n"));
+
+        if ($from > 0) {
+            \array_shift($lines);
+        }
+
+        return $lines === [''] ? [] : $lines;
     }
 
     /**
@@ -135,14 +191,14 @@ final readonly class LogTailWindow
      *
      * @return resource|null
      */
-    private function open(): mixed
+    private function open(string $path): mixed
     {
-        \clearstatcache(true, $this->path);
-        $stat = @\lstat($this->path);
+        \clearstatcache(true, $path);
+        $stat = @\lstat($path);
         if ($stat === false || ((int) $stat['mode'] & 0o170000) !== 0o100000) {
             return null;
         }
-        $handle = @\fopen($this->path, 'rb');
+        $handle = @\fopen($path, 'rb');
         if ($handle === false) {
             return null;
         }

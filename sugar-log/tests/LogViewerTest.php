@@ -19,6 +19,7 @@ use SugarCraft\Log\LogRecord;
 use SugarCraft\Log\LogTailMsg;
 use SugarCraft\Log\LogTickMsg;
 use SugarCraft\Log\LogViewer;
+use SugarCraft\Log\Rotator;
 use SugarCraft\Log\Styles;
 use SugarCraft\Style\Style;
 
@@ -847,5 +848,26 @@ final class LogViewerTest extends TestCase
         $this->expectExceptionMessage('must be greater than zero');
 
         $set(LogViewer::new(LogReader::new($this->dir . '/none.log')));
+    }
+
+    public function testARotationRenameCarriesTheGenerationTailIntoTheViewer(): void
+    {
+        $path = $this->file('cycle.log', self::json('INFO', 'one') . self::json('INFO', 'two'));
+        $viewer = LogViewer::new(LogReader::new($path, LogFormat::Json))->withHeight(4)->withColor(false);
+        [$viewer, $tick] = self::started($viewer);
+
+        // The writer appends one line, then rotation renames the whole file
+        // away (SL-ROT-1) and a fresh file starts under the same path.
+        \file_put_contents($path, self::json('INFO', 'three'), \FILE_APPEND);
+        Rotator::new(1)->rotate($path);
+        $this->file('cycle.log', self::json('INFO', 'four'));
+
+        [$after] = $viewer->update(self::chainRead($viewer, $tick));
+
+        self::assertSame(
+            ['one', 'two', 'three', 'four'],
+            self::messages($after->records),
+            'the line left in the rotated generation still reaches the viewer',
+        );
     }
 }
