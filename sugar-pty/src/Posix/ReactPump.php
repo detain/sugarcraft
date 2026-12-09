@@ -381,6 +381,19 @@ final class ReactPump
             return;
         }
         $this->sawIo = true;
+        if (!$this->flushing && $this->deadlineTimer !== null) {
+            // The timer is the stdin-EOF grace here (the flush timer only
+            // exists once flushing). Output is progress, so the grace
+            // restarts: it measures how long the child has been silent, and
+            // a child still writing is never cut off mid-output and left
+            // blocked on a full PTY (mirrors PosixPump's "Draining a live
+            // child").
+            $this->loop->cancelTimer($this->deadlineTimer);
+            $this->deadlineTimer = $this->loop->addTimer(
+                $this->opts->stdinEofGraceSec,
+                fn () => $this->finish(),
+            );
+        }
         if ($this->opts->recorder !== null) {
             $this->opts->recorder->recordOutput($bytes);
         }
@@ -433,8 +446,9 @@ final class ReactPump
     /**
      * Stdin EOF: stop watching stdin, send VEOF so a cooked-mode child
      * sees end-of-input, and give it {@see PumpOptions::$stdinEofGraceSec}
-     * to exit on its own before the pump tears down (resolving -1 so the
-     * caller can enforce its kill policy — identical to the sync pump).
+     * of silence to exit on its own before the pump tears down (resolving
+     * -1 so the caller can enforce its kill policy — identical to the sync
+     * pump). Every chunk read from the master restarts that window.
      */
     private function onStdinEof(): void
     {

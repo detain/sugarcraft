@@ -249,7 +249,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the post-EOF grace window elapses. Does NOT block on Child::wait() when the child is still alive — the caller is responsible for kill / PTY close / final wait() so supervisors can enforce kill-on- STDIN-EOF policy without the pump holding them hostage.</td></tr>
+<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the child then stays silent for the post-EOF grace window (output restarts it). Does NOT block on Child::wait() when the child is still alive — the caller is responsible for kill / PTY close / final wait() so supervisors can enforce kill-on-STDIN-EOF policy without the pump holding them hostage.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-contract-slavepty"><code>SlavePty</code> <small>interface</small></h4>
@@ -302,6 +302,15 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static atCapacity(int $maxSize): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-pty-exception-pumpdeadlineexceededexception"><code>PumpDeadlineExceededException</code> <small>final class</small></h4>
+<p>Raised when \SugarCraft\Pty\Posix\PosixPump::run() is given an exit deadline and the child has not exited when it lapses.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(string $message, public readonly float $deadlineSec, public readonly float $elapsedSec, public readonly int $readBytes, public readonly bool $childRunning)</code></td><td></td></tr>
+<tr><td><code>static forChild(float $deadlineSec, float $elapsedSec, int $readBytes, bool $childRunning): self</code></td><td>Build the exception for a run whose exit deadline lapsed.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-exception-unsupportedplatformexception"><code>UnsupportedPlatformException</code> <small>final class</small></h4>
@@ -476,7 +485,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>droppedBytes(): int</code></td><td>How many bytes the most recent run() read from the master and then had to drop instead of delivering to STDOUT.</td></tr>
-<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null, ?PumpOptions $opts = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the post-EOF grace window elapses.</td></tr>
+<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null, ?PumpOptions $opts = null, ?float $exitDeadlineSec = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the post-EOF grace window elapses.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-posix-posixslavepty"><code>PosixSlavePty</code> <small>final class</small></h4>

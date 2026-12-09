@@ -655,6 +655,40 @@ count for the last run. Every byte read from the master is either
 delivered or counted, so with a recorder attached, recorded output equals
 delivered plus dropped.
 
+## Draining a live child, and the exit deadline
+
+The stdin-EOF grace measures how long the child has been **silent**, not
+how long it has been since the EOF. Every chunk read from the master
+restarts the window, and the pump never gives up while bytes are waiting in
+the master. A child that is still writing (`seq 100000` with stdin on
+`/dev/null`) is therefore never cut off mid-output and left blocked on a
+full PTY with nobody reading it. A silent child (`sleep 5` ignoring VEOF)
+still ends the run at the grace with `-1`, so a supervisor can enforce
+kill-on-stdin-EOF. `ReactPump` restarts its grace timer the same way.
+
+A caller that wants the child's whole run (a recorder, a batch job, a
+test) passes `PosixPump::run()` an exit deadline in seconds as its sixth
+argument. The stdin-EOF grace then no longer ends the run while the child
+is alive: the master is drained until the child exits. If the child is
+still alive when the deadline lapses, the produced tail is flushed, the
+stream modes are restored, and `run()` throws
+`SugarCraft\Pty\Exception\PumpDeadlineExceededException` (deadline,
+elapsed seconds, bytes read, whether the child is still running). The pump
+never kills the child. The caller kills and reaps it, so a stall fails
+with a name instead of hanging:
+
+```php
+use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
+
+try {
+    $exit = (new PosixPump())->run($master, $stdin, $stdout, $child, $opts, 30.0);
+} catch (PumpDeadlineExceededException $e) {
+    $child->kill(SIGKILL);
+    $child->wait();
+    throw $e;
+}
+```
+
 ## Pump callbacks
 
 `PumpOptions` exposes four optional callbacks covering the pump loop

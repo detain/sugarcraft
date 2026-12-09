@@ -51,10 +51,12 @@ final class PumpOptions
 
     /**
      * Grace window after STDIN EOF for the child to notice (via VEOF /
-     * SIGHUP) and exit on its own before we force-close the PTY (which
-     * delivers SIGHUP via lost-ctty). 300 ms is comfortable for shells
-     * / cat / well-behaved children; daemon-style children (sleep,
-     * non-tty-aware loops) get force-closed at the deadline.
+     * SIGHUP) and exit on its own before the pump hands the live child
+     * back to the caller to kill. 300 ms is comfortable for shells / cat /
+     * well-behaved children; daemon-style children (sleep, non-tty-aware
+     * loops) are handed back at the deadline. The window measures the
+     * child's SILENCE: every chunk read from the master restarts it, so a
+     * child still writing is never cut off mid-output.
      *
      * The inline stdin-EOF grace of sugar-ssh-server's
      * InProcessTransport became DEFAULT_STDIN_EOF_GRACE_SEC here.

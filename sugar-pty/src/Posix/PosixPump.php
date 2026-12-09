@@ -7,6 +7,8 @@ namespace SugarCraft\Pty\Posix;
 use SugarCraft\Pty\Contract\Child;
 use SugarCraft\Pty\Contract\MasterPty;
 use SugarCraft\Pty\Contract\Pump as PumpContract;
+use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
+use SugarCraft\Pty\Lang;
 use SugarCraft\Pty\PumpOptions;
 
 /**
@@ -28,8 +30,13 @@ use SugarCraft\Pty\PumpOptions;
  * an open, silent STDIN keeps the loop spinning forever. That is deliberate:
  * an interactive PTY session has no legitimate total runtime, and a
  * wall-clock baked into the pump would kill healthy sessions. The caller
- * owns the bound, and has three mechanisms:
+ * owns the bound, and has four mechanisms:
  *
+ * - run()'s `$exitDeadlineSec` — the bound for a caller that wants the
+ *   child's whole output: the run lasts until the child exits, draining the
+ *   master the entire time, and throws a typed
+ *   {@see PumpDeadlineExceededException} if the child is still alive when it
+ *   lapses. Fails loudly instead of hanging; nothing is killed.
  * - {@see PumpOptions::$pumpDeadlineUs} — opt-in per-iteration bound; on
  *   expiry the loop returns as if any other condition fired (child alive →
  *   run() answers -1; nothing is killed, no state destroyed).
@@ -42,6 +49,18 @@ use SugarCraft\Pty\PumpOptions;
  * The same contract binds {@see MultiPump::run()} (which also takes a
  * `run($pumpDeadlineUs)` bound) and the {@see ReactPump} promise (bound by
  * `stop()`/cancellation, or by the same `$pumpDeadlineUs` option).
+ *
+ * ## Draining a live child
+ *
+ * A child that is still writing is never cut off by the stdin-EOF grace: the
+ * grace window measures how long the child has been SILENT since stdin
+ * closed, and every chunk read from the master restarts it. Before, it was
+ * measured from the EOF itself, so a child mid-output (`seq 100000` with
+ * stdin on /dev/null) lost its reader after the grace and the flush window,
+ * the kernel's PTY buffer filled, and the child blocked in a tty write that
+ * nobody would ever drain; a caller that then waited on the child hung with
+ * it. A silent child (`sleep 5` ignoring VEOF) still ends the run at the
+ * grace, as the kill-on-stdin-EOF supervisors rely on.
  */
 final class PosixPump implements PumpContract
 {
@@ -63,6 +82,13 @@ final class PosixPump implements PumpContract
      * run(). Read it through {@see droppedBytes()}.
      */
     private int $droppedBytes = 0;
+
+    /**
+     * Bytes the current {@see run()} has read from the master, reported by
+     * {@see PumpDeadlineExceededException} so a deadline failure says how far
+     * the child got. Reset by every run().
+     */
+    private int $readBytes = 0;
 
     /**
      * How many bytes the most recent {@see run()} read from the master and
@@ -108,11 +134,29 @@ final class PosixPump implements PumpContract
      *              child was supplied but is still running (caller
      *              must kill + wait()).
      *
-     * Carries no internal deadline; callers MUST bound — see the class
-     * docblock "Caller-bounding contract (E717)". When
-     * {@see PumpOptions::$pumpDeadlineUs} is set it acts as a fourth,
-     * caller-supplied exit condition checked once per loop iteration;
-     * expiry never kills the child and never closes the master.
+     * Carries no internal deadline unless `$exitDeadlineSec` is given;
+     * callers MUST bound — see the class docblock "Caller-bounding contract
+     * (E717)". When {@see PumpOptions::$pumpDeadlineUs} is set it acts as a
+     * fourth, caller-supplied exit condition checked once per loop
+     * iteration; expiry never kills the child and never closes the master.
+     *
+     * `$exitDeadlineSec` asks for the child's whole run instead: the stdin-EOF
+     * grace no longer ends the loop while the child is alive, so the master
+     * is drained until the child exits, and then the usual bounded flush
+     * runs. If the child is still alive when the deadline lapses, the tail
+     * produced so far is flushed, the stream modes are restored, and
+     * {@see PumpDeadlineExceededException} is thrown. The child is left
+     * running for the caller to kill and reap. EPIPE on STDOUT and an
+     * earlier `pumpDeadlineUs` still end the run normally (-1 for a live
+     * child).
+     *
+     * @param float|null $exitDeadlineSec seconds the child has to exit, from
+     *                                    the start of this call; needs a
+     *                                    child; null = no exit deadline
+     *
+     * @throws PumpDeadlineExceededException the child outlived `$exitDeadlineSec`
+     * @throws \InvalidArgumentException     `$exitDeadlineSec` is not a finite
+     *                                       number > 0, or there is no child
      *
      * @see portable-pty.Pump.Run()
      */
@@ -122,13 +166,27 @@ final class PosixPump implements PumpContract
         $stdoutStream,
         ?Child $child = null,
         ?PumpOptions $opts = null,
+        ?float $exitDeadlineSec = null,
     ): int {
+        if ($exitDeadlineSec !== null) {
+            if ($child === null) {
+                throw new \InvalidArgumentException(Lang::t('pump.exit_deadline_no_child'));
+            }
+            if (!\is_finite($exitDeadlineSec) || $exitDeadlineSec <= 0.0) {
+                throw new \InvalidArgumentException(Lang::t('pump.exit_deadline_invalid', [
+                    'value' => \var_export($exitDeadlineSec, true),
+                ]));
+            }
+        }
         $opts ??= new PumpOptions();
+        $startedAt = \microtime(true);
+        $exitDeadlineAt = $exitDeadlineSec === null ? null : $startedAt + $exitDeadlineSec;
         // A remainder parked by a previous run() on this instance belongs to
         // that run's master, never this one.
         $this->pendingStdin = '';
         $this->pendingSink = '';
         $this->droppedBytes = 0;
+        $this->readBytes = 0;
 
         // Non-blocking mode is CALLER state on caller-owned streams: the
         // pump borrows it for the duration of one run() and hands it back,
@@ -147,8 +205,9 @@ final class PosixPump implements PumpContract
         // drain starts (an exception out of pump() skips straight to the
         // final delivery, which then gets a window of its own).
         $drainDeadline = null;
+        $exitDeadlineLapsed = false;
         try {
-            $this->pump($master, $stdinStream, $stdoutStream, $child, $opts);
+            $exitDeadlineLapsed = $this->pump($master, $stdinStream, $stdoutStream, $child, $opts, $exitDeadlineAt);
             $drainDeadline = \microtime(true) + $opts->flushDeadlineSec;
             // The drain borrows STDOUT in non-blocking mode: a blocking
             // fwrite to a stalled reader would sit past the deadline, which
@@ -180,6 +239,14 @@ final class PosixPump implements PumpContract
         if ($child === null) {
             return 0;
         }
+        if ($exitDeadlineLapsed && $exitDeadlineSec !== null) {
+            throw PumpDeadlineExceededException::forChild(
+                $exitDeadlineSec,
+                \microtime(true) - $startedAt,
+                $this->readBytes,
+                !$child->exited(),
+            );
+        }
         if ($child->exited()) {
             // exited() with a null code means the status died in someone
             // else's waitpid (Contract\Child::exitCode()'s documented null
@@ -194,19 +261,23 @@ final class PosixPump implements PumpContract
      * Inner pump loop. Exits when:
      *  - child exits,
      *  - STDOUT hits EPIPE (peer closed read end),
-     *  - STDIN reached EOF AND the post-EOF grace window expired
-     *    (child got VEOF + had stdinEofGraceSec to notice;
-     *    if it's still running we force-close the PTY). While stdin
-     *    bytes or the VEOF are still queued behind a full master, each
-     *    successful partial write restarts the grace window, so the
-     *    window is "grace with no progress", never a cut-off mid-drain,
+     *  - STDIN reached EOF AND the post-EOF grace window expired with no
+     *    progress (child got VEOF + had stdinEofGraceSec to notice; the
+     *    caller then kills it). Progress restarts the window: a chunk read
+     *    from the master, or a partial write of stdin bytes or the VEOF still
+     *    queued behind a full master. So the window is "grace with no
+     *    progress", never a cut-off mid-drain or mid-output. Not an exit
+     *    condition at all when `$exitDeadlineAt` is set,
      *  - the optional caller-bound {@see PumpOptions::$pumpDeadlineUs}
      *    has lapsed (E717 — off by default; the loop itself carries no
      *    internal deadline and would otherwise spin while a silent child
-     *    stays alive).
+     *    stays alive),
+     *  - `$exitDeadlineAt` has lapsed with the child alive; reported by
+     *    returning true so run() can throw once the streams are restored.
      *
      * @param resource $stdinStream
      * @param resource $stdoutStream
+     * @return bool true when the loop ended because `$exitDeadlineAt` lapsed
      */
     private function pump(
         MasterPty $master,
@@ -214,7 +285,8 @@ final class PosixPump implements PumpContract
         $stdoutStream,
         ?Child $child,
         PumpOptions $opts,
-    ): void {
+        ?float $exitDeadlineAt = null,
+    ): bool {
         $masterStream = $master->stream();
         $stdinClosed = false;
         $stdinClosedDeadline = 0.0;
@@ -250,16 +322,27 @@ final class PosixPump implements PumpContract
 
         while (true) {
             if ($child !== null && $child->exited()) {
-                return;
+                return false;
             }
 
             if ($pumpDeadlineAt !== null && \microtime(true) >= $pumpDeadlineAt) {
-                return;
+                return false;
             }
 
-            if ($stdinClosed && \microtime(true) > $stdinClosedDeadline) {
-                return;
+            if ($exitDeadlineAt !== null && \microtime(true) >= $exitDeadlineAt) {
+                return true;
             }
+
+            // A lapsed grace does not end the run on its own: bytes the child
+            // wrote while this loop was busy elsewhere (a slow recorder, a
+            // slow sink, a descheduled process) may be waiting in the master,
+            // and a child blocked on a full PTY counts as silent only if
+            // nothing is there. So poll once without waiting, and leave only
+            // if this pass makes no progress (checked at the bottom).
+            $graceLapsed = $exitDeadlineAt === null
+                && $stdinClosed
+                && \microtime(true) > $stdinClosedDeadline;
+            $progress = false;
 
             // Back-pressure: while a write remainder is parked, stop reading
             // stdin (it would only grow the remainder) and watch the master
@@ -278,17 +361,20 @@ final class PosixPump implements PumpContract
                 $w = $draining ? [$masterStream] : null;
             }
             $e = null;
-            $ready = PosixMasterPty::retryOnEintr($r, $w, $e, 0, $opts->selectTimeoutUs);
+            $ready = PosixMasterPty::retryOnEintr($r, $w, $e, 0, $graceLapsed ? 0 : $opts->selectTimeoutUs);
 
             if ($ready === false) {
                 // A select FAILURE (not EINTR — retryOnEintr absorbs those)
                 // is treated as a stop, not an error channel: the classic
                 // cause is EBADF from a stream the caller closed mid-run.
                 // run() still flushes and restores modes on this path.
-                return;
+                return false;
             }
 
             if ($ready === 0) {
+                if ($graceLapsed) {
+                    return false; // silent for the whole grace window
+                }
                 if ($opts->onIdle !== null) {
                     ($opts->onIdle)();
                 }
@@ -313,7 +399,7 @@ final class PosixPump implements PumpContract
             if ($w !== null && \in_array($stdoutStream, $w, true) && $this->pendingSink !== '') {
                 $written = @\fwrite($stdoutStream, $this->pendingSink);
                 if ($written === false) {
-                    return; // EPIPE: the reader is gone
+                    return false; // EPIPE: the reader is gone
                 }
                 if ($written > 0) {
                     $this->pendingSink = (string) \substr($this->pendingSink, $written);
@@ -323,12 +409,14 @@ final class PosixPump implements PumpContract
             if ($w !== null && \in_array($masterStream, $w, true)) {
                 if ($this->drainPendingStdin($master, $opts) > 0 && $stdinClosed) {
                     $stdinClosedDeadline = \microtime(true) + $opts->stdinEofGraceSec;
+                    $progress = true;
                 }
                 if ($veofOwed !== '' && $this->pendingStdin === '') {
                     $before = \strlen($veofOwed);
                     $veofOwed = $this->writeVeof($masterStream, $veofOwed);
                     if (\strlen($veofOwed) < $before) {
                         $stdinClosedDeadline = \microtime(true) + $opts->stdinEofGraceSec;
+                        $progress = true;
                     }
                 }
             }
@@ -344,10 +432,23 @@ final class PosixPump implements PumpContract
                             : $this->writeVeof($masterStream, $opts->veof);
                     }
                 } elseif ($stream === $masterStream) {
-                    if (!$this->pumpMasterToStdout($master, $stdoutStream, $opts)) {
-                        return;
+                    $read = $this->pumpMasterToStdout($master, $stdoutStream, $opts);
+                    if ($read < 0) {
+                        return false;
+                    }
+                    if ($read > 0 && $stdinClosed) {
+                        // Output is progress: the child is working, not
+                        // ignoring the end of input.
+                        $stdinClosedDeadline = \microtime(true) + $opts->stdinEofGraceSec;
+                        $progress = true;
                     }
                 }
+            }
+
+            // The no-wait poll above found nothing to move: the child has
+            // been silent for the whole grace window.
+            if ($graceLapsed && !$progress) {
+                return false;
             }
         }
     }
@@ -441,6 +542,7 @@ final class PosixPump implements PumpContract
                 \usleep(20_000);
                 continue;
             }
+            $this->readBytes += \strlen($tail);
             // Tee the tail like the main loop does: a child that exits before
             // the loop's first read hands ALL of its output to this drain.
             if ($opts->recorder !== null) {
@@ -502,17 +604,19 @@ final class PosixPump implements PumpContract
 
     /**
      * @param resource $stdoutStream
-     * @return bool false if STDOUT hit EPIPE (caller should exit pump)
+     * @return int bytes read from the master (0 when nothing was there), or
+     *             -1 if STDOUT hit EPIPE (caller should exit pump)
      */
     private function pumpMasterToStdout(
         MasterPty $master,
         $stdoutStream,
         PumpOptions $opts,
-    ): bool {
+    ): int {
         $bytes = $master->read($opts->chunkBytes);
         if ($bytes === null || $bytes === '') {
-            return true;
+            return 0;
         }
+        $this->readBytes += \strlen($bytes);
         // Recorder tap: record output BEFORE the fwrite to stdout
         // so a partial-write at exit doesn't leave the cassette ahead
         // of what the terminal actually saw — better to over-record
@@ -524,7 +628,7 @@ final class PosixPump implements PumpContract
         $written = @\fwrite($stdoutStream, $bytes);
         if ($written === false) {
             $this->droppedBytes += \strlen($bytes);
-            return false; // EPIPE: the reader is gone
+            return -1; // EPIPE: the reader is gone
         }
         if ($written < \strlen($bytes)) {
             // Short write: the remainder is OWED, not lost. Back-pressure
@@ -532,7 +636,7 @@ final class PosixPump implements PumpContract
             // catches up.
             $this->pendingSink = (string) \substr($bytes, $written);
         }
-        return true;
+        return \strlen($bytes);
     }
 
     // Design note — SIGWINCH detection lives in the consumer:
