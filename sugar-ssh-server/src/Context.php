@@ -4,9 +4,24 @@ declare(strict_types=1);
 
 namespace SugarCraft\SshServer;
 
+use SugarCraft\Async\CancellationSource;
+
 /**
  * Immutable context object carrying cancellation, deadlines, and
  * key-value metadata across the middleware chain.
+ *
+ * The cancellation signal rides {@see CancellationSource} from
+ * sugar-async (audit sugar-ssh-server P1-7c): every cancelable node
+ * owns exactly one source, created at node birth, and a cancel marks
+ * it. The parent chain itself stays this class's own geometry —
+ * sources are not hierarchical, so the upward walk in
+ * {@see deadNode()} is what carries a cancel from an ancestor into
+ * every context derived below it. Deadlines stay a polled
+ * {@see \DateTimeImmutable}: enforcement here is cooperative at
+ * synchronous iteration boundaries (there is no event loop to arm a
+ * loop-based timer against), which is precisely why the sugar-async
+ * deadline primitives (LoopDeadline, the Timeouts combinators) are
+ * NOT borrowed for this surface.
  *
  * Mirrors Go's context.Context — each `with*()` method returns a new
  * Context derived from the receiver, forming a parent chain. Callers
@@ -25,7 +40,16 @@ namespace SugarCraft\SshServer;
  */
 final class Context
 {
-    private bool $cancelled = false;
+    /**
+     * This node's cancellation signal, or null on an inert node.
+     *
+     * A node is cancelable exactly when it owns a source: cancelable
+     * nodes get one at construction, never shared with their parent
+     * (a derived cancel must not reach upward). The bool field and
+     * hand-rolled flag this replaced were the hand-rolled surface
+     * audit P1-7c asked for.
+     */
+    private readonly ?CancellationSource $source;
 
     private ?\Throwable $cancelErr = null;
 
@@ -37,7 +61,9 @@ final class Context
         private readonly array $ownValues,
         private readonly ?\DateTimeImmutable $deadline,
         private readonly bool $cancelable,
-    ) {}
+    ) {
+        $this->source = $cancelable ? CancellationSource::new() : null;
+    }
 
     /**
      * Root context — never done, no values, not cancelable.
@@ -122,11 +148,11 @@ final class Context
      */
     public function cancel(?\Throwable $reason = null): bool
     {
-        if (!$this->cancelable) {
+        if ($this->source === null) {
             return false;
         }
-        $this->cancelled = true;
         $this->cancelErr = $reason ?? new CancellationException();
+        $this->source->cancel();
 
         return true;
     }
@@ -162,7 +188,7 @@ final class Context
         if ($dead->cancelErr !== null) {
             return $dead->cancelErr;
         }
-        if ($dead->cancelled) {
+        if ($dead->source !== null && $dead->source->isCancelled()) {
             return new CancellationException();
         }
         return new DeadlineExceededException();
@@ -198,7 +224,7 @@ final class Context
     {
         $now = new \DateTimeImmutable();
         for ($node = $this; $node !== null; $node = $node->parent) {
-            if ($node->cancelled) {
+            if ($node->source !== null && $node->source->isCancelled()) {
                 return $node;
             }
             if ($node->deadline !== null && $node->deadline < $now) {
