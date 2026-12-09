@@ -19,7 +19,7 @@ use SugarCraft\Image\Codec\RawRgba;
  * 16-bit, interlaced, a malformed or CRC-failing stream, a palette index past
  * PLTE — yields null so the caller can fall back to GD, which handles those
  * shapes. The chunk walk, the streamed inflate ({@see PngScanlineStream}),
- * the scanline unfilter and the colour expansion are shared with
+ * the scanline unfilter and the color expansion are shared with
  * ApngDecoder's frame path rather than kept as a second copy, and
  * {@see verify()} checks a whole stream through the same walk and inflate
  * without building pixels.
@@ -137,7 +137,7 @@ final class PngPixels
                     $stream->feed($chunk['data']);
                 } elseif ($type === 'PLTE' || $type === 'tRNS') {
                     // PNG places both before the image data (ISO 15948 §5.6). One
-                    // after it cannot recolour rows already decoded, so the file
+                    // after it cannot recolor rows already decoded, so the file
                     // is declined rather than decoded with half its palette.
                     if ($stream !== null) {
                         return null;
@@ -165,14 +165,14 @@ final class PngPixels
      * Check a PNG stream end to end without building any pixels.
      *
      * Walks every chunk and checks its CRC; requires IHDR first, a PLTE where
-     * the colour type needs one, one unbroken run of IDAT and a closing IEND;
+     * the color type needs one, one unbroken run of IDAT and a closing IEND;
      * refuses an unknown critical chunk; inflates the image data and checks
      * that it comes to exactly the size the IHDR geometry declares, with a
      * valid filter byte on every scanline. For an APNG (an acTL before the
      * image data) the fcTL and fdAT sequence numbers, each frame's region and
      * inflated size, and the declared frame count are checked too.
      *
-     * Every bit depth, colour type and Adam7 interlace the PNG standard allows
+     * Every bit depth, color type and Adam7 interlace the PNG standard allows
      * is accepted, so a file {@see decode()} declines can still verify.
      *
      * Bounded: the declared pixel count is held to $maxPixels (per frame, and

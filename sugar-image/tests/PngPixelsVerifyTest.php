@@ -219,7 +219,7 @@ final class PngPixelsVerifyTest extends TestCase
         self::assertRefused($png, 'must not carry a PLTE');
     }
 
-    public function testABitDepthTheColourTypeDoesNotAllowIsRefused(): void
+    public function testABitDepthTheColorTypeDoesNotAllowIsRefused(): void
     {
         self::assertRefused(self::SIG . self::ihdr(2, 2, 6, 4) . self::chunk('IDAT', (string) gzcompress(self::validRaw())) . self::chunk('IEND', ''), 'bit depth 4');
     }

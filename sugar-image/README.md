@@ -379,7 +379,7 @@ they decode or fetch:
   zlib stream that is corrupt, truncated, or inflates to anything but the exact
   size the IHDR geometry declares, or a scanline filter byte past 4. An APNG
   also gets its fcTL/fdAT sequence numbers, frame regions, frame streams and
-  frame count checked. Every bit depth, colour type and interlace the standard
+  frame count checked. Every bit depth, color type and interlace the standard
   allows passes, so a file `decode()` declines can still verify. It is bounded:
   the pixel budget (per frame and summed over an APNG's frames) and the 64 MiB
   inflated-bytes ceiling are read from the headers before any inflate, and the

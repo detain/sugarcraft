@@ -15,7 +15,7 @@ namespace SugarCraft\Image;
  * APNG specification) also gets its sequence numbers, frame regions, frame
  * streams and declared frame count checked.
  *
- * Mirrors no upstream: SugarCraft's PNG validator, modelled on the checks
+ * Mirrors no upstream: SugarCraft's PNG validator, modeled on the checks
  * libpng applies while reading.
  *
  * @internal Use {@see PngPixels::verify()}.
@@ -25,10 +25,10 @@ final class PngVerifier
     /** PNG signature — the fixed 8 bytes every PNG stream opens with. */
     private const SIGNATURE = "\x89PNG\r\n\x1a\n";
 
-    /** Allowed bit depths per colour type (ISO 15948 §11.2.2, table 11.1). */
+    /** Allowed bit depths per color type (ISO 15948 §11.2.2, table 11.1). */
     private const DEPTHS = [0 => [1, 2, 4, 8, 16], 2 => [8, 16], 3 => [1, 2, 4, 8], 4 => [8, 16], 6 => [8, 16]];
 
-    /** Samples per pixel per colour type. */
+    /** Samples per pixel per color type. */
     private const CHANNELS = [0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4];
 
     /** The largest PNG dimension, 2^31 - 1 (ISO 15948 §11.2.2). */
