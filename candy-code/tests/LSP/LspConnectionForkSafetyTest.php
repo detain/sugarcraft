@@ -36,6 +36,15 @@ final class LspConnectionForkSafetyTest extends TestCase
     private const REQUEST_TIMEOUT = 5.0;
 
     /**
+     * Safety net for the deterministic waits: every wait below spins on a
+     * real signal (shared phase, consumed-byte accounting, stream
+     * readability). The bound only fires when that signal never arrives —
+     * which is itself the property breaking — so it fails loudly rather
+     * than papering over a lost fork handshake.
+     */
+    private const WAIT_TIMEOUT = 5.0;
+
+    /**
      * Single-threaded Content-Length server. Replies are QUEUED with a random
      * delay, so they may leave in a different order than the requests came in.
      *
@@ -232,7 +241,10 @@ final class LspConnectionForkSafetyTest extends TestCase
         $connection = $this->connection();
 
         $victim = $this->forkReporting(static fn (): string => self::n($connection->sendRequest('test/slow', null)));
-        usleep(200_000);
+        $this->waitFor(
+            fn (): bool => $this->sharedState()->phase === LspExchangeState::PHASE_READING,
+            'the victim registering its read'
+        );
         $this->kill($victim);
 
         $next = $this->forkReporting(static fn (): string => self::n($connection->sendRequest('test/fast', null)));
@@ -248,14 +260,39 @@ final class LspConnectionForkSafetyTest extends TestCase
         $connection = $this->connection();
 
         // The fixture writes the first half of the reply at once and the rest
-        // 500 ms later: at 250 ms the victim has consumed half a frame. The
-        // orphaned second half is then waiting in the pipe AHEAD of the next
-        // caller's reply — the stream starts mid-frame.
+        // 500 ms later. The waits below observe real events instead of
+        // guessing durations: the victim marks its read in the shared state,
+        // and the victim's rchar counter jumps by a full chunk the moment it
+        // consumes the first half (Linux /proc; measured creep from the
+        // per-tick bookkeeping is a couple of bytes, so the 200-byte floor
+        // discriminates cleanly). Where /proc is unavailable the legacy
+        // settle stands — no event channel exists there. The kill then lands
+        // while the second half is still due, so it waits in the pipe AHEAD
+        // of the next caller's reply — the stream starts mid-frame.
         $victim = $this->forkReporting(static fn (): string => self::n($connection->sendRequest('test/split', null)));
-        usleep(250_000);
+        $this->waitFor(
+            fn (): bool => $this->sharedState()->phase === LspExchangeState::PHASE_READING,
+            'the victim registering its read'
+        );
+        $consumedAt = $this->victimReadBytes($victim);
+        if ($consumedAt !== null) {
+            $this->waitFor(
+                fn (): bool => ($this->victimReadBytes($victim) ?? $consumedAt) >= $consumedAt + 200,
+                'the victim consuming the first half of the split reply'
+            );
+        } else {
+            usleep(250_000);
+        }
         $this->kill($victim);
         self::assertSame(LspExchangeState::PHASE_READING, $this->sharedState()->phase, 'the victim must die mid-read');
-        usleep(400_000);
+        // The orphaned second half must actually be IN the pipe before the
+        // parent's next request, so the parent's own reader is the one that
+        // absorbs it. With the victim dead, the parent's probe is the only
+        // watcher — this wait has no competitor to race.
+        $this->waitFor(
+            fn (): bool => $this->stdoutHasBytes(),
+            'the orphaned second half arriving in the pipe'
+        );
 
         self::assertSame('fast', self::n($connection->sendRequest('test/fast', null)));
         self::assertSame('again', self::n($connection->sendRequest('test/echo', ['n' => 'again'])));
@@ -274,7 +311,20 @@ final class LspConnectionForkSafetyTest extends TestCase
 
             return 'sent';
         });
-        usleep(300_000);
+        // The victim's writer records per-chunk progress to the shared state
+        // and re-arms in the writable-select gap between chunks; that
+        // observable triple — frame owed, bytes accounted written, nothing
+        // mid-syscall — IS the 'blocked part-way through the frame' state.
+        // The 0.8 s stall keeps it held long enough to witness without racing
+        // the kill.
+        $this->waitFor(
+            function (): bool {
+                $state = $this->sharedState();
+
+                return $state->owesFrame() && $state->frameWritten > 0 && !$state->frameInflight;
+            },
+            'the victim blocked part-way through its frame'
+        );
         $this->kill($victim);
         $left = $this->sharedState();
         self::assertTrue($left->owesFrame(), 'the victim must die part-way through its frame');
@@ -743,6 +793,45 @@ final class LspConnectionForkSafetyTest extends TestCase
         self::assertInstanceOf(LspExchangeLock::class, $lock);
 
         return $lock->load();
+    }
+
+    /**
+     * Deterministic wait: spin on a real signal — shared exchange phase,
+     * consumed-byte accounting, or pipe readability — until it arrives.
+     * WAIT_TIMEOUT is only a safety net; overrun means the signal never
+     * came, which is the property breaking, so it fails loudly.
+     */
+    private function waitFor(callable $signal, string $what, float $timeout = self::WAIT_TIMEOUT): void
+    {
+        $deadline = hrtime(true) + (int) ($timeout * 1_000_000_000);
+        while (!$signal()) {
+            if (hrtime(true) >= $deadline) {
+                $this->fail("waited {$timeout}s for {$what} — the signal never arrived");
+            }
+            usleep(500);
+        }
+    }
+
+    /** Are the child's stdout bytes currently sitting unread in the pipe? */
+    private function stdoutHasBytes(): bool
+    {
+        $pipes = (new \ReflectionProperty(LspConnection::class, 'pipes'))->getValue($this->connection());
+        self::assertIsArray($pipes);
+        $read = [$pipes[1]];
+        $write = $except = null;
+
+        return @stream_select($read, $write, $except, 0, 0) === 1;
+    }
+
+    /** Bytes the given pid has read() so far (Linux accounting), or null. */
+    private function victimReadBytes(int $pid): ?int
+    {
+        $io = @file_get_contents("/proc/{$pid}/io");
+        if ($io === false || preg_match('/^rchar:\s*(\d+)$/m', $io, $m) !== 1) {
+            return null;
+        }
+
+        return (int) $m[1];
     }
 
     private static function n(LspResponse $response): string
