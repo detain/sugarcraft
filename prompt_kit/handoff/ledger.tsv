@@ -25,3 +25,7 @@ CC2-POINTER	f5a430f0	a73cb0f7e2..a73cb0f7e2	LANDED	2026-12-10	pointer zones disp
 P3-4b	8ca123d3	791a74576e..791a74576e	LANDED	2026-12-10	EditMatcher chain extracted into sugar-diff, P3-4 leg 3 (1 pick; sub-step, no plan row; chain-21)
 P3-2	c203c041	b7fe456c53..6ce28d1936	LANDED	2026-12-10	GifEncoder dirty-rect + cached renderer + BMP palette/bpp fixes + LZW pin (7 picks; chain-21)
 P2-6	24f27dbb	6ee1ed5c5e..a08b0c963e	LANDED	2026-12-10	P2-6 PARTIAL: facade-deletion landed; feature legs open (2 picks; chain-21)
+P3-10	651de638	d0d68d75c4..81333beaa4	LANDED	2026-12-09	SseReader/JsonLinesReader moved to sugar-async + consumers re-pointed + no-BC deletions (8 picks; chain-22; TSV-STALE 10 cc/tests/Async durations rows E1)
+IMG-MICRO	216da4a4	55b7390702..bf5a434503	LANDED	2026-12-09	sugar-image fdAT frame-0 refusal + candy-code non-seekable damaged-PNG door pin (2 picks; chain-22; no plan row)
+D20	7d830f91	6935524ad3..ff3b682b35	LANDED	2026-12-09	D20 ff3b682b WAL+sidecar discipline (negative pins structural; throw-arm behavioral sim documented-unsimulable) (5 picks; chain-22; durations row-165 17→22 E1)
+P1-7c-scriptui	076d78da	75a7a52bef..5226ee6baa	LANDED	2026-12-09	TimeoutGuard via CancellationSource; spin deadline on guard token; token-shaped contract pinned (3 picks; chain-22)

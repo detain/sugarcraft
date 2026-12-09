@@ -80,7 +80,7 @@ VERIFY-PACK; and 2 are BLOCKED-WIN (P1-5d and E2).
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | P1-7c-cc1 | candy-code `Backend/CancellationToken.php` replaced by sugar-async `CancellationSource` and its token. | **36 src files**: `Backend/*` (11), `Backend.php`, `Host/*` (11, SessionHost, TurnController, TurnRunner, CompactionService), `Chat.php`, `Chat/Handlers/{HandlesKeys,HandlesPointer,HandlesRunControl,HandlesSessionSurface,HandlesTurnCompletion}.php`, `App/{BackendToolEventsMsg,BangShellResultMsg}.php`, `Commands/BangShell.php`, `Permissions/PermissionPrompt.php`, `Protocol/Methods/MediaMethods.php`, `Workflows/WorkflowEngine*.php`; **145 test files**. Holds cc-1, cc-5 (Host) and **cc-2h** (Chat hot spots). | P1-7 (done `052c068150`) | L | LANDED 2026-12-10 d2fbc80abc..cf0e53e163 |
-| P1-7c-scriptui | `candy-scriptui/src/Runtime/TimeoutGuard.php` onto CancellationSource | app:candy-scriptui | P1-7 | S | OPEN |
+| P1-7c-scriptui | `candy-scriptui/src/Runtime/TimeoutGuard.php` onto CancellationSource | app:candy-scriptui | P1-7 | S | LANDED 2026-12-09 076d78da23 (chain-22, 3 picks) |
 | P1-7c-sql | `candy-sql/src/Admin/{CancellableQuery,QueryTimeout,QueryCancelledException}.php` | app:candy-sql | P1-7 | S | LANDED 2026-12-10 55664a3a2b (chain-21, 5 picks) |
 | P1-7c-ssh | `sugar-ssh-server/src/Context.php` replaced | lib:sugar-ssh-server | P1-7, A4 (same lane) | S | OPEN |
 | P1-8c-ssh | InProcessTransport teardown on sugar-pty TerminationPolicy | lib:sugar-ssh-server | P1-7c-ssh (same lane) | S | VERIFY |
@@ -141,7 +141,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-9c-cc1 | candy-code `Tools/BuiltIn/{Glob,Grep}.php`, `Tools/IgnoreRules.php` | cc-1 (Tools) | P3-9 | S | OPEN |
 | P3-9c-cc4 | candy-code `Context/RuleLoader.php` | cc-4 | P3-9 | S | OPEN |
 | P3-9c-codetime | `Ignore/SugarTrackIgnore.php` deleted | app:candy-codetime | P3-9 | S | OPEN |
-| P3-10 | `SseReader` and the JSON-lines reader in sugar-async (moved out of sugar-mcp-client) | lib:sugar-async, lib:sugar-mcp-client | none | M | OPEN |
+| P3-10 | `SseReader` and the JSON-lines reader in sugar-async (moved out of sugar-mcp-client) | lib:sugar-async, lib:sugar-mcp-client | none | M | LANDED 2026-12-09 651de638ed (chain-22, 8 picks) |
 | P3-10c-cc3 | candy-code `Providers/{CustomProvider,SglangProvider,SseData}.php`, `Providers/Concerns/{OpenAiResponsesWire,AnthropicMessagesWire}.php` | cc-3 | P3-10, CC3-REST (same lane) | M | OPEN |
 | ASYNC-FW (new, from D25) | file-watch primitive in sugar-async (stat or inotify with backoff) | lib:sugar-async | P3-10 (same lane) | M | OPEN |
 | P3-11 | sugar-charts absorbs the dashboard chart family, `BrailleGrid`, the Sparkline family | lib:sugar-charts | none (C2 done) | L | LANDED 2026-12-09 3194a3533f224dc0aa6259aa96e71af705a3dc08 |
@@ -235,7 +235,7 @@ phlix.
 
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
-| D20 | `candy-code/src/Session/EnhancedSessionStore.php`: `PRAGMA journal_mode=WAL` and `synchronous=NORMAL` on open, with a test for each; document the -wal/-shm files and the network-filesystem caveat in the matching `candy-code/docs/*.md` | cc-5 (Session) | none | S | OPEN |
+| D20 | `candy-code/src/Session/EnhancedSessionStore.php`: `PRAGMA journal_mode=WAL` and `synchronous=NORMAL` on open, with a test for each; document the -wal/-shm files and the network-filesystem caveat in the matching `candy-code/docs/*.md` | cc-5 (Session) | none | S | LANDED 2026-12-09 7d830f9150 (chain-22, 5 picks) |
 | K-FIX | `candy-code/tests/LSP/LspConnectionForkSafetyTest.php`: replace the wall-clock wait with a deterministic event or loop-tick wait | cc-4 (LSP tests) | none | S | LANDED 2026-12-10 b1e2296b88 (chain-21, 3 picks; verdicts KFIXFF/K-FIX_F_FIX naming live tips) |
 | F-FIX | `candy-code/tests/Host/Commands/ShellsCommandTest.php`: relay-attach poll raised to 500 ticks (about 5 s), keep `drainLoop()`. Product `RELAY_ATTACH_BUDGET_MS` stays 2000. | cc-5 (tests) | none | S | OPEN |
 | G | record in `reviews/UPSTREAM-PLAN.md` that the CC5-1 thunk starts one tick later by design. No code. | orchestrator only (plan file) | none | XS | OPEN |
