@@ -119,7 +119,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | OPEN |
 | P3-2c-vcr | vcr `PhpGifEncoder` replaced | app:candy-vcr | P3-2, P3-1c-vcr | S | OPEN |
 | P3-3 | sugar-video `renderDirect` via `GraphicsFrameSession`, `frameAtCmd`, async decoder | lib:sugar-video | none (P1-13 done) | M | OPEN |
-| P3-4 | sugar-diff Myers, `Intraline`, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | OPEN |
+| P3-4 | sugar-diff Myers, `Intraline`, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | Status: DONE on master at 661a4bb4ba5b611f14394b1a39eb0712baca2bc4 (landed 2026-12-09 by P3-4 lander) |
 | P3-4c-cc1 | candy-code `Tools/Concerns/BuildsUnifiedDiff.php`, `Tools/Edit/*Matcher.php`, `PatchParser` | cc-1 (Tools) | P3-4 | M | OPEN |
 | P3-4c-cc2 | candy-code `Tui/Renderer.php` diff rows, `Tui/DiffGutter.php` onto DiffPainter | **cc-2h** | P3-4, CC2-CHAT | M | OPEN |
 | P3-4c-git | candy-git `DiffViewer`, `Renderer` diff, `Patch` | app:candy-git | P3-4, DISC-GIT-1 | M | OPEN |
