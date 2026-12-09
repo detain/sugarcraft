@@ -18,8 +18,11 @@ use SugarCraft\Image\Codec\RawRgba;
  * 0 (gray), 2 (RGB), 3 (palette), 4 (gray+alpha) and 6 (RGBA). Anything else —
  * 16-bit, interlaced, a malformed or CRC-failing stream, a palette index past
  * PLTE — yields null so the caller can fall back to GD, which handles those
- * shapes. The chunk walk, scanline unfilter and colour expansion are shared
- * with ApngDecoder's frame path rather than kept as a second copy.
+ * shapes. The chunk walk, the streamed inflate ({@see PngScanlineStream}),
+ * the scanline unfilter and the colour expansion are shared with
+ * ApngDecoder's frame path rather than kept as a second copy, and
+ * {@see verify()} checks a whole stream through the same walk and inflate
+ * without building pixels.
  */
 final class PngPixels
 {
@@ -71,6 +74,11 @@ final class PngPixels
      * for tens of seconds. Call this off the event loop, or pass a lower
      * $maxPixels, when the bytes come from an untrusted user.
      *
+     * Memory: the image data is inflated in slices and each scanline becomes
+     * RGBA as it lands, so the peak is the RGBA output plus one chunk and one
+     * inflate slice; the joined IDAT payload and the inflated scanlines are
+     * never held whole. A PLTE or tRNS after the image data declines the file.
+     *
      * @param int $maxPixels Largest width×height accepted. A non-positive value
      *                       declines every image.
      */
@@ -81,93 +89,125 @@ final class PngPixels
         }
 
         try {
-            // Walk incrementally and keep only what is read back: IHDR, the first
-            // PLTE and tRNS, and the IDAT payload. Retaining every chunk would let
-            // a stream of tiny ancillary chunks cost roughly 400 bytes of PHP array
-            // per chunk, far more than the input it came in.
-            $kept = [];
-            $seen = [];
-            $idat = '';
-            foreach (self::iterChunks($bytes, 8) as $chunk) {
+            // One pass over the chunks, keeping only what is read back: IHDR, the
+            // first PLTE and tRNS, and the RGBA rows. Each IDAT payload is
+            // inflated as it is reached and each scanline is turned into RGBA as
+            // it lands, so neither the joined IDAT payload nor the inflated
+            // scanlines are ever held whole: the peak is the RGBA output plus one
+            // chunk and one inflate slice.
+            $ihdr = null;
+            $plte = null;
+            $trns = null;
+            $stream = null;
+            $rgba = '';
+            foreach (self::chunks($bytes, 8) as $chunk) {
                 $type = $chunk['type'];
-                if ($kept === []) {
+                if ($ihdr === null) {
                     if ($type !== 'IHDR') {
                         return null;
                     }
-                    $kept[] = $chunk;
-                } elseif ($type === 'IDAT') {
-                    $idat .= $chunk['data'];
-                } elseif (($type === 'PLTE' || $type === 'tRNS') && !isset($seen[$type])) {
-                    $seen[$type] = true;
-                    $kept[] = $chunk;
+                    $ihdr = self::parseIhdr($chunk['data']);
+                    if (!self::fitsCaps($ihdr[0], $ihdr[1], $ihdr[2], $maxPixels)) {
+                        return null;
+                    }
+
+                    continue;
+                }
+
+                if ($type === 'IDAT') {
+                    if ($stream === null) {
+                        [$width, $height, $channels, $colorType] = $ihdr;
+                        $palette = $plte === null ? [] : self::parsePalette([$plte]);
+                        $alpha = $trns === null ? [] : self::parseTrns([$trns]);
+                        if ($colorType === 3 && $palette === []) {
+                            return null;
+                        }
+                        $stream = self::rgbaRowStream(
+                            $width,
+                            $height,
+                            $channels,
+                            $colorType,
+                            $palette,
+                            $alpha,
+                            static function (string $row) use (&$rgba): void {
+                                $rgba .= $row;
+                            },
+                        );
+                    }
+                    $stream->feed($chunk['data']);
+                } elseif ($type === 'PLTE' || $type === 'tRNS') {
+                    // PNG places both before the image data (ISO 15948 §5.6). One
+                    // after it cannot recolour rows already decoded, so the file
+                    // is declined rather than decoded with half its palette.
+                    if ($stream !== null) {
+                        return null;
+                    }
+                    if ($type === 'PLTE') {
+                        $plte ??= $chunk;
+                    } else {
+                        $trns ??= $chunk;
+                    }
                 }
             }
-            if ($kept === []) {
-                return null;
-            }
 
-            [$width, $height, $channels, $colorType] = self::parseIhdr($kept[0]['data']);
-            if ($width < 1 || $height < 1 || $width > self::HARD_MAX_DIM || $height > self::HARD_MAX_DIM) {
+            if ($ihdr === null || $stream === null) {
                 return null;
             }
-            // Dimensions are bounded above, so the product cannot overflow int.
-            if ($width * $height > $maxPixels) {
-                return null;
-            }
-            // Gate on the scanline bytes the inflate would produce, for every colour
-            // type. A pixel count alone would admit a 4096² RGBA frame (64 MiB of
-            // samples plus filter bytes) that the raw budget declines.
-            if ($height * ($width * $channels + 1) > self::MAX_RAW_BYTES) {
-                return null;
-            }
-            // The RGBA8 output is 4 bytes per pixel whatever the source channels, so
-            // gray, gray+alpha and palette images expand past their scanlines. Gate
-            // on it before the inflate, or a large gray still exhausts memory_limit,
-            // a fatal that the catch below cannot intercept.
-            if ($width * $height * 4 > self::MAX_RAW_BYTES) {
-                return null;
-            }
+            $stream->finish();
 
-            if ($idat === '') {
-                return null;
-            }
-
-            $palette = self::parsePalette($kept);
-            $trns = self::parseTrns($kept);
-            if ($colorType === 3 && $palette === []) {
-                return null;
-            }
-
-            $rgba = self::inflateAndUnfilter($idat, $width, $height, $channels, $colorType, $palette, $trns);
-
-            return RawRgba::new($width, $height, $rgba);
+            return RawRgba::new($ihdr[0], $ihdr[1], $rgba);
         } catch (\InvalidArgumentException) {
             return null;
         }
     }
 
-    // ─── Shared primitives (also driven by ApngDecoder) ─────────────────────
+    /**
+     * Check a PNG stream end to end without building any pixels.
+     *
+     * Walks every chunk and checks its CRC; requires IHDR first, a PLTE where
+     * the colour type needs one, one unbroken run of IDAT and a closing IEND;
+     * refuses an unknown critical chunk; inflates the image data and checks
+     * that it comes to exactly the size the IHDR geometry declares, with a
+     * valid filter byte on every scanline. For an APNG (an acTL before the
+     * image data) the fcTL and fdAT sequence numbers, each frame's region and
+     * inflated size, and the declared frame count are checked too.
+     *
+     * Every bit depth, colour type and Adam7 interlace the PNG standard allows
+     * is accepted, so a file {@see decode()} declines can still verify.
+     *
+     * Bounded: the declared pixel count is held to $maxPixels (per frame, and
+     * across an APNG's frames as {@see ApngDecoder::decode()} holds it) and
+     * each image stream's inflated size to {@see MAX_RAW_BYTES}, both from the
+     * headers before any inflate runs. The inflate is streamed and no RGBA is
+     * built, so a verify holds one chunk and one inflate slice at a time,
+     * whatever the image size. The RGBA ceiling of {@see decode()} does not
+     * apply, because nothing here is expanded to RGBA.
+     *
+     * Not checked: palette indexes past PLTE and the content of ancillary
+     * chunks, which the standard leaves to the decoder.
+     *
+     * @param int $maxPixels Largest width×height accepted; a non-positive
+     *                       value lifts the pixel ceiling, never the byte one.
+     * @throws \InvalidArgumentException naming the first defect found
+     */
+    public static function verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void
+    {
+        PngVerifier::verify($bytes, $maxPixels);
+    }
+
+    // ─── Shared primitives (also driven by ApngDecoder and PngVerifier) ─────
 
     /**
-     * Walk length-prefixed PNG chunks, verifying each CRC.
+     * Walk length-prefixed PNG chunks, verifying each CRC, one chunk at a time
+     * so a caller that keeps only part of the stream never holds the whole
+     * chunk list. `start` is the offset of the chunk's data in $bytes. The walk
+     * stops after IEND, or at the end of the bytes when there is none.
      *
-     * @return list<array{type: string, data: string}>
+     * @return \Generator<int, array{type: string, data: string, start: int}>
      * @throws \InvalidArgumentException  on a truncated stream or a bad CRC
      * @internal Shared PNG container primitive (see {@see PngPixels}).
      */
-    public static function walkChunks(string $bytes, int $offset): array
-    {
-        return iterator_to_array(self::iterChunks($bytes, $offset), false);
-    }
-
-    /**
-     * Yield the chunks of {@see walkChunks()} one at a time, so a caller that
-     * keeps only part of the stream never holds the whole chunk list.
-     *
-     * @return \Generator<int, array{type: string, data: string}>
-     * @throws \InvalidArgumentException  on a truncated stream or a bad CRC
-     */
-    private static function iterChunks(string $bytes, int $offset): \Generator
+    public static function chunks(string $bytes, int $offset): \Generator
     {
         $len = strlen($bytes);
 
@@ -197,11 +237,17 @@ final class PngPixels
             $data = substr($bytes, $dataStart, $dataLen);
             $crcUn = unpack('N', substr($bytes, $crcStart, 4));
             $storedCrc = $crcUn === false ? 0 : $crcUn[1];
-            if ($storedCrc !== crc32($type . $data)) {
+            // Hashed in two updates, not over `$type . $data`: the join would
+            // copy a multi-megabyte IDAT payload a second time.
+            $crc = hash_init('crc32b');
+            hash_update($crc, $type);
+            hash_update($crc, $data);
+            if ($storedCrc !== (int) hexdec(hash_final($crc))) {
                 throw new \InvalidArgumentException(Lang::t('apng.bad_chunk_crc', ['type' => $type]));
             }
 
-            yield ['type' => $type, 'data' => $data];
+            yield ['type' => $type, 'data' => $data, 'start' => $dataStart];
+            unset($data);
 
             if ($type === 'IEND') {
                 return;
@@ -281,58 +327,64 @@ final class PngPixels
         return [];
     }
 
+
     /**
-     * Inflate a frame's zlib stream and reverse PNG per-scanline filtering,
-     * returning an RGBA buffer (fw×fh×4). Colour type 3 (palette) is expanded to
-     * RGBA using PLTE + tRNS; every other supported type maps channels directly.
+     * A streaming decoder for one 8-bit non-interlaced image stream: each
+     * scanline is unfiltered and expanded to RGBA (fw×4 bytes) as it is
+     * inflated, and handed to $onRow with its row index. Colour type 3
+     * (palette) is expanded using PLTE + tRNS; every other supported type maps
+     * channels directly. Feed it the compressed payload, then finish() it.
      *
      * @param list<int> $palette
      * @param list<int> $trns
+     * @param \Closure(string, int): void $onRow  RGBA row, row index
      * @internal Shared PNG container primitive (see {@see PngPixels}).
      */
-    public static function inflateAndUnfilter(string $zlibData, int $fw, int $fh, int $channels, int $colorType, array $palette, array $trns): string
+    public static function rgbaRowStream(int $fw, int $fh, int $channels, int $colorType, array $palette, array $trns, \Closure $onRow): PngScanlineStream
     {
-        if ($zlibData === '') {
-            throw new \InvalidArgumentException(Lang::t('apng.no_frame_data'));
-        }
-
-        // Stride in bytes of the raw (pre-filter) scanline.
-        $stride = $fw * $channels;
-        $expected = $fh * ($stride + 1); // + filter byte per row
-
-        // Bound the inflate ITSELF to the declared geometry before a single byte
-        // materialises: PHP stops decompressing at $expected rather than building a
-        // multi-megabyte buffer for a tiny frame (decompression bomb). A well-formed
-        // stream inflates to EXACTLY $expected (ISO 15948 §6.3 — one filter byte plus
-        // one stride per scanline), so anything larger is a bomb and anything smaller
-        // is truncation; both are refused.
-        $inflated = @gzuncompress($zlibData, $expected);
-        if ($inflated === false) {
-            // false means either a corrupt stream or one that would overflow the
-            // ceiling — both fail loud, neither spends the memory.
-            throw new \InvalidArgumentException(Lang::t('apng.inflate_failed'));
-        }
-        if (strlen($inflated) !== $expected) {
-            throw new \InvalidArgumentException(Lang::t('apng.bad_frame_length', [
-                'actual'   => strlen($inflated),
-                'expected' => $expected,
-            ]));
-        }
-
         // bytes-per-pixel for the filter reference (>=1; whole pixels for depth 8).
         $bpp = max(1, $channels);
-        $prev = str_repeat("\0", $stride);
-        $rgba = '';
+        $prev = str_repeat("\0", $fw * $channels);
 
-        for ($row = 0; $row < $fh; $row++) {
-            $filterType = ord($inflated[$row * ($stride + 1)]);
-            $line = substr($inflated, $row * ($stride + 1) + 1, $stride);
-            $cur = self::unfilterLine($line, $prev, $filterType, $bpp);
-            $rgba .= self::expandRowToRgba($cur, $channels, $colorType, $fw, $palette, $trns);
-            $prev = $cur;
+        return PngScanlineStream::open(
+            $fw,
+            $fh,
+            $channels * 8,
+            false,
+            static function (int $filterType, string $line, int $pass, int $row) use (&$prev, $bpp, $channels, $colorType, $fw, $palette, $trns, $onRow): void {
+                $cur = self::unfilterLine($line, $prev, $filterType, $bpp);
+                $onRow(self::expandRowToRgba($cur, $channels, $colorType, $fw, $palette, $trns), $row);
+                $prev = $cur;
+            },
+        );
+    }
+
+    /**
+     * Whether an 8-bit $width × $height image with $channels samples per
+     * pixel fits the decode ceilings: dimensions, $maxPixels, the scanline
+     * bytes and the RGBA output.
+     */
+    private static function fitsCaps(int $width, int $height, int $channels, int $maxPixels): bool
+    {
+        if ($width < 1 || $height < 1 || $width > self::HARD_MAX_DIM || $height > self::HARD_MAX_DIM) {
+            return false;
+        }
+        // Dimensions are bounded above, so the products cannot overflow int.
+        if ($width * $height > $maxPixels) {
+            return false;
+        }
+        // Gate on the scanline bytes the inflate would produce, for every colour
+        // type. A pixel count alone would admit a 4096² RGBA frame (64 MiB of
+        // samples plus filter bytes) that the raw budget declines.
+        if ($height * ($width * $channels + 1) > self::MAX_RAW_BYTES) {
+            return false;
         }
 
-        return $rgba;
+        // The RGBA8 output is 4 bytes per pixel whatever the source channels, so
+        // gray, gray+alpha and palette images expand past their scanlines. Gate
+        // on it before the inflate, or a large gray still exhausts memory_limit,
+        // a fatal that the catch in decode() cannot intercept.
+        return $width * $height * 4 <= self::MAX_RAW_BYTES;
     }
 
     /**
@@ -344,6 +396,10 @@ final class PngPixels
      */
     private static function unfilterLine(string $line, string $prev, int $filterType, int $bpp): string
     {
+        // Filter 0 (None) stores the samples as they are.
+        if ($filterType === 0) {
+            return $line;
+        }
         $stride = strlen($line);
         $cur = str_repeat("\0", $stride);
 
@@ -382,7 +438,7 @@ final class PngPixels
 
     /**
      * Colour-type-specific row expansion (palette vs non-palette), invoked from
-     * {@see inflateAndUnfilter()} where the palette is in scope.
+     * {@see rgbaRowStream()} where the palette is in scope.
      *
      * @param list<int> $palette
      * @param list<int> $trns

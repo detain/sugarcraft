@@ -369,7 +369,23 @@ they decode or fetch:
   the pixel count: about 3.4 s for a 1000×1000 RGBA still and about 14 s for
   2000×2000 on PHP 8.3.6, so the largest admissible image takes tens of
   seconds. Decode untrusted bytes off the event loop, or lower `$maxPixels`,
-  before handing them to a presenter.
+  before handing them to a presenter. The image data is inflated in slices and
+  each scanline becomes RGBA as it lands, so the peak memory is the RGBA output
+  plus one chunk; the APNG path paints each frame onto its canvas the same way.
+- `PngPixels::verify($bytes, $maxPixels = PngPixels::MAX_PIXELS)` checks a PNG
+  end to end without building pixels, and throws `\InvalidArgumentException`
+  naming the first defect: a bad signature or chunk CRC, IHDR not first, a
+  missing PLTE, a split IDAT run, a missing IEND, an unknown critical chunk, a
+  zlib stream that is corrupt, truncated, or inflates to anything but the exact
+  size the IHDR geometry declares, or a scanline filter byte past 4. An APNG
+  also gets its fcTL/fdAT sequence numbers, frame regions, frame streams and
+  frame count checked. Every bit depth, colour type and interlace the standard
+  allows passes, so a file `decode()` declines can still verify. It is bounded:
+  the pixel budget (per frame and summed over an APNG's frames) and the 64 MiB
+  inflated-bytes ceiling are read from the headers before any inflate, and the
+  inflate is streamed, so it holds one chunk and about 1 MiB of output at a
+  time. Use it to refuse a PNG whose signature is intact but whose body is not,
+  before passing the bytes on.
 
 ```php
 use SugarCraft\Image\ImageSource;
@@ -380,6 +396,12 @@ if (ImageSource::isFetchableUrl($url)) {
 }
 
 $pixels = PngPixels::decode($bytes); // null means: fall back to GD
+
+try {
+    PngPixels::verify($bytes);
+} catch (\InvalidArgumentException $e) {
+    // a damaged PNG: refuse it
+}
 ```
 
 The chunk walk, scanline unfilter and colour expansion behind `PngPixels` are
@@ -394,9 +416,9 @@ both declared here:
   `isFetchableUrl()` uses. `HTTPS://example.test/a.png` now passes the scheme
   check, where it was refused as "not in the allowed list" before.
 
-`PngPixels::walkChunks()`, `parseIhdr()`, `parsePalette()`, `parseTrns()` and
-`inflateAndUnfilter()` are `public static` only so `ApngDecoder` can call them
-from another class. They are tagged `@internal`, are not part of the supported
+`PngPixels::chunks()`, `parseIhdr()`, `parsePalette()`, `parseTrns()` and
+`rgbaRowStream()`, and the `PngScanlineStream` and `PngVerifier` classes, are
+public only so `ApngDecoder` and `verify()` can share them across classes. They are tagged `@internal`, are not part of the supported
 API, and may change without notice.
 
 ## Async and precomputed renders

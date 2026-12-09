@@ -1,0 +1,315 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Image\Tests;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\PngPixels;
+use SugarCraft\Image\PngScanlineStream;
+use SugarCraft\Image\PngVerifier;
+use SugarCraft\Image\Tests\Support\AnimatedImageFixtures as F;
+
+/**
+ * PngPixels::verify(): the whole-stream PNG check. A valid PNG of any shape
+ * the standard allows passes; a valid signature over a damaged body (bad
+ * CRC, truncated or oversized image data, a missing IEND, a bad filter byte,
+ * chunks out of order) is refused; APNG sequence and frame streams are
+ * checked; and the ceilings refuse a hostile header before any inflate.
+ *
+ * @covers \SugarCraft\Image\PngPixels
+ * @covers \SugarCraft\Image\PngVerifier
+ * @covers \SugarCraft\Image\PngScanlineStream
+ */
+final class PngPixelsVerifyTest extends TestCase
+{
+    private const SIG = "\x89PNG\r\n\x1a\n";
+
+    private static function chunk(string $type, string $data): string
+    {
+        return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+    }
+
+    private static function ihdr(int $w, int $h, int $colorType = 6, int $depth = 8, int $interlace = 0): string
+    {
+        return self::chunk('IHDR', pack('NNCCCCC', $w, $h, $depth, $colorType, 0, 0, $interlace));
+    }
+
+    /** A 2×2 RGBA PNG whose IDAT carries $raw (filter bytes included). */
+    private static function rgba2x2(string $raw, string $tail = ''): string
+    {
+        return self::SIG . self::ihdr(2, 2) . self::chunk('IDAT', (string) gzcompress($raw)) . $tail . self::chunk('IEND', '');
+    }
+
+    private static function validRaw(): string
+    {
+        return "\x00" . str_repeat("\x10\x20\x30\xff", 2) . "\x02" . str_repeat("\x01\x01\x01\x00", 2);
+    }
+
+    private static function gdPng(bool $truecolor, bool $interlace): string
+    {
+        $im = imagecreatetruecolor(37, 23);
+        imagefilledrectangle($im, 3, 3, 20, 20, (int) imagecolorallocate($im, 200, 10, 10));
+        if (!$truecolor) {
+            imagetruecolortopalette($im, false, 16);
+        }
+        imageinterlace($im, $interlace);
+        ob_start();
+        imagepng($im);
+
+        return (string) ob_get_clean();
+    }
+
+    private static function assertRefused(string $bytes, string $messagePart = ''): void
+    {
+        try {
+            PngPixels::verify($bytes);
+        } catch (\InvalidArgumentException $e) {
+            if ($messagePart !== '') {
+                self::assertStringContainsString($messagePart, $e->getMessage());
+            }
+
+            return;
+        }
+        self::fail('the PNG was accepted');
+    }
+
+    public function testAValidPngIsAccepted(): void
+    {
+        PngPixels::verify(self::rgba2x2(self::validRaw()));
+        $this->addToAssertionCount(1);
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function gdShapes(): iterable
+    {
+        yield 'truecolor' => [true, false];
+        yield 'palette, bit depth 4' => [false, false];
+        yield 'truecolor, Adam7 interlaced' => [true, true];
+        yield 'palette, interlaced' => [false, true];
+    }
+
+    /** Shapes PngPixels::decode() declines still verify. */
+    #[DataProvider('gdShapes')]
+    public function testEveryShapeGdWritesIsAccepted(bool $truecolor, bool $interlace): void
+    {
+        if (!extension_loaded('gd')) {
+            $this->markTestSkipped('ext-gd is required to write the fixture');
+        }
+        PngPixels::verify(self::gdPng($truecolor, $interlace));
+        $this->addToAssertionCount(1);
+    }
+
+    public function testSixteenBitAndOneBitImagesAreAccepted(): void
+    {
+        PngPixels::verify(self::SIG . self::ihdr(2, 2, 6, 16) . self::chunk('IDAT', (string) gzcompress(str_repeat("\x00" . str_repeat("\x7f", 16), 2))) . self::chunk('IEND', ''));
+        // 9 pixels at 1 bit pack into 2 bytes per row.
+        PngPixels::verify(self::SIG . self::ihdr(9, 3, 0, 1) . self::chunk('IDAT', (string) gzcompress(str_repeat("\x00\xff\x80", 3))) . self::chunk('IEND', ''));
+        $this->addToAssertionCount(2);
+    }
+
+    public function testImageDataSplitAcrossSeveralIdatChunksIsAccepted(): void
+    {
+        $z = (string) gzcompress(self::validRaw());
+        $parts = str_split($z, 3);
+        $idat = '';
+        foreach ($parts as $part) {
+            $idat .= self::chunk('IDAT', $part);
+        }
+        PngPixels::verify(self::SIG . self::ihdr(2, 2) . $idat . self::chunk('IEND', ''));
+        $this->addToAssertionCount(1);
+    }
+
+    public function testABadSignatureIsRefused(): void
+    {
+        self::assertRefused("\x89PNG\r\n\x1a\x00" . substr(self::rgba2x2(self::validRaw()), 8), 'signature');
+    }
+
+    public function testATruncatedIdatIsRefused(): void
+    {
+        $z = (string) gzcompress(self::validRaw());
+        $cut = self::SIG . self::ihdr(2, 2) . self::chunk('IDAT', substr($z, 0, -6)) . self::chunk('IEND', '');
+
+        self::assertRefused($cut, 'inflated');
+    }
+
+    public function testAFileCutInsideAChunkIsRefused(): void
+    {
+        $png = self::rgba2x2(self::validRaw());
+
+        self::assertRefused(substr($png, 0, strlen($png) - 20), 'truncated');
+    }
+
+    public function testABadCrcIsRefused(): void
+    {
+        $png = self::rgba2x2(self::validRaw());
+        // The last IDAT payload byte: the CRC no longer matches.
+        $at = strlen($png) - 12 - 5;
+        $png[$at] = chr(ord($png[$at]) ^ 0x01);
+
+        self::assertRefused($png, 'CRC');
+    }
+
+    public function testAMissingIendIsRefused(): void
+    {
+        $png = self::rgba2x2(self::validRaw());
+
+        self::assertRefused(substr($png, 0, -12), 'IEND');
+    }
+
+    public function testAnInflateShorterThanTheGeometryIsRefused(): void
+    {
+        self::assertRefused(self::rgba2x2(substr(self::validRaw(), 0, 12)), 'expected exactly 18');
+    }
+
+    public function testAnInflateLongerThanTheGeometryIsRefused(): void
+    {
+        self::assertRefused(self::rgba2x2(self::validRaw() . "\x00\x00"), 'expected exactly 18');
+    }
+
+    public function testAnOutOfRangeFilterByteIsRefused(): void
+    {
+        $raw = self::validRaw();
+        $raw[9] = "\x07";
+
+        self::assertRefused(self::rgba2x2($raw), 'filter 7');
+    }
+
+    public function testAMissingIhdrIsRefused(): void
+    {
+        self::assertRefused(self::SIG . self::chunk('IDAT', (string) gzcompress(self::validRaw())) . self::chunk('IEND', ''), 'IHDR');
+    }
+
+    public function testNoImageDataIsRefused(): void
+    {
+        self::assertRefused(self::SIG . self::ihdr(2, 2) . self::chunk('IEND', ''), 'IDAT');
+    }
+
+    public function testIdatSplitByAnotherChunkIsRefused(): void
+    {
+        $z = (string) gzcompress(self::validRaw());
+        $png = self::SIG . self::ihdr(2, 2) . self::chunk('IDAT', substr($z, 0, 5)) . self::chunk('tEXt', "a\0b")
+            . self::chunk('IDAT', substr($z, 5)) . self::chunk('IEND', '');
+
+        self::assertRefused($png, 'split');
+    }
+
+    public function testAnUnknownCriticalChunkIsRefusedAndAnUnknownAncillaryOneIsNot(): void
+    {
+        self::assertRefused(self::rgba2x2(self::validRaw(), self::chunk('QQQQ', 'x')), 'critical chunk QQQQ');
+
+        PngPixels::verify(self::rgba2x2(self::validRaw(), self::chunk('prVt', str_repeat('x', 64))));
+    }
+
+    public function testAPaletteImageNeedsItsPlteBeforeTheImageData(): void
+    {
+        $idat = self::chunk('IDAT', (string) gzcompress("\x00\x00\x00"));
+        self::assertRefused(self::SIG . self::ihdr(2, 1, 3) . $idat . self::chunk('IEND', ''), 'PLTE');
+        self::assertRefused(self::SIG . self::ihdr(2, 1, 3) . $idat . self::chunk('PLTE', "\x01\x02\x03") . self::chunk('IEND', ''), 'PLTE');
+
+        PngPixels::verify(self::SIG . self::ihdr(2, 1, 3) . self::chunk('PLTE', "\x01\x02\x03") . $idat . self::chunk('IEND', ''));
+    }
+
+    public function testAGrayImageMustNotCarryAPalette(): void
+    {
+        $png = self::SIG . self::ihdr(2, 1, 0) . self::chunk('PLTE', "\x01\x02\x03")
+            . self::chunk('IDAT', (string) gzcompress("\x00\x00\x00")) . self::chunk('IEND', '');
+
+        self::assertRefused($png, 'must not carry a PLTE');
+    }
+
+    public function testABitDepthTheColourTypeDoesNotAllowIsRefused(): void
+    {
+        self::assertRefused(self::SIG . self::ihdr(2, 2, 6, 4) . self::chunk('IDAT', (string) gzcompress(self::validRaw())) . self::chunk('IEND', ''), 'bit depth 4');
+    }
+
+    /**
+     * The pixel ceiling reads the IHDR: a 100000² header over a few bytes of
+     * image data is refused before any inflate, so no allocation follows it.
+     */
+    public function testThePixelCeilingRefusesFromTheHeader(): void
+    {
+        $png = self::SIG . self::ihdr(100_000, 100_000) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+
+        self::assertRefused($png, 'exceed the maximum');
+    }
+
+    /** A lifted pixel ceiling still leaves the inflated-bytes ceiling. */
+    public function testTheScanlineCeilingHoldsWhenThePixelCeilingIsLifted(): void
+    {
+        $png = self::SIG . self::ihdr(8192, 8192, 6, 16) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+
+        try {
+            PngPixels::verify($png, 0);
+            $this->fail('the scanline ceiling must hold');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('ceiling', $e->getMessage());
+        }
+    }
+
+    /**
+     * A 1×1 image whose IDAT inflates to 8 MiB is refused after one inflate
+     * slice, so the verify never holds the expansion.
+     */
+    public function testADecompressionBombIsRefusedWithinBoundedMemory(): void
+    {
+        $png = self::SIG . self::ihdr(1, 1) . self::chunk('IDAT', (string) gzcompress(str_repeat("\x00", 8 * 1024 * 1024), 9)) . self::chunk('IEND', '');
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        self::assertRefused($png, 'expected exactly 5');
+        $peak = memory_get_peak_usage() - $base;
+
+        $this->assertLessThan(2 * 1024 * 1024, $peak, 'the inflate stops at the declared size');
+    }
+
+    public function testAValidApngIsAccepted(): void
+    {
+        PngPixels::verify(self::apng());
+        $this->addToAssertionCount(1);
+    }
+
+    public function testAnApngSequenceGapIsRefused(): void
+    {
+        self::assertRefused(self::apng(fdatSeq: 3), 'sequence');
+    }
+
+    public function testAnApngFrameCountMismatchIsRefused(): void
+    {
+        self::assertRefused(self::apng(declared: 3), 'declares 3 frames');
+    }
+
+    public function testACorruptApngFrameStreamIsRefused(): void
+    {
+        self::assertRefused(self::apng(frameRaw: "\x00\x01\x02"), 'expected exactly 9');
+    }
+
+    public function testAnApngFrameOutsideTheCanvasIsRefused(): void
+    {
+        self::assertRefused(self::apng(frameX: 1), 'fcTL');
+    }
+
+    /** acTL, fcTL, IDAT (frame 0), fcTL, fdAT (frame 1) on a 2×2 RGBA canvas. */
+    private static function apng(int $declared = 2, int $fdatSeq = 2, string $frameRaw = "\x00\x01\x02\x03\x04\x05\x06\x07\x08", int $frameX = 0): string
+    {
+        return self::SIG . self::ihdr(2, 2)
+            . self::chunk('acTL', F::actl($declared))
+            . self::chunk('fcTL', F::fctl(0, 2, 2, 0, 0, 1, 10))
+            . self::chunk('IDAT', (string) gzcompress(self::validRaw()))
+            . self::chunk('fcTL', F::fctl(1, 2, 1, $frameX, 1, 1, 10))
+            . self::chunk('fdAT', pack('N', $fdatSeq) . gzcompress($frameRaw))
+            . self::chunk('IEND', '');
+    }
+
+    public function testInflatedSizeCountsEveryAdam7Pass(): void
+    {
+        // 8×8 RGBA8 interlaced: passes of 1,1,2,2,4,4,8 pixels wide over
+        // 1,1,1,2,2,4,4 rows; each row carries 4 bytes a pixel and a filter byte.
+        $expected = 1 * 5 + 1 * 5 + 1 * 9 + 2 * 9 + 2 * 17 + 4 * 17 + 4 * 33;
+
+        $this->assertSame($expected, PngScanlineStream::inflatedSize(8, 8, 32, true));
+        $this->assertSame(8 * 33, PngScanlineStream::inflatedSize(8, 8, 32, false));
+        $this->assertTrue(class_exists(PngVerifier::class));
+    }
+}

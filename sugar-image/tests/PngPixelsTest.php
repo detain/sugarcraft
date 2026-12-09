@@ -568,32 +568,32 @@ final class PngPixelsTest extends TestCase
 
     // ─── Direct coverage for the shared container primitives ───────────────
 
-    public function testWalkChunksReturnsEachChunkInOrderUpToIend(): void
+    public function testChunksYieldsEachChunkInOrderUpToIend(): void
     {
         $stream = self::chunk('IHDR', 'abc') . self::chunk('IDAT', '') . self::chunk('IEND', '') . 'trailing';
 
         self::assertSame(
             [
-                ['type' => 'IHDR', 'data' => 'abc'],
-                ['type' => 'IDAT', 'data' => ''],
-                ['type' => 'IEND', 'data' => ''],
+                ['type' => 'IHDR', 'data' => 'abc', 'start' => 8],
+                ['type' => 'IDAT', 'data' => '', 'start' => 23],
+                ['type' => 'IEND', 'data' => '', 'start' => 35],
             ],
-            PngPixels::walkChunks($stream, 0),
+            iterator_to_array(PngPixels::chunks($stream, 0), false),
         );
     }
 
-    public function testWalkChunksRefusesAChunkWhoseCrcDoesNotMatch(): void
+    public function testChunksRefusesAChunkWhoseCrcDoesNotMatch(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        PngPixels::walkChunks(pack('N', 3) . 'IHDR' . 'abc' . pack('N', 0), 0);
+        iterator_to_array(PngPixels::chunks(pack('N', 3) . 'IHDR' . 'abc' . pack('N', 0), 0));
     }
 
-    public function testWalkChunksRefusesANonLetterChunkType(): void
+    public function testChunksRefusesANonLetterChunkType(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        PngPixels::walkChunks(self::chunk("IH\x001", ''), 0);
+        iterator_to_array(PngPixels::chunks(self::chunk("IH\x001", ''), 0));
     }
 
     /**
@@ -661,21 +661,26 @@ final class PngPixelsTest extends TestCase
         self::assertSame([], PngPixels::parseTrns([]));
     }
 
-    public function testInflateAndUnfilterReversesTheSubFilterAndExpandsRgb(): void
+    public function testRgbaRowStreamReversesTheSubFilterAndExpandsRgb(): void
     {
         // One 2x1 RGB row, Sub filter: the second pixel is stored as a delta from the first.
-        $zlib = gzcompress("\x01" . pack('C*', 10, 20, 30, 1, 1, 1));
+        $zlib = (string) gzcompress("\x01" . pack('C*', 10, 20, 30, 1, 1, 1));
+        $rows = [];
+        $stream = PngPixels::rgbaRowStream(2, 1, 3, 2, [], [], static function (string $row, int $y) use (&$rows): void {
+            $rows[$y] = $row;
+        });
+        $stream->feed($zlib);
+        $stream->finish();
 
-        self::assertSame(
-            pack('C*', 10, 20, 30, 255, 11, 21, 31, 255),
-            PngPixels::inflateAndUnfilter($zlib, 2, 1, 3, 2, [], []),
-        );
+        self::assertSame([0 => pack('C*', 10, 20, 30, 255, 11, 21, 31, 255)], $rows);
     }
 
-    public function testInflateAndUnfilterRefusesAStreamOfTheWrongLength(): void
+    public function testRgbaRowStreamRefusesAStreamOfTheWrongLength(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $stream = PngPixels::rgbaRowStream(1, 1, 1, 0, [], [], static function (): void {});
+        $stream->feed((string) gzcompress("\x00"));
 
-        PngPixels::inflateAndUnfilter(gzcompress("\x00"), 1, 1, 1, 0, [], []);
+        $this->expectException(\InvalidArgumentException::class);
+        $stream->finish();
     }
 }

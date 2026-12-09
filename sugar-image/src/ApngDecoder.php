@@ -75,7 +75,7 @@ final class ApngDecoder
         // falls back to single-frame loading; {@see decode()} stays the fail-loud
         // authority when we DO commit to an APNG path.
         try {
-            foreach (PngPixels::walkChunks($bytes, 8) as $chunk) {
+            foreach (PngPixels::chunks($bytes, 8) as $chunk) {
                 if ($chunk['type'] === 'acTL') {
                     return true;
                 }
@@ -112,6 +112,11 @@ final class ApngDecoder
      * memory_limit fatal that no caller can catch. A 2-frame 3000×3000 APNG
      * (72 MB, about 68.7 MiB, of RGBA) is therefore refused.
      *
+     * The ceiling binds the peak too: the walk keeps payload offsets, not
+     * copies, and each frame is inflated in slices and painted onto the canvas
+     * a scanline at a time, so beside the kept frames the decode holds the
+     * working canvas, its DISPOSE_PREVIOUS snapshot, and one chunk.
+     *
      * @param string $bytes     Full PNG/APNG file bytes.
      * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables
      *                          it; the RGBA byte ceiling above still applies).
@@ -130,15 +135,59 @@ final class ApngDecoder
         if (strlen($bytes) < 8 || substr($bytes, 0, 8) !== self::SIGNATURE) {
             throw new \InvalidArgumentException(Lang::t('apng.no_signature'));
         }
-        $chunks = PngPixels::walkChunks($bytes, 8);
-        if ($chunks === []) {
-            throw new \InvalidArgumentException(Lang::t('apng.no_ihdr'));
+        // One walk over the chunks, keeping metadata only: the IHDR, first PLTE,
+        // tRNS and acTL, and for the frame chunks their fcTL bytes and the
+        // offsets of their payloads in $bytes. No payload is copied here; each
+        // frame's pieces are read back from $bytes as composite() inflates them.
+        // The checks then run in the order they always have: the whole stream's
+        // CRCs first, then the header, the ceilings and the frame sequence.
+        $firstType = null;
+        $ihdrChunk = null;
+        $plte = null;
+        $trns = null;
+        $actl = null;
+        $events = [];
+        foreach (PngPixels::chunks($bytes, 8) as $c) {
+            $type = $c['type'];
+            if ($firstType === null) {
+                $firstType = $type;
+                if ($type === 'IHDR') {
+                    $ihdrChunk = $c;
+                }
+
+                continue;
+            }
+            switch ($type) {
+                case 'PLTE':
+                    $plte ??= $c;
+                    break;
+                case 'tRNS':
+                    $trns ??= $c;
+                    break;
+                case 'acTL':
+                    $actl ??= $c;
+                    break;
+                case 'fcTL':
+                    $events[] = ['type' => 'fcTL', 'data' => $c['data']];
+                    break;
+                case 'IDAT':
+                    $events[] = ['type' => 'IDAT', 'start' => $c['start'], 'length' => strlen($c['data'])];
+                    break;
+                case 'fdAT':
+                    $events[] = [
+                        'type'   => 'fdAT',
+                        'start'  => $c['start'],
+                        'length' => strlen($c['data']),
+                        'head'   => substr($c['data'], 0, 4),
+                    ];
+                    break;
+            }
         }
-        if ($chunks[0]['type'] !== 'IHDR') {
+        if ($firstType === null || $ihdrChunk === null) {
             throw new \InvalidArgumentException(Lang::t('apng.no_ihdr'));
         }
 
-        $ihdr = PngPixels::parseIhdr($chunks[0]['data']);
+        $ihdr = PngPixels::parseIhdr($ihdrChunk['data']);
         [$width, $height, $channels, $colorType] = $ihdr;
 
         // Format sanity independent of the pixel budget: reject zero or
@@ -164,13 +213,13 @@ final class ApngDecoder
             ]));
         }
 
-        $frameCount = self::parseAcTL($chunks);
+        $frameCount = self::parseAcTL($actl);
 
         // Cheap, metadata-only frame walk: pair fcTL with IDAT/fdAT payload
         // pointers WITHOUT inflating or allocating any canvas. This is what the
         // aggregate budget is measured against — `acTL`'s declared count is an
         // attacker-supplied attestation, never a budget.
-        $frames = self::collectFrames($chunks);
+        $frames = self::collectFrames($events);
         if ($frames === []) {
             throw new \InvalidArgumentException(Lang::t('apng.no_frames', ['frames' => $frameCount]));
         }
@@ -221,33 +270,30 @@ final class ApngDecoder
             ]));
         }
 
-        $palette = PngPixels::parsePalette($chunks);
-        $trns    = PngPixels::parseTrns($chunks);
+        $palette = $plte === null ? [] : PngPixels::parsePalette([$plte]);
+        $alpha   = $trns === null ? [] : PngPixels::parseTrns([$trns]);
 
         if ($colorType === 3 && $palette === []) {
             throw new \InvalidArgumentException(Lang::t('apng.no_plte'));
         }
 
-        return self::composite($frames, $width, $height, $channels, $colorType, $palette, $trns);
+        return self::composite($bytes, $frames, $width, $height, $channels, $colorType, $palette, $alpha);
     }
 
     /**
-     * @param list<array{type: string, data: string}> $chunks
+     * @param array{type: string, data: string, start: int}|null $chunk  the first acTL
      */
-    private static function parseAcTL(array $chunks): int
+    private static function parseAcTL(?array $chunk): int
     {
-        foreach ($chunks as $c) {
-            if ($c['type'] === 'acTL') {
-                if (strlen($c['data']) < 8) {
-                    throw new \InvalidArgumentException(Lang::t('apng.bad_acTL'));
-                }
-                $u = unpack('Nframes/Nplays', $c['data']);
-
-                return $u === false ? 0 : (int) $u['frames'];
-            }
+        if ($chunk === null) {
+            return 0;
         }
+        if (strlen($chunk['data']) < 8) {
+            throw new \InvalidArgumentException(Lang::t('apng.bad_acTL'));
+        }
+        $u = unpack('Nframes/Nplays', $chunk['data']);
 
-        return 0;
+        return $u === false ? 0 : (int) $u['frames'];
     }
 
     // ─── Frame assembly ─────────────────────────────────────────────────────
@@ -258,16 +304,19 @@ final class ApngDecoder
      * `fcTL`. Sequence numbers must increase monotonically — an inversion means
      * the stream is corrupt or hostile.
      *
-     * @param list<array{type: string, data: string}> $chunks
-     * @return list<array{fc: string, data: string}>  one entry per frame
+     * Each frame keeps the offsets of its payload pieces in the file bytes,
+     * not a copy of them.
+     *
+     * @param list<array{type: string, data?: string, start?: int, length?: int, head?: string}> $events
+     * @return list<array{fc: string, pieces: list<array{int, int}>}>  one entry per frame
      */
-    private static function collectFrames(array $chunks): array
+    private static function collectFrames(array $events): array
     {
         $frames = [];
         $pending = null;
         $lastSeq = -1;
 
-        foreach ($chunks as $c) {
+        foreach ($events as $c) {
             switch ($c['type']) {
                 case 'fcTL':
                     if (strlen($c['data']) < 26) {
@@ -285,14 +334,14 @@ final class ApngDecoder
                     if ($pending !== null) {
                         $frames[] = $pending;
                     }
-                    $pending = ['fc' => $c['data'], 'data' => ''];
+                    $pending = ['fc' => $c['data'], 'pieces' => []];
                     break;
 
                 case 'IDAT':
                     // IDAT feeds only the first frame (its data sits between the
                     // first fcTL and the second); later frames use fdAT.
-                    if ($pending !== null && $frames === []) {
-                        $pending['data'] .= $c['data'];
+                    if ($pending !== null && $frames === [] && $c['length'] > 0) {
+                        $pending['pieces'][] = [$c['start'], $c['length']];
                     }
                     break;
 
@@ -300,15 +349,17 @@ final class ApngDecoder
                     if ($pending === null) {
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
-                    if (strlen($c['data']) < 4) {
+                    if ($c['length'] < 4) {
                         throw new \InvalidArgumentException(Lang::t('apng.truncated'));
                     }
-                    $seq = unpack('N', substr($c['data'], 0, 4))[1];
+                    $seq = unpack('N', $c['head'])[1];
                     if ($seq <= $lastSeq) {
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $lastSeq = $seq;
-                    $pending['data'] .= substr($c['data'], 4);
+                    if ($c['length'] > 4) {
+                        $pending['pieces'][] = [$c['start'] + 4, $c['length'] - 4];
+                    }
                     break;
             }
         }
@@ -327,12 +378,18 @@ final class ApngDecoder
      * honouring blend and dispose ops, emitting a fully composited snapshot per
      * frame.
      *
-     * @param list<array{fc: string, data: string}> $frames
+     * Streamed: each frame's payload pieces are read from the file bytes one at
+     * a time, inflated in slices, and every scanline is unfiltered, expanded and
+     * painted onto the canvas as it lands. No frame's joined payload, inflated
+     * scanlines or RGBA is held whole, so the peak is the kept canvases plus the
+     * working canvas (and its DISPOSE_PREVIOUS snapshot) and one chunk.
+     *
+     * @param list<array{fc: string, pieces: list<array{int, int}>}> $frames
      * @param list<int> $palette
      * @param list<int> $trns
      * @return list<array{rgba: string, width: int, height: int, delayMs: int}>
      */
-    private static function composite(array $frames, int $canvasW, int $canvasH, int $channels, int $colorType, array $palette, array $trns): array
+    private static function composite(string $bytes, array $frames, int $canvasW, int $canvasH, int $channels, int $colorType, array $palette, array $trns): array
     {
         // Canvas is a flat RGBA byte buffer (4 bytes/pixel), fully transparent.
         $canvas = str_repeat("\0", $canvasW * $canvasH * 4);
@@ -366,8 +423,22 @@ final class ApngDecoder
             // Snapshot BEFORE drawing, for DISPOSE_PREVIOUS.
             $before = $dispose === self::DISPOSE_PREVIOUS ? $canvas : null;
 
-            $raw = PngPixels::inflateAndUnfilter($frame['data'], $fw, $fh, $channels, $colorType, $palette, $trns);
-            $canvas = self::paint($canvas, $raw, $canvasW, $fx, $fy, $fw, $fh, $channels, $blend, $palette, $trns);
+            $stream = PngPixels::rgbaRowStream(
+                $fw,
+                $fh,
+                $channels,
+                $colorType,
+                $palette,
+                $trns,
+                static function (string $row, int $y) use (&$canvas, $canvasW, $fx, $fy, $fw, $blend): void {
+                    self::paintRow($canvas, $row, $canvasW, $fx, $fy + $y, $fw, $blend);
+                },
+            );
+            foreach ($frame['pieces'] as [$start, $length]) {
+                $stream->feed(substr($bytes, $start, $length));
+            }
+            $stream->finish();
+            unset($stream);
 
             $out[] = [
                 'rgba'    => $canvas,
@@ -377,6 +448,7 @@ final class ApngDecoder
             ];
 
             $canvas = self::dispose($canvas, $before, $dispose, $canvasW, $fx, $fy, $fw, $fh);
+            unset($before);
         }
 
         return $out;
@@ -396,73 +468,54 @@ final class ApngDecoder
     }
 
     /**
-     * Paint one decoded frame onto the canvas within its offset rectangle.
+     * Paint one decoded frame row onto the canvas at ($fx, $y), in place.
      *
-     * @param string $canvas  full-canvas RGBA (by value; returned mutated copy)
-     * @param string $raw     frame RGBA buffer, fw×fh×4
-     * @param list<int> $palette
-     * @param list<int> $trns
+     * @param string $canvas  full-canvas RGBA, written in place
+     * @param string $row     the frame row as RGBA, fw×4 bytes
      */
-    private static function paint(
-        string $canvas,
-        string $raw,
-        int $canvasW,
-        int $fx,
-        int $fy,
-        int $fw,
-        int $fh,
-        int $channels,
-        int $blend,
-        array $palette,
-        array $trns,
-    ): string {
-        $rowBytes = $fw * 4;
-        for ($y = 0; $y < $fh; $y++) {
-            $dstRow = (($fy + $y) * $canvasW + $fx) * 4;
-            $srcRow = $y * $rowBytes;
-            for ($x = 0; $x < $fw; $x++) {
-                $s = $srcRow + $x * 4;
-                $sr = ord($raw[$s]);
-                $sg = ord($raw[$s + 1]);
-                $sb = ord($raw[$s + 2]);
-                $sa = ord($raw[$s + 3]);
-                $d = $dstRow + $x * 4;
+    private static function paintRow(string &$canvas, string $row, int $canvasW, int $fx, int $y, int $fw, int $blend): void
+    {
+        $dstRow = ($y * $canvasW + $fx) * 4;
+        for ($x = 0; $x < $fw; $x++) {
+            $s = $x * 4;
+            $sr = ord($row[$s]);
+            $sg = ord($row[$s + 1]);
+            $sb = ord($row[$s + 2]);
+            $sa = ord($row[$s + 3]);
+            $d = $dstRow + $s;
 
-                if ($blend === self::BLEND_SOURCE || $sa === 255) {
-                    // Source replaces (transparent frame pixels punch through to
-                    // transparency); a fully-opaque over also lands verbatim.
-                    $canvas[$d]     = chr($sr);
-                    $canvas[$d + 1] = chr($sg);
-                    $canvas[$d + 2] = chr($sb);
-                    $canvas[$d + 3] = chr($sa);
-                    continue;
-                }
-
-                if ($sa === 0) {
-                    // Fully transparent under "over" leaves the canvas untouched.
-                    continue;
-                }
-
-                [$dr, $dg, $db, $da] = [ord($canvas[$d]), ord($canvas[$d + 1]), ord($canvas[$d + 2]), ord($canvas[$d + 3])];
-                // Porter-Duff "source over" on straight (unpremultiplied) bytes.
-                $aS = $sa / 255.0;
-                $aD = $da / 255.0;
-                $aO = $aS + $aD * (1.0 - $aS);
-                if ($aO <= 0.0) {
-                    $canvas[$d] = "\x00";
-                    $canvas[$d + 1] = "\x00";
-                    $canvas[$d + 2] = "\x00";
-                    $canvas[$d + 3] = "\x00";
-                    continue;
-                }
-                $canvas[$d]     = chr((int) round(($sr * $aS + $dr * $aD * (1.0 - $aS)) / $aO));
-                $canvas[$d + 1] = chr((int) round(($sg * $aS + $dg * $aD * (1.0 - $aS)) / $aO));
-                $canvas[$d + 2] = chr((int) round(($sb * $aS + $db * $aD * (1.0 - $aS)) / $aO));
-                $canvas[$d + 3] = chr((int) round($aO * 255.0));
+            if ($blend === self::BLEND_SOURCE || $sa === 255) {
+                // Source replaces (transparent frame pixels punch through to
+                // transparency); a fully-opaque over also lands verbatim.
+                $canvas[$d]     = chr($sr);
+                $canvas[$d + 1] = chr($sg);
+                $canvas[$d + 2] = chr($sb);
+                $canvas[$d + 3] = chr($sa);
+                continue;
             }
-        }
 
-        return $canvas;
+            if ($sa === 0) {
+                // Fully transparent under "over" leaves the canvas untouched.
+                continue;
+            }
+
+            [$dr, $dg, $db, $da] = [ord($canvas[$d]), ord($canvas[$d + 1]), ord($canvas[$d + 2]), ord($canvas[$d + 3])];
+            // Porter-Duff "source over" on straight (unpremultiplied) bytes.
+            $aS = $sa / 255.0;
+            $aD = $da / 255.0;
+            $aO = $aS + $aD * (1.0 - $aS);
+            if ($aO <= 0.0) {
+                $canvas[$d] = "\x00";
+                $canvas[$d + 1] = "\x00";
+                $canvas[$d + 2] = "\x00";
+                $canvas[$d + 3] = "\x00";
+                continue;
+            }
+            $canvas[$d]     = chr((int) round(($sr * $aS + $dr * $aD * (1.0 - $aS)) / $aO));
+            $canvas[$d + 1] = chr((int) round(($sg * $aS + $dg * $aD * (1.0 - $aS)) / $aO));
+            $canvas[$d + 2] = chr((int) round(($sb * $aS + $db * $aD * (1.0 - $aS)) / $aO));
+            $canvas[$d + 3] = chr((int) round($aO * 255.0));
+        }
     }
 
     /**
@@ -476,10 +529,14 @@ final class ApngDecoder
             return $before;
         }
         if ($dispose === self::DISPOSE_BACKGROUND) {
-            $clear = str_repeat("\0", $fw * 4);
+            // Cleared byte by byte in place: substr_replace() would build a new
+            // full canvas per row, holding two canvases at once.
+            $rowBytes = $fw * 4;
             for ($y = 0; $y < $fh; $y++) {
                 $start = (($fy + $y) * $canvasW + $fx) * 4;
-                $canvas = substr_replace($canvas, $clear, $start, $fw * 4);
+                for ($i = 0; $i < $rowBytes; $i++) {
+                    $canvas[$start + $i] = "\0";
+                }
             }
         }
 

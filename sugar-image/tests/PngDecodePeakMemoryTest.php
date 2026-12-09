@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Image\Tests;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\ApngDecoder;
+use SugarCraft\Image\PngPixels;
+
+/**
+ * Peak memory of the streamed PNG and APNG decode. The decode inflates the
+ * image data in slices and turns each scanline into RGBA as it lands, so
+ * beside the RGBA it returns it holds one chunk and one slice of output.
+ * Before the stream, the joined IDAT payload, the whole inflated scanline
+ * buffer and (for an APNG) a copy of every chunk and every frame's payload
+ * were all held next to the output: about 2.5 times the RGBA for the still
+ * below and about twice the kept frames for the animation.
+ *
+ * The fixtures are moderately large (4 MiB of RGBA) with image data split
+ * into 8 KiB IDAT chunks the way libpng writes them, and low-entropy content
+ * so one inflate slice cannot expand to the whole image.
+ *
+ * @covers \SugarCraft\Image\PngPixels
+ * @covers \SugarCraft\Image\ApngDecoder
+ * @covers \SugarCraft\Image\PngScanlineStream
+ */
+final class PngDecodePeakMemoryTest extends TestCase
+{
+    private const SIG = "\x89PNG\r\n\x1a\n";
+
+    private static function chunk(string $type, string $data): string
+    {
+        return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+    }
+
+    /** $bytes of sixteen distinct values: about 4 bits of entropy a byte. */
+    private static function lowEntropy(int $bytes): string
+    {
+        return strtr(random_bytes($bytes), implode('', array_map('chr', range(0, 255))), str_repeat("\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\xcc\xdd\xee\xff", 16));
+    }
+
+    /** Filter-0 RGBA scanlines for a $w × $h image, and the RGBA they decode to. */
+    private static function scanlines(int $w, int $h): array
+    {
+        $rgba = self::lowEntropy($w * $h * 4);
+        $raw = '';
+        foreach (str_split($rgba, $w * 4) as $row) {
+            $raw .= "\x00" . $row;
+        }
+
+        return [$raw, $rgba];
+    }
+
+    /** Compressed image data as 8 KiB chunks of $type, each payload prefixed by $prefix($i). */
+    private static function split(string $type, string $raw, ?\Closure $prefix = null): string
+    {
+        $out = '';
+        foreach (str_split((string) gzcompress($raw), 8192) as $i => $piece) {
+            $out .= self::chunk($type, ($prefix === null ? '' : $prefix($i)) . $piece);
+        }
+
+        return $out;
+    }
+
+    public function testAStillDecodePeaksNearItsOutputSize(): void
+    {
+        [$raw, $rgba] = self::scanlines(1024, 1024);
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', 1024, 1024, 8, 6, 0, 0, 0))
+            . self::split('IDAT', $raw) . self::chunk('IEND', '');
+        unset($raw);
+        $output = strlen($rgba);
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $decoded = PngPixels::decode($png);
+        $peak = memory_get_peak_usage() - $base;
+
+        self::assertNotNull($decoded);
+        self::assertSame($rgba, $decoded->rgba, 'the streamed decode is byte-identical');
+        self::assertLessThan((int) ($output * 1.3), $peak, sprintf('peak %d bytes for %d bytes of RGBA', $peak, $output));
+    }
+
+    public function testAnApngDecodePeaksNearItsKeptFrames(): void
+    {
+        $w = 512;
+        $h = 256;
+        $frames = 4;
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', $w, $h, 8, 6, 0, 0, 0))
+            . self::chunk('acTL', pack('NN', $frames, 0));
+        $seq = 0;
+        $expected = [];
+        for ($f = 0; $f < $frames; $f++) {
+            [$raw, $rgba] = self::scanlines($w, $h);
+            // Blend source over the full canvas: each kept frame is the frame itself.
+            $png .= self::chunk('fcTL', pack('NNNNNnnCC', $seq++, $w, $h, 0, 0, 1, 10, 0, 0));
+            if ($f === 0) {
+                $png .= self::split('IDAT', $raw);
+            } else {
+                $png .= self::split('fdAT', $raw, static function () use (&$seq): string {
+                    return pack('N', $seq++);
+                });
+            }
+            $expected[] = $rgba;
+        }
+        $png .= self::chunk('IEND', '');
+        unset($raw, $rgba);
+        $output = $w * $h * 4 * $frames;
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $decoded = ApngDecoder::decode($png, 0);
+        $peak = memory_get_peak_usage() - $base;
+
+        self::assertSame($expected, array_column($decoded, 'rgba'), 'the streamed composite is byte-identical');
+        // The kept frames, plus the working canvas the next frame separates.
+        self::assertLessThan((int) ($output * 1.5), $peak, sprintf('peak %d bytes for %d bytes of kept RGBA', $peak, $output));
+    }
+}

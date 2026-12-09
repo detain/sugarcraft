@@ -144,4 +144,19 @@ return [
     'apng.bad_chunk_crc'     => 'APNG chunk {type} failed its CRC check',
     'apng.no_signature'      => 'Stream is not a PNG/APNG (bad 8-byte signature)',
     'apng.unsupported_dimensions' => 'APNG logical screen {width}x{height} is outside the supported 1..{max} range',
+
+    // PNG verify (PngPixels::verify — a whole-stream check, no pixels built)
+    'png.bad_ihdr'           => 'PNG IHDR chunk is malformed',
+    'png.bad_bit_depth'      => 'PNG bit depth {depth} is not valid for colour type {type}',
+    'png.bad_dimensions'     => 'PNG dimensions {width}x{height} are outside the 1..2147483647 range',
+    'png.duplicate_chunk'    => 'PNG carries a second {type} chunk',
+    'png.chunk_out_of_order' => 'PNG chunk {type} is out of place',
+    'png.idat_not_consecutive' => 'PNG image data (IDAT) is split by another chunk',
+    'png.no_idat'            => 'PNG carries no image data (IDAT)',
+    'png.missing_iend'       => 'PNG stream ends without an IEND chunk',
+    'png.unknown_critical'   => 'PNG carries an unknown critical chunk {type}',
+    'png.no_plte'            => 'PNG uses the palette colour type but has no PLTE chunk before its image data',
+    'png.plte_forbidden'     => 'PNG colour type {type} must not carry a PLTE chunk',
+    'png.bad_filter'         => 'PNG scanline filter {type} is not one of 0..4',
+    'png.scanlines_too_large' => 'PNG image data would inflate to {bytes} bytes, over the {max}-byte ceiling',
 ];

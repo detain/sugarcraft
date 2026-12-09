@@ -719,6 +719,7 @@ $ansi = $mosaic->render($image, 60);      // explicit width wins; height from as
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static decode(string $bytes, int $maxPixels = self::MAX_PIXELS): ?RawRgba</code></td><td>Decode the base image of a PNG stream to straight-alpha RGBA8.</td></tr>
+<tr><td><code>static verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void</code></td><td>Check a PNG stream end to end without building any pixels.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-image-precomputedimage"><code>PrecomputedImage</code> <small>final class</small></h4>
