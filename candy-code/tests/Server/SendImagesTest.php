@@ -88,6 +88,16 @@ final class SendImagesTest extends TestCase
         ]);
         self::assertSame('image_not_decodable', $notImage['error']['data']['kind']);
 
+        // A PNG prefix whose signature tail is damaged keeps sugar-image's
+        // image/png label, but the bytes ride the wire unvalidated, so it is
+        // refused here exactly as an @mention refuses it.
+        $damagedPng = "\x89PNG\x00\x00\x00\x00" . \str_repeat('x', 32);
+        $damaged = $client->request('session.send', [
+            'sessionId' => $sessionId, 'text' => 'x',
+            'images' => [['mime' => 'image/png', 'data' => \base64_encode($damagedPng)]],
+        ]);
+        self::assertSame('image_not_decodable', $damaged['error']['data']['kind']);
+
         // An unnamed PNG gets the sniffed subtype for a chip label.
         $named = $client->call('session.send', [
             'sessionId' => $sessionId, 'text' => 'and this?',

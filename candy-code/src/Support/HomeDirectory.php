@@ -301,7 +301,7 @@ final class HomeDirectory
     public static function resolved(): ?string
     {
         $home = getenv('HOME') ?: (getenv('USERPROFILE') ?: null);
-        if (\is_string($home) && $home !== '') {
+        if (\is_string($home)) {
             return $home;
         }
 
@@ -318,7 +318,7 @@ final class HomeDirectory
     public static function resolvedViaPasswd(): bool
     {
         $home = getenv('HOME') ?: (getenv('USERPROFILE') ?: null);
-        if (\is_string($home) && $home !== '') {
+        if (\is_string($home)) {
             return false;
         }
 

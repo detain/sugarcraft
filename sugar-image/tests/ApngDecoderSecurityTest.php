@@ -73,6 +73,84 @@ final class ApngDecoderSecurityTest extends TestCase
     }
 
     /**
+     * An APNG of $frames full-canvas frames whose payloads are placeholders.
+     * Nothing in it is ever inflated: the RGBA ceiling is decided from IHDR and
+     * the frame walk, so a 5000² test costs a few hundred bytes.
+     */
+    private function placeholderAnimation(int $frames, int $w, int $h, int $colorType): string
+    {
+        $pairs = [['IHDR', F::ihdr($w, $h, $colorType)], ['acTL', F::actl($frames)]];
+        for ($i = 0, $seq = 0; $i < $frames; $i++) {
+            $pairs[] = ['fcTL', F::fctl($seq++, $w, $h, 0, 0, 1, 100)];
+            $pairs[] = $i === 0 ? ['IDAT', 'x'] : ['fdAT', pack('N', $seq++) . 'x'];
+        }
+        $pairs[] = ['IEND', ''];
+
+        return $this->png($pairs);
+    }
+
+    /**
+     * The pixel ceiling admits a 2-frame 5000² gray APNG (50 MP), but every
+     * composited frame is kept as 4-byte RGBA, 200 MB in all: a memory_limit
+     * fatal. The kept RGBA is held to PngPixels::MAX_RAW_BYTES (16 Mi pixels)
+     * per frame and in total, refused from the headers before any canvas is
+     * allocated, and a disabled pixel ceiling does not lift it.
+     *
+     * @return array<string, array{int, int, int, int, int}>
+     */
+    public static function rgbaOverCeilingProvider(): array
+    {
+        return [
+            '2 frames of 5000² gray'                 => [2, 5000, 5000, 0, 50_000_000],
+            '2 frames of 5000² gray, budget off'     => [2, 5000, 5000, 0, 0],
+            'one 4096×4097 gray canvas'              => [1, 4096, 4097, 0, 50_000_000],
+            'one 4096×4097 gray canvas, budget off'  => [1, 4096, 4097, 0, 0],
+            '2 palette frames, one row past the cap' => [2, 4096, 2049, 3, 50_000_000],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('rgbaOverCeilingProvider')]
+    public function testRgbaOutputOverTheByteCeilingIsRefused(int $frames, int $w, int $h, int $colorType, int $maxPixels): void
+    {
+        $bytes = $this->placeholderAnimation($frames, $w, $h, $colorType);
+
+        $before = memory_get_usage();
+        try {
+            ApngDecoder::decode($bytes, $maxPixels);
+            self::fail('RGBA output over 64 MiB must be refused');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame(
+                sprintf(
+                    'Animated image declares %d frames of %d×%d = %d pixels, exceeding the maximum of 16777216',
+                    $frames,
+                    $w,
+                    $h,
+                    $frames * $w * $h,
+                ),
+                $e->getMessage(),
+            );
+        }
+        self::assertLessThan(1_048_576, memory_get_usage() - $before, 'refused before any canvas is allocated');
+    }
+
+    /**
+     * Exactly 16 Mi pixels of RGBA in total passes the ceiling. The palette
+     * stream carries no PLTE, so the decode stops on that check, which runs
+     * after the ceiling and before any canvas is built: reaching it proves the
+     * ceiling admitted the animation without allocating 64 MiB in the test.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([50_000_000])]
+    #[\PHPUnit\Framework\Attributes\TestWith([0])]
+    public function testRgbaOutputAtTheByteCeilingIsAdmitted(int $maxPixels): void
+    {
+        $bytes = $this->placeholderAnimation(2, 4096, 2048, 3);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('no PLTE chunk');
+        ApngDecoder::decode($bytes, $maxPixels);
+    }
+
+    /**
      * C1 — an `acTL` claiming zero frames is never an entry ticket to a real,
      * multi-frame decode.
      */

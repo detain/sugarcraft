@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Messages;
 use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Attachments\ContextMentions;
+use SugarCraft\Code\Attachments\FileMentions;
 
 final readonly class UserMessage implements Message
 {
@@ -82,7 +83,9 @@ final readonly class UserMessage implements Message
             if ($attachment->type === AttachmentType::Image) {
                 // An image with no captured bytes can ride no wire at all, so
                 // it is named here, where EVERY encoder reads.
-                if (!self::isSendableImage($attachment)) {
+                if (self::isDamagedPng($attachment)) {
+                    $blocks[] = "[Attached image {$path} could not be included: its PNG signature is damaged.]";
+                } elseif (!self::isSendableImage($attachment)) {
                     $blocks[] = "[Attached image {$path} could not be included: its bytes were not captured.]";
                 }
 
@@ -177,7 +180,26 @@ final readonly class UserMessage implements Message
         return $a->type === AttachmentType::Image
             && $a->data !== null
             && $a->data !== ''
-            && $a->mimeType !== null;
+            && $a->mimeType !== null
+            && !self::isDamagedPng($a);
+    }
+
+    /**
+     * An image whose bytes are a PNG prefix with a damaged signature. The
+     * ingestion gates refuse these ({@see FileMentions::attachableImageMime()}),
+     * but a session restored from disk can still carry one attached before
+     * they existed, and every encoder sends {@see images()} unvalidated - so it
+     * is re-checked here, the one place every wire reads, and named instead
+     * of reaching a provider as an image/png block that is not a PNG.
+     */
+    private static function isDamagedPng(Attachment $a): bool
+    {
+        if ($a->type !== AttachmentType::Image || $a->data === null || $a->data === '') {
+            return false;
+        }
+
+        return FileMentions::sniffImage($a->data) === 'image/png'
+            && FileMentions::attachableImageMime($a->data) === null;
     }
 
     private static function isSendableDocument(Attachment $a): bool

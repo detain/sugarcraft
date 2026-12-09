@@ -7,18 +7,6 @@ parameters:
 			path: src/Acp/AcpServer.php
 
 		-
-			message: '#^Variable \$errorChunk might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: src/Agents/AgentManager.php
-
-		-
-			message: '#^Variable \$streamedToolCalls might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: src/Agents/AgentManager.php
-
-		-
 			message: '#^Property SugarCraft\\Code\\Agents\\AgentWorkerPool\:\:\$forcePcntlUnavailableForTesting \(bool\|null\) is never assigned bool so it can be removed from the property type\.$#'
 			identifier: property.unusedType
 			count: 1
@@ -517,12 +505,6 @@ parameters:
 			path: src/Background/BackgroundShellRegistry.php
 
 		-
-			message: '#^Negated boolean expression is always false\.$#'
-			identifier: booleanNot.alwaysFalse
-			count: 1
-			path: src/Background/BackgroundSupervisor.php
-
-		-
 			message: '#^Strict comparison using \=\=\= between string and null will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
 			count: 1
@@ -539,12 +521,6 @@ parameters:
 			identifier: greater.alwaysFalse
 			count: 1
 			path: src/Background/PtyRelay.php
-
-		-
-			message: '#^Anonymous function never returns null so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: src/Background/ScheduleSpawner.php
 
 		-
 			message: '#^Constant SugarCraft\\Code\\Chat\:\:BLOCKED_TURN_PREFIX is unused\.$#'
@@ -655,12 +631,6 @@ parameters:
 			path: src/Chat.php
 
 		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: src/Chat.php
-
-		-
 			message: '#^Offset 4 does not exist on array\{SugarCraft\\Code\\ToolCall, SugarCraft\\Code\\ToolResult\|null, SugarCraft\\Code\\Hooks\\HookContext\|null, SugarCraft\\Code\\Hooks\\HookResult\|null\}\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
@@ -751,20 +721,8 @@ parameters:
 			path: src/Chat/Handlers/HandlesKeys.php
 
 		-
-			message: '#^Call to function strpos\(\) with arguments string, "\\n" and int\<0, max\> will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: src/ClaudeCodeMcpClient.php
-
-		-
 			message: '#^PHPDoc tag @var with type array\{resource, resource, resource\} is not subtype of native type resource\|false\.$#'
 			identifier: varTag.nativeType
-			count: 1
-			path: src/ClaudeCodeMcpClient.php
-
-		-
-			message: '#^Strict comparison using \!\=\= between false and false will always evaluate to false\.$#'
-			identifier: notIdentical.alwaysFalse
 			count: 1
 			path: src/ClaudeCodeMcpClient.php
 
@@ -779,12 +737,6 @@ parameters:
 			identifier: foreach.emptyArray
 			count: 1
 			path: src/Cli/Acp.php
-
-		-
-			message: '#^Parameter \#1 \$array \(list\) of array_values is already a list, call has no effect\.$#'
-			identifier: arrayValues.list
-			count: 1
-			path: src/Cli/ArgvParser.php
 
 		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
@@ -943,18 +895,6 @@ parameters:
 			path: src/Cli/Subcommands.php
 
 		-
-			message: '#^Offset ''pid'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/CommandSpec.php
-
-		-
-			message: '#^Offset ''running'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Commands/CommandSpec.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>args" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -997,24 +937,6 @@ parameters:
 			path: src/Context/Compaction/StateSummaryTemplate.php
 
 		-
-			message: '#^Call to function is_array\(\) with array\<mixed\> will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 2
-			path: src/Context/ContextCompactor.php
-
-		-
-			message: '#^Offset ''assistantTool'' on array\{user\: string, assistant\: string\|null, standalone\?\: false, role\?\: string, interleaved\?\: list\<array\{role\: string, content\: string\}\>\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Context/ContextCompactor.php
-
-		-
-			message: '#^Offset ''user'' on array\{user\: string, assistant\: string\|null, standalone\?\: false, role\?\: string, interleaved\?\: list\<array\{role\: string, content\: string\}\>\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Context/ContextCompactor.php
-
-		-
 			message: '#^Strict comparison using \!\=\= between mixed and null will always evaluate to true\.$#'
 			identifier: notIdentical.alwaysTrue
 			count: 1
@@ -1035,7 +957,7 @@ parameters:
 		-
 			message: '#^Readonly property SugarCraft\\Code\\Context\\EnvironmentBlock\:\:\$enclosingRepo is assigned outside of the constructor\.$#'
 			identifier: property.readOnlyAssignNotInConstructor
-			count: 7
+			count: 5
 			path: src/Context/EnvironmentBlock.php
 
 		-
@@ -1055,12 +977,6 @@ parameters:
 			identifier: arrayValues.list
 			count: 1
 			path: src/Context/MemoryBlock.php
-
-		-
-			message: '#^Method SugarCraft\\Code\\Context\\PromptFence\:\:stripUnicodeTags\(\) never assigns null to &\$removed so it can be removed from the by\-ref type\.$#'
-			identifier: parameterByRef.unusedType
-			count: 1
-			path: src/Context/PromptFence.php
 
 		-
 			message: '#^Call to an undefined method SugarCraft\\Code\\Messages\\Message\:\:toolCalls\(\)\.$#'
@@ -1091,12 +1007,6 @@ parameters:
 			identifier: notIdentical.alwaysTrue
 			count: 1
 			path: src/Hooks/HttpHook.php
-
-		-
-			message: '#^Offset ''running'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: src/Hooks/ScriptHook.php
 
 		-
 			message: '#^Strict comparison using \=\=\= between non\-falsy\-string and '''' will always evaluate to false\.$#'
@@ -1297,12 +1207,6 @@ parameters:
 			path: src/LSP/LspClient.php
 
 		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: src/LSP/LspConnection.php
-
-		-
 			message: '#^Property SugarCraft\\Code\\LSP\\LspConnection\:\:\$serverPath is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
@@ -1399,22 +1303,10 @@ parameters:
 			path: src/Media/GenerationParams.php
 
 		-
-			message: '#^Method SugarCraft\\Code\\Media\\MaskIngest\:\:decide\(\) never returns null so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: src/Media/MaskIngest.php
-
-		-
 			message: '#^Match expression does not handle remaining value\: mixed$#'
 			identifier: match.unhandled
 			count: 1
 			path: src/Media/MediaRequest.php
-
-		-
-			message: '#^Method SugarCraft\\Code\\Media\\Png\:\:writeText\(\) never assigns null to &\$strategy so it can be removed from the by\-ref type\.$#'
-			identifier: parameterByRef.unusedType
-			count: 1
-			path: src/Media/Png.php
 
 		-
 			message: '#^Call to function is_array\(\) with non\-empty\-array will always evaluate to true\.$#'
@@ -1873,24 +1765,6 @@ parameters:
 			path: src/Server/Http/HostAndOriginGuard.php
 
 		-
-			message: '#^Parameter &\$grid by\-ref type of method SugarCraft\\Code\\Server\\Pairing\\QrEncoder\:\:writeFormat\(\) expects list\<list\<int\>\>, non\-empty\-list\<non\-empty\-array\<int, int\>\> given\.$#'
-			identifier: parameterByRef.type
-			count: 3
-			path: src/Server/Pairing/QrEncoder.php
-
-		-
-			message: '#^Parameter &\$grid by\-ref type of method SugarCraft\\Code\\Server\\Pairing\\QrEncoder\:\:writeFormat\(\) expects list\<list\<int\>\>, non\-empty\-list\<non\-empty\-array\<int\<0, max\>, int\>\> given\.$#'
-			identifier: parameterByRef.type
-			count: 1
-			path: src/Server/Pairing/QrEncoder.php
-
-		-
-			message: '#^Parameter &\$grid by\-ref type of method SugarCraft\\Code\\Server\\Pairing\\QrEncoder\:\:writeVersion\(\) expects list\<list\<int\>\>, non\-empty\-list\<non\-empty\-array\<int, int\>\> given\.$#'
-			identifier: parameterByRef.type
-			count: 2
-			path: src/Server/Pairing/QrEncoder.php
-
-		-
 			message: '#^Method SugarCraft\\Code\\Server\\Push\\PushPayloadCipher\:\:peerKey\(\) should return resource but returns OpenSSLAsymmetricKey\.$#'
 			identifier: return.type
 			count: 1
@@ -1935,36 +1809,6 @@ parameters:
 		-
 			message: '#^Call to function is_callable\(\) with Closure\(\)\: void will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Server/Server.php
-
-		-
-			message: '#^PHPDoc tag @param for parameter \$clock with type \(Closure\)\|null is not subtype of native type Closure\.$#'
-			identifier: parameter.phpDocType
-			count: 1
-			path: src/Server/Server.php
-
-		-
-			message: '#^PHPDoc tag @param for parameter \$log with type \(Closure\)\|null is not subtype of native type Closure\.$#'
-			identifier: parameter.phpDocType
-			count: 1
-			path: src/Server/Server.php
-
-		-
-			message: '#^PHPDoc tag @param references unknown parameter\: \$readDeadline$#'
-			identifier: parameter.notFound
-			count: 1
-			path: src/Server/Server.php
-
-		-
-			message: '#^PHPDoc type for property SugarCraft\\Code\\Server\\Server\:\:\$clock with type \(Closure\)\|null is not subtype of native type Closure\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: src/Server/Server.php
-
-		-
-			message: '#^PHPDoc type for property SugarCraft\\Code\\Server\\Server\:\:\$log with type \(Closure\)\|null is not subtype of native type Closure\.$#'
-			identifier: property.phpDocType
 			count: 1
 			path: src/Server/Server.php
 
@@ -2065,18 +1909,6 @@ parameters:
 			path: src/Session/Import/RemoteSessionPush.php
 
 		-
-			message: '#^Left side of \|\| is always false\.$#'
-			identifier: booleanOr.leftAlwaysFalse
-			count: 1
-			path: src/Share/JsonlTranscriptWriter.php
-
-		-
-			message: '#^Right side of \|\| is always false\.$#'
-			identifier: booleanOr.rightAlwaysFalse
-			count: 1
-			path: src/Share/JsonlTranscriptWriter.php
-
-		-
 			message: '#^Parameter \#1 \$skills of method SugarCraft\\Code\\Skills\\SkillRegistry\:\:register\(\) expects array\<string, SugarCraft\\Code\\Skills\\Skill\>, array\<int, SugarCraft\\Code\\Skills\\Skill\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -2143,12 +1975,6 @@ parameters:
 			path: src/Support/HomeDirectory.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between non\-falsy\-string and '''' will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: src/Support/HomeDirectory.php
-
-		-
 			message: '#^Method SugarCraft\\Code\\Support\\McpLoginFork\:\:poll\(\) never returns null so it can be removed from the return type\.$#'
 			identifier: return.unusedType
 			count: 1
@@ -2169,13 +1995,13 @@ parameters:
 		-
 			message: '#^Offset ''pid'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 2
+			count: 1
 			path: src/Support/ProcessContainment.php
 
 		-
 			message: '#^Strict comparison using \!\=\= between null and null will always evaluate to false\.$#'
 			identifier: notIdentical.alwaysFalse
-			count: 3
+			count: 2
 			path: src/Support/ProcessContainment.php
 
 		-
@@ -2275,42 +2101,6 @@ parameters:
 			path: src/Tools/BuiltIn/TaskTool.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>background" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>costUsd" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>inputTokens" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>outputTokens" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>totalTokens" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 3
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
-			message: '#^Using nullsafe property access on non\-nullable type SugarCraft\\Code\\Agents\\Agent\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>allowPeerMessaging" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -2347,24 +2137,6 @@ parameters:
 			path: src/Tools/Catalog/ToolCatalog.php
 
 		-
-			message: '#^Offset ''exitcode'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Tools/Concerns/CapturesProcessOutput.php
-
-		-
-			message: '#^Offset ''pid'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Tools/Concerns/CapturesProcessOutput.php
-
-		-
-			message: '#^Offset ''running'' on array\{command\: string, pid\: int, running\: bool, signaled\: bool, stopped\: bool, exitcode\: int, termsig\: int, stopsig\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: src/Tools/Concerns/CapturesProcessOutput.php
-
-		-
 			message: '#^Anonymous function has an unused use \$changes\.$#'
 			identifier: closure.unusedUse
 			count: 1
@@ -2399,12 +2171,6 @@ parameters:
 			identifier: deadCode.unreachable
 			count: 1
 			path: src/Tools/Edit/PatchParser.php
-
-		-
-			message: '#^Match expression does not handle remaining values\: int\<min, \-1\>\|int\<6, max\>$#'
-			identifier: match.unhandled
-			count: 1
-			path: src/Tools/IgnoreRules.php
 
 		-
 			message: '#^Anonymous function has an unused use \$listener\.$#'
@@ -2735,15 +2501,3 @@ parameters:
 			identifier: nullCoalesce.property
 			count: 1
 			path: src/Workflows/WorkflowBuilder.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>completedAt" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/Workflows/WorkflowEngine.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>startedAt" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/Workflows/WorkflowEngine.php

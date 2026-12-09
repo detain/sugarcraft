@@ -207,6 +207,38 @@ final class ScreenPassthroughTest extends TestCase
         );
     }
 
+    public function testSupportsIdDeleteDelegatesToTheInnerRenderer(): void
+    {
+        $this->assertTrue((new ScreenPassthrough(new KittyRenderer()))->supportsIdDelete());
+        $this->assertFalse((new ScreenPassthrough(new SixelRenderer()))->supportsIdDelete());
+    }
+
+    public function testPresentWrapsTheInnerFrameInScreenPackets(): void
+    {
+        $image = $this->redBlock(2, 2);
+        $inner = (new KittyRenderer())->present($image, 2, null, '5', null);
+
+        $actual = (new ScreenPassthrough(new KittyRenderer()))->present($image, 2, null, '5', null);
+
+        $this->assertNotSame($inner, $actual, 'the inner frame is not passed through bare');
+        $this->assertSame((new ScreenPassthrough(new KittyRenderer()))->wrap($inner), $actual);
+        $this->assertStringStartsWith(self::B, $actual);
+        $this->assertStringContainsString("\x1b_G", $actual, 'the Kitty APC payload is packetized, not dropped');
+    }
+
+    public function testRenderRgbWrapsTheInnerRawTransmission(): void
+    {
+        $rgba = "\xff\x00\x00\xff";
+        $inner = (new KittyRenderer())->renderRgb($rgba, 1, 1, 1);
+
+        $actual = (new ScreenPassthrough(new KittyRenderer()))->renderRgb($rgba, 1, 1, 1);
+
+        $this->assertNotSame($inner, $actual, 'the inner transmission is not passed through bare');
+        $this->assertSame((new ScreenPassthrough(new KittyRenderer()))->wrap($inner), $actual);
+        $this->assertStringStartsWith(self::B, $actual);
+        $this->assertStringEndsWith(self::E, $actual);
+    }
+
     private function decorator(): ScreenPassthrough
     {
         return new ScreenPassthrough(new SixelRenderer());

@@ -291,7 +291,7 @@ final class BoundedShutdown
                 if ($isGone()) {
                     $loop->cancelTimer($timer);
                     if ($done !== null) {
-                        self::observe($done, true);
+                        self::observe(static fn () => $done(true));
                     }
 
                     return;
@@ -302,7 +302,8 @@ final class BoundedShutdown
                 if ($killed) {
                     $loop->cancelTimer($timer);
                     if ($done !== null) {
-                        self::observe($done, $isGone());
+                        $gone = $isGone();
+                        self::observe(static fn () => $done($gone));
                     }
 
                     return;
@@ -481,12 +482,15 @@ final class BoundedShutdown
      * error_log(), because a `$done` that throws before it resolves a caller's
      * promise would otherwise leave that caller waiting with no trace.
      *
-     * @param callable(mixed...):void $hook
+     * The hook takes no arguments: a caller with a value to hand over binds it
+     * in a closure, so each hook keeps its own typed signature.
+     *
+     * @param callable():void $hook
      */
-    private static function observe(callable $hook, mixed ...$args): void
+    private static function observe(callable $hook): void
     {
         try {
-            $hook(...$args);
+            $hook();
         } catch (\Throwable $e) {
             \error_log('BoundedShutdown: an observer hook threw and was ignored: ' . $e->getMessage());
         }

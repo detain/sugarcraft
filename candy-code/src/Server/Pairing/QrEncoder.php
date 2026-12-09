@@ -737,7 +737,7 @@ final class QrEncoder
     }
 
     /**
-     * @param list<list<int>> $grid
+     * @param array<int, array<int, int>> $grid rows of modules, written in place at fixed coordinates
      */
     private static function writeFormat(array &$grid, int $size, int $mask): void
     {
@@ -759,7 +759,7 @@ final class QrEncoder
     }
 
     /**
-     * @param list<list<int>> $grid
+     * @param array<int, array<int, int>> $grid rows of modules, written in place at fixed coordinates
      */
     private static function writeVersion(array &$grid, int $size, int $version): void
     {

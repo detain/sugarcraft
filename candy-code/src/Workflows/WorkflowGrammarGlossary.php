@@ -127,7 +127,7 @@ final class WorkflowGrammarGlossary
 
         $shapes = [];
         foreach (Workflow::STAGE_TYPES as $type) {
-            $shapes[] = self::STAGE_SHAPES[$type] ?? "`type: {$type}`";
+            $shapes[] = self::gloss(self::STAGE_SHAPES, $type) ?? "`type: {$type}`";
         }
         $modifiers = array_values(array_diff($stageKeys, self::SHAPE_STAGE_KEYS));
 
@@ -178,17 +178,17 @@ final class WorkflowGrammarGlossary
 
         $lines[] = 'Stage shapes:';
         foreach (Workflow::STAGE_TYPES as $type) {
-            $lines[] = self::line($type, self::STAGE_TYPES[$type] ?? null);
+            $lines[] = self::line($type, self::gloss(self::STAGE_TYPES, $type));
         }
 
         $lines[] = 'Stage keys:';
         foreach ($stageKeys as $key) {
-            $lines[] = self::line($key, self::STAGE_KEYS[$key] ?? null);
+            $lines[] = self::line($key, self::gloss(self::STAGE_KEYS, $key));
         }
 
         $lines[] = 'Task keys (on a plain stage, a `tasks:` or `agents:` entry, a pipeline or map step, a verification `task:`/`verifier:`):';
         foreach (WorkflowRegistry::YAML_TASK_KEYS as $key) {
-            $lines[] = self::line($key, self::TASK_KEYS[$key] ?? null);
+            $lines[] = self::line($key, self::gloss(self::TASK_KEYS, $key));
         }
 
         $lines[] = 'Interpolation (an unresolved token stays verbatim in the prompt):';
@@ -197,6 +197,19 @@ final class WorkflowGrammarGlossary
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The gloss for $key, or null when the roster has none yet. The rosters
+     * walked above live in other classes (Workflow, WorkflowRegistry), so a
+     * key they learn reaches here before its gloss does: that key prints
+     * bare, and the drift test is what reddens on it.
+     *
+     * @param array<string, string> $glosses
+     */
+    private static function gloss(array $glosses, string $key): ?string
+    {
+        return $glosses[$key] ?? null;
     }
 
     private static function line(string $key, ?string $gloss): string

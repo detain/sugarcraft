@@ -37,11 +37,13 @@ final class PngPixels
     public const MAX_PIXELS = ImageSource::MAX_PIXELS;
 
     /**
-     * Raw-scanline ceiling for {@see decode()}: the bytes an image inflates to,
-     * `height × (width × channels + 1)` with the filter bytes included. The value
-     * is the former MaskIngest::MAX_IDAT_RAW_BYTES, so the set of stills declined
-     * for size is unchanged: gray and gray+alpha up to the pixel ceiling, RGBA up
-     * to 4095², and a 4096² RGBA frame declined.
+     * Byte ceiling for {@see decode()}, applied to both the inflated scanlines
+     * (`height × (width × channels + 1)`, filter bytes included) and the RGBA8
+     * buffer decoded from them (`width × height × 4`). The RGBA buffer is what
+     * binds for gray, gray+alpha and palette images, which expand on output, so
+     * a 5000² gray still is declined rather than exhausting memory_limit. The
+     * value is the former MaskIngest::MAX_IDAT_RAW_BYTES: gray, gray+alpha and
+     * palette up to 4096², RGBA up to 4095², and a 4096² RGBA frame declined.
      */
     public const MAX_RAW_BYTES = 67_108_864;
 
@@ -116,6 +118,13 @@ final class PngPixels
             // type. A pixel count alone would admit a 4096² RGBA frame (64 MiB of
             // samples plus filter bytes) that the raw budget declines.
             if ($height * ($width * $channels + 1) > self::MAX_RAW_BYTES) {
+                return null;
+            }
+            // The RGBA8 output is 4 bytes per pixel whatever the source channels, so
+            // gray, gray+alpha and palette images expand past their scanlines. Gate
+            // on it before the inflate, or a large gray still exhausts memory_limit,
+            // a fatal that the catch below cannot intercept.
+            if ($width * $height * 4 > self::MAX_RAW_BYTES) {
                 return null;
             }
 

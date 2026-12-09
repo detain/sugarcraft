@@ -9,6 +9,7 @@ use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Context\RulePathNudge;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\LSP\LspClient;
 use SugarCraft\Code\Notebook\Notebook;
 use SugarCraft\Code\Notebook\NotebookPages;
@@ -857,7 +858,18 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             $shown = $stat !== false ? number_format((int) $stat['size']) . ' bytes'
                 : number_format(self::BINARY_SNIFF_BYTES) . '+ bytes';
 
-            $image = FileMentions::sniffImage($head);
+            $image = FileMentions::attachableImageMime($head);
+            if ($image === null && FileMentions::sniffImage($head) === 'image/png') {
+                // A damaged PNG prefix is image bytes, not text, and carrying
+                // it as imageBytes would hand a vision wire a non-PNG.
+                return new ToolResult(
+                    toolCallId: $callId,
+                    content: Lang::t('tools.read.damaged_png', [
+                        'size' => $stat !== false ? number_format((int) $stat['size']) : number_format(self::BINARY_SNIFF_BYTES) . '+',
+                    ]),
+                    isError: false,
+                );
+            }
             if ($image !== null) {
                 $size = $stat !== false ? (int) $stat['size'] : PHP_INT_MAX;
                 if ($size > FileMentions::IMAGE_MAX_BYTES) {

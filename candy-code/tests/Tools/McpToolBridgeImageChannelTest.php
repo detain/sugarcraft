@@ -163,6 +163,18 @@ final class McpToolBridgeImageChannelTest extends TestCase
         self::assertNull($result->documentBytes(), 'the document walk reads resource blobs, not image parts');
     }
 
+    public function testADamagedPngSignatureReachesNoChannel(): void
+    {
+        $damaged = base64_encode("\x89PNG\x00\x00\x00\x00" . str_repeat('x', 32));
+
+        $result = $this->bridgeOver($this->serving([
+            ['type' => 'image', 'mimeType' => 'image/png', 'data' => $damaged],
+        ]))->execute([]);
+
+        self::assertStringNotContainsString('carried as an image', $result->content());
+        self::assertNull($result->imageBytes(), 'a damaged PNG prefix must not ride the image channel to a vision wire');
+    }
+
     public function testInvalidBase64StaysText(): void
     {
         $broken = '!!!!not-valid-base64!!!!';

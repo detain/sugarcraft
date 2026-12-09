@@ -395,11 +395,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *   finished.
      * - `pauseRequested`: set by a live {@see pause()}; the stage loop reads it
      *   before starting each stage and stops with {@see WorkflowStatus::Paused}.
+     * - `loopRound`: the settled rounds of an accumulate loop while its stage
+     *   runs (the {@see restoredLoopRound()} shape), so a pause or kill resumes
+     *   at the next round; unset once the loop stage settles.
      *
      * Interleaving is still refused by {@see $liveRunOwners}, so at most one
      * chain of NESTED runs is ever in here.
      *
-     * @var array<int, array{key: string, workflowId: string, loadPath: ?string, snapshot: \Closure(WorkflowStatus): WorkflowResult, pauseRequested: bool, inputHashes: array<string, string>, dynamicWaves: array<array-key, mixed>, inputJoins: array<string, list<array{from: list<string>, as: string}>>}>
+     * @var array<int, array{key: string, workflowId: string, loadPath: ?string, snapshot: \Closure(WorkflowStatus): WorkflowResult, pauseRequested: bool, inputHashes: array<string, string>, dynamicWaves: array<array-key, mixed>, inputJoins: array<string, list<array{from: list<string>, as: string}>>, loopRound?: array{stage: string, stageIndex: int, hash: string, completedRounds: int, accumulator: array{items: list<mixed>, keys: list<string>, fresh: list<mixed>, dry: int}, shadowed: array<string, mixed>}}>
      */
     private array $liveRuns = [];
 
@@ -1070,15 +1073,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return new Agent(
             name: $task->name ?? $task->agentType,
             description: $prompt,
-            prompt: $preset?->systemPrompt ?? '', // the session half is set via CompleteRequest
+            prompt: $preset->systemPrompt ?? '', // the session half is set via CompleteRequest
             model: $this->model,
             provider: $this->provider,
             tools: $task->tools,
             skillNames: [],
             hooks: [],
             isActive: true,
-            disallowedTools: $preset?->disallowedTools ?? [],
-            permissionMode: $preset?->permissionMode ?? PermissionMode::Default,
+            disallowedTools: $preset->disallowedTools ?? [],
+            permissionMode: $preset->permissionMode ?? PermissionMode::Default,
             maxTurns: $preset?->maxTurns,
             environmentRoot: $this->environmentRoot,
         );
@@ -5148,7 +5151,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if ($result !== null) {
                     $allAttempts[] = $result;
                 }
-                $text = $result?->output ?? '';
+                $text = $result->output ?? '';
                 $outputs[] = $text;
                 $rejected = true;
                 if ($result === null) {
@@ -5927,8 +5930,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             output: $fromNotice[0] . implode("\n", $allOutputs) . $casualtyLine . $fromNotice[1],
             error: $error,
             agents: $agentResults,
-            startedAt: $firstResult?->startedAt ?? $stageStartedAt,
-            completedAt: $firstResult?->completedAt ?? new \DateTimeImmutable(),
+            startedAt: $firstResult->startedAt ?? $stageStartedAt,
+            completedAt: $firstResult->completedAt ?? new \DateTimeImmutable(),
         );
     }
 

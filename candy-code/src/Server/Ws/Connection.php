@@ -81,8 +81,8 @@ final class Connection implements Peer
     ) {
         $this->buffer = new MessageBuffer(
             new CloseFrameChecker(),
-            fn (MessageInterface $message) => $this->onMessage($message),
-            fn (FrameInterface $frame) => $this->onControl($frame),
+            $this->onMessage(...),
+            $this->onControl(...),
             true,
             null,
             $maxMessageBytes,

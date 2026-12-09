@@ -39,7 +39,12 @@ final class WorkflowBuilder
 
     private string $name = '';
     private string $description = '';
-    /** @var array<int, array{name: string, type: string, tasks?: array<int, mixed>}> */
+    /**
+     * Every key a stage() / parallel() / pipeline() / map() / uses() row or a
+     * later modifier (when, loop, minSuccess, announce) can carry.
+     *
+     * @var array<int, array{name: string, type: string, tasks?: array<int, mixed>, stages?: array<int, mixed>, steps?: array<int, mixed>, uses?: string, with?: array<string, string>, from?: mixed, capture?: true, cache?: true, when?: mixed, loop?: mixed, minSuccess?: mixed, announce?: string}>
+     */
     private array $stages = [];
     private ?int $maxConcurrent = null;
     private int $maxAgents = Workflow::DEFAULT_MAX_AGENTS;

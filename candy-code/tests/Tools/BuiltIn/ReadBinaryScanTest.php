@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\ReadLedger;
+use SugarCraft\Core\I18n\T;
 
 /**
  * ISS-060 + SHL-3 T1/T3: Read sniffs binaries on a bounded head read — a PNG
@@ -149,6 +150,48 @@ final class ReadBinaryScanTest extends TestCase
 
         self::assertTrue($result->hasImage(), 'the cap refuses OVER it, not AT it');
         self::assertSame(strlen($bytes), strlen((string) $result->imageBytes()));
+    }
+
+    /**
+     * sniffImage keeps the image/png label for a damaged signature tail, so
+     * Read must refuse those bytes rather than carry them as imageBytes to a
+     * vision wire that would send a non-PNG as image/png. A NUL-free damaged
+     * prefix is refused too, not paged as text.
+     */
+    public function testADamagedPngSignatureIsRefusedNotCarried(): void
+    {
+        foreach (['nul' => "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 64), 'nul-free' => "\x89PNG\r\n\x1a" . str_repeat('a', 64)] as $label => $bytes) {
+            $path = $this->file("damaged-$label.png", $bytes);
+
+            $result = (new Read())->execute(['file_path' => $path]);
+
+            self::assertFalse($result->isError(), $label);
+            self::assertFalse($result->hasImage(), "$label: damaged PNG bytes never ride the image channel");
+            self::assertStringContainsString('begins like a PNG image', $result->content(), $label);
+            self::assertStringNotContainsString('1: ', $result->content(), "$label: never paged as text");
+        }
+    }
+
+    /**
+     * The damaged-PNG notice is user-visible transcript text, so it resolves
+     * through the locale catalog like every other candy-code message rather
+     * than answering in English under a non-English locale.
+     */
+    public function testTheDamagedPngNoticeFollowsTheActiveLocale(): void
+    {
+        $path = $this->file('damaged-de.png', "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 2000));
+        $previous = T::locale();
+        T::setLocale('de');
+        try {
+            $result = (new Read())->execute(['file_path' => $path]);
+        } finally {
+            T::setLocale($previous);
+        }
+
+        self::assertFalse($result->hasImage());
+        self::assertStringContainsString('Binärdatei, 2,008 Bytes', $result->content());
+        self::assertStringContainsString('PNG-Bild', $result->content());
+        self::assertStringNotContainsString('begins like a PNG image', $result->content());
     }
 
     public function testAnElfBinaryAnswersWithTheNulNote(): void

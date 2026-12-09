@@ -91,7 +91,7 @@ final class EgressProxy
         $stdin = defined('STDIN') ? STDIN : null;
         $stdinWasBlocking = false;
         if (is_resource($stdin)) {
-            $stdinWasBlocking = (bool) (stream_get_meta_data($stdin)['blocked'] ?? false);
+            $stdinWasBlocking = stream_get_meta_data($stdin)['blocked'];
             @stream_set_blocking($stdin, false);
         }
 

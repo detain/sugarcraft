@@ -297,6 +297,7 @@ final class ScriptRunner
                         }
                         $watch[] = $stream;
                     }
+                    /** @var list<resource>|null $write stream_select() narrows it to the ready set, so it may come back empty */
                     $write = $outbox !== '' ? [$parentEnd] : null;
                     if ($watch === [] && $write === null) {
                         break;

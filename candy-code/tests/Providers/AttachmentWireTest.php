@@ -86,6 +86,29 @@ final class AttachmentWireTest extends TestCase
         $this->assertSame([], $bare->images());
     }
 
+    /**
+     * A session restored from disk can hold a damaged-signature PNG attached
+     * before the ingestion gates refused one. It must be named in the text and
+     * reach no wire as an image block, or the provider answers 400 every turn.
+     */
+    public function testARestoredDamagedPngIsNamedAndSentAsNoImageBlock(): void
+    {
+        $damaged = "\x89PNG\x00\x00\x00\x00rest";
+        $message = (new UserMessage('what is this?'))
+            ->withAttachment(new Attachment('dump.png', AttachmentType::Image, $damaged, 'image/png'));
+
+        $this->assertSame([], $message->images());
+        $this->assertStringContainsString(
+            '[Attached image dump.png could not be included: its PNG signature is damaged.]',
+            $message->wireText(),
+        );
+        $this->assertStringNotContainsString('was not sent', $message->textOnly());
+        $this->assertIsString(AttachmentEncoding::openAiContent($message));
+        $this->assertSame(['text'], array_column(AttachmentEncoding::anthropicBlocks($message), 'type'));
+        $this->assertCount(1, AttachmentEncoding::geminiParts($message));
+        $this->assertCount(1, AttachmentEncoding::bedrockBlocks($message));
+    }
+
     public function testAQuoteInAPathCannotBreakOutOfTheFileAttribute(): void
     {
         $message = (new UserMessage(''))->withAttachment(new Attachment("a\"b\nc.txt", AttachmentType::File, 'x'));

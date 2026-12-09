@@ -10,6 +10,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\WindowsPipes;
 use SugarCraft\Code\Support\WindowsShell;
 use SugarCraft\Code\Support\WindowsTaskKill;
+use SugarCraft\Code\Tests\Support\CensusesWindowsImagesTrait;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
@@ -35,6 +36,15 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  */
 final class WindowsBashSmokeTest extends TestCase
 {
+    use CensusesWindowsImagesTrait;
+
+    /**
+     * The images the legs here start and must not leave behind: the sleeps
+     * the two tree-kill legs background, the chatty leg's `yes`, and the
+     * bash.exe every leg but the pipe-read one runs its command under.
+     */
+    private const SWEPT_IMAGES = ['sleep.exe', 'yes.exe', 'bash.exe'];
+
     /**
      * The no-cmd.exe law, measured on the real thing: a string carrying the
      * two shapes cmd.exe WOULD rewrite (`%PATH%` expansion, a bare `!`) comes
@@ -110,32 +120,38 @@ final class WindowsBashSmokeTest extends TestCase
         );
         self::assertStringContainsString('[timed out after 2 s', $result->content());
         self::assertStringContainsString('process group were killed', $result->content());
+        // 35 s, not tighter: a passing kill can spend the 2 s timeout, bash
+        // startup and `ps -W` inside the MSYS step's first CHILD_BOUND_SECONDS
+        // allowance (up to 5 s), a cold powershell CIM query near its 15 s
+        // bound and the step's KILL_SETTLE_SECONDS wait (10 s) before it
+        // returns, about 32 s at worst, so the margin is about 3 s. A
+        // head-only kill leaves wait() blocked until the sleeps end at about
+        // 40 s, so the ceiling still tells the two apart.
         self::assertLessThan(
-            20.0,
+            35.0,
             $elapsed,
             'the call returned well before the 40 s grandchildren could finish on their own — '
                 . 'if only the head died, wait() would have blocked this leg for ~40 s',
         );
 
-        // The survivors check: tasklist is the Windows-native census. Serial
-        // CI means any sleep.exe still visible here is ours, un-reaped.
-        $pipes = [];
-        $probe = proc_open(
-            ['tasklist', '/FI', 'IMAGENAME eq sleep.exe', '/FO', 'CSV', '/NH'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($probe, 'tasklist must start on a Windows runner');
-        fclose($pipes[0]);
-        $census = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($probe);
-
-        self::assertStringNotContainsString(
-            'sleep.exe',
-            $census,
-            'the timeout tree-kill left a grandchild alive — neither the MSYS group kill nor taskkill /T /F collected it',
+        // The survivors check: tasklist is the Windows-native census of the
+        // sleep.exe pids that appeared since setUp(). That is scoped in time,
+        // not to this leg's tree (Bash::execute() exposes no pid of it): a
+        // sleep.exe something else started during the leg would be counted
+        // too, which the serial windows-smoke job on its own VM rules out.
+        // A sleep.exe alive before the leg is never counted. The census's
+        // CENSUS_SETTLE_SECONDS wait does not give this leg's kill more time:
+        // the MSYS step already waited up to WindowsTaskKill::KILL_SETTLE_SECONDS
+        // for its sleeps to leave tasklist, and one still listed at that bound
+        // failed the 'process group were killed' assertion above. The census
+        // wait covers only a kill whose verdict did not come from that wait
+        // (a step that found no MSYS process, then the plain walk), and it
+        // is far short of the 40 s a missed grandchild would run.
+        self::assertSame(
+            [],
+            $this->newImagePidsAfterSettling('sleep.exe', self::CENSUS_SETTLE_SECONDS),
+            'the timeout tree-kill left a grandchild alive — neither the MSYS group kill nor taskkill /T /F collected it; '
+                . 'census: [' . $this->census('sleep.exe') . ']',
         );
     }
 
@@ -207,32 +223,28 @@ final class WindowsBashSmokeTest extends TestCase
             proc_close($process);
         }
 
-        self::assertStringNotContainsString(
-            'sleep.exe',
-            $this->sleepCensus(),
-            'the async tree kill left a grandchild alive',
+        self::assertSame(
+            [],
+            $this->newImagePidsAfterSettling('sleep.exe', self::CENSUS_SETTLE_SECONDS),
+            'the async tree kill left a grandchild alive; census: [' . $this->census('sleep.exe') . ']',
         );
     }
 
-    /**
-     * tasklist's census of sleep.exe: serial CI means any row is ours.
-     */
-    private function sleepCensus(): string
+    protected function setUp(): void
     {
-        $pipes = [];
-        $probe = proc_open(
-            ['tasklist', '/FI', 'IMAGENAME eq sleep.exe', '/FO', 'CSV', '/NH'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($probe, 'tasklist must start on a Windows runner');
-        fclose($pipes[0]);
-        $census = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($probe);
+        if (SuiteSkipRoster::windowsSmokeRuns()) {
+            $this->recordImageBaseline(self::SWEPT_IMAGES);
+        }
+    }
 
-        return $census;
+    /**
+     * Whatever a leg started under a swept image and left running is ended
+     * here, after its own census asserted, so a red leg cannot leave its
+     * processes to the next leg or to the runner.
+     */
+    protected function tearDown(): void
+    {
+        $this->endNewImagePids();
     }
 
     /**
