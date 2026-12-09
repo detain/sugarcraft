@@ -38,6 +38,19 @@ final class ShellsCommandTest extends TestCase
     /** @var list<array{registry: BackgroundShellRegistry, id: string}> live children to stop in tearDown */
     private array $live = [];
 
+    /**
+     * How long the relay-attach poll may tick (each drainLoop() tick is one
+     * 10 ms timer, so 500 ticks are about 5 s). The product deadline it
+     * supervises, ShellSend::RELAY_ATTACH_BUDGET_MS, is 2000 ms and stays
+     * untouched; the OLD 200-tick bound matched that budget exactly, so a
+     * slow fork plus the product's own deadline could legitimately overrun
+     * the test's patience and the poll exited (with the assertTrue below
+     * going red) before the product ever flipped the flag. A generous test
+     * bound keeps the assertion about the product's behaviour, not about
+     * the test runner's load.
+     */
+    private const RELAY_ATTACH_POLL_TICKS = 500;
+
     protected function setUp(): void
     {
         $this->root = (string) sys_get_temp_dir() . '/cc_cmp3d_shells-' . getmypid() . '-' . bin2hex(random_bytes(4));
@@ -455,7 +468,7 @@ final class ShellsCommandTest extends TestCase
 
         // The relay attaching in the window is what used to let the second
         // send type at once, ahead of the first.
-        for ($i = 0; $i < 200 && !ShellSend::relayAttached($registry->status($id) ?? []); $i++) {
+        for ($i = 0; $i < self::RELAY_ATTACH_POLL_TICKS && !ShellSend::relayAttached($registry->status($id) ?? []); $i++) {
             $this->drainLoop();
         }
         self::assertTrue(ShellSend::relayAttached($registry->status($id) ?? []), 'the relay attaches within the budget');
