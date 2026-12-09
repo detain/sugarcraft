@@ -97,6 +97,7 @@ use SugarCraft\Mouse\MouseEvent;
 use SugarCraft\Mouse\Sentinel;
 use SugarCraft\Mouse\Zone;
 use SugarCraft\Mouse\ZoneClickTracker;
+use SugarCraft\Mouse\ZoneId;
 use SugarCraft\Fuzzy\MatchResult;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
@@ -377,14 +378,27 @@ trait HandlesPointer
             return $refused;
         }
 
-        $tabPrefix = Renderer::SESSION_TAB_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $tabPrefix)) {
-            return $this->selectSessionTab(substr($zoneId, strlen($tabPrefix)));
+        // CC2-POINTER. Dispatch on the TYPED id: one parse, then namespace
+        // equality — the shape sugar-mouse ZoneId exists for. Mark::zone()
+        // enforces the id charset at every stamp site, so any wire the zone
+        // scanner can hand back parses; the unparseable shapes (a bare
+        // prefix with no tail, a tail outside the charset) name zones no
+        // stamp site produces, and they fall through unrouted — as an
+        // unrecognized prefix did before. ZoneId keeps everything AFTER the
+        // first colon as the key verbatim, so multi-colon ids like
+        // `session-act:2:rename` and ids whose tail carries a colon route
+        // on the same bytes the prefix wall matched.
+        $typed = ZoneId::parse($zoneId);
+        if ($typed === null) {
+            return [$this, null];
         }
 
-        $panePrefix = Renderer::PANE_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $panePrefix)) {
-            return $this->selectPane(substr($zoneId, strlen($panePrefix)));
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::SESSION_TAB_ZONE_PREFIX))) {
+            return $this->selectSessionTab($typed->key);
+        }
+
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::PANE_ZONE_PREFIX))) {
+            return $this->selectPane($typed->key);
         }
 
         // §8 E5. The zone id carries the SAME key {@see $expanded} is keyed by
@@ -395,22 +409,19 @@ trait HandlesPointer
         // (Chat has no history cursor to select an earlier one with), a click
         // names the exact row the user pointed at, so this also reaches the
         // older calls the keyboard cannot.
-        $toolPrefix = Renderer::TOOL_CALL_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $toolPrefix)) {
-            return [$this->toggleToolOutput(substr($zoneId, strlen($toolPrefix))), null];
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::TOOL_CALL_ZONE_PREFIX))) {
+            return [$this->toggleToolOutput($typed->key), null];
         }
 
-        $pickerPrefix = Renderer::PALETTE_ITEM_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $pickerPrefix)) {
-            return $this->selectPaletteItem(substr($zoneId, strlen($pickerPrefix)));
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::PALETTE_ITEM_ZONE_PREFIX))) {
+            return $this->selectPaletteItem($typed->key);
         }
 
         // Roadmap P-B3: a live agents strip item (`agent:<runId>`). The run
         // opens in the shell that hosts this chat, which owns the panes, so
         // the click becomes its message; a chat with no shell drops it.
-        $agentPrefix = \SugarCraft\Code\Tui\AgentStrip::ZONE_PREFIX;
-        if (str_starts_with($zoneId, $agentPrefix) && strlen($zoneId) > strlen($agentPrefix)) {
-            $runId = substr($zoneId, strlen($agentPrefix));
+        if ($typed->inNamespace(self::zoneNamespace(\SugarCraft\Code\Tui\AgentStrip::ZONE_PREFIX)) && $typed->key !== '') {
+            $runId = $typed->key;
 
             return [$this, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];
         }
@@ -422,36 +433,36 @@ trait HandlesPointer
         // sibling. Allowed mid-turn like `agent:` (watching a run is the point
         // of the view), refused under a modal by refuseMouseDispatch() above
         // like any zone.
-        $linePrefix = Renderer::AGENT_LINE_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $linePrefix) && strlen($zoneId) > strlen($linePrefix)) {
-            $runId = substr($zoneId, strlen($linePrefix));
+        $lineNs = self::zoneNamespace(Renderer::AGENT_LINE_ZONE_PREFIX);
+        if ($typed->inNamespace($lineNs) && $typed->key !== '') {
+            $runId = $typed->key;
 
             return [$this, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];
         }
         if ($zoneId === \SugarCraft\Code\Tui\AgentViewHeader::BACK_ZONE) {
             return [$this, static fn (): CloseAgentViewMsg => new CloseAgentViewMsg()];
         }
-        $navPrefix = \SugarCraft\Code\Tui\AgentViewHeader::NAV_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $navPrefix) && strlen($zoneId) > strlen($navPrefix)) {
-            $runId = substr($zoneId, strlen($navPrefix));
+        $navNs = self::zoneNamespace(\SugarCraft\Code\Tui\AgentViewHeader::NAV_ZONE_PREFIX);
+        if ($typed->inNamespace($navNs) && $typed->key !== '') {
+            $runId = $typed->key;
 
             return [$this, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];
         }
 
         // Appendix P §3.2. One glyph of the highlighted picker row's `✎ ★ ✕`
         // cluster. Checked before the row prefix: the glyph zones sit inside
-        // the row's zone and name a narrower intent.
-        $actPrefix = Renderer::SESSION_ACT_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $actPrefix)) {
+        // the row's zone and name a narrower intent. The FULL wire is passed
+        // on — the act grammar after `session-act:` belongs to the Chat-side
+        // picker, not to this dispatcher.
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::SESSION_ACT_ZONE_PREFIX))) {
             return $this->runSessionRowAct($zoneId);
         }
 
         // E744 WS4. A picker row, keyed by the ABSOLUTE filtered row index it
         // is painted at (see {@see sessionRowIndex()} for the validation that
         // put the zone on the whitelist in the first place).
-        $rowPrefix = Renderer::SESSION_ROW_ZONE_PREFIX;
-        if (str_starts_with($zoneId, $rowPrefix)) {
-            return $this->selectSessionRow(substr($zoneId, strlen($rowPrefix)));
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::SESSION_ROW_ZONE_PREFIX))) {
+            return $this->selectSessionRow($typed->key);
         }
 
         // P-CTX.e: the status bar's context meter. A click toggles the
@@ -686,8 +697,25 @@ trait HandlesPointer
      */
     private function midTurnRefusalOfItsOwn(string $zoneId): bool
     {
-        return str_starts_with($zoneId, Renderer::SESSION_TAB_ZONE_PREFIX)
-            || $zoneId === Renderer::PANE_ZONE_PREFIX . Pane::Agents->value;
+        $typed = ZoneId::parse($zoneId);
+        if ($typed === null) {
+            return false;
+        }
+
+        return $typed->inNamespace(self::zoneNamespace(Renderer::SESSION_TAB_ZONE_PREFIX))
+            || ($typed->inNamespace(self::zoneNamespace(Renderer::PANE_ZONE_PREFIX))
+                && $typed->key === Pane::Agents->value);
+    }
+
+    /**
+     * The ZoneId namespace a Renderer zone prefix names (`pane:` is namespace
+     * `pane`; the bare `ctxmeter` id is namespace `ctxmeter` with an empty
+     * key). Derived from the Renderer constant so the wire spelling stays
+     * single-sourced there.
+     */
+    private static function zoneNamespace(string $prefix): string
+    {
+        return rtrim($prefix, ':');
     }
 
     /**
@@ -763,16 +791,18 @@ trait HandlesPointer
             return null;
         }
 
-        $prefix = Renderer::PALETTE_ITEM_ZONE_PREFIX;
-        if (!str_starts_with($zoneId, $prefix)) {
+        $typed = ZoneId::parse($zoneId);
+        if ($typed === null || !$typed->inNamespace(self::zoneNamespace(Renderer::PALETTE_ITEM_ZONE_PREFIX))) {
             return null;
         }
 
-        $index = substr($zoneId, strlen($prefix));
-        if (preg_match('/\A\d+\z/', $index) !== 1) {
-            return null;
-        }
-
-        return (int) $index < count($this->paletteMatches()) ? (int) $index : null;
+        // intKey() is the canonical-decimal tightening of the digit test this
+        // method's measurements guarded: every stamp site builds the tail with
+        // `(string) $index` (Renderer::recordPaletteItemZones), which is
+        // canonical by construction, so the two readings agree on every id the
+        // renderer can produce. selectPaletteItem() keeps its own digit copy
+        // inside Chat - that parse belongs to the CC2-CHAT lane.
+        $index = $typed->intKey();
+        return $index !== null && $index < count($this->paletteMatches()) ? $index : null;
     }
 }
