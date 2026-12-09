@@ -105,3 +105,5 @@
 - **Lock state writes are checked.** `store()`/`markPhase()` return bool, an
   unrecorded marker fails the exchange, and an empty lock file loads as
   `PHASE_READING` (dirty), never clean.
+
+- **The JSON-lines reader moved to sugar-async (P3-10, 2026-12-09).** `SugarCraft\McpClient\JsonLines\Reader` is deleted, not aliased — the no-back-compat ruling. `JsonLines` stays as this lib's writer half (`encode()` owns the flag set) and its `reader()` factory now mints `SugarCraft\Async\JsonLines\Reader`: re-pointing the consumer surface is a genuine dependency bump (`sugarcraft/sugar-async` in require), never a quietly-retained duplicate class. After adding a sibling require, run `php scripts/refresh-deps.php --mode=linked --libs=<lib>` before trusting the suite — stale vendor symlinks fatal with 'Class ... not found'.

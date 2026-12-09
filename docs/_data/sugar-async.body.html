@@ -236,6 +236,16 @@ AsyncOps::race([$primary, $mirror])-&gt;then(static fn ($first) =&gt; use_result
 <tr><td>TimeoutException</td><td>seconds(): ?float · label(): ?string</td><td>Rejection from withTimeout(), withDeadline(), boundWait() expiry, and retry()'s maxTotalSeconds budget; carries the budget and optional label for message building</td></tr>
 </tbody>
 </table>
+
+<h3>Framing readers</h3>
+<p>Two loop-agnostic incremental framing readers live here since P3-10.
+<code>JsonLines\Reader</code> splits raw byte chunks into complete newline-delimited
+lines (moved out of sugar-mcp-client); <code>SseReader</code> assembles Server-Sent
+Events framing — <code>data:</code>/<code>event:</code> fields, comment lines, and the
+CR/LF/CRLF terminator matrix including a carriage return torn across chunk boundaries.
+Both cap line size by dropping over-cap lines and counting them
+(<code>takeOversized()</code>) rather than throwing, so a hostile or corrupt stream
+never loses the good lines that follow it.</p>
     <!-- api-reference:generated -->
   </div>
 </section>

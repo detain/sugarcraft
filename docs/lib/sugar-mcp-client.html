@@ -294,7 +294,7 @@ $server = new StdioMcpServer(
 </table>
 
     <h2 id="architecture" style="margin-top: 40px;">Architecture</h2>
-    <p>The wire layers sit under <code>StdioMcpServer</code>. <code>JsonLines\Reader</code> turns raw pipe chunks into complete lines and caps how large one line may grow. <code>McpMessage</code> and the <code>Protocol</code> classes build and read the envelopes. <code>ExchangeLock</code> serializes exchanges when forked processes share one connection.</p>
+    <p>The wire layers sit under <code>StdioMcpServer</code>. The line splitter itself now lives in sugar-async as <code>JsonLines\Reader</code> (moved in P3-10), reached through this lib's <code>JsonLines::reader()</code> factory: it turns raw pipe chunks into complete lines and caps how large one line may grow. <code>McpMessage</code> and the <code>Protocol</code> classes build and read the envelopes. <code>ExchangeLock</code> serializes exchanges when forked processes share one connection.</p>
     <div class="feature-grid">
       <div class="feature"><strong>McpMessage</strong><span>JSON-RPC 2.0 envelope: parse() / request() / notification() / success() / error(); a resultSet sentinel keeps explicit "result": null representable; toJson() is the wire and fails closed on unencodable payloads, toArray() is inspection.</span></div>
       <div class="feature"><strong>McpTool / McpServer</strong><span>One tool definition value object with a well-typedness gate that refuses malformed server output — control bytes in <em>names</em> are rejected at parse; <em>descriptions</em> are free-form prose that passes through verbatim, so display them through sugar-core Sanitize::untrusted — plus the <code>McpServer</code> interface: lifecycle, tool surface, and the shared raw legs <code>request()</code>/<code>notify()</code>.</span></div>
@@ -625,7 +625,7 @@ OK</code></pre>
 <tr><td><code>tools/list</code></td><td><code>StdioMcpServer::listTools()</code>, <code>McpTool</code></td></tr>
 <tr><td><code>tools/call</code></td><td><code>StdioMcpServer::callTool()</code>, <code>ArgumentShape::conform()</code> for argument shapes</td></tr>
 <tr><td>Resources and prompts</td><td><code>listResources()</code>, <code>readResource()</code>, <code>listPrompts()</code>, <code>getPrompt()</code></td></tr>
-<tr><td>Newline-delimited stdio transport</td><td><code>StdioMcpServer</code>, <code>JsonLines\Reader</code></td></tr>
+<tr><td>Newline-delimited stdio transport</td><td><code>StdioMcpServer</code>, sugar-async <code>JsonLines\Reader</code> via <code>JsonLines::reader()</code></td></tr>
 </table>
 
     <h2 id="changelog-and-versioning" style="margin-top: 40px;">Changelog and versioning</h2>
