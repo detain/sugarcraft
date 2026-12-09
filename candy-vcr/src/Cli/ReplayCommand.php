@@ -8,6 +8,7 @@ use SugarCraft\Vcr\EventKind;
 use SugarCraft\Vcr\Format\CassetteLoader;
 use SugarCraft\Vcr\Lang;
 use SugarCraft\Vcr\Support\Scalars;
+use SugarCraft\Vterm\Mode\AltScreen;
 
 /**
  * `candy-vcr replay <cassette> [--speed=instant|realtime|--speed instant|realtime] [--idle-trim=N|--idle-trim N]`
@@ -58,11 +59,11 @@ use SugarCraft\Vcr\Support\Scalars;
  */
 final class ReplayCommand implements DocumentedCommand
 {
-    /** DEC VT: save cursor / suspend-to-alternate-screen state (CSI ? 1049 s). */
-    public const SCREEN_GUARD_SAVE = "\x1b[?1049s";
+    /** DEC VT: save the DEC 1049 family's screen state before replay (CSI ? 1049 s). */
+    public const SCREEN_GUARD_SAVE = AltScreen::SAVE;
 
-    /** Restore saved screen, show the cursor, reset every SGR attribute. */
-    public const SCREEN_GUARD_RESTORE = "\x1b[?1049u\x1b[?25h\x1b[0m";
+    /** Restore saved screen, show the cursor, reset every SGR attribute (sugar-vterm's guard bracket). */
+    public const SCREEN_GUARD_RESTORE = AltScreen::RESTORE_GUARD;
 
     /**
      * Wall-clock belt for realtime pacing: a cassette is a data file, and
