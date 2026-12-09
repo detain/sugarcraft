@@ -76,7 +76,6 @@ return [
     'MCP/McpRedirectRefusalTest.php' => 1,
     'MCP/McpWriteBudgetShapeTest.php' => 1,
     'McpMessageWireShapeTest.php' => 1,
-    'Memory/MemorySearchIndexTest.php' => 1,
     'Providers/ClaudeCodeProviderStreamReapTest.php' => 1,
     'Providers/CodexProviderTest.php' => 1,
     'Providers/ModelMetadataTest.php' => 1,
