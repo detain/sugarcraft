@@ -186,4 +186,19 @@ final class LineChartSeriesColorFnTest extends TestCase
             $base->seriesColorFn(self::heat())->view(),
         );
     }
+
+    public function testASinglePointSeriesStillPlotsAndStillConsultsTheColorResolver(): void
+    {
+        // P3-11 fix round (review MAJOR-1): the count <= 1 placement guard keeps
+        // the lone sample at the first data column — the r2-era claim that the
+        // chart "collapsed" is disproven byte-exactly here — and the guard must
+        // NOT shortcut per-point colour resolution: the single point still rides
+        // the withSeriesColorFn() resolver.
+        $plain = LineChart::new([5], 5, 3)->view();
+        $this->assertSame("\n\n*", $plain, 'a single sample plots at column zero of the last row');
+
+        $red = static fn (string $d, int $x, int|float $v): ?Color => Color::rgb(255, 0, 0);
+        $colored = LineChart::new([5], 5, 3)->withSeriesColorFn($red)->view();
+        $this->assertSame("\n\n" . self::RED . "*\x1b[0m", $colored, 'the lone point carries the resolver color');
+    }
 }
