@@ -140,8 +140,10 @@ final class AnsiParser
      * (cs-23, -032): silently clamping or falling back used to let a
      * renderer-killing `#2b02b02b0` out of a public API, and `-1` a
      * historic white. Dispatch resolves the other half of the same
-     * decision (SgrStateHandler::paletteColour ignores out-of-range
-     * params exactly like xterm does); this helper owns the door.
+     * decision (SgrStateHandler::flatColour ignores out-of-range params
+     * exactly like xterm does, and the pen resolves valid indices through
+     * sugar-vterm's Palette, which this table is built into); this helper
+     * owns the door.
      *
      * @throws InvalidArgumentException when $i is outside 0..255
      */

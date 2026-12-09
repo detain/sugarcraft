@@ -12,18 +12,27 @@ namespace SugarCraft\CodeShot;
 
 use SugarCraft\AnsiParser\Parser\SubparamsAwareHandler;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Vterm\Color\Color;
+use SugarCraft\Vterm\Color\Palette;
+use SugarCraft\Vterm\Sgr\MalformedPolicy;
+use SugarCraft\Vterm\Sgr\Sgr;
 
 /**
  * Handler implementation for SGR (Select Graphic Rendition) state parsing.
  *
  * The state machine itself is sugar-ansi-parser's (the port of
- * charmbracelet/x/ansi); this handler owns only the rendition semantics:
- * SGR meaning follows ECMA-48 §14.1.1 and xterm's ctlseqs for the extended
- * colour spellings. There is no charmbracelet/vterm in this dependency set
- * (candy-codeshot-083 retired that phantom cite). This is a plain token
- * handler: it accumulates SGR state and forwards styled segments through the
- * callback given to its constructor — it is not a renderer and not a TEA
- * Program of its own.
+ * charmbracelet/x/ansi); the rendition pen is sugar-vterm's {@see Sgr}
+ * (P3-1c): every attribute arm, 16-colour paint and extended-colour paint
+ * walks through {@see Sgr::applyParams()}, and the 256-entry table resolves
+ * through {@see Palette}. What stays here is the legacy malformed-parameter
+ * READING this lib pins (flat cross-boundary colour fallback, non-38/48
+ * colon groups riding on as independent SGRs — findings/candy-codeshot.md
+ * item 30), canonicalized before the library sees it. SGR meaning follows
+ * ECMA-48 §14.1.1 and xterm's ctlseqs for the extended colour spellings
+ * (candy-codeshot-083 retired the phantom upstream cite years before the
+ * real dependency landed). This is a plain token handler: it accumulates
+ * SGR state and forwards styled segments through the callback given to its
+ * constructor — it is not a renderer and not a TEA Program of its own.
  *
  * @internal
  */
@@ -68,12 +77,40 @@ final class SgrStateHandler implements SubparamsAwareHandler
      */
     private array $subparams = [];
 
+    /**
+     * The rendition pen — sugar-vterm's state truth while a line parses
+     * (P3-1c). The five {@see SgrState} fields segments read are a projection
+     * of it, so a carried-over style seeds the pen before the first dispatch.
+     */
+    private Sgr $pen;
+
+    /**
+     * This app's 256-entry xterm table in vterm's resolution shape, built
+     * once from {@see AnsiParser::xterm256ToHex()} (the data stays
+     * consumer-owned; the lookup machinery is the library's).
+     */
+    private static ?Palette $table = null;
+
+    /**
+     * A parameter value both the historic opcode table and vterm's step()
+     * match ignore (no arm in either; the default arm consumes one slot).
+     * An omitted slot INSIDE a colon group is a skip marker the historic
+     * walk ignored — it must not reach the pen as a malformed top-level -1,
+     * which would repaint the pen instead of riding on unchanged.
+     */
+    private const INERT_PARAMETER = 999;
+
+    private const COLOR_DEFAULT = 0;
+    private const COLOR_INDEXED_16 = 1;
+    private const COLOR_INDEXED_256 = 2;
+
     public function __construct(SgrState &$state, string &$textBuf, callable $flush, array &$segments)
     {
         $this->state = &$state;
         $this->textBuf = &$textBuf;
         $this->flush = $flush;
         $this->segments = &$segments;
+        $this->pen = self::penForState($state);
     }
 
     /**
@@ -158,30 +195,17 @@ final class SgrStateHandler implements SubparamsAwareHandler
         $this->lastCluster = '';
 
         ($this->flush)();
-        // ECMA-48 default-parameter rule: an omitted parameter takes its
-        // initial value, so the bare SGR forms all mean a full reset —
-        // `ESC[m` (the shape `tput sgr0` actually ships) and `ESC[;m` are
-        // `ESC[0m`. The sugar-ansi-parser front end flattens an omitted
-        // slot to a -1 sentinel (its Parser.php docblock); a slot-less
-        // dispatch arrives as the empty list. Only TOP-LEVEL slots default
-        // to 0: -1 inside a `:` group is the skip marker extendedColour's
-        // count rule consumes (a clamped `38:2:::5:6:7` would paint
-        // '#000506', and a clamped `38:2::1` would repaint on the flat
-        // re-read — both pinned by AnsiParserColonSubparametersTest).
-        // `$subparams[$i] === true` means slot $i continues into slot $i+1
-        // (a colon followed it), so slot $i is top level exactly when the
-        // flag before it is not true.
-        if ($params === []) {
-            $params = [0];
-        } else {
-            foreach ($params as $index => $value) {
-                $isTopLevel = $index === 0 || ($this->subparams[$index - 1] ?? false) !== true;
-                if ($value < 0 && $isTopLevel) {
-                    $params[$index] = 0;
-                }
-            }
-        }
-        $this->state = $this->applySgr($params, $this->state, $this->subparams);
+        // The pen walk is sugar-vterm's; the ECMA-48 initial-value rule and
+        // the pinned malformed readings live in canonicalRenditionForm().
+        // Sgr::applyParams() turns an empty list into the full-reset [0]
+        // itself, so `ESC[m` / `ESC[;m` / `ESC[0m` all stay one arm.
+        $this->pen = Sgr::applyParams(
+            self::canonicalRenditionForm($params, $this->subparams),
+            $this->pen,
+            malformed: MalformedPolicy::RepaintDefaults,
+            indexedPalette: self::indexedTable(),
+        );
+        $this->state = self::penToState($this->pen);
     }
 
     public function escDispatch(int $_final, int $_intermediate): void
@@ -203,145 +227,116 @@ final class SgrStateHandler implements SubparamsAwareHandler
     }
 
     /**
-     * @param list<int>  $params     Flattened SGR parameters; -1 marks an omitted one.
-     * @param list<bool> $subparams  Continuation flags pushed via {@see self::setSubparams()}.
+     * Fold the dispatched parameter list into the canonical form the vterm
+     * pen walk can apply without changing a byte.
+     *
+     * Every well-formed reading — attribute arms, 16-colour paints, extended
+     * colour forms, the empty-list reset — is left to {@see Sgr::applyParams()}.
+     * Two historic shapes this lib pins are malformed-parameter readings the
+     * library deliberately does NOT reproduce (its docblock: `38;7` must not
+     * replay 7 as an independent SGR), so they are translated here, before
+     * the library sees them:
+     *
+     *  - ECMA-48 initial-value defaulting: an omitted TOP-LEVEL slot becomes
+     *    0 — a repaint, exactly as csiDispatch has always normalized it
+     *    (`ESC[m`/`ESC[;m` = `ESC[0m`; the walk itself turns `[]` into [0]);
+     *  - a colon group is opaque to every code except a 38/48 introducer, so
+     *    a `4:3` style digit and a 58 payload ride on as independent SGRs —
+     *    the reading findings item 30 pins (`4:3` sets italic, `58;5;31`
+     *    paints foreground red);
+     *  - a 38/48 root resolves through the historic count rules and is
+     *    re-emitted in vterm's canonical flat spelling (extendedForm()),
+     *    including the pinned flat fallback that reaches across `;`
+     *    boundaries (`38:2::;1;2;3` → #000001) and the consume-without-paint
+     *    of an out-of-table index (`38;5;999`, cs-23/-066).
+     *
+     * @param list<int>  $params Flattened SGR parameters; -1 marks an omitted one.
+     * @param list<bool> $flags  Colon continuation flags pushed by the parser.
+     *
+     * @return list<int>
      */
-    private function applySgr(array $params, SgrState $cur, array $subparams = []): SgrState
+    private static function canonicalRenditionForm(array $params, array $flags): array
     {
-        $fg = $cur->fg;
-        $bg = $cur->bg;
-        $bold = $cur->bold;
-        $italic = $cur->italic;
-        $underline = $cur->underline;
+        $normalized = [];
+        foreach ($params as $index => $value) {
+            $isTopLevel = $index === 0 || ($flags[$index - 1] ?? false) !== true;
+            // Only TOP-LEVEL slots take the 0 default: -1 inside a `:` group
+            // is the skip marker the historic count rule consumes (a clamped
+            // `38:2:::5:6:7` would paint '#000506', and a clamped `38:2::1`
+            // would repaint on the flat re-read — both pinned by
+            // AnsiParserColonSubparametersTest).
+            $normalized[$index] = ($value < 0 && $isTopLevel) ? 0 : $value;
+        }
 
-        $count = count($params);
+        $walk = [];
+        $count = count($normalized);
         for ($i = 0; $i < $count; $i++) {
-            $p = $params[$i];
-            // Direct opcode dispatch (cs-24, -040): the old shape built a
-            // closure per matched parameter and applied it through
-            // variable-variable writes. The assignment targets are five plain
-            // locals; writing them directly is the same semantics with no
-            // closures, no string-keyed indirection, and nothing a typo can hide in.
-            if ($p === 0) {
-                $fg = $bg = null;
-                $bold = $italic = $underline = false;
+            $value = $normalized[$i];
+            if ($value === 58 || $value === 59) {
+                // The historic table has no 58/59 arm: the slot itself is
+                // inert and EVERY later slot — colon tail included — rides on
+                // through the same flat walk (the pinned matrix `58:2:1:2:3:4`
+                // reads 2,1,2,3,4 as attributes; `58:48:3` reaches the 48 root).
+                // vterm's 58 consumes its extended form and its 59 resets an
+                // underline colour the pen cannot carry here, so both
+                // introducers are replaced by an inert parameter instead of
+                // dropped.
+                $walk[] = self::INERT_PARAMETER;
                 continue;
             }
-            if ($p === 1) {
-                $bold = true;
-                continue;
-            }
-            if ($p === 3) {
-                $italic = true;
-                continue;
-            }
-            if ($p === 4) {
-                $underline = true;
-                continue;
-            }
-            if ($p === 22) {
-                $bold = false;
-                continue;
-            }
-            if ($p === 23) {
-                $italic = false;
-                continue;
-            }
-            if ($p === 24) {
-                $underline = false;
-                continue;
-            }
-            if ($p === 39) {
-                $fg = null;
-                continue;
-            }
-            if ($p === 49) {
-                $bg = null;
-                continue;
-            }
-            if ($p >= 30 && $p <= 37) {
-                $fg = AnsiParser::ANSI16[$p - 30] ?? null;
-                continue;
-            }
-            if ($p >= 90 && $p <= 97) {
-                $fg = AnsiParser::ANSI16[$p - 90 + 8] ?? null;
-                continue;
-            }
-            if ($p >= 40 && $p <= 47) {
-                $bg = AnsiParser::ANSI16[$p - 40] ?? null;
-                continue;
-            }
-            if ($p >= 100 && $p <= 107) {
-                $bg = AnsiParser::ANSI16[$p - 100 + 8] ?? null;
-                continue;
-            }
-            if (($p === 38 || $p === 48) && isset($params[$i + 1])) {
-                [$colour, $reached] = self::extendedColour($params, $subparams, $i);
-                if ($colour !== null) {
-                    if ($p === 38) {
-                        $fg = $colour;
-                    } else {
-                        $bg = $colour;
-                    }
+            if (($value === 38 || $value === 48) && isset($normalized[$i + 1])) {
+                [$token, $reached] = self::extendedForm($normalized, $flags, $i);
+                foreach ($token as $slot) {
+                    $walk[] = $slot;
                 }
                 $i = $reached;
                 continue;
             }
+            $walk[] = $value < 0 ? self::INERT_PARAMETER : $value;
         }
-        return new SgrState($fg, $bg, $bold, $italic, $underline);
+
+        return $walk;
     }
 
     /**
-     * Resolve an extended-colour parameter (38 foreground / 48 background) and
-     * report how far into the parameter list it reached.
+     * Resolve a 38/48 root into vterm's canonical flat spelling plus the
+     * index the historic scan reached. An empty token means "no colour
+     * change" — the walk resumes after $reached exactly as the historic loop
+     * continued from the old scanner's reached index, so unconsumed tail
+     * slots re-read as independent SGRs.
      *
-     * xterm ctlseqs defines both SGR spellings, and ECMA-48 §14.1.1 makes the
-     * second one legal:
+     * @param list<int>  $params Normalized parameter list (-1 = in-group skip).
+     * @param list<bool> $flags  Colon continuation flags.
      *
-     *   `38;2;R;G;B`     flat — one component per parameter
-     *   `38:2:CS:R:G:B`  grouped — CS is a colour-space id, usually left empty
-     *   `38:5:N`         grouped 256-colour index
-     *
-     * Reading that colour-space id as the red component is exactly what turned
-     * `38:2::80:160:240` into a garbage 18-hex value, so a grouped parameter is
-     * parsed on its own terms and only falls back to the flat reading when the
-     * group cannot yield a colour of its own.
-     *
-     * When nothing resolves, the start index comes back unchanged and the caller's
-     * loop re-reads the group's slots as ordinary SGRs. That is historic behaviour:
-     * strict ECMA-48 would consume the failed group, but changing it here would
-     * repaint malformed input that this fix was not meant to touch.
-     *
-     * @param list<int>  $params
-     * @param list<bool> $subparams
-     * @return array{0:?string,1:int} `#rrggbb` (null when unresolved) and the index the scan reached
+     * @return array{0: list<int>, 1: int}
      */
-    private static function extendedColour(array $params, array $subparams, int $start): array
+    private static function extendedForm(array $params, array $flags, int $start): array
     {
-        $group = self::parameterGroup($params, $subparams, $start);
+        $group = self::parameterGroup($params, $flags, $start);
 
         if (count($group) > 1) {
-            $colour = self::colourFromGroup($group);
+            $colour = self::groupColour($group);
             if ($colour !== null) {
-                return [$colour, $start + count($group) - 1];
+                return [array_merge([$group[0]], $colour), $start + count($group) - 1];
             }
         }
 
-        return self::colourFromFlatParams($params, $start);
+        return self::flatColour($params, $start);
     }
 
     /**
-     * The parameter starting at `$start` plus every value its own `:` separator
+     * The parameter starting at $start plus every value its own `:` separator
      * pulled along — i.e. one ECMA-48 §14.1.1 parameter group.
      *
      * @param list<int>  $params
-     * @param list<bool> $subparams
+     * @param list<bool> $flags
+     *
      * @return list<int>
      */
-    private static function parameterGroup(array $params, array $subparams, int $start): array
+    private static function parameterGroup(array $params, array $flags, int $start): array
     {
         $group = [$params[$start]];
-        for ($index = $start; ($subparams[$index] ?? false) === true; $index++) {
+        for ($index = $start; ($flags[$index] ?? false) === true; $index++) {
             $group[] = $params[$index + 1] ?? -1;
         }
 
@@ -349,26 +344,17 @@ final class SgrStateHandler implements SubparamsAwareHandler
     }
 
     /**
-     * Colour carried by a single colon-separated parameter group.
-     *
-     * xterm counts the sub-parameters after the mode to decide whether the first
-     * one is a colour-space id: four values mean `CS:R:G:B`, three mean a bare
-     * `R:G:B`. Dropping the id slot is therefore tried first, and the tail is
-     * re-read whole only when that leaves too few components to paint with.
-     *
-     * <p>`SugarCraft\AnsiInspect\Inspector` labels an SGR with the same count rule on
-     * the same bytes — measured to agree on every colour-resolving shape both
-     * suites pin — so a well-formed spec means one colour and one label. A
-      * group that cannot resolve is the honest exception: this lib falls back to
-      * the flat parameter read (`38:2::;1;2;3` paints `#000001`), the inspector
-      * labels the truncated group and never guesses a colour. Both sides pin
-      * that divergence literally — `testUnresolvableColonGroupFallsBackAcrossParameterBoundaries`
-      * here, `ByteFidelityTest::testColonTruncatedExtendedColoursAreReportedAsTruncated`
-      * in candy-ansi-inspect. A change to the count rule here must be mirrored there.
+     * The canonical `5;N` / `2;R;G;B` tail a single colon group carries —
+     * xterm's count rule, unchanged: four values mean `CS:R:G:B`, three mean
+     * a bare `R:G:B`, and an index mode takes its first non-negative slot.
+     * null falls through to the flat reading (the pinned cross-boundary
+     * fallback), never to a guessed colour.
      *
      * @param list<int> $group `38` (or `48`) followed by its sub-parameters
+     *
+     * @return ?list<int>
      */
-    private static function colourFromGroup(array $group): ?string
+    private static function groupColour(array $group): ?array
     {
         $mode = $group[1];
         $tail = array_slice($group, 2);
@@ -376,7 +362,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
         if ($mode === 5) {
             foreach ($tail as $value) {
                 if ($value >= 0) {
-                    return self::paletteColour($value);
+                    return $value <= Palette::MAX_INDEX ? [5, $value] : null;
                 }
             }
             return null;
@@ -388,24 +374,27 @@ final class SgrStateHandler implements SubparamsAwareHandler
 
         // Skip the colour-space id slot first; senders that leave it out
         // entirely still resolve, because the fallback reads the same tail.
-        return self::rgbFrom(array_slice($tail, 1)) ?? self::rgbFrom($tail);
+        return self::triple(array_slice($tail, 1)) ?? self::triple($tail);
     }
 
     /**
-     * First three supplied components of a direct-colour group.
+     * The first three supplied components of a direct-colour tail, each
+     * coerced to 8 bits — the historic `rgbFrom()` + `hex()` pairing.
      *
      * @param list<int> $values
+     *
+     * @return ?list<int> `2;R;G;B`
      */
-    private static function rgbFrom(array $values): ?string
+    private static function triple(array $values): ?array
     {
         $components = [];
         foreach ($values as $value) {
             if ($value < 0) {
                 continue;
             }
-            $components[] = $value;
+            $components[] = self::clampByte($value);
             if (count($components) === 3) {
-                return self::hex($components[0], $components[1], $components[2]);
+                return array_merge([2], $components);
             }
         }
 
@@ -413,66 +402,127 @@ final class SgrStateHandler implements SubparamsAwareHandler
     }
 
     /**
-     * The flat `38;5;N` / `38;2;R;G;B` spelling, as it has always been read.
+     * The flat `38;5;N` / `38;2;R;G;B` reading, as it has always been applied.
+     * Mode 5 consumes its index slot and paints nothing when the slot misses
+     * the 0..255 table (xterm ignores the whole form rather than clamping to
+     * a neighbour — cs-23/-066). Mode 2 consumes three components and coerces
+     * each to 8 bits (the oversized `38;2;999;0;0` → #ff0000 pin). A
+     * truncated group consumes nothing at all, so the walk re-reads the tail
+     * as independent SGRs — historic behaviour strict ECMA-48 would consume,
+     * left untouched (the extendedColour docblock's honest exception).
      *
      * @param list<int> $params
-     * @return array{0:?string,1:int}
+     *
+     * @return array{0: list<int>, 1: int}
      */
-    private static function colourFromFlatParams(array $params, int $start): array
+    private static function flatColour(array $params, int $start): array
     {
-        $mode = $params[$start + 1] ?? null;
+        $marker = $params[$start];
 
-        if ($mode === 5 && isset($params[$start + 2])) {
-            return [self::paletteColour($params[$start + 2]), $start + 2];
+        if (($params[$start + 1] ?? null) === 5 && isset($params[$start + 2])) {
+            $index = $params[$start + 2];
+            if ($index < 0 || $index > Palette::MAX_INDEX) {
+                return [[], $start + 2];
+            }
+            return [[$marker, 5, $index], $start + 2];
         }
 
-        if ($mode === 2 && isset($params[$start + 2], $params[$start + 3], $params[$start + 4])) {
-            return [
-                self::hex($params[$start + 2], $params[$start + 3], $params[$start + 4]),
-                $start + 4,
-            ];
+        if (($params[$start + 1] ?? null) === 2 && isset($params[$start + 2], $params[$start + 3], $params[$start + 4])) {
+            return [[
+                $marker,
+                2,
+                self::clampByte($params[$start + 2]),
+                self::clampByte($params[$start + 3]),
+                self::clampByte($params[$start + 4]),
+            ], $start + 4];
         }
 
-        return [null, $start];
-    }
-
-    /**
-     * An xterm-256 palette colour, or null — meaning NO colour change —
-     * when the index is outside the 256-entry table.
-     *
-     * xterm ignores an out-of-range `38;5;N` / `48;5;N` parameter rather
-     * than repainting with the clamped neighbour, and the README's own
-     * doctrine for such params is "parsed and ignored" (cs-23, -066: the
-     * old 0..255 clamp was the undisclosed divergence — `38;5;999`
-     * painted #eeeeee, a colour nobody asked for). The public door to the
-     * same table is AnsiParser::xterm256ToHex(), which throws; one
-     * decision, two honest surfaces.
-     */
-    private static function paletteColour(int $index): ?string
-    {
-        return ($index >= 0 && $index <= 255) ? AnsiParser::xterm256ToHex($index) : null;
-    }
-
-    /**
-     * Assemble an `#rrggbb` triple, coercing each component to 8 bits.
-     *
-     * The parser caps a parameter at 65535 and `sprintf('%02x', …)` happily
-     * emits three digits, so one oversized (or omitted, hence -1) component was
-     * enough to produce an 18-character "colour" that no CSS engine accepts.
-     */
-    private static function hex(int $red, int $green, int $blue): string
-    {
-        return sprintf(
-            '#%02x%02x%02x',
-            self::clampComponent($red),
-            self::clampComponent($green),
-            self::clampComponent($blue),
-        );
+        return [[], $start];
     }
 
     /** A colour component is 8 bits; an omitted parameter defaults to 0. */
-    private static function clampComponent(int $value): int
+    private static function clampByte(int $value): int
     {
         return max(0, min(255, $value));
+    }
+
+    /**
+     * This app's 256-entry xterm table, presented in vterm's resolution
+     * shape: every `38;5;N` / `48;5;N` paint the walk performs resolves
+     * THROUGH {@see Palette::tryColor()} onto the pen as truecolour, so the
+     * table DATA stays consumer-owned (AnsiParser::xterm256ToHex(), public
+     * and pinned) while the lookup is the library's (family iv of the
+     * codeshot/vterm palette disagreement VT-PALETTE-1 documented).
+     */
+    private static function indexedTable(): Palette
+    {
+        if (self::$table !== null) {
+            return self::$table;
+        }
+
+        $entries = [];
+        for ($index = 0; $index <= Palette::MAX_INDEX; $index++) {
+            $entries[$index] = (int) hexdec(substr(AnsiParser::xterm256ToHex($index), 1, 6));
+        }
+
+        return self::$table = Palette::new($entries);
+    }
+
+    /** Seed the pen from a carried-over (or fresh) projected state, P3-1c. */
+    private static function penForState(SgrState $state): Sgr
+    {
+        return new Sgr(
+            bold: $state->bold,
+            italic: $state->italic,
+            underline: $state->underline,
+            foreground: self::colourForHex($state->fg),
+            background: self::colourForHex($state->bg),
+        );
+    }
+
+    /** Project the pen onto the five fields Segment and the paint sides read. */
+    private static function penToState(Sgr $pen): SgrState
+    {
+        return new SgrState(
+            fg: self::hexForColour($pen->foreground),
+            bg: self::hexForColour($pen->background),
+            bold: $pen->bold,
+            italic: $pen->italic,
+            underline: $pen->underline,
+        );
+    }
+
+    /** Hex string → pen colour; a carried `#rrggbb` becomes its truecolour. */
+    private static function colourForHex(?string $hex): Color
+    {
+        if ($hex === null) {
+            return Color::default();
+        }
+
+        return Color::truecolor(
+            (int) hexdec(substr($hex, 1, 2)),
+            (int) hexdec(substr($hex, 3, 2)),
+            (int) hexdec(substr($hex, 5, 2)),
+        );
+    }
+
+    /**
+     * Pen colour → the `#rrggbb` string the historic walk stored. Indexeds
+     * resolve through THIS app's tables (ANSI16 for 0..15, the xterm cube for
+     * 0..255) — never vterm's own Theme palette, whose index 1 is maroon
+     * where codeshot's is #cd0000 (VT-PALETTE-1's documented disagreement).
+     */
+    private static function hexForColour(?Color $colour): ?string
+    {
+        if ($colour === null) {
+            return null;
+        }
+
+        return match ($colour->kind) {
+            self::COLOR_DEFAULT => null,
+            self::COLOR_INDEXED_16 => AnsiParser::ANSI16[$colour->value] ?? null,
+            self::COLOR_INDEXED_256 => AnsiParser::xterm256ToHex($colour->value),
+            default => sprintf('#%02x%02x%02x', $colour->red(), $colour->green(), $colour->blue()),
+        };
     }
 }

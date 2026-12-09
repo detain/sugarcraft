@@ -42,6 +42,7 @@ final class ComposerConsumerLayoutTest extends TestCase
                 'SugarCraft\\CodeShot\\' => '%PACKAGE%/src/',
                 'SugarCraft\\Core\\' => '%ROOT%/sugar-core/src/',
                 'SugarCraft\\AnsiParser\\' => '%ROOT%/sugar-ansi-parser/src/',
+                'SugarCraft\\Vterm\\' => '%ROOT%/sugar-vterm/src/',
             ];
             spl_autoload_register(function (string $class) use ($map): void {
                 foreach ($map as $prefix => $dir) {

@@ -178,7 +178,8 @@ final class AnsiParserColonSubparametersTest extends TestCase
      * out-of-range component, nothing at all) and both separator spellings.
      *
      * <p>The invariant is the point: every component passes through
-     * {@see SgrStateHandler::clampComponent()}, so no shape — however malformed —
+     * {@see SgrStateHandler::clampByte()} (or the palette's own validation),
+     * so no shape — however malformed —
      * may yield a value outside `#rrggbb`. Before this fix the positional read
      * handed `sprintf('%02x', -1)` to the renderer, which is how an 18-hex
      * truecolour like `#ffffffffffffffff50a0` reached an SVG `fill` attribute.

@@ -290,25 +290,29 @@ final class AnsiParserTest extends TestCase
     }
 
     /**
-     * cs-24 (-040): applySgr dispatches opcodes directly — no closure-per
-     * parameter, no variable-variable writes. Structural pin over the method
-     * source: neither `fn(` nor `$$` may appear inside its body.
+     * cs-24 (-040), re-anchored by P3-1c: the rendition walk is now sugar-vterm's
+     * Sgr::applyParams(), so this lib's own engines are the canonicalizer and
+     * the shape resolver. Neither may build closures per parameter or write
+     * state through variable-vars — structural pin over both method bodies:
+     * neither `fn(` nor `$$` may appear inside either.
      */
-    public function testApplySgrDispatchesWithoutClosuresOrVariableVars(): void
+    public function testTheRenditionEnginesDispatchWithoutClosuresOrVariableVars(): void
     {
-        $method = new \ReflectionMethod(\SugarCraft\CodeShot\SgrStateHandler::class, 'applySgr');
-        $file   = (string) \file_get_contents((string) $method->getFileName());
-        $body   = implode(
-            "\n",
-            \array_slice(
-                explode("\n", $file),
-                $method->getStartLine() - 1,
-                $method->getEndLine() - $method->getStartLine() + 1,
-            ),
-        );
+        foreach (['canonicalRenditionForm', 'extendedForm'] as $engine) {
+            $method = new \ReflectionMethod(\SugarCraft\CodeShot\SgrStateHandler::class, $engine);
+            $file   = (string) \file_get_contents((string) $method->getFileName());
+            $body   = implode(
+                "\n",
+                \array_slice(
+                    explode("\n", $file),
+                    $method->getStartLine() - 1,
+                    $method->getEndLine() - $method->getStartLine() + 1,
+                ),
+            );
 
-        self::assertStringNotContainsString('fn(', $body, 'applySgr must not build closures per parameter (cs-24)');
-        self::assertStringNotContainsString('$$', $body, 'applySgr must not write state through variable-vars (cs-24)');
+            self::assertStringNotContainsString('fn(', $body, "{$engine} must not build closures per parameter (cs-24)");
+            self::assertStringNotContainsString('$$', $body, "{$engine} must not write state through variable-vars (cs-24)");
+        }
     }
 
     /**
