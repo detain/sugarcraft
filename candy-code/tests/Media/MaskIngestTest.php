@@ -314,12 +314,14 @@ final class MaskIngestTest extends TestCase
         try {
             \file_put_contents($path, $png);
 
+            $caught = null;
             try {
                 MaskIngest::fromPath($path);
-                $this->fail('the undecodable body must reach the GD decode when uncapped');
             } catch (\RuntimeException $error) {
-                $this->assertSame(Lang::t('media.ingress.decode_failed'), $error->getMessage());
+                $caught = $error;
             }
+            $this->assertNotNull($caught, 'the undecodable body must reach the GD decode when uncapped');
+            $this->assertSame(Lang::t('media.ingress.decode_failed'), $caught->getMessage());
 
             try {
                 MaskIngest::fromPath($path, maxPixels: MaskIngest::INTERACTIVE_MAX_PIXELS);
