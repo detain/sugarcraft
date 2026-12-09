@@ -148,6 +148,15 @@ class Picker
      */
     private bool $colorOn = true;
     private bool $addressable = true;
+    /**
+     * Whether this session has written the alternate-buffer and
+     * paste-bracketing enter sequences. Every exit path leaves only what
+     * was entered: a signal landing between raw entry and the buffer
+     * switch must not emit a CSI ?1049l for a buffer the terminal never
+     * entered (xterm's leave also restores a saved cursor, which here
+     * would be whatever an earlier program saved).
+     */
+    private bool $screenOwned = false;
     /** Terminal geometry in cells; re-probed at the top of every draw()
      * (-013: the old one-shot latch held the first size forever, so a
      * mid-pick resize re-stranded the frame). null = not probed yet.
@@ -201,10 +210,14 @@ class Picker
         // reap), and a Ctrl+C landing in that window would hit SIG_DFL —
         // process dies, finally never runs, echo stays off. A SIGINT
         // before raw entry is harmless (the handler's setRawMode(false)
-        // is a no-op pair on a canonical tty).
+        // is a no-op pair on a canonical tty). The entry itself runs with
+        // the terminal signals held: a handler that fired while RawMode
+        // (or a class it loads) was still being autoloaded would call
+        // setRawMode(false) on a half-declared class and die "Class not
+        // found". A held ^C is delivered the moment the step returns.
         $this->armCancelSignal();
         $this->armResizeSignal();
-        $this->setRawMode(true);
+        $this->withTerminalSignalsHeld(fn () => $this->setRawMode(true));
         try {
             // -08: own the alternate buffer for the session (CSI ?1049h
             // saves the main screen + cursor, and the matching ?1049l on
@@ -214,10 +227,7 @@ class Picker
             // -08/-11: the buffer switch and paste bracketing are
             // addressing features — a dumb terminal would only log them.
             if ($this->addressable) {
-                fwrite($this->out, Ansi::altScreenEnter());
-                // -09: ask the terminal to bracket pasted blocks while we
-                // own the screen; PASTE_OFF rides every exit path below.
-                fwrite($this->out, self::PASTE_ON);
+                $this->withTerminalSignalsHeld(fn () => $this->enterScreen());
             }
             while (true) {
                 $matches = $this->filterMatches($endpoints);
@@ -362,12 +372,65 @@ class Picker
             // -09: paste bracketing unwinds before the buffer switch, on
             // the same every-exit contract as the alt screen (-11: both
             // are addressing features, armed together or not at all).
-            if ($this->addressable) {
-                fwrite($this->out, self::PASTE_OFF);
-                fwrite($this->out, Ansi::altScreenLeave());
-            }
+            $this->leaveScreen();
             fwrite($this->out, "\n");
         }
+    }
+
+    /**
+     * Run one terminal-state step with SIGINT, SIGTERM, SIGQUIT and SIGHUP
+     * held, so a restore handler only ever sees the state before the step
+     * or after it, never half of it. A held signal is delivered the moment
+     * the previous mask comes back, so ^C latency grows by the step's own
+     * length at most. Builds without pcntl_sigprocmask() run the step
+     * unguarded, the same as they run without the handlers.
+     *
+     * @param \Closure(): void $step
+     */
+    private function withTerminalSignalsHeld(\Closure $step): void
+    {
+        $previous = [];
+        $masked = function_exists('pcntl_sigprocmask')
+            && pcntl_sigprocmask(\SIG_BLOCK, [\SIGINT, \SIGTERM, \SIGQUIT, \SIGHUP], $previous);
+        try {
+            $step();
+        } finally {
+            if ($masked) {
+                pcntl_sigprocmask(\SIG_SETMASK, $previous);
+            }
+        }
+    }
+
+    /**
+     * Enter the alternate buffer and ask for bracketed paste (-08/-09),
+     * recording ownership. pick() runs this with the terminal signals
+     * held, so a handler sees either nothing entered or both sequences
+     * written and owned: never a switch the flag does not know about,
+     * which would strand the shell on the alternate screen.
+     */
+    private function enterScreen(): void
+    {
+        fwrite($this->out, Ansi::altScreenEnter());
+        // -09: ask the terminal to bracket pasted blocks while we own
+        // the screen; PASTE_OFF rides every exit path.
+        fwrite($this->out, self::PASTE_ON);
+        $this->screenOwned = true;
+    }
+
+    /**
+     * Undo enterScreen() if, and only if, it ran: paste bracketing
+     * unwinds before the buffer switch. The flag drops after the writes,
+     * so a signal handler interrupting this leave repeats it (harmless)
+     * rather than skipping it.
+     */
+    private function leaveScreen(): void
+    {
+        if (!$this->screenOwned) {
+            return;
+        }
+        fwrite($this->out, self::PASTE_OFF);
+        fwrite($this->out, Ansi::altScreenLeave());
+        $this->screenOwned = false;
     }
 
     /**
@@ -393,12 +456,18 @@ class Picker
         if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_signal')) {
             return;
         }
+        // Resolve the cancel line while no handler can run: an async
+        // handler may fire in the middle of an autoload (draw()'s first
+        // Lang::t() declares Lang), and naming a class that is still being
+        // declared throws "Class not found", so the process died 255 with
+        // no cancel line instead of exiting 130.
+        $cancelLine = Lang::t('cli.cancelled') . "\n";
         $this->asyncSignalsBeforeArm = pcntl_async_signals(true);
-        pcntl_signal(SIGINT, function (int $signal): void {
+        pcntl_signal(SIGINT, function (int $signal) use ($cancelLine): void {
             pcntl_signal($signal, SIG_DFL);
             pcntl_async_signals($this->asyncSignalsBeforeArm ?? false);
             $this->restoreTerminalForSignal();
-            fwrite(STDERR, Lang::t('cli.cancelled') . "\n");
+            fwrite(STDERR, $cancelLine);
             exit(130);
         });
         if (function_exists('posix_kill') && function_exists('posix_getpid')) {
@@ -415,17 +484,15 @@ class Picker
 
     /**
      * Common restore sequence for every signal handler: leave raw mode and
-     * leave the alternate buffer — the shell's screen comes back exactly
-     * as it was, then the cursor line is released. The same bytes the
+     * leave the alternate buffer if this session entered it — the shell's
+     * screen comes back exactly as it was, then the cursor line is
+     * released. The same bytes the
      * normal pick() finally writes (-08).
      */
     private function restoreTerminalForSignal(): void
     {
         $this->setRawMode(false);
-        if ($this->addressable) {
-            fwrite($this->out, self::PASTE_OFF);
-            fwrite($this->out, Ansi::altScreenLeave());
-        }
+        $this->leaveScreen();
         fwrite($this->out, "\n");
     }
 
