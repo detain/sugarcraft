@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Vterm;
 
 use SugarCraft\Core\Util\Palettes;
+use SugarCraft\Vterm\Color\Palette;
 
 /**
  * Terminal theme with 256-color palette and default fg/bg.
@@ -114,6 +115,18 @@ final class Theme
         // for the index via self::rgb().
         [$r, $g, $b] = self::rgb($index);
         return ($r << 16) | ($g << 8) | $b;
+    }
+
+    /**
+     * Bridge from a Theme's table into the resolution API: the SAME entries,
+     * wrapped as an immutable {@see Palette} (VT-PALETTE-1). Additive — the
+     * theme's own color()/rgb() surfaces are untouched, and a Palette never
+     * inherits the out-of-range→black clamp a Theme applies: the caller picks
+     * a policy, or gets a miss through {@see Palette::tryColor()}.
+     */
+    public function toPalette(): Palette
+    {
+        return Palette::new($this->palette);
     }
 
     public static function tokyoNight(): self
