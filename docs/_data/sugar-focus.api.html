@@ -11,10 +11,10 @@
 <tr><td><code>static ofStrict(string ...$ids): self</code></td><td>A strict variant of of() that throws on duplicate ids instead of silently dropping them. Useful when callers want to enforce uniqueness.</td></tr>
 <tr><td><code>register(string $id): self</code></td><td>Register a region at the end of the traversal order. A no-op (returns the same ring) if it is already registered. Registering into an empty ring focuses the new region. A newly registered region is always enabled.</td></tr>
 <tr><td><code>unregister(string $id): self</code></td><td>Remove a region. A no-op if it was not registered. If the removed region was focused, focus lands on the nearest ENABLED survivor at or after the vacated slot (wrapping to the first enabled region at the end) — the wall that next() skips must not strand the next keystroke. Only when EVERY survivor is disabled does focus keep the slot (clamped to the new end): the parked state, which the next traversal carries off. Focus otherwise stays on the same region. The disabled flag for the removed id is cleared.</td></tr>
-<tr><td><code>trap(): FocusTrap</code></td><td>Open a modal FocusTrap over this ring; call guarding() then release().</td></tr>
 <tr><td><code>focus(string $id): self</code></td><td>Focus a specific registered, ENABLED region. A no-op if it is not registered, is disabled, or is already focused.</td></tr>
 <tr><td><code>canFocus(string $id): bool</code></td><td>Whether focus() would actually MOVE focus to $id: registered, enabled, and not already focused. One bool for all three refusal causes — the same wall focus() respects; pair with has()/isEnabled() when the caller must know WHICH refusal happened.</td></tr>
 <tr><td><code>tryFocus(string $id): ?self</code></td><td>Ask-and-refuse form of focus(): the moved ring when focus relocates, null when it would not (unknown id, disabled id, already focused — an empty ring refuses everything, so it answers null too). focus()&#039;s identity-return and this null are the same fact in two grammars; the shared call keeps them from drifting apart.</td></tr>
+<tr><td><code>focusHit(?string $id): self</code></td><td>Click-to-focus verb: hand it the zone id of a pointer hit — the $zone-&gt;id a sugar-mouse scanner answers for hit(col, row), the named-zone pattern sugar-navstack&#039;s Breadcrumb dispatches on — and focus moves there through the SAME wall Tab obeys. A null hit (the click landed on no zone), an unregistered id, a disabled region, or the already-focused region are all silent no-ops returning $this identity.</td></tr>
 <tr><td><code>focusFirst(): self</code></td><td>Focus the first ENABLED region in traversal order — disabled heads are skipped. A no-op when nothing is enabled, or when focus already sits there.</td></tr>
 <tr><td><code>focusLast(): self</code></td><td>Focus the last ENABLED region in traversal order — disabled tails are skipped. A no-op when nothing is enabled, or when focus already sits there.</td></tr>
 <tr><td><code>reorder(string ...$ids): self</code></td><td>Replace the traversal order while keeping focus on the current region id when it survives the dedupe. Acts as a batch set-replace — ids not previously registered are added; ids missing from the new list are dropped.</td></tr>
@@ -44,20 +44,5 @@
 <tr><td><code>count(): int</code></td><td>Number of registered regions (enabled and disabled); backs count($ring).</td></tr>
 <tr><td><code>isEmpty(): bool</code></td><td></td></tr>
 <tr><td><code>isParked(): bool</code></td><td>Whether focus currently sits on a DISABLED region — the ring is non-empty and enabledIndex() has no answer. Focus parks ONLY through disable() on the focused id, or unregister()/restore landing it on an all-disabled survivor. The paint rule and the key-routing guard are one question about the whole ring; naming it here stops every call site from recombining the two accessors and getting the empty case wrong. Per-region paint still pairs isFocused()/isEnabled() — this answers about the FOCUSED region.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-focus-focustrap"><code>FocusTrap</code> <small>final class</small></h4>
-<p>An immutable modal focus trap over a FocusRing: opening it captures what the dialog interrupts (the focused id and every enabled id) and disables the background; release() undoes it in the one correct order with no argument, because the trap holds its own base state.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static new(FocusRing $base): self</code></td><td>Open a trap over $base: every currently enabled region becomes unreachable.</td></tr>
-<tr><td><code>guarding(string ...$ids): self</code></td><td>Register the dialog&#039;s focusable regions and focus the first.</td></tr>
-<tr><td><code>withRing(FocusRing $ring): self</code></td><td>Replace the trapped ring, e.g. after Tab / Shift-Tab inside the dialog.</td></tr>
-<tr><td><code>ring(): FocusRing</code></td><td>The ring as it stands while trapped (background disabled, dialog ids live).</td></tr>
-<tr><td><code>saved(): ?string</code></td><td>The id focused when the trap opened, or null on an empty ring.</td></tr>
-<tr><td><code>background(): array</code></td><td></td></tr>
-<tr><td><code>dialog(): array</code></td><td></td></tr>
-<tr><td><code>release(): FocusRing</code></td><td>Close the dialog: re-enable background, drop dialog ids, restore focus.</td></tr>
 </tbody>
 </table>
