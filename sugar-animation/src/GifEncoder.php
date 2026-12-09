@@ -141,12 +141,23 @@ final class GifEncoder
             $palette = self::buildPalette($counts);
             $map = self::mapToPalette($counts, $palette);
 
+            // What a decoder will actually SHOW after this frame paints: when
+            // every observed colour survived its own palette (the count<=256
+            // shortcut) that is the raw raster; otherwise the dropped colours
+            // snapped to survivors and the DISPLAYED raster is the snapped one.
+            // Differencing compares these post-snap rasters, never the raw
+            // pixels: a raw-unchanged pixel whose snap changed between the
+            // per-frame palettes has to ride the rect or it goes stale.
+            $displayed = \count($counts) <= \count($palette)
+                ? $frame->pixels
+                : \array_map(static fn (int $rgb): int => $palette[$map[$rgb]], $frame->pixels);
+
             // The rect to transmit: the changed bounding box against the
-            // previously DISPLAYED raster (frame i-1's full pixels — the
+            // previously DISPLAYED raster (frame i-1's post-snap pixels — the
             // canvas holds exactly those after frame i-1 painted its rect),
             // or the whole frame for the first frame and in reference mode.
             if ($this->differencing && $previous !== null) {
-                [$rectX, $rectY, $rectW, $rectH] = self::changedRect($previous, $frame->pixels, $width, $height);
+                [$rectX, $rectY, $rectW, $rectH] = self::changedRect($previous, $displayed, $width, $height);
             } else {
                 $rectX = 0;
                 $rectY = 0;
@@ -161,7 +172,7 @@ final class GifEncoder
             $out .= self::lzwEncode(self::indexBytes($frame->pixels, $map, $width, $rectX, $rectY, $rectW, $rectH));
             $out .= "\x00";
 
-            $previous = $frame->pixels;
+            $previous = $displayed;
         }
 
         return $out . "\x3b";

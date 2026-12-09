@@ -97,6 +97,77 @@ final class GifFrameDifferencingTest extends TestCase
     }
 
     /**
+     * Reviewer repro (P3-2 r1 MAJOR-1): 257 distinct colours per frame, so
+     * each palette must drop exactly one colour — the light grey 0xF0F0F0 at
+     * flat index 255 (the largest rgb among the count-1 colours). It snaps
+     * DOWN to the surviving blue 0x0000FF in frame a and to 0xEFEFEF in frame
+     * b. The RAW rasters agree everywhere except indices 256/257, so a
+     * raw-diff rect would leave the stale blue sitting at pixel 255 while the
+     * full-frame encode shows the grey's true neighbour. Only comparing the
+     * post-snap DISPLAYED rasters keeps the dirty rect honest.
+     *
+     * The placement is pure arithmetic (indices 1..254 singletons, 255 the
+     * grey, 256 the blue) and both frames self-verify at 257 distinct
+     * colours — the regime the ≤256-colour crawl fixtures never reach.
+     */
+    public function testDifferencingStaysTrueWhenAPaletteSnapsAwayColours(): void
+    {
+        $size = 20;
+        $spot = 255;
+        $blue = 256;
+        $extra = 257;
+
+        $a = array_fill(0, $size * $size, 0x000000);
+        $index = 1;
+        foreach (range(0x000001, 0x0000FE) as $colour) {
+            $a[$index++] = $colour;
+        }
+        $a[$spot] = 0xF0F0F0;
+        $a[$blue] = 0x0000FF;
+        $this->assertCount(257, \array_unique($a), 'frame a must carry 257 distinct colours');
+
+        $b = $a;
+        $b[$blue] = 0x000000;
+        $b[$extra] = 0xEFEFEF;
+        $this->assertCount(257, \array_unique($b), 'frame b must carry 257 distinct colours');
+
+        $differenced = GifEncoder::new()->encode([
+            GifFrame::new($size, $size, $a, 90),
+            GifFrame::new($size, $size, $b, 90),
+        ]);
+        $reference = GifEncoder::new()->withDifferencing(false)->encode([
+            GifFrame::new($size, $size, $a, 90),
+            GifFrame::new($size, $size, $b, 90),
+        ]);
+
+        $diffFrames = iterator_to_array(Decoder::decodeBytes($differenced, $size, $size), false);
+        $fullFrames = iterator_to_array(Decoder::decodeBytes($reference, $size, $size), false);
+        $this->assertCount(2, $diffFrames);
+        $this->assertCount(2, $fullFrames);
+
+        foreach ($diffFrames as $i => $frame) {
+            $this->assertSame(
+                $this->cellsToFlatInts($fullFrames[$i]),
+                $this->cellsToFlatInts($frame),
+                "frame {$i} diverges between modes once colours snap",
+            );
+        }
+
+        $this->assertLessThan(
+            strlen($reference),
+            strlen($differenced),
+            'the snapped pixels ride a three-pixel rect, not the whole canvas',
+        );
+
+        $displayed = $this->cellsToFlatInts($diffFrames[1]);
+        $this->assertSame(
+            0xEFEFEF,
+            $displayed[$spot],
+            'a snapped-away pixel must be retransmitted once its DISPLAYED colour changes',
+        );
+    }
+
+    /**
      * Flatten a decoded 1px-cell frame back to the source raster ints.
      *
      * @return list<int>
