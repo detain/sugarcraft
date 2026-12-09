@@ -29,35 +29,28 @@ use SugarCraft\Vcr\Tests\Support\TimedRecorderTap;
  * nothing in the code changed. No budget separates a regression from that
  * noise. The old test also hung on such a host (see below).
  *
- * WHAT IS GATED. Two kinds of assertion, neither of them a wall-clock
- * difference:
+ * WHAT IS GATED. Count-based, exact, and immune to load: every recorded
+ * run must write exactly one cassette output event per chunk the pump
+ * handed to the tap, and those events must reassemble, byte for byte, the
+ * output the pump delivered. A second serialization or write per chunk (a
+ * duplicated event), a dropped or split event, or a tap that records bytes
+ * the terminal never saw fails here on any host. The flush policy per event
+ * is pinned the same way, by count, in RecorderTest's FlushMeter tests.
+ * Beyond that, the whole bench is held to {@see self::MAX_TOTAL_SEC}.
  *
- * 1. Count-based, exact, and immune to load. Every recorded run must write
- *    exactly one cassette output event per chunk the pump handed to the tap,
- *    and those events must reassemble, byte for byte, the output the pump
- *    delivered. A second serialization or write per chunk (a duplicated
- *    event), a dropped or split event, or a tap that records bytes the
- *    terminal never saw fails here on any host. The flush policy per event
- *    is pinned the same way, by count, in RecorderTest's FlushMeter tests.
- *
- * 2. A ceiling on the tap's share of a recorded run's wall time: the time
- *    the pump spends in the tap ({@see TimedRecorderTap}) divided by that
- *    run's own wall time, median of six recorded runs. This share is NOT
- *    load-proof. Measured: 17-27 % idle and lower under pure CPU load (3 %
- *    with seq and the pump pinned to one busy core), but 37.6-46.8 % medians
- *    (28-58 % single runs) on the same tree under the concurrent load of
- *    other test sessions. The old 0.40 budget sat inside that distribution
- *    and failed four runs in ten. {@see self::TAP_SHARE_CEILING} is set above
- *    it with a real margin, so it guards only against a gross regression: a
- *    share of s0 becomes m*s0 / (m*s0 + 1 - s0) when the per-chunk cost
- *    grows m-fold, so from the 26 % idle figure the 0.65 ceiling trips at
- *    about a 5x per-chunk cost. Smaller CPU regressions are below what any
- *    in-run timing on a shared host can separate from load; the counts in
- *    (1) are the precise gate.
- *
- * The end-to-end difference is still measured and reported on STDERR,
- * against the plan's 2 % target ({@see self::PLAN_TARGET_OVERHEAD}), as
- * information only.
+ * WHAT IS ONLY REPORTED. The tap's share of a recorded run's wall time (the
+ * time the pump spends in the tap, {@see TimedRecorderTap}, over that run's
+ * wall time) and the end-to-end difference against the plan's 2 % target
+ * ({@see self::PLAN_TARGET_OVERHEAD}) go to STDERR as information. The
+ * share used to be gated by a ceiling and is not load-stable: a run takes
+ * about 70 ms, so one busy moment moves it. Measured on one tree: 17-27 %
+ * medians idle, 37.6-46.8 % under the load of other test sessions, and one
+ * 67.2 % median (49.5-76.8 % single runs) in thirteen back-to-back runs
+ * while a ParaTest job loaded the host. A ceiling above that noise (0.65
+ * failed that run) let a 4x per-chunk cost through anyway, since a share
+ * s0 only becomes m*s0 / (m*s0 + 1 - s0) when the cost grows m-fold. No
+ * in-run ceiling separates a moderate recorder regression from load, so
+ * none is asserted; the counts are the gate.
  *
  * BOUNDED. Each run passes PosixPump::run() an exit deadline: what is left of
  * {@see self::MAX_TOTAL_SEC}. With stdin on /dev/null the pump used to end
@@ -74,15 +67,6 @@ use SugarCraft\Vcr\Tests\Support\TimedRecorderTap;
 final class ShirleyOverheadTest extends TestCase
 {
     use RequiresWorkingPty;
-
-    /**
-     * Ceiling on the tap's share of a recorded run's wall time (median of
-     * the recorded runs). The highest median measured under load was
-     * 46.8 % and the highest single run 58 % (class docblock); 0.65 sits 18
-     * points above that median, so load alone does not reach it, and it
-     * still trips on a per-chunk cost about five times the idle one.
-     */
-    private const TAP_SHARE_CEILING = 0.65;
 
     /** Plan's end-to-end acceptance target: reported, not asserted. */
     private const PLAN_TARGET_OVERHEAD = 0.02;
@@ -165,8 +149,9 @@ final class ShirleyOverheadTest extends TestCase
         $mid = \intdiv(\count($shares), 2);
         $medianShare = ($shares[$mid - 1] + $shares[$mid]) / 2;
 
-        // End-to-end difference, trimmed means (min and max dropped):
-        // reported for the record, not asserted (class docblock).
+        // The tap share and the end-to-end difference (trimmed means, min
+        // and max dropped) are reported for the record, not asserted
+        // (class docblock).
         \sort($without);
         \sort($with);
         $avgWithout = \array_sum(\array_slice($without, 1, -1)) / (\count($without) - 2);
@@ -174,12 +159,11 @@ final class ShirleyOverheadTest extends TestCase
         $overhead = ($avgWith - $avgWithout) / $avgWithout;
 
         $report = \sprintf(
-            'shirley overhead: tap share median=%.1f%% (min=%.1f%% max=%.1f%%, ceiling <%.0f%%); '
+            'shirley overhead: tap share median=%.1f%% (min=%.1f%% max=%.1f%%, not asserted); '
             . 'wall without=%.3f ms, with=%.3f ms, end-to-end=%+.2f%% (plan target <=%.1f%%, not asserted)',
             $medianShare * 100,
             $shares[0] * 100,
             $shares[\count($shares) - 1] * 100,
-            self::TAP_SHARE_CEILING * 100,
             $avgWithout * 1000,
             $avgWith * 1000,
             $overhead * 100,
@@ -192,7 +176,6 @@ final class ShirleyOverheadTest extends TestCase
             \microtime(true) - $start,
             'perf bench must stay under 45 s wallclock',
         );
-        $this->assertLessThan(self::TAP_SHARE_CEILING, $medianShare, $report);
     }
 
     /**

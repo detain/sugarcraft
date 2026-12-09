@@ -294,17 +294,16 @@ final class RecordCommand implements DocumentedCommand
                     // a bounded window to exit on its own, which keeps the
                     // exit code of a child about to finish, then run the
                     // bounded reap ladder.
-                    $exitAt = \microtime(true) + self::LIVE_CHILD_EXIT_GRACE_SEC;
-                    while (!$child->exited() && \microtime(true) < $exitAt) {
-                        \usleep(10_000);
-                    }
+                    self::awaitExit($child, self::LIVE_CHILD_EXIT_GRACE_SEC);
                     self::reapBounded($child);
                     $exitCode = $child->exitCode() ?? -1;
                 }
                 if ($cappedAt !== null) {
                     // The cassette is short of the child's output: never
                     // report that as a clean run.
-                    $exitCode = $exitCode === 0 ? 1 : $exitCode;
+                    // -1 (status reaped elsewhere, code unknown) is not a
+                    // process exit code either: report the cap as 1.
+                    $exitCode = $exitCode <= 0 ? 1 : $exitCode;
                     \fwrite($stderr, Lang::t('cli.err', ['verb' => 'record', 'message' => Lang::t('record.eof_output_cap', [
                         'bytes' => $this->eofOutputCapBytes,
                     ])]) . "\n");
@@ -476,6 +475,17 @@ final class RecordCommand implements DocumentedCommand
                 $this->inner->close();
             }
         };
+    }
+
+    /**
+     * Poll until $child exits or $seconds pass, whichever comes first.
+     */
+    private static function awaitExit(Child $child, float $seconds): void
+    {
+        $deadline = \microtime(true) + $seconds;
+        while (!$child->exited() && \microtime(true) < $deadline) {
+            \usleep(10_000);
+        }
     }
 
     /**
