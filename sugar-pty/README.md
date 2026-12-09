@@ -10,7 +10,8 @@ and spawns a child with its stdio wired to the slave. Bytes are pumped between
 the host and the child in both directions. Host resizes are forwarded into the
 child via `TIOCSWINSZ`. At the pump layer the bytes are opaque — interpreting
 them is always opt-in: `Expect` matches needles, `PtyInputDecoder` decodes
-key/mouse events off the master, and `AnsiOutputParser` inspects SGR state.
+key/mouse events off the master. SGR-state inspection retired to the fleet
+canonical: sugar-vterm's `Sgr::applyParams`.
 
 **Status**: Linux + macOS, and Windows ConPTY through `Windows\ConPtySystem`
 (FFI — Windows 10 1809 or newer, PHP 8.4 or newer; see Backend selection).
@@ -381,33 +382,19 @@ has events — a **null timeout blocks indefinitely**; pass a budget in
 request paths. `remainder()` exposes un-decoded trailing bytes,
 `reset()` drops the partial-sequence buffer.
 
-### `AnsiOutputParser` + `SgrHandler` — inspect output without eating it
+### `AnsiOutputParser` + `SgrHandler` — retired (plan P3-1c-pty)
 
-`AnsiOutputParser::forMaster($master)` reads chunks **verbatim**
-(return value is still safe to forward to a real terminal) while a
-sugar-ansi-parser `Parser` tracks the SGR state those bytes imply.
-`readChunk(float $timeout = 0.05): string` gives the bytes;
-OSC sequences pass through the reader but never touch the state: the
-`SgrHandler` OSC arm is a deliberate no-op (colors and attributes are
-SGR-only; hyperlinks are not tracked here).
-`readChunkWithTransitions()` additionally returns the
-`[from, to]` `SgrState` pairs crossed; `state()` exposes the current
-`SgrState` (`COLOR_BLACK`–`COLOR_WHITE` = 0–7, `COLOR_BRIGHT_*` = 8–15,
-`COLOR_DEFAULT` = −4, `COLOR_256` = −1, `COLOR_RGB` = −2,
-`COLOR_DEFAULT_256` = −3); `reset()`
-clears parser, state and transition log. The underlying `SgrHandler`
-caps its undrained transition ring at `MAX_EVENTS` = 1024 and drops
-the OLDEST transition when full — slow consumers lose history head,
-never the tail.
-
-Note the collapse: both readers map the master's `null` (timeout) and
-`''` (confirmed EOF) to the SAME empty answer — `readChunk()` yields
-`''` and `readChunkWithTransitions()` yields `[]` either way — so an
-inspection loop cannot tell "the child exited" from "quiet" and will
-keep spinning after the child is gone. Unlike `PtyInputDecoder`, this
-parser has no latched EOF signal; surfacing the distinction would mean
-widening the return types (code seam left for the lib owner — docs
-here only disclose the hazard).
+The SGR walk under `src/Output/` (`AnsiOutputParser`, `SgrHandler`,
+`SgrState`) was a copy of sugar-vterm's canonical `Sgr::applyParams` and
+was removed after folding onto it: a 69-case parity probe showed the
+canonical walk agrees on every non-divergence family, and the four
+residual families (SGR 21's arm, out-of-range `38;5;n` and `38;2;r;g;b`
+clamp-vs-ignore, unknown extended-kind consumption) were pty-local
+choices on code with zero production consumers inside or outside the
+library. Consumers that need SGR-state inspection use sugar-vterm's
+`Sgr::applyParams` (a require-dev sibling of this lib, not a runtime
+dependency); `PtyInputDecoder::isEof()` remains the latched end-of-stream
+pattern for input decoding.
 
 ### `SignalForwarder::attachSigchld` — push-style reaping (opt-in)
 
@@ -950,8 +937,8 @@ action — `$system->open()` abstracts it away completely.
 
 The library is organised by family: `src/Contract/` (pure interfaces),
 `src/Posix/` (Linux/macOS implementation), `src/Windows/` (ConPTY
-implementation), `src/Input/` (`PtyInputDecoder`), `src/Output/`
-(`AnsiOutputParser` / `SgrHandler`), `src/Concerns/` (`LibcAccess`),
+implementation), `src/Input/` (`PtyInputDecoder`),
+`src/Concerns/` (`LibcAccess`),
 `src/Exception/`, plus the top-level factory, pump-options and
 support classes. The contract/implementation split is the organising
 principle.
@@ -1008,8 +995,8 @@ private arrow-key or Ctrl-key buffering.
 - **PTY bytes are untrusted input.** Child output can carry escape
   sequences targeting whatever terminal displays it. The lib is a
   pass-through by design and does not sanitize; when output goes
-  anywhere besides a terminal you control, decode with
-  `AnsiOutputParser`/`SgrHandler` (inspection without consumption) or
+  anywhere besides a terminal you control, inspect SGR state with
+  sugar-vterm's `Sgr::applyParams` (inspection without consumption) or
   route through sugar-core's `Sanitize` before rendering.
 
 ## Known limitations

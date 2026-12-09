@@ -47,7 +47,7 @@ SignalForwarder::attachSigwinchToFd(
 
     <h2 style="margin-top: 40px;">Concepts</h2>
     <p>A PTY is a pair of file descriptors. The <em>master</em> is the end the host holds: bytes written to it arrive as keystrokes on the child, and bytes the child prints come back out of it. The <em>slave</em> is the end the child sees as its terminal, so the child's stdin, stdout and stderr all point at it. Cooked mode (the default line discipline) echoes input and rewrites <code>\n</code> to <code>\r\n</code>, which is why a needle that contains a bare newline can fail to match. The <a href="https://github.com/sugarcraft/sugar-pty/blob/master/docs/CONCEPTS.md">concepts guide</a> covers master versus slave, termios modes, the controlling terminal and SIGWINCH in more depth.</p>
-    <p>The library keeps bytes opaque. The pump moves them without interpreting them. Interpretation is opt-in: <code>Expect</code> matches needles, <code>PtyInputDecoder</code> turns master bytes into key and mouse events, and <code>AnsiOutputParser</code> tracks SGR state.</p>
+    <p>The library keeps bytes opaque. The pump moves them without interpreting them. Interpretation is opt-in: <code>Expect</code> matches needles, <code>PtyInputDecoder</code> turns master bytes into key and mouse events; SGR-state inspection lives in the fleet canonical, sugar-vterm's <code>Sgr::applyParams</code>.</p>
 
     <h2 style="margin-top: 40px;">Tasks</h2>
     <h3 style="margin-top: 24px;">Use it for</h3>
@@ -105,7 +105,6 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td>PtyLimiter</td><td>acquire(cols, rows) / release(pair) / drain()</td><td>Concurrency ceiling on live pairs; abandoned pairs free their slot</td></tr>
 <tr><td>Expect</td><td>on(master) / send() / sendLine() / expect() / expectAny() / expectPattern() / expectEof()</td><td>Bounded scripted automation over a master: needles, regex, stall-protected sends</td></tr>
 <tr><td>PtyInputDecoder</td><td>readEvents(timeout) / readEventsBlocking(timeout?) / isEof() / remainder() / reset()</td><td>Master bytes to key and mouse events via sugar-input's EscapeDecoder; an empty <code>readEvents()</code> is ambiguous, so <code>isEof()</code> is the only end-of-stream signal</td></tr>
-<tr><td>AnsiOutputParser + SgrHandler</td><td>forMaster(master) / readChunk(timeout) / readChunkWithTransitions(timeout) / state() / drainTransitions() / reset()</td><td>Verbatim byte reads with optimistic SGR state tracking (OSC not tracked); <code>SgrHandler</code> keeps up to 1024 transitions in a drop-oldest ring</td></tr>
 <tr><td>PosixProcess</td><td>spawn() / wait() / kill() / stdoutBytes() / stderrBytes()</td><td>Plain proc_open child with pipe capture (no PTY)</td></tr>
 </table>
 
@@ -140,7 +139,7 @@ while (!$decoder-&gt;isEof()) {
 }</code></pre>
 
     <h2 style="margin-top: 40px;">Styling and SGR state</h2>
-    <p><code>AnsiOutputParser</code> reads the master and returns the child's output verbatim, while tracking the SGR state (bold, color and the rest) the child has set. Use it to inspect styling without consuming the bytes. <code>SgrHandler</code> records each style transition, and <code>drainTransitions()</code> returns them. Because the tracking is optimistic, OSC sequences are not tracked. The parser never rewrites output, so color decisions stay with the child.</p>
+    <p>The SGR inspection classes under <code>src/Output/</code> (<code>AnsiOutputParser</code>, <code>SgrHandler</code>, <code>SgrState</code>) were copies of the canonical walk in sugar-vterm's <code>Sgr::applyParams</code> and were retired after folding onto it (plan item P3-1c-pty): a parity probe over a 69-case corpus confirmed the canonical agrees on every non-divergence family, and the residual families were pty-local choices on dead code. Inspect SGR state with <code>Sgr::applyParams</code>; the pump layer stays byte-opaque.</p>
 
     <h2 style="margin-top: 40px;">Examples</h2>
     <ul>
