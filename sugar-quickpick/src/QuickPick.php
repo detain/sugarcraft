@@ -7,6 +7,8 @@ namespace SugarCraft\QuickPick;
 use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Fuzzy\FuzzyMatcher;
+use SugarCraft\Mouse\Mark;
+use SugarCraft\Mouse\Sentinel;
 use SugarCraft\QuickPick\Support\AnsiWalk;
 use SugarCraft\QuickPick\Support\UntrustedText;
 use SugarCraft\QuickPick\Support\WidthMemo;
@@ -859,6 +861,101 @@ final class QuickPick
     {
         $clone = clone $this;
         $clone->cursor = \max(0, \count($clone->filteredItems) - 1);
+        return $clone;
+    }
+
+    // -------------------------------------------------------------------------
+    // Mouse row contract (P2-10)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Zone-id prefix for one filter-result row. Hosts that paint their own
+     * marked frames route a hit whose id starts with this prefix back to
+     * {@see itemAtRowZoneId()} / {@see clickRow()}.
+     */
+    public const ROW_ZONE_PREFIX = 'quickpick:row:';
+
+    /**
+     * The zone id a host should attach to the row at filtered ordinal $index.
+     *
+     * P2-10 host contract (AUD rank 59 family, D23): this component never
+     * emits zone markup inline in {@see view()} — sugar-core Width counts a
+     * lone sentinel as eight cells, so in-band tags would corrupt the grid
+     * the composition math defends. The house pattern is sugar-overlay's
+     * Veil, which wraps zones at COMPOSITION time (sugar-overlay
+     * Veil.php::renderVeilFrame); the picker instead publishes the id
+     * vocabulary so a host (or a later P4-6/P4-12 CC-2/P4-13 wiring step)
+     * can wrap or scan rows in its own frame without touching our bytes.
+     *
+     * Ids carry the sugar-mouse charset (colons included); the final id is
+     * validated through {@see Mark::isValidId()} so the lib never mints an
+     * id its own scanner could not parse.
+     */
+    public function rowZoneId(int $index): string
+    {
+        if ($index < 0) {
+            throw new \InvalidArgumentException(
+                'row zone index must not be negative, got ' . $index
+            );
+        }
+        $id = self::ROW_ZONE_PREFIX . $index;
+        if (!Mark::isValidId($id)) {
+            throw new \InvalidArgumentException('row zone id is not a valid sugar-mouse id: ' . $id);
+        }
+        return $id;
+    }
+
+    /**
+     * Resolve a row hit back to the Item it targets, or null when the hit is
+     * foreign, malformed, or STALE (the row list narrowed since the frame
+     * that carried the zone was painted).
+     *
+     * Accepts both shapes a host may hand us: the bare id exactly as
+     * {@see rowZoneId()} mints it, and the sentinel-wrapped opening tag as
+     * it sits raw in a frame ("\x{e000}<id>\x{e001}…"). A host that already
+     * ran {@see \SugarCraft\Mouse\Scan} on the frame gets bare ids from the
+     * parsed zones and passes those directly. Foreign prefixes, junk bytes,
+     * and out-of-range ordinals answer null without throwing — routing a
+     * stale hit is ordinary mouse-life, only an absolute index the host
+     * computes itself is loud (see {@see clickRow()}).
+     */
+    public function itemAtRowZoneId(string $zoneId): ?Item
+    {
+        $id = $zoneId;
+        if (\str_starts_with($id, Sentinel::OPEN)) {
+            $close = \strpos($id, Sentinel::CLOSE);
+            if ($close === false) {
+                return null; // malformed tag — cannot be one of ours
+            }
+            $id = \substr($id, \strlen(Sentinel::OPEN), $close - \strlen(Sentinel::OPEN));
+        }
+        if (!\str_starts_with($id, self::ROW_ZONE_PREFIX)) {
+            return null;
+        }
+        $ordinal = \substr($id, \strlen(self::ROW_ZONE_PREFIX));
+        if ($ordinal === '' || !\ctype_digit($ordinal)) {
+            return null;
+        }
+        $index = (int) $ordinal;
+        return $this->filteredItems[$index] ?? null;
+    }
+
+    /**
+     * Aim the cursor at the row the user clicked; {@see selected()} then
+     * answers that item. The index is a filtered ordinal — pair it with
+     * {@see itemAtRowZoneId()} from the same hit, never with a raw screen
+     * row, which would count header and hint rows too.
+     */
+    public function clickRow(int $index): self
+    {
+        $rows = \count($this->filteredItems);
+        if ($index < 0 || $index >= $rows) {
+            throw new \InvalidArgumentException(
+                'row index ' . $index . ' is outside the current ' . $rows . '-row filter result'
+            );
+        }
+        $clone = clone $this;
+        $clone->cursor = $index;
         return $clone;
     }
 

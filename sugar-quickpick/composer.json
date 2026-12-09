@@ -28,6 +28,7 @@
         "php": "^8.3",
         "sugarcraft/sugar-core": "dev-master",
         "sugarcraft/sugar-fuzzy": "dev-master",
+        "sugarcraft/sugar-mouse": "dev-master",
         "sugarcraft/sugar-style": "dev-master"
     },
     "suggest": {
