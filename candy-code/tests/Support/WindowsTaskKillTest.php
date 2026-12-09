@@ -634,9 +634,12 @@ final class WindowsTaskKillTest extends TestCase
      * CIF-9-WIN-FIX, the windows-smoke timeout leg's shape: bash and both
      * backgrounded sleeps share one group, and the group signal lands. The
      * async port also signalled each sleep by pid right after the group
-     * kill, a second SIGKILL to a process already handling the first, and
-     * CI run 48209200983 saw both sleep.exe outlive a step that answered
-     * "killed". Each member now gets one SIGKILL, and the sleeps still
+     * kill, a second SIGKILL to a process possibly still handling the
+     * first, and CI run 48209200983 saw both sleep.exe outlive a step that
+     * answered "killed". That the second signal caused it is inferred from
+     * the pre-port script diff, not measured on Windows; this test pins the
+     * script's shape only, and the CI windows-latest job is the check of
+     * the cause. Each member now gets one SIGKILL, and the sleeps still
      * listed after it are terminated by Windows pid before the step exits 0.
      * 600 is in another group and is never named.
      */

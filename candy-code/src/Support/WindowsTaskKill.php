@@ -598,14 +598,17 @@ final class WindowsTaskKill
      * documentation, not a measured run.
      *
      * Each MSYS process gets one SIGKILL. A member of the group is signalled
-     * by the group kill only, never again by pid (CIF-9-WIN-FIX): the async
+     * by the group kill only, never again by pid (CIF-9-WIN-FIX). The async
      * port signalled every recorded descendant by pid right after the group
      * kill, so each backgrounded sleep of the windows-smoke timeout leg got a
-     * second SIGKILL while it was still handling the first, and CI run
-     * 48209200983 then saw both sleep.exe alive at the census after a step
-     * that answered "killed", gone again by the next test a few seconds
-     * later. The group kill alone was what the pre-port script sent, and
-     * that script passed every windows-smoke run. The MSYS signal is also
+     * second SIGKILL while it could still be handling the first. CI run
+     * 48209200983 saw both sleep.exe alive at the census after a step that
+     * answered "killed", gone again by the next test a few seconds later.
+     * The group kill alone was what the pre-port script sent, and that
+     * script passed every windows-smoke run. That the second SIGKILL caused
+     * the leftover is inferred from that script diff, not measured: it is
+     * the suspected cause, and the leftover is not ruled out until the CI
+     * windows-latest job passes with this script. The MSYS signal is also
      * delivered through the target's own signal thread, so after the signals
      * every recorded member still listed in /proc under the Windows pid it
      * had before the kill is terminated by that pid with `taskkill /F`
@@ -618,10 +621,11 @@ final class WindowsTaskKill
      * and one still listed under the same Windows pid that is not a zombie
      * (state Z in /proc/<pid>/stat, already exited and only awaiting its
      * reap) exits 2, so a refused TerminateProcess is never reported as a
-     * kill. Why a second
-     * SIGKILL delays an MSYS exit, and whether the census sees what /proc
-     * no longer lists, are not measured: the CI windows-latest job is the
-     * check.
+     * kill. Whether a second
+     * SIGKILL delays an MSYS exit at all, and whether the census sees what
+     * /proc no longer lists, are not measured: the CI windows-latest job is
+     * the check, and a red windows-smoke run after this change means the
+     * cause above was wrong or incomplete.
      *
      * Exits: 0 means every signal went out, or each one that failed did so
      * because its target is no longer listed (no group member left, no
