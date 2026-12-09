@@ -241,6 +241,12 @@ final class ResponsesToolResultMediaTest extends TestCase
         $this->assertSame($row->content(), $this->completeRow($row), 'the wire re-sniffs; forged bytes present as caption, never a 400');
     }
 
+    public function testADamagedPngSignatureStaysCaptionText(): void
+    {
+        $row = new ToolResultMessage('c_damaged', 'claimed png', imageBytes: "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 64));
+        $this->assertSame($row->content(), $this->completeRow($row), 'a damaged PNG prefix is not sent as an input_image');
+    }
+
     public function testBudgetBoundaryRidesAndPastItStaysCaption(): void
     {
         $atBudget = new ToolResultMessage('c_at', 'at the ceiling', documentBytes: self::mediaPdfBytes(self::DOCUMENT_BUDGET), documentName: self::DOC_NAME);

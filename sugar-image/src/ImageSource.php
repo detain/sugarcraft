@@ -812,6 +812,13 @@ final class ImageSource
       *   • MAX_PIXELS is enforced per frame AND in aggregate (frames × total
       *     pixels) so an animation that is small per-frame but huge across frames
       *     — the classic decompression bomb — is refused before it exhausts memory.
+      *   • The APNG path also holds the RGBA it keeps (4 bytes per pixel,
+      *     whatever the source channels) to {@see PngPixels::MAX_RAW_BYTES}
+      *     (64 MiB, 16 Mi pixels) per frame and across all frames, the ceiling
+      *     {@see PngPixels::decode()} enforces on a still PNG (the GD still path
+      *     of fromFile()/fromString() is not held to it). It is hard: a
+      *     non-positive $maxPixels does not lift it, so a 2-frame 5000×5000
+      *     APNG is refused rather than ending in a memory_limit fatal.
       *   • The APNG path reconciles its `acTL` attestation against the frames the
       *     stream actually carries, and the GIF path reconciles a structural
       *     descriptor count against the decoder's output, so neither can be fooled
@@ -822,11 +829,14 @@ final class ImageSource
      * renders through the normal {@see Renderer\Renderer} pipeline.
      *
      * @param string $path      Filesystem path to a GIF or APNG (or still PNG).
-     * @param int    $maxPixels  Per-frame AND aggregate pixel ceiling; ≤ 0 disables.
+     * @param int    $maxPixels  Per-frame AND aggregate pixel ceiling; ≤ 0 disables
+     *                           it, but not the hard APNG RGBA ceiling above
+     *                           nor the GIF path's fixed cell ceiling.
      * @throws \InvalidArgumentException  if the file is missing/unreadable, the
      *                                    format is not GIF/APNG/still-PNG, the
      *                                    stream is corrupt, or a declared pixel
-     *                                    count exceeds the ceiling
+     *                                    count or APNG RGBA size exceeds its
+     *                                    ceiling
      * @throws \RuntimeException          if ext-gd is not available
      */
     public static function fromAnimatedFile(string $path, int $maxPixels = self::MAX_PIXELS): Animation
@@ -1351,8 +1361,9 @@ final class ImageSource
      */
     private static function animatedFramesFromApng(string $bytes, int $maxPixels): Animation
     {
-        // ApngDecoder::decode enforces per-frame AND aggregate MAX_PIXELS from
-        // the cheap headers before inflating any pixel data.
+        // ApngDecoder::decode enforces per-frame AND aggregate MAX_PIXELS, and the
+        // PngPixels::MAX_RAW_BYTES ceiling on the RGBA it keeps, from the cheap
+        // headers before inflating any pixel data.
         $decoded = ApngDecoder::decode($bytes, $maxPixels);
 
         $frames = [];

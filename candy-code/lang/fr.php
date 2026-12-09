@@ -5292,4 +5292,6 @@ brouillon du formulaire de génération. Les valeurs déjà présentes dans le b
     'hooks.subagent_grant.denied' => 'Le mode de permission \'{mode}\' de l\'agent "{agent}" n\'autorise pas {tool}.',
     'hooks.subagent_grant.ask' => 'Autoriser l\'exécution de {tool} ? (l\'agent "{agent}" s\'exécute en mode de permission : {mode})',
     'media.ingress.decode_failed' => 'GD n\'a pas pu charger l\'image',
+    'media.mask.over_interactive_pixels' => 'le masque {name} fait {width}x{height}, au-delà de la limite de {limit} pixels pour l\'import interactif ; exportez un masque plus petit',
+    'tools.read.damaged_png' => 'Fichier binaire, {size} octets — non affiché comme texte. Il commence comme une image PNG, mais sa signature ou son bloc d\'en-tête est endommagé, donc ses pixels n\'ont pas été transmis non plus.',
 ];

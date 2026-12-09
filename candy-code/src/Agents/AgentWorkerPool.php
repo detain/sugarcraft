@@ -774,8 +774,8 @@ final class AgentWorkerPool
                 $agent = $runAgents[$completedId] ?? null;
                 $attempts = $this->attemptLog[$completedId]['attempts'] ?? 1;
                 $log = $this->attemptLog[$completedId] ?? null;
-                $priorTokens = $log === null ? 0 : $log['tokens'] + ($log['last']?->tokensUsed ?? 0);
-                $priorCost = $log === null ? 0.0 : $log['cost'] + ($log['last']?->costUsd ?? 0.0);
+                $priorTokens = $log === null ? 0 : $log['tokens'] + ($log['last']->tokensUsed ?? 0);
+                $priorCost = $log === null ? 0.0 : $log['cost'] + ($log['last']->costUsd ?? 0.0);
                 if ($agent !== null && $this->retryAllowed($agent, $result, $attempts, $this->runDeadlineNs, $priorTokens, $priorCost)) {
                     $this->recordFailedAttempt($completedId, $result);
                     $agent->output = '';

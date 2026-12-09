@@ -245,6 +245,65 @@ final class FileMentionsTest extends TestCase
         $this->assertSame('image/png', FileMentions::sniffImage($damaged));
     }
 
+    /**
+     * The damaged-tail label is for the decode paths. A mention attaches its bytes
+     * unvalidated, so a `\x89PNG` prefix without the full signature must not reach
+     * the vision wire as an image: it gets the binary refusal instead.
+     */
+    public function testADamagedPngPrefixIsRefusedNotAttachedAsAnImage(): void
+    {
+        file_put_contents($this->root . '/dump.bin', "\x89PNG\x00\x00\x00\x00rest");
+
+        $r = FileMentions::resolve('@dump.bin', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+    }
+
+    /**
+     * The refusal must not hinge on NUL bytes: a damaged PNG prefix followed by
+     * printable bytes would otherwise pass the text path and attach as a File.
+     */
+    public function testANulFreeDamagedPngPrefixIsRefusedNotAttachedAsText(): void
+    {
+        file_put_contents($this->root . '/dump.bin', "\x89PNG\r\n\x1aX" . 'printable text, no NUL bytes');
+
+        $r = FileMentions::resolve('@dump.bin', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+    }
+
+    /**
+     * sniffImage() labels a PNG only from eight bytes on, so a shorter file
+     * opening with `\x89PNG` must still get the damaged-PNG refusal rather than
+     * pass the text path as a mangled File.
+     */
+    public function testAShortDamagedPngPrefixIsRefusedNotAttachedAsText(): void
+    {
+        file_put_contents($this->root . '/dump.bin', "\x89PNG\r\n");
+
+        $r = FileMentions::resolve('@dump.bin', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+    }
+
+    public function testAFullPngSignatureStillAttachesAsAnImage(): void
+    {
+        file_put_contents($this->root . '/ok.png', "\x89PNG\r\n\x1a\n" . str_repeat("\x00", 16));
+
+        $r = FileMentions::resolve('@ok.png', $this->root);
+
+        $this->assertCount(1, $r['attachments']);
+        $this->assertSame(AttachmentType::Image, $r['attachments'][0]->type);
+        $this->assertSame('image/png', $r['attachments'][0]->mimeType);
+        $this->assertSame([], $r['notices']);
+    }
+
     public function testImagesAreSniffedByContentNotName(): void
     {
         $this->assertSame('image/png', FileMentions::sniffImage("\x89PNG\r\n\x1a\nrest"));

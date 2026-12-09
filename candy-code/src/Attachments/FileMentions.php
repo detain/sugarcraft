@@ -80,6 +80,9 @@ final class FileMentions
     /** Most directory entries one completion looks at. */
     private const COMPLETION_SCAN_LIMIT = 2000;
 
+    /** The complete PNG signature (ISO 15948 §5.2). */
+    private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
+
     /**
      * `@path` or `@"path with spaces"`, at the start or after whitespace. The
      * lookbehind is what keeps `me@example.com` prose.
@@ -267,6 +270,28 @@ final class FileMentions
     }
 
     /**
+     * The image media type an attachment may carry, or null. {@see sniffImage()}
+     * keeps sugar-image's label for a PNG whose signature tail is damaged,
+     * because the ImageSource paths decode the stream and refuse it there. A
+     * mention, a session.send image, a Read result and an MCP image part carry
+     * their bytes to a vision wire unvalidated, so a damaged PNG prefix is not
+     * an attachable image: each of those refuses it instead of sending the
+     * provider an image/png block whose bytes are not a PNG.
+     *
+     * Only the signature is checked: a PNG with a whole signature and a
+     * corrupt body still passes, because refusing it would need a decode.
+     */
+    public static function attachableImageMime(string $head): ?string
+    {
+        $mime = self::sniffImage($head);
+        if ($mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE)) {
+            return null;
+        }
+
+        return $mime;
+    }
+
+    /**
      * The media type of document bytes, by magic number - PDF, the one
      * document type a wire here carries as its own block (CTX-2) - or null.
      */
@@ -303,7 +328,7 @@ final class FileMentions
 
         try {
             $head = (string) fread($handle, 16);
-            $mime = self::sniffImage($head);
+            $mime = self::attachableImageMime($head);
 
             if ($mime !== null) {
                 if ($size > self::IMAGE_MAX_BYTES) {
@@ -347,12 +372,18 @@ final class FileMentions
                 return [new Attachment($display, AttachmentType::Document, $bytes, $mime), null];
             }
 
-            $text = $head . (string) stream_get_contents($handle, self::TEXT_MAX_BYTES - strlen($head));
+            // A PNG prefix that attachableImageMime() refused is image bytes,
+            // not text, NUL bytes or not: refuse it rather than attach it as a
+            // File with its \x89 lead replaced. Checked on the four lead bytes,
+            // not through sniffImage(), whose PNG label needs eight bytes: a 4-
+            // to 7-byte file opening with \x89PNG is a damaged PNG too.
+            $damagedPng = str_starts_with($head, "\x89PNG");
+            $text = $damagedPng ? '' : $head . (string) stream_get_contents($handle, self::TEXT_MAX_BYTES - strlen($head));
         } finally {
             fclose($handle);
         }
 
-        if (str_contains($text, "\0")) {
+        if ($damagedPng || str_contains($text, "\0")) {
             return [null, sprintf(
                 '@%s was not attached: it is neither text nor a PNG, JPEG, GIF or WebP image, nor a PDF document.',
                 self::shown($display),

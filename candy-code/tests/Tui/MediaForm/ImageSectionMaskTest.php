@@ -208,6 +208,34 @@ final class ImageSectionMaskTest extends TestCase
         $this->assertStringContainsString(Lang::t(GenFormKeys::MASK_ADV_EVERYTHING), $cell);
     }
 
+    /**
+     * The picker classifies on a key press, and PngPixels' per-byte decode costs
+     * seconds there for a large mask. One pixel row past the interactive cap is
+     * refused on its geometry, before any decode, and prints on the row.
+     */
+    public function testAMaskPastTheInteractivePixelCapIsRefusedOnTheRow(): void
+    {
+        $im = \imagecreate(1025, 1024) ?: $this->fail('GD unavailable');
+        \imagefill($im, 0, 0, \imagecolorallocate($im, 255, 255, 255));
+        \ob_start();
+        \imagepng($im);
+        $bytes = (string) \ob_get_clean();
+        \imagedestroy($im);
+
+        $dir = $this->dirWith(['large.png' => $bytes]);
+        $section = $this->attachIn(ImageSection::forDraft(MediaRequest::new()), $dir);
+
+        $this->assertNull($section->mask());
+        $attachCell = $section->valueAt(1);
+        $this->assertStringStartsWith('! ', $attachCell);
+        $this->assertStringContainsString(Lang::t('media.mask.over_interactive_pixels', [
+            'name' => 'large.png',
+            'width' => 1025,
+            'height' => 1024,
+            'limit' => MaskIngest::INTERACTIVE_MAX_PIXELS,
+        ]), $attachCell);
+    }
+
     public function testAMaskWithoutSourcesStaysCollectibleForTheServerDoorToJudge(): void
     {
         // Whether inpaint without init_images is legal is the tool-side

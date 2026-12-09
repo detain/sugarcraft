@@ -5284,4 +5284,6 @@ TXT,
     'hooks.subagent_grant.denied' => '权限模式 \'{mode}\'（智能体 "{agent}"）不允许 {tool}。',
     'hooks.subagent_grant.ask' => '允许运行 {tool} 吗？（智能体 "{agent}" 处于权限模式：{mode}）',
     'media.ingress.decode_failed' => 'GD 无法加载图像',
+    'media.mask.over_interactive_pixels' => '遮罩 {name} 为 {width}x{height}，超过交互导入的 {limit} 像素上限；请导出更小的遮罩',
+    'tools.read.damaged_png' => '二进制文件，{size} 字节 — 未作为文本显示。它的开头像 PNG 图像，但其签名或头部块已损坏，因此也未传送其像素。',
 ];

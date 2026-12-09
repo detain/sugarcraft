@@ -477,7 +477,9 @@ trait OpenAiResponsesWire
             return null;
         }
 
-        $mediaType = FileMentions::sniffImage($bytes);
+        // attachableImageMime, not sniffImage: a damaged PNG prefix keeps
+        // sniffImage's label, and sending it would earn a provider 400.
+        $mediaType = FileMentions::attachableImageMime($bytes);
         if ($mediaType === null) {
             return null;
         }

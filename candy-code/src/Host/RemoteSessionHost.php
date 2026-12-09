@@ -418,7 +418,7 @@ final class RemoteSessionHost
             // A host that never answers must not park this Deferred (and its
             // pending row) forever; a late answer finds no row and is dropped.
             $loop ??= Loop::get();
-            $timer = $loop->addTimer($deadline, function () use ($id, $deferred, $method): void {
+            $timer = $loop->addTimer($deadline, function () use ($id, $method): void {
                 // A late answer finds no row and is dropped.
                 $this->pending->fail($id, new \RuntimeException(\sprintf('no answer to %s in time', \substr($method, 0, 64))));
             });
@@ -1066,7 +1066,7 @@ final class RemoteSessionHost
      * redial changes that verdict.
      *
      * @param array{0: DuplexStreamInterface, 1: string} $socket
-     * @return PromiseInterface<null> rejects with the hello's failure, or with a timeout when it goes unanswered, which the ladder counts
+     * @return PromiseInterface<void> rejects with the hello's failure, or with a timeout when it goes unanswered, which the ladder counts
      */
     private function resume(array $socket): PromiseInterface
     {

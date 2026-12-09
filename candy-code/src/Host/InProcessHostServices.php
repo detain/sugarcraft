@@ -463,7 +463,7 @@ final class InProcessHostServices implements HostServices, RootedHostServices
      * Row 15: the session ids this client follows, the primary feeds' first, then the routed
      * sessions in the order this client subscribed to them.
      *
-     * @return list<string>
+     * @return PromiseInterface<list<string>>
      */
     public function followedSessions(): PromiseInterface
     {
@@ -595,6 +595,7 @@ final class InProcessHostServices implements HostServices, RootedHostServices
         $gateway = $this->gateway ?? throw new \LogicException('a routed call needs the gateway');
         $deferred = new Deferred();
         $settled = false;
+        /** @var \React\EventLoop\TimerInterface|null $timer */
         $timer = null;
         $settle = function () use (&$settled, &$timer): bool {
             if ($settled) {

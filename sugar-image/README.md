@@ -172,7 +172,7 @@ Codec matrix (sugar-image native paths only):
 
 | Container | sugar-image native | Notes |
 |---|---|---|
-| PNG (still + APNG) | ✅ decode | APNG frames via `fromAnimatedFile()` → an `Animation` |
+| PNG (still + APNG) | ✅ decode | APNG frames via `fromAnimatedFile()` → an `Animation`; the RGBA frames it keeps are capped at 64 MiB per frame and in total (`PngPixels::MAX_RAW_BYTES`, 16 Mi pixels across all frames) |
 | JPEG, static GIF | ✅ decode | GIF animates via `fromAnimatedFile()` → an `Animation` |
 | WebP — static (VP8/VP8L/VP8X) | ✅ decode | via `fromString()` only — `fromFile()`'s declared-MIME allowlist is png/jpeg/gif; needs an ext-gd WebP build |
 | BMP | ✅ decode | via `fromString()` only — `fromFile()` refuses it: its declared-MIME allowlist is png/jpeg/gif |
@@ -202,12 +202,14 @@ The matrix states what decodes where. Three facts it cannot carry:
 ## Limits
 
 Decoding untrusted images is budgeted — the caps are constants on
-`ImageSource`, and the sequence-length cap is one on `Animation`:
+`ImageSource`, the RGBA output cap is one on `PngPixels`, and the
+sequence-length cap is one on `Animation`:
 
 | Budget | Value | What it stops |
 |---|---|---|
 | `ImageSource::MAX_BYTES` | 64 MiB | the file, animated-file, URL and `fromString()` reads — oversized payloads are refused before GD ever sees them (the in-memory route measures its buffer up front, so every byte-intake path shares one ceiling; the format-signature and pixel budgets below still guard what fits) |
 | `ImageSource::MAX_PIXELS` | 50,000,000 px | per-decode pixel budget — `fromFile()`, `fromAnimatedFile()` and `fromString()` check it against declared dimensions, every renderer re-checks it on the decoded frame, and `withMaxPixels()` tunes it per source |
+| `PngPixels::MAX_RAW_BYTES` | 64 MiB of RGBA (16 Mi pixels) | the RGBA an APNG decode keeps, per frame and summed over every frame (4 bytes per pixel whatever the source channels), checked from the `IHDR` geometry and the verified frame count before any canvas is allocated. It is hard: `$maxPixels <= 0` lifts the pixel budget but not this one, so a 2-frame 5000×5000 gray APNG (inside the 50 MP budget, 200 MB of RGBA) is refused as `animation.too_many_pixels` instead of ending in a `memory_limit` fatal, and so is a 2-frame 3000×3000 one (72 MB, about 68.7 MiB, of RGBA). Still PNGs decoded by `PngPixels::decode()` meet the same 64 MiB ceiling; the GD still path (`ImageSource::fromFile()`, `fromString()`) is not held to it, so a large still is bounded only by the pixel budget and `memory_limit` |
 | `DecodedImageCache::BYTE_BUDGET` | 32 MiB of decoded pixels (eight slots at most) | the process-wide decode LRU's retained memory: a handle larger than the budget is never kept, so one large sheet cannot pin memory across later decodes under `memory_limit` |
 | `FLIP_FRAME_CAP` (private) | 256 frames | animated-GIF frame list: walks beyond the cap are sliced away rather than decoded (a silent truncation, not a refusal) |
 | `FLIP_MAX_CELLS` (private) | 100,000 cells | per-frame ceiling for animated GIFs: a frame whose `width × height` cell footprint exceeds it is refused with a mosaic-owned message before sugar-animation's decoder sees it (mirrors the sibling's own `Decoder::MAX_CELLS`) |
@@ -217,7 +219,9 @@ Decoding untrusted images is budgeted — the caps are constants on
 
 What the budgets are and what proves them, honestly: `ImageSource::MAX_BYTES`,
 `MAX_PIXELS` and `Animation::MAX_FRAMES` refuse and are pinned by boundary
-tests; `FLIP_MAX_TOTAL_CELLS` refuses and is pinned by the recalibrated
+tests; the APNG side of `PngPixels::MAX_RAW_BYTES` refuses and is pinned at
+its boundary (16 Mi pixels admitted, one more row refused) in
+`tests/ApngDecoderSecurityTest.php`; `FLIP_MAX_TOTAL_CELLS` refuses and is pinned by the recalibrated
 cell-budget bomb leg in `tests/ImageSourceGifRound4SecurityTest.php`;
 `MAX_RIFF_CHUNKS` is not a refusal at all — exhausting it gives up the
 pure-PHP walk fail-soft (GD's judgement takes over), pinned as that give-up.
@@ -356,8 +360,10 @@ they decode or fetch:
   alpha 254 stays 254. It returns `null` for anything it declines: a non-PNG
   prefix, a malformed or CRC-failing stream, 16-bit or interlaced data, an
   image over `$maxPixels` (default: the 50 MP `ImageSource` cap), or an image
-  whose inflated scanlines exceed 64 MiB (`PngPixels::MAX_RAW_BYTES`). The
-  second limit is what declines a 4096² RGBA frame.
+  whose inflated scanlines or 4-byte-per-pixel RGBA output exceed 64 MiB
+  (`PngPixels::MAX_RAW_BYTES`). The scanline limit is what declines a 4096²
+  RGBA frame; the output limit is what declines a gray, gray+alpha or palette
+  still past 4096², whose RGBA expansion would otherwise exhaust `memory_limit`.
 
   The decode runs synchronously in pure PHP and its cost grows linearly with
   the pixel count: about 3.4 s for a 1000×1000 RGBA still and about 14 s for
@@ -650,6 +656,16 @@ environment-only Kitty claim is reported unconfirmed, never true (see below).
 `Mosaic::fromModeString('auto', false)` routes the `auto` mode through it.
 The answer is the env stage of `Detect::probe()`; a DA1 sixel promotion, a
 tmux feature veto and the OSC colour queries need the tty and are absent here.
+
+**Inside tmux, the env-only path does not flip `allow-passthrough`.** The
+passthrough envelope is still applied, but `Mosaic::fromEnv()` and
+`fromModeString('auto', false)` never run `TmuxPassthrough::ensure()` (that
+toggle is a tmux process, and this path must not spawn one). tmux defaults
+`allow-passthrough` to off, and with it off tmux drops the envelope: a Kitty,
+iTerm2 or Sixel frame then draws nothing, and no error is raised. Either set
+`set -g allow-passthrough on` yourself, or use `Mosaic::probe()` or
+`Mosaic::auto()`, which enable the toggle for the process (unless
+`Detect::setAutoPassthrough(false)` opted out).
 
 **Auto memo.** `Mosaic::auto()` is memoised per process: the first call probes,
 later calls return the same `Mosaic`. `Mosaic::resetAutoMemo()` forces the next

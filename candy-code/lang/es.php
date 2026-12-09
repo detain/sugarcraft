@@ -5292,4 +5292,6 @@ sobrescriben (la ley onlyUnset).',
     'hooks.subagent_grant.denied' => 'El modo de permisos \'{mode}\' del agente "{agent}" no permite {tool}.',
     'hooks.subagent_grant.ask' => '¿Permitir que {tool} se ejecute? (el agente "{agent}" se ejecuta en modo de permisos: {mode})',
     'media.ingress.decode_failed' => 'GD no pudo cargar la imagen',
+    'media.mask.over_interactive_pixels' => 'la máscara {name} mide {width}x{height}, más que el límite de {limit} píxeles para la importación interactiva; exporta una máscara más pequeña',
+    'tools.read.damaged_png' => 'Archivo binario, {size} bytes — no se muestra como texto. Empieza como una imagen PNG, pero su firma o su fragmento de cabecera está dañado, así que tampoco se enviaron sus píxeles.',
 ];

@@ -68,7 +68,7 @@ final class Attachment
     {
         $path  = self::nativePathOrRefuse($path);
         $name = $filename ?? \basename($path);
-        $mime = self::detectMimeType($path);
+        $mime = self::detectMimeType($name, $path);
         $content = self::readFileOrThrow($path);
 
         return new self(
@@ -112,7 +112,7 @@ final class Attachment
         // diagnosed even when the path would fail first.
         self::refuseMalformedCid($cid);
 
-        $mime = self::detectMimeType($path);
+        $mime = self::detectMimeType($name, $path);
         $content = self::readFileOrThrow($path);
 
         return new self(
@@ -306,11 +306,11 @@ final class Attachment
      * Normalise a path to native filesystem form or refuse it (CM-50).
      *
      * A wrapper URL is not a file: phar:// triggers PHP's unserialize() ON THE
-     * ARCHIVE'S METADATA the moment any reader touches it (mime_content_type,
-     * file_exists, filesize all do) — a gadget surface no mail send needs,
+     * ARCHIVE'S METADATA the moment any reader touches it (file_exists and
+     * filesize both do) — a gadget surface no mail send needs,
      * and data:// would silently feed attacker-chosen bytes through the
      * attachment pipeline with no file behind them. The check therefore runs
-     * BEFORE the first stat/mime call in every factory, not just before the
+     * BEFORE the first stat call in every factory, not just before the
      * read. An explicit file:// prefix is the same intent stated verbosely,
      * so it is stripped and allowed. Windows drive letters (C:\...) do not
      * match: the grammar needs '://' . Residual TOCTOU (the file changing
@@ -376,19 +376,33 @@ final class Attachment
         return $content;
     }
 
-    private static function detectMimeType(string $path): string
+    /**
+     * Resolve the Content-Type of a path attachment from a file suffix alone.
+     *
+     * The suffix table is the whole contract: a mapped extension yields its
+     * recorded type and anything else is application/octet-stream, the same
+     * answer on every host. The displayed name is consulted first because
+     * it is what the recipient's mail client dispatches on; the path's own
+     * suffix is the fallback for a display name that carries none the table
+     * knows (a temp file shown as "report.pdf", a "report.pdf" shown as
+     * "report"). Content sniffing (ext-fileinfo) was dropped because its
+     * verdict depends on the host's magic database and keys off a handful
+     * of leading bytes: an arbitrary binary that happens to open with
+     * 0x78 0x9c reads as application/zlib on one runner and octet-stream on
+     * another, and an empty file becomes application/x-empty. A caller who
+     * knows better passes the type through fromContent(). No file is
+     * touched here, so the CM-50 wrapper refusal stays the first filesystem
+     * access in every factory.
+     */
+    private static function detectMimeType(string $name, string $path): string
     {
-        if (\function_exists('mime_content_type')) {
-            // Suppress warning when file doesn't exist - we'll fall back to extension-based detection
-            $prev = \error_reporting(E_ALL & ~\E_WARNING);
-            $m = @\mime_content_type($path);
-            \error_reporting($prev);
-            if ($m !== false && $m !== 'application/octet-stream') {
-                return $m;
+        foreach ([$name, $path] as $candidate) {
+            $ext = \strtolower(\pathinfo($candidate, \PATHINFO_EXTENSION));
+            if (isset(self::EXT_TO_MIME[$ext])) {
+                return self::EXT_TO_MIME[$ext];
             }
         }
-        $ext = \strtolower(\pathinfo($path, \PATHINFO_EXTENSION));
-        return self::EXT_TO_MIME[$ext] ?? 'application/octet-stream';
+        return 'application/octet-stream';
     }
 
     private const EXT_TO_MIME = [

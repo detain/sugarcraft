@@ -116,7 +116,7 @@ class WebSearch implements Tool, ParallelSafe, BuildsFromCatalog
         $this->maxResults = $maxResults ?? $limits?->int(ToolLimits::WEB_SEARCH_MAX_RESULTS_KEY) ?? self::DEFAULT_MAX_RESULTS;
         $configured = $endpoint ?? getenv('CANDY_CODE_SEARCH_ENDPOINT');
         if (!is_string($configured) || ($endpoint === null && trim($configured) === '')) {
-            $configured = $limits?->string(ToolLimits::WEB_SEARCH_ENDPOINT_KEY);
+            $configured = $limits->string(ToolLimits::WEB_SEARCH_ENDPOINT_KEY);
         }
         $this->endpoint = is_string($configured) && trim($configured) !== '' ? $configured : null;
         $chosen = $backend ?? $limits?->string(ToolLimits::WEB_SEARCH_BACKEND_KEY);

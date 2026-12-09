@@ -774,6 +774,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         ?string $permissionMode = null,
         ?float $permissionAskTimeout = null,
     ): BackgroundSession {
+        /** @var array{session: BackgroundSession}|array{error: \Throwable}|null $result */
         $result = null;
         $this->spawnSessionAsync(
             name: $name,
@@ -800,6 +801,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         // deadline is enforced inside advanceSpawns(), so this always returns.
         while ($result === null) {
             $this->advanceSpawns();
+            // @phpstan-ignore identical.alwaysTrue (false positive: the promise callbacks above write $result by reference while advanceSpawns() pumps; PHPStan cannot see a by-ref closure write)
             if ($result === null) {
                 usleep(5_000);
             }
@@ -2127,6 +2129,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      */
     public function stopSession(string $sessionId): BackgroundStopOutcome
     {
+        /** @var BackgroundStopOutcome|null $result */
         $result = null;
         $this->stopSessionAsync($sessionId)->then(static function (BackgroundStopOutcome $outcome) use (&$result): void {
             $result = $outcome;
@@ -2135,6 +2138,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         // Every stage has a deadline, so this always returns.
         while ($result === null) {
             $this->advanceStops();
+            // @phpstan-ignore identical.alwaysTrue (false positive: the promise callbacks above write $result by reference while advanceStops() pumps; PHPStan cannot see a by-ref closure write)
             if ($result === null) {
                 usleep(20_000);
             }
@@ -2248,6 +2252,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
                         continue 2;
                     }
                     $read = [];
+                    /** @var list<resource> $write stream_select() narrows it to the ready set, so it may come back empty */
                     $write = [$stop['client']];
                     $except = [];
                     if (@stream_select($read, $write, $except, 0, 0) !== 1 || $write === []) {

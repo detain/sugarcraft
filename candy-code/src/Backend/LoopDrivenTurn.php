@@ -68,26 +68,10 @@ final class LoopDrivenTurn
 
         $finished = false;
         $failure = null;
+        // $wait reaches $advance by reference (the two recurse through each
+        // other); $advance is assigned after it and takes $wait by value.
+        /** @var (\Closure(mixed): void)|null $advance */
         $advance = null;
-        $wait = null;
-        $advance = static function (mixed $value) use (&$advance, &$wait, $fiber, $loop, &$finished, &$failure): void {
-            try {
-                $suspended = $fiber->resume($value);
-            } catch (\Throwable $e) {
-                $failure = $e;
-                $finished = true;
-                $loop->stop();
-
-                return;
-            }
-            if ($fiber->isTerminated()) {
-                $finished = true;
-                $loop->stop();
-
-                return;
-            }
-            $wait($suspended);
-        };
         $wait = static function (mixed $suspended) use (&$advance, $loop, &$finished, &$failure): void {
             // A promise is the channel's wait for an answer: resume the turn
             // with it when it settles. Anything else is a bare yield, not an
@@ -111,6 +95,25 @@ final class LoopDrivenTurn
                     $loop->stop();
                 },
             );
+        };
+
+        $advance = static function (mixed $value) use ($wait, $fiber, $loop, &$finished, &$failure): void {
+            try {
+                $suspended = $fiber->resume($value);
+            } catch (\Throwable $e) {
+                $failure = $e;
+                $finished = true;
+                $loop->stop();
+
+                return;
+            }
+            if ($fiber->isTerminated()) {
+                $finished = true;
+                $loop->stop();
+
+                return;
+            }
+            $wait($suspended);
         };
 
         try {

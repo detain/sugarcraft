@@ -176,7 +176,8 @@ final class TurnMethods
     /**
      * Decode `session.send`'s `images` into Image attachments (WEB-5b). The
      * declared mime is a claim, never a fact: the bytes are re-sniffed
-     * ({@see FileMentions::sniffImage()}) and the SNIFFED type is what rides
+     * ({@see FileMentions::attachableImageMime()}, which also refuses a PNG
+     * whose signature is damaged) and the SNIFFED type is what rides
      * the attachment, so a data-URL string, an svg, or any bytes that are not
      * a real raster image are refused at the door instead of reaching a
      * provider wire as an image block whose media_type lies. The per-field
@@ -202,7 +203,7 @@ final class TurnMethods
         $total = 0;
         foreach ($raw as $image) {
             $bytes = \is_array($image) ? \base64_decode((string) ($image['data'] ?? ''), true) : false;
-            $sniffed = $bytes === false || $bytes === '' ? null : FileMentions::sniffImage($bytes);
+            $sniffed = $bytes === false || $bytes === '' ? null : FileMentions::attachableImageMime($bytes);
             if ($bytes === false || $bytes === '') {
                 throw RpcError::invalidParams('each image must carry strict base64 in data', 'image_not_base64');
             }

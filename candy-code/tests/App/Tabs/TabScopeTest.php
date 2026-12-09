@@ -175,7 +175,13 @@ final class TabScopeTest extends TestCase
     {
         $inner = $this->scopeProbeMsg();
         $values = [$inner, null];
-        $every = new EveryRequest(2.0, static function () use (&$values): ?Msg {
+        $stamps = [];
+        // The producer declares its stamp, as a Cmd::every() consumer does,
+        // and the scoped wrapper is driven the way Program's shared chain
+        // drives it: with the tick's DateTimeImmutable.
+        $every = new EveryRequest(2.0, static function (\DateTimeImmutable $at) use (&$values, &$stamps): ?Msg {
+            $stamps[] = $at;
+
             return array_shift($values);
         });
 
@@ -183,10 +189,12 @@ final class TabScopeTest extends TestCase
 
         $this->assertInstanceOf(EveryRequest::class, $mapped);
         $this->assertSame(2.0, $mapped->period);
-        $produced = ($mapped->produce)();
+        $tick = new \DateTimeImmutable('@1700000000');
+        $produced = ($mapped->produce)($tick);
         $this->assertInstanceOf(TabScopedMsg::class, $produced);
         $this->assertSame($inner, $produced->inner());
-        $this->assertNull(($mapped->produce)(), 'a null still steps the producer down from the shared chain');
+        $this->assertSame([$tick], $stamps, 'the tick stamp reaches the tab producer unchanged');
+        $this->assertNull(($mapped->produce)($tick), 'a null still steps the producer down from the shared chain');
     }
 
     public function testDeeplyNestedProducerTreesAreScopedAtTheLeaf(): void

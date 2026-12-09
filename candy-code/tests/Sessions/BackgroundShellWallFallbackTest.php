@@ -29,12 +29,19 @@ use SugarCraft\Code\Support\ProcessContainment;
  *
  * Liveness is judged only AFTER the reaping call returns — the single-shot
  * `proc_get_status()`-after-pipe-EOF shape is the documented flake family —
- * and the settle deadline POLLS, never sleeps blind.
+ * and every census deadline POLLS, never sleeps blind.
  */
 final class BackgroundShellWallFallbackTest extends TestCase
 {
     /** Shortened wall used by the live pins (the shipped figure is 1800). */
     private const WALL_SECONDS = 2;
+
+    /**
+     * Bound for a KILLed group's members to finish dying after the leader is
+     * reaped. Far below the walled 30 s subject, so a member the group rung
+     * never reached is still alive when it lapses.
+     */
+    private const KILL_SETTLE_SECONDS = 5.0;
 
     private string $dir;
 
@@ -95,14 +102,32 @@ final class BackgroundShellWallFallbackTest extends TestCase
         $exitPath = $this->dir . '/e.exit';
 
         [$pid, $status, $elapsed, $seen] = $this->runDetachedBounded($wrapper, $exitPath, function (int $pid): array {
-            usleep(500_000);
+            // Poll for the first sleeper rather than a blind half second: a
+            // loaded host may not have forked one yet. The bound stays under
+            // the 2 s wall, which only starts once the watchdog sleeper runs.
+            $deadline = microtime(true) + 1.5;
+            do {
+                $members = $this->groupMembers($pid);
+                foreach ($members as $comm) {
+                    if (str_contains($comm, 'sleep')) {
+                        return $members;
+                    }
+                }
+                usleep(20_000);
+            } while (microtime(true) < $deadline);
 
-            return $this->groupMembers($pid);
+            return $members;
         });
 
         $sleepers = array_filter($seen, static fn (string $comm): bool => str_contains($comm, 'sleep'));
         self::assertNotSame([], $sleepers, 'the midway census must actually see the running subject for the after-claim to mean KILLED, not never-born');
-        self::assertSame([], $this->groupMembers($pid), 'the group-KILL rung takes every member down — leader, subject and watchdog sleeper alike');
+        // proc_close() returns once the LEADER is reaped, but kill(-pgid, KILL)
+        // only queues the signal on every member: each dies when the scheduler
+        // next runs it, which on a loaded host can trail the leader's reap
+        // (CI caught a dying `sleep`/`cat`/`sh` in that window). Poll the
+        // census to empty under a bound far below the 30 s subject, so a
+        // member the rung genuinely missed still stays visible and goes red.
+        self::assertSame([], $this->awaitEmptyCensus($pid, self::KILL_SETTLE_SECONDS), 'the group-KILL rung takes every member down — leader, subject and watchdog sleeper alike');
         self::assertLessThan(10.0, $elapsed, 'the shortened wall fired while the 30 s subject was still scheduled');
         self::assertFileDoesNotExist($exitPath, 'a walled shell dies before the trailer stamps — the honest unset exit code of the class doc-block');
         self::assertSame(9, $status, 'the reaped leader died by SIGKILL itself (proc_close reports the raw signal here; observed deterministic)');
@@ -127,13 +152,7 @@ final class BackgroundShellWallFallbackTest extends TestCase
         self::assertSame('0', @file_get_contents($exitPath), 'the trailer stamped the exit file — the watchdog never reached its group rung');
         self::assertStringContainsString('hi', (string) @file_get_contents($this->dir . '/e.out'), 'the recorder still landed the output');
 
-        $deadline = microtime(true) + 2.0;
-        $survivors = $this->groupMembers($pid);
-        while ($survivors !== [] && microtime(true) < $deadline) {
-            usleep(50_000);
-            $survivors = $this->groupMembers($pid);
-        }
-        self::assertSame([], $survivors, 'the trailer TERMs the watchdog before stamping, so a settled shell leaves no sleeping member for a later sweep to find — with a 60 s wall out, a survivor here IS the missing disarm');
+        self::assertSame([], $this->awaitEmptyCensus($pid, 2.0), 'the trailer TERMs the watchdog before stamping, so a settled shell leaves no sleeping member for a later sweep to find — with a 60 s wall out, a survivor here IS the missing disarm');
     }
 
     public function testTheTimeoutArmSegmentIsByteIdenticalAndTheWatchLiteralRidesOnce(): void
@@ -219,6 +238,24 @@ final class BackgroundShellWallFallbackTest extends TestCase
         $status = proc_close($proc);
 
         return [$pid, $status, microtime(true) - $start, $seen];
+    }
+
+    /**
+     * Polls the census until it reads empty or $seconds lapse, then returns
+     * the last reading — the survivors, if the deadline won.
+     *
+     * @return array<int, string> pid => comm
+     */
+    private function awaitEmptyCensus(int $pgid, float $seconds): array
+    {
+        $deadline = microtime(true) + $seconds;
+        $survivors = $this->groupMembers($pgid);
+        while ($survivors !== [] && microtime(true) < $deadline) {
+            usleep(20_000);
+            $survivors = $this->groupMembers($pgid);
+        }
+
+        return $survivors;
     }
 
     /** Lineage sentinel carried in every census subject's inherited environment (set at launch). */

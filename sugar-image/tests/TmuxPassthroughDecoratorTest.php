@@ -65,6 +65,37 @@ final class TmuxPassthroughDecoratorTest extends TestCase
         $this->assertSame('', $output);
     }
 
+    public function testSupportsIdDeleteDelegatesToTheInnerRenderer(): void
+    {
+        $this->assertTrue((new TmuxPassthroughDecorator(new KittyRenderer()))->supportsIdDelete());
+        $this->assertFalse((new TmuxPassthroughDecorator(new HalfBlockRenderer()))->supportsIdDelete());
+    }
+
+    public function testPresentWrapsTheInnerFrameInTheTmuxEnvelope(): void
+    {
+        $image = ImageSource::fromRgb(str_repeat("\xff\x00\x00", 4), 2, 2);
+        $inner = (new KittyRenderer())->present($image, 2, null, '5', null);
+
+        $actual = (new TmuxPassthroughDecorator(new KittyRenderer()))->present($image, 2, null, '5', null);
+
+        $this->assertNotSame($inner, $actual, 'the inner frame is not passed through bare');
+        $this->assertSame((new TmuxPassthroughDecorator(new KittyRenderer()))->wrap($inner), $actual);
+        $this->assertStringStartsWith("\x1bPtmux;", $actual);
+        $this->assertStringEndsWith("\x1b\\", $actual);
+    }
+
+    public function testRenderRgbWrapsTheInnerRawTransmissionInTheTmuxEnvelope(): void
+    {
+        $rgba = "\xff\x00\x00\xff";
+        $inner = (new KittyRenderer())->renderRgb($rgba, 1, 1, 1);
+
+        $actual = (new TmuxPassthroughDecorator(new KittyRenderer()))->renderRgb($rgba, 1, 1, 1);
+
+        $this->assertNotSame($inner, $actual, 'the inner transmission is not passed through bare');
+        $this->assertSame((new TmuxPassthroughDecorator(new KittyRenderer()))->wrap($inner), $actual);
+        $this->assertStringStartsWith("\x1bPtmux;", $actual);
+    }
+
     public function testWrapEnvelopesDcsSequence(): void
     {
         $inner = new HalfBlockRenderer();

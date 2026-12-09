@@ -297,6 +297,23 @@ final class ToolResultImageBlocksTest extends TestCase
         $this->assertSame(self::CAPTION, $this->toolResultBlock($captured)['content']);
     }
 
+    public function testADamagedPngSignatureStaysCaptionText(): void
+    {
+        // sniffImage keeps the image/png label for a damaged signature tail;
+        // the wire must not, or the API gets image/png bytes that are no PNG.
+        $captured = [];
+        $provider = $this->nativeProvider(self::VISION_MODEL, $captured);
+
+        $provider->complete($this->request(self::VISION_MODEL, new ToolResultMessage(
+            toolCallId: 'tu_1',
+            content: self::CAPTION,
+            imageBytes: "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 64),
+            imageProtocol: 'sixel',
+        )));
+
+        $this->assertSame(self::CAPTION, $this->toolResultBlock($captured)['content']);
+    }
+
     // -------------------------------------------------------------------------
     // The contract's provenance and its stability
     // -------------------------------------------------------------------------

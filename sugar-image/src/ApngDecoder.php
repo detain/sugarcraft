@@ -100,12 +100,26 @@ final class ApngDecoder
      * so a small-per-frame but huge-in-total animation fails fast instead of
      * exhausting memory.
      *
+     * Every composited frame is kept as a 4-byte-per-pixel RGBA canvas whatever
+     * the source channels, so the RGBA output is held to
+     * {@see PngPixels::MAX_RAW_BYTES} (64 MiB) as well: per frame and across all
+     * the frames kept, which is 16 Mi pixels in total. That is the ceiling
+     * {@see PngPixels::decode()} enforces on a still PNG; the GD still path
+     * ({@see ImageSource::fromFile()}, {@see ImageSource::fromString()}) is not
+     * held to it. It is checked from the same headers, before any
+     * canvas is allocated, and it is hard: a non-positive $maxPixels lifts the
+     * pixel ceiling but not this one, because past it the decode ends in a
+     * memory_limit fatal that no caller can catch. A 2-frame 3000×3000 APNG
+     * (72 MB, about 68.7 MiB, of RGBA) is therefore refused.
+     *
      * @param string $bytes     Full PNG/APNG file bytes.
-     * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables).
+     * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables
+     *                          it; the RGBA byte ceiling above still applies).
      * @return list<array{rgba: string, width: int, height: int, delayMs: int}>
      *         Ordered, fully composited frames at the logical-screen size.
-     * @throws \InvalidArgumentException  on a malformed/unsupported stream or a
-     *                                    declared pixel count over the ceiling
+     * @throws \InvalidArgumentException  on a malformed/unsupported stream, a
+     *                                    declared pixel count over the ceiling, or
+     *                                    RGBA output over the byte ceiling
      */
     public static function decode(string $bytes, int $maxPixels): array
     {
@@ -188,6 +202,22 @@ final class ApngDecoder
                 'height' => $height,
                 'total'  => $aggregate,
                 'max'    => $maxPixels,
+            ]));
+        }
+        // The pixel ceiling alone admits a 2-frame 5000² gray APNG (50 MP), whose
+        // kept RGBA frames come to 200 MB: a memory_limit fatal that no catch can
+        // stop. Gray, gray+alpha and palette sources expand to 4 bytes per pixel,
+        // so gate the RGBA output, not the source scanlines. With at least one
+        // frame this also bounds the single working canvas. The dimensions are
+        // capped at HARD_MAX_DIM and the count at Animation::MAX_FRAMES, so the
+        // product cannot overflow int.
+        if ($aggregate * 4 > PngPixels::MAX_RAW_BYTES) {
+            throw new \InvalidArgumentException(Lang::t('animation.too_many_pixels', [
+                'frames' => count($frames),
+                'width'  => $width,
+                'height' => $height,
+                'total'  => $aggregate,
+                'max'    => intdiv(PngPixels::MAX_RAW_BYTES, 4),
             ]));
         }
 

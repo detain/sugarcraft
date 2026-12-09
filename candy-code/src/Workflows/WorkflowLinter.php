@@ -558,6 +558,9 @@ final class WorkflowLinter
         }
     }
 
+    /**
+     * @param list<array{severity: string, stage: string, message: string}> $findings
+     */
     private static function add(array &$findings, string $severity, string $stage, string $message): void
     {
         $findings[] = ['severity' => $severity, 'stage' => $stage, 'message' => $message];

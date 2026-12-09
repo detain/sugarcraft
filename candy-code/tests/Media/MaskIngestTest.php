@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Media;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Media\ImageIngress;
 use SugarCraft\Code\Media\MaskIngest;
 
@@ -264,6 +265,83 @@ final class MaskIngestTest extends TestCase
 
         $this->assertSame(MaskIngest::MODE_ALPHA, $mask->mode, 'alpha 128 < 255 anywhere');
         $this->assertNull($mask->advisory);
+    }
+
+    public function testAMaskOverThePixelCapIsRefusedBeforeClassification(): void
+    {
+        // The picker runs PngPixels on the UI thread, so the cap must refuse on
+        // the admitted geometry alone. A 2x2 mask against a 3-pixel cap is over
+        // it, and the same mask against a 4-pixel cap is admitted.
+        $png = self::rawPng(2, 2, 6, \str_repeat("\x00" . \str_repeat("\x7F\x7F\x7F\xFE", 2), 2));
+        $path = \tempnam(\sys_get_temp_dir(), 'mask');
+        $this->assertNotFalse($path);
+        try {
+            \file_put_contents($path, $png);
+
+            try {
+                MaskIngest::fromPath($path, maxPixels: 3);
+                $this->fail('a 4-pixel mask must be refused under a 3-pixel cap');
+            } catch (\InvalidArgumentException $error) {
+                $this->assertSame(Lang::t('media.mask.over_interactive_pixels', [
+                    'name' => \basename($path),
+                    'width' => 2,
+                    'height' => 2,
+                    'limit' => 3,
+                ]), $error->getMessage());
+            }
+
+            $mask = MaskIngest::fromPath($path, maxPixels: 4);
+            $this->assertSame(MaskIngest::MODE_ALPHA, $mask->mode);
+
+            $this->assertSame(MaskIngest::MODE_ALPHA, MaskIngest::fromPath($path)->mode, 'no cap by default');
+        } finally {
+            @\unlink($path);
+        }
+    }
+
+    public function testAFileMaskOverThePixelCapIsRefusedBeforeTheGdDecode(): void
+    {
+        // ImageIngress decodes the whole body through GD before classification,
+        // so a large mask could exhaust memory_limit before the cap was checked.
+        // The header claims 2000x2000 and the body cannot decode: uncapped, the
+        // GD decode runs and fails; capped, the header refusal lands first.
+        $png = "\x89PNG\r\n\x1a\n"
+            . self::chunk('IHDR', \pack('NNCCCCC', 2000, 2000, 8, 6, 0, 0, 0))
+            . self::chunk('IDAT', 'not zlib')
+            . self::chunk('IEND', '');
+        $path = \tempnam(\sys_get_temp_dir(), 'mask');
+        $this->assertNotFalse($path);
+        try {
+            \file_put_contents($path, $png);
+
+            $caught = null;
+            try {
+                MaskIngest::fromPath($path);
+            } catch (\RuntimeException $error) {
+                $caught = $error;
+            }
+            $this->assertNotNull($caught, 'the undecodable body must reach the GD decode when uncapped');
+            $this->assertSame(Lang::t('media.ingress.decode_failed'), $caught->getMessage());
+
+            try {
+                MaskIngest::fromPath($path, maxPixels: MaskIngest::INTERACTIVE_MAX_PIXELS);
+                $this->fail('a 2000x2000 mask must be refused under the interactive cap');
+            } catch (\InvalidArgumentException $error) {
+                $this->assertSame(Lang::t('media.mask.over_interactive_pixels', [
+                    'name' => \basename($path),
+                    'width' => 2000,
+                    'height' => 2000,
+                    'limit' => MaskIngest::INTERACTIVE_MAX_PIXELS,
+                ]), $error->getMessage());
+            }
+        } finally {
+            @\unlink($path);
+        }
+    }
+
+    public function testTheInteractiveCapAdmitsA1024SquareMask(): void
+    {
+        $this->assertSame(1024 * 1024, MaskIngest::INTERACTIVE_MAX_PIXELS);
     }
 
     public function testA1024SquareRgbaMaskClassifiesInLinearTime(): void
