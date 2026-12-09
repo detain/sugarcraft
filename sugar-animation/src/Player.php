@@ -104,7 +104,11 @@ final class Player implements Model
      * "we can't rely on timestamps" (:915-916) is replaced by the host
      * probe's own change token — the recommended token is dev+ino+size+
      * mtime_ns, which catches renames-in-place and same-named rewrites a
-     * coarse-mtime check would miss.
+     * coarse-mtime check would miss. The constant is only the DEFAULT:
+     * since P4-3d a host may hand {@see self::withWatch()} a
+     * \Closure(): float consulted at every re-arm, so a state-aware
+     * schedule (candy-gifview rides the sugar-async PollingWatcher backoff
+     * through it) can widen the cadence while the file stays quiet.
      */
     public const WATCH_POLL_SECONDS = 0.01;
 
@@ -167,9 +171,13 @@ final class Player implements Model
      *        already read and decoded the changed file — the Player only
      *        rebinds state). The closure must be cheap: it runs inside the
      *        event loop on every poll.
-     * @param ?float $watchInterval P3-2c: seconds between watch polls; null
-     *        keeps the chicle-parity {@see self::WATCH_POLL_SECONDS} default.
-     *        Set only through {@see self::withWatch()}'s second argument.
+     * @param float|\Closure|null $watchInterval P3-2c/P4-3d: a positive
+     *        finite float fixes the cadence; a \Closure(): float is
+     *        consulted at every re-arm (its result validated AT ARM) so a
+     *        state-aware schedule — a PollingWatcher backoff — rides the
+     *        same seam; null keeps the chicle-parity
+     *        {@see self::WATCH_POLL_SECONDS} default. Set only through
+     *        {@see self::withWatch()}'s second argument.
      * @param float $elapsedCarried SA-P6 (audit 008): play time already carried
      *        across every schedule re-anchor — pause/resume, manual ←/→, the
      *        early-fire force-advance, withFixedFps rebases — so
@@ -207,11 +215,15 @@ final class Player implements Model
         // established at; (now - anchor) - basePos is the REAL play time of
         // the live segment. Derived state, threaded by mutate().
         private readonly ?float $epochBasePos = null,
-        // P3-2c: caller-supplied watch poll interval in seconds (null = the
-        // chicle-parity WATCH_POLL_SECONDS default). Caller vocabulary — set
+        // P3-2c/P4-3d: caller-supplied watch cadence. A positive finite
+        // float fixes the poll interval in seconds; a \Closure(): float is
+        // consulted at EVERY re-arm (its result validated AT ARM, fail-loud)
+        // so a state-aware schedule — candy-gifview's sugar-async
+        // PollingWatcher backoff — rides one seam. Null keeps the
+        // chicle-parity WATCH_POLL_SECONDS default. Caller vocabulary — set
         // via the second argument of withWatch(), never internal wiring —
         // threaded through reload paths by mutate() like any seam state.
-        public readonly ?float $watchInterval = null,
+        public readonly float|\Closure|null $watchInterval = null,
     ) {
         // Fail fast: a Player that cannot display its start frame is a wiring
         // bug at construction time, not a state to carry into update()/view().
@@ -490,16 +502,21 @@ final class Player implements Model
      * parity and the disclosed deviations); null = "no change", a frame
      * list = "reload onto it now". Returns a new Player — the seam is
      * state, not mutation. The optional poll interval is the host's
-     * cadence choice (P3-2c: what candy-gifview's --watch-interval rides);
-     * null keeps the chicle 10 ms parity default.
+     * cadence choice (P3-2c: what candy-gifview's --watch-interval rides;
+     * P4-3d: a \Closure(): float is consulted at every re-arm, so a
+     * PollingWatcher backoff — widening the wait while the watched file
+     * stays quiet, snapping back on change — rides the same seam). Null
+     * keeps the chicle 10 ms parity default.
      *
      * @param \Closure():?array{frames: list<Frame>, loops: ?int} $probe
-     * @param ?float $pollSeconds positive finite seconds between polls, or
-     *        null for {@see WATCH_POLL_SECONDS}
+     * @param float|\Closure|null $pollSeconds positive finite seconds
+     *        between polls, a \Closure(): float consulted (and its result
+     *        validated AT ARM) at every re-arm, or null for
+     *        {@see WATCH_POLL_SECONDS}
      */
-    public function withWatch(\Closure $probe, ?float $pollSeconds = null): self
+    public function withWatch(\Closure $probe, float|\Closure|null $pollSeconds = null): self
     {
-        if ($pollSeconds !== null && (!\is_finite($pollSeconds) || $pollSeconds <= 0.0)) {
+        if (!$pollSeconds instanceof \Closure && $pollSeconds !== null && (!\is_finite($pollSeconds) || $pollSeconds <= 0.0)) {
             throw new \InvalidArgumentException("sugar-animation: Player::withWatch() requires a positive finite poll interval (seconds) or null, got {$pollSeconds}.");
         }
 
@@ -820,7 +837,21 @@ final class Player implements Model
 
     private function armWatch(): \Closure
     {
-        return Cmd::tick($this->watchInterval ?? self::WATCH_POLL_SECONDS, static fn (): Msg => new WatchMsg());
+        // P4-3d: a closure cadence is consulted PER RE-ARM, so a
+        // state-aware schedule (the sugar-async PollingWatcher backoff)
+        // widens the wait while the watched file stays quiet and snaps
+        // back on change. The result is validated here, fail-loud.
+        $cadence = $this->watchInterval;
+        if ($cadence instanceof \Closure) {
+            $seconds = $cadence();
+            if (!\is_float($seconds) || !\is_finite($seconds) || $seconds <= 0.0) {
+                throw new \InvalidArgumentException('sugar-animation: Player::withWatch() requires a positive finite poll interval (seconds) or null; the delay closure returned ' . \var_export($seconds, true) . '.');
+            }
+
+            return Cmd::tick($seconds, static fn (): Msg => new WatchMsg());
+        }
+
+        return Cmd::tick($cadence ?? self::WATCH_POLL_SECONDS, static fn (): Msg => new WatchMsg());
     }
 
     /**

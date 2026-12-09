@@ -359,4 +359,74 @@ final class PlayerWatchTest extends TestCase
         [$next, ] = $player->update(new WatchMsg());
         $this->assertSame(Renderer::PRESET_DENSITY, $next->preset, 'display choice is session policy, not file state');
     }
+
+    public function testDelayClosureIsConsultedOnEveryReArm(): void
+    {
+        // P4-3d: a \Closure cadence is consulted at EVERY arm, so a
+        // state-aware schedule (the sugar-async PollingWatcher backoff)
+        // widens the wait generation by generation while the file stays
+        // quiet — one consult per armed poll, never a captured number.
+        $ticks = (object) ['n' => 0];
+        $delay = static function () use ($ticks): float {
+            $ticks->n++;
+
+            return 0.01 * (2 ** ($ticks->n - 1));
+        };
+
+        [$probe, ] = $this->scriptedProbe([null]);
+        $player = $this->player($this->frames(25, 3))->withWatch($probe, $delay);
+
+        $batch = ($player->init())();
+        $this->assertInstanceOf(BatchMsg::class, $batch);
+        $request = ($batch->cmds[1])();
+        $this->assertInstanceOf(TickRequest::class, $request);
+        $this->assertSame(0.01, $request->seconds, 'the first arm asks the closure');
+
+        [$next, $cmd] = $player->update(new WatchMsg());
+        $this->assertSame($player, $next, 'a silent poll never rebinds');
+        $this->assertSame(0.02, $this->requestOf($cmd)?->seconds, 'the re-arm re-consults — the schedule grew');
+
+        [, $cmd] = $next->update(new WatchMsg());
+        $this->assertSame(0.04, $this->requestOf($cmd)?->seconds, 'and again: backoff rides one seam');
+        $this->assertSame(3, $ticks->n, 'exactly one consult per armed poll');
+    }
+
+    public function testDelayClosureResultIsValidatedAtArmNotAtTheSetter(): void
+    {
+        [$probe, ] = $this->scriptedProbe([null]);
+
+        // The seam CANNOT vet a future number: 0.0 passes at attach time.
+        $player = $this->player($this->frames(25, 3))->withWatch($probe, static fn (): float => 0.0);
+        $this->assertInstanceOf(Player::class, $player);
+
+        try {
+            $player->update(new WatchMsg());
+            $this->fail('a zero delay closure result must be refused at arm time');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringStartsWith('sugar-animation: Player::withWatch()', $e->getMessage());
+            $this->assertStringContainsString('the delay closure returned', $e->getMessage());
+        }
+
+        // Cmd::tick() wants a float; an int return is a host bug — fail loud.
+        $strict = $this->player($this->frames(25, 3))->withWatch($probe, static fn (): int => 5);
+        try {
+            $strict->update(new WatchMsg());
+            $this->fail('a non-float delay closure result must be refused at arm time');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('the delay closure returned 5', $e->getMessage());
+        }
+    }
+
+    public function testCadenceVocabularyRidesTheSeamUntouched(): void
+    {
+        [$probe, ] = $this->scriptedProbe([null]);
+        $player = $this->player($this->frames(25, 3));
+
+        $this->assertSame(0.25, $player->withWatch($probe, 0.25)->watchInterval, 'a float stays a float');
+
+        $closure = static fn (): float => 0.02;
+        $this->assertSame($closure, $player->withWatch($probe, $closure)->watchInterval, 'the closure rides the seam by identity');
+
+        $this->assertNull($player->withWatch($probe, null)->watchInterval, 'null still means the constant default');
+    }
 }
