@@ -261,6 +261,21 @@ final class FileMentionsTest extends TestCase
         $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
     }
 
+    /**
+     * The refusal must not hinge on NUL bytes: a damaged PNG prefix followed by
+     * printable bytes would otherwise pass the text path and attach as a File.
+     */
+    public function testANulFreeDamagedPngPrefixIsRefusedNotAttachedAsText(): void
+    {
+        file_put_contents($this->root . '/dump.bin', "\x89PNG\r\n\x1aX" . 'printable text, no NUL bytes');
+
+        $r = FileMentions::resolve('@dump.bin', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+    }
+
     public function testAFullPngSignatureStillAttachesAsAnImage(): void
     {
         file_put_contents($this->root . '/ok.png', "\x89PNG\r\n\x1a\n" . str_repeat("\x00", 16));

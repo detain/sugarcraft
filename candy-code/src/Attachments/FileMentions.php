@@ -369,12 +369,16 @@ final class FileMentions
                 return [new Attachment($display, AttachmentType::Document, $bytes, $mime), null];
             }
 
-            $text = $head . (string) stream_get_contents($handle, self::TEXT_MAX_BYTES - strlen($head));
+            // A PNG prefix that attachableImageMime() refused is image bytes,
+            // not text, NUL bytes or not: refuse it rather than attach it as a
+            // File with its \x89 lead replaced.
+            $damagedPng = self::sniffImage($head) === 'image/png';
+            $text = $damagedPng ? '' : $head . (string) stream_get_contents($handle, self::TEXT_MAX_BYTES - strlen($head));
         } finally {
             fclose($handle);
         }
 
-        if (str_contains($text, "\0")) {
+        if ($damagedPng || str_contains($text, "\0")) {
             return [null, sprintf(
                 '@%s was not attached: it is neither text nor a PNG, JPEG, GIF or WebP image, nor a PDF document.',
                 self::shown($display),
