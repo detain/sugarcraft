@@ -12,6 +12,9 @@ Shared async utilities for SugarCraft — cancellation tokens, subscriptions, di
 - **Subscriptions** — `Subscription` handles from `onCancel()` / `debounce()` / `throttle()` and `Subscriptions::compose()` for managing lifecycles in Model–Update–View apps
 - **Suspension** — `Suspended` value-object for commands paused across update cycles
 - **AsyncOps** — static helpers: `withTimeout`, `withDeadline`, `cancellable`, `singleFlight`, `retry`, `retryBounded`, `nap`, `reconnect`, `drain`, `all`, `race`, `pendingNotice`, `boundWait`, `debounce`, `throttle`
+- **File watching** — `Watcher` / `PollingWatcher`: a stat-polling file-change
+  primitive with a bounded exponential backoff that resets on change, coalesced
+  bursts, baseline-never-fires polarity, and loop or manual-tick drive modes
 - **AsyncCache** — loop-free async cache-aside (needs no event loop: arms no
   timers): monotonic TTL, in-flight loader coalescing, optional
   serve-stale-on-error, optional entry bound with introspection
@@ -665,6 +668,57 @@ $cache->fetch('weather', static fn (): PromiseInterface => resolve('ignored'))->
     },
 );
 ```
+
+## File watching
+
+`PollingWatcher` (the `Watcher` contract) polls files with `stat()` on a
+schedule that stays quiet-prompt when things change and sleeps away when
+they do not. It is the general home for "tell me when this path changes"
+that host apps previously hand-rolled; candy-code's `SettingsFileWatch`
+predates it and stays where it is.
+
+```php
+use SugarCraft\Async\PollingWatcher;
+use SugarCraft\Async\SynchronousLoop;
+
+$watcher = PollingWatcher::new(minSeconds: 0.5, maxSeconds: 30.0, loop: SynchronousLoop::new());
+$watcher->on('config/app.json', function (string $path, ?array $signature): void {
+    // $signature is [device, inode, mtime, size] for a present file, null
+    // for an absent one; at most one call per path per detected generation.
+});
+$watcher->watch();  // baselines now (the current state is never an event),
+                    // then arms one loop timer at a time, self-rearming.
+                    // Omit `loop:` to ride the shared React loop in an app.
+$watcher->stop();   // disposal, not pause: ticks after this refuse loudly.
+```
+
+The laws, pinned by the suite:
+
+- **Bounded growth, reset on change.** The delay is this library's shared
+  `Backoff` ceiling: `$minSeconds` for the first and every post-change
+  generation, multiplied by `factor` per quiet generation, capped at
+  `$maxSeconds`. `currentDelaySeconds()` exposes the next wait.
+- **Coalescing.** A burst of writes between two generations delivers one
+  callback with the newest fingerprint — never a parade of intermediates.
+- **Absence is a state.** Watching a path that does not exist is watching
+  for its creation; creation and deletion both fire, each with the
+  post-change signature. The first scan is a baseline and never an event.
+- **Device + inode, not just mtime + size.** An atomic rename-onto-target
+  republish can land inside the same clock second with the same byte
+  length; the fingerprint catches it. The cache drop is scoped per path
+  (a hot poll never flushes the global stat cache).
+- **Two drive modes, one law.** `watch()` lets the event loop tick; a host
+  that already owns a cadence can call `tick()` itself and never arm a
+  timer. `stop()` is disposal, not pause — ticks after it refuse loudly,
+  and an attached `CancellationSource` cancels into the same path.
+- **Opt-in per watcher.** No global timers; this is a filesystem cadence
+  ceiling, bounded by construction.
+
+The contract is also the documented extension seam for an inotify leg:
+sugar-async carries no FFI (sugar-core owns that layer) and no inotify
+binding exists in this repo today, so a future `InotifyWatcher` would
+implement `Watcher` push-driven while keeping the three observable laws
+above identical.
 
 ## Caveats
 

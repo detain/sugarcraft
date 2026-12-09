@@ -327,6 +327,20 @@
 <tr><td><code>static until(callable $fn, Backoff $backoff, ?CancellationToken $token = null, ?LoopInterface $loop = null): PromiseInterface</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-async-pollingwatcher"><code>PollingWatcher</code> <small>final class</small></h4>
+<p>A stat-polling file watcher with a BOUNDED exponential backoff that resets on change — the ASYNC-FW primitive of the CONCURRENCY-PLAN.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(float $minSeconds = 1.0, float $maxSeconds = 60.0, float $factor = 2.0, ?LoopInterface $loop = null, ?CancellationSource $source = null): self</code></td><td></td></tr>
+<tr><td><code>on(string $path, callable $onChange): void</code></td><td>Register a path and its change callback, before the watcher starts.</td></tr>
+<tr><td><code>watch(): void</code></td><td>Baseline every registered path NOW, then run the schedule from the loop. Idempotent; refuses an empty watcher and a stopped one.</td></tr>
+<tr><td><code>tick(): int</code></td><td>One polling generation: scan every path, coalesce each path&#039;s whole burst into one callback, advance the backoff schedule, and return the number of paths that changed.</td></tr>
+<tr><td><code>currentDelaySeconds(): float</code></td><td>The delay the next generation will wait: bounded by [min, max].</td></tr>
+<tr><td><code>stop(): void</code></td><td>Idle and dispose. Idempotent — the second call changes nothing. After stop(), tick() and watch() both refuse: this is disposal, not pause. A CancellationSource registration is dropped here so a later cancel of the source finds no lingering handle.</td></tr>
+<tr><td><code>isWatching(): bool</code></td><td>Whether watch() has taken its baseline and has not been stopped.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-async-rategate"><code>RateGate</code> <small>final class</small></h4>
 <p>Loop-free rate gate: allow() answers true at most once per interval.</p>
 <table class="api-table">
@@ -472,6 +486,16 @@
 <tr><td><code>static cancellationMessage(?string $label): string</code></td><td></td></tr>
 <tr><td><code>static timeoutMessage(?string $label, float $seconds): string</code></td><td></td></tr>
 <tr><td><code>static deadlineMessage(?string $label, float $seconds): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-async-watcher"><code>Watcher</code> <small>interface</small></h4>
+<p>Contract for a file-change watcher: register paths, run the schedule, stop.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>on(string $path, callable $onChange): void</code></td><td>Register a path and its change callback, before the watcher starts.</td></tr>
+<tr><td><code>watch(): void</code></td><td>Take the first baseline and start the watcher&#039;s schedule.</td></tr>
+<tr><td><code>stop(): void</code></td><td>Idle the watcher and kill its callbacks. Idempotent.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-windowspipes"><code>WindowsPipes</code> <small>final class</small></h4>
