@@ -108,29 +108,36 @@ final class MemorySearchIndexTest extends TestCase
 
     public function testAWriteInsideTheIndexedSecondIsStillSeen(): void
     {
-        // This pin compares a note's mtime against the "indexed_at" second of the
-        // first index; both are whole-second stamps. add(), the first search()'s
-        // indexing, and the behind-the-back touch MUST land inside one wall-clock
-        // second, or the straddled second (mtime strictly older than indexed_at)
-        // makes the skip rule fire correctly and gamma legitimately vanishes — a
-        // false red, not a defect. WAL journal setup on the first connect widened
-        // this window, so align to just past a second boundary: the whole fast
-        // sequence then fits in the fresh second with ~900 ms of headroom. The
-        // equality edge (mtime == indexed_at => re-index) stays fully pinned.
-        $intoSecond = (int) (microtime(true) * 1_000_000) % 1_000_000;
-        usleep(1_000_000 - $intoSecond + 20_000);
-
+        // This pin compares a note's mtime against the "indexed_at" second of
+        // its index row; both are whole-second stamps. Racing the wall clock to
+        // land add(), the first indexing and the rewrite inside one second
+        // flaked under a loaded ParaTest run (the indexing slipped into the
+        // next second, so the skip rule fired correctly and gamma vanished).
+        // The cache is ours to stage instead: the row's indexed_at is set
+        // directly, so both sides of the edge are pinned without timing.
         $store = new MemoryStore($this->dir);
         $id = $store->add('alpha', 'user');
         self::assertCount(1, $store->search('alpha'));
 
-        // Same size, same second, written behind the store's back: only the
+        // Same size, same mtime, written behind the store's back: only the
         // "mtime not older than the indexing second" rule can catch it.
         $file = $this->dir . '/user/' . $id . '.md';
-        $mtime = filemtime($file);
+        clearstatcache(true, $file);
+        $mtime = (int) filemtime($file);
         file_put_contents($file, str_replace('alpha', 'gamma', (string) file_get_contents($file)));
-        touch($file, (int) $mtime);
+        touch($file, $mtime);
 
+        $cache = new \PDO('sqlite:' . $this->dir . '/' . MemorySearchIndex::FILENAME);
+        $stage = $cache->prepare('UPDATE docs SET indexed_at = ? WHERE mtime = ?');
+
+        // Indexed a second after the write: the unchanged row is trusted.
+        $stage->execute([$mtime + 1, $mtime]);
+        self::assertSame(1, $stage->rowCount());
+        self::assertSame([], (new MemoryStore($this->dir))->search('gamma'));
+
+        // Indexed in the write's own second: the equality edge re-indexes.
+        $stage->execute([$mtime, $mtime]);
+        self::assertSame(1, $stage->rowCount());
         self::assertCount(1, (new MemoryStore($this->dir))->search('gamma'));
     }
 
