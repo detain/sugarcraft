@@ -19,8 +19,8 @@ final class TextPromptUndoCaretTest extends TestCase
 {
     private static function cursorOf(TextPrompt $p): int
     {
-        $property = new \ReflectionProperty(TextPrompt::class, 'cursor');
-        return $property->getValue($p);
+        $property = new \ReflectionProperty(TextPrompt::class, 'line');
+        return $property->getValue($p)->caret();
     }
 
     private static function managerOf(TextPrompt $p): ?UndoManager
