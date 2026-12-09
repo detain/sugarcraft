@@ -811,6 +811,63 @@ final class WindowsTaskKillTest extends TestCase
     }
 
     /**
+     * Each row: the fake /proc pids taskkill's walk removes and the step's
+     * expected exit.
+     *
+     * @return array<string, array{list<int>, int}>
+     */
+    public static function unreadableWinpidMembers(): array
+    {
+        return [
+            'a member with no readable winpid still in /proc' => [[100], 2],
+            'a member with no readable winpid that is gone' => [[100, 200], 0],
+        ];
+    }
+
+    /**
+     * Review fix (CIF-9-WIN-FIX): a group member whose winpid cannot be read
+     * at classification was skipped before it was recorded, so when the
+     * group kill landed and tasklist no longer listed the recorded members,
+     * the step exited 0 without anything having seen that member go. Every
+     * recorded process without a readable Windows pid is now waited on by
+     * its /proc entry within the settle bound: 200 still listed at the bound
+     * exits 2, and 200 gone exits 0.
+     *
+     * @param list<int> $walked
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    #[\PHPUnit\Framework\Attributes\DataProvider('unreadableWinpidMembers')]
+    public function testAGroupMemberWithNoReadableWinpidIsWaitedOnInProc(array $walked, int $expectedExit): void
+    {
+        $procs = [
+            100 => [7070, 100, 1],
+            200 => [7171, 100, 100],
+            201 => [7172, 100, 100],
+        ];
+        $started = \microtime(true);
+        [$exit, $killed, $taskkills, $stderr, $reads] = $this->runMsysScriptAgainstFakeProc(
+            $procs,
+            $walked,
+            [],
+            true,
+            [],
+            false,
+            [[7172], 0],
+            [200],
+        );
+        $elapsed = \microtime(true) - $started;
+
+        self::assertSame($expectedExit, $exit, 'the step\'s verdict: ' . $stderr);
+        self::assertSame(['-100'], $killed, 'the group kill is the only signal');
+        self::assertSame(['/T /F /PID 7070'], $taskkills, 'a landed group kill names no member again');
+        self::assertCount(1, $reads, 'tasklist no longer lists the recorded member at its first read');
+        if ($expectedExit === 2) {
+            self::assertGreaterThanOrEqual(1.0, $elapsed, 'the /proc wait runs to the settle bound');
+            self::assertLessThan(10.0, $elapsed, 'the /proc wait ends at its bound');
+        }
+    }
+
+    /**
      * Run the MSYS step's script under a real bash against a fake /proc.
      *
      * $procs maps an MSYS pid to [winpid, pgid, ppid]; the stand-in taskkill

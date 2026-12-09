@@ -657,7 +657,13 @@ final class WindowsTaskKill
      * joined later) still exits 2 after a failed group signal, and so does
      * the /proc entry of a descendant outside the group whose pid signal
      * failed and whose Windows pid could not be read before the kill, since
-     * tasklist cannot be asked about a process it has no pid for. A pid
+     * tasklist cannot be asked about a process it has no pid for. For the
+     * same reason every recorded process (group member or descendant outside
+     * the group) whose Windows pid could not be read before the kill is
+     * waited on by its /proc entry instead, within the same settle bound,
+     * whatever its signal answered: the step exits 2 if that entry is still
+     * there at the bound, so no 0 is reached without either tasklist or
+     * /proc having seen every recorded process go. A pid
      * Windows reuses for an unrelated process within the wait is counted as
      * the old one, which costs the wait and a failed verdict, never a false
      * kill.
@@ -680,7 +686,9 @@ final class WindowsTaskKill
      * exits 2 whatever taskkill said, and one it ended exits 0 even while
      * its /proc entry lingers.
      *
-     * Exits: 0 means tasklist no longer lists any recorded process, or,
+     * Exits: 0 means no process recorded without a readable Windows pid is
+     * still in /proc and, beyond that, tasklist no longer lists any recorded
+     * process or,
      * where tasklist cannot run, every signal went out or each one that
      * failed did so because its target is no longer listed (no group member
      * left, no recorded descendant still in /proc). 1 means a listing proved neither
@@ -688,7 +696,8 @@ final class WindowsTaskKill
      * PowerShell query succeeded and named no MSYS child of a pid not known
      * to be a bash launcher, or a recognized `ps -W` listing does not carry
      * the pid at all (already gone). 2 means a recorded process is still in
-     * tasklist at the end of the settle wait, or, where tasklist cannot run,
+     * tasklist, or one recorded without a Windows pid is still in /proc, at
+     * the end of the settle wait, or, where tasklist cannot run,
      * a signal failed and its target is still listed (a group member, or a
      * recorded descendant outside the group), whether or not its taskkill /F
      * backstop reported success.
@@ -782,10 +791,10 @@ final class WindowsTaskKill
         . 'case "$k" in *" $i "*) continue;; esac; '
         . 'read -r a < "$d/ppid" 2>/dev/null || continue; '
         . 'case "$k" in *" $a "*) k="$k$i "; n=1;; esac; done; done; '
-        . 'o=; x=; z=; for d in /proc/[0-9]*; do i=${d#/proc/}; p=; q=x; read -r p < "$d/pgid" 2>/dev/null; '
+        . 'o=; v=; x=; z=; for d in /proc/[0-9]*; do i=${d#/proc/}; p=; q=x; read -r p < "$d/pgid" 2>/dev/null; '
         . 'case "$k" in *" $i "*) [ -n "$p" ] && [ "$p" = "$g" ] || { o="$o $i"; q=z; };; '
         . '*) [ -n "$p" ] && [ "$p" = "$g" ] || continue;; esac; '
-        . 'y=; read -r y < "$d/winpid" 2>/dev/null || continue; '
+        . 'y=; read -r y < "$d/winpid" 2>/dev/null || { v="$v $i"; continue; }; '
         . '[ $q = x ] && x="$x $i:$y" || z="$z $i:$y"; done; '
         . 'MSYS_NO_PATHCONV=1 taskkill /T /F /PID "$w" >/dev/null 2>&1; '
         . 'u=; kill -9 -- "-$g" 2>/dev/null || u=-; '
@@ -800,6 +809,7 @@ final class WindowsTaskKill
         . 'for e in $x $z; do case "$l" in *"$q${e#*:}$q"*) r=1; break;; esac; done; '
         . '{ [ -z "$r" ] || [ $SECONDS -ge $s ]; } && break; done; '
         . '[ "$r" = 1 ] && exit 2; '
+        . 'for i in $v; do while [ -e "/proc/$i" ]; do [ $SECONDS -lt $s ] || exit 2; sleep 0.1; done; done; '
         . 'if [ -z "$r" ]; then case "$u" in -*) for d in /proc/[0-9]*; do i=${d#/proc/}; '
         . 'case "$x " in *" $i:"*) continue;; esac; '
         . 'read -r p < "$d/pgid" 2>/dev/null || continue; '
