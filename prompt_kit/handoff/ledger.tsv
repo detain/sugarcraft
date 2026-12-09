@@ -17,3 +17,4 @@ P1-7c-cc1	cf0e53e1638b1cfe84a2aba24db26a9bf9029fc7	2026-12-10
 CC2-KEYS	dc22033b	c01eefc9b8..e8725513fc	LANDED	2026-12-10	keyboard scope: KeyBindings bridge + registry + docs regen (5 picks)
 NL-clipboard	ec032184	b48aad280c..c7d31b084f	LANDED	2026-12-10	OSC52 lib + api-ref union enable; gen-api-reference conflict resolved per verdict recipe
 SL-ROT-1	b3b43e75	9746d70068..3cc8531e7c	LANDED	2026-12-10	size rotation + LogReader/LogTailWindow/LogViewer (5 picks; brief 3-ahead note stale)
+P2-11	b0618e75ee	55493b06b7d826f694d020bdcaea20ff96bd517b	LANDED	2026-12-10	datepicker consumer i18n+integration

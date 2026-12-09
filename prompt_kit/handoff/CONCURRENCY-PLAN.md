@@ -100,7 +100,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | P2-9 | sugar-focus `FocusRing` as the single primitive. `FocusTrap` wired into sugar-overlay modals or deleted. Click-to-focus glue. | lib:sugar-focus, lib:sugar-overlay | none | M | Status: DONE on master at 69c583eb5dad26d4371d10163122dc356a525157 (landed 2026-12-09 by lander) |
 | P2-5 | sugar-navstack typed frames; immutable `Breadcrumb`; keys | lib:sugar-navstack | none (P1-2 done) | M | OPEN |
 | P2-7a | sugar-table TEA `update`, `TableKeyMap`, mouse, sort | lib:sugar-table | none (P2-1 done) | M | Status: DONE on master at 34f899693f5d16c4bc78976b304c9ddf7df89314 (landed 2026-12-09 by P2-7a lander) |
-| P2-11 | sugar-datepicker mouse day selection, keymap help | lib:sugar-datepicker | P2-11L | S | OPEN |
+| P2-11 | sugar-datepicker mouse day selection, keymap help | lib:sugar-datepicker | P2-11 LANDED b0618e75ee->55493b06b7 (4 picks: src/tests/docs-regen/README; datepicker full OK 527/2353; CC2-PANES+CC2-POINTER halted this chain) | L | OPEN |
 | P2-10 | sugar-quickpick setters removed, mouse rows, narrowing. The `FileHistory` merge **also edits sugar-readline**. | lib:sugar-quickpick, lib:sugar-readline | P2-11L | M | OPEN |
 | P2-6 | sugar-forms typed update, `FormResult`, multi-select, groups, `LineBuffer` via readline, validators, `FormKeyMap`; **alias surface deleted, including the sugar-widgets façade aliases** | lib:sugar-forms, lib:sugar-widgets | P2-11L, P2-9; caller grep of `php-dup-finder` and `webhooks` (plan 9b) | L | OPEN |
 | P2-7b | sugar-widgets `Table` (`src/Table/*`) merged into sugar-table, then removed | lib:sugar-widgets, lib:sugar-table | P2-7a, P2-6 (sugar-widgets lane) | M | OPEN |
