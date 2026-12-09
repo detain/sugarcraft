@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Cli\Serve;
 
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
-use SugarCraft\McpClient\JsonLines\Reader;
+use SugarCraft\Async\JsonLines\Reader;
 use SugarCraft\Code\Channels\ChannelInboundLog;
 use SugarCraft\Code\Channels\ChannelRegistry;
 use SugarCraft\Code\Channels\ChannelsStore;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
-use SugarCraft\McpClient\JsonLines\Reader;
+use SugarCraft\Async\JsonLines\Reader;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\Message;
 use SugarCraft\Code\Messages\SystemMessage;

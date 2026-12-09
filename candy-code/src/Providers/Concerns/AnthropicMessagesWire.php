@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Providers\Concerns;
 
-use SugarCraft\McpClient\JsonLines\Reader;
+use SugarCraft\Async\JsonLines\Reader;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\Message;

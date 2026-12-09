@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Server\Workspace;
 
-use SugarCraft\McpClient\JsonLines\Reader;
+use SugarCraft\Async\JsonLines\Reader;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
