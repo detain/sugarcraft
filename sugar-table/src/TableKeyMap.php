@@ -33,12 +33,16 @@ use SugarCraft\Core\MouseAction;
  * characters ('G') ride the rune instead.
  *
  * Mouse: wheel notches resolve to {@see ScrollByMsg} (position-free, so the
- * map can answer them directly). Raw clicks CANNOT be resolved here — mouse
+ * map can answer them directly). Raw clicks CANNOT be resolved here: mouse
  * coordinates are terminal-absolute and a table embedded in a pane does not
- * know its screen origin — so the host hit-tests a click and sends the row's
- * {@see ClickRowMsg}; that is the same intent a key path lands on, which is
- * what "click and scroll wired through the same intents" means for a lib that
- * never sees a window origin.
+ * know its screen origin. A host without sugar-mouse zones hit-tests the
+ * click itself and sends the row's {@see ClickRowMsg}; a host WITH zones
+ * routes the Manager-wrapped MsgZoneInBounds to update(), where the table's
+ * own stamped row/header ids resolve into the same ClickRowMsg and
+ * SortColumnMsg intents (the geometry hit-test lives in Table::step(); the
+ * map stays pure input grammar). Either path lands on the intent a key
+ * reaches, which is what "click and scroll wired through the same intents"
+ * means.
  *
  * The string spellings the Table's own imperative keys use
  * (Table::KEY_ARROW_UP … KEY_END) resolve through {@see self::forName()}, so a
@@ -90,8 +94,14 @@ final class TableKeyMap
         };
     }
 
-    /** True for the Table's own intent messages (the resolve() gate). */
-    private static function isIntent(Msg $msg): bool
+    /**
+     * True for the Table's own intent messages (the resolve() gate). Public:
+     * hosts building mixed ingress (intent queues, zone hit-tests) ask the
+     * same question the map asks; ruled in BareAccessorEraTest's keeper
+     * roster — "isIntent" is the question, and a bare form would read as the
+     * answer.
+     */
+    public static function isIntent(Msg $msg): bool
     {
         return $msg instanceof RowNextMsg
             || $msg instanceof RowPrevMsg

@@ -8,8 +8,11 @@ namespace SugarCraft\Table;
  * Customizable data table component: programmatic row cursor, keyboard-driven
  * scrolling, and per-cell styling. Its TEA path (update()/step(), resolving
  * key and wheel events through TableKeyMap onto shared intents) absorbs input
- * events directly; raw clicks carry terminal-absolute coordinates, so the
- * host hit-tests those and sends the row's ClickRowMsg intent.
+ * events directly; raw clicks carry terminal-absolute coordinates until a
+ * host attaches a zone manager (withZoneManager()) — view() then stamps
+ * zone markers over the header line and every data row, and the wrapped
+ * click resolves back into ClickRowMsg / SortColumnMsg inside step(). A
+ * host without zones hit-tests on its own and sends the intents directly.
  *
  * Features: column definitions, row data, styled cells, selection,
  * pagination, sorting, filtering, frozen columns, horizontal scroll,
@@ -22,9 +25,10 @@ namespace SugarCraft\Table;
  * component itself never wires a terminal: a host drives it either through
  * the TEA update()/step() path — where key and wheel events resolve through
  * TableKeyMap onto the same intents a host may send directly — or through the
- * imperative handleKey() and cursor APIs from its own input loop. Clicks
- * arrive as ClickRowMsg once the host has hit-tested them, because a table
- * embedded in a pane cannot know its screen origin.
+ * imperative handleKey() and cursor APIs from its own input loop. A table
+ * embedded in a pane cannot know its screen origin, so un-zoned clicks
+ * arrive as ClickRowMsg once the host has hit-tested them; with a zone
+ * manager attached, the table hit-tests its own stamped regions.
  *
  * Render caches — the per-column content-width measurements, the width
  * solve, the filter/sort rebuild — live inside this value and ride along
@@ -40,11 +44,18 @@ namespace SugarCraft\Table;
 use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Style;
+use SugarCraft\Core\Cmd;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Input\Event\KeyEvent;
+use SugarCraft\Mouse\Zones\Manager;
+use SugarCraft\Mouse\Zones\MsgZoneInBounds;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Border;
@@ -198,6 +209,38 @@ final class Table implements Model
      * are legitimate content for ordinary surfaces.
      */
     private bool $markedFrameSanitization = false;
+
+    /**
+     * Zone manager attached by a zoned host: when set, view() stamps the
+     * header line and every data row with sugar-mouse zone markers, so a
+     * click landing in a stamped region resolves INTO this table through
+     * update()/step() instead of requiring host-side hit-testing. Null —
+     * the default — renders the exact bytes the library has always rendered.
+     */
+    private ?Manager $zoneManager = null;
+
+    /**
+     * Id namespace for the stamps: regions land as '<zoneId>:row:<n>' and
+     * '<zoneId>:header'. [A-Za-z0-9._-] only — the colon is the grammar's
+     * own separator, so ids stay distinguishable from every other
+     * component's inside a shared frame.
+     */
+    private string $zoneId = 'table';
+
+    /**
+     * Pass-scoped render memo (same class as $styleMemo and the width
+     * cache): which exploded frame lines carry which zone span. Reset at
+     * every render, read only by the view() call that painted it.
+     *
+     * @var list<array{line:int, count:int, index:int}>
+     */
+    private array $zonedFrameRows = [];
+
+    /** @var list<array{key:string, start:int, end:int}> 1-based frame cells. */
+    private array $zonedHeaderCells = [];
+
+    /** Line index of the header row for this render pass, -1 when absent. */
+    private int $zonedHeaderLine = -1;
 
     /** @var array<string,Style> Parsed-SGR memo, valid for one render pass only. */
     private array $styleMemo = [];
@@ -1625,6 +1668,41 @@ final class Table implements Model
         return \max(0, $visible - $this->viewportHeight);
     }
 
+    /**
+     * Attach (or detach, with null) a sugar-mouse zone manager.
+     *
+     * With a manager set, view() stamps zone markers over the header line
+     * and each painted data row, and a MsgZoneInBounds routed to update()
+     * resolves into the same ClickRowMsg / SortColumnMsg intents a host
+     * would otherwise build by hand. Mirrors the sugar-widgets Button
+     * pattern (sugar-widgets/src/Button/Button.php); null leaves every
+     * rendered byte exactly as it is today.
+     */
+    public function withZoneManager(?Manager $manager): self
+    {
+        $next = clone $this;
+        $next->zoneManager = $manager;
+
+        return $next;
+    }
+
+    /**
+     * Zone id namespace for the stamps (default 'table'). The colon is the
+     * grammar's separator, so ids carry [A-Za-z0-9._-] only — that keeps
+     * '<id>:row:<n>' and '<id>:header' parseable in a shared frame.
+     */
+    public function withZoneId(string $id): self
+    {
+        if (\preg_match('/\A[A-Za-z0-9._-]+\z/', $id) !== 1) {
+            throw new \InvalidArgumentException("Zone id '{$id}' must be non-empty [A-Za-z0-9._-] — ':' is reserved by the zone grammar");
+        }
+
+        $next = clone $this;
+        $next->zoneId = $id;
+
+        return $next;
+    }
+
     // -------------------------------------------------------------------------
     // TEA update path (Core\Model)
     // -------------------------------------------------------------------------
@@ -1662,8 +1740,10 @@ final class Table implements Model
      * Messages the table has no opinion about — releases, ctrl/alt chords,
      * keys outside the roster, foreign message types — answer
      * TableStep::untouched(), consumed=false, so a host can route them
-     * elsewhere. The table emits no Cmds: selection, scroll, page and sort
-     * are state, not effects, so cmd() is always null for consumed traffic.
+     * elsewhere. The one announcement: a consumed transition that lands the
+     * selection on a NEW index emits RowSelectedMsg through Cmd::send — the
+     * number moved, not the number sitting still. Scroll, check, sort and
+     * page turns that leave the cursor put answer cmd() null.
      *
      * Errors ride the imperative grammar and propagate: SortColumnMsg on an
      * unknown column throws the InvalidArgumentException sortBy() documents.
@@ -1673,11 +1753,92 @@ final class Table implements Model
      */
     public function step(Msg $msg): TableStep
     {
+        if ($msg instanceof MsgZoneInBounds) {
+            return $this->stepZone($msg);
+        }
+
         $intent = TableKeyMap::resolve($msg);
         if ($intent === null) {
             return TableStep::untouched($this);
         }
 
+        return $this->dispatch($intent);
+    }
+
+    /**
+     * Resolve a zone hit into the shared intent surface.
+     *
+     * Only ids inside this table's own namespace are consumed: a foreign
+     * zone (another component's id prefix) answers untouched so the host can
+     * keep routing. Inside the namespace the wrapped event decides: wheel
+     * rides the position-free ScrollBy path, a left press in a stamped row
+     * lands ClickRowMsg, and a left press in the header maps its 1-based
+     * frame cell onto the column painted there — re-clicking the same header
+     * toggles asc/desc through sortBy()'s primary flip. Releases, other
+     * buttons, and header cells over gutters or borders consume the event
+     * without effect: the click landed HERE, and doing nothing is the answer.
+     */
+    private function stepZone(MsgZoneInBounds $msg): TableStep
+    {
+        $prefix = $this->zoneId . ':';
+        $id = $msg->zone->id;
+        if (\strncmp($id, $prefix, \strlen($prefix)) !== 0) {
+            return TableStep::untouched($this);
+        }
+
+        $mouse = $msg->mouse;
+        if ($mouse instanceof MouseWheelMsg) {
+            $intent = TableKeyMap::resolve($mouse);
+
+            return $intent === null ? TableStep::untouched($this) : $this->dispatch($intent);
+        }
+
+        if (!$mouse instanceof MouseClickMsg || $mouse->button !== MouseButton::Left || $mouse->action !== MouseAction::Press) {
+            return TableStep::dispatched($this, $this);
+        }
+
+        $tail = \substr($id, \strlen($prefix));
+        if ($tail === 'header') {
+            $key = $this->columnKeyAtFrameCell($mouse->x);
+
+            return $key === null
+                ? TableStep::dispatched($this, $this)
+                : $this->dispatch(new SortColumnMsg($key));
+        }
+
+        if (\str_starts_with($tail, 'row:') && \ctype_digit(\substr($tail, 4))) {
+            return $this->dispatch(new ClickRowMsg((int) \substr($tail, 4)));
+        }
+
+        return TableStep::dispatched($this, $this);
+    }
+
+    /**
+     * Which column owns a 1-based frame cell of the last stamped header. An
+     * empty snapshot (manager attached after the last render, or no header)
+     * answers null; in practice the host scanned a stamped frame, so the
+     * snapshot is fresh.
+     *
+     * @return string|null
+     */
+    private function columnKeyAtFrameCell(int $x): ?string
+    {
+        foreach ($this->zonedHeaderCells as $cell) {
+            if ($cell['start'] <= $x && $x <= $cell['end']) {
+                return $cell['key'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Single dispatch point: one intent, one imperative transition — the
+     * grammar every ingress path (keys, wheel, zones, direct intents)
+     * converges on, so no surface can diverge from the imperative API.
+     */
+    private function dispatch(Msg $intent): TableStep
+    {
         $next = match (true) {
             $intent instanceof RowNextMsg => $this->selectNext(),
             $intent instanceof RowPrevMsg => $this->selectPrevious(),
@@ -1691,8 +1852,12 @@ final class Table implements Model
             $intent instanceof SortColumnMsg => $this->sortBy($intent->columnKey),
             $intent instanceof ClearSortMsg => $this->clearSort(),
             $intent instanceof ClickRowMsg => $this->withSelectedIndex($intent->viewIndex),
-            default => throw new \LogicException('TableKeyMap named an intent Table::step() does not dispatch: ' . $intent::class),
+            default => throw new \LogicException('TableKeyMap named an intent Table::dispatch() does not know: ' . $intent::class),
         };
+
+        if ($next->selectedIndex !== $this->selectedIndex) {
+            return TableStep::dispatched($this, $next, Cmd::send(new RowSelectedMsg($next->selectedIndex)));
+        }
 
         return TableStep::dispatched($this, $next);
     }
@@ -2544,8 +2709,57 @@ final class Table implements Model
             return '';
         }
 
-        $buffer = $this->renderToBuffer();
-        return $buffer->toAnsi();
+        $frame = $this->renderToBuffer()->toAnsi();
+
+        if ($this->zoneManager !== null) {
+            $frame = $this->stampZones($frame);
+        }
+
+        return $frame;
+    }
+
+    /**
+     * Wrap the recorded spans of an exploded frame in zone markers (the
+     * pass memos renderToBuffer() just filled). Same-id lines merge into a
+     * single bounding box when the host scans, so multiline and expanded
+     * rows own one zone over all their painted lines. Markers are zero-width
+     * Private Use sentinels: a host that never scans still renders fine, it
+     * just does not hit-test.
+     */
+    private function stampZones(string $frame): string
+    {
+        $manager = $this->zoneManager;
+        if ($manager === null || ($this->zonedFrameRows === [] && $this->zonedHeaderLine < 0)) {
+            return $frame;
+        }
+
+        $lines = \explode("\n", $frame);
+
+        if ($this->zonedHeaderLine >= 0 && isset($lines[$this->zonedHeaderLine])) {
+            $lines[$this->zonedHeaderLine] = $manager->mark($this->zoneId . ':header', $lines[$this->zonedHeaderLine]);
+        }
+
+        foreach ($this->zonedFrameRows as $span) {
+            $from = $span['line'];
+            $count = \min($span['count'], \count($lines) - $from);
+            if ($count <= 0) {
+                continue;
+            }
+            if ($count === 1) {
+                $lines[$from] = $manager->mark($this->zoneId . ':row:' . $span['index'], $lines[$from]);
+
+                continue;
+            }
+            // A row painted over several lines is ONE zone: a single marker
+            // pair wraps the whole block, and Scan extends the bbox across
+            // the embedded newlines. Per-line marks would re-open the same
+            // id — which Scan (rightly) rejects as a duplicate.
+            $block = \implode("\n", \array_slice($lines, $from, $count));
+            $marked = \explode("\n", $manager->mark($this->zoneId . ':row:' . $span['index'], $block));
+            \array_splice($lines, $from, $count, $marked);
+        }
+
+        return \implode("\n", $lines);
     }
 
     /**
@@ -2571,6 +2785,13 @@ final class Table implements Model
 
         // Compute and cache column widths for this render pass
         $this->computedColumnWidths = $this->computeColumnWidths($totalWidth);
+
+        // Zone stamping bookkeeping is pass-scoped like every render memo: a
+        // stale span list must never stamp lines the next frame does not
+        // contain. Reset unconditionally; populated only with a manager.
+        $this->zonedFrameRows = [];
+        $this->zonedHeaderCells = [];
+        $this->zonedHeaderLine = -1;
 
         // Viewport virtualization " scrollY offsets into the paged view,
         // clamped to what the view can actually show: a stale deep scroll
@@ -2652,6 +2873,10 @@ final class Table implements Model
 
         // Header
         if ($this->showHeader) {
+            if ($this->zoneManager !== null) {
+                $this->zonedHeaderLine = $bufferRow;
+                $this->zonedHeaderCells = $this->headerCellSpans($visibleColumnIndices);
+            }
             $canvas = $this->fillHeaderRow($canvas, $bufferRow, $visibleWidth, $this->computedColumnWidths, $visibleColumnIndices);
             $bufferRow++;
             $canvas = $this->fillHeaderSeparatorRow($canvas, $bufferRow, $visibleWidth);
@@ -2682,15 +2907,28 @@ final class Table implements Model
                     $bufferRow++;
                 }
                 $absoluteIndex = $pageOffset + $ri + $scroll;
+                $zoneSpan = $this->zoneManager !== null
+                    ? ['line' => $bufferRow, 'count' => 1, 'index' => $absoluteIndex]
+                    : null;
                 $isSelected = ($absoluteIndex === $this->selectedIndex) && $this->selectable;
                 if ($this->isExpandedByRow($row)) {
                     $canvas = $this->fillExpandedRow($canvas, $bufferRow, $row, $ri, $isSelected, $visibleWidth, $visibleColumnIndices, $absoluteIndex);
+                    if ($zoneSpan !== null) {
+                        $this->zonedFrameRows[] = $zoneSpan;
+                    }
                     $bufferRow++;
                 } elseif ($this->multilineMode) {
                     $canvas = $this->fillDataRowLines($canvas, $bufferRow, $row, $ri, $visibleWidth, $isSelected, $this->computedColumnWidths, $rowHeights[$ri], $visibleColumnIndices, $absoluteIndex, $cellLineMemo);
+                    if ($zoneSpan !== null) {
+                        $zoneSpan['count'] = $rowHeights[$ri];
+                        $this->zonedFrameRows[] = $zoneSpan;
+                    }
                     $bufferRow += $rowHeights[$ri];
                 } else {
                     $canvas = $this->fillDataRow($canvas, $bufferRow, $row, $ri, $isSelected, $this->computedColumnWidths, $visibleColumnIndices, $absoluteIndex);
+                    if ($zoneSpan !== null) {
+                        $this->zonedFrameRows[] = $zoneSpan;
+                    }
                     $bufferRow++;
                 }
             }
@@ -2708,6 +2946,33 @@ final class Table implements Model
         }
 
         return $canvas->toBuffer();
+    }
+
+    /**
+     * 1-based frame cells each header column paints into — the same cursor
+     * walk fillHeaderRow() makes: left edge (the border glyph takes cell 1),
+     * the check gutter, then each visible column's width with a single-cell
+     * separator between neighbours. Header-zone clicks resolve through it.
+     *
+     * @param list<int> $visibleColumnIndices
+     * @return list<array{key:string, start:int, end:int}>
+     */
+    private function headerCellSpans(array $visibleColumnIndices): array
+    {
+        $col = $this->borderless ? 0 : 1;
+        $col += $this->gutterWidth();
+        $lastCi = $visibleColumnIndices === [] ? -1 : \end($visibleColumnIndices);
+        $spans = [];
+        foreach ($visibleColumnIndices as $ci) {
+            $width = $this->computedColumnWidths[$ci] ?? $this->columns[$ci]->width;
+            $spans[] = ['key' => $this->columns[$ci]->key, 'start' => $col + 1, 'end' => $col + $width];
+            $col += $width;
+            if ($ci !== $lastCi) {
+                $col += 1;
+            }
+        }
+
+        return $spans;
     }
 
     /**

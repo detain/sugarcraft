@@ -31,7 +31,9 @@ use SugarCraft\Table\Table;
  * `RowData::has($key)` are keyed map lookups (fleet single-word lookup
  * vocabulary — `Form::get`, `LruMap::get`), not `getProp()` accessors;
  * `Table::isExpanded($rowIndex)` is a page-indexed predicate with no bare
- * accessor to duplicate.
+ * accessor to duplicate; `TableKeyMap::isIntent(Msg)` names the gate of the
+ * resolve() ingress — "intent" is the noun and isIntent reads as the question,
+ * with no bare form that would not collide with resolve()'s null answer.
  */
 final class BareAccessorEraTest extends TestCase
 {
@@ -40,6 +42,7 @@ final class BareAccessorEraTest extends TestCase
         'SugarCraft\\Table\\RowData::get',
         'SugarCraft\\Table\\RowData::has',
         'SugarCraft\\Table\\Table::isExpanded',
+        'SugarCraft\\Table\\TableKeyMap::isIntent',
     ];
 
     public function testNoGetPrefixedPropertyAccessorIsShipped(): void

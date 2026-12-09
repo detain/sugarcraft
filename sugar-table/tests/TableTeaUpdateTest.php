@@ -20,6 +20,7 @@ use SugarCraft\Table\RowData;
 use SugarCraft\Table\RowFirstMsg;
 use SugarCraft\Table\RowLastMsg;
 use SugarCraft\Table\RowNextMsg;
+use SugarCraft\Table\RowSelectedMsg;
 use SugarCraft\Table\RowPrevMsg;
 use SugarCraft\Table\PageNextMsg;
 use SugarCraft\Table\PagePrevMsg;
@@ -79,12 +80,18 @@ final class TableTeaUpdateTest extends TestCase
         $this->assertNull($this->threeRowTable()->subscriptions());
     }
 
-    public function testUpdateReturnsTheNextTableAndNoCmd(): void
+    public function testUpdateReturnsTheNextTableAndTheSelectionAnnouncement(): void
     {
+        // Round-1 pinned cmd() null on travel; the real review (MINOR-1)
+        // ruled the announcement path: a selection that MOVES emits
+        // RowSelectedMsg through the Cmd channel.
         [$next, $cmd] = $this->threeRowTable()->update(new KeyMsg(KeyType::Down));
 
         $this->assertInstanceOf(Table::class, $next);
-        $this->assertNull($cmd);
+        $this->assertNotNull($cmd);
+        $msg = $cmd();
+        $this->assertInstanceOf(RowSelectedMsg::class, $msg);
+        $this->assertSame(1, $msg->selectedIndex);
         $this->assertSame(1, $next->selectedIndex());
     }
 
@@ -416,5 +423,46 @@ final class TableTeaUpdateTest extends TestCase
         $this->assertInstanceOf(RowLastMsg::class, TableKeyMap::forName('END'));
         $this->assertInstanceOf(PagePrevMsg::class, TableKeyMap::forName('pageUp'));
         $this->assertNull(TableKeyMap::forName('Enter'));
+    }
+
+
+    public function testCursorTravelAnnouncesRowSelectedThroughTheCmdChannel(): void
+    {
+        $step = $this->threeRowTable()->step(new KeyMsg(KeyType::Down));
+
+        $this->assertTrue($step->consumed());
+        $msg = $step->cmd() === null ? null : ($step->cmd())();
+        $this->assertInstanceOf(RowSelectedMsg::class, $msg);
+        $this->assertSame(1, $msg->selectedIndex, 'the announcement carries the index that moved');
+    }
+
+    public function testTheAnnouncementFiresOnlyWhenTheNumberActuallyMoves(): void
+    {
+        // End on a single-row view clamps the cursor at 0: consumed, even a
+        // fresh clone, but the selection never moved — nothing is announced.
+        $single = Table::fromColumns([Column::new('id', 'ID', 4)->withAlignLeft()])
+            ->withRows([Row::new(RowData::from(['id' => '1']))])
+            ->step(new RowLastMsg());
+        $this->assertTrue($single->consumed());
+        $this->assertNull($single->cmd(), 'a clamped cursor that stays put emits nothing');
+
+        // Scroll-by moves the viewport, never the cursor.
+        $scrolled = $this->threeRowTable()->withViewportHeight(2)->step(new ScrollByMsg(1));
+        $this->assertNull($scrolled->cmd());
+
+        // A check toggle leaves the selection where it was.
+        $checked = $this->threeRowTable()->withCheckMarks()->step(new ToggleCheckMsg());
+        $this->assertNull($checked->cmd());
+    }
+
+    public function testEndToStartTravelAnnouncesTheLandingIndex(): void
+    {
+        $t = $this->threeRowTable()->withSelectedIndex(2);
+        $step = $t->step(new RowFirstMsg());
+
+        $this->assertSame(0, $step->table()->selectedIndex());
+        $msg = $step->cmd() === null ? null : ($step->cmd())();
+        $this->assertInstanceOf(RowSelectedMsg::class, $msg);
+        $this->assertSame(0, $msg->selectedIndex);
     }
 }

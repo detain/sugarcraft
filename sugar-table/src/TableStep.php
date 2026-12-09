@@ -14,9 +14,11 @@ namespace SugarCraft\Table;
  * when clamping left the state identical. changed reports whether a NEW Table
  * value came out; the engine's withers clone on dispatch, so a consumed
  * intent at a boundary can change state none and still mint a value — compare
- * observable state (not identity) to decide whether a re-render is owed. cmd is
- * always null today: no table intent reaches outside the value, but the slot
- * exists so a future emit-on-select intent does not reshape the contract.
+ * observable state (not identity) to decide whether a re-render is owed. cmd
+ * carries the one effect the table announces: a consumed transition that
+ * moves the selection emits RowSelectedMsg through it; every other dispatch
+ * — scrolls, sorts that leave the cursor alone, refused zone traffic —
+ * answers with cmd() null.
  *
  * Original SugarCraft work.
  */
@@ -45,11 +47,12 @@ final class TableStep
 
     /**
      * The dispatch answer: consumed, and changed only when the transition
-     * minted a new table value.
+     * minted a new table value. A selection-moving dispatch passes the
+     * RowSelectedMsg Cmd here; everything else leaves it null.
      */
-    public static function dispatched(Table $before, Table $after): self
+    public static function dispatched(Table $before, Table $after, ?\Closure $cmd = null): self
     {
-        return new self($after, null, true, $after !== $before);
+        return new self($after, $cmd, true, $after !== $before);
     }
 
     public function table(): Table

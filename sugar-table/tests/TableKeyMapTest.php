@@ -155,4 +155,37 @@ final class TableKeyMapTest extends TestCase
             new ClickRowMsg(0),
         ];
     }
+
+
+    public function testIsIntentAnswersThePublicRoster(): void
+    {
+        $intents = [
+            new \SugarCraft\Table\RowNextMsg(),
+            new \SugarCraft\Table\RowPrevMsg(),
+            new \SugarCraft\Table\RowFirstMsg(),
+            new \SugarCraft\Table\RowLastMsg(),
+            new \SugarCraft\Table\PageNextMsg(),
+            new \SugarCraft\Table\PagePrevMsg(),
+            new \SugarCraft\Table\ScrollColumnMsg(),
+            new \SugarCraft\Table\ScrollByMsg(),
+            new \SugarCraft\Table\ToggleCheckMsg(),
+            new \SugarCraft\Table\SortColumnMsg('x'),
+            new \SugarCraft\Table\ClearSortMsg(),
+            new \SugarCraft\Table\ClickRowMsg(1),
+        ];
+        foreach ($intents as $intent) {
+            $this->assertTrue(TableKeyMap::isIntent($intent), $intent::class . ' is table grammar');
+            $this->assertSame($intent, TableKeyMap::resolve($intent), 'intents pass through unchanged');
+        }
+
+        $foreign = [
+            new KeyMsg(KeyType::Down),
+            new MouseWheelMsg(1, 1, MouseButton::WheelDown, MouseAction::Press),
+            new \SugarCraft\Core\Msg\QuitMsg(),
+            new \SugarCraft\Table\RowSelectedMsg(0),
+        ];
+        foreach ($foreign as $msg) {
+            $this->assertFalse(TableKeyMap::isIntent($msg), $msg::class . ' is not an intent');
+        }
+    }
 }
