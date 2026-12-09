@@ -10,6 +10,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\WindowsPipes;
 use SugarCraft\Code\Support\WindowsShell;
 use SugarCraft\Code\Support\WindowsTaskKill;
+use SugarCraft\Code\Tests\Support\CensusesWindowsImagesTrait;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
@@ -35,18 +36,14 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  */
 final class WindowsBashSmokeTest extends TestCase
 {
-    /**
-     * The images the legs here start and must not leave behind: the sleeps
-     * the two tree-kill legs background, and the chatty leg's `yes`.
-     */
-    private const SWEPT_IMAGES = ['sleep.exe', 'yes.exe'];
+    use CensusesWindowsImagesTrait;
 
     /**
-     * Pids of each {@see SWEPT_IMAGES} image alive before the leg ran.
-     *
-     * @var array<string, list<int>>
+     * The images the legs here start and must not leave behind: the sleeps
+     * the two tree-kill legs background, the chatty leg's `yes`, and the
+     * bash.exe every leg but the pipe-read one runs its command under.
      */
-    private array $baseline = [];
+    private const SWEPT_IMAGES = ['sleep.exe', 'yes.exe', 'bash.exe'];
 
     /**
      * The no-cmd.exe law, measured on the real thing: a string carrying the
@@ -130,10 +127,12 @@ final class WindowsBashSmokeTest extends TestCase
                 . 'if only the head died, wait() would have blocked this leg for ~40 s',
         );
 
-        // The survivors check: tasklist is the Windows-native census, scoped
-        // to the sleep.exe pids that appeared since setUp(). This leg's two
-        // grandchildren are among them, so a survivor still fails here, and a
-        // sleep.exe another leg (or the host) owns is not counted as ours.
+        // The survivors check: tasklist is the Windows-native census of the
+        // sleep.exe pids that appeared since setUp(). That is scoped in time,
+        // not to this leg's tree (Bash::execute() exposes no pid of it): a
+        // sleep.exe something else started during the leg would be counted
+        // too, which the serial windows-smoke job on its own VM rules out.
+        // A sleep.exe alive before the leg is never counted.
         self::assertSame(
             [],
             $this->newImagePids('sleep.exe'),
@@ -219,94 +218,19 @@ final class WindowsBashSmokeTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->baseline = [];
-        if (!SuiteSkipRoster::windowsSmokeRuns()) {
-            return;
-        }
-        foreach (self::SWEPT_IMAGES as $image) {
-            $this->baseline[$image] = $this->imagePids($image);
+        if (SuiteSkipRoster::windowsSmokeRuns()) {
+            $this->recordImageBaseline(self::SWEPT_IMAGES);
         }
     }
 
     /**
      * Whatever a leg started under a swept image and left running is ended
      * here, after its own census asserted, so a red leg cannot leave its
-     * processes to the next leg or to the runner. Only pids that appeared
-     * during the leg are named.
+     * processes to the next leg or to the runner.
      */
     protected function tearDown(): void
     {
-        foreach (\array_keys($this->baseline) as $image) {
-            $left = $this->newImagePids($image);
-            if ($left === []) {
-                continue;
-            }
-            $argv = ['taskkill', '/F'];
-            foreach ($left as $pid) {
-                $argv[] = '/PID';
-                $argv[] = (string) $pid;
-            }
-            $pipes = [];
-            $kill = proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            if (\is_resource($kill)) {
-                fclose($pipes[0]);
-                stream_get_contents($pipes[1]);
-                stream_get_contents($pipes[2]);
-                fclose($pipes[1]);
-                fclose($pipes[2]);
-                proc_close($kill);
-            }
-        }
-        $this->baseline = [];
-    }
-
-    /**
-     * The pids of $image that are alive now and were not before the leg.
-     *
-     * @return list<int>
-     */
-    private function newImagePids(string $image): array
-    {
-        return \array_values(\array_diff($this->imagePids($image), $this->baseline[$image] ?? []));
-    }
-
-    /**
-     * tasklist's pids for $image, read from its CSV rows.
-     *
-     * @return list<int>
-     */
-    private function imagePids(string $image): array
-    {
-        $pids = [];
-        foreach (\preg_split('/\R/', $this->census($image)) ?: [] as $row) {
-            $fields = \str_getcsv($row, ',', '"', '');
-            if (\count($fields) >= 2 && \strcasecmp($fields[0], $image) === 0 && \ctype_digit($fields[1])) {
-                $pids[] = (int) $fields[1];
-            }
-        }
-
-        return $pids;
-    }
-
-    /**
-     * tasklist's raw CSV census of $image.
-     */
-    private function census(string $image): string
-    {
-        $pipes = [];
-        $probe = proc_open(
-            ['tasklist', '/FI', 'IMAGENAME eq ' . $image, '/FO', 'CSV', '/NH'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($probe, 'tasklist must start on a Windows runner');
-        fclose($pipes[0]);
-        $census = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($probe);
-
-        return $census;
+        $this->endNewImagePids();
     }
 
     /**

@@ -555,7 +555,8 @@ final class WindowsTaskKillTest extends TestCase
     /**
      * Each row: the fake /proc pids taskkill's walk removes, the pids whose
      * own SIGKILL is refused, the script's expected exit, and the Windows
-     * pids the TerminateProcess backstop must name (in /proc order).
+     * pids the TerminateProcess backstop must name (in /proc order): only
+     * processes whose own signal failed and that are still listed.
      *
      * @return array<string, array{list<int>, list<int>, int, list<int>}>
      */
@@ -564,9 +565,13 @@ final class WindowsTaskKillTest extends TestCase
         return [
             // The review scenario: the walk took bash, the group signal found
             // no member, and a sleep under its own pgid is still alive.
-            'a descendant outside the group whose signal fails' => [[100, 500], [200], 2, [7171, 7272]],
-            'a descendant outside the group that is signalled' => [[100, 500], [], 0, [7171, 7272]],
+            'a descendant outside the group whose signal fails' => [[100, 500], [200], 2, [7171]],
+            'a descendant outside the group that is signalled' => [[100, 500], [], 0, []],
             'every process already gone after the walk' => [[100, 200, 400, 500], [], 0, []],
+            // The group signal failed while 500 is still listed in the group:
+            // its winpid is the backstop's only target, and the listing still
+            // answers 2. 200 and 400 took their pid signal and are not named.
+            'a group whose signal fails with a member still listed' => [[100], [], 2, [7474]],
         ];
     }
 
@@ -580,9 +585,9 @@ final class WindowsTaskKillTest extends TestCase
      * by pid, and exits 2 while a refused one is still listed.
      *
      * CIF-9-WIN-FIX: 500 is a descendant inside the group, so the group kill
-     * is its only signal and it is never signalled again by pid; every
-     * recorded member still listed after the signals is terminated by its
-     * Windows pid.
+     * is its only signal and it is never signalled again by pid. A process
+     * whose own signal failed and that is still listed is terminated by its
+     * Windows pid; one whose signal went out is never named again.
      *
      * The script runs for real under bash against a fake /proc (its paths
      * rewritten to a temp dir), a stand-in taskkill on PATH and a `kill`
@@ -626,25 +631,26 @@ final class WindowsTaskKillTest extends TestCase
         self::assertSame(
             $terminated === [] ? null : '/F /PID ' . \implode(' /PID ', $terminated),
             $taskkills[1] ?? null,
-            'members still listed are terminated by their Windows pid, and nobody else',
+            'only a failed signal still listed is terminated by its Windows pid',
         );
     }
 
     /**
-     * CIF-9-WIN-FIX, the windows-smoke timeout leg's shape: bash and both
-     * backgrounded sleeps share one group, and the group signal lands. The
-     * async port also signalled each sleep by pid right after the group
-     * kill, a second SIGKILL to a process possibly still handling the
-     * first, and CI run 48209200983 saw both sleep.exe outlive a step that
-     * answered "killed". That the second signal caused it is inferred from
-     * the pre-port script diff, not measured on Windows; this test pins the
-     * script's shape only, and the CI windows-latest job is the check of
-     * the cause. Each member now gets one SIGKILL, and the sleeps still
-     * listed after it are terminated by Windows pid before the step exits 0.
-     * 600 is in another group and is never named.
+     * CIF-9-WIN-FIX review fix, the windows-smoke timeout leg's shape: bash
+     * and both backgrounded sleeps share one group, and the group signal
+     * lands. The async port also signalled each sleep by pid right after the
+     * group kill, and the first CIF-9-WIN-FIX shape replaced that second
+     * SIGKILL with a `taskkill /F` of every member still listed, mid-exit
+     * sleeps included: a second termination either way. A landed group kill
+     * is now the only termination its members get, as in the pre-port
+     * script; the only taskkill is the walk. Whether the second termination
+     * caused CI run 48209200983's leftover sleep.exe is a hypothesis this
+     * test cannot check: it pins the script's shape, and the CI
+     * windows-latest job is the check. 600 is in another group and is never
+     * named.
      */
     #[\PHPUnit\Framework\Attributes\Group('posix-only')]
-    public function testAGroupMemberGetsOneSignalAndIsTerminatedByWinpidWhileStillListed(): void
+    public function testALandedGroupKillIsTheOnlyTerminationItsMembersGet(): void
     {
         $procs = [
             100 => [7070, 100, 1],
@@ -656,45 +662,43 @@ final class WindowsTaskKillTest extends TestCase
 
         self::assertSame(0, $exit, 'the step\'s verdict: ' . $stderr);
         self::assertSame(['-100'], $killed, 'the group kill is the only signal: no member is signalled twice');
-        self::assertSame(['/T /F /PID 7070', '/F /PID 7171 /PID 7172'], $taskkills);
+        self::assertSame(['/T /F /PID 7070'], $taskkills, 'no member still listed after a landed group kill is terminated again');
     }
 
     /**
-     * Review fix (CIF-9-WIN-FIX): the TerminateProcess backstop's status was
-     * discarded and the script exited 0 whenever every MSYS signal went out,
-     * so a member whose taskkill /F was refused (access denied) and that was
-     * still listed under its Windows pid was reported as killed. A failed
-     * backstop now re-reads its targets and exits 2 while one is still
-     * listed under the same winpid; a target that is a zombie (exited, only
-     * awaiting its reap) or gone does not count against the kill.
+     * Review fix (CIF-9-WIN-FIX): a refused TerminateProcess backstop must
+     * never be reported as a kill. The backstop now names only processes
+     * whose own signal failed, so the listing checks after it decide: a
+     * target still listed answers 2 whatever taskkill said, and one the
+     * backstop ended answers 0. 200 and 201 left the group, so each is
+     * signalled by pid, and both of those signals are refused.
      *
-     * @return array<string, array{array<int, string>, int}>
+     * @return array<string, array{list<int>, bool, int}>
      */
-    public static function refusedBackstops(): array
+    public static function refusedSignals(): array
     {
         return [
-            'a refused member still running' => [[200 => 'S', 201 => 'S'], 2],
-            'a refused member with no readable state' => [[], 2],
-            'a refused member that is only a zombie' => [[200 => 'Z', 201 => 'Z'], 0],
+            'a backstop that is refused too' => [[200], false, 2],
+            'a backstop that ends its targets' => [[], true, 0],
         ];
     }
 
     /**
-     * @param array<int, string> $states
+     * @param list<int> $denied
      */
     #[\PHPUnit\Framework\Attributes\Group('posix-only')]
-    #[\PHPUnit\Framework\Attributes\DataProvider('refusedBackstops')]
-    public function testARefusedBackstopWithItsTargetStillListedIsNotReportedAsAKill(array $states, int $expected): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedSignals')]
+    public function testARefusedSignalIsBackstoppedByWinpidAndJudgedByTheListing(array $denied, bool $backstopEnds, int $expected): void
     {
         $procs = [
             100 => [7070, 100, 1],
-            200 => [7171, 100, 100],
-            201 => [7172, 100, 100],
+            200 => [7171, 200, 100],
+            201 => [7172, 201, 100],
         ];
-        [$exit, $killed, $taskkills, $stderr] = $this->runMsysScriptAgainstFakeProc($procs, [100], [], true, [200], $states);
+        [$exit, $killed, $taskkills, $stderr] = $this->runMsysScriptAgainstFakeProc($procs, [100], [200, 201], true, $denied, $backstopEnds);
 
         self::assertSame($expected, $exit, 'the step\'s verdict: ' . $stderr);
-        self::assertSame(['-100'], $killed, 'the group kill is the only signal');
+        self::assertSame(['-100', '200', '201'], $killed, 'the group kill, then each process outside the group once');
         self::assertSame(['/T /F /PID 7070', '/F /PID 7171 /PID 7172'], $taskkills);
     }
 
@@ -704,16 +708,15 @@ final class WindowsTaskKillTest extends TestCase
      * $procs maps an MSYS pid to [winpid, pgid, ppid]; the stand-in taskkill
      * logs its argv and removes the $walked entries, and its backstop call
      * (no /T) exits 1 while any $denied entry exists, leaving every entry in
-     * place; the `kill` function logs every target and refuses the $refused
-     * pids, and the group signal succeeds only when $groupSucceeds. $states
-     * writes a /proc/<pid>/stat carrying that state letter. The pid handed
-     * to the script is 7070, the winpid of /proc/100.
+     * place, and otherwise removes the entries whose winpid it names when
+     * $backstopEnds; the `kill` function logs every target and refuses the
+     * $refused pids, and the group signal succeeds only when $groupSucceeds.
+     * The pid handed to the script is 7070, the winpid of /proc/100.
      *
      * @param array<int, array{int, int, int}> $procs
      * @param list<int> $walked
      * @param list<int> $refused
      * @param list<int> $denied
-     * @param array<int, string> $states
      * @return array{int, list<string>, list<string>, string}
      */
     private function runMsysScriptAgainstFakeProc(
@@ -722,7 +725,7 @@ final class WindowsTaskKillTest extends TestCase
         array $refused,
         bool $groupSucceeds,
         array $denied = [],
-        array $states = [],
+        bool $backstopEnds = false,
     ): array {
         $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
         if ($bash === '') {
@@ -750,14 +753,16 @@ final class WindowsTaskKillTest extends TestCase
             if (\in_array($pid, $denied, true)) {
                 \touch("{$fake}/{$pid}/deny");
             }
-            if (isset($states[$pid])) {
-                \file_put_contents("{$fake}/{$pid}/stat", "{$pid} (sleep) {$states[$pid]} {$ppid} {$pgid}\n");
-            }
         }
         \file_put_contents(
             $bin . '/taskkill',
             "#!/bin/sh\necho \"\$*\" >> \"\$TASKKILL_LOG\"\n"
-                . "if [ \"\$1\" != /T ]; then for f in \"\$FAKE\"/*/deny; do [ -e \"\$f\" ] && exit 1; done; fi\n"
+                . "if [ \"\$1\" != /T ]; then for f in \"\$FAKE\"/*/deny; do [ -e \"\$f\" ] && exit 1; done; "
+                . ($backstopEnds
+                    ? "for a in \"\$@\"; do for d in \"\$FAKE\"/[0-9]*; do "
+                        . "[ \"\$(cat \"\$d/winpid\" 2>/dev/null)\" = \"\$a\" ] && rm -rf \"\$d\"; done; done; "
+                    : '')
+                . "fi\n"
                 . "for f in \"\$FAKE\"/*/walked; do [ -e \"\$f\" ] && rm -rf \"\${f%/walked}\"; done\nexit 0\n",
         );
         \chmod($bin . '/taskkill', 0755);

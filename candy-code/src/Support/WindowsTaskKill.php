@@ -597,35 +597,41 @@ final class WindowsTaskKill
      * carries `ppid` with the MSYS parent's pid is from the Cygwin
      * documentation, not a measured run.
      *
-     * Each MSYS process gets one SIGKILL. A member of the group is signalled
-     * by the group kill only, never again by pid (CIF-9-WIN-FIX). The async
-     * port signalled every recorded descendant by pid right after the group
-     * kill, so each backgrounded sleep of the windows-smoke timeout leg got a
-     * second SIGKILL while it could still be handling the first. CI run
-     * 48209200983 saw both sleep.exe alive at the census after a step that
-     * answered "killed", gone again by the next test a few seconds later.
-     * The group kill alone was what the pre-port script sent, and that
-     * script passed every windows-smoke run. That the second SIGKILL caused
-     * the leftover is inferred from that script diff, not measured: it is
-     * the suspected cause, and the leftover is not ruled out until the CI
-     * windows-latest job passes with this script. The MSYS signal is also
-     * delivered through the target's own signal thread, so after the signals
-     * every recorded member still listed in /proc under the Windows pid it
-     * had before the kill is terminated by that pid with `taskkill /F`
-     * (TerminateProcess, which needs nothing from the target). A pid is
-     * used only while /proc still maps the member to it. That check narrows,
-     * but does not close, the window in which a pid Windows has already
-     * handed to another process is named: the member can still exit between
-     * the /proc read and the taskkill. The backstop's own status is not
-     * discarded: when taskkill reports a failure, every target is re-read,
-     * and one still listed under the same Windows pid that is not a zombie
-     * (state Z in /proc/<pid>/stat, already exited and only awaiting its
-     * reap) exits 2, so a refused TerminateProcess is never reported as a
-     * kill. Whether a second
-     * SIGKILL delays an MSYS exit at all, and whether the census sees what
-     * /proc no longer lists, are not measured: the CI windows-latest job is
-     * the check, and a red windows-smoke run after this change means the
-     * cause above was wrong or incomplete.
+     * Each MSYS process gets one termination on the normal path. A member of
+     * the group is signalled by the group kill only, never again by pid
+     * (CIF-9-WIN-FIX). The async port signalled every recorded descendant by
+     * pid right after the group kill, so each backgrounded sleep of the
+     * windows-smoke timeout leg got a second SIGKILL. CI run 48209200983 saw
+     * both sleep.exe alive at the sync timeout leg's census after a step that
+     * answered "killed", gone again a few seconds later. That the second
+     * signal caused the leftover is a HYPOTHESIS, and the same run argues
+     * against it: the async leg (testKillTreeAsyncKillsTheWholeProcessTreeOnTheLoop)
+     * ran this same script, second signal included, against the same
+     * `sleep 40 & sleep 40 & wait` tree, and its census found no sleep.exe.
+     * What differs is the sync path around the step: the Bash tool's
+     * CapturesProcessOutput::runCaptured() kills through ChildRun's
+     * withOnKill() hook, then ChildRun::killAndReap(), terminateBounded()
+     * and a wait while the captured pipes are still held. That path is not
+     * examined by this change and is a candidate cause. Sending one
+     * termination per process restores the shape the pre-port script sent
+     * (it passed every windows-smoke run), so it removes one suspect; it is
+     * not shown to be the fix. The CI windows-latest job is the only check,
+     * and a red windows-smoke run after this change points at the sync path.
+     *
+     * A process whose own signal failed gets a second chance, and only then:
+     * MSYS delivers a signal through the target's own signal thread, so a
+     * group member whose group kill failed, or a descendant outside the group
+     * whose pid signal failed, and that is still listed in /proc under the
+     * Windows pid it had before the kill, is terminated by that pid with
+     * `taskkill /F` (TerminateProcess, which needs nothing from the target).
+     * A process whose signal went out is never named again, so a landed
+     * group kill is the only termination its members get. A pid is used only
+     * while /proc still maps the process to it. That check narrows, but does
+     * not close, the window in which a pid Windows has already handed to
+     * another process is named: the process can still exit between the /proc
+     * read and the taskkill. The backstop's own status does not decide the
+     * verdict: every backstop target is a failed signal, so the checks after
+     * it exit 2 while that target is still listed, whatever taskkill said.
      *
      * Exits: 0 means every signal went out, or each one that failed did so
      * because its target is no longer listed (no group member left, no
@@ -635,9 +641,9 @@ final class WindowsTaskKill
      * to be a bash launcher, or a recognized `ps -W` listing does not carry
      * the pid at all (already gone). 2 means a signal failed and its target
      * is still listed (a group member, or a recorded descendant outside the
-     * group, or a backstop target whose taskkill /F failed and that is
-     * still listed under its Windows pid). {@see STEP_UNDETERMINED} means
-     * the MSYS child could not be determined: the PowerShell query failed
+     * group), whether or not its taskkill /F backstop reported success.
+     * {@see STEP_UNDETERMINED} means the MSYS child could not be
+     * determined: the PowerShell query failed
      * or ran to its timeout, the pid is a bash launcher and none of the
      * children the query named is an MSYS process, or `ps -W` named the
      * pid under a non-bash image, so its children were never listed (a
@@ -725,19 +731,19 @@ final class WindowsTaskKill
         . 'case "$k" in *" $i "*) continue;; esac; '
         . 'read -r a < "$d/ppid" 2>/dev/null || continue; '
         . 'case "$k" in *" $a "*) k="$k$i "; n=1;; esac; done; done; '
-        . 'o=; x=; for d in /proc/[0-9]*; do i=${d#/proc/}; p=; read -r p < "$d/pgid" 2>/dev/null; '
-        . 'case "$k" in *" $i "*) [ -n "$p" ] && [ "$p" = "$g" ] || o="$o $i";; '
+        . 'o=; x=; z=; for d in /proc/[0-9]*; do i=${d#/proc/}; p=; q=x; read -r p < "$d/pgid" 2>/dev/null; '
+        . 'case "$k" in *" $i "*) [ -n "$p" ] && [ "$p" = "$g" ] || { o="$o $i"; q=z; };; '
         . '*) [ -n "$p" ] && [ "$p" = "$g" ] || continue;; esac; '
-        . 'read -r y < "$d/winpid" 2>/dev/null && x="$x $i:$y"; done; '
+        . 'y=; read -r y < "$d/winpid" 2>/dev/null || continue; '
+        . '[ $q = x ] && x="$x $i:$y" || z="$z $i:$y"; done; '
         . 'MSYS_NO_PATHCONV=1 taskkill /T /F /PID "$w" >/dev/null 2>&1; '
         . 'u=; kill -9 -- "-$g" 2>/dev/null || u=-; '
         . 'for i in $o; do kill -9 "$i" 2>/dev/null || u="$u $i"; done; '
-        . 't=; v=; for e in $x; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
-        . '[ -n "$y" ] && [ "$y" = "${e#*:}" ] && t="$t /PID $y" && v="$v $e"; done; '
-        . '[ -z "$t" ] || MSYS_NO_PATHCONV=1 taskkill /F $t >/dev/null 2>&1 || '
-        . 'for e in $v; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
-        . '[ "$y" = "${e#*:}" ] || continue; s=; read -r s < "/proc/${e%%:*}/stat" 2>/dev/null; '
-        . 's=${s##*") "}; [ "${s%% *}" = Z ] || exit 2; done; '
+        . 'c=; case "$u" in -*) c=$x;; esac; '
+        . 'for e in $z; do case "$u " in *" ${e%%:*} "*) c="$c $e";; esac; done; '
+        . 't=; for e in $c; do y=; read -r y < "/proc/${e%%:*}/winpid" 2>/dev/null; '
+        . '[ -n "$y" ] && [ "$y" = "${e#*:}" ] && t="$t /PID $y"; done; '
+        . '[ -z "$t" ] || MSYS_NO_PATHCONV=1 taskkill /F $t >/dev/null 2>&1; '
         . '[ -z "$u" ] && exit 0; '
         . 'for i in $u; do [ "$i" = - ] || [ ! -e "/proc/$i" ] || exit 2; done; '
         . 'case "$u" in -*) for d in /proc/[0-9]*; do '
