@@ -572,7 +572,7 @@ final class App implements Model
                 };
             }
             if ($msg->type === KeyType::Space) {
-                return [$dv->cached ? $this->unstageCurrentHunk() : $this->stageCurrentHunk(), null];
+                return [$dv->cached ? $this->unstageCurrentHunk($msg) : $this->stageCurrentHunk(), null];
             }
             if ($msg->type === KeyType::Up || ($msg->type === KeyType::Char && $msg->rune === 'k')) {
                 return [$this->withDiffViewer($dv->scrollBy(-1)), null];
@@ -642,7 +642,7 @@ final class App implements Model
             return [$this->startCommit(), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'd' && $this->pane === Pane::Status) {
-            return [$this->discard(), null];
+            return [$this->discard($msg), null];
         }
         if ($msg->type === KeyType::Enter && $this->pane === Pane::Status) {
             return [$this->showDiff(), null];
@@ -1368,13 +1368,61 @@ final class App implements Model
         return $rune;
     }
 
+    /**
+     * The widget-routed repeat-press gate (DISC-GIT-1). A press on the
+     * armed target answers through the pending sugar-widgets Confirm,
+     * which the arm was built with: armed with the trigger key alone and
+     * cancelling on no other key, so navigation and unrelated verbs keep
+     * the arm alive exactly as the old identity gate did. Arms without a
+     * widget (non-Char triggers such as the cached-side Space unstage)
+     * keep the pure identity gate, byte-identical to the pre-widget
+     * behavior. Returns the model as answered or re-armed, plus whether
+     * the caller may now execute.
+     *
+     * @return array{0:self,1:bool}
+     */
+    private function answerArm(string $arm, string $warning, KeyMsg $msg): array
+    {
+        if ($this->pendingConfirm !== $arm) {
+            return [$this->armConfirm($arm, $warning, $msg), false];
+        }
+        if ($this->confirmWidget === null) {
+            return [$this, true];
+        }
+        if ($this->confirmWidget->isConfirmed()) {
+            return [$this, true];
+        }
+        [$answered] = $this->confirmWidget->update($msg);
+        if ($answered->isCancelled()) {
+            return [$this->clearConfirm(), false];
+        }
+        if ($answered->isConfirmed()) {
+            return [$this->withConfirmWidget($answered), true];
+        }
+        return [$this->withConfirmWidget($answered), false];
+    }
+
+    /** Swaps only the answer widget; the arm trio and notice lanes ride
+     *  through unchanged (the candy-git-047 one-contract law). */
+    private function withConfirmWidget(Confirm $widget): self
+    {
+        return $this->withAll(
+            error: $this->error,
+            successMessage: $this->successMessage,
+            pendingConfirm: $this->pendingConfirm,
+            pendingConfirmSet: true,
+            confirmWidget: $widget,
+            notice: $this->notice,
+        );
+    }
+
     private function clearConfirm(): self
     {
         return $this->withAll(pendingConfirm: null, pendingConfirmSet: true);
     }
 
     /** Runs `git restore --worktree -- <path>` via the GitDriver, then refreshes. */
-    private function discard(): self
+    private function discard(KeyMsg $msg): self
     {
         if ($this->pane !== Pane::Status) {
             return $this;
@@ -1389,16 +1437,16 @@ final class App implements Model
         $untracked = ($row['index_status'] ?? '') === '?'
             && ($row['work_status'] ?? '') === '?';
         $arm = 'discard:' . $row['path'];
-        if ($this->pendingConfirm !== $arm) {
-            // An untracked row's d never reaches git restore (it would
-            // answer pathspec-did-not-match - a guaranteed error on the
-            // routine junk-file cleanup, candy-git-035). It unlinks the
-            // file, so the warning says DISK, not git-soup.
-            $warning = $untracked
-                ? Lang::t('confirm.discard_untracked', ['path' => (string) $row['path']])
-                : Lang::t('confirm.discard', ['path' => (string) $row['path']]);
-
-            return $this->armConfirm($arm, $warning);
+        // An untracked row's d never reaches git restore (it would
+        // answer pathspec-did-not-match - a guaranteed error on the
+        // routine junk-file cleanup, candy-git-035). It unlinks the
+        // file, so the warning says DISK, not git-soup.
+        $warning = $untracked
+            ? Lang::t('confirm.discard_untracked', ['path' => (string) $row['path']])
+            : Lang::t('confirm.discard', ['path' => (string) $row['path']]);
+        [$pressed, $go] = $this->answerArm($arm, $warning, $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
@@ -1768,7 +1816,7 @@ final class App implements Model
      * Armed twice like every other index edit: the first press states the
      * target in the notice lane, git runs only on the second.
      */
-    private function unstageCurrentHunk(): self
+    private function unstageCurrentHunk(KeyMsg $msg): self
     {
         $dv = $this->diffViewer;
         if ($dv === null) {
@@ -1783,8 +1831,9 @@ final class App implements Model
             return $this->withError(Lang::t('diff.partial_tail'));
         }
         $arm = 'unstagehunk:' . $dv->path . ':' . $dv->hunkIndex();
-        if ($this->pendingConfirm !== $arm) {
-            return $this->armConfirm($arm, Lang::t('confirm.unstage_hunk'));
+        [$pressed, $go] = $this->answerArm($arm, Lang::t('confirm.unstage_hunk'), $msg);
+        if (!$go) {
+            return $pressed;
         }
         $base = $this->clearConfirm();
         try {
