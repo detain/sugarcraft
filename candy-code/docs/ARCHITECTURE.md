@@ -341,10 +341,10 @@ big-endian length plus a `serialize()`d array, decoded with
 | child → parent | `step` | `step`, `maxSteps`, `context` (the step's `ContextPressure` as an array); written before each provider call |
 | child → parent | `usage` | `step`, `usage` (that response's), `turnUsage` (the turn's running total); written as each response is billed |
 | parent → child | `cancel_soft` | — : stop at the next step boundary, once the step's tools have finished |
-| parent → child | `steer` | `steerId`, `text`: a message the user sent mid-turn (`CancellationToken::steer()`), drained at the next step boundary by `Backend\SocketSteerInbox` and appended as a `[steering] …` user row; once one is waiting, the step's unstarted sequential calls are answered `Skipped to process an incoming message.` |
-| child → parent | `steer_ack` | `steerId`, `step`: where the steer landed (`CancellationToken::acknowledgedSteers()`) |
-| parent → child | `cancel_tool` | `callId`: stop that running call now (`CancellationToken::cancelTool()`); sent ahead of the same Escape's `cancel_soft` |
-| parent → child | `agent_cancel` | `agentId`, `callId`: hard-stop that delegated run (`CancellationToken::cancelAgent()`), the Agent View's second cancel press |
+| parent → child | `steer` | `steerId`, `text`: a message the user sent mid-turn (`CancellationSource::steer()`), drained at the next step boundary by `Backend\SocketSteerInbox` and appended as a `[steering] …` user row; once one is waiting, the step's unstarted sequential calls are answered `Skipped to process an incoming message.` |
+| child → parent | `steer_ack` | `steerId`, `step`: where the steer landed (`CancellationSource::acknowledgedSteers()`) |
+| parent → child | `cancel_tool` | `callId`: stop that running call now (`CancellationSource::cancelTool()`); sent ahead of the same Escape's `cancel_soft` |
+| parent → child | `agent_cancel` | `agentId`, `callId`: hard-stop that delegated run (`CancellationSource::cancelAgent()`), the Agent View's second cancel press |
 
 - `askId` is the first 16 hex digits of a hash over `{toolCallId, tool, args}`.
   The parent hands each question to `$onEvent` as an `Events\PermissionAsked`
@@ -371,7 +371,7 @@ big-endian length plus a `serialize()`d array, decoded with
   `Events\UsageUpdated`), and the parent hands them to `completeAsync()`'s /
   `completeInteractive()`'s `$onStep`. Chat shows the step, the step's context
   figure once it is over budget, and the turn's spend so far on the status bar.
-- **Soft cancel.** `CancellationToken::cancelSoft()` asks for a stop at the next
+- **Soft cancel.** `CancellationSource::cancelSoft()` asks for a stop at the next
   step boundary: the parent's cancel poll writes one `cancel_soft`, and the
   loop, which asks `ChildChannel::softCancelRequested()` after each step's
   tools have settled, ends the turn there as a deliberate exit — no
@@ -380,7 +380,7 @@ big-endian length plus a `serialize()`d array, decoded with
   cancel; the next Escape, or a second one inside the double-press window, is
   still the hard cancel that kills the whole tree.
 - **Tool cancel.** The same first Escape also names every call that is
-  running (`CancellationToken::cancelTool()`), and the parent's cancel poll
+  running (`CancellationSource::cancelTool()`), and the parent's cancel poll
   writes one `cancel_tool{callId}` per call. In the child,
   `ChildChannel::takeToolCancels()` feeds `Support\ToolCancelRequests`, which
   answers only in the turn child. The concurrent reap loop kills that member's
@@ -393,7 +393,7 @@ big-endian length plus a `serialize()`d array, decoded with
   the soft cancel ends the turn.
 - **Agent hard cancel.** In the Agent View (or the agent dashboard) a
   second cancel of the same run within 3 s escalates the soft mailbox cancel:
-  Chat calls `CancellationToken::cancelAgent()` for a run
+  Chat calls `CancellationSource::cancelAgent()` for a run
   whose `Task` call this turn holds, and the parent's cancel poll writes one
   `agent_cancel{agentId, callId}`. In the child,
   `ChildChannel::takeAgentCancels()` feeds `Support\AgentCancelRequests`
