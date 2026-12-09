@@ -11,6 +11,7 @@ use SugarCraft\Log\Support\Stdio;
 use SugarCraft\Log\Formatter\JsonFormatter;
 use SugarCraft\Log\Formatter\LogfmtFormatter;
 use SugarCraft\Log\Formatter\TextFormatter;
+use SugarCraft\Log\Rotator;
 use PHPUnit\Framework\TestCase;
 
 final class LoggerTest extends TestCase
@@ -1106,5 +1107,130 @@ final class LoggerTest extends TestCase
         $this->assertMatchesRegularExpression('/^\d{2}:\d{2}:\d{2} INF child-line$/m', $bytes);
         $this->assertMatchesRegularExpression('/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} INF parent-line$/m', $bytes);
         $this->assertMatchesRegularExpression('/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} INF reverted$/m', $bytes);
+    }
+
+    public function testPathOpenedStreamRotatesWhenTheBoundIsReached(): void
+    {
+        // SL-ROT-1: the bound is checked before each write. The first record
+        // lands in the young file; the second sees the file already at or
+        // over the bound, rotates it to `.1`, and lands in the fresh file.
+        $logger = Logger::new(stream: $this->tempPath, rotation: Rotator::new(1));
+        $logger->info('rotfirst');
+        $logger->info('rotsecond');
+
+        $generation = $this->tempPath . '.1';
+        $this->assertFileExists($generation);
+        $this->assertStringContainsString('rotfirst', (string) \file_get_contents($generation));
+        $this->assertStringNotContainsString('rotsecond', (string) \file_get_contents($generation));
+
+        $current = (string) \file_get_contents($this->tempPath);
+        $this->assertStringContainsString('rotsecond', $current);
+        $this->assertStringNotContainsString('rotfirst', $current);
+
+        @\unlink($generation);
+    }
+
+    public function testCallerManagedResourceStreamsAreNeverRotated(): void
+    {
+        // Rotation closes and reopens the backing handle; a resource the
+        // caller owns must never be touched, even past the bound.
+        $logger = Logger::new(stream: $this->tempFile, rotation: Rotator::new(1));
+        $logger->info('kept-one');
+        $logger->info('kept-two');
+
+        $this->assertFileDoesNotExist($this->tempPath . '.1');
+
+        // A caller-managed file handle cannot be rewound and re-read after
+        // Logger writes through it (PHP write-handle quirk, reproduces on
+        // base code too), so the bytes are read back from the path.
+        $bytes = (string) \file_get_contents($this->tempPath);
+        $this->assertStringContainsString('kept-one', $bytes);
+        $this->assertStringContainsString('kept-two', $bytes);
+    }
+
+    public function testPathOpenedErrorStreamRotatesSeparately(): void
+    {
+        $main = \fopen('php://memory', 'w+');
+        $logger = Logger::new(
+            stream: $main,
+            level: Level::Debug,
+            errorStream: $this->tempPath,
+            rotation: Rotator::new(1),
+        );
+        $logger->error('boom-one');
+        $logger->error('boom-two');
+
+        $generation = $this->tempPath . '.1';
+        $this->assertFileExists($generation);
+        $this->assertStringContainsString('boom-one', (string) \file_get_contents($generation));
+        $this->assertStringContainsString('boom-two', (string) \file_get_contents($this->tempPath));
+
+        \rewind($main);
+        $this->assertStringNotContainsString('boom', (string) \stream_get_contents($main));
+
+        @\unlink($generation);
+    }
+
+    public function testRotationAccessorAndChildCarryThePolicy(): void
+    {
+        $logger = Logger::new(stream: $this->tempFile);
+        $this->assertNull($logger->rotation());
+
+        $policy = Rotator::new(1024);
+        $child = $logger->withRotation($policy);
+        $this->assertNotSame($logger, $child);
+        $this->assertSame($policy, $child->rotation());
+        $this->assertNull($logger->rotation());
+
+        $child->setRotation($another = Rotator::new(2048));
+        $this->assertSame($another, $child->rotation());
+    }
+
+    public function testSetRotationAppliesFromTheNextRecordOnward(): void
+    {
+        $logger = Logger::new(stream: $this->tempPath);
+        $logger->info('unbound-one');
+        $logger->info('unbound-two');
+        $this->assertFileDoesNotExist($this->tempPath . '.1');
+
+        $logger->setRotation(Rotator::new(1));
+        $logger->info('bound-three');
+
+        $generation = $this->tempPath . '.1';
+        $this->assertFileExists($generation);
+        $old = (string) \file_get_contents($generation);
+        $this->assertStringContainsString('unbound-one', $old);
+        $this->assertStringContainsString('unbound-two', $old);
+        $this->assertStringNotContainsString('bound-three', $old);
+
+        @\unlink($generation);
+    }
+
+    public function testRotationFailureIsAnnouncedAndNeverThrown(): void
+    {
+        if (\posix_geteuid() === 0) {
+            $this->markTestSkipped('Root ignores directory write permissions.');
+        }
+
+        $dir = \sys_get_temp_dir() . '/sugar-log-rotfail-' . \uniqid();
+        \mkdir($dir, 0700);
+        $path = $dir . '/app.log';
+
+        try {
+            $logger = Logger::new(stream: $path, rotation: Rotator::new(1));
+            $logger->info('pre-rotate');
+
+            // A directory that cannot grant writes makes both the rename
+            // and the reopen fail; the logger must swallow, never crash.
+            \chmod($dir, 0500);
+            $logger->info('trips-bound');
+            $this->assertTrue(true); // Reaching here without an exception is the pin.
+        } finally {
+            \chmod($dir, 0700);
+            foreach ((array) \glob($dir . '/*') as $file) {
+                @\unlink($file);
+            }
+            @\rmdir($dir);
+        }
     }
 }

@@ -71,6 +71,15 @@ final class Logger
     /** Parts order for text formatter. */
     private ?PartsOrder $partsOrder;
 
+    /** Size-rotation policy ({@see Rotator}); null means never rotate. */
+    private ?Rotator $rotation;
+
+    /** Path behind the main stream when THIS logger opened it (rotation may close/reopen); null for caller resources. */
+    private ?string $streamPath = null;
+
+    /** Path behind the error stream when THIS logger opened it; null for caller resources or no error stream. */
+    private ?string $errorStreamPath = null;
+
     /**
      * @param Formatter|null $formatter Output formatter (defaults to TextFormatter).
      *                                   A supplied TextFormatter is adopted with the
@@ -91,6 +100,8 @@ final class Logger
      *                                   of $stream (e.g. STDERR, or a log path).
      * @param Level|null     $errorStreamAt Routing threshold; defaults to
      *                                   {@see Level::Error} when $errorStream is given.
+     * @param Rotator|null   $rotation    Size rotation applied to path-opened streams (SL-ROT-1);
+     *                                   null keeps the write-forever-without-rotating behaviour.
      *
      * The $reportTimestamp/$timeFormat/$reportCaller flags shape the library's
      * own TextFormatter (the default, and any formatter a later setReport*()
@@ -110,6 +121,7 @@ final class Logger
         ?PartsOrder $partsOrder = null,
         mixed $errorStream = null,
         ?Level $errorStreamAt = null,
+        ?Rotator $rotation = null,
     ) {
         // Probe-driven color decision: disable colors when terminal cannot render them
         $useColors = Probe::colorProfile()->allowsColor();
@@ -135,9 +147,16 @@ final class Logger
         $this->minLevel = $level ?? Level::Info;
         $this->prefix = $prefix;
         $this->fields = [];
-        $this->stream = self::requireStream($stream ?? Stdio::out());
-        $this->errorStream = $errorStream === null ? null : self::requireStream($errorStream);
-        $this->errorStreamAt = $this->errorStream === null ? null : ($errorStreamAt ?? Level::Error);
+        $this->rotation = $rotation;
+        [$this->stream, $this->streamPath] = self::requireStream($stream ?? Stdio::out());
+
+        if ($errorStream === null) {
+            $this->errorStream = null;
+            $this->errorStreamAt = null;
+        } else {
+            [$this->errorStream, $this->errorStreamPath] = self::requireStream($errorStream);
+            $this->errorStreamAt = $errorStreamAt ?? Level::Error;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -206,6 +225,13 @@ final class Logger
             // broken by a future path: routing must never silently widen to
             // "everything at Info and above".
             $target = $this->errorStream;
+        }
+
+        // SL-ROT-1: the bound is checked before the record that trips it is
+        // written, so the rotating generation closes at >= maxBytes and the
+        // new line lands in the fresh file.
+        if ($this->rotation !== null) {
+            $target = $this->rotateIfNeeded($target);
         }
 
         // C2 destination gate: ANSI never bakes into file/pipe output. A
@@ -613,7 +639,7 @@ final class Logger
      */
     public function setOutput(mixed $stream): void
     {
-        $this->stream = self::requireStream($stream);
+        [$this->stream, $this->streamPath] = self::requireStream($stream);
     }
 
     /**
@@ -625,7 +651,7 @@ final class Logger
     public function withOutput(mixed $stream): self
     {
         $child = clone $this;
-        $child->stream = self::requireStream($stream);
+        [$child->stream, $child->streamPath] = self::requireStream($stream);
         return $child;
     }
 
@@ -644,9 +670,10 @@ final class Logger
         if ($stream === null) {
             $this->errorStream = null;
             $this->errorStreamAt = null;
+            $this->errorStreamPath = null;
             return;
         }
-        $this->errorStream = self::requireStream($stream);
+        [$this->errorStream, $this->errorStreamPath] = self::requireStream($stream);
         $this->errorStreamAt = $errorStreamAt ?? Level::Error;
     }
 
@@ -713,6 +740,32 @@ final class Logger
         return $this->stream;
     }
 
+    /** The rotation policy in force, or null when this logger never rotates. */
+    public function rotation(): ?Rotator
+    {
+        return $this->rotation;
+    }
+
+    /**
+     * Create a child logger carrying a rotation policy (SL-ROT-1).
+     *
+     * Rotation only ever applies to streams the Logger opened from a path;
+     * a caller-managed resource stream is written untouched, because closing
+     * and reopening someone else's handle would be a lie.
+     */
+    public function withRotation(Rotator $rotation): self
+    {
+        $child = clone $this;
+        $child->rotation = $rotation;
+        return $child;
+    }
+
+    /** Install a rotation policy in-place. {@see withRotation()} for the semantics. */
+    public function setRotation(Rotator $rotation): void
+    {
+        $this->rotation = $rotation;
+    }
+
     public function setStyles(Styles $styles): void
     {
         $this->styles = $styles;
@@ -736,24 +789,99 @@ final class Logger
     /**
      * Boundary guard: an output must be a stream resource before it is stored.
      *
-     * @return resource The validated (or freshly opened) stream.
+     * The path travels with the handle: a stream THIS logger opened from a
+     * path string is Logger-owned (rotation may close and reopen it), while
+     * a caller-managed resource is never closed, so it reports no path.
+     *
+     * @return array{0:resource,1:?string} [validated handle, path it was opened from or null]
      * @throws \InvalidArgumentException If $stream is neither a resource nor an openable path.
      */
-    private static function requireStream(mixed $stream): mixed
+    private static function requireStream(mixed $stream): array
     {
         if (\is_resource($stream)) {
-            return $stream;
+            return [$stream, null];
         }
         if (\is_string($stream) && $stream !== '') {
             // Path arm: append mode so a logger never truncates an existing
-            // log. Each assignment opens its own handle (resources stay
-            // caller-managed; we close only what we opened, never).
+            // log. Each assignment opens its own handle; path-opened handles
+            // are ours to rotate through (caller resources never are).
             $opened = @\fopen($stream, 'a');
             if (\is_resource($opened)) {
-                return $opened;
+                return [$opened, $stream];
             }
             throw new \InvalidArgumentException(Lang::t('logger.unopenable_stream', ['path' => $stream]));
         }
         throw new \InvalidArgumentException(Lang::t('logger.invalid_stream'));
+    }
+
+    /**
+     * Rotate the stream's backing file when the policy says it is big enough.
+     *
+     * Runs BEFORE the record that trips the bound (SL-ROT-1): the finished
+     * generation may overshoot maxBytes by one record, and the tripping
+     * record lands in the fresh file. Failures are announced on stderr and
+     * never escalate — logging must not crash the process ([M8] law).
+     *
+     * @return mixed the (possibly reopened) handle to write through
+     */
+    private function rotateIfNeeded(mixed $target): mixed
+    {
+        $rotation = $this->rotation;
+        $path = match (true) {
+            $target === $this->stream => $this->streamPath,
+            $this->errorStream !== null && $target === $this->errorStream => $this->errorStreamPath,
+            default => null,
+        };
+
+        if ($path === null || $rotation === null || !\is_resource($target)) {
+            return $target;
+        }
+
+        $size = (int) (\fstat($target)['size'] ?? 0);
+
+        if (!$rotation->shouldRotate($size)) {
+            return $target;
+        }
+
+        @\fflush($target);
+        @\fclose($target);
+
+        try {
+            $rotation->rotate($path);
+        } catch (\RuntimeException $failure) {
+            $this->reportRotationFailure($failure->getMessage());
+        }
+
+        $reopened = @\fopen($path, 'a');
+
+        if (!\is_resource($reopened)) {
+            // The old handle is gone; announce it and let the next write
+            // through this target report the loss via writeRecord's guard.
+            $this->reportRotationFailure('cannot reopen \'' . $path . '\' after rotation');
+            return $target;
+        }
+
+        if ($path === $this->streamPath) {
+            $this->stream = $reopened;
+        } else {
+            $this->errorStream = $reopened;
+        }
+
+        return $reopened;
+    }
+
+    /**
+     * Announce a rotation failure on stderr. Mirrors reportWriteFailure()
+     * ([m15]): a plain English notice, never lang-catalogued, never thrown.
+     */
+    private function reportRotationFailure(string $why): void
+    {
+        $stderr = Stdio::err();
+
+        if ($stderr === null) {
+            return;
+        }
+
+        @\fwrite($stderr, '[sugar-log] log rotation failed: ' . $why . "\n");
     }
 }
