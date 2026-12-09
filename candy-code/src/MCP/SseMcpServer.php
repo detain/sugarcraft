@@ -498,6 +498,55 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     }
 
     /**
+     * Headers for every message this transport sends: configured statics plus
+     * the stored OAuth bearer when one exists for the configured URL, static
+     * `Authorization` winning over the store — the E695 precedence and the
+     * per-request refresh consult, same law as {@see HttpMcpServer} carries.
+     * The store is keyed on the CONFIGURED URL, never on the server-published
+     * target: the origin lock already guarantees the two agree in scheme,
+     * host and port, and the key an operator logs in with must be the key
+     * looked up.
+     *
+     * @return array<string, string>
+     */
+    private function requestHeaders(): array
+    {
+        if ($this->authStore === null || $this->hasStaticAuthorization()) {
+            return $this->headers;
+        }
+
+        $entry = $this->authStore->oauth()->validAuthFor($this->url);
+        if ($entry === null || $entry->accessToken === '') {
+            return $this->headers;
+        }
+
+        $headers = $this->headers;
+        $headers['Authorization'] = 'Bearer ' . $entry->accessToken;
+
+        return $headers;
+    }
+
+    private function hasStaticAuthorization(): bool
+    {
+        foreach (array_keys($this->headers) as $headerName) {
+            if (strcasecmp((string) $headerName, 'Authorization') === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * BC forwarder for the pre-rename accessor name.
+     *
+     * @deprecated The `get`-prefixed form breaks the house bare-accessor
+     *     convention; kept only as a BC forwarder. Use
+     *     {@see self::prompt()} instead. REMOVED-IN: 2.0.0.
+     */
+    public function getPrompt(string $name, array $arguments = []): array { return $this->prompt($name, $arguments); }
+
+    /**
      * One POST + one stream wait. A forked child runs {@see establishSession()}
      * first — on its own socket, into its own session — because the reply it
      * awaits could never arrive on the parent's stream.
