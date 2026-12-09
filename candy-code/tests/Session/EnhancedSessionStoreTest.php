@@ -151,6 +151,77 @@ final class EnhancedSessionStoreTest extends TestCase
         $this->assertSame(2, (int) $store->pdo()->query('PRAGMA synchronous')->fetchColumn());
     }
 
+    public function testReopeningStripsBorrowedBitsWithoutGrantingTheOwnerWriteBack(): void
+    {
+        $first = new EnhancedSessionStore($this->dbPath);
+        $wal = $this->dbPath . '-wal';
+        $this->assertFileExists($wal);
+
+        // 0444 (owner read-only plus group read) is the fixture shape where
+        // a strip-only restriction and a blanket chmod to 0600 disagree:
+        // correct code lands on 0400, any grant of the owner's write bit
+        // lands on 0600. SQLite tolerates a non-writable sidecar at open
+        // (probe-proven on this box), so the reopen reaches the restriction.
+        chmod($wal, 0444);
+        clearstatcache();
+        $this->assertSame(0444, fileperms($wal) & 0777, 'precondition: sidecar owner-read plus group-read');
+
+        new EnhancedSessionStore($this->dbPath);
+
+        clearstatcache();
+        $this->assertSame(
+            0400,
+            fileperms($wal) & 0777,
+            'the restriction must remove the group bit and must not add the owner write bit back'
+        );
+
+        // Hand the still-live first connection its writable mode back before
+        // teardown checkpoints and removes the sidecar.
+        chmod($wal, 0600);
+        clearstatcache(true, $wal);
+    }
+
+    /**
+     * The three refusal arms of restrictWalSidecars() (unreadable stat,
+     * refused chmod, re-read disagreement) cannot be provoked from a public
+     * test position on a compliant filesystem: a stat that succeeds then
+     * fails is a TOCTOU window, a sidecar that refuses chmod only arises on
+     * hostile mounts where SQLite fails the database open before the
+     * restriction ever runs, and the re-read can only disagree if the
+     * filesystem lies about a chmod it reported successful. Per the D20
+     * review (R3, 2026-12-09) they are pinned structurally instead: the
+     * guard shapes and refusal messages below are load-bearing text, and
+     * weakening or deleting any of them reddens this test.
+     *
+     * @see EnhancedSessionStore
+     */
+    public function testWalSidecarRefusalArmsAreStructurallyPinned(): void
+    {
+        $method = new \ReflectionMethod(EnhancedSessionStore::class, 'restrictWalSidecars');
+        $lines = file($method->getFileName());
+        $this->assertIsArray($lines);
+        $body = implode(' ', array_slice(
+            $lines,
+            $method->getStartLine() - 1,
+            $method->getEndLine() - $method->getStartLine() + 1
+        ));
+        $body = (string) preg_replace('/\s+/', ' ', $body);
+
+        // Strip-only, never a grant: the chmod must carry the owner bits
+        // through the mask, not a literal mode (mutation M-A, D20 review m1).
+        $this->assertStringContainsString('@chmod($sidecar, $perms & 0600)', $body);
+
+        // The post-chmod re-read must verify the published mode and refuse
+        // an unreadable or still-widened stat (mutation M-C, D20 review m1).
+        $this->assertStringContainsString('if ($after === false || ($after & 0177) !== 0)', $body);
+
+        // Every refusal branch: guard shape plus its loud message (D20 review m2).
+        $this->assertStringContainsString('if ($perms === false)', $body);
+        $this->assertSame(1, substr_count($body, 'Could not read the mode of the WAL sidecar'));
+        $this->assertSame(1, substr_count($body, 'Could not restrict the WAL sidecar'));
+        $this->assertSame(1, substr_count($body, 'still carries access beyond its owner'));
+    }
+
     // =========================================================================
     // createSession and getSessionMeta Tests
     // =========================================================================
