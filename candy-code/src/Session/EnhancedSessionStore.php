@@ -117,16 +117,22 @@ final class EnhancedSessionStore
      * until the next checkpoint and the -shm file indexes it, so all three
      * carry the same privacy requirement as the main database file. SQLite
      * creates the sidecars lazily, and under the 0077 umask this constructor
-     * already holds they are BORN 0600; re-asserting on every open (and
-     * verifying the chmod actually took) closes the window where a sidecar
-     * left behind by a looser umask, or hand-edited, outlives the store's
-     * promise.
+     * already holds they are BORN 0600; stripping any group or world bits on
+     * every open (and verifying the strip actually took) closes the window
+     * where a sidecar left behind by a looser umask, or hand-edited, outlives
+     * the store's promise.
      *
-     * @throws \RuntimeException when a sidecar exists but its mode cannot be
-     *                           brought to 0600 (chmod refused, or the
-     *                           re-read disagrees): the restriction must
-     *                           actually apply, and a caller needs to know
-     *                           when it did not.
+     * The restriction is STRIP-ONLY, never a grant: it keeps whatever access
+     * the OWNER already had and removes only access beyond the owner. An
+     * unconditional chmod to 0600 would hand write access back to a sidecar
+     * its owner had deliberately made read-only — which is exactly how a
+     * refused WAL transition could resurrect as a silent successful write.
+     *
+     * @throws \RuntimeException when a sidecar exists but still carries
+     *                           access beyond its owner after the attempt
+     *                           (chmod refused, or the re-read disagrees):
+     *                           the restriction must actually apply, and a
+     *                           caller needs to know when it did not.
      */
     private function restrictWalSidecars(): void
     {
@@ -136,7 +142,22 @@ final class EnhancedSessionStore
                 continue; // lazily created by SQLite; absence is not a failure
             }
 
-            if (!@chmod($sidecar, 0600)) {
+            clearstatcache(true, $sidecar);
+            $perms = @fileperms($sidecar);
+            if ($perms === false) {
+                throw new \RuntimeException(sprintf(
+                    'Could not read the mode of the WAL sidecar %s.',
+                    $sidecar,
+                ));
+            }
+
+            if (($perms & 0177) === 0) {
+                continue; // already owner-only: nothing to strip, nothing to touch
+            }
+
+            // $perms & 0600 preserves the owner's own bits; it can only ever
+            // remove group/world access, never add anything.
+            if (!@chmod($sidecar, $perms & 0600)) {
                 throw new \RuntimeException(sprintf(
                     'Could not restrict the WAL sidecar %s to owner-only mode.',
                     $sidecar,
@@ -144,12 +165,12 @@ final class EnhancedSessionStore
             }
 
             clearstatcache(true, $sidecar);
-            $mode = @fileperms($sidecar);
-            if ($mode === false || ($mode & 0777) !== 0600) {
+            $after = @fileperms($sidecar);
+            if ($after === false || ($after & 0177) !== 0) {
                 throw new \RuntimeException(sprintf(
-                    'The WAL sidecar %s is not owner-only after the restriction (observed %s).',
+                    'The WAL sidecar %s still carries access beyond its owner (observed %s).',
                     $sidecar,
-                    $mode === false ? 'unreadable' : substr(sprintf('%o', $mode), -4),
+                    $after === false ? 'unreadable' : substr(sprintf('%o', $after), -4),
                 ));
             }
         }

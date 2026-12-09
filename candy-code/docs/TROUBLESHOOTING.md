@@ -740,8 +740,9 @@ by hand while a process is running; a restored file needs no sidecars. All
 three are created 0600; keep the backup owner-only, it holds full transcripts.
 
 `EnhancedSessionStore` confirms the WAL transition by reading the mode pragma
-back, sets `synchronous=NORMAL` only on that confirmed connection, and
-re-asserts the 0600 mode on both sidecars at every open. A store that cannot
+back, sets `synchronous=NORMAL` only on that confirmed connection, and strips
+any group or world access from both sidecars at every open — without ever
+granting the owner bits they did not already have. A store that cannot
 enter WAL — most often because its data directory sits on a network mount,
 where the `-shm` file and the POSIX locking WAL depends on do not work — fails
 loudly at open instead of quietly falling back; move the data directory (or

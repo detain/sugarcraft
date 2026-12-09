@@ -1091,8 +1091,10 @@ per-connection setting that therefore rides every store connection rather than
 the file. The consequence is that the database is a *triplet*: `session.db`,
 `session.db-wal` and `session.db-shm`. Committed data can live only in the
 `-wal` file until a checkpoint; the constructor's umask makes all three 0600,
-and each open re-asserts and verifies that mode on the sidecars, so a relaxed
-`-wal` or `-shm` left behind by other tooling is tightened again. An in-memory
+and each open strips and verifies any group or world bits the sidecars may have
+picked up, so a relaxed `-wal` or `-shm` left behind by other tooling is
+tightened again — the restriction never hands write access back to a file its
+owner had kept read-only. An in-memory
 store cannot adopt WAL and answers `memory`; the discipline skips it by design.
 A refusal to enter WAL on a real file — typical of network mounts, where the
 `-shm` shared-memory file and the POSIX locking WAL depends on do not work —
