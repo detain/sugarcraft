@@ -17,12 +17,17 @@ namespace SugarCraft\Image;
  *
  * The size ceilings (pixels, inflated bytes, frames) never cut the walk
  * short: a PNG over them still gets every chunk CRC, the chunk order and the
- * closing IEND checked, and its image data inflated up to
- * {@see PngPixels::MAX_RAW_BYTES} in all, a CPU budget rather than a refusal.
- * That budget holds across every image stream from the first, so an APNG
- * whose frames together inflate past it is over the ceiling as well.
- * Only once the whole walk has found no defect is the first ceiling crossed
- * thrown, as {@see ImageTooLargeException}.
+ * closing IEND checked. While the pixel count (per frame and summed over an
+ * APNG's frames) is within a positive $maxPixels, every image stream is
+ * inflated to its declared size even past {@see PngPixels::MAX_RAW_BYTES},
+ * so a corrupt or truncated stream is refused however large it is: the
+ * pixel ceiling already bounds that inflate. Once the pixel or frame
+ * ceiling is crossed, or the byte one with the pixel ceiling lifted, the
+ * image data is inflated only up to {@see PngPixels::MAX_RAW_BYTES} in all,
+ * a CPU budget rather than a refusal. That budget holds across every image
+ * stream from the first, so an APNG whose frames together inflate past it
+ * is over the ceiling as well. Only once the whole walk has found no defect
+ * is the first ceiling crossed thrown, as {@see ImageTooLargeException}.
  *
  * Mirrors no upstream: SugarCraft's PNG validator, modeled on the checks
  * libpng applies while reading.
@@ -70,6 +75,10 @@ final class PngVerifier
         $nextSeq = 0;
         $frame = null;
         $tooLarge = null;
+        // Whether the inflate is held to the MAX_RAW_BYTES budget. Only an
+        // unbounded declared size needs it: past the byte ceiling alone, a
+        // positive pixel ceiling still bounds the inflate, so it runs in full.
+        $capped = false;
         $spent = 0;
         $declaredTotal = 0;
         $checkFilter = static function (int $filter): void {
@@ -86,6 +95,7 @@ final class PngVerifier
                 }
                 $header = self::header($chunk['data']);
                 $tooLarge = self::ceiling($header, $maxPixels);
+                $capped = $tooLarge !== null && ($maxPixels <= 0 || $header['width'] * $header['height'] > $maxPixels);
 
                 continue;
             }
@@ -125,7 +135,7 @@ final class PngVerifier
                         if ($header['colorType'] === 3 && !$plte) {
                             throw new \InvalidArgumentException(Lang::t('png.no_plte'));
                         }
-                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $spent, $declaredTotal));
+                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $capped, $maxPixels, $spent, $declaredTotal));
                         $idat = self::IN_IDAT;
                     }
                     if ($base !== null) {
@@ -153,6 +163,7 @@ final class PngVerifier
                     $declared = self::actl($chunk['data']);
                     $animated = true;
                     if ($declared > Animation::MAX_FRAMES) {
+                        $capped = true;
                         $tooLarge ??= new ImageTooLargeException(Lang::t('animation.too_many_frames', [
                             'max'   => Animation::MAX_FRAMES,
                             'count' => $declared,
@@ -175,6 +186,9 @@ final class PngVerifier
                         ]));
                     }
                     $total = $header['width'] * $header['height'] * $frames;
+                    if ($maxPixels > 0 && $total > $maxPixels) {
+                        $capped = true;
+                    }
                     if ($tooLarge === null && $maxPixels > 0 && $total > $maxPixels) {
                         $tooLarge = new ImageTooLargeException(Lang::t('animation.too_many_pixels', [
                             'frames' => $frames,
@@ -202,7 +216,7 @@ final class PngVerifier
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
-                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $spent, $declaredTotal));
+                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $capped, $maxPixels, $spent, $declaredTotal));
                     $spent += self::feed($frame['stream'], $bytes, $chunk['start'] + 4, $chunk['length'] - 4);
                     break;
 
@@ -316,29 +330,34 @@ final class PngVerifier
      * Inflated bytes a new $width × $height image stream may produce, with the
      * running total of the declared stream sizes kept in $declaredTotal.
      *
-     * Every stream of one PNG shares one {@see PngPixels::MAX_RAW_BYTES}
-     * budget from the first. While the declared sizes so far fit it, a
-     * stream inflates to its declared size, which it cannot pass. The first
-     * stream that would take the total past it trips the ceiling ($tooLarge,
-     * if nothing tripped earlier) and, like every stream after, gets only
-     * what is left of the budget. So no PNG, however many frames it declares
-     * and whatever $maxPixels is, inflates more than the budget in all.
+     * A stream inflates to its declared size, which it cannot pass, unless
+     * the inflate is $capped: then every stream of one PNG shares one
+     * {@see PngPixels::MAX_RAW_BYTES} budget from the first and gets only
+     * what is left of it. The first stream that takes the declared total
+     * past the budget trips the ceiling ($tooLarge, if nothing tripped
+     * earlier), and caps the inflate when the pixel ceiling is lifted. So no
+     * PNG inflates more than the budget in all once a ceiling with nothing
+     * else bounding it is crossed, and a PNG within a positive $maxPixels
+     * inflates in full, to a size that pixel count bounds.
      *
      * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
      */
-    private static function budget(array $header, int $width, int $height, ?ImageTooLargeException &$tooLarge, int $spent, int &$declaredTotal): int
+    private static function budget(array $header, int $width, int $height, ?ImageTooLargeException &$tooLarge, bool &$capped, int $maxPixels, int $spent, int &$declaredTotal): int
     {
         $size = PngScanlineStream::inflatedSize($width, $height, $header['bitsPerPixel'], $header['interlaced']);
         // Saturating, so the total stays an int whatever the frames declare.
         $declaredTotal = $size > PHP_INT_MAX - $declaredTotal ? PHP_INT_MAX : $declaredTotal + $size;
-        if ($tooLarge === null && $declaredTotal > PngPixels::MAX_RAW_BYTES) {
-            $tooLarge = new ImageTooLargeException(Lang::t('png.scanlines_too_large', [
+        if ($declaredTotal > PngPixels::MAX_RAW_BYTES) {
+            $tooLarge ??= new ImageTooLargeException(Lang::t('png.scanlines_too_large', [
                 'bytes' => $declaredTotal,
                 'max'   => PngPixels::MAX_RAW_BYTES,
             ]));
+            if ($maxPixels <= 0) {
+                $capped = true;
+            }
         }
 
-        return $tooLarge === null ? PHP_INT_MAX : max(0, PngPixels::MAX_RAW_BYTES - $spent);
+        return $capped ? max(0, PngPixels::MAX_RAW_BYTES - $spent) : PHP_INT_MAX;
     }
 
     /** Feed one chunk's image data and return the inflated bytes it produced. */

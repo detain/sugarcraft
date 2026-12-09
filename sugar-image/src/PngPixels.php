@@ -196,9 +196,14 @@ final class PngPixels
      * {@see MAX_RAW_BYTES}, so an APNG whose frames are each in bounds but
      * together inflate past it is over the ceiling too. A PNG over
      * those ceilings is still walked whole (every chunk CRC, the chunk order,
-     * the closing IEND) and its image data inflated up to {@see MAX_RAW_BYTES}
-     * in all, so a truncated or corrupt large PNG is refused like a small one;
-     * the ceilings are a CPU budget, not a reason to skip the check. The
+     * the closing IEND), and the ceilings are a CPU budget, not a reason to
+     * skip the check. While its pixel count is within a positive $maxPixels,
+     * its image data is inflated to the end even past {@see MAX_RAW_BYTES},
+     * because the pixel ceiling already bounds that work, so a truncated or
+     * corrupt large PNG is refused like a small one. Only past the pixel or
+     * frame ceiling, or past the byte one with the pixel ceiling lifted, is
+     * the image data inflated up to {@see MAX_RAW_BYTES} in all and no
+     * further, so damage past that point is not seen. The
      * inflate is streamed from the file bytes and no RGBA is built, so a
      * verify holds one inflate slice at a time (and one header chunk),
      * whatever the image size. The RGBA ceiling of {@see decode()} does not
@@ -211,9 +216,10 @@ final class PngPixels
      *                       value lifts the pixel ceiling, never the byte one.
      * @throws ImageTooLargeException when the walk found no defect but the
      *                                headers declare more than the pixel,
-     *                                byte or frame ceiling: the image data
-     *                                past the budget was not inflated, so the
-     *                                bytes are not known to be damaged
+     *                                byte or frame ceiling: no damage was
+     *                                found, though past the pixel or frame
+     *                                ceiling the image data beyond the budget
+     *                                was not inflated
      * @throws \InvalidArgumentException naming the first defect found
      */
     public static function verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void

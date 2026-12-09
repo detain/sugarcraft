@@ -12,11 +12,12 @@ namespace SugarCraft\Image;
  *
  * It is thrown only after the whole walk found no defect: every chunk CRC,
  * the chunk order and the closing IEND were checked, and the image data was
- * inflated as far as the budget allows. So the bytes are not known to be
- * damaged, only too large to check to the end, and a caller can tell this
- * apart from a corrupt stream: a refusal for damage says the file is broken,
- * while this says only that it was not checked in full. A valid 5000×5000
- * screenshot lands here, a truncated one in the damage path.
+ * inflated to the end while the pixel count is within the pixel ceiling, or
+ * as far as the budget allows past it. So the bytes are not known to be
+ * damaged, only over a ceiling, and a caller can tell this apart from a
+ * corrupt stream: a refusal for damage says the file is broken, while this
+ * says only that it is larger than the ceilings. A valid 5000×5000
+ * screenshot lands here, a truncated or corrupt one in the damage path.
  *
  * Extends \InvalidArgumentException, like {@see UnsupportedFormatException},
  * so callers that catch the whole "bad input" family keep catching it.

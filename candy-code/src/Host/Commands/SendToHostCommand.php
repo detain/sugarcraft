@@ -8,6 +8,7 @@ use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Commands\SendToCommand;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Media\ImageIngress;
+use SugarCraft\Code\Media\MaskIngest;
 use SugarCraft\Code\Media\MediaRequest;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tui\MediaForm\ImportPng;
@@ -98,7 +99,9 @@ final class SendToHostCommand implements HostCommand
 
         if ($plan['mask'] !== null) {
             try {
-                $mask = ImageIngress::fromPath($plan['mask']);
+                // The interactive mask cap refuses from the header, before
+                // ImageIngress's full GD decode, as the mask picker does.
+                $mask = ImageIngress::fromPath($plan['mask'], vetGeometry: MaskIngest::pixelVet(MaskIngest::INTERACTIVE_MAX_PIXELS));
             } catch (\Throwable $error) {
                 return CommandResult::failure($text, Lang::t('cmd.sendto.err.cannot-read-mask', ['path' => $plan['mask'], 'reason' => $error->getMessage()]), 1);
             }

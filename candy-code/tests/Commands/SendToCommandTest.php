@@ -10,6 +10,7 @@ use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Host\Commands\SendToHostCommand;
+use SugarCraft\Code\Media\MaskIngest;
 use SugarCraft\Code\Media\MediaRequest;
 use SugarCraft\Code\Media\Png;
 use SugarCraft\Code\Media\Sd\Client;
@@ -162,6 +163,29 @@ final class SendToCommandTest extends TestCase
         self::assertSame([base64_encode((string) file_get_contents(self::absolute(self::CHUNKED)))], $request->initImages());
         self::assertSame(base64_encode((string) file_get_contents($mask)), $request->mask());
         self::assertStringContainsString('inpaint + mask', $result->rows[1]->content);
+    }
+
+    /**
+     * The mask holds the interactive mask cap here too, refused from its
+     * header before ImageIngress's GD decode: before, a 49 MP mask was
+     * decoded in full (about 196 MB, a memory_limit fatal no catch stops).
+     */
+    public function testAnOverCapMaskIsRefusedBeforeItIsDecoded(): void
+    {
+        $mask = $this->sandbox . '/big-mask.png';
+        $image = imagecreatetruecolor(1025, 1024);
+        self::assertNotFalse($image);
+        imagepng($image, $mask);
+
+        $result = (new SendToHostCommand())->run(CommandContext::new(), sprintf(
+            '/sendto %s --to inpaint --mask %s',
+            escapeshellarg(self::absolute(self::CHUNKED)),
+            escapeshellarg($mask),
+        ));
+
+        self::assertStringContainsString('1025x1024', $result->rows[1]->content);
+        self::assertStringContainsString((string) MaskIngest::INTERACTIVE_MAX_PIXELS, $result->rows[1]->content);
+        self::assertSame([], $result->effects);
     }
 
     public function testTheServerFallbackRidesTheSeamWhenTheChunkIsAbsent(): void

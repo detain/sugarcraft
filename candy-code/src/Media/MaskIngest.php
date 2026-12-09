@@ -120,11 +120,12 @@ final readonly class MaskIngest
      * 196 MB there: a memory_limit fatal on the picker's key press. The check
      * runs on the header geometry ImageSource read, inside ImageIngress and
      * before that decode, on the path and the bytes door alike, so no full
-     * decode runs on a mask over the cap.
+     * decode runs on a mask over the cap. Public so a mask read straight
+     * through ImageIngress (`/sendto --mask`) holds the same cap.
      *
      * @return \Closure(string, int, int): void|null
      */
-    private static function pixelVet(?int $maxPixels): ?\Closure
+    public static function pixelVet(?int $maxPixels): ?\Closure
     {
         if ($maxPixels === null) {
             return null;

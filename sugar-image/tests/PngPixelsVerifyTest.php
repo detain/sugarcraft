@@ -328,22 +328,67 @@ final class PngPixelsVerifyTest extends TestCase
     }
 
     /**
-     * The budget holds the inflate to 64 MiB however wide a row is: a row of
-     * 64 MiB (16777216 RGBA pixels, two rows) is skimmed for its filter byte, not held,
-     * so the verify stays within a few MiB.
+     * A row of 64 MiB (16777216 RGBA pixels, two rows) is skimmed for its
+     * filter byte, not held, so the verify stays within a few MiB whether it
+     * inflates all 128 MiB (within the pixel ceiling) or stops at the 64 MiB
+     * budget (the pixel ceiling lifted).
      */
     public function testAnOverCeilingVerifyHoldsNoWholeRow(): void
     {
-        $png = self::SIG . self::ihdr(16_777_216, 2) . self::chunk('IDAT', self::zeroStream(65 << 20, false)) . self::chunk('IEND', '');
+        $declared = 2 * (16_777_216 * 4 + 1);
+        $cases = [
+            'full inflate' => [PngPixels::MAX_PIXELS, self::zeroStream($declared)],
+            'budget'       => [0, self::zeroStream(65 << 20, false)],
+        ];
+        foreach ($cases as $label => [$maxPixels, $stream]) {
+            $png = self::SIG . self::ihdr(16_777_216, 2) . self::chunk('IDAT', $stream) . self::chunk('IEND', '');
+            unset($stream);
 
-        memory_reset_peak_usage();
-        $base = memory_get_usage();
-        try {
-            PngPixels::verify($png);
-            $this->fail('over the byte ceiling');
-        } catch (ImageTooLargeException) {
+            memory_reset_peak_usage();
+            $base = memory_get_usage();
+            try {
+                PngPixels::verify($png, $maxPixels);
+                $this->fail("{$label}: over the byte ceiling");
+            } catch (ImageTooLargeException) {
+            }
+            $this->assertLessThan(8 * 1024 * 1024, memory_get_peak_usage() - $base, $label);
         }
-        $this->assertLessThan(8 * 1024 * 1024, memory_get_peak_usage() - $base);
+    }
+
+    /**
+     * Within the pixel ceiling the inflate runs to the declared size, past
+     * the 64 MiB byte ceiling: a 5000×5000 RGB header (75 MB inflated) whose
+     * chunks all carry valid CRCs but whose zlib stream ends at 90% of the
+     * image, or whose last scanline has a bad filter byte, is refused as
+     * damage. Before, the inflate stopped at 64 MiB, the defect past it was
+     * never reached, and the file was reported as too large, which the
+     * attach path treats as intact.
+     */
+    public function testDamagePastTheByteCeilingIsRefusedWithinThePixelCeiling(): void
+    {
+        $rowBytes = 5000 * 3 + 1;
+        $short = self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', self::zeroStream($rowBytes * 4500)) . self::chunk('IEND', '');
+        self::assertRefused($short, 'expected exactly');
+
+        $ctx = deflate_init(ZLIB_ENCODING_DEFLATE, ['level' => 9]);
+        self::assertNotFalse($ctx);
+        $stream = '';
+        $row = str_repeat("\x00", $rowBytes);
+        for ($y = 0; $y < 4999; $y++) {
+            $stream .= deflate_add($ctx, $row, ZLIB_NO_FLUSH);
+        }
+        $stream .= deflate_add($ctx, "\x07" . substr($row, 1), ZLIB_FINISH);
+        $filter = self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', $stream) . self::chunk('IEND', '');
+        self::assertRefused($filter, 'filter');
+
+        // The pixel ceiling lifted leaves nothing bounding the inflate but
+        // the 64 MiB budget, so the same damage past it is not reached.
+        try {
+            PngPixels::verify($short, 0);
+            $this->fail('over the byte ceiling with the pixel ceiling lifted');
+        } catch (ImageTooLargeException $e) {
+            $this->assertStringContainsString('ceiling', $e->getMessage());
+        }
     }
 
     /**
@@ -378,14 +423,15 @@ final class PngPixelsVerifyTest extends TestCase
     }
 
     /**
-     * The inflate budget is shared by every image stream from the first, not
-     * only once a ceiling trips: six 2048×2048 RGBA frames are each under
-     * the ceilings and together inflate to about 96 MiB. The fourth stream
-     * takes the total past 64 MiB, so the sixth frame, whose first filter
-     * byte is out of range, is never inflated, and the verify reports the
-     * size instead of the damage. Before, every frame was inflated in full
-     * (with the pixel ceiling lifted, up to 10,000 frames of 64 MiB each)
-     * and the bad filter byte was found.
+     * With the pixel ceiling lifted, the inflate budget is shared by every
+     * image stream from the first, not only once a ceiling trips: six
+     * 2048×2048 RGBA frames are each under the ceilings and together inflate
+     * to about 96 MiB. The fourth stream takes the total past 64 MiB, so the
+     * sixth frame, whose first filter byte is out of range, is never
+     * inflated, and the verify reports the size instead of the damage.
+     * Before, every frame was inflated in full (up to 10,000 frames of
+     * 64 MiB each). Within the pixel ceiling, which bounds the frames'
+     * pixels together, every frame is inflated and the damage is found.
      */
     public function testTheInflateBudgetIsSharedByEveryApngFrameFromTheFirst(): void
     {
@@ -402,14 +448,14 @@ final class PngPixelsVerifyTest extends TestCase
         }
         $png .= self::chunk('IEND', '');
 
-        foreach ([PngPixels::MAX_PIXELS, 0] as $maxPixels) {
-            try {
-                PngPixels::verify($png, $maxPixels);
-                $this->fail("maxPixels {$maxPixels}: over the shared budget");
-            } catch (ImageTooLargeException $e) {
-                $this->assertStringContainsString('ceiling', $e->getMessage(), "maxPixels {$maxPixels}");
-            }
+        try {
+            PngPixels::verify($png, 0);
+            $this->fail('over the shared budget');
+        } catch (ImageTooLargeException $e) {
+            $this->assertStringContainsString('ceiling', $e->getMessage());
         }
+
+        self::assertRefused($png, 'filter');
     }
 
     /**

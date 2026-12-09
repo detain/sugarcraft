@@ -387,12 +387,15 @@ they decode or fetch:
   output at a time, and the pixel budget (per frame and summed over an APNG's
   frames), the 64 MiB inflated-bytes ceiling and the frame cap are a CPU
   budget, not a reason to skip the check. A PNG over them is still walked
-  whole (every chunk CRC, the chunk order, the closing IEND) with its image
-  data inflated up to 64 MiB in all, so a truncated or corrupt large PNG is
-  refused like a small one. Only when that walk finds no defect does an
-  over-ceiling PNG throw `ImageTooLargeException` (a subclass of
-  `\InvalidArgumentException`): it was not checked in full, which is not the
-  same as damaged, so a caller can tell the two apart. Use it to refuse a PNG
+  whole (every chunk CRC, the chunk order, the closing IEND). While its pixel
+  count is within a positive `$maxPixels`, its image data is inflated to the
+  end even past 64 MiB, since the pixel ceiling bounds that work, so a
+  truncated or corrupt large PNG is refused like a small one. Past the pixel
+  or frame ceiling, or past 64 MiB with the pixel ceiling lifted, the image
+  data is inflated up to 64 MiB in all and no further. Only when the walk
+  finds no defect does an over-ceiling PNG throw `ImageTooLargeException` (a
+  subclass of `\InvalidArgumentException`): over a ceiling is not the same
+  as damaged, so a caller can tell the two apart. Use it to refuse a PNG
   whose signature is intact but whose body is not, before passing the bytes
   on.
 

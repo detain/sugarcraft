@@ -312,11 +312,11 @@ final class FileMentions
      * declares. So a PNG with a whole signature and a corrupt or truncated
      * body is refused like one with a damaged signature. The verify is
      * bounded (streamed inflate, a CPU budget) and builds no pixels. A PNG
-     * whose header is over the verify's ceilings (a 5000×5000 screenshot
-     * inflates past 64 MiB) still gets its chunk CRCs, chunk order, IEND and
-     * the first 64 MiB of its image data checked, so a truncated or corrupt
-     * one is refused; one that passes all of that stays attachable, because
-     * too large to check to the end is not damage.
+     * whose header is over the verify's byte ceiling (a 5000×5000 screenshot
+     * inflates past 64 MiB) but within its pixel ceiling still gets its
+     * chunk CRCs, chunk order, IEND and all of its image data checked, so a
+     * truncated or corrupt one is refused; one that passes all of that stays
+     * attachable, because over the ceiling is not damage.
      * JPEG, GIF and WebP are labelled by their magic number only.
      */
     public static function attachableImageMime(string $bytes): ?string

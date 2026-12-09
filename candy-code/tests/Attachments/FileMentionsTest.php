@@ -328,10 +328,10 @@ final class FileMentionsTest extends TestCase
     }
 
     /**
-     * Over the verify budget is not damage. A valid 5000×5000 solid-color PNG
-     * is about 80 KB on disk but inflates to 75 MB, past the 64 MiB ceiling
-     * the check holds to, so it is not checked; it is attached as it was
-     * before the body check, never refused with the damaged-PNG notice.
+     * Over the verify's byte ceiling is not damage. A valid 5000×5000
+     * solid-color PNG is about 80 KB on disk but inflates to 75 MB, past the
+     * 64 MiB ceiling; it is checked to the end within the pixel ceiling and
+     * attached, never refused with the damaged-PNG notice.
      */
     public function testAValidPngOverTheVerifyBudgetIsAttachedNotCalledDamaged(): void
     {
@@ -352,6 +352,33 @@ final class FileMentionsTest extends TestCase
         $this->assertCount(1, $r['attachments']);
         $this->assertSame('image/png', $r['attachments'][0]->mimeType);
         $this->assertSame('image/png', FileMentions::attachableImageMime($png));
+    }
+
+    /**
+     * Within the pixel ceiling the body is checked to the end, past the
+     * 64 MiB byte ceiling: a 5000×5000 RGB PNG whose chunk CRCs are all valid
+     * but whose zlib stream ends after 90% of the rows is refused with the
+     * damaged-PNG notice. Before, the check stopped at 64 MiB, reported the
+     * file as too large, and it was attached as intact.
+     */
+    public function testACorruptPngPastTheByteCeilingIsRefusedAsDamaged(): void
+    {
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE);
+        $this->assertNotFalse($deflate);
+        $row = "\x00" . str_repeat("\x40\x80\xc0", 5000);
+        $idat = '';
+        for ($y = 0; $y < 4500; $y++) {
+            $idat .= deflate_add($deflate, $row, $y === 4499 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+        }
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $png = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 5000, 5000, 8, 2, 0, 0, 0)) . $chunk('IDAT', $idat) . $chunk('IEND', '');
+        file_put_contents($this->root . '/short.png', $png);
+
+        $r = FileMentions::resolve('@short.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertNull(FileMentions::attachableImageMime($png));
     }
 
     /**
