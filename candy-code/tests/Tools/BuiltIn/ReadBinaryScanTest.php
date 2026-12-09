@@ -151,6 +151,26 @@ final class ReadBinaryScanTest extends TestCase
         self::assertSame(strlen($bytes), strlen((string) $result->imageBytes()));
     }
 
+    /**
+     * sniffImage keeps the image/png label for a damaged signature tail, so
+     * Read must refuse those bytes rather than carry them as imageBytes to a
+     * vision wire that would send a non-PNG as image/png. A NUL-free damaged
+     * prefix is refused too, not paged as text.
+     */
+    public function testADamagedPngSignatureIsRefusedNotCarried(): void
+    {
+        foreach (['nul' => "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 64), 'nul-free' => "\x89PNG\r\n\x1a" . str_repeat('a', 64)] as $label => $bytes) {
+            $path = $this->file("damaged-$label.png", $bytes);
+
+            $result = (new Read())->execute(['file_path' => $path]);
+
+            self::assertFalse($result->isError(), $label);
+            self::assertFalse($result->hasImage(), "$label: damaged PNG bytes never ride the image channel");
+            self::assertStringContainsString('begins like a PNG image', $result->content(), $label);
+            self::assertStringNotContainsString('1: ', $result->content(), "$label: never paged as text");
+        }
+    }
+
     public function testAnElfBinaryAnswersWithTheNulNote(): void
     {
         $path = $this->file('tool', "\x7fELF\x02\x01\x01\x00" . str_repeat("\x00", 128) . "\x01\x02bin");

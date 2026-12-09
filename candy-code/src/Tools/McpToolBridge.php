@@ -1205,7 +1205,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
             return null;
         }
 
-        $sniffed = $wantImage ? FileMentions::sniffImage($decoded) : FileMentions::sniffDocument($decoded);
+        $sniffed = $wantImage ? FileMentions::attachableImageMime($decoded) : FileMentions::sniffDocument($decoded);
 
         return $sniffed === null ? null : $decoded;
     }
