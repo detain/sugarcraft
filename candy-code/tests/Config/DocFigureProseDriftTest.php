@@ -5297,6 +5297,161 @@ final class DocFigureProseDriftTest extends TestCase
         self::assertStringContainsString('(?!`', $resolver, 'the code-span skip vanished from the closing side — same hazard');
     }
 
+    /**
+     * PD-2a: TUTORIAL.md and FAQ.md once said a project outside git "has
+     * nothing to step back to". A file-backed session store keeps a shadow
+     * repository beside session.db for exactly that project, so the sentence
+     * was false on a default install. Both halves are pinned: the source keeps
+     * the shadow fallback and the in-memory refusal FAQ.md quotes, and both
+     * pages state the fallback and no longer repeat the refuted claim.
+     */
+    public function testCheckpointPagesDescribeTheShadowFallbackForNonGitProjects(): void
+    {
+        $store = self::sourceOf('Session/EnhancedSessionStore.php');
+        self::assertStringContainsString('self::SHADOW_DIRECTORY', $store, 'the file-backed session store no longer passes a shadow base — the non-git checkpoint fallback the docs describe is gone');
+        self::assertStringContainsString('this session store keeps no shadow repositories', self::sourceOf('Workspace/WorkspaceCheckpointer.php'), 'the refusal the in-memory caveat in FAQ.md describes moved or was reworded');
+
+        foreach (['TUTORIAL.md', 'FAQ.md'] as $page) {
+            $text = (string) file_get_contents(\dirname(__DIR__, 2) . '/docs/' . $page);
+            self::assertNotSame('', $text, "docs/{$page} vanished");
+            self::assertStringContainsString('shadow repository', $text, "docs/{$page} does not say a non-git project gets a shadow checkpoint");
+            foreach (['nothing to step back to', 'step-back point', 'have nothing to restore'] as $refuted) {
+                self::assertStringNotContainsStringIgnoringCase($refuted, $text, "docs/{$page} repeats the refuted non-git checkpoint claim");
+            }
+        }
+    }
+
+    /**
+     * PD-2a: GLOSSARY.md's SSRF row once said only "Why outbound fetches are
+     * jail-checked", which names no guard. The row must name the WebFetch
+     * check it cites and what that check refuses, and the check must still be
+     * the one WebFetch's class doc describes (resolve once, refuse any answer
+     * in a blocked range).
+     */
+    public function testGlossarySsrfRowNamesTheWebFetchGuardItCites(): void
+    {
+        $glossary = (string) file_get_contents(\dirname(__DIR__, 2) . '/docs/GLOSSARY.md');
+        self::assertSame(1, preg_match('/^\| \x2a\x2aSSRF\x2a\x2a \| (.*) \|$/m', $glossary, $row), 'the SSRF glossary row is gone');
+        self::assertStringContainsString('WebFetch', $row[1], 'the SSRF row no longer names the guard that answers it');
+        self::assertStringContainsString('blocked range', $row[1], 'the SSRF row no longer says what the guard refuses');
+        self::assertStringNotContainsString('jail-checked', $row[1], 'the content-free SSRF gloss came back');
+
+        $fetch = self::sourceOf('Tools/BuiltIn/WebFetch.php');
+        self::assertStringContainsString('resolves the hostname ONCE', $fetch, 'WebFetch no longer resolves once — the SSRF row describes a guard that moved');
+        self::assertStringContainsString('checked against the blocked ranges', $fetch, 'WebFetch no longer checks every answer against the blocked ranges the row names');
+    }
+
+    /**
+     * PD-2a: TUTORIAL.md once said its first four steps "work offline, with no
+     * API key", but step 2 needs a key and steps 4 and 5 need tool calls, which
+     * the offline echo provider makes only from scripted `::tool` lines. The
+     * lead must not repeat the claim, and it must name the scripted form the
+     * steps rely on, which EchoProvider's class doc defines.
+     */
+    public function testTutorialLeadNamesTheScriptedToolFormItsOfflineStepsNeed(): void
+    {
+        $tutorial = (string) file_get_contents(\dirname(__DIR__, 2) . '/docs/TUTORIAL.md');
+        self::assertNotSame('', $tutorial, 'docs/TUTORIAL.md vanished');
+        self::assertStringNotContainsStringIgnoringCase('four steps work offline', $tutorial, 'the TUTORIAL offline claim came back — step 2 needs a key and steps 4 and 5 need scripted tool calls');
+
+        $lead = (string) strstr($tutorial, '## 1.', true);
+        self::assertNotSame('', $lead, 'the TUTORIAL lead before step 1 is gone');
+        self::assertStringContainsString('::tool', $lead, 'the TUTORIAL lead no longer names the scripted tool form its offline steps need');
+        self::assertStringContainsString('::tool <Name> <json-object>', self::sourceOf('Providers/EchoProvider.php'), 'the scripted ::tool form the lead cites moved out of EchoProvider');
+    }
+
+    /**
+     * PD-2a: the line numbers TUTORIAL.md, FAQ.md and SECURITY.md cite for the
+     * behavior claims below must still land on code that says that behavior.
+     * The bare-anchor guard only proves a number is inside its file, so a cite
+     * that slid ten lines stayed green while it sent readers to the wrong code
+     * (TUTORIAL.md's `ProviderFactory.php:581` named the line after the OpenAI
+     * default). Each pin reads the number from the page, so a moved line is
+     * healed by editing the page, never this test. A range must hold every
+     * needle and stay short, so widening a cite cannot paper over a move.
+     */
+    public function testPdTwoACitedSourceLinesStillSayWhatThePagesSay(): void
+    {
+        $docs = \dirname(__DIR__, 2) . '/docs/';
+
+        // [page, text the cite follows, cited file, full `src/` cite or the
+        // page's short `:NNN` form for the same file, needles the cited lines
+        // must hold, what the cite is for].
+        $pins = [
+            ['TUTORIAL.md', '`gpt-4o` (', 'Providers/ProviderFactory.php', 'full', ["'model' => 'gpt-4o'"], 'the OpenAI default model'],
+            ['TUTORIAL.md', 'still quits while a reply is', 'Host/TurnController.php', 'full', ["'/exit'", 'ROUTE_QUIT'], 'the mid-turn /exit check'],
+            ['TUTORIAL.md', 'still quits while a reply is', 'Chat.php', 'full', ['TurnController::ROUTE_QUIT => [$this, Cmd::quit()]'], 'the quit route in Chat'],
+            ['TUTORIAL.md', 'stores the key in the `providers` block', 'Config/ProviderKeyStore.php', 'full', ['mutateUserConfig', "['providers' => \$providers], []"], 'the login key write'],
+            ['TUTORIAL.md', 'an exact-call grant have no `p`', 'Commands/KeyBindingRegistry.php', 'full', ['offered only where a rule reproduces the grant'], 'the condition on the p key'],
+            ['TUTORIAL.md', 'Refuses this call, so it does not run', 'Chat.php', 'full', ["'n' => PermissionReply::Reject"], 'the n key'],
+            ['TUTORIAL.md', 'Refuses this call with words the model reads', 'Chat.php', 'full', ["\$rune === 'r'"], 'the r key'],
+            ['TUTORIAL.md', 'Refuses this call with words the model reads', 'Commands/KeyBindingRegistry.php', 'full', ["'permission.note', 'r'"], 'the r key binding'],
+            ['TUTORIAL.md', 'The user refused this call and stopped the turn."', 'Chat.php', 'full', ['The user refused this call and stopped the turn.'], 'the x key stop'],
+            ['TUTORIAL.md', 'The user refused this call and stopped the turn."', 'Commands/KeyBindingRegistry.php', 'full', ["'permission.stop', 'x'"], 'the x key binding'],
+            ['SECURITY.md', 'on every redirect hop', 'Tools/BuiltIn/WebFetch.php', 'short', ['guardedDialAddress($host, $redirected)'], 'the per-hop address check'],
+            ['SECURITY.md', 'a rule that denies or would ask refuses the hop', 'Tools/BuiltIn/WebFetch.php', 'full', ['if ($redirected)', 'redirectRulePolicy'], 'the per-hop rule veto (SEC-3)'],
+            ['SECURITY.md', 'Bubblewrap on every other', 'Tools/Sandbox/SandboxFactory.php', 'full', ["'Darwin'"], 'the sandbox OS split'],
+            ['SECURITY.md', 'the public key pinned in', 'Cli/SelfUpdate.php', 'full', ['PUBLIC_KEY_BASE64'], 'the pinned release key'],
+            ['FAQ.md', 'pass `--allow-bypass` or set `server.allowBypass`', 'Server/ServerConfig.php', 'full', ["'server.allowBypass'", "'--allow-bypass'"], 'the serve bypass gate'],
+            ['FAQ.md', 'and the check at', 'Server/ServerConfig.php', 'short', ['admitsPermissionMode'], 'the serve bypass check'],
+            ['FAQ.md', 'checks it against the pinned', 'Cli/SelfUpdate.php', 'full', ['PUBLIC_KEY_BASE64'], 'the pinned release key'],
+            ['TUTORIAL.md', 'the provider cannot be built (', 'Cli/LaunchContext.php', 'full', ['catch (\Throwable)', 'return [new EchoProvider()'], 'the offline echo fallback'],
+            ['TUTORIAL.md', 'a notice that no provider is configured', 'Cli/LaunchContext.php', 'full', ['return [new EchoProvider()'], 'the offline echo fallback'],
+            ['TUTORIAL.md', '`Bootstrap::userConfigPath()` names it', 'Cli/Bootstrap.php', 'full', ['function userConfigPath'], 'the user config path'],
+            ['FAQ.md', 'which quotes your prompt back', 'Cli/LaunchContext.php', 'full', ['return [new EchoProvider()'], 'the offline echo fallback'],
+            ['FAQ.md', 'provider cannot be constructed, the run also falls back to echo', 'Cli/LaunchContext.php', 'full', ['catch (\Throwable)', 'return [new EchoProvider()'], 'the echo fallback on a failed provider'],
+            ['FAQ.md', 'The server binds `127.0.0.1` by default', 'Server/ServerConfig.php', 'full', ["DEFAULT_HOST = '127.0.0.1'"], 'the default loopback bind'],
+            ['FAQ.md', 'Any other bind address is refused unless', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
+            ['FAQ.md', 'project root is listed under `trustedProjectSettings`', 'Config/LayeredSettings.php', 'full', ["PROJECT_SETTINGS_TRUST_KEY = 'trustedProjectSettings'"], 'the project settings trust gate'],
+            ['SECURITY.md', 'The server binds `127.0.0.1` by default', 'Server/ServerConfig.php', 'full', ["DEFAULT_HOST = '127.0.0.1'"], 'the default loopback bind'],
+            ['SECURITY.md', 'Any other address needs `--allow-remote`', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
+            ['SECURITY.md', 'binds loopback by default, and any', 'Server/ServerConfig.php', 'full', ['!$this->isLoopback() && !$this->allowRemote'], 'the --allow-remote refusal'],
+            ['SECURITY.md', 'is listed under `trustedProjectSettings`', 'Config/LayeredSettings.php', 'full', ["PROJECT_SETTINGS_TRUST_KEY = 'trustedProjectSettings'"], 'the project settings trust gate'],
+            ['TUTORIAL.md', 'Sessions, transcripts and checkpoints (', 'Cli/Bootstrap.php', 'full', ["new EnhancedSessionStore(self::configDir() . '/session.db')"], 'the session.db open'],
+            ['FAQ.md', 'holds sessions, transcripts and checkpoints', 'Cli/Bootstrap.php', 'full', ["new EnhancedSessionStore(self::configDir() . '/session.db')"], 'the session.db open'],
+            ['SECURITY.md', 'can be read back from it (', 'Cli/Bootstrap.php', 'full', ["new EnhancedSessionStore(self::configDir() . '/session.db')"], 'the session.db open'],
+            ['FAQ.md', 'then the provider saved by a previous model switch', 'Cli/LaunchContext.php', 'full', ["getenv('CANDY_CODE_PROVIDER')", "readUserConfig()['provider']"], 'the provider selection order'],
+            ['FAQ.md', 'an empty list admits every address beside loopback', 'Server/ServerConfig.php', 'full', ['$allowedIps', 'empty admits every address'], 'the empty allowed-IPs list'],
+            ['FAQ.md', 'so only your user can read it', 'Cli/Bootstrap.php', 'full', ['@chmod($target, 0600)'], 'the config.json mode'],
+            ['SECURITY.md', 'The file is written at mode `0600` (', 'Cli/Bootstrap.php', 'full', ['@chmod($target, 0600)'], 'the config.json mode'],
+        ];
+
+        $pages = [];
+        foreach ($pins as [$page, $lead, $relative, $form, $needles, $what]) {
+            $pages[$page] ??= (string) file_get_contents($docs . $page);
+            self::assertNotSame('', $pages[$page], "docs/{$page} vanished");
+
+            $at = strpos($pages[$page], $lead);
+            self::assertNotFalse($at, "docs/{$page} lost the sentence that cites {$what} ({$lead})");
+            $prefix = $form === 'full' ? preg_quote('src/' . $relative . ':', '/') : '`:';
+            $window = substr($pages[$page], $at + strlen($lead), 400);
+            self::assertSame(1, preg_match('/' . $prefix . '([0-9]+)(?:-([0-9]+))?`/', $window, $cite), "docs/{$page} no longer cites src/{$relative} for {$what} after \"{$lead}\"");
+
+            $from = (int) $cite[1];
+            $to = isset($cite[2]) && $cite[2] !== '' ? (int) $cite[2] : $from;
+            $span = ':' . $from . ($to === $from ? '' : '-' . $to);
+            self::assertGreaterThanOrEqual($from, $to, "docs/{$page} cites a backward range {$span} for {$what}");
+            self::assertLessThanOrEqual(50, $to - $from, "docs/{$page} cites {$span} for {$what}: a range that wide no longer points at the code");
+
+            $lines = explode("\n", self::sourceOf($relative));
+            self::assertArrayHasKey($to - 1, $lines, "src/{$relative} is shorter than the line {$to} docs/{$page} cites for {$what}");
+            $cited = implode("\n", array_slice($lines, $from - 1, $to - $from + 1));
+            foreach ($needles as $needle) {
+                self::assertStringContainsString($needle, $cited, "{$what} moved: docs/{$page} cites src/{$relative}{$span}" . ($form === 'full' ? '' : ' (short form)') . ", which no longer holds {$needle}");
+            }
+        }
+
+        // The OpenAI default is the `gpt-4o` under OPENAI_BASE_URL, not another
+        // vendor's entry with the same model name.
+        self::assertSame(1, preg_match('/`gpt-4o` \(`src\/Providers\/ProviderFactory\.php:([0-9]+)`\)/', $pages['TUTORIAL.md'], $openai), 'TUTORIAL.md no longer names the OpenAI default at its cite');
+        $factory = explode("\n", self::sourceOf('Providers/ProviderFactory.php'));
+        self::assertStringContainsString('OPENAI_BASE_URL', $factory[(int) $openai[1] - 2] ?? '', 'the gpt-4o line TUTORIAL.md cites is not the OpenAI entry');
+        self::assertStringNotContainsString('`gpt-4o-mini` (`src/Providers/ProviderFactory.php:', $pages['TUTORIAL.md'], 'TUTORIAL.md again calls the auxiliary model the OpenAI default');
+
+        // TUTORIAL step 9: the command that reproduces its captured output.
+        self::assertStringContainsString('env -i HOME="$(mktemp -d)" PATH="$PATH" candy-code -p "say hello" --output-format json', $pages['TUTORIAL.md'], 'TUTORIAL.md dropped the command that reproduces its captured output');
+    }
+
 
     /**
      * E686 tranche-11 (AI): a bare line anchor is the one doc figure that rots

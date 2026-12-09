@@ -407,6 +407,28 @@ final class ProgramExecCaptureTest extends TestCase
         );
     }
 
+    /**
+     * Behavioral twin of the source pin above: a standalone Renderer routes its
+     * recorder through its own Writer, so the tee holds exactly the bytes that
+     * reached the stream, frame after frame (diff frames included).
+     */
+    public function testRendererTeesEveryFrameItWritesToTheRecorder(): void
+    {
+        $out      = fopen('php://memory', 'w+');
+        $renderer = new Renderer($out, synchronized: false);
+        $log      = [];
+        $renderer->setRecorder($this->teeRecorder($log));
+
+        $renderer->render("first\nframe");
+        $renderer->render("first\nsecond");
+
+        rewind($out);
+        $written = (string) stream_get_contents($out);
+        $this->assertNotSame('', $written);
+        $this->assertGreaterThan(1, count($log), 'both frames reached the tee');
+        $this->assertSame($written, implode('', $log));
+    }
+
     // ─── 002 leg: structured failure message renders ──────────────────────
 
     public function testExecDeadlineMessageCarriesCommandDeadlineAndBytes(): void

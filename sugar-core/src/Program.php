@@ -64,6 +64,14 @@ final class Program
      */
     public const EXEC_WAIT_DEADLINE_SECONDS = 120.0;
 
+    /**
+     * Re-check interval, in seconds, while host-enabled async delivery stands
+     * in for the signal pump ({@see armSignalPump()}). Slow enough that an idle
+     * program does not wake at the framerate; it bounds how long a signal can
+     * sit undispatched after the host turns async delivery off mid-run.
+     */
+    private const ASYNC_SIGNAL_WATCH_SECONDS = 1.0;
+
     private Model $model;
     private readonly LoopInterface $loop;
     /** @var resource */
@@ -560,8 +568,11 @@ final class Program
      * `uv__update_time()` reveals the true clock, and the overdue timer fires at
      * once, early by the whole pre-run idle like every other row.
      *
-     * A real `Program` ALWAYS carries such handles: the stdin read watcher and
-     * the framerate tick. Measured through this method, a bail-out timer armed
+     * A real `Program` carries such handles: the stdin read watcher, the
+     * one-shot render timer whenever a frame is due ({@see markDirty()}), and
+     * the periodic signal pump where one is armed ({@see armSignalPump()}).
+     * There is no standing framerate tick any more. Measured through this
+     * method while it still had one, a bail-out timer armed
      * on a fresh loop before that loop is handed to `Program::run()` fires at
      * 5.001s / 1.999s / 0.022s for a 5s arm after N = 0 / 3 / 6 seconds of idle
      * — dead linear in `delay - idle`. So a test harness must not treat a
@@ -793,6 +804,16 @@ final class Program
      * handling off (withoutSignalHandler / catchInterrupts false) therefore
      * never wakes at the framerate. Idempotent; a signal arm installed while
      * run() is live calls this again.
+     *
+     * When the host enabled async delivery before run() (pcntl_async_signals()
+     * already true, asyncSignals false), handlers fire at the next safe VM
+     * point and nothing is left pending, so a framerate pump would only wake
+     * the loop for empty dispatches. The host still owns that switch and may
+     * turn it off mid-run, which would strand every later signal with nothing
+     * calling pcntl_signal_dispatch(). So a slow watch
+     * ({@see ASYNC_SIGNAL_WATCH_SECONDS}) stands in: once it sees async
+     * delivery off, it dispatches whatever is pending and swaps itself for
+     * the framerate pump.
      */
     private function armSignalPump(): void
     {
@@ -805,6 +826,20 @@ final class Program
             return;
         }
         $interval = 1.0 / max(1.0, $this->options->framerate);
+        if (function_exists('pcntl_async_signals') && pcntl_async_signals()) {
+            $this->signalPump = $this->loop->addPeriodicTimer(
+                max($interval, self::ASYNC_SIGNAL_WATCH_SECONDS),
+                function (): void {
+                    if (pcntl_async_signals()) {
+                        return;
+                    }
+                    $this->cancelSignalPump();
+                    pcntl_signal_dispatch();
+                    $this->armSignalPump();
+                },
+            );
+            return;
+        }
         $this->signalPump = $this->loop->addPeriodicTimer($interval, function (): void {
             pcntl_signal_dispatch();
         });
