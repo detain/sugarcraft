@@ -382,6 +382,38 @@ final class FileMentionsTest extends TestCase
     }
 
     /**
+     * Past the 50 Mpx pixel ceiling the body is inflated only to the 64 MiB
+     * budget, so an 8000×7000 RGB PNG (168 MB inflated) whose zlib stream is
+     * cut in half, with valid CRCs and an IEND, was never read to its end.
+     * It used to count as intact and was attached; it is refused now. A 1-bit
+     * 8000×7000 PNG inflates to 7 MB, inside the budget, so it is read whole
+     * and stays attachable.
+     */
+    public function testAPngPastThePixelCeilingWhoseBodyTheBudgetCutShortIsRefused(): void
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE);
+        $this->assertNotFalse($deflate);
+        $row = "\x00" . str_repeat("\x10\x20\x30", 8000);
+        $idat = '';
+        for ($y = 0; $y < 3500; $y++) {
+            $idat .= deflate_add($deflate, $row, $y === 3499 ? ZLIB_SYNC_FLUSH : ZLIB_NO_FLUSH);
+        }
+        $cut = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 8000, 7000, 8, 2, 0, 0, 0)) . $chunk('IDAT', $idat) . $chunk('IEND', '');
+        file_put_contents($this->root . '/cut.png', $cut);
+
+        $r = FileMentions::resolve('@cut.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertSame(['@cut.png was not attached: it begins like a PNG image, but its signature or image data is damaged.'], $r['notices']);
+        $this->assertNull(FileMentions::attachableImageMime($cut));
+
+        $bits = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 8000, 7000, 1, 0, 0, 0, 0))
+            . $chunk('IDAT', (string) gzcompress(str_repeat("\x00" . str_repeat("\x00", 1000), 7000))) . $chunk('IEND', '');
+        $this->assertSame('image/png', FileMentions::attachableImageMime($bits), 'read whole, over the ceiling is not damage');
+    }
+
+    /**
      * Over the ceilings is no pass for a broken body: a 4096×4096 RGBA header
      * (67 MB inflated, past the 64 MiB ceiling) whose download was cut off is
      * refused with the damaged-PNG notice, as a small one is. The chunk walk

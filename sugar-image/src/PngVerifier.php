@@ -27,7 +27,8 @@ namespace SugarCraft\Image;
  * a CPU budget rather than a refusal. That budget holds across every image
  * stream from the first, so an APNG whose frames together inflate past it
  * is over the ceiling as well. Only once the whole walk has found no defect
- * is the first ceiling crossed thrown, as {@see ImageTooLargeException}.
+ * is the first ceiling crossed thrown, as {@see ImageTooLargeException},
+ * whose bodyChecked is false when the budget cut any image stream short.
  *
  * Mirrors no upstream: SugarCraft's PNG validator, modeled on the checks
  * libpng applies while reading.
@@ -81,6 +82,8 @@ final class PngVerifier
         $capped = false;
         $spent = 0;
         $declaredTotal = 0;
+        // Whether the budget cut an image stream short, leaving its tail unread.
+        $unchecked = false;
         $checkFilter = static function (int $filter): void {
             if ($filter > 4) {
                 throw new \InvalidArgumentException(Lang::t('png.bad_filter', ['type' => $filter]));
@@ -145,8 +148,12 @@ final class PngVerifier
 
                 case 'IEND':
                     $iend = true;
-                    if ($base !== null && !$base->exhausted()) {
-                        $base->finish();
+                    if ($base !== null) {
+                        if ($base->exhausted()) {
+                            $unchecked = true;
+                        } else {
+                            $base->finish();
+                        }
                     }
                     $base = null;
                     break;
@@ -177,7 +184,7 @@ final class PngVerifier
                     }
                     $control = self::fctl($chunk['data'], $header, $idat === self::BEFORE_IDAT, $nextSeq);
                     $nextSeq++;
-                    self::closeFrame($frame);
+                    self::closeFrame($frame, $unchecked);
                     $frames++;
                     if ($frames > $declared) {
                         throw new \InvalidArgumentException(Lang::t('apng.frame_count_mismatch', [
@@ -239,7 +246,7 @@ final class PngVerifier
             throw new \InvalidArgumentException(Lang::t('png.no_idat'));
         }
         if ($animated) {
-            self::closeFrame($frame);
+            self::closeFrame($frame, $unchecked);
             if ($frames !== $declared) {
                 throw new \InvalidArgumentException(Lang::t('apng.frame_count_mismatch', [
                     'declared'  => $declared,
@@ -248,7 +255,7 @@ final class PngVerifier
             }
         }
         if ($tooLarge !== null) {
-            throw $tooLarge;
+            throw $unchecked ? new ImageTooLargeException($tooLarge->getMessage(), false) : $tooLarge;
         }
     }
 
@@ -423,11 +430,12 @@ final class PngVerifier
     /**
      * Finish the frame before the next fcTL (or the end): an fdAT frame must
      * have carried data that inflated to its size. The IDAT frame was checked
-     * with the base image, and a frame the budget cut short is not judged.
+     * with the base image, and a frame the budget cut short is not judged:
+     * it sets $unchecked instead.
      *
      * @param array{width: int, height: int, idat: bool, stream: ?PngScanlineStream}|null $frame
      */
-    private static function closeFrame(?array $frame): void
+    private static function closeFrame(?array $frame, bool &$unchecked): void
     {
         if ($frame === null || $frame['idat']) {
             return;
@@ -435,7 +443,9 @@ final class PngVerifier
         if ($frame['stream'] === null) {
             throw new \InvalidArgumentException(Lang::t('apng.no_frame_data'));
         }
-        if (!$frame['stream']->exhausted()) {
+        if ($frame['stream']->exhausted()) {
+            $unchecked = true;
+        } else {
             $frame['stream']->finish();
         }
     }

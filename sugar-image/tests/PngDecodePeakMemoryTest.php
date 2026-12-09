@@ -116,6 +116,27 @@ final class PngDecodePeakMemoryTest extends TestCase
         ApngDecoder::decode($png, 0);
     }
 
+    /**
+     * Room for the output alone is not enough: appending a row may move the
+     * growing RGBA, holding both copies, and the inflate slices sit beside
+     * it. With 2 MiB over the output the still used to pass the check and
+     * fatal at the row append, and the APNG to fatal in the inflate; both
+     * now decline before the inflate.
+     */
+    #[RunInSeparateProcess]
+    public function testRoomForTheOutputAloneDeclinesInsteadOfFataling(): void
+    {
+        $png = self::incompressible(1448, 1448);
+        $apng = self::incompressible(1448, 1448, true);
+        $output = 1448 * 1448 * 4;
+
+        ini_set('memory_limit', (string) (memory_get_usage(true) + $output + 2 * 1024 * 1024));
+        self::assertNull(PngPixels::decode($png));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('memory_limit');
+        ApngDecoder::decode($apng, 0);
+    }
+
     /** With room for the output beside the file, a finite limit still decodes. */
     #[RunInSeparateProcess]
     public function testAFiniteMemoryLimitWithRoomForTheOutputStillDecodes(): void

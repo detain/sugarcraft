@@ -19,6 +19,12 @@ namespace SugarCraft\Image;
  * says only that it is larger than the ceilings. A valid 5000×5000
  * screenshot lands here, a truncated or corrupt one in the damage path.
  *
+ * {@see $bodyChecked} says whether every image stream was inflated to its
+ * end. It is false only when the budget past the pixel or frame ceiling ran
+ * out first: damage past that point was not looked for, so a caller that
+ * must not pass on a damaged body (an attachment carried undecoded to a
+ * vision wire) refuses such a file rather than counting it intact.
+ *
  * Extends \InvalidArgumentException, like {@see UnsupportedFormatException},
  * so callers that catch the whole "bad input" family keep catching it.
  *
@@ -26,4 +32,12 @@ namespace SugarCraft\Image;
  */
 final class ImageTooLargeException extends \InvalidArgumentException
 {
+    /**
+     * @param bool $bodyChecked Whether the image data was inflated to the end
+     *                          of every stream and found intact.
+     */
+    public function __construct(string $message = '', public readonly bool $bodyChecked = true, ?\Throwable $previous = null)
+    {
+        parent::__construct($message, 0, $previous);
+    }
 }

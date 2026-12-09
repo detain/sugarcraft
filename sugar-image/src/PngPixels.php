@@ -76,6 +76,14 @@ final class PngPixels
     /** Hard ceiling on each dimension, matching {@see ApngDecoder}. */
     private const HARD_MAX_DIM = 16384;
 
+    /**
+     * Working memory a decode needs beside its output: one inflate slice can
+     * expand about 1032-fold to a MiB of scanlines, joined to the partial
+     * row before it (both live while the join is built), plus the row
+     * strings, and the engine maps memory in 2 MiB chunks.
+     */
+    private const DECODE_HEADROOM_BYTES = 8 * 1024 * 1024;
+
     private function __construct() {}
 
     /**
@@ -107,7 +115,9 @@ final class PngPixels
      * output: a 61 MiB incompressible RGBA file beside its 61 MiB of RGBA comes
      * to more than a 128M memory_limit. That is checked before the inflate, and an output
      * the limit cannot hold beside what is already allocated declines the
-     * file instead of ending in a memory_limit fatal. A PLTE or tRNS after the
+     * file instead of ending in a memory_limit fatal. The check reserves twice
+     * the output, because appending a row may move the growing buffer and
+     * briefly hold both copies, plus the working headroom of the inflate. A PLTE or tRNS after the
      * image data declines the file.
      *
      * @param int $maxPixels Largest width×height accepted. A non-positive value
@@ -141,7 +151,9 @@ final class PngPixels
                     if (!self::fitsCaps($ihdr[0], $ihdr[1], $ihdr[2], $maxPixels)) {
                         return null;
                     }
-                    if (!self::fitsMemoryLimit($ihdr[0] * $ihdr[1] * 4)) {
+                    // Twice the output: each `$rgba .= $row` below may move the
+                    // growing string, holding the old copy beside the new one.
+                    if (!self::fitsMemoryLimit(2 * $ihdr[0] * $ihdr[1] * 4)) {
                         return null;
                     }
 
@@ -238,7 +250,8 @@ final class PngPixels
      *                                byte or frame ceiling: no damage was
      *                                found, though past the pixel or frame
      *                                ceiling the image data beyond the budget
-     *                                was not inflated
+     *                                was not inflated, and then its
+     *                                bodyChecked is false
      * @throws \InvalidArgumentException naming the first defect found
      */
     public static function verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void
@@ -454,8 +467,10 @@ final class PngPixels
      * output can pass memory_limit while each is under the ceiling. Running
      * out there is a fatal no caller can catch, so the decoders ask first and
      * decline. The engine charges large allocations against the memory it has
-     * mapped, which is memory_get_usage(true), and that is what is compared.
-     * An unlimited memory_limit (-1) admits everything.
+     * mapped, which is memory_get_usage(true), and that is what is compared,
+     * with {@see DECODE_HEADROOM_BYTES} on top for the inflate slices and
+     * rows the decode allocates beside $bytes. An unlimited memory_limit (-1)
+     * admits everything.
      *
      * @internal Shared by {@see decode()} and {@see ApngDecoder}.
      */
@@ -463,7 +478,7 @@ final class PngPixels
     {
         $limit = ini_parse_quantity((string) ini_get('memory_limit'));
 
-        return $limit <= 0 || memory_get_usage(true) + $bytes <= $limit;
+        return $limit <= 0 || memory_get_usage(true) + $bytes + self::DECODE_HEADROOM_BYTES <= $limit;
     }
 
     /**

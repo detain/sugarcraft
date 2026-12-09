@@ -392,6 +392,33 @@ final class PngPixelsVerifyTest extends TestCase
     }
 
     /**
+     * The too-large type says whether the image data was read to its end.
+     * Past the pixel ceiling an 8000×7000 RGB header (168 MB inflated) whose
+     * zlib stream is cut short runs into the 64 MiB budget first, so its
+     * damage is never reached: bodyChecked is false, and a caller that must
+     * not pass on a damaged body refuses it. Within the pixel ceiling the
+     * inflate runs to the end, and past it a 1-bit 8000×7000 image inflates
+     * to 7 MB, inside the budget: both were read whole and bodyChecked is
+     * true.
+     */
+    public function testTheTooLargeTypeSaysWhetherTheBudgetCutTheBodyShort(): void
+    {
+        $cases = [
+            'cut short past the pixel ceiling' => [self::SIG . self::ihdr(8000, 7000, 2) . self::chunk('IDAT', self::zeroStream(24001 * 3500, false)) . self::chunk('IEND', ''), false],
+            'whole within the pixel ceiling'   => [self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', self::zeroStream(5000 * 15001)) . self::chunk('IEND', ''), true],
+            'whole within the budget'          => [self::SIG . self::ihdr(8000, 7000, 0, 1) . self::chunk('IDAT', self::zeroStream(7000 * 1001)) . self::chunk('IEND', ''), true],
+        ];
+        foreach ($cases as $label => [$png, $checked]) {
+            try {
+                PngPixels::verify($png);
+                $this->fail("{$label}: over a ceiling");
+            } catch (ImageTooLargeException $e) {
+                $this->assertSame($checked, $e->bodyChecked, $label);
+            }
+        }
+    }
+
+    /**
      * Image data is CRC-checked a slice at a time from the file bytes, not
      * copied: one bit flipped deep inside a single large IDAT is still caught.
      */

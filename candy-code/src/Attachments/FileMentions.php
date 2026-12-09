@@ -316,7 +316,9 @@ final class FileMentions
      * inflates past 64 MiB) but within its pixel ceiling still gets its
      * chunk CRCs, chunk order, IEND and all of its image data checked, so a
      * truncated or corrupt one is refused; one that passes all of that stays
-     * attachable, because over the ceiling is not damage.
+     * attachable, because over the ceiling is not damage. Past the pixel or
+     * frame ceiling the image data is inflated only up to the budget, and a
+     * PNG whose data runs past it is refused: its tail was never checked.
      * JPEG, GIF and WebP are labelled by their magic number only.
      */
     public static function attachableImageMime(string $bytes): ?string
@@ -333,8 +335,10 @@ final class FileMentions
      * Whether $bytes are a PNG with no damage found ({@see PngPixels::verify()}),
      * remembered by a content fingerprint ({@see $pngVerdicts}). One over the verify's
      * ceilings counts as intact only once the verify's walk found no defect
-     * ({@see ImageTooLargeException} is thrown after it): over the budget is
-     * not damage.
+     * ({@see ImageTooLargeException} is thrown after it) and inflated all of
+     * its image data: over the budget is not damage, but a body the budget
+     * cut short was never read to its end, so a truncated or corrupt tail
+     * could hide there and the file is refused like a damaged one.
      */
     private static function isIntactPng(string $bytes): bool
     {
@@ -355,8 +359,8 @@ final class FileMentions
         try {
             PngPixels::verify($bytes);
             $intact = true;
-        } catch (ImageTooLargeException) {
-            $intact = true;
+        } catch (ImageTooLargeException $e) {
+            $intact = $e->bodyChecked;
         } catch (\InvalidArgumentException) {
             $intact = false;
         }
@@ -411,6 +415,9 @@ final class FileMentions
             $damagedPng = $mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE);
 
             if ($mime !== null && !$damagedPng) {
+                // A known limit: the body is checked only once the file is read
+                // whole, so an over-cap PNG with a corrupt body gets the size
+                // notice, not the damaged one. Either way nothing is attached.
                 if ($size > self::IMAGE_MAX_BYTES) {
                     return [null, sprintf(
                         '@%s was not attached: the image is %s, over the %s limit.',
