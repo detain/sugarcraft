@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Backend;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Live-children registry backing {@see TracksActiveChildren} (CC-QA-2).
@@ -23,7 +24,7 @@ use SugarCraft\Code\Support\ProcessContainment;
  * with no proc handle held: the handle stays inside ChildRun, and the pid is all
  * abandon needs.
  *
- * The map is mutable shared state, the same shape as the CancellationToken
+ * The map is mutable shared state, the same shape as the CancellationSource
  * the backends already share across `mutate()` clones: a with*() copy carries
  * the same live children because they ARE the same live children.
  */

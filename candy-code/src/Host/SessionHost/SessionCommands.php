@@ -20,7 +20,7 @@ use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\ShellSendSettledMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheHealthWatch;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -481,7 +481,7 @@ trait SessionCommands
 
     private function occupy(CommandEffect $effect): void
     {
-        $cancellation = $effect->cancellation() ?? new CancellationToken();
+        $cancellation = $effect->cancellation() ?? CancellationSource::new();
         $this->turn = $cancellation;
         $this->workflowTurn = $effect->isWorkflow();
         $generation = ++$this->generation;

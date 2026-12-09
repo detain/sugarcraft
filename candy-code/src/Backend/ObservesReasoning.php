@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Backend;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Message;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Opt-in declaration that a {@see Backend} can report the model's THINKING
@@ -130,5 +131,5 @@ interface ObservesReasoning extends Backend
      *                      cannot be expected to know which one it got. Held in
      *                      both polarities by `ReasoningProgressTest`.
      */
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface;
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface;
 }

@@ -12,6 +12,7 @@ use SugarCraft\Async\ChildRun;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Backend that shells out to an external command. The command
@@ -150,7 +151,7 @@ final class CommandBackend implements Backend, TracksActiveChildren
      * blob of stdout, so there is nothing to stream. {@see StreamingCommandBackend}
      * is the half of this tier that has tokens.
      */
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         $deferred = new Deferred();
 
@@ -177,7 +178,7 @@ final class CommandBackend implements Backend, TracksActiveChildren
         $child = $this->child($payload, function (int $started) use (&$pid): void {
             $pid = $started;
             $this->registerActivePid($started);
-        })->withCancellation($cancellation?->asyncToken());
+        })->withCancellation($cancellation?->token());
 
         // The promise rejects only when the child cannot be started, and resolves
         // once it is done, cancelled or not; the registry entry goes at settle.

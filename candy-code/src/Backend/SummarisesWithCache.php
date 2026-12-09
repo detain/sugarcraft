@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Backend;
 
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Message;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Opt-in declaration that a backend can summarise a conversation by sending
@@ -43,5 +44,5 @@ interface SummarisesWithCache
      *
      * @return PromiseInterface<Message>
      */
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface;
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface;
 }

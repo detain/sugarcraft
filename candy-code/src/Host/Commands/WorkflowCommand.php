@@ -8,7 +8,7 @@ use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Agents\AgentResult;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
@@ -233,7 +233,7 @@ final class WorkflowCommand implements HostCommand
         // The run's Esc Esc: held as this turn's inFlightCancellation, so the
         // double-Escape arm's existing cancel() reaches the engine, which
         // kills the stage's agents and stops the run (see drive()).
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
 
         // Built here, started by the driver's FIRST timer tick. Everything
         // inside runs off the main stack.
@@ -558,7 +558,7 @@ final class WorkflowCommand implements HostCommand
      * $cancellation is the run's token, held as the turn's
      * `inFlightCancellation`, so the double-Escape arm's `cancel()` reaches
      * the engine. `WorkflowEngine` registered on it
-     * ({@see CancellationToken::onCancel()}), so the cancel calls
+     * ({@see CancellationSource::onCancel()}), so the cancel calls
      * `AgentWorkerPool::cancelAll()` on the stage's live pool THERE AND THEN —
      * the fiber is suspended in that pool's idle poll and could not look at a
      * flag itself — killing the stage's forked agents (asynchronously, with a
@@ -692,7 +692,7 @@ final class WorkflowCommand implements HostCommand
         }
 
         // Esc Esc stops a resumed run exactly as a fresh one; see start().
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
 
         // Static for the reason start()'s fiber is: it outlives the Chat that typed it.
         $fiber = new \Fiber(static function () use ($engine, $workflowId, $cancellation) {

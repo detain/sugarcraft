@@ -239,7 +239,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
      * the TERM grace: neither a user abort nor a failed turn may wait on a child
      * that traps TERM.
      */
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         $deferred = new Deferred();
 
@@ -292,7 +292,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
         $child->launch(Loop::get())->then(
             function (ChildResult $result) use ($deferred, $sink, $detach, &$pid): void {
                 if ($detach !== null) {
-                    $detach();
+                    $detach->unsubscribe();
                 }
                 if ($pid !== null) {
                     $this->forgetActivePid($pid);
@@ -315,7 +315,7 @@ final class StreamingCommandBackend implements Backend, TracksActiveChildren
             },
             function (\Throwable $e) use ($deferred, $detach): void {
                 if ($detach !== null) {
-                    $detach();
+                    $detach->unsubscribe();
                 }
                 $deferred->resolve(self::spawnFailed());
             },

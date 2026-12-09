@@ -51,7 +51,7 @@ use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Automation\WebhookEvent;
 use SugarCraft\Code\Support\ClipboardImage;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentMentions;
@@ -901,12 +901,12 @@ final class Chat implements Model
         private readonly int $generation = 0,
     /**
          * Shared cancel flag for the turn currently in flight; null when
-         * idle. See {@see \SugarCraft\Code\Backend\CancellationToken}'s
+         * idle. See {@see \SugarCraft\Async\CancellationSource}'s
          * docblock for why this can't be a normal immutable value-object
          * field - Escape-Escape needs to mutate the SAME instance the
          * already-scheduled Cmd captured.
          */
-        private readonly ?CancellationToken $inFlightCancellation = null,
+        private readonly ?CancellationSource $inFlightCancellation = null,
     /**
          * Timestamp (microtime(true)) of the most recent un-paired Escape
          * press; null once consumed. The SIGN records which state armed it
@@ -2975,7 +2975,7 @@ final class Chat implements Model
         return [
             $this->mutate([
                 'inFlight' => true,
-                'inFlightCancellation' => new CancellationToken(),
+                'inFlightCancellation' => CancellationSource::new(),
                 'generation' => $generation,
                 'lastEscapeAt' => null,
             ]),
@@ -3892,7 +3892,7 @@ final class Chat implements Model
         );
 
         $generation = $this->generation + 1;
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $next = $this->mutate([
             'history' => [...$this->history, $message, ...$placeholders],
             'inFlight' => true,
@@ -3968,7 +3968,7 @@ final class Chat implements Model
         $newHistory = array_reverse($newHistory);
 
         $generation = $this->generation + 1;
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $next = $this->mutate([
             'history' => $newHistory,
             'inFlight' => true,
@@ -4159,7 +4159,7 @@ final class Chat implements Model
      * for an entry stamped with the current generation. An entry of any other
      * generation belongs to a turn this Chat has already let go of.
      */
-    private function liveTurn(int $generation): ?CancellationToken
+    private function liveTurn(int $generation): ?CancellationSource
     {
         return $generation === $this->generation ? $this->inFlightCancellation : null;
     }
@@ -4670,7 +4670,7 @@ final class Chat implements Model
      * a host with no screen appends exactly this one (roadmap O-2f), and the
      * turn's durable `tool.started` is recorded beside it.
      */
-    private function appendToolRunningPlaceholder(ToolStarted $event, string $reasoning = '', ?CancellationToken $turn = null): self
+    private function appendToolRunningPlaceholder(ToolStarted $event, string $reasoning = '', ?CancellationSource $turn = null): self
     {
         $runner = $this->turnRunner();
         $placeholder = $runner->projector()->placeholder($event, $reasoning);
@@ -4738,7 +4738,7 @@ final class Chat implements Model
      * than dropped. The turn's durable `tool.finished` is recorded beside it,
      * naming the finished row by the identity its save will keep.
      */
-    private function replaceToolRunningPlaceholder(ToolFinished $event, ?CancellationToken $turn = null): self
+    private function replaceToolRunningPlaceholder(ToolFinished $event, ?CancellationSource $turn = null): self
     {
         // W2.4 leak law: the render settled, so its live-preview slot dies
         // here - the settled row owns the final image through ToolResult.
@@ -5605,7 +5605,7 @@ final class Chat implements Model
      * for this submission (history was not empty when it was submitted).
      *
      * The model half is pure: `inFlight` is held with a fresh
-     * {@see CancellationToken} so the mid-turn policy applies unchanged — Enter
+     * {@see CancellationSource} so the mid-turn policy applies unchanged — Enter
      * queues, `/` commands are refused, double-Escape cancels — the generation is
      * bumped so a verdict for an abandoned submission is recognisably stale, and
      * the box is consumed the way {@see dispatchTurn()} consumes it, so the text
@@ -5621,7 +5621,7 @@ final class Chat implements Model
      */
     private function pendTurnHooks(string $text, HookContext $promptContext, ?HookContext $sessionContext): array
     {
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $generation = $this->generation + 1;
 
         $next = $this->mutate([
@@ -5695,7 +5695,7 @@ final class Chat implements Model
         ?HookContext $sessionContext,
         int $generation,
         string $text,
-        CancellationToken $cancellation,
+        CancellationSource $cancellation,
     ): \Closure {
         $run = static fn (): array => \SugarCraft\Code\Host\TurnController::runTurnHooks($hooks, $promptContext, $sessionContext);
 
@@ -5749,7 +5749,7 @@ final class Chat implements Model
         \Closure $childWork,
         \Closure $collect,
         \Closure $inline,
-        CancellationToken $cancellation,
+        CancellationSource $cancellation,
     ): \Closure {
         return Cmd::promise(static fn (): PromiseInterface => \SugarCraft\Code\Host\TurnController::forkPayload(
             $childWork,
@@ -5875,7 +5875,7 @@ final class Chat implements Model
      * Park the command line $text behind a forked template expansion and hand
      * back the Cmd that runs it (audit 15b-20) — the {@see pendTurnHooks()}
      * shape, for the same reasons: `inFlight` held with a fresh
-     * {@see CancellationToken} so Enter queues and double-Escape cancels, the
+     * {@see CancellationSource} so Enter queues and double-Escape cancels, the
      * generation bumped so an abandoned expansion is recognisably stale, and the
      * box consumed so the line cannot be submitted twice. Pure; the fork happens
      * in the Cmd.
@@ -5884,7 +5884,7 @@ final class Chat implements Model
      */
     private function pendCustomCommand(string $text): array
     {
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $generation = $this->generation + 1;
 
         $next = $this->mutate([
@@ -5922,7 +5922,7 @@ final class Chat implements Model
      * {@see refuseCommandShell()}). A cancelled expansion reports nothing, so
      * its evaluations are not replayed — the commands it judged never ran.
      */
-    private function forkCustomCommandCmd(string $text, int $generation, CancellationToken $cancellation): \Closure
+    private function forkCustomCommandCmd(string $text, int $generation, CancellationSource $cancellation): \Closure
     {
         $chat = $this;
         $run = static function () use ($chat, $text): array {
@@ -6181,7 +6181,7 @@ final class Chat implements Model
      * @param list<array{toolCall: ToolCall, file: ?string, pid: ?int, result: ?ToolResult, hookContext: ?HookContext, preContext: string}> $jobs
      * @return PromiseInterface<list<ToolResult>>
      */
-    private function waitForToolChildrenAsync(array $jobs, CancellationToken $cancellation): PromiseInterface
+    private function waitForToolChildrenAsync(array $jobs, CancellationSource $cancellation): PromiseInterface
     {
         $deferred = new Deferred();
 
@@ -7849,7 +7849,7 @@ final class Chat implements Model
      * child processes and open sockets, so every `mutate()` clone of this
      * Chat must keep pointing at the SAME instance or the sessions a previous
      * clone spawned become unreachable (the same reasoning as
-     * {@see \SugarCraft\Code\Backend\CancellationToken}).
+     * {@see \SugarCraft\Async\CancellationSource}).
      */
     public function withBackgroundSupervisor(?\SugarCraft\Code\Background\BackgroundSupervisor $supervisor): self
     {
@@ -9686,7 +9686,7 @@ final class Chat implements Model
             // Esc Esc cancels it — the token makes the Cmd's next poll kill the
             // command's process tree, and the generation bump strands its
             // result. {@see landBangShellResult()} releases the slot.
-            $cancellation = new CancellationToken();
+            $cancellation = CancellationSource::new();
             $generation = $this->generation + 1;
 
             return [$this->mutate([
@@ -10344,7 +10344,7 @@ final class Chat implements Model
 
     /**
      * Steer a prompt sent mid-turn into the RUNNING turn (roadmap 1.C-3): the
-     * turn's own handle ({@see CancellationToken::steer()}) carries it to the
+     * turn's own handle ({@see CancellationSource::steer()}) carries it to the
      * forked turn's parent, which writes it down as a `steer` frame, and the
      * engine loop appends it at its next step boundary — skipping the step's
      * calls that have not started, so the message is read before more work
@@ -10952,7 +10952,7 @@ final class Chat implements Model
      *
      * THROUGH {@see submit()}, NOT {@see dispatchTurn()}. dispatchTurn()'s
      * docblock warns that a third caller is where the generation stamp, the
-     * {@see Backend\CancellationToken}, the checkpoint or the title Cmd goes
+     * {@see Backend\CancellationSource}, the checkpoint or the title Cmd goes
      * missing — and submit() adds four more things a typed prompt gets and a
      * queued one must not silently lose: the spend cap, the idle-compaction
      * nudge, and the 85%/95% context tiers. A queued prompt is a typed prompt
@@ -11051,7 +11051,7 @@ final class Chat implements Model
      * callers need it: {@see submit()} on the ordinary route, and
      * {@see applyModelCompaction()} when a turn the 85% tier parked behind a
      * summarization is finally sent ({@see scheduleParkedCompaction()}). A second
-     * copy is where `$generation`, the {@see CancellationToken}, the checkpoint or
+     * copy is where `$generation`, the {@see CancellationSource}, the checkpoint or
      * the title Cmd goes missing, and none of those omissions are visible to a
      * test that only asserts a Cmd came back.
      *
@@ -11261,7 +11261,7 @@ final class Chat implements Model
         }
 
         $generation = $this->generation + 1;
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $next = $this->mutate([
             'history' => [...$baseHistory, ...$newTurnMessages],
             'inputBuf' => '',
@@ -11980,7 +11980,7 @@ final class Chat implements Model
                     // The run is a turn: it occupies the session, the spinner
                     // runs, and a second prompt queues behind it. Released by
                     // the AssistantMsg arm when its report settles.
-                    $cancellation = $effect->cancellation() ?? new CancellationToken();
+                    $cancellation = $effect->cancellation() ?? CancellationSource::new();
                     $changes['inFlight'] = true;
                     $changes['inFlightCancellation'] = $cancellation;
                     $changes['workflowTurnInFlight'] = $effect->isWorkflow();
@@ -12055,7 +12055,7 @@ final class Chat implements Model
      *
      * @param \Closure(): PromiseInterface<string> $run
      */
-    private static function settleCommandRun(\Closure $run, CancellationToken $cancellation): \Closure
+    private static function settleCommandRun(\Closure $run, CancellationSource $cancellation): \Closure
     {
         return Cmd::promise(static function () use ($run, $cancellation): PromiseInterface {
             $land = static function (string|Message $value) use ($cancellation): Msg {
@@ -13415,7 +13415,7 @@ final class Chat implements Model
      * a time. A turn that called no tools resolves to a plain
      * {@see AssistantMsg} exactly as before.
      */
-    private function scheduleBackendCompletion(self $next, CancellationToken $cancellation, int $generation, ?string $oneTurnModel = null): \Closure
+    private function scheduleBackendCompletion(self $next, CancellationSource $cancellation, int $generation, ?string $oneTurnModel = null): \Closure
     {
         // C-EXT-2.e: a command's inline `model:` pins the "one turn" literally
         // — the clone this closure hands the runner, never `$next->backend`,
@@ -13525,14 +13525,14 @@ final class Chat implements Model
      * that releases the turn, or a {@see CancelledWorkflowReportMsg} once Esc
      * Esc ($cancellation) already released it. Resolves, never rejects.
      */
-    private function driveWorkflowFiber(\Fiber $fiber, ?CancellationToken $cancellation = null): \Closure
+    private function driveWorkflowFiber(\Fiber $fiber, ?CancellationSource $cancellation = null): \Closure
     {
         return self::settleCommandRun(
             static fn (): PromiseInterface => \SugarCraft\Code\Host\Commands\WorkflowCommand::drive(
                 $fiber,
                 self::WORKFLOW_STEP_INTERVAL_SECONDS,
             ),
-            $cancellation ?? new CancellationToken(),
+            $cancellation ?? CancellationSource::new(),
         );
     }
 
@@ -14191,7 +14191,7 @@ final class Chat implements Model
         $gate = $this->preCompactGate(
             \SugarCraft\Code\Host\CompactionService::TRIGGER_MANUAL,
             \SugarCraft\Code\Host\CompactionService::compactFocus($inputText),
-            new CancellationToken(),
+            CancellationSource::new(),
         );
         if ($gate === null) {
             return null;
@@ -14235,7 +14235,7 @@ final class Chat implements Model
      *
      * @return (\Closure(): PromiseInterface<?\SugarCraft\Code\Hooks\HookResult>)|null
      */
-    private function preCompactGate(string $trigger, string $focus, CancellationToken $cancellation): ?\Closure
+    private function preCompactGate(string $trigger, string $focus, CancellationSource $cancellation): ?\Closure
     {
         $event = \SugarCraft\Code\Hooks\HookEvent::PreCompact;
         $hooks = $this->hooks;
@@ -14299,7 +14299,7 @@ final class Chat implements Model
         return Cmd::promise(static fn (): PromiseInterface => self::compactionHookPromise(
             static fn (): \SugarCraft\Code\Hooks\HookResult => $hooks->postCompact($context),
             $fork,
-            new CancellationToken(),
+            CancellationSource::new(),
         )->then(static fn (): ?Msg => null));
     }
 
@@ -14316,7 +14316,7 @@ final class Chat implements Model
      * @param \Closure(): \SugarCraft\Code\Hooks\HookResult $run
      * @return PromiseInterface<?\SugarCraft\Code\Hooks\HookResult>
      */
-    private static function compactionHookPromise(\Closure $run, bool $fork, CancellationToken $cancellation): PromiseInterface
+    private static function compactionHookPromise(\Closure $run, bool $fork, CancellationSource $cancellation): PromiseInterface
     {
         $guarded = static function () use ($run): \SugarCraft\Code\Hooks\HookResult {
             try {
@@ -14618,7 +14618,7 @@ final class Chat implements Model
      * @param ?list<Message> $conversation
      * @return array{id:string,count:int,fingerprint:Context\Compaction\HistoryFingerprint,cmd:\Closure}|null
      */
-    private function buildSummarizationRequest(array $probeHistory, ?string $parkedSubmission, ?CancellationToken $cancellation = null, string $focus = '', bool $background = false, ?array $conversation = null, bool $unattended = false): ?array
+    private function buildSummarizationRequest(array $probeHistory, ?string $parkedSubmission, ?CancellationSource $cancellation = null, string $focus = '', bool $background = false, ?array $conversation = null, bool $unattended = false): ?array
     {
         // Roadmap 2.11: the host's compactions flush the memory too, once per
         // compaction cycle — claimed on the session's context ledger when the
@@ -14660,7 +14660,7 @@ final class Chat implements Model
                 ? \SugarCraft\Code\Host\CompactionService::TRIGGER_MANUAL
                 : \SugarCraft\Code\Host\CompactionService::TRIGGER_AUTO,
             $focus,
-            $cancellation ?? new CancellationToken(),
+            $cancellation ?? CancellationSource::new(),
         );
         $fingerprint = $request['fingerprint'];
         if ($gate === null) {
@@ -14727,7 +14727,7 @@ final class Chat implements Model
      * `/rewind` and the palette's New session action needed no change — none of
      * those three is reachable here.
      *
-     * A {@see CancellationToken} IS created here and armed on the summarization
+     * A {@see CancellationSource} IS created here and armed on the summarization
      * call, so the double-Escape arm in {@see update()} signals cancellation of the
      * provider request as well as abandoning the turn — honouring the token is
      * BEST-EFFORT per the {@see Backend} contract, so a backend that polls it stops,
@@ -14897,7 +14897,7 @@ final class Chat implements Model
         // could want it — and {@see dispatchTurn()} overwrites it with the turn's own
         // token the moment the compaction lands, which is the same hand-off the field
         // already models for `inFlight`.
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $request = $this->buildSummarizationRequest(
             [...$this->history, Message::notice(''), Message::user($inputText)],
             $inputText,

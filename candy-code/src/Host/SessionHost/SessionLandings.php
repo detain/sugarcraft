@@ -16,7 +16,7 @@ use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheHealthWatch;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -237,7 +237,7 @@ trait SessionLandings
         }
 
         $this->generation++;
-        $this->turn = new CancellationToken();
+        $this->turn = CancellationSource::new();
         // C-CTX-2.a: the judge's fork runs under THIS session's sink, the
         // same window rule the ahead-of-need request keeps — its records
         // (a parser warning off the title call, say) are this session's.

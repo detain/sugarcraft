@@ -12,7 +12,7 @@ use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheHealthWatch;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -155,7 +155,7 @@ final class SessionHost
     private array $queue = [];
 
     /** The dispatch in flight, or the token a parked submission holds. */
-    private ?CancellationToken $turn = null;
+    private ?CancellationSource $turn = null;
 
     private int $generation = 0;
 
@@ -1205,7 +1205,7 @@ final class SessionHost
 
         $running = Message::notice($turns->bangRunningNotice($bang));
         $this->history[] = $running;
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $this->turn = $cancellation;
         $generation = ++$this->generation;
         $this->save();
@@ -1436,7 +1436,7 @@ final class SessionHost
 
         $this->history = [...$baseHistory, ...$newTurnMessages];
         $this->estimateAtDispatch = $this->meter()->rawTokens($baseHistory);
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $this->turn = $cancellation;
         $generation = ++$this->generation;
 
@@ -1506,7 +1506,7 @@ final class SessionHost
     /**
      * @param PromiseInterface<\SugarCraft\Core\Msg> $promise
      */
-    private function settleWith(PromiseInterface $promise, int $generation, CancellationToken $turn): void
+    private function settleWith(PromiseInterface $promise, int $generation, CancellationSource $turn): void
     {
         $promise->then(function (mixed $msg) use ($generation, $turn): void {
             if ($msg instanceof BackendToolEventsMsg) {
@@ -1695,7 +1695,7 @@ final class SessionHost
      * (newest first, by call id); every event is reported to the runner, which
      * logs the durable ones and tells the listeners.
      */
-    private function fold(?CancellationToken $turn, object $event): void
+    private function fold(?CancellationSource $turn, object $event): void
     {
         // C-SES-4.d: the observation feed comes FIRST — every event this
         // host folds reaches the sink, including the three shapes below

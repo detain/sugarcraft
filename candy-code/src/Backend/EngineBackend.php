@@ -65,6 +65,7 @@ use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Bridges the chat-shell {@see Backend} seam to the full agent engine —
@@ -4294,7 +4295,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * the turn then settles normally, with its reply. A hard cancel
      * (`isCancelled()`) still tears the whole tree down at once.
      */
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, bool $interactive = false, ?callable $onStep = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, bool $interactive = false, ?callable $onStep = null): PromiseInterface
     {
         $interactive = $interactive && $onEvent !== null;
         $deferred = new Deferred();
@@ -5024,7 +5025,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * `$onStep` takes the turn's `step`/`usage` frames (roadmap 1.C-4), as on
      * {@see completeAsync()}.
      */
-    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
+    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
     {
         return $this->completeAsync($history, $onToken, $cancellation, $onEvent, $onReasoning, true, $onStep);
     }
@@ -5091,7 +5092,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      *
      * @return PromiseInterface<Message>
      */
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null, bool $flushMemory = false): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null, bool $flushMemory = false): PromiseInterface
     {
         $deferred = new Deferred();
         self::sweepUnreapedChildren();

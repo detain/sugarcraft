@@ -45,7 +45,7 @@ use SugarCraft\Code\Support\SystemClipboard;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Support\ClipboardImage;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Backend\RemoteBackend;
 use SugarCraft\Code\Agents\AgentManager;

@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Host\Commands;
 
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\BackgroundTickMsg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\TitleSource;
 use SugarCraft\Core\Cmd;
@@ -178,7 +178,7 @@ final class CommandEffect
      *
      * @param \Closure(): PromiseInterface<string|Message> $run
      */
-    public static function occupyTurn(\Closure $run, CancellationToken $cancellation, bool $workflow = true): self
+    public static function occupyTurn(\Closure $run, CancellationSource $cancellation, bool $workflow = true): self
     {
         return new self(CommandEffectKind::OccupyTurn, [
             'run' => $run,
@@ -373,11 +373,11 @@ final class CommandEffect
         return $describe instanceof \Closure ? $describe : null;
     }
 
-    public function cancellation(): ?CancellationToken
+    public function cancellation(): ?CancellationSource
     {
         $cancellation = $this->data['cancellation'] ?? null;
 
-        return $cancellation instanceof CancellationToken ? $cancellation : null;
+        return $cancellation instanceof CancellationSource ? $cancellation : null;
     }
 
     public function isWorkflow(): bool

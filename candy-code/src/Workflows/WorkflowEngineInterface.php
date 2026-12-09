@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Interface for workflow engine implementations.
@@ -18,18 +18,18 @@ use SugarCraft\Code\Backend\CancellationToken;
 interface WorkflowEngineInterface
 {
     /**
-     * @param CancellationToken|null $cancellation Chat's double-Escape flips it
+     * @param CancellationSource|null $cancellation Chat's double-Escape flips it
      *        mid-run. An engine that honours it stops the run (killing the
      *        stage's agents) and returns a {@see WorkflowStatus::Cancelled}
      *        result; one that ignores it simply finishes, and Chat still shows
      *        whatever it returns.
      */
-    public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null): WorkflowResult;
+    public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult;
 
     public function pause(string $workflowId): void;
 
-    /** @param CancellationToken|null $cancellation as {@see run()} */
-    public function resume(string $workflowId, ?CancellationToken $cancellation = null): WorkflowResult;
+    /** @param CancellationSource|null $cancellation as {@see run()} */
+    public function resume(string $workflowId, ?CancellationSource $cancellation = null): WorkflowResult;
 
     public function status(string $workflowId): WorkflowStatus;
 

@@ -19,7 +19,7 @@ use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CacheHealthWatch;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -586,7 +586,7 @@ trait SessionAdmission
      */
     private function park(\Closure $childWork, \Closure $collect, \Closure $inline, \Closure $resume): void
     {
-        $cancellation = new CancellationToken();
+        $cancellation = CancellationSource::new();
         $this->turn = $cancellation;
         $generation = ++$this->generation;
 

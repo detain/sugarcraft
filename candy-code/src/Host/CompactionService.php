@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Host;
 
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Compaction\HistoryFingerprint;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
@@ -39,7 +39,7 @@ use SugarCraft\Code\Util\TokenEstimate;
  * session — so they live here once, and `Chat` keeps only the Msg plumbing:
  * which `mutate()` a route commits, whether a turn is parked behind the
  * summarization (`inFlight`, the `pendingCompactionId` latch, the
- * {@see CancellationToken} the double-Escape arm cancels) and when the parked
+ * {@see CancellationSource} the double-Escape arm cancels) and when the parked
  * turn is dispatched. Chat's methods keep their names as thin delegates where
  * tests and docs cite them.
  *
@@ -1069,7 +1069,7 @@ final class CompactionService
      * @param list<Message> $probeHistory
      * @param ?string $parkedSubmission Rides onto the {@see HistoryCompactedMsg};
      *                                  see that parameter's docblock.
-     * @param ?CancellationToken $cancellation The token the caller armed for THIS
+     * @param ?CancellationSource $cancellation The token the caller armed for THIS
      *                                  request, forwarded to the backend so a
      *                                  cooperative provider can stop the call
      *                                  instead of only stopping the TUI from
@@ -1140,7 +1140,7 @@ final class CompactionService
         ContextCompactor $compactor,
         array $probeHistory,
         ?string $parkedSubmission,
-        ?CancellationToken $cancellation = null,
+        ?CancellationSource $cancellation = null,
         string $focus = '',
         bool $background = false,
         ?array $conversation = null,

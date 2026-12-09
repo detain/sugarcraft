@@ -10,7 +10,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Code\Attachments\ContextMentions;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Backend\SocketSteerInbox;
@@ -1098,7 +1098,7 @@ final class TurnController
         \Closure $childWork,
         \Closure $collect,
         \Closure $inline,
-        CancellationToken $cancellation,
+        CancellationSource $cancellation,
         float $reapBudgetSeconds = self::REAP_BUDGET_SECONDS,
         float $reapPollSeconds = self::REAP_POLL_SECONDS,
     ): PromiseInterface {

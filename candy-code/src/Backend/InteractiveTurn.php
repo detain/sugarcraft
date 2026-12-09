@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Backend;
 
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Opt-in declaration that a {@see Backend} can put a tool-permission ASK
@@ -57,5 +58,5 @@ interface InteractiveTurn extends Backend
      *                               pressure) and each response's usage while
      *                               the turn runs (roadmap 1.C-4); display only
      */
-    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface;
+    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface;
 }

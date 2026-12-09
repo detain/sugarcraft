@@ -8,6 +8,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Offline / development backend. Echoes the last user message
@@ -37,7 +38,7 @@ final class EchoBackend implements Backend
         return Message::assistant($body);
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         return new \React\Promise\Promise(function (callable $resolve, callable $reject) use ($history, $onToken, $cancellation): void {
             if ($cancellation?->isCancelled() === true) {

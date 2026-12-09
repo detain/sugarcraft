@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\App;
 
 use SugarCraft\Core\Msg;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Chat;
@@ -44,7 +44,7 @@ final class BackendToolEventsMsg implements Msg
      *                                event queue for an aborted or superseded
      *                                turn is dropped rather than applied on top
      *                                of whatever the user did since.
-     * @param CancellationToken|null $turn The dispatch this queue settles, as
+     * @param CancellationSource|null $turn The dispatch this queue settles, as
      *                                {@see \SugarCraft\Code\Host\TurnRunner} keyed it (roadmap
      *                                O-2f): carried down the chain so the
      *                                turn's durable `turn.completed` is
@@ -70,7 +70,7 @@ final class BackendToolEventsMsg implements Msg
         public readonly array $events,
         public readonly Message $message,
         public readonly ?int $generation = null,
-        public readonly ?CancellationToken $turn = null,
+        public readonly ?CancellationSource $turn = null,
         public readonly bool $replay = false,
     ) {}
 }

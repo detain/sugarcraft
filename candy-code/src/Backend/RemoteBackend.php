@@ -30,6 +30,7 @@ use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 use SugarCraft\Code\Usage;
 
 use function React\Promise\reject;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * The {@see \SugarCraft\Code\Backend} of a TUI attached to a running
@@ -53,7 +54,7 @@ use function React\Promise\reject;
  *  - `assistant.completed` + `turn.completed` → the reply (an error or a
  *    cancellation on the server rejects).
  *
- * Esc-Esc ({@see CancellationToken::cancel()}) becomes a hard
+ * Esc-Esc ({@see CancellationSource::cancel()}) becomes a hard
  * `session.cancel`, a soft cancel the soft one; a steer is not taken — Chat
  * then sends it as the next prompt, which is where a server turn that could
  * not read it would put it too.
@@ -408,12 +409,12 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         throw new \RuntimeException(self::ONE_SHOT_REFUSAL);
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null): PromiseInterface
     {
         return reject(new \RuntimeException(self::ONE_SHOT_REFUSAL));
     }
 
-    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
+    public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
     {
         $text = null;
         for ($i = \count($history) - 1; $i >= 0; $i--) {
@@ -453,7 +454,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
     private function runTurn(
         string $text,
         ?\Closure $onToken,
-        ?CancellationToken $cancellation,
+        ?CancellationSource $cancellation,
         ?\Closure $onEvent,
         ?\Closure $onReasoning,
         ?\Closure $onStep,
@@ -525,6 +526,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             foreach ([$detachEvents, $detachClose, $detachCancel] as $detach) {
                 if ($detach instanceof \Closure) {
                     $detach();
+                } elseif ($detach instanceof \SugarCraft\Async\Subscription) {
+                    $detach->unsubscribe();
                 }
             }
             if ($softTimer instanceof TimerInterface) {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Methods;
 
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Host\SessionHost;
@@ -380,7 +380,7 @@ final class MediaMethods
                 $run,
                 static fn (string $file): string|false => TurnController::takePayload($file),
                 $run,
-                new CancellationToken(),
+                CancellationSource::new(),
             )->then(static function (): void {
             });
         } else {
@@ -631,7 +631,7 @@ final class MediaMethods
                 $run,
                 static fn (string $file): string|false => TurnController::takePayload($file),
                 $run,
-                new CancellationToken(),
+                CancellationSource::new(),
             )->then(static function (): void {
             });
         } else {

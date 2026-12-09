@@ -19,7 +19,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\StagePreset;
 use SugarCraft\Code\Agents\SubAgent;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookDispatcher;
@@ -447,7 +447,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * stage re-entering {@see run()} on the same call stack — is stopped by
      * the same Esc Esc as the run around it.
      */
-    private ?CancellationToken $runCancellation = null;
+    private ?CancellationSource $runCancellation = null;
 
     /**
      * The pools the current stage is dispatching on, held WEAKLY: a stage
@@ -1232,7 +1232,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @throws WorkflowNotFoundException When the workflow does not exist.
      * @throws WorkflowLoadException When the workflow cannot be loaded.
      */
-    public function run(string $workflowPath, array $context = [], ?CancellationToken $cancellation = null, ?int $budgetTokens = null): WorkflowResult
+    public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
     {
         self::refuseReservedContextKeys($context);
         $workflow = $this->registry->load($workflowPath);
@@ -1262,7 +1262,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * A run nested inside a run that already has a token keeps the outer one.
      */
-    private function underCancellation(?CancellationToken $cancellation, \Closure $run): WorkflowResult
+    private function underCancellation(?CancellationSource $cancellation, \Closure $run): WorkflowResult
     {
         if ($cancellation === null || $this->runCancellation !== null) {
             return $run();
@@ -1276,7 +1276,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         try {
             return $run();
         } finally {
-            $detach();
+            $detach->unsubscribe();
             $this->runCancellation = null;
             $this->dispatchPools = [];
         }
@@ -1448,7 +1448,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @throws \InvalidArgumentException When a context key is reserved (starts with `@`),
      *         or $budgetTokens is below 1.
      */
-    public function runWorkflow(Workflow $workflow, array $context = [], ?CancellationToken $cancellation = null, ?int $budgetTokens = null): WorkflowResult
+    public function runWorkflow(Workflow $workflow, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
     {
         self::refuseReservedContextKeys($context);
 
@@ -1480,7 +1480,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, mixed> $context
      * @throws \InvalidArgumentException When a context key is reserved, or $budgetTokens is below 1.
      */
-    public function runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationToken $cancellation = null, ?int $budgetTokens = null): WorkflowResult
+    public function runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
     {
         self::refuseReservedContextKeys($context);
         if ($budgetTokens !== null && $budgetTokens < 1) {
@@ -1523,7 +1523,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @throws WorkflowLoadException When the stored plan no longer parses.
      * @throws \InvalidArgumentException When a context key is reserved, or $budgetTokens is below 1.
      */
-    public function resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationToken $cancellation = null, ?int $budgetTokens = null): WorkflowResult
+    public function resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
     {
         if ($budgetTokens !== null && $budgetTokens < 1) {
             throw new \InvalidArgumentException("a workflow token budget must be at least 1, got {$budgetTokens}");
@@ -1581,7 +1581,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, mixed> $context
      * @param array<string, mixed> $prior
      */
-    private function runPlanFrom(string $runId, Workflow $workflow, array $context, int $carry, array $prior, ?CancellationToken $cancellation = null): WorkflowResult
+    private function runPlanFrom(string $runId, Workflow $workflow, array $context, int $carry, array $prior, ?CancellationSource $cancellation = null): WorkflowResult
     {
         $this->planRuns[$runId] = true;
         $pauseRequested = false;
@@ -1993,7 +1993,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *                                      drive one run; an ORPHANED record resumes normally).
      * @throws WorkflowNotFoundException   When the workflow definition can no longer be loaded.
      */
-    public function resume(string $workflowId, ?CancellationToken $cancellation = null, ?int $budgetTokens = null): WorkflowResult
+    public function resume(string $workflowId, ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
     {
         $pauseFile = $this->pauseFileFor($workflowId);
 

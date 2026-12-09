@@ -10,6 +10,7 @@ use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ContextOverflow;
 use SugarCraft\Code\Providers\TransientFailure;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * The session's summary backend (roadmap 2.4-2): compaction summaries reuse
@@ -63,12 +64,12 @@ final class CacheReusingSummaryBackend implements Backend, SummarisesWithCache
         return $this->toolless->complete($history, $onToken, $onEvent);
     }
 
-    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationToken $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         return $this->toolless->completeAsync($history, $onToken, $cancellation, $onEvent);
     }
 
-    public function summariseAsync(array $history, string $instruction, ?CancellationToken $cancellation = null): PromiseInterface
+    public function summariseAsync(array $history, string $instruction, ?CancellationSource $cancellation = null): PromiseInterface
     {
         return $this->engine->summariseAsync($history, $instruction, $cancellation)
             ->then(null, fn (\Throwable $error): PromiseInterface => $this->retrySummaryOnce(
@@ -130,7 +131,7 @@ final class CacheReusingSummaryBackend implements Backend, SummarisesWithCache
         \Throwable $error,
         array $history,
         string $instruction,
-        ?CancellationToken $cancellation,
+        ?CancellationSource $cancellation,
     ): PromiseInterface {
         if ($cancellation?->isCancelled() === true) {
             // Nothing may be dispatched on a dead turn; reject as today.

@@ -9,7 +9,7 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\Backend;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\ObservesReasoning;
@@ -80,7 +80,7 @@ use SugarCraft\Code\Tools\BuiltIn\Todo;
  * so a broadcast can never get ahead of what a replay reads. Streaming deltas
  * stay ephemeral: never written, and only built at all when someone listens.
  *
- * A turn is keyed by the dispatch's {@see CancellationToken}, which is unique
+ * A turn is keyed by the dispatch's {@see CancellationSource}, which is unique
  * per dispatch and which the caller already holds for the turn in flight — so
  * the runner adds no state to the model that uses it, and a token's turn
  * record goes when the token does. A token the runner never started (a test
@@ -129,7 +129,7 @@ final class TurnRunner
     /**
      * The turns this runner started and has not yet closed.
      *
-     * @var \WeakMap<CancellationToken, array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}>
+     * @var \WeakMap<CancellationSource, array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}>
      */
     private \WeakMap $turns;
 
@@ -270,7 +270,7 @@ final class TurnRunner
     }
 
     /** The id of the turn $turn dispatched, or null when this runner did not start it. */
-    public function turnIdOf(?CancellationToken $turn): ?string
+    public function turnIdOf(?CancellationSource $turn): ?string
     {
         return $turn === null ? null : ($this->turns[$turn]['turnId'] ?? null);
     }
@@ -377,7 +377,7 @@ final class TurnRunner
         array $history,
         \ArrayObject $inbox,
         int $generation,
-        CancellationToken $cancellation,
+        CancellationSource $cancellation,
         bool $streaming = true,
         ?\Closure $tokenObserver = null,
         ?\Closure $reportObserverFailure = null,
@@ -764,7 +764,7 @@ final class TurnRunner
      * saves the turn's whole final ledger over it. A turn this runner did
      * not start changes nothing.
      */
-    public function observeLedger(?CancellationToken $turn, \SugarCraft\Code\Events\ContextLedgerChanged $event): void
+    public function observeLedger(?CancellationSource $turn, \SugarCraft\Code\Events\ContextLedgerChanged $event): void
     {
         $state = $this->state($turn);
         if ($state === null) {
@@ -860,7 +860,7 @@ final class TurnRunner
      * runner did not start. An applied list is also recorded as the session's
      * durable `todo.updated` event.
      */
-    public function observeTodo(?CancellationToken $turn, ToolFinished $event): ?TodoUpdated
+    public function observeTodo(?CancellationSource $turn, ToolFinished $event): ?TodoUpdated
     {
         $state = $this->state($turn);
         if ($state === null || $event->toolName !== Todo::NAME || $event->result->isError()) {
@@ -930,7 +930,7 @@ final class TurnRunner
     /**
      * `tool.started` for a call whose placeholder the caller just appended.
      */
-    public function recordToolStarted(?CancellationToken $turn, ToolStarted $event, Message $placeholder): void
+    public function recordToolStarted(?CancellationSource $turn, ToolStarted $event, Message $placeholder): void
     {
         $state = $this->state($turn);
         if ($state === null) {
@@ -949,7 +949,7 @@ final class TurnRunner
      * `tool.finished` for a call whose finished $row the caller just wrote,
      * named by the identity its save will keep.
      */
-    public function recordToolFinished(?CancellationToken $turn, ToolFinished $event, Message $row, ?Message $replaced): void
+    public function recordToolFinished(?CancellationSource $turn, ToolFinished $event, Message $row, ?Message $replaced): void
     {
         $state = $this->state($turn);
         if ($state === null) {
@@ -972,7 +972,7 @@ final class TurnRunner
      * cap, a streaming delta. Ephemeral ones are built only when someone
      * listens.
      */
-    public function recordEvent(?CancellationToken $turn, object $event): void
+    public function recordEvent(?CancellationSource $turn, object $event): void
     {
         $state = $this->state($turn);
         if ($state === null) {
@@ -1011,7 +1011,7 @@ final class TurnRunner
      *
      * @internal the settle calls this; a caller reaches it through {@see completeParked()}
      */
-    public function complete(?CancellationToken $turn, Message $reply, bool $failed = false): void
+    public function complete(?CancellationSource $turn, Message $reply, bool $failed = false): void
     {
         MentionIndex::forget();
 
@@ -1051,7 +1051,7 @@ final class TurnRunner
      * still had to fold — called once the last of them is applied, or when
      * the caller drops them as superseded.
      */
-    public function completeParked(?CancellationToken $turn): void
+    public function completeParked(?CancellationSource $turn): void
     {
         $state = $this->state($turn);
         if ($state === null || $state['parked'] === null) {
@@ -1063,7 +1063,7 @@ final class TurnRunner
     }
 
     /** @internal see {@see start()}'s settle */
-    public function park(CancellationToken $turn, Message $reply, bool $failed): void
+    public function park(CancellationSource $turn, Message $reply, bool $failed): void
     {
         if (isset($this->turns[$turn])) {
             $state = $this->turns[$turn];
@@ -1073,7 +1073,7 @@ final class TurnRunner
     }
 
     /** @internal noted from the backend's own callback, so it survives the settle drain */
-    public function markSpendCapped(?CancellationToken $turn): void
+    public function markSpendCapped(?CancellationSource $turn): void
     {
         if ($turn !== null && isset($this->turns[$turn])) {
             $state = $this->turns[$turn];
@@ -1085,7 +1085,7 @@ final class TurnRunner
     /**
      * @param list<Message> $history
      */
-    private function open(CancellationToken $turn, array $history, ?TranscriptStore $transcripts, ?string $sessionId): void
+    private function open(CancellationSource $turn, array $history, ?TranscriptStore $transcripts, ?string $sessionId): void
     {
         $state = [
             'turnId' => 't_' . bin2hex(random_bytes(8)),
@@ -1117,7 +1117,7 @@ final class TurnRunner
     /**
      * @return array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}|null
      */
-    private function state(?CancellationToken $turn): ?array
+    private function state(?CancellationSource $turn): ?array
     {
         return $turn === null ? null : ($this->turns[$turn] ?? null);
     }

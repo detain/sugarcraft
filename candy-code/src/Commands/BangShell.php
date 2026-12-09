@@ -9,7 +9,7 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Code\Background\BackgroundSession;
-use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\BangShellResultMsg;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
@@ -56,7 +56,7 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
  * runs in-process and blocks, never wrong.
  *
  * IT OCCUPIES THE TURN. `Chat` holds `inFlight` for it under its own
- * {@see CancellationToken}, so a prompt typed meanwhile waits behind it (as
+ * {@see CancellationSource}, so a prompt typed meanwhile waits behind it (as
  * behind any turn) and Esc Esc cancels it: the next poll kills the child and
  * every process under it through {@see ProcessContainment::killTreeAsync()}
  * and reaps it on a bounded window, both on the loop. The row comes back as a
@@ -147,7 +147,7 @@ final class BangShell
      * stamped on the Msg so a result for a turn slot already released is
      * recognisably stale.
      */
-    public static function cmd(string $command, string $root, ?CancellationToken $cancellation = null, ?int $generation = null): \Closure
+    public static function cmd(string $command, string $root, ?CancellationSource $cancellation = null, ?int $generation = null): \Closure
     {
         return Cmd::promise(static function () use ($command, $root, $cancellation, $generation): PromiseInterface {
             $deferred = new Deferred();
