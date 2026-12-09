@@ -131,19 +131,25 @@ final class Myers
 
         $ops = '';
         for (; $d >= 1; $d--) {
-            $previous = $trace[$d - 1];
+            $previous = $trace[$d - 1] ?? throw new \LogicException("trace is missing the snapshot for step " . ($d - 1));
             $k = $x - $y;
 
-            // Neighbors are read only for |k| <= d-2 (the boundaries
-            // short-circuit), so both diagonals exist in the previous pass —
-            // a missing key here means the maps desynced; fail loud.
-            if ($k === -$d || ($k !== $d && $previous[$k - 1] < $previous[$k + 1])) {
+            // On a well-formed trace parity plus the boundary short-circuits
+            // put every read in range — but a corrupt snapshot must fail
+            // loud here, never steer the walk on a null-comparison fallback.
+            if ($k === -$d) {
+                $previousK = $k + 1;
+            } elseif ($k === $d) {
+                $previousK = $k - 1;
+            } elseif (
+                self::frontX($previous, $k - 1, $n, $m) < self::frontX($previous, $k + 1, $n, $m)
+            ) {
                 $previousK = $k + 1;
             } else {
                 $previousK = $k - 1;
             }
 
-            $previousX = $previous[$previousK];
+            $previousX = self::frontX($previous, $previousK, $n, $m);
             $previousY = $previousX - $previousK;
 
             while ($x > $previousX && $y > $previousY) {
@@ -167,5 +173,34 @@ final class Myers
         }
 
         return strrev($ops);
+    }
+
+    /**
+     * Read one diagonal's farthest-reaching x from a snapshot, refusing any
+     * value the forward pass could not have produced: a missing key (the
+     * parity/boundary argument above guarantees presence, so absence means a
+     * desynced trace) or an x outside the grid / implying a y outside it —
+     * the "future write" class, where a value beyond the pass's reach would
+     * otherwise reconstruct a path that never existed.
+     *
+     * @param array<int,int> $snapshot
+     */
+    private static function frontX(array $snapshot, int $k, int $n, int $m): int
+    {
+        if (!array_key_exists($k, $snapshot)) {
+            throw new \LogicException("Myers backtrack: frontier snapshot is missing diagonal {$k}");
+        }
+
+        $x = $snapshot[$k];
+        if ($x < 0 || $x > $n) {
+            throw new \LogicException("Myers backtrack: diagonal {$k} holds an impossible x ({$x})");
+        }
+
+        $y = $x - $k;
+        if ($y < 0 || $y > $m) {
+            throw new \LogicException("Myers backtrack: diagonal {$k} holds an impossible y ({$y})");
+        }
+
+        return $x;
     }
 }
