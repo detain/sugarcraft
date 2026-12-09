@@ -1341,7 +1341,8 @@ final class App implements Model
         $rune = $trigger === null ? null : $this->confirmTriggerRune($trigger);
         $widget = $rune === null ? null : Confirm::new($warning)
             ->withAffirmatives([$rune])
-            ->withCancelOnOtherKey(false);
+            ->withCancelOnOtherKey(false)
+            ->withHint(false);
         return $this->withAll(
             pendingConfirm: $key,
             pendingConfirmSet: true,

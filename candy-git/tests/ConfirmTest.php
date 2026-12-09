@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Git\App;
 use SugarCraft\Git\StashEntry;
 use SugarCraft\Git\StashManager;
+use SugarCraft\Widgets\Confirm\Confirm;
 
 /**
  * Audit K6/A3 (2026-11-03 fix wave): discard / branch delete / stash drop were
@@ -259,5 +260,210 @@ final class ConfirmTest extends TestCase
 
         $a = $a->refresh();
         self::assertNull($a->successMessage, 'the re-sync acknowledges it');
+    }
+
+    // ------------------------------------------------- DISC-GIT-1 widget arms
+
+    /**
+     * The trio contract at a widget-routed seat (DISC-GIT-1): the arm carries a
+     * pending sugar-widgets Confirm answering to the trigger's own rune alone,
+     * cancelling on no other key, and viewing as the amber warning verbatim —
+     * the question the old identity gate asked, now asked by a real widget.
+     */
+    private function assertArmWidget(App $app, string $rune): void
+    {
+        $widget = $app->confirmWidget;
+        self::assertInstanceOf(Confirm::class, $widget, 'a Char-triggered arm carries the answer widget');
+        self::assertTrue($widget->isPending(), 'the arm is a question, never a pre-answered prompt');
+        self::assertSame([$rune], $widget->affirmatives(), 'the widget answers to the trigger key alone');
+        self::assertFalse($widget->cancelsOnOtherKey(), 'navigation keeps the arm alive (candy-git-047)');
+        self::assertSame((string) $app->notice, $widget->view(), 'the amber lane is the widget question verbatim (hint off)');
+    }
+
+    public function testEachRemoteVerbArmCarriesTheConfirmWidget(): void
+    {
+        foreach (['f' => 'fetch', 'p' => 'pull', 'P' => 'push'] as $key => $verb) {
+            $g = $this->git();
+            $a = App::start($g);
+            [$a, ] = $a->update(new KeyMsg(KeyType::Char, $key));
+
+            self::assertSame("remote:{$verb}", $a->pendingConfirm);
+            $this->assertArmWidget($a, mb_strtolower($key));
+
+            [$a, ] = $a->update(new KeyMsg(KeyType::Char, $key));
+            self::assertNull($a->confirmWidget, 'executing consumes the widget with the arm');
+        }
+    }
+
+    public function testArmedRemoteKeepsItsWidgetPendingThroughAnIgnoredChord(): void
+    {
+        // A Ctrl chord is not an answer to the question: the arm and its
+        // widget persist exactly as the identity gate persisted through 'j'.
+        $g = $this->git();
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'P'));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'P', ctrl: true));
+
+        self::assertSame('remote:push', $a->pendingConfirm, 'the chord did not answer the arm');
+        $this->assertArmWidget($a, 'p');
+        self::assertFalse($g->pushCalled, 'a chord is not a yes');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Escape, ''));
+        self::assertNull($a->pendingConfirm);
+        self::assertNull($a->confirmWidget, 'cancel drops the trio together (candy-git-002)');
+        self::assertFalse($g->pushCalled);
+    }
+
+    public function testWidgetlessRemoteArmKeepsTheIdentityGateLeg(): void
+    {
+        // Ctrl+first-press arms without a rune the widget could answer to, so
+        // the arm carries no widget and the next press on the same arm answers
+        // by identity — byte-identical to the pre-widget gate.
+        $g = $this->git();
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'f', ctrl: true));
+
+        self::assertSame('remote:fetch', $a->pendingConfirm);
+        self::assertNull($a->confirmWidget, 'a chord trigger carries no widget');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'f'));
+        self::assertTrue($g->fetchCalled, 'the identity leg still executes');
+        self::assertNull($a->pendingConfirm);
+    }
+
+    public function testMarkerSweepArmCarriesTheConfirmWidget(): void
+    {
+        $g = $this->git();
+        $g->conflictedMarkersReturn = ['f.txt'];
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'a'));
+
+        self::assertSame('stageall-markers:f.txt', $a->pendingConfirm);
+        $this->assertArmWidget($a, 'a');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'a', ctrl: true));
+        $this->assertArmWidget($a, 'a');
+        self::assertFalse($g->stageAllCalled, 'the chord did not answer the sweep question');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'a'));
+        self::assertTrue($g->stageAllCalled);
+        self::assertNull($a->confirmWidget);
+    }
+
+    public function testBranchDeleteArmCarriesTheConfirmWidget(): void
+    {
+        $g = $this->git(branches: [
+            ['name' => 'main', 'sha' => 'abc1', 'current' => true],
+            ['name' => 'feature', 'sha' => 'def2', 'current' => false],
+        ]);
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'j'));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'D'));
+
+        self::assertSame('branch:feature', $a->pendingConfirm);
+        $this->assertArmWidget($a, 'd');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'D', ctrl: true));
+        $this->assertArmWidget($a, 'd');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'D'));
+        self::assertSame(['feature'], $g->branchDeletions);
+        self::assertNull($a->confirmWidget);
+    }
+
+    public function testStashDropAndPopArmsCarryTheConfirmWidget(): void
+    {
+        $g = $this->git();
+        $g->stashListResult = [new StashEntry(0, 'cafe4321', 'main', 'wip')];
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'S'));
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'd'));      // drop arm
+        self::assertSame('stash:stash@{0}', $a->pendingConfirm);
+        $this->assertArmWidget($a, 'd');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'd', ctrl: true));
+        $this->assertArmWidget($a, 'd');
+        self::assertSame([], $g->stashDrops);
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'd'));
+        self::assertSame(['stash@{0}'], $g->stashDrops);
+        self::assertNull($a->confirmWidget);
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'p'));      // pop arm
+        self::assertSame('stashpop:stash@{0}', $a->pendingConfirm);
+        $this->assertArmWidget($a, 'p');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'p'));
+        self::assertSame(['stash@{0}'], $g->stashPops);
+        self::assertNull($a->confirmWidget);
+    }
+
+    public function testRevertArmCarriesTheConfirmWidgetAndAnswersOnTheRepeat(): void
+    {
+        $g = $this->logGit();
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Enter, ''));      // opens the read-only commit view
+        self::assertNotNull($a->diffViewer);
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'r'));
+
+        self::assertSame('revert:abc1', $a->pendingConfirm);
+        $this->assertArmWidget($a, 'r');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'r', ctrl: true));
+        $this->assertArmWidget($a, 'r');
+        self::assertSame([], $g->reverts);
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'r'));
+        self::assertSame(['abc1'], $g->reverts);
+        self::assertNull($a->confirmWidget);
+    }
+
+    public function testResetHardArmCarriesTheConfirmWidgetAndAnswersOnTheRepeat(): void
+    {
+        $g = $this->logGit();
+        $a = App::start($g);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Enter, ''));
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'R'));
+
+        self::assertSame('resethard:abc1', $a->pendingConfirm);
+        $this->assertArmWidget($a, 'r');
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'R', ctrl: true));
+        $this->assertArmWidget($a, 'r');
+        self::assertSame([], $g->resetHards);
+
+        [$a, ] = $a->update(new KeyMsg(KeyType::Char, 'R'));
+        self::assertSame(['abc1'], $g->resetHards);
+        self::assertNull($a->confirmWidget);
+    }
+
+    /** A fixture whose log pane has one row and whose commit view answers with a
+     *  real details blob — the shape candy-git-015 opened revert/reset onto. */
+    private function logGit(): FixtureGit
+    {
+        $g = new FixtureGit(
+            [['index_status' => ' ', 'work_status' => 'M', 'path' => 'src/A.php']],
+            [['name' => 'main', 'sha' => 'abc1', 'current' => true]],
+            [['sha' => 'abc1', 'subject' => 'first commit', 'author' => 'Joe Huss', 'ago' => 'now']],
+        );
+        $g->commitDetailsResult = [
+            'commit abc10123456789abcdef0123456789abcdef01234567',
+            'Author: Joe Huss <detain@interserver.net>',
+            '',
+            '    first commit',
+            '---',
+            ' f.php | 1 +',
+            ' 1 file changed, 1 insertion(+)',
+        ];
+
+        return $g;
     }
 }
