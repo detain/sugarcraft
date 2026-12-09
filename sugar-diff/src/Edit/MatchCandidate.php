@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * One place a {@see MatchStage} found `old_string`: the byte span in the file

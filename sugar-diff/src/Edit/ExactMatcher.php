@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * Stage 1: the bytes exactly as given — every non-overlapping occurrence, the

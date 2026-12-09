@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\Tools\Edit;
+namespace SugarCraft\Diff\Tests\Edit;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Tools\Edit\LineWindows;
+use SugarCraft\Diff\Edit\LineWindows;
 
 final class LineWindowsTest extends TestCase
 {

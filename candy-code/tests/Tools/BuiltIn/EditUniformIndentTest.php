@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
-use SugarCraft\Code\Tools\Edit\EditMatcher;
+use SugarCraft\Diff\Edit\EditMatcher;
 
 /**
  * Audit 0.11: an old_string that differs from the file only by ONE indentation

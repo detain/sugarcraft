@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * Stage 3: the same LINES, each compared with its leading and trailing

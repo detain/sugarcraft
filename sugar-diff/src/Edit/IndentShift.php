@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * Places `new_string` where a fuzzy stage matched `old_string`, in the file's

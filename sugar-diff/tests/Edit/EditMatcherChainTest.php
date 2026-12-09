@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\Tools\Edit;
+namespace SugarCraft\Diff\Tests\Edit;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Tools\Edit\BlockAnchorMatcher;
-use SugarCraft\Code\Tools\Edit\EditMatch;
-use SugarCraft\Code\Tools\Edit\EditMatcher;
+use SugarCraft\Diff\Edit\BlockAnchorMatcher;
+use SugarCraft\Diff\Edit\EditMatch;
+use SugarCraft\Diff\Edit\EditMatcher;
 
 /**
  * Roadmap 3.I-1: the fuzzy matcher chain behind Edit, stage by stage.

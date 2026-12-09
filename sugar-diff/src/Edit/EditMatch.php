@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * What {@see EditMatcher} found for one `old_string`: which stage matched, the

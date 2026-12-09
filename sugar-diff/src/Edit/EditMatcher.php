@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * Finds where an Edit's `old_string` lands in a file, one stage at a time,
@@ -38,7 +38,8 @@ namespace SugarCraft\Code\Tools\Edit;
  * every candidate. A unique fuzzy match that is out of all proportion to
  * `old_string` is refused ({@see isDisproportionateMatch()}).
  *
- * Null means no stage matched; {@see EditFailureHints::notFound()} explains why.
+ * Null means no stage matched; the consumer's failure hints (candy-code's
+ * EditFailureHints::notFound()) explain why in terms of the file.
  */
 final class EditMatcher
 {
@@ -148,7 +149,7 @@ final class EditMatcher
 
         if ($ambiguous !== null) {
             [$name, $found] = $ambiguous;
-            $lines = array_map(static fn (MatchCandidate $c): int => EditFailureHints::lineAt($content, $c->offset), $found);
+            $lines = array_map(static fn (MatchCandidate $c): int => self::lineAt($content, $c->offset), $found);
 
             return new EditMatch(
                 $name,
@@ -204,7 +205,7 @@ final class EditMatcher
         MatchCandidate $candidate,
         string $new,
     ): EditMatch {
-        $first = EditFailureHints::lineAt($content, $candidate->offset);
+        $first = self::lineAt($content, $candidate->offset);
         $last = $first + substr_count(rtrim($matched, "\n"), "\n");
 
         return new EditMatch(
@@ -261,5 +262,14 @@ final class EditMatcher
         $text = implode(', ', $shown);
 
         return \count($lines) > \count($shown) ? $text . ' and ' . (\count($lines) - \count($shown)) . ' more' : $text;
+    }
+
+    /**
+     * 1-based line containing $offset. The lib keeps this arithmetic private
+     * because the refusal copy it feeds lives with the consumer, not here.
+     */
+    private static function lineAt(string $content, int $offset): int
+    {
+        return substr_count($content, "\n", 0, $offset) + 1;
     }
 }

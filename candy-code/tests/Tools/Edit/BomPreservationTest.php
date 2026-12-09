@@ -9,7 +9,7 @@ use SugarCraft\Code\Tools\BuiltIn\ApplyPatch;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
-use SugarCraft\Code\Tools\Edit\IndentShift;
+use SugarCraft\Diff\Edit\IndentShift;
 use SugarCraft\Code\Tools\ReadLedger;
 
 /**

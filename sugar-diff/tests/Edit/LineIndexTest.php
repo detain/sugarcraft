@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\Tools\Edit;
+namespace SugarCraft\Diff\Tests\Edit;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Tools\Edit\LineIndex;
+use SugarCraft\Diff\Edit\LineIndex;
 
 final class LineIndexTest extends TestCase
 {

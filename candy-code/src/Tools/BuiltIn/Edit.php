@@ -13,8 +13,8 @@ use SugarCraft\Code\Support\ToolOutputSpill;
 use SugarCraft\Code\Tools\Concerns\BuildsUnifiedDiff;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\Edit\EditFailureHints;
-use SugarCraft\Code\Tools\Edit\EditMatcher;
-use SugarCraft\Code\Tools\Edit\IndentShift;
+use SugarCraft\Diff\Edit\EditMatcher;
+use SugarCraft\Diff\Edit\IndentShift;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
@@ -384,7 +384,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 );
             }
 
-            /** @var \SugarCraft\Code\Tools\Edit\EditMatch $match */
+            /** @var \SugarCraft\Diff\Edit\EditMatch $match */
             $content = $match->applyTo($content);
             if ($match->note !== null) {
                 $notes[] = ($total === 1 ? '' : 'edit ' . ($k + 1) . ': ') . $match->note;

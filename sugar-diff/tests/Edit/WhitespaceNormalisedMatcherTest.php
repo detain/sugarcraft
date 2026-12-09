@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\Tools\Edit;
+namespace SugarCraft\Diff\Tests\Edit;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Tools\Edit\EditMatcher;
-use SugarCraft\Code\Tools\Edit\WhitespaceNormalisedMatcher;
+use SugarCraft\Diff\Edit\EditMatcher;
+use SugarCraft\Diff\Edit\WhitespaceNormalisedMatcher;
 
 final class WhitespaceNormalisedMatcherTest extends TestCase
 {

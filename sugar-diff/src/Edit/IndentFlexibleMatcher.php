@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tools\Edit;
+namespace SugarCraft\Diff\Edit;
 
 /**
  * Stage 2, the roadmap's "indentation-flexible" stage (named `uniform-indent`): the same lines shifted by ONE indentation delta.

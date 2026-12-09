@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\Tools\Edit;
+namespace SugarCraft\Diff\Tests\Edit;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Tools\Edit\EditMatcher;
-use SugarCraft\Code\Tools\Edit\ExactMatcher;
-use SugarCraft\Code\Tools\Edit\MatchStage;
+use SugarCraft\Diff\Edit\EditMatcher;
+use SugarCraft\Diff\Edit\ExactMatcher;
+use SugarCraft\Diff\Edit\MatchStage;
 
 final class ExactMatcherTest extends TestCase
 {

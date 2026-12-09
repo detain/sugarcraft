@@ -19,7 +19,7 @@ use SugarCraft\Code\Tools\Concerns\BuildsUnifiedDiff;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
-use SugarCraft\Code\Tools\Edit\IndentShift;
+use SugarCraft\Diff\Edit\IndentShift;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\PromptGuidance;
 use SugarCraft\Code\Tools\ReadLedger;

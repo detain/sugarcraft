@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\Tools\Edit;
+namespace SugarCraft\Diff\Tests\Edit;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Tools\Edit\MatchCandidate;
+use SugarCraft\Diff\Edit\MatchCandidate;
 
 final class MatchCandidateTest extends TestCase
 {
