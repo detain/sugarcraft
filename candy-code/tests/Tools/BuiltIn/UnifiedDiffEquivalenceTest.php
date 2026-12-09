@@ -120,8 +120,11 @@ final class UnifiedDiffEquivalenceTest extends TestCase
         $this->assertStringNotContainsString('relocateHunkHeaders', $source);
         $this->assertStringNotContainsString('hunkText()', $source);
         $this->assertStringNotContainsString('"--- ', $source);
-        $this->assertStringContainsString('withOldOffset(', $source);
-        $this->assertStringContainsString('unifiedWithLabels(', $source);
+        // Arrow-form needles match the call sites only — the class docblock
+        // cites {@see DiffOptions::withOldOffset()}/{@see Diff::unifiedWithLabels()}
+        // in scope form, which must not keep these legs green on regrowth.
+        $this->assertStringContainsString('->withOldOffset(', $source);
+        $this->assertStringContainsString('$diff->unifiedWithLabels(', $source);
     }
 
     /** @return iterable<string, array{string, string}> */

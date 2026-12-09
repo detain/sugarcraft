@@ -87,7 +87,10 @@ final class PatchParserTest extends TestCase
     {
         $source = (string) file_get_contents(\dirname(__DIR__, 3) . '/src/Tools/Edit/PatchParser.php');
 
-        self::assertStringContainsString('UnifiedScan::isHunkHeader(', $source);
+        // The '$line' leg pins the CALL SITE: the {@see} cite in the docblock
+        // carries the same class::method shape with a bare '()' and must not
+        // keep this census green if the predicate call itself regrows.
+        self::assertStringContainsString('UnifiedScan::isHunkHeader($line', $source);
         self::assertStringNotContainsString("@@ -\\d+", $source);
     }
 
