@@ -1,16 +1,20 @@
 <?php
 
 /**
- * Structural pin for the descriptor the viewer hands to the size
- * ioctl, and for the tty gate in front of it.
+ * Structural pin for how the viewer sizes its viewport.
  *
- * The defect family this guards (recorded in candy-gifview's CALIBER
- * LEARNINGS): casting a PHP stream constant to int yields its RESOURCE ID,
- * not its file descriptor, and the resource ids of the std streams are not
- * their descriptors — a size query built on the cast asks the kernel about
- * the wrong stream and dies on a perfectly good terminal. This viewer must
- * keep spelling descriptor 1 as the literal behind a core stream_isatty
- * gate, exactly like the fixed sibling.
+ * The app used to read terminal geometry through a raw winsize ioctl on
+ * descriptor 1 behind its own stream_isatty() gate. The old pin's whole
+ * subject was the descriptor literal: casting a PHP stream constant to int
+ * yields its RESOURCE ID, not its file descriptor, and the std streams'
+ * resource ids are not their descriptors — a query built on the cast asked
+ * the kernel about the wrong stream (the family recorded in candy-gifview's
+ * CALIBER LEARNINGS). P4-3e retired the hand-rolled ioctl onto the
+ * never-throwing sugar-core Tty facade, so that discipline now lives — and
+ * is pinned — inside sugar-core. What stays app-side: the probe must ride
+ * the facade (no FFI/ioctl failure can reach exit 255 through this frame,
+ * the IMG-01 lesson), the deleted SizeIoctl::query must stay uncalled, and
+ * the gate/catch topology of the rung must survive refactors.
  */
 
 declare(strict_types=1);
@@ -35,13 +39,14 @@ final class SizeQueryDescriptorTest extends TestCase
         return ['bin/candy-image' => $bin, 'src/Cli.php' => $cli];
     }
 
-    public function testTheSizeQueryIsLiteralDescriptorOne(): void
+    public function testTheSizeProbeRidesTheTtyFacade(): void
     {
         $cli = (self::scanTargets())['src/Cli.php'];
 
-        $this->assertStringContainsString('PosixBackend::queryWinsize(1)', $cli);
-        $this->assertStringNotContainsString('queryWinsize((int)', $cli, 'the cast shape names the wrong stream');
-        $this->assertStringNotContainsString('posix_isatty', $cli, 'the gate stays core stream_isatty — no ext-posix symbol in the app');
+        // P4-3e: the facade owns the descriptor literal and the fd trap.
+        $this->assertStringContainsString('new Tty(', $cli, 'viewportCells() must probe through SugarCraft\Core\Util\Tty');
+        $this->assertStringNotContainsString('queryWinsize', $cli, 'the hand-rolled winsize query is retired; the facade owns geometry');
+        $this->assertStringNotContainsString('posix_isatty', $cli, 'the gate stays core PHP — no ext-posix symbol in the app');
     }
 
     public function testTheDeletedSizeIoctlQueryIsNotCalled(): void
@@ -57,25 +62,26 @@ final class SizeQueryDescriptorTest extends TestCase
         $cli = (self::scanTargets())['src/Cli.php'];
 
         $this->assertMatchesRegularExpression(
-            '/stream_isatty\(STDOUT\)[\s\S]{0,120}PosixBackend::queryWinsize\(1\)/',
+            '/new Tty\((\\\\)STDOUT\)[\s\S]{0,200}->isTty\(\)[\s\S]{0,200}->size\(\)/',
             $cli,
-            'the query must sit inside the stream_isatty(STDOUT) branch',
+            'the size read must sit inside the isTty branch of a facade built on STDOUT',
         );
     }
 
     public function testTheQueryIsGuardedByAThrowableCatch(): void
     {
-        // IMG-01 (candy-image-001): queryWinsize throws by contract
-        // (fd-not-tty, rc!=0) and Libc::lib() throws before it on Windows
-        // and FFI-less builds. Raw, each one exits 255 through this frame
-        // and breaches the documented 0/1/2 table — the catch rung is the
-        // difference between a degraded box size and a dead viewer.
+        // IMG-01 (candy-image-001): the retired raw query threw by contract
+        // (fd-not-tty, rc!=0) and the FFI loader threw before it on Windows
+        // and FFI-less builds. Raw, each one exited 255 through this frame
+        // and breached the documented 0/1/2 table. The Tty facade answers
+        // without throwing, but the belt stays: a probe death must still
+        // fall through the ladder, never reach 255 from this rung either.
         $cli = (self::scanTargets())['src/Cli.php'];
 
         $this->assertMatchesRegularExpression(
-            '/try \{[\s\S]{0,80}PosixBackend::queryWinsize\(1\)[\s\S]{0,220}\} catch \((\\\\)Throwable\)/',
+            '/try \{[\s\S]{0,40}new Tty\([\s\S]{0,400}\} catch \((\\\\)Throwable\)/',
             $cli,
-            'the size query must sit inside a try whose catch swallows \\Throwable and falls through the ladder',
+            'the size probe must sit inside a try whose catch swallows \\Throwable and falls through the ladder',
         );
     }
 

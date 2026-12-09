@@ -16,8 +16,8 @@ namespace SugarCraft\CandyImage\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\CandyImage\Cli;
+use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Tty\Kernel32Interface;
-use SugarCraft\Core\Util\Tty\PosixBackend;
 use SugarCraft\Image\Detect;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\Renderer\SymbolMapRenderer;
@@ -765,22 +765,24 @@ final class CliTest extends TestCase
         }
     }
 
-    public function testTheGuardedQueryIsARealThrowSourceAndNeverEscapesTheLadder(): void
+    public function testTheTtySizeProbeKeepsEveryRungInsideTheLadder(): void
     {
         $stashed = $this->stashColumnsLines();
         try {
-            // The hazard is not hypothetical: the callee documents its throw
-            // (fd-not-tty here; Windows/FFI-less hosts throw deeper inside it)
-            // and it fires raw...
-            $threw = false;
-            try {
-                PosixBackend::queryWinsize(1);
-            } catch (\Throwable) {
-                $threw = true;
-            }
-            $this->assertTrue($threw, 'PosixBackend::queryWinsize(1) must throw on the piped phpunit STDOUT — the guard covers a live hazard');
+            // The facade replaces the raw query the old seat stood on (it
+            // threw by contract on fd-not-tty and died deeper on Windows and
+            // FFI-less hosts — the exit-255 family). The app must no longer
+            // call it at all, and must probe through the Tty facade instead.
+            $src = (string) \file_get_contents(__DIR__ . '/../src/Cli.php');
+            $this->assertStringContainsString('new Tty(', $src, 'viewportCells() must probe through SugarCraft\Core\Util\Tty');
+            $this->assertStringNotContainsString('PosixBackend::queryWinsize', $src, 'the raw throwing query must stay out of the app surface');
 
-            // ...yet the app surface never lets it escape: cells land finite.
+            // The facade answers a piped handle without throwing...
+            $tty = new Tty(\STDOUT);
+            $this->assertFalse($tty->isTty(), 'piped phpunit STDOUT is not a tty');
+
+            // ...and the app surface never lets a probe death escape: cells
+            // land finite on the fallback rung.
             $cells = Cli::viewportCells();
             $this->assertGreaterThan(0, $cells[0]);
             $this->assertGreaterThan(0, $cells[1]);
