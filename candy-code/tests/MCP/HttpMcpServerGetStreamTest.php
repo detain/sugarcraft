@@ -25,7 +25,7 @@ use SugarCraft\Code\MCP\McpServerRequests;
  * the fork rules all apply for real); the GET side swaps ONLY the socket
  * connect — the request bytes, the head gate and the chunked SSE decode run
  * for real over a `stream_socket_pair`, the harness shape the legacy sse
- * suite pioneered and {@see \SugarCraft\Code\MCP\SseLineParser} now shares
+ * suite pioneered and {@see \SugarCraft\McpClient\SseLineParser} now shares
  * with it.
  */
 final class HttpMcpServerGetStreamTest extends TestCase

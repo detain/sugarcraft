@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\MCP;
+namespace SugarCraft\McpClient;
 
-use SugarCraft\McpClient\HttpMcpAuthRequiredException;
-use SugarCraft\McpClient\SseStreamDeadlineException;
+use SugarCraft\Async\SseReader;
 
 /**
  * The SSE wire format as one resumable parser: bytes in through a reader
@@ -17,8 +16,17 @@ use SugarCraft\McpClient\SseStreamDeadlineException;
  * matcher — so the legacy SSE transport ({@see SseMcpServer}) and Streamable
  * HTTP's `text/event-stream` replies share ONE parser instead of minting a
  * second copy that drifts. The extraction is byte-behavioural: the framing
- * rules below carry the original's measurements and reasons, and
+ * rules carry the original's measurements and reasons, and
  * `HttpMcpServer`'s existing tests pass against this class untouched.
+ *
+ * P3-7 moved this class into sugar-mcp-client and handed the line/field
+ * state machine itself to {@see SseReader} (sugar-async) — the SAME framer
+ * the JSON-RPC line transports use — with no line cap, reproducing the old
+ * unbounded framing loop byte-for-byte; the differential pins in
+ * `SseLineParserDifferentialTest` are what "reproducing" means. Everything
+ * else — the stream-mode socket machinery, the head gates, the chunked
+ * decode, the hostile-flood bound and the wait deadline — stays here,
+ * verbatim, because it is transport policy, not SSE framing.
  *
  * TWO CONSTRUCTION MODES (C-MCP-3.c). Closure mode — the original — is fed
  * by the caller: the http transport hands it a Guzzle `StreamInterface`
@@ -53,10 +61,11 @@ final class SseLineParser
     /** The media type the persistent GET is opened with and demanded back. */
     public const STREAM_ACCEPT = 'text/event-stream';
 
-    private string $buffer = '';
+    /** The shared line/field framer (unbounded cap: the old loop had none). */
+    private readonly SseReader $framer;
 
-    /** @var array{event: string, data: list<string>} */
-    private array $state = ['event' => '', 'data' => []];
+    /** @var list<array{event: string, data: string}> events dispatched by the last feed, not yet handed out */
+    private array $eventQueue = [];
 
     private bool $atEnd = false;
 
@@ -102,6 +111,7 @@ final class SseLineParser
      */
     public function __construct(private readonly ?\Closure $read = null)
     {
+        $this->framer = new SseReader();
     }
 
     /**
@@ -275,21 +285,22 @@ final class SseLineParser
     public function nextEvent(): ?array
     {
         while (true) {
-            $event = $this->dispatchCompleteLines();
-            if ($event !== null) {
-                return $event;
+            if ($this->eventQueue !== []) {
+                return array_shift($this->eventQueue);
             }
 
             if ($this->atEnd) {
-                // The buffer now holds only an unterminated tail line, if any:
-                // feed it (its fields join the pending state), then dispatch.
-                if ($this->buffer !== '') {
-                    $line = $this->buffer;
-                    $this->buffer = '';
-                    $this->consumeLine($line);
+                // end() is the old tail flush in one call: it closes a held
+                // CR, consumes the unterminated tail line, and dispatches the
+                // pending event — then answers empty forever, exactly like
+                // the old sticky end-of-stream dispatch.
+                if ($this->finalDispatched) {
+                    return null;
                 }
+                $this->finalDispatched = true;
+                $this->eventQueue = $this->framer->end();
 
-                return $this->finalFlush();
+                continue;
             }
 
             $chunk = $this->read !== null ? ($this->read)() : $this->readStreamChunk();
@@ -297,7 +308,7 @@ final class SseLineParser
                 $this->atEnd = true;
                 continue;
             }
-            $this->buffer .= $chunk;
+            $this->eventQueue = $this->framer->feed($chunk);
         }
     }
 
@@ -372,90 +383,6 @@ final class SseLineParser
         }
 
         return null;
-    }
-
-    /**
-     * Consume every fully terminated line currently in the buffer.
-     *
-     * @return array{event: string, data: string}|null
-     */
-    private function dispatchCompleteLines(): ?array
-    {
-        while (preg_match('/\r\n|\n|\r/', $this->buffer, $m, PREG_OFFSET_CAPTURE) === 1) {
-            [$terminator, $offset] = $m[0];
-            // A lone CR at the very end may be the first half of a CRLF split
-            // across reads — wait for the next chunk to decide. Once the
-            // stream has ended there is no next chunk, and the CR is a
-            // terminator on its own.
-            if ($terminator === "\r" && $offset === strlen($this->buffer) - 1 && !$this->atEnd) {
-                return null;
-            }
-            $line = substr($this->buffer, 0, $offset);
-            $this->buffer = (string) substr($this->buffer, $offset + strlen($terminator));
-
-            $event = $this->consumeLine($line);
-            if ($event !== null) {
-                return $event;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Feed one SSE line into the event being assembled; return the completed
-     * event when a blank line dispatches one that carries data.
-     *
-     * @return array{event: string, data: string}|null
-     */
-    private function consumeLine(string $line): ?array
-    {
-        if ($line === '') {
-            $event = $this->state['event'];
-            $data = $this->state['data'];
-            $this->state = ['event' => '', 'data' => []];
-
-            if ($data === []) {
-                return null;
-            }
-
-            return ['event' => $event, 'data' => implode("\n", $data)];
-        }
-
-        if ($line[0] === ':') {
-            return null; // comment / keep-alive
-        }
-
-        $colon = strpos($line, ':');
-        $field = $colon === false ? $line : substr($line, 0, $colon);
-        $value = $colon === false ? '' : substr($line, $colon + 1);
-        if (str_starts_with($value, ' ')) {
-            $value = substr($value, 1);
-        }
-
-        if ($field === 'data') {
-            $this->state['data'][] = $value;
-        } elseif ($field === 'event') {
-            $this->state['event'] = $value;
-        }
-
-        return null;
-    }
-
-    /**
-     * The end-of-stream dispatch of a pending event, ONCE. Subsequent calls
-     * answer null forever — end of stream is sticky.
-     *
-     * @return array{event: string, data: string}|null
-     */
-    private function finalFlush(): ?array
-    {
-        if ($this->finalDispatched) {
-            return null;
-        }
-        $this->finalDispatched = true;
-
-        return $this->consumeLine('');
     }
 
     // ------------------------------------------------------------------

@@ -11,6 +11,7 @@ use Psr\Http\Message\StreamInterface;
 use SugarCraft\McpClient\ArgumentShape;
 use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\McpClient\RequestIdSequence;
+use SugarCraft\McpClient\SseLineParser;
 use SugarCraft\McpClient\SseStreamDeadlineException;
 
 /**

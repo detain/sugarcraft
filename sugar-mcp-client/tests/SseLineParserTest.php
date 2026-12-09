@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace SugarCraft\Code\Tests\MCP;
+namespace SugarCraft\McpClient\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\MCP\SseLineParser;
+use SugarCraft\McpClient\SseLineParser;
 
 /**
  * MCP-4: the hoisted SSE framing parser, pinned as a unit.
@@ -179,5 +179,91 @@ final class SseLineParserTest extends TestCase
 
         self::assertSame($stringEcho, SseLineParser::matchReply([$stringEcho], 0), 'owner mints int 0; a server echoing "0" still matches');
         self::assertNull(SseLineParser::matchReply([$stringEcho], 1));
+    }
+
+    /**
+     * P3-7: the hostile-flood bound (moved here verbatim with the stream
+     * reader) was carried by this parser in the host suite but never unit-
+     * pinned at this seam; the mutation M3 probe proved a neutered budget
+     * check changed NOTHING observable. This test feeds a raw-socket stream
+     * past MAX_STREAM_BYTES_PER_WAIT through the public reader seam the
+     * transports ride, and refuses were it not refused.
+     */
+    public function testAStreamCarryingPastThePerWaitBoundIsRefusedAsFlood(): void
+    {
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        self::assertIsResource($pair[0]);
+        self::assertIsResource($pair[1]);
+        [$mine, $peer] = $pair;
+
+        $block = str_repeat('x', 8192);
+        // One byte UNDER the bound must flow: the loop tops out below the cap,
+        // and the very next read is the refusal. 8192-byte reads drain each
+        // write immediately, so the socket pair never backs up.
+        $writes = intdiv(8388608, 8192);
+
+        $parser = $this->openStreamParserOver($mine, $peer);
+        $parser->beginWait(30.0, 'the flood probe');
+        try {
+            for ($i = 0; $i < $writes; $i++) {
+                $this->writeAll($peer, $block);
+                self::assertSame(8192, strlen($parser->readStreamChunk()));
+            }
+
+            $this->writeAll($peer, $block);
+            $failure = null;
+            try {
+                $parser->readStreamChunk();
+            } catch (\RuntimeException $e) {
+                $failure = $e->getMessage();
+            }
+            self::assertNotNull($failure, 'a stream past the per-wait bound must refuse, not buffer on');
+            self::assertStringContainsString('refusing to buffer an unbounded flood', $failure);
+            self::assertStringContainsString('MCP server flood', $failure, 'the refusal names the refusing server, like every other stream refusal');
+
+            // A fresh wait restarts the bound — that is the whole design of
+            // the per-wait counter (an idle tick never accumulates across waits).
+            $parser->endWait();
+            $parser->beginWait(30.0, 'after reset');
+            $this->writeAll($peer, $block);
+            self::assertSame(8192, strlen($parser->readStreamChunk()), 'endWait/beginWait must reset the flood counter');
+            $parser->endWait();
+        } finally {
+            $socket = $parser->detachSocket();
+            if (is_resource($socket)) {
+                fclose($socket);
+            }
+            fclose($peer);
+        }
+    }
+
+    /**
+     * @param resource $mine
+     * @param resource $peer
+     */
+    private function openStreamParserOver($mine, $peer): SseLineParser
+    {
+        $this->writeAll($peer, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n");
+
+        return SseLineParser::openEventStream(
+            'http://127.0.0.1:7/mcp',
+            'flood',
+            [],
+            static fn (string $scheme, string $host, int $port, float $timeoutSeconds) => $mine,
+        );
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function writeAll($handle, string $bytes): void
+    {
+        $written = 0;
+        $length = strlen($bytes);
+        while ($written < $length) {
+            $part = fwrite($handle, substr($bytes, $written));
+            self::assertGreaterThan(0, $part, 'a socket-pair write never returns 0 on a draining peer');
+            $written += $part;
+        }
     }
 }
