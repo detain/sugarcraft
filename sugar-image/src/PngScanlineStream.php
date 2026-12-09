@@ -87,6 +87,7 @@ final class PngScanlineStream
         private readonly bool $wantLines,
         private readonly int $budget,
         private readonly int $rowBudget,
+        private readonly bool $apngFrame,
     ) {
         $inflate = inflate_init(ZLIB_ENCODING_DEFLATE);
         if ($inflate === false) {
@@ -113,13 +114,15 @@ final class PngScanlineStream
      * @param \Closure(int, string, int, int): void $onRow  called once per
      *        scanline with the filter byte, the filtered row bytes (an empty
      *        string when $wantLines is false), the pass and the row index
+     * @param bool $apngFrame  the run is one APNG frame's fdAT data: its length
+     *        refusal names the APNG key instead of the PNG IDAT one
      * @throws \InvalidArgumentException when the inflated size would not fit in int
      */
-    public static function open(int $width, int $height, int $bitsPerPixel, bool $interlaced, \Closure $onRow, bool $wantLines = true, int $budget = PHP_INT_MAX, int $rowBudget = PHP_INT_MAX): self
+    public static function open(int $width, int $height, int $bitsPerPixel, bool $interlaced, \Closure $onRow, bool $wantLines = true, int $budget = PHP_INT_MAX, int $rowBudget = PHP_INT_MAX, bool $apngFrame = false): self
     {
         $passes = self::passes($width, $height, $bitsPerPixel, $interlaced);
 
-        return new self($passes, self::sizeOf($passes), $onRow, $wantLines, $budget, $rowBudget);
+        return new self($passes, self::sizeOf($passes), $onRow, $wantLines, $budget, $rowBudget, $apngFrame);
     }
 
     /**
@@ -192,10 +195,7 @@ final class PngScanlineStream
 
             $this->received += strlen($out);
             if ($this->received > $this->expected) {
-                throw new \InvalidArgumentException(Lang::t('apng.bad_frame_length', [
-                    'actual'   => $this->received,
-                    'expected' => $this->expected,
-                ]));
+                throw $this->badLength();
             }
             if (!$this->wantLines) {
                 $this->skim($out);
@@ -245,11 +245,21 @@ final class PngScanlineStream
             throw new \InvalidArgumentException(Lang::t('apng.inflate_failed'));
         }
         if ($this->received !== $this->expected) {
-            throw new \InvalidArgumentException(Lang::t('apng.bad_frame_length', [
-                'actual'   => $this->received,
-                'expected' => $this->expected,
-            ]));
+            throw $this->badLength();
         }
+    }
+
+    /**
+     * The refusal for an inflated run whose size does not match the image it
+     * carries: the IDAT run reports the PNG key, an APNG frame's fdAT run the
+     * APNG one.
+     */
+    private function badLength(): \InvalidArgumentException
+    {
+        return new \InvalidArgumentException(Lang::t($this->apngFrame ? 'apng.bad_frame_length' : 'png.bad_idat_length', [
+            'actual'   => $this->received,
+            'expected' => $this->expected,
+        ]));
     }
 
     /**

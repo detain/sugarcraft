@@ -464,6 +464,8 @@ final class ApngDecoder
                 static function (string $row, int $y) use (&$canvas, $canvasW, $fx, $fy, $fw, $blend): void {
                     self::paintRow($canvas, $row, $canvasW, $fx, $fy + $y, $fw, $blend);
                 },
+                // Frame zero's run is the file's IDAT data; later frames' are fdAT.
+                apngFrame: $index !== 0,
             );
             foreach ($frame['pieces'] as [$start, $length]) {
                 $stream->feedRange($bytes, $start, $length);
