@@ -9,7 +9,11 @@ use SugarCraft\DatePicker\EventStore;
 use SugarCraft\DatePicker\Model;
 use SugarCraft\DatePicker\PickerEvent;
 use SugarCraft\Core\KeyType;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseWheelMsg;
 use PHPUnit\Framework\TestCase;
 
 final class ModelTest extends TestCase
@@ -893,5 +897,146 @@ final class ModelTest extends TestCase
 
         /** @phpstan-ignore-next-line callable must return DatePicker */
         $model->withPicker(static fn (DatePicker $p) => 'nope');
+    }
+
+    public function testLeftClickSelectsDayUnderCell(): void
+    {
+        $store = new EventStore();
+        $model = Model::new(new \DateTimeImmutable('2026-05-15'), $store);
+
+        $model->update(new MouseClickMsg(17, 4, MouseButton::Left, MouseAction::Press));
+
+        $rows = array_map(
+            static fn (array $row): array => [$row['type'], $row['payload']],
+            $store->release()
+        );
+        $this->assertSame([
+            [PickerEvent::CURSOR_MOVED, ['index' => 5, 'date' => '2026-05-01']],
+            [PickerEvent::DATE_SELECTED, ['date' => '2026-05-01']],
+        ], $rows);
+    }
+
+    public function testLeftClickUsesTerminalOneBasedCoordinates(): void
+    {
+        $store = new EventStore();
+        $model = Model::new(new \DateTimeImmutable('2026-05-15'), $store);
+
+        $model->update(new MouseClickMsg(17, 5, MouseButton::Left, MouseAction::Press));
+
+        $events = $store->release();
+        $selected = array_values(array_filter(
+            $events,
+            static fn (array $row): bool => $row['type'] === PickerEvent::DATE_SELECTED
+        ));
+        $this->assertCount(1, $selected);
+        $this->assertSame('2026-05-08', $selected[0]['payload']['date']);
+    }
+
+    public function testClickOnChromeIsIgnored(): void
+    {
+        $store = new EventStore();
+        $model = Model::new(new \DateTimeImmutable('2026-05-01'), $store);
+
+        [$next, $cmd] = $model->update(new MouseClickMsg(17, 1, MouseButton::Left, MouseAction::Press));
+
+        $this->assertSame($model->picker(), $next->picker());
+        $this->assertNull($cmd);
+        $this->assertFalse($store->hasEvents());
+    }
+
+    public function testRightButtonClickIsIgnored(): void
+    {
+        $store = new EventStore();
+        $model = Model::new(new \DateTimeImmutable('2026-05-01'), $store);
+
+        [$next, $cmd] = $model->update(new MouseClickMsg(17, 4, MouseButton::Right, MouseAction::Press));
+
+        $this->assertSame($model->picker(), $next->picker());
+        $this->assertNull($cmd);
+        $this->assertFalse($store->hasEvents());
+    }
+
+    public function testWheelMessageIsIgnored(): void
+    {
+        $store = new EventStore();
+        $model = Model::new(new \DateTimeImmutable('2026-05-01'), $store);
+
+        [$next, $cmd] = $model->update(new MouseWheelMsg(17, 4, MouseButton::WheelUp, MouseAction::Press));
+
+        $this->assertSame($model->picker(), $next->picker());
+        $this->assertNull($cmd);
+        $this->assertFalse($store->hasEvents());
+    }
+
+    public function testRefusedClickAnnouncesSelectionRefusal(): void
+    {
+        $store = new EventStore();
+        $picker = DatePicker::new(new \DateTimeImmutable('2026-05-15'))
+            ->withMinDate(new \DateTimeImmutable('2026-05-10'));
+        $model = Model::new(picker: $picker, store: $store);
+
+        $model->update(new MouseClickMsg(1, 5, MouseButton::Left, MouseAction::Press));
+
+        $rows = array_map(
+            static fn (array $row): array => [$row['type'], $row['payload']],
+            $store->release()
+        );
+        $this->assertSame([
+            [PickerEvent::CURSOR_MOVED, ['index' => 7, 'date' => '2026-05-03']],
+            [PickerEvent::SELECTION_REFUSED, ['date' => '2026-05-03', 'reason' => 'out_of_bounds']],
+        ], $rows);
+    }
+
+    public function testRangeClicksWalkStartCompleteRestart(): void
+    {
+        $store = new EventStore();
+        $picker = DatePicker::new(new \DateTimeImmutable('2026-05-01'))->withRangeMode(true);
+        $model = Model::new(picker: $picker, store: $store);
+
+        $model = $model->update(new MouseClickMsg(17, 4, MouseButton::Left, MouseAction::Press))[0];
+        $this->assertSame(
+            [[PickerEvent::RANGE_STARTED, ['date' => '2026-05-01']]],
+            array_map(
+                static fn (array $row): array => [$row['type'], $row['payload']],
+                $store->release()
+            )
+        );
+
+        $model = $model->update(new MouseClickMsg(17, 6, MouseButton::Left, MouseAction::Press))[0];
+        $this->assertSame([
+            [PickerEvent::CURSOR_MOVED, ['index' => 19, 'date' => '2026-05-15']],
+            [PickerEvent::DATE_SELECTED, [
+                'date' => '2026-05-15',
+                'rangeStart' => '2026-05-01',
+                'rangeEnd' => '2026-05-15',
+            ]],
+        ], array_map(
+            static fn (array $row): array => [$row['type'], $row['payload']],
+            $store->release()
+        ));
+
+        $model = $model->update(new MouseClickMsg(17, 5, MouseButton::Left, MouseAction::Press))[0];
+        $this->assertSame([
+            [PickerEvent::CURSOR_MOVED, ['index' => 12, 'date' => '2026-05-08']],
+            [PickerEvent::RANGE_RESTARTED, ['from' => '2026-05-01', 'to' => '2026-05-08']],
+        ], array_map(
+            static fn (array $row): array => [$row['type'], $row['payload']],
+            $store->release()
+        ));
+        $this->assertNull($model->picker()->rangeEnd());
+    }
+
+    public function testKeymapShipsFourteenRowsIncludingMouse(): void
+    {
+        $rows = Model::keymap();
+
+        $this->assertCount(14, $rows);
+        $keys = array_column($rows, 'keys');
+        $this->assertSame($keys, array_values(array_unique($keys)));
+        $this->assertSame('Left click', end($keys));
+        foreach ($rows as $row) {
+            $this->assertIsString($row['action']);
+            $this->assertNotSame('', trim($row['action']));
+        }
     }
 }
