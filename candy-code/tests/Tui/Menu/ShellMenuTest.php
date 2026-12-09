@@ -320,4 +320,67 @@ final class ShellMenuTest extends TestCase
             yield from self::walk($child);
         }
     }
+
+    // ── the rank-45 memo (CC2-CHAT) ─────────────────────────────────────
+
+    public function testTheAssemblyIsMemoizedForRepeatCalls(): void
+    {
+        self::assertSame(
+            ShellMenu::tree(),
+            ShellMenu::tree(),
+            'identical inputs hand back the identical immutable tree — the rebuild the bar paid per dispatch and per render now pays once',
+        );
+    }
+
+    public function testTheMemoKeyIsContentNotArrayIdentity(): void
+    {
+        $rowsA = CommandRegistry::all();
+        $rowsA[] = new CommandSpec(name: 'zzz-memo', description: 'Memo probe', category: 'Session');
+        $rowsB = CommandRegistry::all();
+        $rowsB[] = new CommandSpec(name: 'zzz-memo', description: 'Memo probe', category: 'Session');
+
+        self::assertSame(
+            ShellMenu::tree(rows: $rowsA),
+            ShellMenu::tree(rows: $rowsB),
+            'equal content in distinct array objects shares one assembly',
+        );
+
+        $rowsC = CommandRegistry::all();
+        $rowsC[] = new CommandSpec(name: 'zzz-memo-2', description: 'Memo probe', category: 'Session');
+
+        self::assertNotSame(
+            ShellMenu::tree(rows: $rowsA),
+            ShellMenu::tree(rows: $rowsC),
+            'a renamed row is a different key — a stale tree can never be handed back',
+        );
+    }
+
+    public function testTheMemoSeparatesTheAppAndKeyboardAssemblies(): void
+    {
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model')
+            ->withChat(new Chat());
+
+        self::assertSame(ShellMenu::tree($app), ShellMenu::tree($app), 'each input form is stable on its own');
+        self::assertNotSame(
+            ShellMenu::tree(),
+            ShellMenu::tree($app),
+            'the bare and App trees share projection, never instance — their checks differ by construction',
+        );
+    }
+
+    public function testPaneChecksAndTheMemoKeyShareOneSource(): void
+    {
+        // A structural pin: paneRows reads its check through the same
+        // paneCheck the content key folds in, so the two cannot drift to
+        // disagree about what the tree depends on.
+        $source = file_get_contents((new ReflectionClass(ShellMenu::class))->getFileName()) ?: '';
+        self::assertNotSame('', $source, 'the pinned file must exist to be read');
+
+        self::assertStringContainsString('self::paneCheck($a, $pane)', $source, 'paneRows asks the shared source');
+        self::assertSame(
+            2,
+            substr_count($source, 'self::paneCheck($a, $pane)'),
+            'exactly the paneRows read and the contentKey fold — no third drifted check',
+        );
+    }
 }

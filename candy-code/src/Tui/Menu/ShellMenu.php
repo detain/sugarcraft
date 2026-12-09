@@ -165,12 +165,22 @@ final class ShellMenu
         ],
     ];
 
+    /** Distinct assemblies kept at once before the cache starts over. */
+    private const MEMO_MAX = 16;
+
+    /** @var array<string, MenuTree> content key to assembled tree. */
+    private static array $memo = [];
+
     private function __construct()
     {
     }
 
     /**
      * The bar tree for one frame.
+     *
+     * Assembled once per distinct input (rank 45, CC2-CHAT): the dispatch
+     * and render reads are byte-identical, so a repeat call with the same
+     * rows, panes, icons and titles hands back the same immutable tree.
      *
      * @param list<CommandSpec>|null $rows the registry rows to place; null
      *                                     reads {@see CommandRegistry::all()}
@@ -185,6 +195,13 @@ final class ShellMenu
     public static function tree(?App $a = null, ?array $rows = null): MenuTree
     {
         $rows ??= CommandRegistry::all();
+
+        $key = self::contentKey($a, $rows);
+        $built = self::$memo[$key] ?? null;
+
+        if ($built !== null) {
+            return $built;
+        }
 
         /** @var array<string, CommandSpec> */
         $specs = [];
@@ -242,7 +259,17 @@ final class ShellMenu
             $menus[] = MenuNode::submenu('menu:' . $menuKey, Lang::t(self::TITLES[$menuKey]), $nodes);
         }
 
-        return MenuTree::new($menus);
+        $tree = MenuTree::new($menus);
+
+        if (\count(self::$memo) >= self::MEMO_MAX) {
+            // A bounded cache: a session churning past the cap starts
+            // over rather than growing with every transient key.
+            self::$memo = [];
+        }
+
+        self::$memo[$key] = $tree;
+
+        return $tree;
     }
 
     /**
@@ -332,6 +359,50 @@ final class ShellMenu
     }
 
     /**
+     * The single source of the View > Panes check bit, shared by
+     * {@see paneRows()} and {@see contentKey()} so a memoized tree can
+     * never outlive the state its checks were drawn from.
+     */
+    private static function paneCheck(App $a, Pane $pane): bool
+    {
+        return !$pane->dockable() || $a->isDocked($pane);
+    }
+
+    /**
+     * What the assembled bytes depend on: the registry rows (name and
+     * label), the docked-pane checks when an App is in hand, the
+     * screen-reader icons, and the translated menu and submenu titles.
+     * Same key, same tree — the memo's whole safety argument. (Rank 45,
+     * CC2-CHAT)
+     *
+     * @param list<CommandSpec> $rows
+     */
+    private static function contentKey(?App $a, array $rows): string
+    {
+        $labels = [];
+        foreach ($rows as $spec) {
+            $labels[] = $spec->name . '=' . $spec->label();
+        }
+
+        $panes = $a === null ? '-' : '';
+        if ($a !== null) {
+            foreach (Pane::tabCycle() as $pane) {
+                $panes .= self::paneCheck($a, $pane) ? '1' : '0';
+            }
+        }
+
+        $titles = [];
+        foreach ([self::TITLES, self::SUBS] as $table) {
+            foreach ($table as $langKey) {
+                $titles[] = Lang::t($langKey);
+            }
+        }
+
+        return ($a === null ? 'n' : 'a') . (ScreenReaderMode::enabled() ? 'S' : '-')
+            . '|' . $panes . '|' . implode(',', $titles) . '|' . implode(',', $labels);
+    }
+
+    /**
      * View ▸ Panes ▸: one toggle per tab-cycle pane, checks read off the App.
      * Chat is focus-only but always on screen (the frame's center column,
      * never a dock slot), so its check is on whenever there is an App to ask.
@@ -354,7 +425,7 @@ final class ShellMenu
             $nodes[] = MenuNode::toggle(
                 'pane:' . $pane->value,
                 $pane->label(),
-                $a !== null && (!$pane->dockable() || $a->isDocked($pane)),
+                $a !== null && self::paneCheck($a, $pane),
                 ScreenReaderMode::paneIcon($pane),
                 zone: MenuBar::PANE_TAB_ZONE_PREFIX . $pane->value,
             );
