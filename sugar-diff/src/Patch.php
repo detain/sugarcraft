@@ -1,0 +1,255 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Diff;
+
+use OutOfRangeException;
+
+/**
+ * A parsed unified diff, selectable per hunk.
+ *
+ * Splits a raw unified diff into hunks with the file-header section each
+ * hunk belongs to, so a caller can produce a standalone, git-applyable
+ * patch for one hunk at a time — the per-hunk staging shape the candy-git
+ * viewer drove by hand (its hunk cursor over a pre-split line list). The
+ * hunk-header grammar is the one {@see Reader\UnifiedScan} declares, and
+ * a hunk closes exactly when its declared old/new counts are spent; a
+ * hunk that closes early (truncated capture, beheaded tail) is flagged by
+ * {@see self::truncated()} so staging callers can refuse it.
+ *
+ * Contract (candy-git-073): a patch with no hunks renders the EMPTY
+ * string — a header-only diff has nothing to apply, and emitting the
+ * header alone would hand git-apply a two-line no-op at best.
+ *
+ * {@see self::toPatch()} on the full object rebuilds the input bytes;
+ * selection via {@see self::hunk()} carries the section header with it,
+ * so every selection is self-contained.
+ */
+final class Patch
+{
+    /**
+     * Same grammar as Reader\UnifiedScan::HUNK_HEADER_PATTERN; declared
+     * counts default to 1 when the ",N" part is elided.
+     */
+    private const HEADER_PATTERN = '/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/';
+
+    /**
+     * @param list<list<string>> $sections file-header sections (preamble first)
+     * @param list<array{section: int, body: list<string>, incomplete: bool}> $hunks
+     */
+    private function __construct(
+        private readonly array $sections,
+        private readonly array $hunks,
+    ) {
+    }
+
+    /**
+     * Parse a raw unified diff (string or pre-split list of lines).
+     *
+     * A single trailing newline is not a line of the diff; a trailing
+     * empty element in list input is dropped the same way, so both shapes
+     * of the same bytes parse identically. Content rows are the unified
+     * prefixes (' ', '+', '-' and the blank-line shorthand for elided
+     * context); a '\' row is the no-newline annotation and consumes no
+     * budget, matching what {@see Reader\UnifiedScan} declares.
+     */
+    public static function fromRaw(string|array $lines): self
+    {
+        $rows = \is_string($lines) ? self::split($lines) : $lines;
+        while ($rows !== [] && $rows[\count($rows) - 1] === '') {
+            \array_pop($rows);
+        }
+
+        /** @var list<list<string>> $sections */
+        $sections = [[]];
+        /** @var list<array{section: int, body: list<string>, incomplete: bool}> $hunks */
+        $hunks = [];
+
+        $pending = [];
+        $current = null;
+        $oldLeft = 0;
+        $newLeft = 0;
+
+        foreach ($rows as $row) {
+            if (\preg_match(self::HEADER_PATTERN, $row) === 1) {
+                if ($current !== null) {
+                    self::closeHunk($hunks, $current, $oldLeft, $newLeft);
+                }
+                if ($pending !== []) {
+                    $sections[] = $pending;
+                    $pending = [];
+                }
+                $current = ['section' => \count($sections) - 1, 'body' => [$row]];
+                $oldLeft = self::declared($row, 2, 1);
+                $newLeft = self::declared($row, 4, 1);
+
+                continue;
+            }
+
+            if ($current === null) {
+                if ($hunks === [] && $pending === []) {
+                    // Before the first hunk: preamble bytes, kept verbatim.
+                    $sections[0][] = $row;
+                } else {
+                    // Between hunks: these rows are the next section's file
+                    // header (or trailing junk) and belong to $pending, not
+                    // to the preamble — the next header flushes them.
+                    $pending[] = $row;
+                }
+
+                continue;
+            }
+
+            $first = $row === '' ? ' ' : $row[0];
+            if ($first === ' ' && $oldLeft > 0 && $newLeft > 0) {
+                --$oldLeft;
+                --$newLeft;
+                $current['body'][] = $row;
+
+                continue;
+            }
+            if ($first === '-' && $oldLeft > 0) {
+                --$oldLeft;
+                $current['body'][] = $row;
+
+                continue;
+            }
+            if ($first === '+' && $newLeft > 0) {
+                --$newLeft;
+                $current['body'][] = $row;
+
+                continue;
+            }
+            if ($first === '\\') {
+                $current['body'][] = $row;
+
+                continue;
+            }
+
+            // Anything else closes this hunk and starts a new section,
+            // fail-closed exactly like Reader\UnifiedScan ends a hunk on
+            // an unclaimed marker.
+            self::closeHunk($hunks, $current, $oldLeft, $newLeft);
+            $pending[] = $row;
+        }
+
+        if ($current !== null) {
+            self::closeHunk($hunks, $current, $oldLeft, $newLeft);
+        }
+
+        if ($pending !== []) {
+            $sections[] = $pending;
+        }
+
+        return new self($sections, $hunks);
+    }
+
+    /**
+     * Number of hunks this patch carries.
+     */
+    public function hunks(): int
+    {
+        return \count($this->hunks);
+    }
+
+    /**
+     * Select one hunk, carried with the file-header section it was parsed under.
+     *
+     * @throws OutOfRangeException when the index is outside the parsed hunks
+     */
+    public function hunk(int $index): self
+    {
+        if ($index < 0 || $index >= \count($this->hunks)) {
+            throw new OutOfRangeException("Patch has {$this->hunks()} hunk(s); index {$index} is out of range");
+        }
+
+        return new self($this->sections, [$this->hunks[$index]]);
+    }
+
+    /**
+     * Whether the LAST hunk closed with declared counts still unspent.
+     *
+     * A beheaded tail (truncated capture) reads exactly like one whose
+     * body never arrived; either way the hunk is not a complete change
+     * and a staging caller must not treat it as one.
+     */
+    public function truncated(): bool
+    {
+        if ($this->hunks === []) {
+            return false;
+        }
+
+        return $this->hunks[\count($this->hunks) - 1]['incomplete'];
+    }
+
+    /**
+     * Render the (selected) hunks as a standalone patch.
+     *
+     * Each section header appears at most once and only before a hunk
+     * that lives under it; hunks with no hunks at all render '' (the
+     * candy-git-073 law). Output always ends with a newline.
+     */
+    public function toPatch(): string
+    {
+        if ($this->hunks === []) {
+            return '';
+        }
+
+        $out = '';
+        $emitted = -1;
+        foreach ($this->hunks as $hunk) {
+            if ($hunk['section'] !== $emitted) {
+                $emitted = $hunk['section'];
+                if ($this->sections[$emitted] !== []) {
+                    $out .= \implode("\n", $this->sections[$emitted]) . "\n";
+                }
+            }
+            $out .= \implode("\n", $hunk['body']) . "\n";
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function split(string $text): array
+    {
+        if (\str_ends_with($text, "\n")) {
+            $text = \substr($text, 0, -1);
+        }
+
+        return $text === '' ? [] : \explode("\n", $text);
+    }
+
+    /**
+     * Declared count from a header row: elided ",N" means one line.
+     */
+    private static function declared(string $header, int $group, int $fallback): int
+    {
+        if (\preg_match(self::HEADER_PATTERN, $header, $matches) !== 1) {
+            return $fallback;
+        }
+
+        return ($matches[$group] ?? '') === '' ? $fallback : (int) $matches[$group];
+    }
+
+    /**
+     * @param list<array{section: int, body: list<string>, incomplete: bool}> $hunks
+     * @param array{section: int, body: list<string>}|null $current
+     */
+    private static function closeHunk(array &$hunks, ?array &$current, int $oldLeft, int $newLeft): void
+    {
+        if ($current === null) {
+            return;
+        }
+
+        $hunks[] = [
+            'section' => $current['section'],
+            'body' => $current['body'],
+            'incomplete' => $oldLeft > 0 || $newLeft > 0,
+        ];
+        $current = null;
+    }
+}
