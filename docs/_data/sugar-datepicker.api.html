@@ -109,9 +109,10 @@
 <tr><td><code>__construct(private readonly DatePicker $picker, private readonly ?EventStoreInterface $store = null)</code></td><td>Public constructor — kept as a house exception pending a v2 convergence on private ctors; the docs advertise <code>Model::new()</code> as the entry point (same declared deviation as DatePicker&#039;s ctor note).</td></tr>
 <tr><td><code>static new(?\DateTimeImmutable $time = null, ?EventStoreInterface $store = null, ?DatePicker $picker = null): self</code></td><td>Factory: build a new date-picker model.</td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td>Init returns null — no startup command needed.</td></tr>
-<tr><td><code>update(Msg $msg): array</code></td><td>Handle a KeyMsg, returning [nextModel, optionalCmd].</td></tr>
+<tr><td><code>update(Msg $msg): array</code></td><td>Handle a KeyMsg (or a mouse left-click, P2-11), returning [nextModel, optionalCmd].</td></tr>
 <tr><td><code>view(?int $width = null, ?bool $showWeekNumbers = null): string</code></td><td>Render the grid. Null arguments fall back to the picker&#039;s configured state (withWidth()/withShowWeekNumbers()), so a framework-driven host invoking the argless Core\Model contract gets the configured grid — not a hard-coded 21×9.</td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>No subscriptions needed.</td></tr>
+<tr><td><code>static keymap(): array</code></td><td>P2-11 keymap help as data: every input the Model consumes — keyboard arms and the mouse click seam — in README row order. Hosts render their own help surface (localized if they wish); the widget&#039;s grid bytes never change (library-first: no in-band help overlay).</td></tr>
 <tr><td><code>picker(): DatePicker</code></td><td>Expose the wrapped picker for direct inspection by callers that prefer the imperative API — including month/year navigation reached through <code>goToNextMonth()</code> and friends, which have no dedicated key beyond PageUp/PageDown.</td></tr>
 <tr><td><code>withPicker(callable|DatePicker $picker): self</code></td><td>Swap the wrapped picker, keeping the SAME EventStore instance wired in.</td></tr>
 </tbody>
