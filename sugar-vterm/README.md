@@ -31,6 +31,7 @@ output bytes into a `Terminal` instance.
 - [Parser state machine](#parser-state-machine)
 - [CSI coverage table](#csi-coverage-table)
   - [DECSET/DECRST mode roster (emulator `ModeHandler`)](#decsetdecrst-mode-roster-emulator-modehandler)
+  - [Alt screen guard bracket (emission-side `Mode\AltScreen`)](#alt-screen-guard-bracket-emission-side-modealtscreen)
   - [Line rendition and character sets (`ESC` forms)](#line-rendition-and-character-sets-esc-forms)
 - [OSC coverage](#osc-coverage)
 - [SGR attributes](#sgr-attributes)
@@ -457,6 +458,27 @@ adapter — printable bytes call `CsiHandlerImpl::printable()` (writes
 the cell and defers the wrap at the right margin, exactly like the
 emulator's `ScreenHandler`), and C0 controls (`\b \t \n
 \r`) call the corresponding cursor handler.
+
+### Alt screen guard bracket (emission-side `Mode\AltScreen`)
+
+Everything in this section parses state; the library emits nothing for any of
+these modes. One documented emission exception exists for consumers that must
+bracket a *foreign* byte stream — a replay guard handing a terminal recorded
+output — and it is cataloged, not computed. `Mode\AltScreen` carries the
+DECSCO save/restore pair (`CSI ? 1049 s` saves the DEC private mode settings
+the 1049 family owns, `CSI ? 1049 u` restores them), cursor-show (DECNOP
+`CSI ? 25 h`), the bare SGR reset, and `RESTORE_GUARD` composing
+restore → cursor-show → reset in that order.
+
+Emission only. The parser still treats unmarked `CSI s`/`CSI u` as the
+DECSC/DECRC cursor aliases and routes the private-marked pair to its
+documented no-op (the `?s` savemodes form is not modelled, and `?u` stays
+inert so a kitty query cannot corrupt state — see
+`tests/Handler/CsiSaveRestorePrivateMarkerTest.php`); the emulator's
+`enterAltScreen`/`leaveAltScreen` swap machinery does not consult these
+constants. The DECSET enter/leave forms are orchestrated host-side (sugar-core
+`Ansi::altScreenEnter()`/`Ansi::altScreenLeave()`), and swap-aware rendering on
+the light renderer remains future candy-vcr work.
 
 ### Line rendition and character sets (`ESC` forms)
 
