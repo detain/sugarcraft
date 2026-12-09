@@ -204,6 +204,27 @@ final class LockFile
         $flags = ($this->exclusive ? \LOCK_EX : \LOCK_SH) | \LOCK_NB;
         $deadline = $this->now() + max(0.0, $timeoutSeconds);
         $timer = null;
+        $deferred = self::cancellable($loop, $timer, $handle);
+        $this->attemptAsync($loop, $handle, $flags, $deadline, $deferred, $timer, null);
+
+        return $deferred->promise();
+    }
+
+    /**
+     * The deferred behind {@see tryAcquireAsync()}, whose canceller stops the
+     * poll timer and closes the descriptor, then resolves null.
+     *
+     * $timer and $handle are bound by reference: the poll in
+     * {@see attemptAsync()} writes the timer it arms, and the handle it swaps,
+     * into the same slots, and the canceller must see whatever is current when
+     * it runs. Building the canceller here, where both slots carry their
+     * declared types, is what tells static analysis a timer can be present: in
+     * tryAcquireAsync() the slot is still a bare null when the closure is made.
+     *
+     * @param resource|null $handle
+     */
+    private static function cancellable(LoopInterface $loop, ?TimerInterface &$timer, &$handle): Deferred
+    {
         $deferred = new Deferred(static function () use ($loop, &$timer, &$handle, &$deferred): void {
             if ($timer !== null) {
                 $loop->cancelTimer($timer);
@@ -213,9 +234,8 @@ final class LockFile
             }
             $deferred->resolve(null);
         });
-        $this->attemptAsync($loop, $handle, $flags, $deadline, $deferred, $timer, null);
 
-        return $deferred->promise();
+        return $deferred;
     }
 
     /**
