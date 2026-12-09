@@ -614,7 +614,7 @@ Paths in this table mirror the sugar-dashboard spelling: `X` below means
 
 ## Demos
 
-The demo families: ten renderers · eleven runnable examples · eight CI-recorded
+The demo families: ten renderers · twelve runnable examples · eight CI-recorded
 GIFs. Run one with `php examples/<name>.php` from the `sugar-charts/` directory
 (see [examples/README.md](examples/README.md)). The eight GIFs cover Sparkline,
 BarChart, Heatmap, OHLCChart, Scatter, Picture, TimeSeries and Streamline
