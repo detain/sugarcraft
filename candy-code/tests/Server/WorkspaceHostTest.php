@@ -6,10 +6,12 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Code\Host\RemoteSessionHost;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\ConnectionTarget;
 use SugarCraft\Code\Server\Workspace\Gateway;
+use SugarCraft\Code\Server\Workspace\WorkspaceHostClient;
 use SugarCraft\Code\Server\Workspace\WorkspaceHostProcess;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
@@ -257,6 +259,36 @@ final class WorkspaceHostTest extends TestCase
         self::assertSame([], $this->gateway->hostRoots());
         self::assertFalse(\posix_kill($pid, 0), 'the child was reaped');
         self::assertSame('primary_root', $client->request('workspace.close', ['root' => $this->fixture->root])['error']['data']['kind']);
+    }
+
+    /**
+     * Regression (b57c0588fd): the rejection arm of workspace.close's
+     * server.health probe calls $this->send(), so it must not be a static
+     * closure. A static one threw "Using $this when not in object context"
+     * inside the promise chain and the client was never answered.
+     */
+    public function testARejectedHealthProbeOnCloseAnswersWorkspaceFailed(): void
+    {
+        // A host with no child whose RPC is already closed, so server.health rejects.
+        $rpc = (new \ReflectionClass(RemoteSessionHost::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(RemoteSessionHost::class, 'open'))->setValue($rpc, false);
+        (new \ReflectionProperty(RemoteSessionHost::class, 'closeReason'))->setValue($rpc, 'host connection lost');
+        $hostClass = new \ReflectionClass(WorkspaceHostClient::class);
+        $host = $hostClass->newInstanceWithoutConstructor();
+        $hostClass->getProperty('running')->setValue($host, true);
+        \Closure::bind(function () use ($rpc): void {
+            $this->rpc = $rpc;
+        }, $host, WorkspaceHostClient::class)();
+        (new \ReflectionProperty(Gateway::class, 'hosts'))->setValue($this->gateway, [$this->other => $host]);
+
+        $client = $this->client();
+        $client->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'close-1', 'method' => 'workspace.close', 'params' => ['root' => $this->other]]));
+        self::assertTrue($this->runUntil(static fn (): bool => $client->response('close-1') !== null, 5.0), 'workspace.close was never answered');
+
+        $reply = (array) $client->response('close-1');
+        self::assertSame('workspace_failed', $reply['error']['data']['kind'] ?? null, (string) \json_encode($reply));
+        self::assertStringContainsString('host connection lost', (string) ($reply['error']['message'] ?? ''));
+        self::assertSame([$this->other], $this->gateway->hostRoots(), 'a failed probe does not retire the host');
     }
 
     public function testTheSpawnLineCarriesTheServersSessionSettings(): void
