@@ -433,8 +433,8 @@ final class FileMentions
             // A damaged PNG prefix is image bytes, not text, NUL bytes or not:
             // refuse it rather than attach it as a File with its \x89 lead
             // replaced. Checked on the four lead bytes as well as through
-            // sniffImage(), whose PNG label needs eight bytes: a 4- to 7-byte
-            // file opening with \x89PNG is a damaged PNG too.
+            // sniffImage(), whose PNG label needs a head of 8 bytes or more:
+            // a 4- to 7-byte file opening with \x89PNG is a damaged PNG too.
             $damagedPng = $damagedPng || str_starts_with($head, "\x89PNG");
             $text = $damagedPng ? '' : $head . (string) stream_get_contents($handle, self::TEXT_MAX_BYTES - strlen($head));
         } finally {
