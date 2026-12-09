@@ -7,6 +7,13 @@ namespace SugarCraft\GifView;
 use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Player;
 use SugarCraft\Animation\Renderer;
+use SugarCraft\Cli\CommandSpec;
+use SugarCraft\Cli\Option;
+use SugarCraft\Cli\ParseOptions;
+use SugarCraft\Cli\ParsedArgs;
+use SugarCraft\Cli\UsageError;
+use SugarCraft\Cli\UsageErrorKind;
+use SugarCraft\Cli\ValueType;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
@@ -112,6 +119,283 @@ final class Cli
     }
 
     /**
+     * Ordered scan of the argument slice (P4-3d, sugar-cli era): the first
+     * DECISION token in argv order — help, version, or a positional that
+     * breaks the file/preset/count ladder — carries its 0-based index so the
+     * ordering contract of the old in-loop returns survives: the spec reports
+     * syntax faults position-for-position with this scan.
+     *
+     * @param list<string> $tokens array_slice($argv, 1)
+     * @return array{0: ?int, 1: ?string, 2: list<string>}
+     *         [position, kind(help|version|path), positional tokens seen
+     *         through the fault] or [null, null, []].
+     */
+    private static function decisionScan(array $tokens): array
+    {
+        $hatch = false;
+        $positionals = [];
+
+        foreach ($tokens as $pos => $token) {
+            $isPath = true;
+
+            if (!$hatch) {
+                if ($token === '--') {
+                    $hatch = true;
+
+                    continue;
+                }
+                if ($token === '--help' || $token === '-h') {
+                    return [$pos, 'help', $positionals];
+                }
+                if ($token === '--version' || $token === '-v') {
+                    return [$pos, 'version', $positionals];
+                }
+                $isPath = !(\str_starts_with($token, '--')
+                    || (\str_starts_with($token, '-') && $token !== '-'));
+            }
+
+            if (!$isPath) {
+                continue;
+            }
+
+            // gifview-021: a standalone `--` ends option parsing — later
+            // tokens, even flag-shaped ones, are ordinary paths. The ladder is
+            // identical on both sides of the hatch, exactly like the loop this
+            // scan replaces: first slot the file, second the preset seat,
+            // third or later one too many.
+            $slot = \count($positionals);
+            $positionals[] = $token;
+
+            if ($slot >= 2) {
+                return [$pos, 'path', $positionals];
+            }
+            if ($slot === 1 && !\in_array($token, [Renderer::PRESET_SOLID, Renderer::PRESET_DENSITY], true)) {
+                return [$pos, 'path', $positionals];
+            }
+        }
+
+        return [null, null, $positionals];
+    }
+
+    /**
+     * The sugar-cli spec (P4-3d): option NAMES and value consumption are the
+     * library's; every message, exit code and ordering rule stays the app's
+     * own byte-identical refusal. Values are declared raw Strings on purpose:
+     * parseSecondsLike(), the speed grammar and the locale roster keep
+     * validating them exactly as the old loop did (typing them Int/Float
+     * would move coercion wording, a wider change than this row sanctions).
+     */
+    private static function gifviewSpec(): CommandSpec
+    {
+        return CommandSpec::new('candy-gifview')
+            ->withOption(Option::value('fps')->withType(ValueType::String))
+            ->withOption(Option::value('speed')->withType(ValueType::String))
+            ->withOption(Option::value('duration')->withType(ValueType::String))
+            ->withOption(Option::value('watch-interval')->withType(ValueType::String))
+            ->withOption(Option::value('lang')->withType(ValueType::String))
+            ->withOption(Option::flag('watch'))
+            ->withOption(Option::flag('paused'))
+            ->withOption(Option::flag('help')->withShort('h'))
+            ->withOption(Option::flag('version')->withShort('v'));
+    }
+
+    private static function parseOptions(): ParseOptions
+    {
+        // Short grouping OFF keeps `-ab` one unknown token (the loop never
+        // decomposed short forms); every other knob stays at its default so
+        // dash-shaped values are NOT consumed (--fps --speed refuses with the
+        // same bad_value '' line) and a bare `--` is the hatch. Verified
+        // against sugar-cli in the P4-3d probe (probe-cli2.log).
+        return ParseOptions::new()->withShortGroupingOff();
+    }
+
+    /**
+     * Semantic pass over the value flags: re-derives each raw exactly like the
+     * old loop's eq-split, validates through the untouched app-side
+     * validators, and stops at the FIRST refusal in argv order — returning
+     * [position, message] instead of writing, so the caller can let an
+     * earlier syntax or positional fault win the ordering race. Assigns
+     * $fps/$speed/$speedMax/$duration/$watchInterval by reference on the way.
+     *
+     * @param list<string> $tokens
+     * @param ?float $fps
+     * @param ?float $speed
+     * @param bool $speedMax
+     * @param ?float $duration
+     * @param ?float $watchInterval
+     * @return ?array{0: int, 1: string}
+     */
+    private static function semanticPass(array $tokens, ?float &$fps, ?float &$speed, bool &$speedMax, ?float &$duration, ?float &$watchInterval): ?array
+    {
+        $hatch = false;
+
+        foreach ($tokens as $pos => $token) {
+            if (!$hatch && $token === '--') {
+                $hatch = true;
+
+                continue;
+            }
+            if ($hatch) {
+                continue;
+            }
+
+            foreach (['fps', 'speed', 'duration', 'watch-interval', 'lang'] as $name) {
+                $prefix = '--' . $name;
+
+                if ($token !== $prefix && !\str_starts_with($token, $prefix . '=')) {
+                    continue;
+                }
+
+                if ($name === 'lang') {
+                    // A bare `--lang` answers the shared bad_value '' line,
+                    // byte-identical to the hand-rolled loop's value gate;
+                    // `--lang=CODE` was already resolved (or refused) by the
+                    // pre-scan above, which keeps owning the locale roster.
+                    if ($token === $prefix) {
+                        return [$pos, Lang::t('cli.bad_value', ['flag' => '--lang', 'value' => ''])];
+                    }
+
+                    continue 2;
+                }
+
+                $raw = $token === $prefix ? null : \substr($token, \strlen($prefix) + 1);
+
+                if ($raw === null || $raw === '') {
+                    return [$pos, Lang::t('cli.bad_value', ['flag' => $prefix, 'value' => ''])];
+                }
+
+                if ($name === 'speed') {
+                    if ($raw === self::SPEED_MAX) {
+                        $speedMax = true;
+
+                        continue 2;
+                    }
+                    if (\substr($raw, -3) === 'fps') {
+                        // chicle's Nfps spelling (chicle-options.c:1456-1458): an absolute rate.
+                        $parsed = self::parseSecondsLike(\substr($raw, 0, -3));
+                        if ($parsed === null) {
+                            return [$pos, Lang::t('cli.bad_value', ['flag' => '--speed', 'value' => self::printable($raw)])];
+                        }
+                        $fps = $parsed;
+
+                        continue 2;
+                    }
+                    $parsed = self::parseSecondsLike($raw);
+                    if ($parsed === null) {
+                        return [$pos, Lang::t('cli.bad_value', ['flag' => '--speed', 'value' => self::printable($raw)])];
+                    }
+                    $speed = $parsed;
+
+                    continue 2;
+                }
+
+                $parsed = self::parseSecondsLike($raw);
+                if ($parsed === null) {
+                    return [$pos, Lang::t('cli.bad_value', ['flag' => '--' . $name, 'value' => self::printable($raw)])];
+                }
+
+                match ($name) {
+                    'fps' => $fps = $parsed,
+                    'duration' => $duration = $parsed,
+                    'watch-interval' => $watchInterval = $parsed,
+                    default => null,
+                };
+
+                continue 2;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The positional ladder as a refusal: the fault token is the LAST entry
+     * the scan collected. bad_preset carries the usage tail, too_many does
+     * not — byte-identical to the loop this replaces (gifview-020/021).
+     *
+     * @param list<string> $positionals
+     */
+    private static function positionalRefusal(array $positionals, $stderr): int
+    {
+        $token = \end($positionals);
+        $slot = \count($positionals) - 1;
+
+        if ($slot === 1) {
+            // The preset slot accepts exactly the two documented presets;
+            // anything else is a refusal, not a silent fall back to solid.
+            if (!\in_array($token, [Renderer::PRESET_SOLID, Renderer::PRESET_DENSITY], true)) {
+                \fwrite($stderr, Lang::t('cli.bad_preset', ['preset' => self::printable($token)]) . "\n");
+                \fwrite($stderr, Lang::t('cli.usage') . "\n");
+
+                return 1;
+            }
+
+            return 0;
+        }
+
+        \fwrite($stderr, Lang::t('cli.too_many', ['arg' => self::printable($token)]) . "\n");
+
+        return 1;
+    }
+
+    /**
+     * Map a sugar-cli UsageError onto the app's refusal surface, preserving
+     * every message byte for byte. token() is never populated by sugar-cli,
+     * so option() carries the full token text: the single-dash shapes keep
+     * the loop's old bad_flag path (this front end speaks no short forms
+     * beyond -h/-v, so a short-shaped fault is an unknown option, never a
+     * value complaint) and `--=x` keeps the dedicated empty_flag line.
+     */
+    private static function usageRefusal(UsageError $error, $stderr): int
+    {
+        $option = (string) $error->option();
+
+        if ($option === '--') {
+            \fwrite($stderr, Lang::t('cli.empty_flag') . "\n");
+            \fwrite($stderr, Lang::t('cli.usage') . "\n");
+
+            return 1;
+        }
+
+        if ($error->kind() === UsageErrorKind::UnknownOption
+            && \str_starts_with($option, '-') && !\str_starts_with($option, '--')) {
+            $body = \substr($option, 1);
+            $name = \rtrim(($eq = \strpos($body, '=')) === false ? $body : \substr($body, 0, $eq), '-');
+            \fwrite($stderr, Lang::t('cli.bad_flag', ['flag' => self::printable($name)]) . "\n");
+            \fwrite($stderr, Lang::t('cli.usage') . "\n");
+
+            return 1;
+        }
+
+        if ($error->kind() === UsageErrorKind::UnknownOption) {
+            \fwrite($stderr, Lang::t('cli.bad_flag', ['flag' => self::printable(\substr($option, 2))]) . "\n");
+            \fwrite($stderr, Lang::t('cli.usage') . "\n");
+
+            return 1;
+        }
+
+        if ($error->kind() === UsageErrorKind::MissingValue || $error->kind() === UsageErrorKind::EmptyValue) {
+            \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => $option, 'value' => '']) . "\n");
+
+            return 1;
+        }
+
+        if ($error->kind() === UsageErrorKind::UnexpectedValue) {
+            // The template hardcodes the double dash and the loop passed the
+            // bare name; sugar-cli hands back '--watch', so trim to match.
+            \fwrite($stderr, Lang::t('cli.unexpected_value', ['flag' => \ltrim($option, '-')]) . "\n");
+
+            return 1;
+        }
+
+        // Any other kind: fail loudly rather than mis-refuse silently.
+        \fwrite($stderr, Lang::t('cli.bad_flag', ['flag' => self::printable(\ltrim($option, '-'))]) . "\n");
+        \fwrite($stderr, Lang::t('cli.usage') . "\n");
+
+        return 1;
+    }
+
+    /**
      * Run the viewer front end.
      *
      * @param list<string> $argv full argument vector, script name at index 0
@@ -168,182 +452,84 @@ final class Cli
         $watch = false;
         $watchInterval = null;
         $paused = false;
-        $noMoreFlags = false;
 
-        foreach (\array_slice($argv, 1) as $token) {
-            // gifview-021: a standalone `--` ends option parsing — later
-            // tokens, even ones shaped like flags, are ordinary paths (the
-            // classic escape for a file literally named `-foo.gif`).
-            if (!$noMoreFlags && $token === '--') {
-                $noMoreFlags = true;
+        // P4-3d: option recognition and value consumption moved to sugar-cli
+        // (gifviewSpec); the ORDERING contract, every refusal message and
+        // every exit code are re-implemented byte-for-byte on top of the
+        // parse. Five ordered event candidates compete — help, version,
+        // positional fault (decisionScan), syntax fault (UsageError
+        // position), semantic fault (semanticPass) — and the earliest wins,
+        // exactly as the old loop's immediate returns did.
+        $tokens = \array_slice($argv, 1);
+        [$decisionPos, $decisionKind, $positionals] = self::decisionScan($tokens);
+        $result = self::gifviewSpec()->parse($tokens, [], self::parseOptions());
 
-                continue;
-            }
+        $semanticFault = self::semanticPass($tokens, $fps, $speed, $speedMax, $duration, $watchInterval);
 
-            if (!$noMoreFlags && ($token === '--help' || $token === '-h')) {
+        $events = [];
+
+        if ($decisionKind === 'help' || $decisionKind === 'version' || $decisionKind === 'path') {
+            $events[] = [$decisionPos, $decisionKind];
+        }
+        if ($result instanceof UsageError) {
+            $events[] = [$result->position(), 'spec'];
+        }
+        if ($semanticFault !== null) {
+            $events[] = [$semanticFault[0], 'semantic'];
+        }
+
+        if ($events !== []) {
+            \usort($events, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+
+            $winner = $events[0][1];
+
+            if ($winner === 'help') {
                 \fwrite($stdout, Lang::t('cli.usage') . "\n");
 
                 return 0;
             }
 
-            if (!$noMoreFlags && ($token === '--version' || $token === '-v')) {
+            if ($winner === 'version') {
                 \fwrite($stdout, 'candy-gifview ' . self::runningVersion() . "\n");
 
                 return 0;
             }
 
-            if (!$noMoreFlags && \str_starts_with($token, '--')) {
-                $flag = \substr($token, 2);
-                $raw = null;
-                if (($eq = \strpos($flag, '=')) !== false) {
-                    $raw = \substr($flag, $eq + 1);
-                    $flag = \substr($flag, 0, $eq);
-                }
-
-                if ($flag === '') {
-                    \fwrite($stderr, Lang::t('cli.empty_flag') . "\n");
-                    \fwrite($stderr, Lang::t('cli.usage') . "\n");
-
-                    return 1;
-                }
-
-                if (!\in_array($flag, ['fps', 'speed', 'duration', 'watch', 'watch-interval', 'paused', 'lang'], true)) {
-                    \fwrite($stderr, Lang::t('cli.bad_flag', ['flag' => self::printable($flag)]) . "\n");
-                    \fwrite($stderr, Lang::t('cli.usage') . "\n");
-
-                    return 1;
-                }
-
-                // --watch and --paused are the only bare (value-less) flags.
-                // EVERY `=` form of them — including the empty one — refuses
-                // with unexpected_value: `--watch=` is a value-claim for a
-                // flag that takes none, so arming the watcher from a
-                // shell-expanded empty string was a silent contract break,
-                // not a tolerated spelling (gifview-18 closes the hole). The
-                // value-taking flags below keep their bad_value refusal.
-                if ($flag === 'watch' || $flag === 'paused') {
-                    if ($raw !== null) {
-                        \fwrite($stderr, Lang::t('cli.unexpected_value', ['flag' => $flag]) . "\n");
-
-                        return 1;
-                    }
-                    if ($flag === 'watch') {
-                        $watch = true;
-                    } else {
-                        $paused = true;
-                    }
-                    continue;
-                }
-
-                if ($raw === null || $raw === '') {
-                    \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--' . $flag, 'value' => '']) . "\n");
-
-                    return 1;
-                }
-
-                if ($flag === 'lang') {
-                    // The pre-scan already validated the code against the
-                    // lang roster and applied it (it had to run before the
-                    // first message could format); this seat only stops the
-                    // loop from refusing what `--lang=CODE` means. Bare
-                    // `--lang` died in the bad_value gate above — the same
-                    // answer `--fps` gives without a value.
-                    continue;
-                }
-
-                switch ($flag) {
-                    case 'fps':
-                        $fps = self::parseSecondsLike($raw);
-                        if ($fps === null) {
-                            \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--fps', 'value' => self::printable($raw)]) . "\n");
-
-                            return 1;
-                        }
-                        break;
-                    case 'speed':
-                        if ($raw === self::SPEED_MAX) {
-                            $speedMax = true;
-                            break;
-                        }
-                        if (\substr($raw, -3) === 'fps') {
-                            // chicle's Nfps spelling (chicle-options.c:1456-1458): an absolute rate.
-                            $fps = self::parseSecondsLike(\substr($raw, 0, -3));
-                            if ($fps === null) {
-                                \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--speed', 'value' => self::printable($raw)]) . "\n");
-
-                                return 1;
-                            }
-                            break;
-                        }
-                        $speed = self::parseSecondsLike($raw);
-                        if ($speed === null) {
-                            \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--speed', 'value' => self::printable($raw)]) . "\n");
-
-                            return 1;
-                        }
-                        break;
-                    case 'duration':
-                        $duration = self::parseSecondsLike($raw);
-                        if ($duration === null) {
-                            \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--duration', 'value' => self::printable($raw)]) . "\n");
-
-                            return 1;
-                        }
-                        break;
-                    case 'watch-interval':
-                        $watchInterval = self::parseSecondsLike($raw);
-                        if ($watchInterval === null) {
-                            \fwrite($stderr, Lang::t('cli.bad_value', ['flag' => '--watch-interval', 'value' => self::printable($raw)]) . "\n");
-
-                            return 1;
-                        }
-                        break;
-                }
-                continue;
+            if ($winner === 'path') {
+                return self::positionalRefusal($positionals, $stderr);
             }
 
-            // A lone `-` is the conventional stdin spelling, but this viewer
-            // has no stdin intake at all — it only ever opens a named file
-            // (an unbounded stream would also slip past the size gate) — so
-            // the dash-only token keeps its exemption here: it is treated as
-            // an ordinary path and fails at the engine with the honest
-            // could-not-play line (gifview-019 pins it).
-            //
-            // Any other dash-prefixed token (-fps=10, -x) is not a short form
-            // this front end speaks: refuse it as an unknown option rather
-            // than silently feeding it to the positional ladder as a path.
-            // The display normalizes to --name form: the cli.bad_flag template
-            // hardcodes the double dash, so `-fps=10` echoes as
-            // `unknown option --fps` (pinned by CliTest's single-dash refusal).
-            if (!$noMoreFlags && \str_starts_with($token, '-') && $token !== '-') {
-                $body = \substr($token, 1);
-                $name = \rtrim(($eq = \strpos($body, '=')) === false ? $body : \substr($body, 0, $eq), '-');
-                \fwrite($stderr, Lang::t('cli.bad_flag', ['flag' => self::printable($name)]) . "\n");
-                \fwrite($stderr, Lang::t('cli.usage') . "\n");
-
-                return 1;
+            if ($winner === 'spec') {
+                return self::usageRefusal($result, $stderr);
             }
 
-            if ($path === null) {
-                $path = $token;
-                continue;
-            }
-            if ($presetToken === null) {
-                // The preset slot accepts exactly the two documented presets;
-                // anything else is a refusal, not a silent fall back to solid.
-                if (!\in_array($token, [Renderer::PRESET_SOLID, Renderer::PRESET_DENSITY], true)) {
-                    \fwrite($stderr, Lang::t('cli.bad_preset', ['preset' => self::printable($token)]) . "\n");
-                    \fwrite($stderr, Lang::t('cli.usage') . "\n");
-
-                    return 1;
-                }
-                $presetToken = $token;
-                continue;
-            }
-
-            \fwrite($stderr, Lang::t('cli.too_many', ['arg' => self::printable($token)]) . "\n");
+            \fwrite($stderr, $semanticFault[1] . "\n");
 
             return 1;
+        }
+
+        // Clean parse: read the wired state. Values that sugar-cli accepted
+        // but the app must still validate (empty strings included) were
+        // already refused by the semantic pass; anything it answered with a
+        // raw string was validated by that same pass on its own token text,
+        // preserving last-write-wins.
+        $args = $result;
+        $watch = $args->has('watch');
+        $paused = $args->has('paused');
+
+        // P4-3d D0 note: locale ownership is UNCHANGED from the hand-rolled
+        // loop — the pre-scan above resolves every `--lang=CODE` before the
+        // first message prints, and a bare `--lang` is refused by the
+        // semantic pass with the shared bad_value '' line. sugar-cli's
+        // space-form consumption therefore never reaches a locale here; the
+        // spec declares lang so `--lang=de`-shaped tokens are recognised
+        // syntax, and the parse's ParsedArgs lang value is intentionally
+        // ignored (the eq form was already applied or refused upstream).
+        if (\count($positionals) >= 1) {
+            $path = $positionals[0];
+        }
+        if (\count($positionals) >= 2) {
+            $presetToken = $positionals[1];
         }
 
         if ($path === null) {

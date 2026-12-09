@@ -335,13 +335,66 @@ final class CliTest extends TestCase
     {
         // The pre-scan only consumes `--lang=`; a bare --lang reaches the
         // loop and answers like --fps without a value — one message family
-        // for "this flag wants something after the =".
+        // for "this flag wants something after the =". P4-3d D0: sugar-cli
+        // would consume the next token as a space-form value, but the
+        // semantic pass refuses the bare flag at its own position first,
+        // so this contract is byte-preserved across the argv migration.
         [$stdout, $stderr] = self::pipes();
 
         $exit = Cli::main(['candy-gifview', '--lang', 'whatever.gif'], $stdout, $stderr);
 
         $this->assertSame(1, $exit);
         $this->assertStringContainsString('invalid value', self::drain($stderr));
+    }
+
+    public function testSpaceFormValueFlagsKeepTheLegacyRefusal(): void
+    {
+        // P4-3d D0 pin: `--fps 10` still answers the shared bad_value ''
+        // line at the flag's position, exactly like the hand-rolled loop;
+        // sugar-cli's space-form consumption is overridden by the pass.
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', 'x.gif', '--fps', '10'], $stdout, $stderr);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('invalid value', self::drain($stderr));
+        $this->assertSame('', self::drain($stdout));
+    }
+
+    public function testHelpWinsAgainstALaterFault(): void
+    {
+        // The decision scan mirrors the old loop's immediate return: the
+        // FIRST interesting token decides, so help precedes a later fault.
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', '--help', '--bogus'], $stdout, $stderr);
+
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('usage:', self::drain($stdout));
+        $this->assertSame('', self::drain($stderr));
+    }
+
+    public function testFaultWinsAgainstALaterHelp(): void
+    {
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', '--bogus', '--help'], $stdout, $stderr);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('unknown option', self::drain($stderr));
+        $this->assertSame('', self::drain($stdout));
+    }
+
+    public function testHatchPositionalsClimbTheSameLadder(): void
+    {
+        // Post-hatch tokens are paths (gifview-021); the third one is one
+        // too many even when the second is a legitimate preset.
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', 'a.gif', '--', 'solid', 'c'], $stdout, $stderr);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString("unexpected argument 'c'", self::drain($stderr));
     }
 
     public function testLangAfterTheEndOfOptionsHatchIsAnOrdinaryPath(): void

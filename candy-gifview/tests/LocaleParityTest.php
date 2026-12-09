@@ -182,21 +182,29 @@ final class LocaleParityTest extends TestCase
     {
         $src = self::cliSource();
 
-        self::assertSame(
-            1,
-            preg_match("/in_array\(\\\$flag, \[([^\]]+)\], true\)/", $src, $allow),
-            'the accepted-flag allow-list shape changed — update the derivation, not the roster',
+        // P4-3d (sugar-cli era): the old hand-rolled `in_array($flag, [...],
+        // true)` allow-list and `case 'fps':` value switch are gone; the
+        // gifviewSpec Option declarations are now the single source of
+        // accepted names. The derivation follows them — the roster contract
+        // (usage lines naming every accepted flag) is unchanged.
+        preg_match_all("/Option::(?:value|flag)\('([a-z-]+)'\)/", $src, $allow);
+        $names = $allow;
+        self::assertGreaterThanOrEqual(
+            9,
+            count($names[1]),
+            'the accepted-flag spec shape changed — update the derivation, not the roster',
         );
-        preg_match_all("/'([a-z-]+)'/", $allow[1], $names);
 
         preg_match_all("/=== '--([a-z-]+)'/", $src, $short);
         self::assertGreaterThanOrEqual(2, count($short[1]), 'the --help/--version literals went unhidden');
 
-        preg_match_all("/case '([a-z-]+)':/", $src, $valueCases);
+        preg_match_all("/Option::value\('([a-z-]+)'\)/", $src, $valueCases);
         $takesValue = array_intersect($names[1], $valueCases[1]);
-        // P3-2c: --watch-interval joins the value-taking roster; a new
-        // value flag must flip this count in-step, never sit uncounted.
-        self::assertCount(4, $takesValue, 'exactly fps/speed/duration/watch-interval consume values');
+        // P3-2c: --watch-interval joined the value-taking roster; P4-3d adds
+        // lang (declared Option::value so `--lang=` is spec-recognised — the
+        // locale roster itself still lives in the pre-scan). A new value
+        // flag must flip this count in-step, never sit uncounted.
+        self::assertCount(5, $takesValue, 'exactly fps/speed/duration/watch-interval/lang consume values');
 
         $spellings = [];
         foreach ($names[1] as $flag) {
