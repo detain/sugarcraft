@@ -30,15 +30,24 @@ final class PngPixels
     private const SIGNATURE = "\x89PNG\r\n\x1a\n";
 
     /**
-     * The only chunks {@see chunks()} yields with a `data` copy: the headers
-     * a reader parses (IHDR, PLTE, tRNS, acTL, fcTL), each a few hundred bytes
-     * at most in a valid stream. Every other chunk, the image data and any
+     * The only chunks {@see chunks()} yields with a `data` copy, each mapped
+     * to the largest payload a valid stream gives it: the headers a reader
+     * parses (IHDR, PLTE, tRNS, acTL, fcTL). One past its maximum is malformed
+     * and is not copied either, so its reader sees an empty `data` beside the
+     * real `length` and refuses it. Every other chunk, the image data and any
      * ancillary chunk alike, is CRC-checked a slice at a time and yielded by
      * offset only, so a large chunk is never copied whole.
      *
      * @internal
      */
-    public const COPIED_CHUNKS = ['IHDR' => true, 'PLTE' => true, 'tRNS' => true, 'acTL' => true, 'fcTL' => true];
+    public const COPIED_CHUNKS = ['IHDR' => 13, 'PLTE' => 768, 'tRNS' => 256, 'acTL' => 8, 'fcTL' => 26];
+
+    /**
+     * The largest tRNS payload each color type allows (ISO 15948 §11.3.2.1):
+     * one alpha per palette entry, one 16-bit gray sample, or one 16-bit RGB
+     * triple. Gray+alpha and RGBA carry their own alpha and take no tRNS.
+     */
+    private const TRNS_MAX_BYTES = [0 => 2, 2 => 6, 3 => 256, 4 => 0, 6 => 0];
 
     /** Bytes of a streamed chunk hashed per CRC update. */
     private const CRC_SLICE_BYTES = 65536;
@@ -143,7 +152,7 @@ final class PngPixels
                     if ($stream === null) {
                         [$width, $height, $channels, $colorType] = $ihdr;
                         $palette = $plte === null ? [] : self::parsePalette([$plte]);
-                        $alpha = $trns === null ? [] : self::parseTrns([$trns]);
+                        $alpha = $trns === null ? [] : self::parseTrns([$trns], $colorType);
                         if ($colorType === 3 && $palette === []) {
                             return null;
                         }
@@ -246,8 +255,10 @@ final class PngPixels
      * walk stops after IEND, or at the end of the bytes when there is none.
      *
      * Only the header chunks a reader parses ({@see COPIED_CHUNKS}) carry their
-     * `data`. Every other chunk, the image data (IDAT, fdAT) and any ancillary
-     * chunk, is yielded with an empty `data`: its payload is CRC-checked a
+     * `data`, and only within their spec maximum: past it a header chunk is
+     * streamed like the rest and yields an empty `data`. Every other chunk,
+     * the image data (IDAT, fdAT) and any ancillary chunk, is yielded with an
+     * empty `data`: its payload is CRC-checked a
      * slice at a time and read back from $bytes by `start` and `length`
      * ({@see PngScanlineStream::feedRange()}), so a PNG whose image data or
      * ancillary chunk is one large chunk is never copied whole.
@@ -283,7 +294,7 @@ final class PngPixels
                 throw new \InvalidArgumentException(Lang::t('apng.truncated'));
             }
 
-            $streamed = !isset(self::COPIED_CHUNKS[$type]);
+            $streamed = !isset(self::COPIED_CHUNKS[$type]) || $dataLen > self::COPIED_CHUNKS[$type];
             $data = $streamed ? '' : substr($bytes, $dataStart, $dataLen);
             $crcUn = unpack('N', substr($bytes, $crcStart, 4));
             $storedCrc = $crcUn === false ? 0 : $crcUn[1];
@@ -347,7 +358,7 @@ final class PngPixels
     }
 
     /**
-     * @param list<array{type: string, data: string}> $chunks
+     * @param list<array{type: string, data: string, length?: int}> $chunks
      * @return list<int>  flat RGB triples (0..255) from PLTE
      * @internal Shared PNG container primitive (see {@see PngPixels}).
      */
@@ -357,8 +368,11 @@ final class PngPixels
             if ($c['type'] === 'PLTE') {
                 // PLTE is a sequence of whole RGB triples, 1..256 of them. A torn
                 // length is corruption — refuse rather than read a split entry.
-                if (strlen($c['data']) % 3 !== 0 || strlen($c['data']) > 768) {
-                    throw new \InvalidArgumentException(Lang::t('apng.bad_plte', ['bytes' => strlen($c['data'])]));
+                // The declared length is checked, not the copy: {@see chunks()}
+                // never copies one past the maximum.
+                $length = $c['length'] ?? strlen($c['data']);
+                if ($length % 3 !== 0 || $length > 768) {
+                    throw new \InvalidArgumentException(Lang::t('apng.bad_plte', ['bytes' => $length]));
                 }
 
                 return array_values(unpack('C*', $c['data']) ?: []);
@@ -369,14 +383,29 @@ final class PngPixels
     }
 
     /**
-     * @param list<array{type: string, data: string}> $chunks
+     * A tRNS longer than its color type allows is refused before it is
+     * unpacked: the payload becomes one PHP int per byte, so an unbounded one
+     * would cost about sixteen times its size. Gray+alpha and RGBA carry
+     * their own alpha, so a tRNS beside them is ignored, as libpng ignores it.
+     *
+     * @param list<array{type: string, data: string, length?: int}> $chunks
      * @return list<int>  per-index alpha (0..255) from tRNS, empty when absent
+     * @throws \InvalidArgumentException on a tRNS past its color type's maximum
      * @internal Shared PNG container primitive (see {@see PngPixels}).
      */
-    public static function parseTrns(array $chunks): array
+    public static function parseTrns(array $chunks, int $colorType): array
     {
         foreach ($chunks as $c) {
             if ($c['type'] === 'tRNS') {
+                $max = self::TRNS_MAX_BYTES[$colorType] ?? 0;
+                if ($max === 0) {
+                    return [];
+                }
+                $length = $c['length'] ?? strlen($c['data']);
+                if ($length > $max) {
+                    throw new \InvalidArgumentException(Lang::t('apng.bad_trns', ['bytes' => $length, 'type' => $colorType]));
+                }
+
                 return array_values(unpack('C*', $c['data']) ?: []);
             }
         }

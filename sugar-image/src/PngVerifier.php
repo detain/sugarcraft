@@ -120,7 +120,7 @@ final class PngVerifier
                     if ($header['colorType'] === 0 || $header['colorType'] === 4) {
                         throw new \InvalidArgumentException(Lang::t('png.plte_forbidden', ['type' => $header['colorType']]));
                     }
-                    $length = strlen($chunk['data']);
+                    $length = $chunk['length'];
                     if ($length === 0 || $length % 3 !== 0 || $length > 768) {
                         throw new \InvalidArgumentException(Lang::t('apng.bad_plte', ['bytes' => $length]));
                     }

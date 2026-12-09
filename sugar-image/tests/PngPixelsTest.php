@@ -658,8 +658,19 @@ final class PngPixelsTest extends TestCase
 
     public function testParseTrnsReturnsPerIndexAlphaOrNothing(): void
     {
-        self::assertSame([0, 128], PngPixels::parseTrns([['type' => 'tRNS', 'data' => "\x00\x80"]]));
-        self::assertSame([], PngPixels::parseTrns([]));
+        self::assertSame([0, 128], PngPixels::parseTrns([['type' => 'tRNS', 'data' => "\x00\x80"]], 3));
+        self::assertSame([], PngPixels::parseTrns([], 3));
+        // Gray+alpha and RGBA carry their own alpha: a tRNS beside them is ignored.
+        self::assertSame([], PngPixels::parseTrns([['type' => 'tRNS', 'data' => "\x00\x80"]], 6));
+    }
+
+    public function testParseTrnsRefusesAPayloadPastItsColorTypesMaximumByItsDeclaredLength(): void
+    {
+        // The walk yields an empty `data` for a tRNS past 256 bytes; the
+        // declared length is what is checked.
+        $this->expectException(\InvalidArgumentException::class);
+
+        PngPixels::parseTrns([['type' => 'tRNS', 'data' => '', 'length' => 4 * 1024 * 1024]], 3);
     }
 
     public function testRgbaRowStreamReversesTheSubFilterAndExpandsRgb(): void

@@ -204,18 +204,22 @@ final class TurnMethods
         $total = 0;
         foreach ($raw as $image) {
             $bytes = \is_array($image) ? \base64_decode((string) ($image['data'] ?? ''), true) : false;
-            $sniffed = $bytes === false || $bytes === '' ? null : FileMentions::attachableImageMime($bytes);
             if ($bytes === false || $bytes === '') {
                 throw RpcError::invalidParams('each image must carry strict base64 in data', 'image_not_base64');
             }
+            // The size gate runs before the sniff: the sniff verifies a PNG end
+            // to end, so an oversize image would otherwise pay that verify only
+            // to be refused, and an oversize corrupt one would be misreported
+            // as undecodable rather than too large.
+            if (\strlen($bytes) > FileMentions::IMAGE_MAX_BYTES) {
+                throw RpcError::invalidParams(\sprintf('an image is %d decoded bytes; the ceiling is %d', \strlen($bytes), FileMentions::IMAGE_MAX_BYTES), 'image_too_large');
+            }
+            $sniffed = FileMentions::attachableImageMime($bytes);
             if ($sniffed === null) {
                 throw RpcError::invalidParams('each image must carry real png/jpeg/gif/webp bytes', 'image_not_decodable');
             }
             if ($sniffed !== (string) ($image['mime'] ?? '')) {
                 throw RpcError::invalidParams(\sprintf('the image declared %s but carries %s bytes', (string) ($image['mime'] ?? ''), $sniffed), 'image_mime_mismatch');
-            }
-            if (\strlen($bytes) > FileMentions::IMAGE_MAX_BYTES) {
-                throw RpcError::invalidParams(\sprintf('an image is %d decoded bytes; the ceiling is %d', \strlen($bytes), FileMentions::IMAGE_MAX_BYTES), 'image_too_large');
             }
             $total += \strlen($bytes);
             if ($total > self::MAX_IMAGE_TOTAL_BYTES) {

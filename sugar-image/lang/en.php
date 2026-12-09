@@ -136,6 +136,7 @@ return [
     'apng.unsupported_blend'      => 'APNG fcTL uses reserved blend_op {op}',
     'apng.no_plte'           => 'APNG uses palette colour type but has no PLTE chunk',
     'apng.bad_plte'          => 'APNG PLTE chunk is malformed ({bytes} bytes)',
+    'apng.bad_trns'          => 'PNG tRNS chunk of {bytes} bytes is too long for color type {type}',
     'apng.palette_index_out_of_range' => 'APNG palette index {index} is past the end of a {size}-entry palette',
     'apng.inflate_failed'    => 'APNG frame data could not be inflated',
     'apng.bad_frame_length'  => 'APNG frame inflated to {actual} bytes, expected exactly {expected}',

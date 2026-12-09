@@ -162,6 +162,17 @@ final class SendImagesTest extends TestCase
                 'images' => [['mime' => 'image/png', 'data' => \base64_encode($this->png(FileMentions::IMAGE_MAX_BYTES + 1 - 8))]],
             ]);
             self::assertSame('image_too_large', $single['error']['data']['kind']);
+
+            // The size gate runs before the sniff: an oversize PNG whose body
+            // is corrupt is named too large, not undecodable, and is never
+            // verified end to end only to be refused.
+            $now += 1.0;
+            $corrupt = "\x89PNG\r\n\x1a\n" . \str_repeat("\x00", FileMentions::IMAGE_MAX_BYTES + 1 - 8);
+            $oversizeCorrupt = $client->request('session.send', [
+                'sessionId' => $sessionId, 'text' => 'x',
+                'images' => [['mime' => 'image/png', 'data' => \base64_encode($corrupt)]],
+            ]);
+            self::assertSame('image_too_large', $oversizeCorrupt['error']['data']['kind']);
         } finally {
             $fixture->tearDown();
         }

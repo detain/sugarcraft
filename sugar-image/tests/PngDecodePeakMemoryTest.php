@@ -207,6 +207,109 @@ final class PngDecodePeakMemoryTest extends TestCase
         self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('decode peak %d bytes beside a 20 MiB ancillary chunk', $peak));
     }
 
+    /** A 1×1 PNG of $colorType whose $header chunk ($type) carries $payload. */
+    private static function withHeaderChunk(int $colorType, string $type, string $payload): string
+    {
+        $channels = [0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4][$colorType];
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', 1, 1, 8, $colorType, 0, 0, 0));
+        if ($colorType === 3 && $type !== 'PLTE') {
+            $png .= self::chunk('PLTE', "\x10\x20\x30");
+        }
+
+        return $png . self::chunk($type, $payload)
+            . self::chunk('IDAT', (string) gzcompress("\x00" . str_repeat("\x00", $channels)))
+            . self::chunk('IEND', '');
+    }
+
+    /**
+     * A tRNS past its color type's maximum is refused before it is unpacked:
+     * unpacked, it became one PHP int per byte (about sixteen bytes each), so
+     * a 4 MiB tRNS on a 1×1 image needed 64 MiB at once and a 128M
+     * memory_limit fataled where no catch could stop it. It is not copied out
+     * of the file either, so a large one costs neither verify() nor decode()
+     * a second copy of the file.
+     */
+    public function testAnOversizedTrnsIsRefusedWithoutBeingUnpackedOrCopied(): void
+    {
+        $png = self::withHeaderChunk(3, 'tRNS', str_repeat("\x80", 8 * 1024 * 1024));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        PngPixels::verify($png);
+        $peak = memory_get_peak_usage() - $base;
+        self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('verify peak %d bytes beside an 8 MiB tRNS', $peak));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        self::assertNull(PngPixels::decode($png));
+        $peak = memory_get_peak_usage() - $base;
+        self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('decode peak %d bytes beside an 8 MiB tRNS', $peak));
+
+        $apng = self::withHeaderChunk(3, 'tRNS', str_repeat("\x80", 257));
+        $apng = substr($apng, 0, 33) . self::chunk('acTL', pack('NN', 1, 0))
+            . self::chunk('fcTL', pack('NNNNNnnCC', 0, 1, 1, 0, 0, 1, 10, 0, 0)) . substr($apng, 33);
+        try {
+            ApngDecoder::decode($apng, PngPixels::MAX_PIXELS);
+            self::fail('an APNG whose tRNS is past 256 bytes decoded');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString('tRNS', $e->getMessage());
+        }
+    }
+
+    /** @return iterable<string, array{int, int, bool}> */
+    public static function trnsLengths(): iterable
+    {
+        yield 'palette at its maximum' => [3, 256, true];
+        yield 'palette past its maximum' => [3, 257, false];
+        yield 'gray at its maximum' => [0, 2, true];
+        yield 'gray past its maximum' => [0, 3, false];
+        yield 'rgb at its maximum' => [2, 6, true];
+        yield 'rgb past its maximum' => [2, 7, false];
+        // Gray+alpha and RGBA carry their own alpha: a tRNS is ignored unread.
+        yield 'rgba, ignored' => [6, 4 * 1024 * 1024, true];
+        yield 'gray+alpha, ignored' => [4, 4 * 1024 * 1024, true];
+    }
+
+    #[DataProvider('trnsLengths')]
+    public function testATrnsIsHeldToItsColorTypesMaximum(int $colorType, int $bytes, bool $decodes): void
+    {
+        $png = self::withHeaderChunk($colorType, 'tRNS', str_repeat("\x01", $bytes));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $decoded = PngPixels::decode($png);
+        $peak = memory_get_peak_usage() - $base;
+
+        self::assertSame($decodes, $decoded !== null);
+        self::assertLessThan(1024 * 1024, $peak, sprintf('decode peak %d bytes beside a %d-byte tRNS', $peak, $bytes));
+    }
+
+    /**
+     * A PLTE past its 768-byte maximum is not copied out of the file, and
+     * verify() still names its real length.
+     */
+    public function testAnOversizedPlteIsRefusedWithoutBeingCopied(): void
+    {
+        $png = self::withHeaderChunk(3, 'PLTE', str_repeat("\x40", 8 * 1024 * 1024 + 3));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        try {
+            PngPixels::verify($png);
+            self::fail('a PLTE past 768 bytes verified');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString((string) (8 * 1024 * 1024 + 3), $e->getMessage());
+        }
+        $peak = memory_get_peak_usage() - $base;
+        self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('verify peak %d bytes beside an 8 MiB PLTE', $peak));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        self::assertNull(PngPixels::decode($png));
+        $peak = memory_get_peak_usage() - $base;
+        self::assertLessThan(2 * 1024 * 1024, $peak, sprintf('decode peak %d bytes beside an 8 MiB PLTE', $peak));
+    }
+
     /** @return iterable<string, array{int}> */
     public static function disposeOps(): iterable
     {

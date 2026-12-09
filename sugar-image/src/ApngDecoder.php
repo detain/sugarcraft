@@ -292,7 +292,7 @@ final class ApngDecoder
         }
 
         $palette = $plte === null ? [] : PngPixels::parsePalette([$plte]);
-        $alpha   = $trns === null ? [] : PngPixels::parseTrns([$trns]);
+        $alpha   = $trns === null ? [] : PngPixels::parseTrns([$trns], $colorType);
 
         if ($colorType === 3 && $palette === []) {
             throw new \InvalidArgumentException(Lang::t('apng.no_plte'));
