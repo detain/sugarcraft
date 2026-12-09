@@ -30,6 +30,16 @@ final class EnhancedSessionStoreTest extends TestCase
         if (isset($this->dbPath) && file_exists($this->dbPath)) {
             unlink($this->dbPath);
         }
+        // WAL sidecars live only while a connection is open; sweep them
+        // existence-guarded so the temp dir removes cleanly either way.
+        if (isset($this->dbPath)) {
+            foreach (['-wal', '-shm'] as $suffix) {
+                $sidecar = $this->dbPath . $suffix;
+                if (file_exists($sidecar)) {
+                    unlink($sidecar);
+                }
+            }
+        }
         if (isset($this->tempDir) && is_dir($this->tempDir)) {
             rmdir($this->tempDir);
         }
@@ -69,6 +79,76 @@ final class EnhancedSessionStoreTest extends TestCase
         $this->assertFileExists($this->dbPath);
         clearstatcache(true, $this->dbPath);
         $this->assertSame(0600, fileperms($this->dbPath) & 0777);
+    }
+
+    // =========================================================================
+    // WAL Discipline Tests (D20)
+    // =========================================================================
+
+    public function testWalJournalModeIsConfirmedByAFreshConnection(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+
+        // journal_mode is persistent in the database header, so a second
+        // connection reads back what the store's confirmed transition set.
+        $probe = new \PDO("sqlite:{$this->dbPath}");
+        $probe->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+
+        $this->assertSame('wal', (string) $probe->query('PRAGMA journal_mode')->fetchColumn());
+    }
+
+    public function testWalConnectionRunsSynchronousNormal(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+
+        // synchronous is per-connection; read it on the store's own handle.
+        $this->assertSame(1, (int) $store->pdo()->query('PRAGMA synchronous')->fetchColumn());
+    }
+
+    public function testWalSidecarsExistWithOwnerOnlyModes(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+
+        // Real WAL open materializes both sidecars; the mode asserts are
+        // non-vacuous only because existence is pinned first.
+        foreach (['-wal', '-shm'] as $suffix) {
+            $sidecar = $this->dbPath . $suffix;
+            $this->assertFileExists($sidecar);
+            clearstatcache(true, $sidecar);
+            $this->assertSame(0600, fileperms($sidecar) & 0777, "sidecar {$suffix} must be owner-only");
+        }
+    }
+
+    public function testReopeningTheStoreRestrictsRelaxedSidecars(): void
+    {
+        $first = new EnhancedSessionStore($this->dbPath);
+
+        $wal = $this->dbPath . '-wal';
+        $shm = $this->dbPath . '-shm';
+        $this->assertFileExists($wal);
+        $this->assertFileExists($shm);
+        chmod($wal, 0644);
+        chmod($shm, 0644);
+        clearstatcache();
+        $this->assertSame(0644, fileperms($wal) & 0777, 'precondition: sidecar widened');
+
+        new EnhancedSessionStore($this->dbPath);
+
+        clearstatcache();
+        $this->assertSame(0600, fileperms($wal) & 0777);
+        $this->assertSame(0600, fileperms($shm) & 0777);
+        $this->assertSame($first->path(), $this->dbPath);
+    }
+
+    public function testInMemoryStoreSkipsTheWalDisciplineQuietly(): void
+    {
+        $store = new EnhancedSessionStore(':memory:');
+
+        // An in-memory database cannot switch to WAL and answers 'memory';
+        // the store must take the documented skip arm: no throw, no NORMAL,
+        // no sidecar claims.
+        $this->assertSame('memory', (string) $store->pdo()->query('PRAGMA journal_mode')->fetchColumn());
+        $this->assertSame(2, (int) $store->pdo()->query('PRAGMA synchronous')->fetchColumn());
     }
 
     // =========================================================================
