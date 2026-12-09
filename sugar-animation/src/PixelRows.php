@@ -158,14 +158,14 @@ final class PixelRows
         }
 
         $header = unpack('Voffset', substr($blob, self::DATA_OFFSET_POS, 4));
-        $bpp = unpack('vplanes', substr($blob, self::BPP_OFFSET_POS, 2));
+        $bpp = unpack('vbpp', substr($blob, self::BPP_OFFSET_POS, 2));
         if ($header === false || $bpp === false) {
             throw new \RuntimeException('sugar-animation: PixelRows: unreadable BMP header.');
         }
-        if ((int) $bpp['planes'] !== $expectBpp) {
+        if ((int) $bpp['bpp'] !== $expectBpp) {
             throw new \RuntimeException(sprintf(
                 'sugar-animation: PixelRows: BMP carried %d bpp, expected %d.',
-                (int) $bpp['planes'],
+                (int) $bpp['bpp'],
                 $expectBpp,
             ));
         }
