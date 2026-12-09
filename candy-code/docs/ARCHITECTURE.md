@@ -1083,11 +1083,22 @@ migration ledger. The contract this gives, and the limits to keep in mind:
 **The store runs in WAL mode.** `SessionStore.php` issues
 `PRAGMA journal_mode=WAL` right after connecting (the constructor, ~line 145).
 Readers do not block the writer and the writer does not block readers, and a
-save costs one commit (one WAL fsync). The consequence is that the database is
-a *triplet*: `session.db`, `session.db-wal` and `session.db-shm`. Committed
-data can live only in the `-wal` file until a checkpoint; the constructor's
-umask makes all three 0600. See TROUBLESHOOTING.md "Session store problems" for
-how to back it up safely.
+save costs one commit (one WAL fsync). `EnhancedSessionStore` reads that pragma
+back to confirm the transition really
+took — a query-pragma answers with the mode the database settled on — and only
+on a confirmed WAL connection does it set `PRAGMA synchronous=NORMAL`, a
+per-connection setting that therefore rides every store connection rather than
+the file. The consequence is that the database is a *triplet*: `session.db`,
+`session.db-wal` and `session.db-shm`. Committed data can live only in the
+`-wal` file until a checkpoint; the constructor's umask makes all three 0600,
+and each open re-asserts and verifies that mode on the sidecars, so a relaxed
+`-wal` or `-shm` left behind by other tooling is tightened again. An in-memory
+store cannot adopt WAL and answers `memory`; the discipline skips it by design.
+A refusal to enter WAL on a real file — typical of network mounts, where the
+`-shm` shared-memory file and the POSIX locking WAL depends on do not work —
+raises loudly at open; there is no silent downgrade, and the fix is to keep the
+data directory on a local filesystem. See TROUBLESHOOTING.md "Session store
+problems" for how to back it up safely.
 
 **Transcript rows have an identity.** `EnhancedSessionStore::saveTranscript()`
 writes transcript schema version 2: every row has an id, `m_<session>_<ref>`, and a
