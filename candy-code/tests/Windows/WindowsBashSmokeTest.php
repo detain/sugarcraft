@@ -120,11 +120,13 @@ final class WindowsBashSmokeTest extends TestCase
         );
         self::assertStringContainsString('[timed out after 2 s', $result->content());
         self::assertStringContainsString('process group were killed', $result->content());
-        // 35 s, not tighter: a passing kill can spend the 2 s timeout, a cold
-        // powershell CIM query near its 15 s bound and the MSYS step's
-        // KILL_SETTLE_SECONDS wait (10 s) before it returns, about 27 s at
-        // worst. A head-only kill leaves wait() blocked until the sleeps end
-        // at about 40 s, so the ceiling still tells the two apart.
+        // 35 s, not tighter: a passing kill can spend the 2 s timeout, bash
+        // startup and `ps -W` inside the MSYS step's first CHILD_BOUND_SECONDS
+        // allowance (up to 5 s), a cold powershell CIM query near its 15 s
+        // bound and the step's KILL_SETTLE_SECONDS wait (10 s) before it
+        // returns, about 32 s at worst, so the margin is about 3 s. A
+        // head-only kill leaves wait() blocked until the sleeps end at about
+        // 40 s, so the ceiling still tells the two apart.
         self::assertLessThan(
             35.0,
             $elapsed,

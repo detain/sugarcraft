@@ -779,6 +779,38 @@ final class WindowsTaskKillTest extends TestCase
     }
 
     /**
+     * Review fix (CIF-9-WIN-FIX): a descendant outside the group whose pid
+     * signal is refused and whose winpid cannot be read is never recorded
+     * for the settle wait, so tasklist cannot vouch for it. The group leader
+     * is recorded and gone from tasklist, which used to exit 0 while 200's
+     * /proc entry was still there; the step now checks /proc for every
+     * refused pid it has no Windows pid for, and exits 2.
+     */
+    #[\PHPUnit\Framework\Attributes\Group('posix-only')]
+    public function testARefusedDescendantWithNoReadableWinpidIsCheckedInProcAfterTasklist(): void
+    {
+        $procs = [
+            100 => [7070, 100, 1],
+            200 => [7171, 200, 100],
+        ];
+        [$exit, $killed, $taskkills, $stderr, $reads] = $this->runMsysScriptAgainstFakeProc(
+            $procs,
+            [100],
+            [200],
+            true,
+            [],
+            false,
+            [[7171], -1],
+            [200],
+        );
+
+        self::assertSame(2, $exit, 'a refused descendant still in /proc is not reported as a kill: ' . $stderr);
+        self::assertSame(['-100', '200'], $killed, 'the group kill, then the descendant outside the group by pid');
+        self::assertSame(['/T /F /PID 7070'], $taskkills, 'no Windows pid was read for 200, so no backstop names it');
+        self::assertCount(1, $reads, 'tasklist no longer lists the one recorded process at its first read');
+    }
+
+    /**
      * Run the MSYS step's script under a real bash against a fake /proc.
      *
      * $procs maps an MSYS pid to [winpid, pgid, ppid]; the stand-in taskkill
@@ -792,13 +824,16 @@ final class WindowsTaskKillTest extends TestCase
      * lists those winpids on its first n reads (every read, 0.2 s apart,
      * when n is -1), and the settle bound is cut to 2 s (bash's whole-second
      * SECONDS, so at least one full second); without it no
-     * tasklist is on PATH, as on Linux, and the /proc checks decide.
+     * tasklist is on PATH, as on Linux, and the /proc checks decide. The
+     * $noWinpid entries get no winpid file, so the script cannot read their
+     * Windows pid.
      *
      * @param array<int, array{int, int, int}> $procs
      * @param list<int> $walked
      * @param list<int> $refused
      * @param list<int> $denied
      * @param null|array{list<int>, int} $tasklist
+     * @param list<int> $noWinpid
      * @return array{int, list<string>, list<string>, string, list<string>}
      */
     private function runMsysScriptAgainstFakeProc(
@@ -809,6 +844,7 @@ final class WindowsTaskKillTest extends TestCase
         array $denied = [],
         bool $backstopEnds = false,
         ?array $tasklist = null,
+        array $noWinpid = [],
     ): array {
         $bash = \is_executable('/bin/bash') ? '/bin/bash' : (\is_executable('/usr/bin/bash') ? '/usr/bin/bash' : '');
         if ($bash === '') {
@@ -825,7 +861,9 @@ final class WindowsTaskKillTest extends TestCase
         self::assertTrue(\mkdir($bin));
         foreach ($procs as $pid => [$winpid, $pgid, $ppid]) {
             \mkdir($fake . '/' . $pid);
-            \file_put_contents("{$fake}/{$pid}/winpid", "{$winpid}\n");
+            if (!\in_array($pid, $noWinpid, true)) {
+                \file_put_contents("{$fake}/{$pid}/winpid", "{$winpid}\n");
+            }
             \file_put_contents("{$fake}/{$pid}/pgid", "{$pgid}\n");
             \file_put_contents("{$fake}/{$pid}/ppid", "{$ppid}\n");
             if (\in_array($pid, $walked, true)) {

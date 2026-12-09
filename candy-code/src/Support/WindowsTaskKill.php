@@ -57,14 +57,14 @@ use function React\Promise\resolve;
  * {@see TREE_BOUND_SECONDS}. These are walls the killer children get, not a
  * blanket timeout on anything user-facing.
  *
- * That window is about 31 s (5 + 15 + 5 for the MSYS step, 1 for the reap,
- * then 5 for the walk) at worst, against about 10 s before the PowerShell
- * child query existed, and it reaches every synchronous caller: the deadline
- * kills of
+ * That window is about 41 s (5 + 15 + 5 + 10 for the MSYS step, the last
+ * 10 its settle wait, 1 for the reap, then 5 for the walk) at worst,
+ * against about 10 s before the PowerShell child query existed, and it
+ * reaches every synchronous caller: the deadline kills of
  * {@see \SugarCraft\Code\Tools\Concerns\CapturesProcessOutput} and
  * {@see \SugarCraft\Code\Hooks\ScriptHook} call tree() from ChildRun's kill
  * seam, before its 0.5 s ladder, so a timed-out command can be reported up
- * to about 31 s past its declared deadline. The extra time is spent only
+ * to about 41 s past its declared deadline. The extra time is spent only
  * when the pid is (or cannot be ruled out as) Git's native `bash.exe`
  * launcher and the cold powershell.exe query is that slow. The trade-off is
  * accepted: a shorter bound fails into the plain walk, which leaves the
@@ -654,9 +654,13 @@ final class WindowsTaskKill
      * signals answered and whether or not /proc still lists them, because a
      * Cygwin /proc entry can outlive its Windows process; only a /proc entry
      * of the group that was not recorded before the kill (a member that
-     * joined later) still exits 2 after a failed group signal. A pid Windows
-     * reuses for an unrelated process within the wait is counted as the old
-     * one, which costs the wait and a failed verdict, never a false kill.
+     * joined later) still exits 2 after a failed group signal, and so does
+     * the /proc entry of a descendant outside the group whose pid signal
+     * failed and whose Windows pid could not be read before the kill, since
+     * tasklist cannot be asked about a process it has no pid for. A pid
+     * Windows reuses for an unrelated process within the wait is counted as
+     * the old one, which costs the wait and a failed verdict, never a false
+     * kill.
      * When tasklist cannot run (no Windows host: the Linux script tests) the
      * /proc checks below decide, as before.
 
@@ -799,7 +803,9 @@ final class WindowsTaskKill
         . 'if [ -z "$r" ]; then case "$u" in -*) for d in /proc/[0-9]*; do i=${d#/proc/}; '
         . 'case "$x " in *" $i:"*) continue;; esac; '
         . 'read -r p < "$d/pgid" 2>/dev/null || continue; '
-        . '[ "$p" = "$g" ] && exit 2; done;; esac; exit 0; fi; '
+        . '[ "$p" = "$g" ] && exit 2; done;; esac; '
+        . 'for i in $u; do [ "$i" = - ] && continue; case "$z " in *" $i:"*) continue;; esac; '
+        . '[ ! -e "/proc/$i" ] || exit 2; done; exit 0; fi; '
         . '[ -z "$u" ] && exit 0; '
         . 'for i in $u; do [ "$i" = - ] || [ ! -e "/proc/$i" ] || exit 2; done; '
         . 'case "$u" in -*) for d in /proc/[0-9]*; do '
