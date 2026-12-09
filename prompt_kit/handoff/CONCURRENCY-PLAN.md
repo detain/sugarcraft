@@ -112,6 +112,7 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | P3-1 | sugar-vterm alt screen, DEC mode table, DCS, `Sgr::applyParams`, perf ranks 75 to 77 | lib:sugar-vterm | none | L | OPEN |
+Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-12-09 by P3-1 lander)
 | P3-1c-codeshot | codeshot SGR and colour tables onto vterm | app:candy-codeshot | P3-1 | S | OPEN |
 | P3-1c-pty | sugar-pty `Output/*` merged into vterm `Sgr`, then removed | lib:sugar-pty | P3-1, P1-8-REST (same lane) | S | OPEN |
 | P3-1c-vcr | vcr alt screen via vterm | app:candy-vcr | P3-1 | S | OPEN |
