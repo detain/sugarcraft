@@ -16,6 +16,7 @@ use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use GuzzleHttp\ClientInterface;
+use SugarCraft\Releases\Installer;
 use SugarCraft\Releases\Lang;
 use SugarCraft\Releases\ReleaseSelector;
 use SugarCraft\Releases\ReleaseSource;
@@ -1640,16 +1641,23 @@ final class SelfUpdateTest extends TestCase
         self::assertSame([], \glob($phar . '.tmp-' . \chr(42)));
         self::assertSame('INSTALLED-PHAR-BYTES', \file_get_contents($phar));
 
-        // Structural pin of the sweep hook: mint < hook registration < rename.
+        // Structural pin of the sweep hook (re-anchored P3-8): mint < hook
+        // registration < delegation. The rename leg moved into the Installer;
+        // the law now reads: the sweep is armed before the engine can hand the
+        // temp to the swap, and the fail-loud rename the sweep exists to cover
+        // still lives, verbatim, in the Installer source.
         $src = (string) \file_get_contents((new \ReflectionClass(SelfUpdate::class))->getFileName());
         $mint = \strpos($src, "\$temp = \$phar . '.tmp-'");
         $hook = \strpos($src, 'register_shutdown_function');
-        $rename = \strpos($src, 'if (!\\rename($temp, $phar))');
+        $swap = \strpos($src, '$installer->swap($temp');
+        $installerSrc = (string) \file_get_contents((new \ReflectionClass(Installer::class))->getFileName());
+        $rename = \strpos($installerSrc, 'if (!\\rename($temp, $phar))');
         self::assertIsInt($mint, 'the mint line the pin measures from exists');
-        self::assertIsInt($rename, 'the rename line the pin measures to exists');
+        self::assertIsInt($swap, 'the engine delegates the swap from one call site');
+        self::assertIsInt($rename, 'the rename leg the sweep covers still lives in the Installer');
         self::assertIsInt($hook, 'a shutdown sweep is registered at all');
         self::assertGreaterThan($mint, $hook, 'the sweep can only forget a temp that was already minted');
-        self::assertLessThan($rename, $hook, 'the sweep is armed before the stranding window opens');
+        self::assertLessThan($swap, $hook, 'the sweep is armed before the swap can strand it');
     }
 
     /**
@@ -1667,15 +1675,18 @@ final class SelfUpdateTest extends TestCase
         self::assertSame(5.0, $config['connect_timeout']);
         self::assertSame(60.0, $config['read_timeout']);
         self::assertFalse($config['http_errors']);
-        self::assertArrayNotHasKey('timeout', $config, 'E646: no blanket total-request clock on the shipped client');
-
         if (\defined('CURLOPT_LOW_SPEED_LIMIT') && \defined('CURLOPT_LOW_SPEED_TIME')) {
+            self::assertArrayNotHasKey('timeout', $config, 'E646: no blanket total-request clock on the shipped client');
             $curl = $config['curl'] ?? [];
             self::assertSame(1024, $curl[\CURLOPT_LOW_SPEED_LIMIT] ?? null, 'the curl transport aborts a stalled bulk transfer');
             self::assertSame(60, $curl[\CURLOPT_LOW_SPEED_TIME] ?? null, 'after a minute under the low-speed floor');
         } else {
             self::assertArrayNotHasKey('curl', $config, 'a curl-less runtime keeps the StreamHandler shape');
-            self::assertArrayNotHasKey('curl', $config, 'production sets the key only under the \\defined guard');
+            // P3-8 fold of candy-top's S-X09 leg: StreamHandler ignores
+            // connect_timeout outright, so the open-deadline rides the
+            // generic 'timeout' option there — the E646 ceiling survives,
+            // still with no clock on the whole transfer.
+            self::assertSame(5.0, $config['timeout'] ?? null, 'curl-less: the connect ceiling keeps force via timeout');
         }
     }
 

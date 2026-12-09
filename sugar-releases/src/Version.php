@@ -16,7 +16,13 @@ namespace SugarCraft\Releases;
  * out of it. Dev builds are ordered by commit identity, never by this class.
  *
  * Extracted from candy-code's `Support/Version` (the archive-metadata reader
- * stays app-side).
+ * stays app-side). The comparable-version ORDERING truth lives in
+ * {@see PharVersion::parse()} (P3-8) — {@see parse()}, {@see compare()} and
+ * {@see isComparable()} delegate there so the regex and the ordering exist
+ * exactly once. The dev-stamp grammar stays HERE: it is the 4-40 shape
+ * {@see ReleaseSelector::latestDecision()} and the hosts order the latest
+ * channel by, deliberately wider than PharVersion's reportable-stamp grammar
+ * (docs/engine-parity.md row 12).
  */
 final class Version
 {
@@ -32,35 +38,18 @@ final class Version
     /** @return array{0: int, 1: int, 2: int}|null */
     public static function parse(string $version): ?array
     {
-        if (\preg_match('/^v?(\d+)\.(\d+)\.(\d+)$/', \trim($version), $m) !== 1) {
-            return null;
-        }
-
-        return [(int) $m[1], (int) $m[2], (int) $m[3]];
+        return PharVersion::parse($version);
     }
 
     /** -1, 0 or 1 as $left is older, equal or newer than $right; null when either side will not parse. */
     public static function compare(string $left, string $right): ?int
     {
-        $a = self::parse($left);
-        $b = self::parse($right);
-        if ($a === null || $b === null) {
-            return null;
-        }
-
-        foreach ([0, 1, 2] as $i) {
-            $cmp = $a[$i] <=> $b[$i];
-            if ($cmp !== 0) {
-                return $cmp <=> 0;
-            }
-        }
-
-        return 0;
+        return PharVersion::compare($left, $right);
     }
 
     public static function isComparable(string $version): bool
     {
-        return self::parse($version) !== null;
+        return PharVersion::isComparable($version);
     }
 
     /** The literal prefix rule and nothing more: `dev-master` IS dev, `v1.2.3` and `unknown` are not. */

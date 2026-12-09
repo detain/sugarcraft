@@ -163,7 +163,8 @@
             <li class="toc-h3"><a href="#use-it-for">Use it for</a></li>
             <li class="toc-h3"><a href="#wire-tab-and-shift-tab-into-update">Wire Tab and Shift-Tab into update()</a></li>
             <li class="toc-h3"><a href="#paint-the-focused-region">Paint the focused region</a></li>
-            <li class="toc-h3"><a href="#trap-focus-in-a-dialog">Trap focus in a dialog</a></li>
+            <li class="toc-h3"><a href="#run-a-modal-on-the-ring">Run a modal on the ring</a></li>
+            <li class="toc-h3"><a href="#click-to-focus">Click to focus</a></li>
             <li class="toc-h3"><a href="#save-and-restore-focus">Save and restore focus</a></li>
             <li class="toc-h2"><a href="#keys">Keys</a></li>
             <li class="toc-h2"><a href="#theme-and-styling">Theme and styling</a></li>
@@ -180,7 +181,6 @@
             <li class="toc-h2"><a href="#architecture">Architecture</a></li>
             <li class="toc-h2"><a href="#api">API</a></li>
             <li class="toc-h3"><a href="#focusring">FocusRing</a></li>
-            <li class="toc-h3"><a href="#focustrap">FocusTrap</a></li>
             <li class="toc-h3"><a href="#sugarcraft-focus">SugarCraft\Focus</a></li>
             <li class="toc-h2"><a href="#changelog-and-versioning">Changelog and versioning</a></li>
             <li class="toc-h2"><a href="#source-and-demos">Source and demos</a></li>
@@ -221,7 +221,7 @@ $ring-&gt;isFocused('grid');     // true</code></pre>
     <ul>
       <li><strong>Tab cycling between panels.</strong> candy-code's <code>Tui\Pane</code> cycles its tabs through a ring.</li>
       <li><strong>Dashboard focus.</strong> <a href="sugar-dashboard.html">SugarDashboard</a>'s <code>Layout\FocusManager</code> wraps a ring and persists it.</li>
-      <li><strong>Modal dialogs.</strong> A dialog takes focus with <code>FocusTrap</code> and gives it back on release.</li>
+      <li><strong>Modal dialogs.</strong> Disabling the background is the trap; a dialog takes focus on open and the ring hands it back on close.</li>
     </ul>
 
     <h3 id="wire-tab-and-shift-tab-into-update" style="margin-top: 24px;">Wire Tab and Shift-Tab into update()</h3>
@@ -241,12 +241,29 @@ if ($msg instanceof KeyMsg &amp;&amp; $msg-&gt;type === KeyType::Tab
     : $plainBorder;</code></pre>
     <p>The <code>isEnabled()</code> conjunct matters. Without it, a parked focus paints an accent border on a dimmed panel. <code>isParked()</code> reports that whole-ring state in one call.</p>
 
-    <h3 id="trap-focus-in-a-dialog" style="margin-top: 24px;">Trap focus in a dialog</h3>
-    <p><code>FocusTrap</code> owns the save-and-restore ritual. It holds the saved id and the list of background regions, so releasing the trap takes no argument.</p>
-    <pre class="code"><code class="language-php">$trap = $ring-&gt;trap()-&gt;guarding('dialog-ok', 'dialog-cancel'); // background unreachable
-$trap = $trap-&gt;withRing($trap-&gt;ring()-&gt;next());                // Tab inside the dialog
-$ring = $trap-&gt;release();                                      // background back, focus restored</code></pre>
-    <p><code>release()</code> re-enables the background, unregisters the dialog ids, and restores focus to the saved region when it is still enabled. Otherwise it restores focus to the first enabled region. <code>guarding()</code> throws when an id is already registered.</p>
+    <h3 id="run-a-modal-on-the-ring" style="margin-top: 24px;">Run a modal on the ring</h3>
+    <p>A dialog is more regions plus a disabled background. The saved id and the background list are two host variables:</p>
+    <pre class="code"><code class="language-php">$saved = $ring-&gt;current();
+$background = $ring-&gt;enabledIds();
+foreach ($background as $id) {
+    $ring = $ring-&gt;disable($id);                               // background unreachable
+}
+$ring = $ring-&gt;register('dialog-ok')-&gt;focus('dialog-ok');
+$ring = $ring-&gt;next();                                         // Tab stays inside the dialog
+foreach ($background as $id) {
+    $ring = $ring-&gt;enable($id);                                // background back first
+}
+$ring = $ring-&gt;unregister('dialog-ok');
+$ring = $saved !== null &amp;&amp; $ring-&gt;isEnabled($saved)
+    ? $ring-&gt;focus($saved)                                     // focus restored
+    : $ring-&gt;focusFirst();</code></pre>
+    <p>Traversal already skips disabled regions and wraps, so the disabled set is the trap; nothing extra guards the dialog. Enable the background before restoring focus, because <code>focus()</code> refuses a disabled id. Keep dialog ids out of the background alphabet: <code>register()</code> is a silent no-op on a duplicate, so a colliding dialog id never opens.</p>
+
+    <h3 id="click-to-focus" style="margin-top: 24px;">Click to focus</h3>
+    <p><code>focusHit()</code> is the pointer join. The host owns the scanner and hands over the zone id a click resolved to; a miss (<code>null</code>) is a silent no-op, and the wall <code>next()</code> obeys binds clicks too.</p>
+    <pre class="code"><code class="language-php">$zone = $scanner-&gt;hit($mouse-&gt;col, $mouse-&gt;row);
+$ring = $ring-&gt;focusHit($zone?-&gt;id);</code></pre>
+    <p>Ids are plain strings across the join, so the ring stays dependency-free — the same grammar sugar-navstack's breadcrumb dispatches on. A <a href="sugar-overlay.html">SugarOverlay</a> veil publishes the matching paint rectangles with <code>zoneRects()</code> and <code>lastZoneRect()</code>, so the keyboard's ring and the pointer's zones read one geometry.</p>
 
     <h3 id="save-and-restore-focus" style="margin-top: 24px;">Save and restore focus</h3>
     <pre class="code"><code class="language-php">$json = json_encode($ring);   // {"ids":[…],"focused":…,"index":n,"disabled":[…]}
@@ -291,7 +308,7 @@ $ring = FocusRing::fromJson($json)
 
     <h2 id="testing" style="margin-top: 40px;">Testing</h2>
     <pre class="code"><code class="language-shell">cd sugar-focus &amp;&amp; composer install &amp;&amp; vendor/bin/phpunit</code></pre>
-    <p>The suite has two test classes: <code>FocusRingTest</code> covers the ring's transitions, disabled-region rules and snapshots, and <code>FocusTrapTest</code> covers the dialog recipe.</p>
+    <p>The suite ships one test class: <code>FocusRingTest</code> covers the ring's transitions, disabled-region rules, the click verb and snapshots.</p>
 
     <h2 id="troubleshooting-and-faq" style="margin-top: 40px;">Troubleshooting and FAQ</h2>
     <h3 id="a-disabled-panel-shows-the-accent-border" style="margin-top: 24px;">A disabled panel shows the accent border</h3>
@@ -318,12 +335,11 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <caption>SugarCraft classes and their origin</caption>
 <thead><tr><th scope="col">Class</th><th scope="col">Origin</th></tr></thead>
 <tr><td><code>FocusRing</code></td><td>Original SugarCraft design</td></tr>
-<tr><td><code>FocusTrap</code></td><td>Original SugarCraft design, built on <code>FocusRing</code></td></tr>
 <tr><td><code>examples/focus-ring.php</code></td><td>Hand-rolled ANSI demo of the ring; no upstream</td></tr>
 </table>
 
     <h2 id="architecture" style="margin-top: 40px;">Architecture</h2>
-    <p><code>FocusRing</code> is an immutable value object. It holds an ordered id list, a focused id and a set of disabled ids, and it implements <code>Countable</code>, <code>IteratorAggregate</code> and <code>JsonSerializable</code>. <code>FocusTrap</code> wraps a ring and records the saved focus and the background regions it disabled. Neither class performs IO or rendering.</p>
+    <p><code>FocusRing</code> is an immutable value object. It holds an ordered id list, a focused id and a set of disabled ids, and it implements <code>Countable</code>, <code>IteratorAggregate</code> and <code>JsonSerializable</code>. The ring performs no IO or rendering.</p>
 
     <h2 id="api" style="margin-top: 40px;">API</h2>
     <h3 id="focusring" style="margin-top: 24px;">FocusRing</h3>
@@ -333,7 +349,7 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <tr><td><code>new()</code>, <code>of(...$ids)</code>, <code>ofStrict(...$ids)</code></td><td>Empty ring, ring with the first id focused, or the same with duplicates rejected</td></tr>
 <tr><td><code>restore(array $snapshot)</code>, <code>fromJson(string $json): ?self</code></td><td>Rebuild from a decoded snapshot, or from JSON text (<code>null</code> when unreadable)</td></tr>
 <tr><td><code>register(string $id)</code>, <code>unregister(string $id)</code>, <code>reorder(...$ids)</code></td><td>Add an enabled region, remove one while keeping focus where possible, or replace the order</td></tr>
-<tr><td><code>focus(string $id)</code>, <code>focusFirst()</code>, <code>focusLast()</code></td><td>Focus a registered, enabled region, or the first or last enabled region</td></tr>
+<tr><td><code>focus(string $id)</code>, <code>focusHit(?string $id)</code>, <code>focusFirst()</code>, <code>focusLast()</code></td><td>Focus a registered, enabled region, hand it the id of a pointer-zone hit (<code>null</code> = missed every zone, and the disabled wall still binds), or focus the first or last enabled region</td></tr>
 <tr><td><code>canFocus(string $id): bool</code>, <code>tryFocus(string $id): ?self</code></td><td>Ask first: would <code>focus()</code> move? <code>tryFocus()</code> returns the moved ring or <code>null</code></td></tr>
 <tr><td><code>next()</code>, <code>previous()</code></td><td>Tab and Shift-Tab traversal, wrapping and skipping disabled regions</td></tr>
 <tr><td><code>nextOf(string $id)</code>, <code>previousOf(string $id)</code>, <code>peekNext()</code>, <code>peekPrevious()</code></td><td>Pure queries: where traversal would land, without moving focus</td></tr>
@@ -344,16 +360,6 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <tr><td><code>ids()</code>, <code>enabledIds()</code>, <code>disabledIds()</code></td><td>Registered, enabled and disabled ids in traversal order</td></tr>
 <tr><td><code>count()</code>, <code>enabledCount()</code>, <code>disabledCount()</code>, <code>isEmpty()</code></td><td>Region counts and the empty check</td></tr>
 <tr><td><code>jsonSerialize(): array</code>, <code>getIterator()</code></td><td>The snapshot shape, and <code>foreach</code> support over every registered id</td></tr>
-</table>
-    <h3 id="focustrap" style="margin-top: 24px;">FocusTrap</h3>
-<table class="api-table">
-<caption>FocusTrap public methods</caption>
-<thead><tr><th scope="col">Method</th><th scope="col">Description</th></tr></thead>
-<tr><td><code>new(FocusRing $base)</code>, <code>FocusRing::trap()</code></td><td>Start a trap over a ring</td></tr>
-<tr><td><code>guarding(...$ids)</code></td><td>Register the dialog ids and disable the background</td></tr>
-<tr><td><code>withRing(FocusRing $ring)</code>, <code>ring()</code></td><td>Replace the working ring, or read it</td></tr>
-<tr><td><code>saved()</code>, <code>background()</code>, <code>dialog()</code></td><td>The focus to restore, and the background and dialog id lists</td></tr>
-<tr><td><code>release()</code></td><td>Return the ring with the background enabled, the dialog removed and focus restored</td></tr>
 </table>
 
         <!-- GENERATED by tools/gen-api-reference.php from sugar-focus/src. Do not edit by hand. Regenerate with: php tools/gen-api-reference.php sugar-focus -->
@@ -369,10 +375,10 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <tr><td><code>static ofStrict(string ...$ids): self</code></td><td>A strict variant of of() that throws on duplicate ids instead of silently dropping them. Useful when callers want to enforce uniqueness.</td></tr>
 <tr><td><code>register(string $id): self</code></td><td>Register a region at the end of the traversal order. A no-op (returns the same ring) if it is already registered. Registering into an empty ring focuses the new region. A newly registered region is always enabled.</td></tr>
 <tr><td><code>unregister(string $id): self</code></td><td>Remove a region. A no-op if it was not registered. If the removed region was focused, focus lands on the nearest ENABLED survivor at or after the vacated slot (wrapping to the first enabled region at the end) — the wall that next() skips must not strand the next keystroke. Only when EVERY survivor is disabled does focus keep the slot (clamped to the new end): the parked state, which the next traversal carries off. Focus otherwise stays on the same region. The disabled flag for the removed id is cleared.</td></tr>
-<tr><td><code>trap(): FocusTrap</code></td><td>Open a modal FocusTrap over this ring; call guarding() then release().</td></tr>
 <tr><td><code>focus(string $id): self</code></td><td>Focus a specific registered, ENABLED region. A no-op if it is not registered, is disabled, or is already focused.</td></tr>
 <tr><td><code>canFocus(string $id): bool</code></td><td>Whether focus() would actually MOVE focus to $id: registered, enabled, and not already focused. One bool for all three refusal causes — the same wall focus() respects; pair with has()/isEnabled() when the caller must know WHICH refusal happened.</td></tr>
 <tr><td><code>tryFocus(string $id): ?self</code></td><td>Ask-and-refuse form of focus(): the moved ring when focus relocates, null when it would not (unknown id, disabled id, already focused — an empty ring refuses everything, so it answers null too). focus()&#039;s identity-return and this null are the same fact in two grammars; the shared call keeps them from drifting apart.</td></tr>
+<tr><td><code>focusHit(?string $id): self</code></td><td>Click-to-focus verb: hand it the zone id of a pointer hit — the $zone-&gt;id a sugar-mouse scanner answers for hit(col, row), the named-zone pattern sugar-navstack&#039;s Breadcrumb dispatches on — and focus moves there through the SAME wall Tab obeys. A null hit (the click landed on no zone), an unregistered id, a disabled region, or the already-focused region are all silent no-ops returning $this identity.</td></tr>
 <tr><td><code>focusFirst(): self</code></td><td>Focus the first ENABLED region in traversal order — disabled heads are skipped. A no-op when nothing is enabled, or when focus already sits there.</td></tr>
 <tr><td><code>focusLast(): self</code></td><td>Focus the last ENABLED region in traversal order — disabled tails are skipped. A no-op when nothing is enabled, or when focus already sits there.</td></tr>
 <tr><td><code>reorder(string ...$ids): self</code></td><td>Replace the traversal order while keeping focus on the current region id when it survives the dedupe. Acts as a batch set-replace — ids not previously registered are added; ids missing from the new list are dropped.</td></tr>
@@ -402,21 +408,6 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <tr><td><code>count(): int</code></td><td>Number of registered regions (enabled and disabled); backs count($ring).</td></tr>
 <tr><td><code>isEmpty(): bool</code></td><td></td></tr>
 <tr><td><code>isParked(): bool</code></td><td>Whether focus currently sits on a DISABLED region — the ring is non-empty and enabledIndex() has no answer. Focus parks ONLY through disable() on the focused id, or unregister()/restore landing it on an all-disabled survivor. The paint rule and the key-routing guard are one question about the whole ring; naming it here stops every call site from recombining the two accessors and getting the empty case wrong. Per-region paint still pairs isFocused()/isEnabled() — this answers about the FOCUSED region.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-focus-focustrap"><code>FocusTrap</code> <small>final class</small></h4>
-<p>An immutable modal focus trap over a FocusRing: opening it captures what the dialog interrupts (the focused id and every enabled id) and disables the background; release() undoes it in the one correct order with no argument, because the trap holds its own base state.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static new(FocusRing $base): self</code></td><td>Open a trap over $base: every currently enabled region becomes unreachable.</td></tr>
-<tr><td><code>guarding(string ...$ids): self</code></td><td>Register the dialog&#039;s focusable regions and focus the first.</td></tr>
-<tr><td><code>withRing(FocusRing $ring): self</code></td><td>Replace the trapped ring, e.g. after Tab / Shift-Tab inside the dialog.</td></tr>
-<tr><td><code>ring(): FocusRing</code></td><td>The ring as it stands while trapped (background disabled, dialog ids live).</td></tr>
-<tr><td><code>saved(): ?string</code></td><td>The id focused when the trap opened, or null on an empty ring.</td></tr>
-<tr><td><code>background(): array</code></td><td></td></tr>
-<tr><td><code>dialog(): array</code></td><td></td></tr>
-<tr><td><code>release(): FocusRing</code></td><td>Close the dialog: re-enable background, drop dialog ids, restore focus.</td></tr>
 </tbody>
 </table>
 

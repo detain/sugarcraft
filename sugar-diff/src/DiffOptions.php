@@ -9,8 +9,9 @@ namespace SugarCraft\Diff;
  *
  * Every `with*()` returns a new instance; the receiver never changes. Defaults
  * reproduce the ported candy-code engine: three context lines, exact
- * comparison, no `\ No newline at end of file` markers, and real path labels
- * (never `/dev/null`) on both header rows.
+ * comparison, no `\ No newline at end of file` markers, real path labels
+ * (never `/dev/null`) on both header rows, and the {@see DiffAlgorithm::Lcs}
+ * middle alignment.
  *
  * One deliberate divergence from the ported engine: hunk headers are
  * GNU-faithful — zero-length sides anchor at the preceding line and
@@ -53,9 +54,10 @@ final class DiffOptions
         public readonly bool $devNullOnEmptySide,
         public readonly int $oldOffset,
         public readonly int $newOffset,
+        public readonly DiffAlgorithm $algorithm,
     ) {}
 
-    /** The faithful-port defaults: 3 context lines, exact comparison, plain headers. */
+    /** The faithful-port defaults: 3 context lines, exact comparison, plain headers, the bounded LCS table. */
     public static function new(): self
     {
         return new self(
@@ -67,6 +69,7 @@ final class DiffOptions
             devNullOnEmptySide: false,
             oldOffset: 0,
             newOffset: 0,
+            algorithm: DiffAlgorithm::Lcs,
         );
     }
 
@@ -80,6 +83,20 @@ final class DiffOptions
     public function withMaxLcsCells(int $cells): self
     {
         return $this->mutate(['maxLcsCells' => max(0, $cells)]);
+    }
+
+    /**
+     * Which engine aligns the trimmed middle. {@see DiffAlgorithm::Lcs}
+     * (the default) keeps the ported bounded-table contract, degraded block
+     * included; {@see DiffAlgorithm::Myers} always returns a shortest edit
+     * script and never sets {@see Diff::$degraded}, at the trace-memory
+     * cost documented on {@see DiffAlgorithm}. The choice changes nothing
+     * outside the middle alignment: trimming, grouping, headers, and
+     * annotation remain the shared machinery.
+     */
+    public function withAlgorithm(DiffAlgorithm $algorithm): self
+    {
+        return $this->mutate(['algorithm' => $algorithm]);
     }
 
     /**
@@ -141,7 +158,7 @@ final class DiffOptions
         return $this->mutate(['newOffset' => max(0, $lines)]);
     }
 
-    /** @param array{contextLines?:int,maxLcsCells?:int,ignoreWhitespace?:bool,ignoreCase?:bool,noNewlineAnnotation?:bool,devNullOnEmptySide?:bool,oldOffset?:int,newOffset?:int} $changes */
+    /** @param array{contextLines?:int,maxLcsCells?:int,ignoreWhitespace?:bool,ignoreCase?:bool,noNewlineAnnotation?:bool,devNullOnEmptySide?:bool,oldOffset?:int,newOffset?:int,algorithm?:DiffAlgorithm} $changes */
     private function mutate(array $changes = []): self
     {
         return new self(
@@ -153,6 +170,7 @@ final class DiffOptions
             devNullOnEmptySide: $changes['devNullOnEmptySide'] ?? $this->devNullOnEmptySide,
             oldOffset: $changes['oldOffset'] ?? $this->oldOffset,
             newOffset: $changes['newOffset'] ?? $this->newOffset,
+            algorithm: $changes['algorithm'] ?? $this->algorithm,
         );
     }
 }
