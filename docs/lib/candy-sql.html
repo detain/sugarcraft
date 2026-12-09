@@ -834,11 +834,11 @@ $db = ConnectionFactory::fromConfig(ConnectionFactory::fromDsn('mysql://user:pas
 <h4 id="api-sugarcraft-sql-admin-cachettl"><code>CacheTtl</code> <small>final class</small></h4>
 <p>Shared cache-freshness windows for the admin data path.</p>
 <h4 id="api-sugarcraft-sql-admin-cancellablequery"><code>CancellableQuery</code> <small>final class</small></h4>
-<p>Bridges sugar-async&#039;s CancellationToken onto a ReactPHP query promise.</p>
+<p>Bind a query promise to a cancellation token: cooperative, two-sided cancellation.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static wrap(PromiseInterface $promise, ?CancellationToken $cancellation, ?callable $onServerCancel = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>static wrap(PromiseInterface $promise, ?CancellationToken $cancellation, ?callable $onServerCancel = null): PromiseInterface</code></td><td>Bind a query promise to a cancellation token.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-sql-admin-dsnparser"><code>DsnParser</code> <small>final class</small></h4>
