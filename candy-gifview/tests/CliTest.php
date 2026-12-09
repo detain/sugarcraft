@@ -11,6 +11,7 @@ use SugarCraft\Animation\Player;
 use SugarCraft\Animation\Renderer;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\GifView\Cli;
+use SugarCraft\Releases\PharVersion;
 
 /**
  * Behavioural pins for the viewer front end: usage/help exits, decode-failure
@@ -98,17 +99,22 @@ final class CliTest extends TestCase
 
     public function testTheVersionResolverFallsBackOffAnyNonPharPath(): void
     {
-        // No archive, a missing path, and an existing-but-not-a-phar file all
-        // answer with the compiled constant — never a throw (corrupt archives
-        // must not crash --version).
-        $this->assertSame(\SugarCraft\GifView\Support\Version::CURRENT, \SugarCraft\GifView\Support\Version::resolve(''));
-        $this->assertSame(\SugarCraft\GifView\Support\Version::CURRENT, \SugarCraft\GifView\Support\Version::resolve('/definitely/not/a/phar/' . \uniqid('sc_gifview_', true)));
+        // The reader is the vendored sugar-releases PharVersion; the fallback
+        // is the app's own CURRENT. No archive, a missing path, and an
+        // existing-but-not-a-phar file all answer with it — never a throw
+        // (corrupt archives must not crash --version).
+        $this->assertSame(Cli::CURRENT, Cli::runningVersion());
+        $this->assertSame(Cli::CURRENT, PharVersion::new(Cli::TAG_PREFIX, Cli::CURRENT)
+            ->withPharPath('/definitely/not/a/phar/' . \uniqid('sc_gifview_', true))
+            ->current());
 
         $plain = (string) tempnam(sys_get_temp_dir(), 'sc_gifview_notphar_');
         $this->artifacts[] = $plain;
         \file_put_contents($plain, 'not a phar at all');
 
-        $this->assertSame(\SugarCraft\GifView\Support\Version::CURRENT, \SugarCraft\GifView\Support\Version::resolve($plain));
+        $this->assertSame(Cli::CURRENT, PharVersion::new(Cli::TAG_PREFIX, Cli::CURRENT)
+            ->withPharPath($plain)
+            ->current());
     }
 
     #[DataProvider('presetTokens')]

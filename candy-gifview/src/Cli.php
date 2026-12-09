@@ -11,6 +11,7 @@ use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\Tty;
+use SugarCraft\Releases\PharVersion;
 
 /**
  * Command-line entry point: parse argv, size the decode grid to the viewport,
@@ -79,22 +80,31 @@ final class Cli
     /** chicle's own ceiling (CHICLE_ANIM_FPS_MAX, chicle-options.h:60) = "--speed max". */
     private const SPEED_MAX = 'max';
 
+    /** Compiled-in fallback the loose-file checkout (and any non-archive run) reports. */
+    public const CURRENT = '0.1.0';
+
+    /** The release-tag family this app's artifacts are stamped under. */
+    public const TAG_PREFIX = 'candy-gifview/';
+
     /**
      * The version this run reports: the phar archive's build stamp when
      * executing inside one (InstalledVersions lies under the frozen phar
      * vendor/, so the stamp is the only truth), else the compiled-in
-     * Support\Version::CURRENT. The archive is identified by
-     * \Phar::running(false), which is exactly the real path the \Phar
-     * constructor wants here (this class only ever runs required from
-     * inside the archive, never as the stub).
+     * CURRENT. The archive is identified by \Phar::running(false), which
+     * is exactly the path PharVersion::readMetadata() wants here (this
+     * class only ever runs required from inside the archive, never as the
+     * stub), and the strict stamp grammar is the shared sugar-releases
+     * PharVersion contract tools/build-phar.php validates against.
      */
     public static function runningVersion(): string
     {
         // A phar-less host (`php -n` drops the shared module): absence is
-        // exactly the '' non-archive answer resolve() already handles.
+        // exactly the '' non-archive answer readMetadata() already handles.
         $running = \class_exists('Phar') ? \Phar::running(false) : '';
 
-        return Support\Version::resolve($running ?: '', Support\Version::CURRENT);
+        return PharVersion::new(self::TAG_PREFIX, self::CURRENT)
+            ->withPharPath($running)
+            ->current();
     }
 
     private function __construct()

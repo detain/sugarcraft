@@ -19,13 +19,14 @@ declare(strict_types=1);
  * SOURCE_DATE_EPOCH when the environment exports one (the release workflow
  * pins it to the tag's commit date; the stamp is then that instant in UTC and
  * rebuilds agree byte-wise on this field). Unset, the wall clock answers. The
- * version stamp itself is read back at runtime by
- * `SugarCraft\GifView\Support\Version::fromPharMetadata()`. The frozen
+ * version stamp itself is read back at runtime by the vendored
+ * `SugarCraft\Releases\PharVersion` (via Cli::runningVersion()). The frozen
  * vendor/ inside the artifact makes Composer's
  * InstalledVersions report the build root's dev guess, so if nothing consumed
  * the stamp, `--version` would lie. PharBuildScriptTest pins the stamp field
  * and its reader agree, and every stamp — explicit or derived — is refused
- * here unless Support\Version::isStampable() accepts it.
+ * here unless PharVersion::isStampable() for the candy-gifview/ tag family
+ * accepts it.
  *
  * WHY THE BUILD MUST RUN FROM A CLEAN PUBLISHED VENDOR
  * ====================================================
@@ -116,17 +117,29 @@ foreach (array_slice($argv, 1) as $arg) {
     exit(2);
 }
 
-// Grammar gate: the consumer decides what is stampable. An explicit
-// --version= is refused BEFORE any build work, checked against the runtime
-// reader's own rule — the builder runs pre-autoload, so require the single
-// pure file (it has no dependencies of its own).
-if ($version !== null) {
-    require_once $package . '/src/Support/Version.php';
+// Grammar gate: the shared consumer class decides what is stampable. An
+// explicit --version= is refused BEFORE any build work, checked against the
+// runtime reader's own rule — the builder runs pre-autoload, so require the
+// single pure file from the vendored package (it has no dependencies beyond
+// its sibling Version.php, which it never touches on this path).
+$assertStampable = static function (string $stamp, string $how) use ($package): void {
+    $pharVersion = $package . '/vendor/sugarcraft/sugar-releases/src/PharVersion.php';
 
-    if (!\SugarCraft\GifView\Support\Version::isStampable($version)) {
-        fwrite(STDERR, "build-phar: version stamp '{$version}' is not consumable by Support\\Version::normalizeStamp() (want a candy-gifview/vX.Y.Z tag, a bare X.Y.Z, or a dev-<hex>/dev-build identity) — refusing to bake a lying artifact\n");
+    if (!is_file($pharVersion)) {
+        fwrite(STDERR, "build-phar: cannot validate the version stamp — vendor/sugarcraft/sugar-releases/src/PharVersion.php is missing (run composer install first; refusing to bake an unchecked artifact)\n");
         exit(2);
     }
+
+    require_once $pharVersion;
+
+    if (!\SugarCraft\Releases\PharVersion::isStampable('candy-gifview/', $stamp)) {
+        fwrite(STDERR, "build-phar: {$how} version stamp '{$stamp}' is not consumable by PharVersion::normalizeStamp() (want a candy-gifview/vX.Y.Z tag, a bare X.Y.Z, or a dev-<hex>/dev-build identity) — refusing to bake a lying artifact\n");
+        exit(2);
+    }
+};
+
+if ($version !== null) {
+    $assertStampable($version, 'explicit');
 }
 
 // Guard 1: the build needs to WRITE an archive; the runtime never does.
@@ -287,23 +300,18 @@ if ($version === null) {
     // Namespace-filtered: this monorepo's tag stream is shared by every lib,
     // so an unfiltered `describe --tags` would stamp some other package's tag
     // onto a candy-gifview artifact. No candy-gifview tag reachable =>
-    // untagged state stamps an honest dev identity, which Version reads
+    // untagged state stamps an honest dev identity, which PharVersion reads
     // verbatim (see its DEV stamp grammar).
     $described = @shell_exec('git -C ' . escapeshellarg($package) . ' describe --tags --abbrev=0 --match ' . escapeshellarg('candy-gifview/v*') . ' 2>/dev/null');
     $head = trim((string) @shell_exec('git -C ' . escapeshellarg($package) . ' rev-parse HEAD 2>/dev/null'));
     $version = is_string($described) && trim($described) !== ''
         ? trim($described)
         : 'dev-' . ($head !== '' ? substr($head, 0, 7) : 'build');
-}
 
-// The derived identity passes the same gate as the explicit one: a shared
-// monorepo tag stream can describe something the runtime reader would drop,
-// and a dropped stamp means `--version` printing CURRENT — a lie.
-require_once $package . '/src/Support/Version.php';
-
-if (!\SugarCraft\GifView\Support\Version::isStampable($version)) {
-    fwrite(STDERR, "build-phar: derived version stamp '{$version}' is not consumable by Support\\Version::normalizeStamp() — refusing to bake a lying artifact\n");
-    exit(2);
+    // The derived identity passes the same gate as the explicit one: a shared
+    // monorepo tag stream can describe something the runtime reader would
+    // drop, and a dropped stamp means `--version` printing CURRENT — a lie.
+    $assertStampable($version, 'derived');
 }
 
 $commit = trim((string) @shell_exec('git -C ' . escapeshellarg($package) . ' rev-parse HEAD 2>/dev/null'));

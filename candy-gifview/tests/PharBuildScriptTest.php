@@ -20,7 +20,8 @@ use PHPUnit\Framework\TestCase;
  *  2. tools/build-phar.php exists and refuses an unknown option with exit 2
  *     BEFORE touching the archive (so a typo cannot start a half-build);
  *  3. the version SOURCE agrees: the build stamps metadata['version'] and the
- *     runtime Support\Version reader consumes exactly that field (DST-1),
+ *     runtime reader — the vendored sugar-releases PharVersion (P3-8c retired
+ *     the app-side copy) — consumes exactly that field (DST-1),
  *     wired through Cli::runningVersion() into a --version/-v arm that stands
  *     in front of every decode and Program boot — the app is image-heavy, so
  *     the archive answers these two flags even where playback needs a tty.
@@ -34,6 +35,23 @@ final class PharBuildScriptTest extends TestCase
         $path = self::APP_ROOT . '/' . $relative;
         $contents = is_file($path) ? file_get_contents($path) : false;
         self::assertIsString($contents, "expected readable file {$relative}");
+
+        return $contents;
+    }
+
+    /**
+     * The stamp grammar now lives in ONE class the whole fleet shares; this
+     * test reads its real vendored bytes so the agreement pins below judge the
+     * shipping code, not a remembered copy.
+     */
+    private function readVendoredPharVersion(): string
+    {
+        $path = self::APP_ROOT . '/vendor/sugarcraft/sugar-releases/src/PharVersion.php';
+        if (!is_file($path)) {
+            self::markTestSkipped('sugar-releases is not vendored (scripts/refresh-deps.php --mode=linked)');
+        }
+        $contents = file_get_contents($path);
+        self::assertIsString($contents, 'expected readable vendored PharVersion.php');
 
         return $contents;
     }
@@ -104,44 +122,73 @@ final class PharBuildScriptTest extends TestCase
     public function testTheVersionStampIsStampedByTheBuildAndReadByTheRuntime(): void
     {
         $build = $this->readAppFile('tools/build-phar.php');
-        $reader = $this->readAppFile('src/Support/Version.php');
         $cli = $this->readAppFile('src/Cli.php');
+        $reader = $this->readVendoredPharVersion();
 
         // Build side: metadata carries a 'version' field.
         self::assertStringContainsString("'version'", $build);
         self::assertStringContainsString('setMetadata', $build);
-
-        // Runtime side: the reader consumes exactly that field...
-        self::assertStringContainsString("metadata['version']", $reader);
-        self::assertStringContainsString('fromPharMetadata', $reader);
-        self::assertStringContainsString("CURRENT = '0.1.0'", $reader);
-        // ...and knows its two vocabularies: a comparable release, or an
-        // honest dev stamp ('dev-' + short sha from the builder, 'dev-build'
-        // when git cannot answer). Without the DEV leg an untagged build
-        // would silently impersonate CURRENT — a release number it is not.
+        // Producer gate (gifview-05, P3-8c seat): every stamp — explicit or
+        // derived — is validated through the shared reader's own isStampable(),
+        // required straight from the vendored package (the builder runs
+        // pre-autoload, so it reads the single pure file, not a forked copy).
+        self::assertStringContainsString(
+            "'/vendor/sugarcraft/sugar-releases/src/PharVersion.php'",
+            $build,
+        );
+        self::assertStringContainsString('require_once $pharVersion', $build);
+        self::assertStringContainsString('PharVersion::isStampable(', $build);
+        // An untagged build must stamp an honest dev identity, never a
+        // release number it is not.
         self::assertStringContainsString("'dev-' .", $build);
-        self::assertStringContainsString('self::DEV', $reader);
-        self::assertStringContainsString('dev-(?:[0-9a-f]{7,40}|build)', $reader);
         // The artifact lands in dist/, which the lib .gitignore keeps out of
         // git — phar builds are disposable, never committed bytes.
         self::assertStringContainsString('/dist/candy-gifview.phar', $build);
         self::assertStringContainsString('/dist/', $this->readAppFile('.gitignore'));
-        // ...and the front end routes --version through the resolver.
-        self::assertStringContainsString('Support\\Version::resolve', $cli);
+
+        // Runtime side: the shared reader consumes exactly that field. Its
+        // grammar (release X.Y.Z vs honest dev stamp) is pinned by the lib's
+        // own suite — sugar-releases tests/PharVersionTest.php — and is NOT
+        // re-forked here (the app-side copy this retires once carried it).
+        self::assertStringContainsString("metadata['version']", $reader);
+        self::assertStringContainsString('fromPharMetadata', $reader);
+        self::assertStringContainsString('public static function normalizeStamp', $reader);
+        self::assertStringContainsString('public static function isStampable', $reader);
+
+        // ...and the front end routes --version through the shared reader,
+        // against the app's own compiled-in fallback constant.
+        self::assertStringContainsString('PharVersion::new(', $cli);
+        self::assertStringContainsString('withPharPath', $cli);
+        self::assertStringContainsString('->current()', $cli);
+        self::assertStringContainsString("CURRENT = '0.1.0'", $cli);
         self::assertStringContainsString("token === '--version'", $cli);
         self::assertStringContainsString("'candy-gifview ' . self::runningVersion()", $cli);
-        // Producer gate (gifview-05): every stamp — explicit or derived —
-        // is validated through the reader's own isStampable().
-        self::assertStringContainsString('Version::isStampable', $build);
-        self::assertStringContainsString("require_once \$package . '/src/Support/Version.php'", $build);
         // ...and the archive seat of runningVersion() must stay spelled IN
         // THE BODY (the class docblock legitimately quotes the call too).
         $rvStart = strpos($cli, 'function runningVersion');
         self::assertNotFalse($rvStart, 'Cli must keep a runningVersion() seat');
         $rvBody = substr($cli, $rvStart, strpos($cli, "\n    }", $rvStart) ?: $rvStart);
         self::assertStringContainsString('Phar::running(false)', $rvBody);
-        self::assertStringContainsString('public static function normalizeStamp', $reader);
-        self::assertStringContainsString('public static function isStampable', $reader);
+
+        // Agreement legs: the tag family the builder validates against must
+        // be the family the runtime reader strips, and the namespace-filtered
+        // describe must target that same family — three spellings of one law.
+        self::assertSame(1, preg_match("/TAG_PREFIX = '([^']+)'/", $cli, $cliPrefix));
+        self::assertSame(
+            1,
+            preg_match("/PharVersion::isStampable\('([^']+)'/", $build, $buildPrefix),
+            'the builder lost its tag-family-scoped stamp gate',
+        );
+        self::assertSame(
+            $cliPrefix[1],
+            $buildPrefix[1],
+            'builder and runtime disagree on the tag family',
+        );
+        self::assertStringContainsString(
+            "escapeshellarg('" . $cliPrefix[1] . "v*')",
+            $build,
+            'the describe --match filter no longer agrees with the tag prefix',
+        );
     }
 
     public function testTheBuilderRefusesAnUnstampableVersionBeforeAnyBuildWork(): void
