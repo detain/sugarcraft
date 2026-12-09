@@ -189,31 +189,76 @@ zone at paint time.
 
 ## Modals and focus traps
 
-A modal dialog is just more regions, and the trap is the disabled set.
-`FocusTrap` owns that ritual, holding its own saved id and background list, so
-release takes no argument:
+A modal dialog is just more regions, and the trap is the disabled set. The
+ring holds every piece of state a trap needs — the saved id and the captured
+background are just two host variables:
 
 ```php
-$trap = $ring->trap()->guarding('dialog-ok', 'dialog-cancel'); // background unreachable
-$trap = $trap->withRing($trap->ring()->next());                // Tab inside the dialog
-$ring = $trap->release();                                      // background back, dialog gone, focus restored
+// Open: capture, wall the background off, add the dialog, focus into it.
+$saved = $ring->current();
+$background = $ring->enabledIds();
+$trap = $ring;
+foreach ($background as $id) {
+    $trap = $trap->disable($id);                         // the wall
+}
+$trap = $trap->register('dialog-ok')->focus('dialog-ok');
+
+$trap = $trap->next();                                   // Tab stays in the dialog
+
+// Close: background back, dialog unregistered, focus restored.
+$ring = $trap;
+foreach ($background as $id) {
+    $ring = $ring->enable($id);
+}
+$ring = $ring->unregister('dialog-ok');
+$ring = $saved !== null && $ring->isEnabled($saved)
+    ? $ring->focus($saved)
+    : $ring->focusFirst();
 ```
 
-`release()` re-enables the background, unregisters the dialog ids, then
-restores focus to the saved region when it is still enabled, else the first
-enabled one (empty ring or parked-at-open). `guarding()` throws on an id that
-is already registered.
+`next()` and `previous()` skip disabled regions and wrap, so once the
+background is walled off, Tab is trapped inside the dialog with no extra
+machinery. Restore in that order — enable the background *before* focusing
+the saved id — because `focus()` refuses a disabled region, and re-enabling
+first is what lets the saved panel accept focus again.
 
-`current()` is `null` when nothing was focused — a dialog opened over an
+`current()` reports `null` when nothing was focused — a dialog opened over an
 empty ring must restore via `focusFirst()` (or accept where `unregister()`
 landed), never by handing `null` to the `string` parameter of `focus()`.
 
-Mind the edges: `unregister()` of the *focused* region lands on the nearest
-enabled survivor, so bring the background back before removing the dialog
-when you want the saved region exactly; and `reorder()` drops the disabled
-flags of any id it removes — rebuilding background order through `reorder()`
+Mind the edges: a dialog id that is already registered is background, not
+dialog — `register()` is a silent no-op on a duplicate and `focus()` then
+refuses it behind the wall you just built, so mint dialog ids that cannot
+collide; `unregister()` of the *focused* region lands on the nearest enabled
+survivor, so bring the background back before removing the dialog when you
+want the saved region exactly; and `reorder()` drops the disabled flags of
+any id it removes — rebuilding background order through `reorder()`
 deliberately clears stale state, re-disable afterwards if the panels were
-meant to stay out of traversal. `FocusTrap` encodes the safe order once.
+meant to stay out of traversal.
+
+### Click to focus
+
+The ring speaks plain ids, and so does the pointer: a sugar-mouse scanner
+answers a click with `hit($col, $row)` and the hit zone's `->id` is just a
+string. `focusHit()` is the join — hand it `$zone?->id` and focus moves there
+through the same wall Tab obeys, so a click can never teleport into a region
+traversal skips:
+
+```php
+$zone = $scanner->hit($mouse->column(), $mouse->row());
+$ring = $ring->focusHit($zone?->id);   // null (missed every zone) is a no-op
+```
+
+This is the dispatch grammar sugar-navstack's `Breadcrumb` already uses for
+click-to-act — named zones, host-owned scanner, quiet-null miss — pointed at
+focus instead of navigation. Where a modal is up, the painted geometry and
+the focus ring read one source: sugar-overlay's `Veil::zoneRects()` /
+`lastZoneRect()` publish the exact rects the scan found, so a host draws its
+focus highlight from the same rectangles the pointer already resolves
+(SO-15). Ids that reached the ring from outside the process (a restored
+snapshot, a client-supplied zone name) are untrusted strings — sweep them
+the way the persistence recipe above sweeps `restore()`, because a forged
+mouse-zone sentinel id would otherwise reach paint.
 
 ### Non-visual access
 
@@ -226,7 +271,7 @@ is that contract in miniature. For a "region k of n" position, prefer
 raw `index()`/`count()` pair: it reflects what Tab can actually reach.
 `enabledIndex()` is `null` when focus is parked on a disabled region or the
 ring is empty — announce the region name alone in that case, never position
-`0`. Seen this way the trap recipe above is not a dialog hack but the
+`0`. Seen this way the modal recipe above is not a dialog hack but the
 keyboard-accessibility pattern itself: the disabled set *is* the focus order
 (WCAG 2.4.3 *Focus Order*), and a ring-driven text marker is how focus stays
 perceivable (2.4.7 *Focus Visible*).
@@ -244,6 +289,7 @@ perceivable (2.4.7 *Focus Visible*).
 | `unregister(string $id): self` | Remove a region, preserving focus where possible. |
 | `reorder(string ...$ids): self` | Replace the traversal order, keeping focus on the current id when it survives. |
 | `focus(string $id): self` | Focus a specific registered, **enabled** region (no-op otherwise). |
+| `focusHit(?string $id): self` | Click-to-focus verb: hand it the zone id of a pointer hit (a sugar-mouse scanner's `$zone->id`; `null` = the click landed on no zone) and focus moves there through the same disabled wall `next()` obeys. Miss, unregistered, disabled, or already-focused are silent no-ops returning `$this`. |
 | `canFocus(string $id): bool` / `tryFocus(string $id): ?self` | The ask-first pair over `focus()`: `canFocus()` is true exactly when `focus()` would move (registered, enabled, not already focused — one bool for all three refusals); `tryFocus()` returns the moved ring or **null** when focus would not move. |
 | `next(): self` / `previous(): self` | Tab / Shift-Tab traversal (wrapping, skipping disabled regions). |
 | `nextOf(string $id): ?string` / `previousOf(string $id): ?string` | Pure query: the id traversal would land on if focus sat on `$id` (focus not moved; `null` for unregistered ids). |

@@ -135,7 +135,8 @@ echoing that output anywhere.
 | SGR | `Sgr\Sgr` | Current graphics rendition: foreground / background / attributes |
 | Rendition | `Rendition` | Double-height / double-width line rendition (`ESC # 3`–`ESC # 6`), stamped on cells |
 | Charset | `Charset\Charsets` | SCS character-set tables — G0–G3 designations, SO/SI locking shifts, SS2/SS3 single shifts |
-| Mode | `Mode\Mode` | DEC private mode flags (`DECSET`/`DECRST`) including DECAWM auto-wrap and DECOM origin mode (`$originMode` — origin is mode state, not cursor state; the emulator keeps a separate saved-origin slot per DECSC); `altScreenVariant` separates the four-way `47`/`1047`/`1048`/`1049` alt-screen semantics |
+| Mode | `Mode\Mode` | DEC private mode flags (`DECSET`/`DECRST`) including DECAWM auto-wrap and DECOM origin mode (`$originMode` — origin is state, not cursor state; the emulator keeps a separate saved-origin slot per DECSC); `altScreenVariant` separates the four-way `47`/`1047`/`1048`/`1049` alt-screen semantics; `$appCursorKeys`/`$appKeypad` carry DECCKM/DECKPAM, read together as `KeyEncoding` |
+| Key encoding | `Mode\KeyEncoding` | Application cursor/keypad transmit state (`KeyEncoding::for($mode)`) — the keyboard encoding an application would emit key bytes with (input-side; the library itself emits nothing for these modes) |
 | Hyperlink | `Hyperlink\Hyperlink` | OSC 8 URL + id tracker |
 | Scrollback | `Screen\Scrollback` | Ring buffer — stores rows that scroll off the top (default 1000) |
 | Msg | `Msg\FocusInMsg / FocusOutMsg` | Focus-in / focus-out event records (CSI I and CSI O, mode 1004) |
@@ -156,8 +157,8 @@ is a `class_alias` shim resolving to the canonical root `Cell`.
 
 | Class | Use case | Methods |
 |-------|----------|---------|
-| `SugarCraft\Vterm\Terminal\Terminal` | Full VT500 emulator — parses CSI/OSC/DCS, maintains Sgr/Mode/Hyperlink/Scrollback. | `new(cols, rows, ?scrollbackSize, ?buffer, ?cursor, ?mode, ?onFocusEvent)` factory — every param after `rows` is optional and named, so focus-event wiring or a pre-set DEC mode never needs positional fillers, `feed(bytes, ?respond)`, `feedAsync(bytes): PromiseInterface<string>`, `feedStream(ReadableStreamInterface, ?respond, ?cancellation): PromiseInterface<string>`, `replies()`, `flush()`, `screen()`, `cursor()`, `cols()`/`rows()` (live grid dimensions read straight from the handler buffer — current after a `resize()`, no `screen()` rebuild), `mode()`, `windowTitle()` (null until the first title), `palette()`, `clipboardEvents()` and `focusEvents()` (both drain-on-read), `resize(cols, rows)`, `isWrapPending()`, `bells(): int` (emulator-only, monotonic across RIS), `enableAltScreen()`/`disableAltScreen()`/`isAltScreen()`, plus `with*()` builders — `withTabStops`, `withScrollbackSize` and `withCellPixels` are supported API (`withCellPixels($widthPx, $heightPx)` sizes the advisory XTWINOPS 14t/16t replies), while `withBuffer`, `withCursor`, `withMode` and `withWindowTitle` carry an `@internal` mark in `src/Terminal/Terminal.php`: they are composition seams for tests and the parser path, not supported entry points. Grid intake is bounded by `MAX_COLS`/`MAX_ROWS` (4096 per axis) and `MAX_SCROLLBACK` (1 000 000 rows): `new`, `resize()` and `withScrollbackSize()` reject larger with `InvalidArgumentException` before allocating anything (see the grid-ceiling bullets under [Trust boundary and hostile input](#trust-boundary-and-hostile-input)). `create()` is deprecated — use `new()`. |
-| `SugarCraft\Vterm\Terminal` (root) | Lightweight emulator used by candy-vcr's renderer — produces `Snapshot` value objects directly. | `new(cols, rows, ?Theme)` factory (e.g. `Terminal::new(80, 24, $theme)` or named `theme:`), `theme()`, `feed(bytes): self` (mutates in place, returns `$this`), `snapshot(float $time = 0.0): Snapshot` (deep-copies the grid), `revision(): int` (counts `feed()`/`flush()` calls only — a direct `grid()` mutation does not bump it), `cursor(): Cursor`, `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot: `put()` through it changes the frame invisibly to `revision()`), `windowTitle(): string` (empty until the first title), `isWrapPending(): bool`, `flush(): void` (drains the parser so trailing OSC side effects land before the next `snapshot()`). `enableAltScreen()`/`disableAltScreen()` exist for interface parity but always throw `\LogicException` — alt-screen machinery lives only on the full `Terminal\Terminal`. |
+| `SugarCraft\Vterm\Terminal\Terminal` | Full VT500 emulator — parses CSI/OSC/DCS, maintains Sgr/Mode/Hyperlink/Scrollback. | `new(cols, rows, ?scrollbackSize, ?buffer, ?cursor, ?mode, ?onFocusEvent)` factory — every param after `rows` is optional and named, so focus-event wiring or a pre-set DEC mode never needs positional fillers, `feed(bytes, ?respond)`, `feedAsync(bytes): PromiseInterface<string>`, `feedStream(ReadableStreamInterface, ?respond, ?cancellation): PromiseInterface<string>`, `replies()`, `flush()`, `screen()`, `cursor()`, `cols()`/`rows()` (live grid dimensions read straight from the handler buffer — current after a `resize()`, no `screen()` rebuild), `mode()`, `windowTitle()` (null until the first title), `palette()`, `clipboardEvents()` and `focusEvents()` (both drain-on-read), `resize(cols, rows)`, `isWrapPending()`, `bells(): int` (emulator-only, monotonic across RIS), `enableAltScreen()`/`disableAltScreen()`/`isAltScreen()`, `attachOnDcs(?\Closure)` (DCS passthrough sink; a string return is queued as a reply), plus `with*()` builders — `withTabStops`, `withScrollbackSize` and `withCellPixels` are supported API (`withCellPixels($widthPx, $heightPx)` sizes the advisory XTWINOPS 14t/16t replies), while `withBuffer`, `withCursor`, `withMode` and `withWindowTitle` carry an `@internal` mark in `src/Terminal/Terminal.php`: they are composition seams for tests and the parser path, not supported entry points. Grid intake is bounded by `MAX_COLS`/`MAX_ROWS` (4096 per axis) and `MAX_SCROLLBACK` (1 000 000 rows): `new`, `resize()` and `withScrollbackSize()` reject larger with `InvalidArgumentException` before allocating anything (see the grid-ceiling bullets under [Trust boundary and hostile input](#trust-boundary-and-hostile-input)). `create()` is deprecated — use `new()`. |
+| `SugarCraft\Vterm\Terminal` (root) | Lightweight emulator used by candy-vcr's renderer — produces `Snapshot` value objects directly. | `new(cols, rows, ?Theme)` factory (e.g. `Terminal::new(80, 24, $theme)` or named `theme:`), `theme()`, `feed(bytes): self` (mutates in place, returns `$this`), `snapshot(float $time = 0.0): Snapshot` (deep-copies the grid), `revision(): int` (counts `feed()`/`flush()` calls only — a direct `grid()` mutation does not bump it), `cursor(): Cursor`, `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot: `put()` through it changes the frame invisibly to `revision()`), `windowTitle(): string` (empty until the first title), `isWrapPending(): bool`, `flush(): void` (drains the parser so trailing OSC side effects land before the next `snapshot()`), `attachOnDcs(?\Closure)` (DCS passthrough sink for sixel-style payloads: fires for every DCS the parser consumes; a string return is ignored on this path; null restores the historical silent drop), `enableAltScreen()/`disableAltScreen()` exist for interface parity but always throw `\LogicException` — alt-screen machinery lives only on the full `Terminal\Terminal`. |
 
 Grid dimensions read live on both facades; only the shape differs: the root
 exposes public readonly properties (`$term->cols`, `$term->rows`), the full
@@ -365,7 +366,7 @@ implements the superset.
 | `d` | VPA | (Handler) | Cursor to row N. |
 | `f` | HVP | `hvp($row, $col)` | Same as CUP — move cursor to (row, col). |
 | `g` | TBC | `tbc($mode=0)` | Tab clear: 0=column, 3=all (both engines share the `TabHandler` clear semantics; unknown modes no-op). |
-| `h` | DECSET (private, `?`-prefixed only) | `decset($mode, $prefix)` | Set mode; bare SM without the `?` prefix is inert on both engines (the emulator gate and `CsiHandlerImpl::decset` refuse it). `?7 h` enables DECAWM, `?25 h` cursor visible (`?12 h` accepted and discarded — xterm's blinking-cursor control, not a BCE gate; see [Background Color Erase (BCE)](#background-color-erase-bce)), `?47/?1047/?1049 h` alt screen, `?1004 h` focus events, `?2026 h` synchronized output, `?6 h` DECOM, `?1000/?1001/?1002/?1003 h` mouse tracking, `?1005/?1006/?1015 h` mouse encoding, `?1048 h` cursor save/restore, `?2004 h` bracketed paste (the renderer's `decset` matches only `?7` and `?25` — every other mode named here is emulator-side state) — full roster below. |
+| `h` | DECSET (private, `?`-prefixed only) | `decset($mode, $prefix)` | Set mode; bare SM without the `?` prefix is inert on both engines (the emulator gate and `CsiHandlerImpl::decset` refuse it). `?7 h` enables DECAWM, `?25 h` cursor visible (`?12 h` accepted and discarded — xterm's blinking-cursor control, not a BCE gate; see [Background Color Erase (BCE)](#background-color-erase-bce)), `?1 h` DECCKM, `?3 h` DECKPAM, `?47/?1047/?1049 h` alt screen, `?1004 h` focus events, `?2026 h` synchronized output, `?6 h` DECOM, `?1000/?1001/?1002/?1003 h` mouse tracking, `?1005/?1006/?1015 h` mouse encoding, `?1048 h` cursor save/restore, `?2004 h` bracketed paste (the renderer's `decset` matches only `?7` and `?25` — every other mode named here is emulator-side state) — full roster below. |
 | `l` | DECRST (private, `?`-prefixed only) | `decrst($mode, $prefix)` | Reset mode (mirror of `h`; bare RM without the prefix is inert). |
 | `m` | SGR | `sgr($params)` | Set graphic rendition. Subparam colons (`4:1`..`4:5`) parsed. |
 | `r` | DECSTBM | `decstbm($top, $bottom)` | Set scroll region rows (1-indexed). |
@@ -411,6 +412,8 @@ never encoded:
 
 | Mode | Effect on `set` (`h`)                                                    |
 |------|--------------------------------------------------------------------------|
+| 1    | `Mode::$appCursorKeys` — DECCKM application cursor keys (input-side).    |
+| 3    | `Mode::$appKeypad` — DECKPAM application keypad (input-side).                |
 | 6    | `Mode::$originMode` — DECOM, cursor rows relative to the scroll region.  |
 | 7    | `Mode::$autoWrap` — DECAWM wrap at the right margin.                     |
 | 25   | DECTCEM cursor visibility (`setCursorVisible`).                          |
@@ -429,10 +432,16 @@ never encoded:
 | 2004 | `Mode::$bracketedPaste` — flags that paste arrives bracketed.            |
 | 2026 | `Mode::$syncUpdate` — synchronized output queue (16384-pending-mutations budget, see [Synchronized output (DEC 2026)](#synchronized-output-dec-2026)). |
 
-Mode 1 (DECCKM — application cursor keys) is intentionally unmodelled: it
-is absent from the roster above, and `?1 h`/`?1 l` are accepted and
-discarded by both engines (no consumer in this repository reads a keyboard
-transmit state).
+Modes 1 (DECCKM) and 3 (DECKPAM) are tracked on the emulator `Mode` by
+`?1 h`/`?3 h` and read through `KeyEncoding::for($terminal->mode())`: the
+keyboard transmit state an application would encode key bytes with. The
+library emits nothing for them, exactly as for the mouse, focus and paste
+modes — consumers decode input themselves. `KeyEncoding::for()` is the
+reader in the meantime: no in-repo production consumer calls it yet (host
+input decoding is the planned follow-up), so treat it as the documented
+decode aid it is rather than a wired feature. The renderer's `decset`
+still matches only `?7` and `?25`; the `?1`/`?3` discard there is the
+catalogued renderer divergence (pinned by candy-vcr's parity suite).
 
 Modes 1005/1006/1015 are independent flags (xterm switches each one on its
 own): the reporting dialect a consumer should use is
@@ -970,11 +979,11 @@ Each subdirectory of `src/` owns a small piece of VT state:
 | `Screen\Scrollback` | Ring buffer (default 1000 rows) for rows scrolled off the top. | `push($row)` (record a scrolled-off line, evicting the oldest at capacity), `count()`, `maxSize()`, `at($n)`, `all()`, `clear()` (drop every saved row — what `ED 3` calls). |
 | `Cell\Cell` | `class_alias` shim over the canonical root `SugarCraft\Vterm\Cell` — the one cell class for both engines (char + grapheme aliases, palette `fg`/`bg`, `attrs` bitfield, optional `Sgr`/truecolour/hyperlink/`Rendition`/combining payload). | Static `empty()`, `continuation($prev)`; `withFg($i)`, `withBg($i)`, `withAttrs($flags)`, `withFgTruecolor(?int)`, `withBgTruecolor(?int)`, `withRendition(Rendition)`, `withCombining($s)`; `sgr()`, `foreground()`/`background()` (`?Color`), `fgRgb()`/`bgRgb()` (`?array`), `colorSgr()`, `equals($other)`. |
 | `Cursor\Cursor` | Position + visibility + shape + saved-state. | `withRow($r)`, `withCol($c)`, `withVisible($v)`, `withShape($s)`, `save()`, `restore()`, `equals()`. |
-| `Sgr\Sgr` | Pen state (fg, bg, attrs bitfield, underline style). | `empty()`, `withBold/Italic/Underline/Strikethrough/Blink/Reverse/Dim/Hidden($v)`, `withUnderlineStyle($style)`, `withForeground(?$color)`, `withBackground(?$color)`, `equals()`. |
+| `Sgr\Sgr` | Pen state (fg, bg, attrs bitfield, underline style). | `empty()`, `applyParams(array $params, ?self $current = null, ?array $subparams = null): self` — the canonical SGR walk (semicolon and colon extended-colour forms; shared by the emulator's `Handler\SgrHandler` and any consumer replacing a hand-rolled tracker), `withBold/Italic/Underline/Strikethrough/Blink/Reverse/Dim/Hidden($v)`, `withUnderlineStyle($style)`, `withForeground(?$color)`, `withBackground(?$color)`, `equals()`. |
 | `Sgr\UnderlineStyle` | Enum: `None`/`Single`/`Double`/`Curly`/`Dotted`/`Dashed`. | Backed int enum (`None`=0 … `Dashed`=5); `->value` is the CSI code (no `fromInt()`). |
 | `Rendition` (root enum) | Double-height/width line rendition (`ESC # 3`–`ESC # 6`), stamped on every cell of the line so it scrolls with content and rides each diff payload. | `None` (0) / `DoubleTop` (1) / `DoubleBottom` (2) / `DoubleWidth` (3), `isDoubleHeight()`. |
 | `Charset\Charsets` | SCS character-set tables — G0–G3 designations (`ESC ( ) * +`), locking SO/SI, single-shift SS2/SS3; emulator-side only, 7-bit code points translate through the GL-reachable set, UTF-8 never. | `ASCII` ('B'), `DEC_SPECIAL` ('0'), `UK` ('A'), `NO_BREAK_SPACE` ('U'), `translate($charset, $rune)`. |
-| `Mode\Mode` | DEC private modes. `altScreenVariant` (consts `ALT_NONE`/`ALT_NO_SAVE`/`ALT_CURSOR_ONLY`/`ALT_FULL`) records which of the four alt-screen meanings (`47`/`1047` swap only, `1048` cursor save only, `1049` full save+restore) a switch came from; `withAltScreen(bool)` maps to `ALT_FULL`/`ALT_NONE`. | `withAltScreen/AltScreenVariant/CursorVisible/MouseEncoding/MouseHighlights/MouseAny/MouseCellMotion/MouseExtended/BracketedPaste/SyncUpdate/AutoWrap/OriginMode/CursorShape/ReportFocusEvents`, `isAltScreen()`, `isMouseReporting()`, `equals()`. |
+| `Mode\Mode` | DEC private modes. `altScreenVariant` (consts `ALT_NONE`/`ALT_NO_SAVE`/`ALT_CURSOR_ONLY`/`ALT_FULL`) records which of the four alt-screen meanings (`47`/`1047` swap only, `1048` cursor save only, `1049` full save+restore) a switch came from; `withAltScreen(bool)` maps to `ALT_FULL`/`ALT_NONE`. | `withAltScreen/AltScreenVariant/CursorVisible/MouseEncoding/MouseHighlights/MouseAny/MouseCellMotion/MouseExtended/BracketedPaste/SyncUpdate/AutoWrap/OriginMode/CursorShape/ReportFocusEvents/AppCursorKeys/AppKeypad`, `isAltScreen()`, `isMouseReporting()`, `equals()`. |
 | `Hyperlink\Hyperlink` | OSC 8 URI + id state. | `fromRaw($id, $uri)`, `equals()`. |
 | `Msg\FocusInMsg` / `FocusOutMsg` | Focus event records — land in the emulator's bounded focus ring (DEC mode `1004`) and drain via `Terminal::focusEvents()`. | Plain DTOs. |
 | `Color\Color` | Color value object — palette index or truecolor RGB. | `default()`, `indexed16($i)`, `indexed256($i)`, `truecolor($r,$g,$b)`, `fromInt($kind,$v)`, `red()`, `green()`, `blue()`, `equals()`, `equalsOrBothNull(?self $a, ?self $b): bool` (static null-safe comparison: two nulls are equal, one null never is). |
@@ -999,8 +1008,8 @@ window titles and OSC 8 URIs riding on grid cells — are called out below):
 - **Parser string buffer** — `Terminal::MAX_STRING_BUFFER` (64 KiB, shared by
   both facade parsers). OSC payloads past the cap are truncated, so no
   per-stream allocation grows with attacker-chosen length; DCS bytes never
-  ride this path — their payloads are discarded outright (see *Discarded
-  without parsing* below). One model per byte class.
+  ride this path — their payloads are discarded outright unless a
+  `attachOnDcs()` sink is wired (see *Discarded without parsing* below). One model per byte class.
 - **Replies** — the emulator's query-reply queue is a 1024-entry drop-oldest
   ring; under a DA/DSR flood an awaited reply can be evicted, so drain
   `replies()` (or pass the `?respond` callback) promptly.
@@ -1030,7 +1039,9 @@ window titles and OSC 8 URIs riding on grid cells — are called out below):
   and C1 code points (the parser already swallows ESC, NUL, TAB and CR/LF on
   the way in; DEL and C1 — whose raw byte 0x9D is the 8-bit OSC introducer —
   survive verbatim) and can only ever shorten the string.
-- **Discarded without parsing** — DCS, SOS, PM and APC payloads; malformed
+- **Discarded without parsing** — SOS, PM and APC payloads; DCS payloads are
+  dropped the same way unless a `attachOnDcs()` sink is registered, which only
+  hands the payload to the listener and never touches the grid; malformed
   UTF-8 bytes (the upstream tokenizer emits no print event for them, so the
   grid only ever holds decoded graphemes).
 - **BEL** — counted via `bells()` on the emulator path only; the renderer

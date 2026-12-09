@@ -145,6 +145,25 @@ final class ScreenHandler implements SubparamsAwareHandler
     public array $replies = [];
 
     /**
+     * Optional DCS passthrough sink (sixel payloads and friends). The
+     * parser already consumes a DCS string through its ST terminator, so
+     * the payload never touches the grid; this slot only decides whether
+     * a listener gets to see it. A string return is queued on the reply
+     * ring (the DECRQSS answer shape); null — the default — keeps the
+     * historical silent drop, byte for byte.
+     */
+    public ?\Closure $onDcs = null;
+
+    /**
+     * Running total of strlen() over the entries currently resident in
+     * $replies. External drains clear the ring through the public
+     * property, which never decrements this field — the first push after
+     * such a drain re-seeds it, so the counter self-heals. Rank 75: the
+     * per-reply array_sum() over a 1024-entry ring is gone.
+     */
+    private int $replyResidentBytes = 0;
+
+    /**
      * Backlog cap for {@see $replies}: hostile streams (sugar-pty renders
      * untrusted program output) can spam queries nobody drains, and a
      * pull queue has no io.Pipe-style write blocking. Drop-oldest ring.
@@ -897,9 +916,18 @@ final class ScreenHandler implements SubparamsAwareHandler
 
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
     {
-        // No-op — DCS dispatch is scoped to later slices; the parser
-        // params are part of the Handler contract, reserved for that
-        // future DCS handling.
+        // The parser has already consumed the DCS string through its ST
+        // terminator, so the grid sees nothing either way. The hook only
+        // decides whether a listener sees the payload; without one this
+        // stays the historical silent drop, byte for byte.
+        $hook = $this->onDcs;
+        if ($hook === null) {
+            return;
+        }
+        $reply = $hook($final, $params, $prefix, $intermediate, $data);
+        if (\is_string($reply) && $reply !== '') {
+            $this->reply($reply);
+        }
     }
 
     public function sosPmApcDispatch(string $kind, string $data): void
@@ -1128,10 +1156,16 @@ final class ScreenHandler implements SubparamsAwareHandler
     private function reply(string $bytes): void
     {
         $this->replies[] = $bytes;
-        $resident = \array_sum(\array_map('strlen', $this->replies));
+        // An external drain of the public ring never decrements the
+        // counter, so the first push into a (re)emptied ring re-seeds it.
+        if (\count($this->replies) === 1) {
+            $this->replyResidentBytes = \strlen($bytes);
+        } else {
+            $this->replyResidentBytes += \strlen($bytes);
+        }
         while (\count($this->replies) > 1
-            && (\count($this->replies) > self::MAX_REPLIES || $resident > self::MAX_RING_BYTES)) {
-            $resident -= \strlen((string) \array_shift($this->replies));
+            && (\count($this->replies) > self::MAX_REPLIES || $this->replyResidentBytes > self::MAX_RING_BYTES)) {
+            $this->replyResidentBytes -= \strlen((string) \array_shift($this->replies));
             $this->replyDrops++;
         }
     }

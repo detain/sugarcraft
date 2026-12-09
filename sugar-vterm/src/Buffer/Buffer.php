@@ -345,8 +345,12 @@ final class Buffer
             return false;
         }
         for ($r = 0; $r < $this->rows; $r++) {
+            $rowA = $this->grid[$r];
+            $rowB = $other->grid[$r];
             for ($c = 0; $c < $this->cols; $c++) {
-                if (!$this->grid[$r][$c]->equals($other->grid[$r][$c])) {
+                $a = $rowA[$c];
+                $b = $rowB[$c];
+                if ($a !== $b && !$a->equals($b)) {
                     return false;
                 }
             }

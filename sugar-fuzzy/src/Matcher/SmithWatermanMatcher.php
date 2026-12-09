@@ -518,15 +518,24 @@ final class SmithWatermanMatcher implements FuzzyMatcher
         // exactly the pairs a covering alignment exists for, under ANY profile
         // (coverage counts only genuine char matches). Otherwise, when no step
         // type other than a char match can be positive, a pair sharing no
-        // folded char scores 0 everywhere. The intersect reads the HOISTED flip
-        // (finding sugar-fuzzy-020): same semantics, one less per-candidate
-        // hashtable built.
+        // folded char scores 0 everywhere. The scan reads the HOISTED flip the
+        // batch built once; it replaces an array_intersect_key/array_flip pair
+        // that allocated a fresh candidate-sized hashtable per pair per
+        // keystroke — the same churn the query-side hoist removed, with the
+        // same decision and an early exit.
         if ($this->requireFullQuery) {
             if (!self::isSubsequence($q, $c)) {
                 return null;
             }
         } elseif ($this->noMatchMeansZero()) {
-            if (array_intersect_key($qFlip, array_flip($c)) === []) {
+            $sharesChar = false;
+            foreach ($c as $cChar) {
+                if (isset($qFlip[$cChar])) {
+                    $sharesChar = true;
+                    break;
+                }
+            }
+            if (!$sharesChar) {
                 return null;
             }
         }
@@ -560,8 +569,15 @@ final class SmithWatermanMatcher implements FuzzyMatcher
         $adjacentBonus = $this->profile->adjacentBonus;
 
         // Score rows are 0-based by candidate char: $prevRow[$k] is column $k + 1
-        // (column 0 is the implicit all-zero border).
+        // (column 0 is the implicit all-zero border). Both rows are allocated ONCE
+        // and swapped at every row end: the historical shape rebuilt the current
+        // row with `$currRow[] =` (growing one hashtable from nothing, per row)
+        // and handed the old previous row to the collector. Every cell of every
+        // row is written before it is read, so reusing the buffers is
+        // decision-identical — one allocation per alignment per row instead of
+        // two, and no grow-in-place rehashing inside the inner loop.
         $prevRow = array_fill(0, $candidateLen, 0);
+        $currRow = array_fill(0, $candidateLen, 0);
         $trace = $withTraceback ? [str_repeat('0', $candidateLen + 1)] : [];
 
         $maxScore = 0;
@@ -574,12 +590,15 @@ final class SmithWatermanMatcher implements FuzzyMatcher
             // first row and first column get no adjacency bonus without a branch.
             $qPrev = $i > 1 ? $q[$i - 2] : false;
             $cPrev = true;
-            $currRow = [];
-            $traceRow = '0';
+            // Trace rows are pre-sized to the full row (column 0 keeps the init
+            // byte) and filled by offset — appending `$origin` per cell churned a
+            // new string buffer on every column of every row.
+            $traceRow = $withTraceback ? str_repeat('0', $candidateLen + 1) : '';
             $left = 0; // current row, previous column
             $diagBase = 0; // previous row, previous column
 
-            foreach ($c as $k => $cChar) {
+            for ($k = 0; $k < $candidateLen; $k++) {
+                $cChar = $c[$k];
                 $match = $qChar === $cChar ? $matchScore : $mismatchPenalty;
 
                 // Adjacent bonus for a consecutive in-sequence match.
@@ -605,12 +624,12 @@ final class SmithWatermanMatcher implements FuzzyMatcher
                     $origin = '0';
                 }
 
-                $currRow[] = $cell;
+                $currRow[$k] = $cell;
                 $left = $cell;
                 $diagBase = $above;
                 $cPrev = $cChar;
                 if ($withTraceback) {
-                    $traceRow .= $origin;
+                    $traceRow[$k + 1] = $origin;
                 }
 
                 if ($cell > $maxScore) {
@@ -620,7 +639,7 @@ final class SmithWatermanMatcher implements FuzzyMatcher
                 }
             }
 
-            $prevRow = $currRow;
+            [$prevRow, $currRow] = [$currRow, $prevRow];
             if ($withTraceback) {
                 $trace[] = $traceRow;
             }
@@ -670,26 +689,29 @@ final class SmithWatermanMatcher implements FuzzyMatcher
     private function alignFullQuery(array $q, array $c): array
     {
         $queryLen = count($q);
+        $candidateLen = count($c);
 
         $matchScore = $this->profile->matchScore;
         $gapExtend = $this->profile->gapExtend;
         $adjacentBonus = $this->profile->adjacentBonus;
 
         // null = no covering path of the first $i query chars ends here.
-        $prevRow = [];
-        $trace = [str_repeat('0', count($c) + 1)];
+        // Rows are allocated once and swapped (see align() for the rationale).
+        $prevRow = array_fill(0, $candidateLen, null);
+        $currRow = array_fill(0, $candidateLen, null);
+        $trace = [str_repeat('0', $candidateLen + 1)];
 
         for ($i = 1; $i <= $queryLen; $i++) {
             $qChar = $q[$i - 1];
             $qPrev = $i > 1 ? $q[$i - 2] : false;
             $cPrev = true;
-            $currRow = [];
-            $traceRow = '0';
+            $traceRow = str_repeat('0', $candidateLen + 1);
             $left = null;
             // Row 1 may start at any column: its diagonal base is always 0.
             $diagBase = $i === 1 ? 0 : null;
 
-            foreach ($c as $k => $cChar) {
+            for ($k = 0; $k < $candidateLen; $k++) {
+                $cChar = $c[$k];
                 $cell = null;
                 $origin = '0';
 
@@ -712,14 +734,14 @@ final class SmithWatermanMatcher implements FuzzyMatcher
                     }
                 }
 
-                $currRow[] = $cell;
-                $traceRow .= $origin;
+                $currRow[$k] = $cell;
+                $traceRow[$k + 1] = $origin;
                 $left = $cell;
                 $diagBase = $i === 1 ? 0 : $prevRow[$k];
                 $cPrev = $cChar;
             }
 
-            $prevRow = $currRow;
+            [$prevRow, $currRow] = [$currRow, $prevRow];
             $trace[] = $traceRow;
         }
 
@@ -827,10 +849,14 @@ final class SmithWatermanMatcher implements FuzzyMatcher
                 $currentI--;
                 $currentJ--;
             } elseif ($origin === '2') {
-                // Up - gap in query
+                // From the left neighbour (same row, previous column): the step
+                // consumes a candidate char without a query char — a gap in the
+                // query — so only the column retreats.
                 $currentJ--;
             } else {
-                // Left - gap in candidate
+                // From above (same column, previous row): the step consumes a
+                // query char without a candidate char — a gap in the candidate —
+                // so only the row retreats.
                 $currentI--;
             }
         }

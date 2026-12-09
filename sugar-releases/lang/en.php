@@ -47,6 +47,8 @@ return [
     'selfupdate.unexpected_operand' => '{operand}: {app} self-update takes no operands.',
     'selfupdate.unsigned_allowed' => '{app}: --allow-unsigned skips the pinned-key signature leg; the sha256 sidecar still bound these bytes. Dev/test bypass — never a release habit.',
     'selfupdate.up_to_date' => '{app}: self-update: this install is already the latest release ({current}).',
+    'selfupdate.downloading' => 'downloading {asset} for {version}; this may take a moment.',
+    'selfupdate.old_exists' => 'the rollback anchor {old} already exists; a second swap would retire the only undo point. Run self-update --rollback to return to it, or remove it deliberately if the running copy is the one to keep.',
     'selfupdate.usage' => 'Usage: {app} self-update [--check] [--rollback] [--allow-unsigned] [--channel=stable|latest]',
     'update.available' => 'update available: {release} — run `{app} self-update`',
 ];
