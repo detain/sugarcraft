@@ -14,7 +14,7 @@ use SugarCraft\QuickPick\Support\UntrustedText;
  * Trust-boundary pins for the escape-injection fix (review C1).
  *
  * Every string this component renders — item values (which may be read back
- * from disk by FileHistory), the prompt, the filter echo, help-bar legends,
+ * from sugar-readline's FileHistory), the prompt, the filter echo, legends,
  * status-bar messages — passes through {@see UntrustedText::guard()} before
  * it can reach a terminal. These tests plant the hostile shapes one by one
  * and hex-pin that none of them survive into the rendered frame.

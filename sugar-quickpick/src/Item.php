@@ -9,11 +9,12 @@ namespace SugarCraft\QuickPick;
  *
  * Mirrors Genekkion/theHermit `list.Item` (item.go) — whose single `Title()`
  * member maps to `value()` here; `number()` is package-local, added because
- * the ordinals are part of this lib's display contract (and replayed through
- * FileHistory).
+ * the ordinals are part of this lib's display contract (hosts persist them
+ * through sugar-readline's FileHistory since the P2-10 merge).
  *
  * Allows the QuickPick to work with structured items rather than raw strings,
- * enabling numbered items, rich item types, and persistent history.
+ * enabling numbered items, rich item types, and host-side replay of past
+ * selections.
  */
 interface Item
 {

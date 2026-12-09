@@ -907,9 +907,12 @@ goes red.
 | `InMemoryHistory::entries()` / `count()` | newest-first view |
 | `InMemoryHistory::search()` | incremental search from a position in a `SearchDirection` |
 | `InMemoryHistory::reset()` / `clear()` | cursor rewind / wipe |
-| `FileHistory::__construct()` | `(string $filePath, int $maxHistory = 0, string $tempDir = '', bool $deferWrites = false)`; refuses symlinks and un-tightenable files loudly |
+| `FileHistory::__construct()` | `(string $filePath, int $maxHistory = 0, string $tempDir = '', bool $deferWrites = false, ?string $baseDir = null)`; refuses symlinks and un-tightenable files loudly; a `baseDir` confines the path to that jail before anything is touched (P2-10) |
 | `FileHistory::tryOpen()` | graceful-degradation entry: returns null instead of throwing when file history is unavailable |
 | `FileHistory::path()` | the history file location |
+| `FileHistory::droppedOversizedLines()` | rows the last load() pass dropped for exceeding `READ_CHUNK_BYTES` — surfaced, never silent (P2-10) |
+| `FileHistory::armWriteSeamForTests()` | test seam replacing the append fast-path `fwrite`; returns the byte count to report, `null` restores the real write (mirrors the rename seam, finding 022) |
+| `READ_CHUNK_BYTES` | the bounded read window `load()` uses; a row that fills the window without a newline is drained whole, dropped, and counted (P2-10) |
 | `FileHistory::push()` | persist-then-swap append (finding 063) |
 | `FileHistory::setMaxHistory()` | live cap; shrinking commits a bounded rewrite before memory follows (finding 065) |
 | `FileHistory::flush()` | drains the deferred queue; throws loudly on refusal |

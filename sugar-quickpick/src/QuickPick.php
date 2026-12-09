@@ -28,8 +28,11 @@ use SugarCraft\Pty\SignalForwarder;
  *
  * Mirrors the state-and-rendering core of Genekkion/theHermit `list.Model`
  * (list/model.go: shown flag, dimensions, cursor, offset, items, filtered
- * view); the composition contract, file history, bars, and i18n catalogue
- * are native to sugar-quickpick.
+ * view); the composition contract, bars, and i18n catalogue are native to
+ * sugar-quickpick. History persistence is NOT this lib's machinery — the
+ * P2-10 merge moved the one surviving FileHistory into sugar-readline
+ * (SugarCraft\Readline\History\FileHistory); hosts inject history values
+ * into the filter list themselves.
  *
  * @see https://github.com/Genekkion/theHermit
  */
@@ -1263,7 +1266,7 @@ final class QuickPick
             $isSelected  = ($actualIndex === $this->cursor);
             $rawValue    = $items[$actualIndex]->value();
             // Guard the raw value BEFORE handing it to the formatter: the
-            // value may come from disk (FileHistory) or any other corpus
+            // value may come from sugar-readline's FileHistory or any other corpus
             // the caller does not vet, while the formatter's own SGR is
             // host styling applied after — it must survive.
             $guarded     = UntrustedText::guard($rawValue);

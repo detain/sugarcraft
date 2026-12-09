@@ -10,7 +10,7 @@ use SugarCraft\Core\Util\Sanitize;
  * Trust boundary for every string this component can echo to a terminal.
  *
  * QuickPick renders data it does not own: item values from the caller's
- * corpus (or read back from disk by FileHistory), the filter text typed at
+ * corpus (or read back by sugar-readline's FileHistory), the filter text at
  * runtime, the prompt, help-bar legends, and status-bar messages. Any of
  * these can carry terminal control bytes — ESC/CSI/OSC-8 hyperlinks, OSC 0
  * window-title writes, DCS/SOS/PM/APC payloads, 7- and 8-bit C1, NUL/BEL,

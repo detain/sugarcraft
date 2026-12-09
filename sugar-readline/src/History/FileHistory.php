@@ -140,6 +140,16 @@ final class FileHistory extends InMemoryHistory
     private bool $readLockDegraded = false;
 
     /**
+     * Bounded read window (P2-10, ported from the sugar-quickpick guard):
+     * one load() chunk in bytes. A row that fills the chunk WITHOUT a
+     * terminating newline is longer than the window and is dropped whole.
+     */
+    private const READ_CHUNK_BYTES = 65536;
+
+    /** @var int Rows the last load() pass dropped for exceeding READ_CHUNK_BYTES. */
+    private int $droppedOversized = 0;
+
+    /**
      * @param string $filePath    Path to the history file.  Created automatically if absent.
      * @param int    $maxHistory  Maximum number of entries to retain. 0 = unlimited;
      *                            negative throws (fail-fast, finding 032).
@@ -150,21 +160,31 @@ final class FileHistory extends InMemoryHistory
      *                            Trade-off: submit/keystroke latency stays free of
      *                            blocking file I/O, but queued entries are lost if
      *                            the process dies before flush (e.g. SIGKILL).
+     * @param string|null $baseDir When non-null, the history path is CONFINED
+     *                            to this directory before anything is touched
+     *                            (P2-10, ported from the sugar-quickpick jail):
+     *                            the base must exist, a relative path is
+     *                            anchored to it, an escaping path or a
+     *                            symlinked leaf is refused with an
+     *                            InvalidArgumentException — the refusal
+     *                            happens before any create, chmod or open.
      *
      * WARNING (finding 020): the positional order is (path, maxHistory,
-     * tempDir, deferWrites) - maxHistory comes BEFORE tempDir. Both
+     * tempDir, deferWrites, baseDir) - maxHistory comes BEFORE tempDir. Both
      * middle parameters are defaults of different types, so a swap
-     * compiles and misbehaves silently; prefer named arguments.
+     * compiles and misbehaves silently; prefer named arguments. baseDir is
+     * the TAIL parameter added by P2-10; positional callers are unaffected.
      */
     public function __construct(
         string $filePath,
         int $maxHistory = 0,
         string $tempDir = '',
         bool $deferWrites = false,
+        ?string $baseDir = null,
     ) {
         parent::__construct($maxHistory);
-        $this->filePath = $filePath;
-        $this->tempDir = $tempDir !== '' ? $tempDir : \dirname($filePath);
+        $this->filePath = $baseDir === null ? $filePath : self::confine($filePath, $baseDir);
+        $this->tempDir = $tempDir !== '' ? $tempDir : \dirname($this->filePath);
         $this->deferWrites = $deferWrites;
         // A symlinked history path would make every touch/chmod/append below
         // operate on the TARGET — arbitrary file append + permission rewrite.
@@ -210,13 +230,68 @@ final class FileHistory extends InMemoryHistory
         int $maxHistory = 0,
         string $tempDir = '',
         bool $deferWrites = false,
+        ?string $baseDir = null,
     ): ?self {
         try {
-            return new self($filePath, $maxHistory, $tempDir, $deferWrites);
+            return new self($filePath, $maxHistory, $tempDir, $deferWrites, $baseDir);
         } catch (\Throwable $e) {
             \error_log('sugar-readline: FileHistory::tryOpen declined ' . $filePath . ': ' . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Resolve $path inside $baseDir and refuse any escape (P2-10, ported
+     * from the sugar-quickpick history jail). The base must exist; a
+     * relative path is anchored to it; the resolved parent must be the base
+     * or beneath it (a missing parent is refused - the jail never mkdirs
+     * its way out); and a symlinked leaf is refused here as well as at
+     * every later touch point (see refuseSymlinkAt).
+     *
+     * @throws \InvalidArgumentException when $baseDir is missing, $path
+     *                                   escapes it, or the confined leaf is
+     *                                   a symlink
+     */
+    private static function confine(string $path, string $baseDir): string
+    {
+        $realBase = \realpath($baseDir);
+        if ($realBase === false || \is_dir($realBase) === false) {
+            throw new \InvalidArgumentException(
+                'sugar-readline: ' . Lang::t('history.base_missing', ['path' => $baseDir]),
+            );
+        }
+
+        $absolute = self::pathIsAbsolute($path)
+            ? $path
+            : $realBase . \DIRECTORY_SEPARATOR . $path;
+
+        $realDir = \realpath(\dirname($absolute));
+        $prefix = $realBase . \DIRECTORY_SEPARATOR;
+        if ($realDir === false
+            || ($realDir !== $realBase
+                && \strncmp($realDir . \DIRECTORY_SEPARATOR, $prefix, \strlen($prefix)) !== 0)) {
+            throw new \InvalidArgumentException(
+                'sugar-readline: ' . Lang::t('history.path_escape', ['base' => $baseDir, 'path' => $path]),
+            );
+        }
+
+        $confined = $realDir . \DIRECTORY_SEPARATOR . \basename($absolute);
+        if (\is_link($confined)) {
+            throw new \InvalidArgumentException(
+                'sugar-readline: ' . Lang::t('history.symlink_refused', ['what' => 'history path', 'path' => $confined]),
+            );
+        }
+
+        return $confined;
+    }
+
+    private static function pathIsAbsolute(string $path): bool
+    {
+        return $path !== '' && (
+            $path[0] === '/'
+            || $path[0] === '\\'
+            || (\strlen($path) > 1 && \ctype_alpha($path[0]) && $path[1] === ':')
+        );
     }
 
     /**
@@ -228,6 +303,19 @@ final class FileHistory extends InMemoryHistory
     public function path(): string
     {
         return $this->filePath;
+    }
+
+    /**
+     * How many over-long rows the last load() pass dropped whole under the
+     * bounded-read law (P2-10, ported from the sugar-quickpick guard): a
+     * row that filled READ_CHUNK_BYTES without a terminating newline is
+     * discarded undivided and counted here, never decoded in parts. The
+     * count is surfaced, never silent — a host that wants to warn about a
+     * corrupt history file reads this after construction.
+     */
+    public function droppedOversizedLines(): int
+    {
+        return $this->droppedOversized;
     }
 
     /**
@@ -584,8 +672,29 @@ final class FileHistory extends InMemoryHistory
                         }
                         if ($lines !== []) {
                             fseek($fp, 0, SEEK_END);
+                            $payload = '';
                             foreach ($lines as $line) {
-                                fwrite($fp, self::escapeLine($line) . "\n");
+                                $payload .= self::escapeLine($line) . "\n";
+                            }
+                            $write = self::$writeSeam;
+                            $wrote = $write === null
+                                ? fwrite($fp, $payload)
+                                : (int) $write($fp, $payload);
+                            if ($wrote !== strlen($payload)) {
+                                // Short-write law (P2-10, ported from the
+                                // sugar-quickpick guard): a partial append
+                                // used to ride fflush/sync out to disk as a
+                                // truncated entry. Roll the file back to the
+                                // length measured under this same LOCK_EX,
+                                // release, and fail LOUD. persist-then-swap
+                                // (finding 063) means the caller's memory has
+                                // not advanced yet, so a caught throw leaves
+                                // memory agreeing with disk.
+                                ftruncate($fp, $size);
+                                fflush($fp);
+                                flock($fp, LOCK_UN);
+                                fclose($fp);
+                                throw new \RuntimeException('sugar-readline: ' . Lang::t('history.short_write', ['path' => $this->filePath]));
                             }
                             fflush($fp);
                             // Durability before unlock (finding 064): the
@@ -937,6 +1046,21 @@ final class FileHistory extends InMemoryHistory
     }
 
     /**
+     * Test seam (P2-10): a callable replacing the primitive fwrite() on the
+     * append fast path inside appendLinesAtomically(). Pass null to restore
+     * the real fwrite(). The callable returns the byte count to report as
+     * written, so a test can deterministically inject the short write the
+     * rollback law refuses. Mirrors the $renameSeam precedent (finding 022).
+     */
+    private static $writeSeam = null;
+
+    /** @internal Test seam for the append write — see $writeSeam docs. */
+    public static function armWriteSeamForTests(?callable $seam): void
+    {
+        self::$writeSeam = $seam;
+    }
+
+    /**
      * Swap a finished temp file onto the history path (finding 022). The
      * caller holds the sidecar write lock, so this ladder is writer-serialised:
      * rename (the atomic inode swap); on refusal, one retry after a short beat
@@ -1068,6 +1192,7 @@ final class FileHistory extends InMemoryHistory
         // readers legitimately observe temp+rename rewrites.
         $this->refuseSymlink();
 
+        $this->droppedOversized = 0;
         $fp = fopen($this->filePath, 'r');
         if ($fp === false) {
             return;
@@ -1084,7 +1209,24 @@ final class FileHistory extends InMemoryHistory
         }
         $lines = [];
         $atFirst = true;
-        while (($line = fgets($fp)) !== false) {
+        while (($line = fgets($fp, self::READ_CHUNK_BYTES)) !== false) {
+            if (!str_ends_with($line, "\n") && strlen($line) >= self::READ_CHUNK_BYTES - 1) {
+                // Bounded-read law (P2-10, ported from the sugar-quickpick
+                // guard): the chunk window filled without a newline, so the
+                // row is longer than READ_CHUNK_BYTES and is NOT the file
+                // tail. Drain its remainder undecoded, drop the row WHOLE,
+                // and count the loss. Marking the first position consumed
+                // keeps a post-drain line from masquerading as the format
+                // header.
+                while (($drain = fgets($fp, self::READ_CHUNK_BYTES)) !== false
+                    && strlen($drain) >= self::READ_CHUNK_BYTES - 1
+                    && !str_ends_with($drain, "\n")) {
+                    // keep draining until the row terminates or the file ends
+                }
+                $atFirst = false;
+                $this->droppedOversized++;
+                continue;
+            }
             if (!str_ends_with($line, "\n")) {
                 // Torn-tail law (finding 064): an unterminated final line is
                 // a crash fragment — every writer path terminates, so it is

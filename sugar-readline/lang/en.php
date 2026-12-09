@@ -31,6 +31,7 @@ return [
     // degradation) are developer-facing diagnostics and ride the recorded
     // English exemption in CALIBER_LEARNINGS.md.
     'history.append_lock_failed' => 'cannot acquire append lock on {path}',
+    'history.base_missing' => 'history base directory does not exist: {path}',
     'history.changed_under_us' => 'history path changed under us (possible symlink swap): {path}',
     'history.chmod_failed' => 'cannot set 0600 on history file {path}',
     'history.clear_temp_failed' => 'cannot create temp file for history clear in {dir}',
@@ -40,7 +41,9 @@ return [
     'history.lock_open_failed' => 'cannot open history write lock {path}',
     'history.not_regular' => 'history path is not a regular file (opened through a swap?): {path}',
     'history.open_failed' => 'cannot open history file {path}',
+    'history.path_escape' => 'history path escapes its base directory {base}: {path}',
     'history.replace_failed' => 'cannot replace history file {path}',
+    'history.short_write' => 'short write on history file {path}; the append was rolled back',
     'history.symlink_refused' => 'refusing symlinked {what} {path}',
     'history.temp_create_failed' => 'cannot create temp file for history rewrite in {dir}',
     'history.temp_lock_failed' => 'cannot lock temp file for history rewrite: {path}',

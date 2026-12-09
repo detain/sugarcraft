@@ -1,6 +1,6 @@
 {
     "name": "sugarcraft/sugar-quickpick",
-    "description": "Fuzzy finder / quick-pick overlay for terminal UIs. Wraps a background view, renders a filterable, rankable list overlay on top with borders and styles, background continues to update underneath. JSONL-backed selection history. Inspired by Genekkion/theHermit (Go); developed as a native PHP project.",
+    "description": "Fuzzy finder / quick-pick overlay for terminal UIs. Wraps a background view, renders a filterable, rankable list overlay on top with borders and styles, background continues to update underneath. Selection history rides sugar-readline. Inspired by Genekkion/theHermit (Go); developed as a native PHP project.",
     "type": "library",
     "license": "MIT",
     "keywords": [

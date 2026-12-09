@@ -86,14 +86,13 @@ $selected = $h->selected();  // ?Item — null when nothing is selected; string 
 $h = $h->hide();
 ```
 
-## Quick Start — numbered items with history
+## Quick Start — numbered items
 
-Use the `Item` interface + `FilteredItem` for numbered list items and persistent history:
+Use the `Item` interface + `FilteredItem` for numbered list items:
 
 ```php
 use SugarCraft\QuickPick\QuickPick;
 use SugarCraft\QuickPick\FilteredItem;
-use SugarCraft\QuickPick\History\FileHistory;
 
 // Create numbered items
 $items = [
@@ -107,17 +106,12 @@ $h = QuickPick::new($items)
     ->withFilterFn(fn($item): bool => $item->number() > 0)  // filter by custom predicate
     ->withPrompt('> ');
 
-// Persist selections to a JSONL file inside your app's own state directory.
-// Pick a path you own — never a predictable world-shared location like /tmp.
-// FileHistory creates the file, never its parent directories: make the
-// directory first, or the first append() throws RuntimeException.
-$historyPath = getenv('HOME') . '/.myapp/history.jsonl';
-@mkdir(\dirname($historyPath), 0700, true);
-$history = new FileHistory($historyPath);
 if ($choice = $h->selected()) {   // selected() is ?Item — null when nothing is selected
-    $history->append($choice);    // save selected item
+    // Selection history is host-side since P2-10: persist the value with
+    // sugar-readline's SugarCraft\Readline\History\FileHistory and replay
+    // stored values as items on the next launch.
+    $chosen = $choice->value();
 }
-$allItems = $history->all();      // load previous items — renumbered 1..N by current position
 ```
 
 ## Fuzzy ranking (sugar-fuzzy)
@@ -171,7 +165,7 @@ A custom `withFilterFn()` predicate still applies on top of the ranker.
 | **Fully styleable** | Custom filter prompt, item format, matching highlight, window dimensions |
 | **String renderer** | `view()` returns strings you manage — it never writes to a stream or moves a cursor. The only terminal I/O lives in the width path and is all read-only or opt-in: an STDIN geometry probe on a width-cache miss, the screen-clamp probe every render applies (see `withWindowWidth` — a width that fits the screen renders identically everywhere), and the `attachSigwinch()` resize attach (`ioctl` + `pcntl`), which you never have to call |
 | **Item interface** | Work with structured `Item` objects instead of raw strings |
-| **Persistent history** | `FileHistory` stores items as JSONL for session persistence |
+| **Persistent history** | host-side since P2-10: sugar-readline's `FileHistory` stores selections (confine jail, bounded rows, short-write rollback) |
 | **Custom filter predicates** | `withFilterFn()` lets you filter items by arbitrary criteria |
 | **Border & Style composition** | `withBorder()` and `withStyle()` compose `sugar-style` `Border` and `Style` for window decoration |
 | **HelpBar / StatusBar** | `withHelpBar()` and `withStatusBar()` attach keyboard-shortcut and status-line renders below the overlay |
@@ -193,11 +187,9 @@ SugarCraft\QuickPick
 ├── ItemFactory         — string[]/Item[] coercion (used by new()/withItems(); coerced strings take their input position as ordinal)
 ├── Concerns
 │   └── Visible         — show()/hide()/isVisible() shared by HelpBar/StatusBar
-├── Support
-│   ├── AnsiWalk        — escape-preserving codepoint walker (highlighting)
-│   └── UntrustedText   — trust-boundary guard for rendered strings
-└── History
-    └── FileHistory     — JSONL-backed persistent history
+└── Support
+    ├── AnsiWalk        — escape-preserving codepoint walker (highlighting)
+    └── UntrustedText   — trust-boundary guard for rendered strings
 ```
 
 The `examples/` directory in the repository is package-internal: it exists to
@@ -439,102 +431,17 @@ final readonly class FilteredItem implements Item {
 }
 ```
 
-## API — FileHistory
+## History persistence
 
-```php
-use SugarCraft\QuickPick\History\FileHistory;
-use SugarCraft\QuickPick\FilteredItem;
-
-// Point at a history file. Without a baseDir, nothing touches the filesystem
-// yet — the file is created lazily on the first append() via exclusive-open,
-// then chmod'ed 0600 before the first payload line. That chmod is
-// best-effort: if the filesystem
-// refuses it, the mode follows the process umask and nothing is signalled.
-// Use a path you own; on shared hosts, never a predictable
-// world-writable location such as /tmp (a planted symlink there is refused
-// outright — see below). The parent directory must already exist —
-// FileHistory creates only the file, never intermediate directories, so a
-// missing parent surfaces as a RuntimeException on the first append().
-$history = new FileHistory(getenv('HOME') . '/.myapp/history.jsonl');
-
-// Optionally jail the file inside a private base directory. That check is
-// EAGER, not lazy: the constructor realpath-confines the path immediately,
-// rejects anything resolving outside the base (via '..', an absolute path
-// elsewhere, a symlinked parent — or a symlink at the file itself), and
-// throws InvalidArgumentException when the base directory itself does not
-// exist.
-$history = new FileHistory('history.jsonl', baseDir: getenv('HOME') . '/.myapp');
-
-// FileHistory::new(path, baseDir, maxEntries) is the house factory — same
-// seeds, same semantics; the constructor stays public.
-
-// Append an Item as the raw journal row (stored as a JSON line:
-// {"n":1,"v":"apple","f":1}\n — "f" is the row-format stamp; rows written
-// before the stamp existed load unchanged, rows from a FUTURE format are
-// skipped whole rather than guessed at).
-// Fails LOUD — a RuntimeException when the file cannot be opened, locked,
-// or fully written, or when the path is a symlink. Nothing is ever
-// silently dropped.
-$history->append(new FilteredItem(1, 'apple'));
-
-// Read all items back; lines that are not encoded entries (bad JSON,
-// scalars, arrays without a value field) are skipped.
-$items = $history->all();  // returns list<Item>, renumbered 1..N by current load
-                          // position (-075): the archived write-time ordinal in
-                          // each row is display-ignored, so a replay numbers
-                          // like the fresh list it feeds
-
-// Clear the history: the file is truncated in place under an exclusive
-// lock (permissions and inode are preserved; no unlink-and-recreate).
-$history->clear();
-
-// Get the history file path (absolute and confined when baseDir is set).
-$path = $history->path();
-```
-
-## History management
-
-`append()` is a raw journal: one row per selection, forever. That is the
-right shape when every pick is an event worth keeping — but as a MRU list
-it grows the launch read into a per-keystroke scan over its own duplicates
-(upstream theHermit deduped; plain `fgets` used to slurp whole hostile
-lines). The managed API covers both halves (-030):
-
-```php
-use SugarCraft\QuickPick\History\FileHistory;
-use SugarCraft\QuickPick\FilteredItem;
-
-// appendDistinct(): append, then rewrite the row SET under one held
-// exclusive lock — an earlier row with the same value is dropped (the
-// newest occurrence keeps the newest position), and rows every reader
-// already ignores (unparseable, future-format, oversized) are not carried
-// forward. The rewrite is housekeeping for free.
-$history = new FileHistory(getenv('HOME') . '/.myapp/history.jsonl');
-$history->appendDistinct(new FilteredItem(1, 'apple'));
-$history->appendDistinct(new FilteredItem(2, 'banana'));
-$history->appendDistinct(new FilteredItem(3, 'apple')); // apple moves to newest
-// -> all(): banana, apple
-
-// Growth bound: construct with a cap and each managed rewrite keeps at
-// most that many NEWEST rows. Null (the default) is unbounded, and plain
-// append() never consults the cap — byte behavior unchanged.
-$capped = new FileHistory(getenv('HOME') . '/.myapp/history.jsonl', null, 200);
-$capped->appendDistinct(new FilteredItem(1, 'the-201st')); // oldest row trimmed
-
-// Rotation for the raw journal stays manual: clear() truncates in place
-// under the same lock, or rewrite the file yourself between sessions.
-```
-
-Read-side bound (independent of growth): a row longer than 64 KiB cannot
-have been written here, so `all()` **drops it whole** — drained to the next
-newline so following rows still read — and counts the drop in
-`droppedOversizedLines()`. The next `appendDistinct()` rewrite drops such
-rows from the file permanently.
-
-Numbering is positional: `all()` renumbers its rows 1..N at load (-075), so
-dedupe and trims never leave stale ordinals on screen; the archived `n`
-inside each row records what the number was AT WRITE TIME and is otherwise
-display-ignored.
+This lib stopped shipping its own history store in P2-10 (December 2026). The one
+surviving `FileHistory` lives in **sugar-readline**
+(`SugarCraft\Readline\History\FileHistory`) and absorbed this package's three
+laws there: an eager `baseDir` confine jail on the constructor, bounded 64 KiB
+read rows (a row that fills the window without a newline is drained whole,
+dropped, and counted by `droppedOversizedLines()`), and short-write verification
+with rollback on the append fast path. Hosts keep selection history by injecting
+values read from that store into `withItems()`; ordinals stay positional
+(`FilteredItem` numbers are display seeds, not archive keys).
 
 ## API — HelpBar
 

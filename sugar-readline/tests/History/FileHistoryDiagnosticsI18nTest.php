@@ -11,7 +11,7 @@ use SugarCraft\Readline\History\FileHistory;
 /**
  * S-11 (finding 041): the user-reachable FileHistory diagnostics are keyed.
  *
- * The thrown messages ride Lang::t('history.*') — 15 keys mirrored across
+ * The thrown messages ride Lang::t('history.*') — 18 keys mirrored across
  * all 17 locales — while the 'sugar-readline: ' program tag stays a literal
  * English grep-handle at every call site. The three error_log() channels
  * (destructor flush failure, tryOpen() decline, read-lock degradation) are
@@ -121,8 +121,9 @@ final class FileHistoryDiagnosticsI18nTest extends TestCase
             self::assertSame(0, \substr_count($src, $needle), "throw prose must be keyed, not inlined: {$needle}");
         }
 
-        // Every one of the fifteen catalog keys is actually referenced.
-        self::assertSame(20, \substr_count($src, "Lang::t('history."), 'every throw site speaks through Lang');
+        // Every one of the catalog keys is actually referenced. P2-10 added
+        // the short-write site plus the confine jail's three keyed refusals.
+        self::assertSame(24, \substr_count($src, "Lang::t('history."), 'every throw site speaks through Lang');
 
         // The developer-facing exemption trio stays English on disk.
         self::assertGreaterThan(0, \substr_count($src, 'history flush failed:'));
