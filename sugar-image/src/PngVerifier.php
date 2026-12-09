@@ -294,7 +294,7 @@ final class PngVerifier
                         if ($header['colorType'] === 3 && !$plte) {
                             throw new \InvalidArgumentException(Lang::t('png.no_plte'));
                         }
-                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows));
+                        $base = self::stream($header, $header['width'], $header['height'], $checkFilter, self::budget($header, $header['width'], $header['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows), apngFrame: false);
                         $idat = self::IN_IDAT;
                     }
                     if ($base !== null) {
@@ -379,7 +379,7 @@ final class PngVerifier
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
-                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows));
+                    $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter, self::budget($header, $frame['width'], $frame['height'], $tooLarge, $capped, $maxPixels, $spent, $rowsSpent, $declaredTotal, $declaredRows), apngFrame: true);
                     self::feed($frame['stream'], $feedRange, $chunk['start'] + 4, $chunk['length'] - 4, $spent, $rowsSpent);
                     break;
 
@@ -629,9 +629,11 @@ final class PngVerifier
      * @param array{width: int, height: int, colorType: int, bitsPerPixel: int, interlaced: bool} $header
      * @param \Closure(int): void $checkFilter
      * @param array{int, int} $budget  the byte budget and the row budget
+     * @param bool $apngFrame  the run is one APNG frame's fdAT data: its length
+     *                         refusal names the APNG key instead of the PNG IDAT one
      */
-    private static function stream(array $header, int $width, int $height, \Closure $checkFilter, array $budget): PngScanlineStream
+    private static function stream(array $header, int $width, int $height, \Closure $checkFilter, array $budget, bool $apngFrame): PngScanlineStream
     {
-        return PngScanlineStream::open($width, $height, $header['bitsPerPixel'], $header['interlaced'], $checkFilter, false, $budget[0], $budget[1]);
+        return PngScanlineStream::open($width, $height, $header['bitsPerPixel'], $header['interlaced'], $checkFilter, false, $budget[0], $budget[1], $apngFrame);
     }
 }

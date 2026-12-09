@@ -459,8 +459,11 @@ final class PngPixels
      * @param list<int> $trns
      * @param \Closure(string, int): void $onRow  RGBA row, row index
      * @internal Shared PNG container primitive (see {@see PngPixels}).
+     *
+     * @param bool $apngFrame  the run is one APNG frame's fdAT data (this only
+     *                         changes which key the length refusal reports)
      */
-    public static function rgbaRowStream(int $fw, int $fh, int $channels, int $colorType, array $palette, array $trns, \Closure $onRow): PngScanlineStream
+    public static function rgbaRowStream(int $fw, int $fh, int $channels, int $colorType, array $palette, array $trns, \Closure $onRow, bool $apngFrame = false): PngScanlineStream
     {
         // bytes-per-pixel for the filter reference (>=1; whole pixels for depth 8).
         $bpp = max(1, $channels);
@@ -476,6 +479,7 @@ final class PngPixels
                 $onRow(self::expandRowToRgba($cur, $channels, $colorType, $fw, $palette, $trns), $row);
                 $prev = $cur;
             },
+            apngFrame: $apngFrame,
         );
     }
 

@@ -7,6 +7,7 @@ namespace SugarCraft\Image\Tests;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ImageTooLargeException;
+use SugarCraft\Image\Lang;
 use SugarCraft\Image\PngPixels;
 use SugarCraft\Image\PngScanlineStream;
 use SugarCraft\Image\PngVerifier;
@@ -582,6 +583,65 @@ final class PngPixelsVerifyTest extends TestCase
     public function testAnApngFrameOutsideTheCanvasIsRefused(): void
     {
         self::assertRefused(self::apng(frameX: 1), 'fcTL');
+    }
+
+    /**
+     * A bad-length IDAT run is a plain PNG refusal, not an APNG frame one: the
+     * message comes from the png key. Zero older tests named either key, so
+     * these three pin the run-type rule that replaced the shared apng key.
+     */
+    public function testBadIdatLengthNamesThePngKeyNotTheApngOne(): void
+    {
+        $png = self::SIG . self::ihdr(7, 5) . self::chunk('IDAT', (string) gzcompress('')) . self::chunk('IEND', '');
+        $expected = Lang::t('png.bad_idat_length', ['actual' => 0, 'expected' => 145]);
+
+        try {
+            PngPixels::verify($png);
+            self::fail('the bad-length PNG was accepted');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame($expected, $e->getMessage());
+        }
+        self::assertStringNotContainsString('APNG', $expected);
+        self::assertRefused($png, $expected);
+    }
+
+    /**
+     * The over-length arm (feedRange sees more bytes than the image declares)
+     * must name the PNG key too; the exact count it trips on rides the read
+     * slices, so only the wording and the declared size are pinned here.
+     */
+    public function testOverlongIdatAlsoNamesThePngKey(): void
+    {
+        $png = self::SIG . self::ihdr(1, 1) . self::chunk('IDAT', (string) gzcompress(str_repeat("\x00", 10))) . self::chunk('IEND', '');
+
+        try {
+            PngPixels::verify($png);
+            self::fail('the over-long PNG was accepted');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringStartsWith('PNG image data inflated to ', $e->getMessage());
+            self::assertStringContainsString('expected exactly 5', $e->getMessage());
+            self::assertStringNotContainsString('APNG', $e->getMessage());
+        }
+        self::assertRefused($png, 'expected exactly 5');
+    }
+
+    /**
+     * APNG frame data (fdAT) still reports the APNG key: frame zero rides the
+     * IDAT run, so the frame's short data is the APNG-arm refusal.
+     */
+    public function testApngFrameLengthStillNamesTheApngKey(): void
+    {
+        $png = self::apng(frameRaw: "\x00\x01\x02");
+        $expected = Lang::t('apng.bad_frame_length', ['actual' => 3, 'expected' => 9]);
+
+        try {
+            PngPixels::verify($png);
+            self::fail('the bad-length APNG frame was accepted');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame($expected, $e->getMessage());
+        }
+        self::assertStringContainsString('APNG frame inflated', $expected);
+        self::assertRefused($png, $expected);
     }
 
     /** acTL, fcTL, IDAT (frame 0), fcTL, fdAT (frame 1) on a 2×2 RGBA canvas. */
