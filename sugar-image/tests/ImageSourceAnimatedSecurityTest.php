@@ -197,6 +197,29 @@ final class ImageSourceAnimatedSecurityTest extends TestCase
     }
 
     /**
+     * fromAnimatedFile() surfaces ApngDecoder's RGBA ceiling as the typed
+     * animation.too_many_pixels error: a 2-frame 5000² gray APNG sits inside the
+     * 50 MP pixel budget but would keep 200 MB of RGBA frames. The payloads are
+     * placeholders, never inflated.
+     */
+    public function testAnimatedFileRefusesApngWhoseRgbaOutputExceedsTheCeiling(): void
+    {
+        $path = $this->write('apng-rgba-cap.png', F::png([
+            ['type' => 'IHDR', 'data' => F::ihdr(5000, 5000, 0)],
+            ['type' => 'acTL', 'data' => F::actl(2)],
+            ['type' => 'fcTL', 'data' => F::fctl(0, 5000, 5000, 0, 0, 1, 100)],
+            ['type' => 'IDAT', 'data' => 'x'],
+            ['type' => 'fcTL', 'data' => F::fctl(1, 5000, 5000, 0, 0, 1, 100)],
+            ['type' => 'fdAT', 'data' => pack('N', 2) . 'x'],
+            ['type' => 'IEND', 'data' => ''],
+        ]));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('2 frames of 5000×5000 = 50000000 pixels, exceeding the maximum of 16777216');
+        ImageSource::fromAnimatedFile($path);
+    }
+
+    /**
      * NEW-7: decode() is public (@internal is a comment, not an access boundary) and
      * was reachable without a signature check, so an arbitrary 8-byte prefix decoded to
      * a no_ihdr/bad_chunk_crc that blamed the wrong thing.
