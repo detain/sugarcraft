@@ -289,18 +289,23 @@ final class LsTest extends TestCase
     public function testHugeDirectoryKeepsTheFirstNByNameWithoutHoldingAll(): void
     {
         // SHL-2-P1 pin: the entry cap used to apply AFTER collect() had
-        // accumulated and usort'ed every surviving path, so listing a 20k
-        // directory retained 20k strings per call no matter how short the
-        // answer was allowed to be. The bounded heap changes the COST and
-        // must not change the ANSWER, so the pins run from both ends.
+        // accumulated and usort'ed every surviving path, so listing a huge
+        // directory retained one string per entry per call no matter how
+        // short the answer was allowed to be. The bounded heap changes the
+        // COST and must not change the ANSWER, so the pins run from both
+        // ends. The walk's retention is deliberately a lot bigger than the
+        // window it answers with: the ignore engine memoizes one verdict
+        // per path it is asked about, capped (see the cost leg below), so
+        // the bounded side stays pinned at that cap while any collect-all
+        // implementation grows with $count.
         $huge = $this->root . '/wide';
         mkdir($huge);
-        $count = 20_000;
+        $count = 100_000;
         $shown = 50;
 
         // str_pad makes strcmp order equal numeric order, and multiplying
         // the index by a prime coprime with $count is a bijection onto
-        // 0..$count-1: the 20k names are exactly one per residue, and the
+        // 0..$count-1: the names are exactly one per residue, and the
         // creation order is thoroughly scrambled against the sort order, so
         // a wrong heap eviction cannot hide behind readdir() luck. The
         // expected prefix is therefore derived from that arithmetic alone —
@@ -316,7 +321,7 @@ final class LsTest extends TestCase
 
         // Warm-up listing through the identical paths (autoloader, the heap
         // class, allocator arenas) so the peak window below measures only
-        // the 20k walk's retention, never a one-time class cost.
+        // this walk's retention, never a one-time class cost.
         $this->listing($huge, maxEntries: 3);
 
         $baseline = memory_get_usage(false);
@@ -333,13 +338,27 @@ final class LsTest extends TestCase
             $cappedResult->content(),
         );
 
-        // Cost leg: a collect-all implementation retains the 20k path
-        // strings inside this window (4.3 MB of emalloc peak at this
-        // fixture, measured under a faithful collect-all mutant); the heap
-        // window retains 50 pairs plus the printed text (~24 KB measured).
-        // The bound sits in the gap.
+        // Cost leg: the promise pinned here is asymptotic, not a host's
+        // heap layout. A capped walk retains at most the maxEntries heap
+        // pairs, the ignore engine's verdict memo (the engine bounds that
+        // memo itself at VERDICT_MEMO_CAP paths, a public constant), and
+        // the printed text — none of it grows with $count. A collect-all
+        // implementation retains one entry per path it walked, so at this
+        // fixture it clears the budget below by several multiples while
+        // the bounded walk stays pinned at the memo cap. The predecessor
+        // of this bound was a fixed 1.5 MB literal at a 20k fixture; the
+        // legitimate capped retention measured about 1.6 MB on this host
+        // (the 4096-path engine memo dominates), so the literal sat under
+        // the implementation's own published worst case and the pair was
+        // host-fragile. Deriving the budget from the constants the code
+        // promises removes the coincidence: 768 bytes of emalloc carry
+        // per memo-cached or windowed path (the measured per-path cost was
+        // roughly half that), plus 256 KiB for the printed answer and
+        // allocator residue.
+        $pathCarryBytes = 768;
+        $retainedPathBudget = \SugarCraft\Ignore\IgnoreRules::VERDICT_MEMO_CAP + $shown;
         $this->assertLessThan(
-            1_500_000,
+            $pathCarryBytes * $retainedPathBudget + 256 * 1024,
             $cappedHeld,
             'a capped listing must not retain every entry it walked',
         );
