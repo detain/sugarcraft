@@ -11,6 +11,8 @@ use SugarCraft\Vterm\Mode\MouseEncoding;
  *
  * Recognised modes (and their `Mode` field):
  *
+ * - `1`    DECCKM app cursor keys  → `appCursorKeys` (input-side; see {@see \SugarCraft\Vterm\Mode\KeyEncoding})
+ * - `3`    DECKPAM app keypad      → `appKeypad` (input-side)
  * - `6`    DECOM origin mode       → `originMode`
  * - `7`    DECAWM auto-wrap        → `autoWrap`
  * - `25`   cursor visibility       → {@see ScreenHandler::setCursorVisible()} (single write path)
@@ -79,6 +81,8 @@ final class ModeHandler
             1049 => $set ? $h->enterAltScreen() : $h->leaveAltScreen(),
             2004 => $h->mode = $h->mode->withBracketedPaste($set),
             2026 => $h->mode = $h->mode->withSyncUpdate($set),
+            1 => $h->mode = $h->mode->withAppCursorKeys($set),
+            3 => $h->mode = $h->mode->withAppKeypad($set),
             default => null,
         };
     }

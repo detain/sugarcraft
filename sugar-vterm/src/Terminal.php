@@ -149,6 +149,13 @@ final class Terminal
      *
      * @throws \LogicException always — use {@see \SugarCraft\Vterm\Terminal\Terminal}
      */
+    public function withOnDcs(?\Closure $onDcs): self
+    {
+        $this->csi->onDcs = $onDcs;
+
+        return $this;
+    }
+
     public function enableAltScreen(): never
     {
         throw new \LogicException('Alt screen requires the full Terminal\Terminal path');

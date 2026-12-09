@@ -83,7 +83,8 @@
 <tr><td><code>feed(string $bytes): self</code></td><td>Consume bytes. MUTATES this terminal in place and returns $this for chaining — it does not produce a new instance (frames are frozen by self::snapshot(), which deep-copies the grid at capture).</td></tr>
 <tr><td><code>feedCaptured(string $bytes): self</code></td><td>Feed captured program output: every newline is expanded to <code>\r\n</code> before the bytes reach self::feed(), applying the README&#039;s &quot;Captured-stream gotcha (ONLCR)&quot; normalisation for you. Existing <code>\r\n</code> pairs and lone <code>\r</code> are collapsed to one break first, so a capture with mixed terminators lands consistently. The transform is idempotent — already-CRLF bytes pass through untouched — which makes it safe over streams a producer may have pre-expanded.</td></tr>
 <tr><td><code>flush(): void</code></td><td>Force any in-flight string sequence (OSC/DCS) to dispatch with its current payload and reset the parser to ground.</td></tr>
-<tr><td><code>enableAltScreen(): never</code></td><td>Alt screen (DEC 1049) belongs to the full emulator path; the vcr renderer has no screen-swap machinery. These parity stubs exist so consumers written against both entry points fail loudly rather than discovering the asymmetry via a silent method-not-found.</td></tr>
+<tr><td><code>withOnDcs(?\Closure $onDcs): self</code></td><td>Alt screen (DEC 1049) belongs to the full emulator path; the vcr renderer has no screen-swap machinery. These parity stubs exist so consumers written against both entry points fail loudly rather than discovering the asymmetry via a silent method-not-found.</td></tr>
+<tr><td><code>enableAltScreen(): never</code></td><td></td></tr>
 <tr><td><code>disableAltScreen(): never</code></td><td>Counterpart of self::enableAltScreen() — parity stub only.</td></tr>
 <tr><td><code>snapshot(float $time = 0.0): Snapshot</code></td><td>Freeze the current frame: the grid is deep-copied (clone) so the Snapshot is unaffected by any later self::feed(), and the terminal&#039;s feed revision rides along for cheap change detection.</td></tr>
 <tr><td><code>revision(): int</code></td><td>Monotonic write counter: bumped once per self::feed() and self::flush() call. Two snapshots with equal revision and equal grid are provably the same frame without a deep compare — for feeds and flushes: a direct self::grid() mutation changes the frame without bumping this counter.</td></tr>
@@ -269,11 +270,11 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-handler-sgrhandler"><code>SgrHandler</code> <small>final class</small></h4>
-<p>Applies CSI m (Select Graphic Rendition) parameters to an Sgr value.</p>
+<p>Thin delegate over Sgr::applyParams() — the canonical SGR walk now lives on the pen value object so every consumer shares one application table. The class stays for the two ScreenHandler call-sites and for handler-shape symmetry with the rest of this namespace.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>apply(array $params, Sgr $current, ?array $subparams = null): Sgr</code></td><td>Apply a CSI m parameter list to the current SGR state.</td></tr>
+<tr><td><code>apply(array $params, Sgr $current, ?array $subparams = null): Sgr</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-handler-tabhandler"><code>TabHandler</code> <small>final class</small></h4>
@@ -300,12 +301,24 @@
 </tbody>
 </table>
 <h3>SugarCraft\Vterm\Mode</h3>
+<h4 id="api-sugarcraft-vterm-mode-keyencoding"><code>KeyEncoding</code> <small>final readonly class</small></h4>
+<p>Keyboard transmit state derived from the DEC private modes that re-encode key presses: DECCKM (mode ?1) moves the cursor keys into application mode (SS3-style codes), DECKPAM (mode ?3) does the same for the numeric keypad. Mirrors xterm&#039;s key-transmit selection; this is input-side state — the library emits nothing for it, consumers decoding key bytes read the flags.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public bool $appCursorKeys = false, public bool $appKeypad = false)</code></td><td></td></tr>
+<tr><td><code>static for(Mode $mode): self</code></td><td></td></tr>
+<tr><td><code>appCursorKeys(): bool</code></td><td></td></tr>
+<tr><td><code>appKeypad(): bool</code></td><td></td></tr>
+<tr><td><code>equals(self $other): bool</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-vterm-mode-mode"><code>Mode</code> <small>final readonly class</small></h4>
 <p>DEC mode flags snapshot.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public bool $cursorVisible = true, public bool $bracketedPaste = false, public bool $mouseUtf8 = false, public bool $mouseSgr = false, public bool $mouseUrxvt = false, public bool $mouseAny = false, public bool $mouseHighlights = false, public bool $mouseCellMotion = false, public bool $syncUpdate = false, public bool $mouseExtended = false, public int $altScreenVariant = self::ALT_NONE, public bool $autoWrap = true, public bool $originMode = false, public int $cursorShape = 0, public bool $reportFocusEvents = false)</code></td><td></td></tr>
+<tr><td><code>__construct(public bool $cursorVisible = true, public bool $bracketedPaste = false, public bool $mouseUtf8 = false, public bool $mouseSgr = false, public bool $mouseUrxvt = false, public bool $mouseAny = false, public bool $mouseHighlights = false, public bool $mouseCellMotion = false, public bool $syncUpdate = false, public bool $mouseExtended = false, public int $altScreenVariant = self::ALT_NONE, public bool $autoWrap = true, public bool $originMode = false, public int $cursorShape = 0, public bool $reportFocusEvents = false, public bool $appCursorKeys = false, public bool $appKeypad = false)</code></td><td></td></tr>
 <tr><td><code>withAltScreen(bool $v): self</code></td><td></td></tr>
 <tr><td><code>withAltScreenVariant(int $variant): self</code></td><td>Set the alt screen variant directly (modes 47, 1047, 1048, 1049).</td></tr>
 <tr><td><code>isAltScreen(): bool</code></td><td>Returns true if any alt screen variant is active (variant != ALT_NONE).</td></tr>
@@ -325,6 +338,8 @@
 <tr><td><code>withOriginMode(bool $v): self</code></td><td>Set DECOM origin mode.</td></tr>
 <tr><td><code>withCursorShape(int $v): self</code></td><td>Set DECSCUSR cursor shape.</td></tr>
 <tr><td><code>withReportFocusEvents(bool $v): self</code></td><td>Set focus event reporting mode.</td></tr>
+<tr><td><code>withAppCursorKeys(bool $v): self</code></td><td></td></tr>
+<tr><td><code>withAppKeypad(bool $v): self</code></td><td></td></tr>
 <tr><td><code>equals(self $other): bool</code></td><td></td></tr>
 </tbody>
 </table>
@@ -362,6 +377,7 @@
 <tr><td><code>gridCols(): int</code></td><td></td></tr>
 <tr><td><code>ed(int $mode = 0): void</code></td><td></td></tr>
 <tr><td><code>el(int $mode = 0): void</code></td><td></td></tr>
+<tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
 <tr><td><code>decset(int $mode, int $prefix = 0): void</code></td><td></td></tr>
 <tr><td><code>decrst(int $mode, int $prefix = 0): void</code></td><td></td></tr>
 <tr><td><code>decstbm(int $top, int $bottom): void</code></td><td></td></tr>
@@ -466,6 +482,7 @@
 <tr><td><code>withForeground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>withBackground(?Color $c): self</code></td><td></td></tr>
 <tr><td><code>equals(self $other): bool</code></td><td></td></tr>
+<tr><td><code>static applyParams(array $params, ?self $current = null, ?array $subparams = null): self</code></td><td>Shared SGR parameter application: the canonical home for walking a CSI SGR parameter list (including colon subparameters) onto a pen. Consumers that carried their own copies fold onto this method; the renderer path keeps its deliberately divergent pen-tuple walk, pinned by candy-vcr&#039;s parity suite.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vterm-sgr-underlinestyle"><code>UnderlineStyle</code> <small>enum</small></h4>
@@ -507,7 +524,8 @@
 <tr><td><code>withTabStops(array $cols): self</code></td><td>Replace the active tab stops with explicit column indices.</td></tr>
 <tr><td><code>withScrollbackSize(int $size): self</code></td><td>Return a new Terminal with a different scrollback buffer size.</td></tr>
 <tr><td><code>withCellPixels(int $widthPx, int $heightPx): self</code></td><td>Return a new Terminal reporting the given nominal cell pixel size in XTWINOPS 14t/16t replies. The emulator renders no font, so the classic 8×16 defaults are advisory; mosaic&#039;s <code>probeFontSize()</code> only consumes them as cell/window ratios.</td></tr>
-<tr><td><code>enableAltScreen(): void</code></td><td>Programmatically enter the alternate screen buffer (DEC 1049 mode). Saves the main screen buffer, cursor, and SGR state.</td></tr>
+<tr><td><code>withOnDcs(?\Closure $onDcs): self</code></td><td>Programmatically enter the alternate screen buffer (DEC 1049 mode). Saves the main screen buffer, cursor, and SGR state.</td></tr>
+<tr><td><code>enableAltScreen(): void</code></td><td></td></tr>
 <tr><td><code>disableAltScreen(): void</code></td><td>Programmatically leave the alternate screen buffer. Restores the main screen buffer, cursor, and SGR state.</td></tr>
 <tr><td><code>isAltScreen(): bool</code></td><td>Returns true if the alternate screen buffer is currently active.</td></tr>
 </tbody>

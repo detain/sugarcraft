@@ -741,6 +741,13 @@ final class Terminal
      * Programmatically enter the alternate screen buffer (DEC 1049 mode).
      * Saves the main screen buffer, cursor, and SGR state.
      */
+    public function withOnDcs(?\Closure $onDcs): self
+    {
+        $this->handler->onDcs = $onDcs;
+
+        return $this;
+    }
+
     public function enableAltScreen(): void
     {
         $this->handler->enterAltScreen();

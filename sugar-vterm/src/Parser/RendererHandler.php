@@ -82,7 +82,7 @@ final class RendererHandler implements SubparamsAwareHandler
      */
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
     {
-        $this->delegate->dcsDispatch($final, $params, $prefix, $intermediate, $data);
+        $this->csi->dcsDispatch($final, $params, $prefix, $intermediate, $data);
     }
 
     public function sosPmApcDispatch(string $kind, string $data): void

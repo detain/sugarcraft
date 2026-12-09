@@ -73,10 +73,12 @@ final readonly class Screen
         $maxCols = max($this->cols, $other->cols);
 
         for ($r = 0; $r < $maxRows; $r++) {
+            $rowA = $this->grid[$r] ?? [];
+            $rowB = $other->grid[$r] ?? [];
             for ($c = 0; $c < $maxCols; $c++) {
-                $a = $this->cell($r, $c);
-                $b = $other->cell($r, $c);
-                if (!$a->equals($b)) {
+                $a = $rowA[$c] ?? Cell::empty();
+                $b = $rowB[$c] ?? Cell::empty();
+                if ($a !== $b && !$a->equals($b)) {
                     $changes[] = ['row' => $r, 'col' => $c, 'prev' => $a, 'next' => $b];
                 }
             }

@@ -805,6 +805,23 @@ final class CsiHandlerImpl implements CsiHandler
         }
     }
 
+    /**
+     * Optional DCS passthrough sink for the renderer path (sixel payloads
+     * and friends). The parser consumes a DCS string through its ST
+     * terminator before anything reaches here, so the grid never sees the
+     * payload; the slot only decides whether a listener does. Null — the
+     * default — keeps the historical silent drop, byte for byte.
+     */
+    public ?\Closure $onDcs = null;
+
+    public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
+    {
+        $hook = $this->onDcs;
+        if ($hook !== null) {
+            $hook($final, $params, $prefix, $intermediate, $data);
+        }
+    }
+
     public function decset(int $mode, int $prefix = 0): void
     {
         // DEC private modes only — the emulator forwards `CSI h` without the

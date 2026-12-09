@@ -656,3 +656,63 @@ future edits converge instead of drifting again:
   different paths, and the emulator file is the wave's most-contested
   hot-file. Known cost, not an oversight: if a third vocabulary appears,
   fold it onto the emulator's `with*` set, not the root's.
+
+## P3-1: keyboard transmit state, DCS sink, reply resident counter (2026-11-21)
+
+- **DECCKM/DECKPAM are input-side state.** Modes 1 and 3 live on the emulator
+  `Mode` (`$appCursorKeys`/`$appKeypad`, set by `?1`/`?3` through the
+  `ModeHandler` match) and are read through `KeyEncoding::for($mode)`. They
+  MUST NOT touch frame bytes: any renderer-path implementation of `?1`/`?3`
+  that altered output would fight the catalogued renderer divergence candy-vcr
+  pins. The renderer's `decset` still matches only `?7`/`?25` by design.
+- **`dcsDispatch` is a drop-with-a-listener, not a parser.** The parser
+  consumes the DCS string through ST in both paths; a `withOnDcs()` sink only
+  observes it (emulator: a string return queues a reply; renderer: fire-and-
+  forget). The sink never touches the grid, so golden frames are byte-
+  identical whether or not a sink is wired — that is the contract.
+- **Resident-byte counters must self-heal.** `ScreenHandler::$replies` is a
+  public ring the emulator drains by direct assignment; a running
+  `$replyResidentBytes` goes stale after an external full-clear. Re-seed on
+  the first push into an empty ring (`count() === 1`), never trust the old
+  total — the eviction loop below only ever subtracts entries `reply()` itself
+  counted.
+- **SGR walk is `Sgr::applyParams()` now, not a handler.** The emulator
+  `SgrHandler` delegates verbatim (the indexful colon walk moved whole, doc-
+  blocks and 58/59 cross-ref comments intact). `CsiHandlerImpl`'s pen-tuple
+  walk is a DOCUMENTED divergence with its own parity pins — do NOT fold it
+  into the shared walk to "dedupe". Consumer fold-ins (sugar-pty, codeshot)
+  are later lanes; the library API is the home.
+- **Row-hoisting is safe; cross-element reuse is not.** `Screen::diff()` and
+  `Buffer::equals()` share the one row-lookup + identity fast-path shape
+  (provably identical change lists; `Cell::empty()`'s shared memo makes the
+  fast path strict-safe). Do not reuse one `equals()` result across
+  directions/entries — a later row may not match the earlier one.
+
+## P3-1 (2026-12-09): DCS sink, keyboard transmit state, canonical SGR walk, hot ranks 75-77
+
+- The reply resident counter (`ScreenHandler::$replyResidentBytes`) self-heals by re-seeding
+  when a push lands into a ring that has been emptied externally: the public `$replies` ring is
+  drained with a whole-array assignment (`$handler->replies = []`) by four call sites on the
+  emulator facade, and none of them can decrement a private counter. A `count($this->replies)
+  === 1` re-seed is the cheap invariant repair; eviction arithmetic then stays O(1) per reply
+  (rank 75, measured 12.1x on a full 1024-deep ring).
+- The renderer's SGR walk (`CsiHandlerImpl::$fg/$bg/$attrs`) is a documented divergence, not
+  an accident: it clamps colours and skips parameters the emulator tracks exactly. Do NOT fold
+  it into `Sgr::applyParams`; candy-vcr's parity suite pins the difference. `Sgr::applyParams`
+  is the canonical walk for the emulator and for consumers replacing hand-rolled trackers;
+  `Handler\SgrHandler` is now a thin delegate.
+- DECCKM (`?1`) and DECKPAM (`?3`) are tracked on the emulator `Mode` as `appCursorKeys` /
+  `appKeypad` and read together via `KeyEncoding::for($mode)`. The library emits nothing for
+  them — a terminal's keyboard encoding lives in what the application sends, so the flags are
+  input-side bookkeeping. The renderer discards `?1`/`?3`; that gap is catalogued, not silent.
+- `withOnDcs()` is a listener slot, never a sink rewrite: with `null` installed the drop stays
+  byte-identical to history, and a DCS payload never touches the grid on either path. SOS/PM/APC
+  remain unhooked. `Terminal::enableAltScreen()` still throws — renderer-side alt screen is a
+  consumer-visible contract change (candy-vcr golden frames) and needs a coordinated re-baseline.
+- Rank 76: row-hoisting the `Screen::diff` / `Buffer::equals` inner loops (fetch the row once,
+  identity fast-path before `equals()`) is byte-identical and worth ~1.4x on full-grid compares;
+  true dirty-rect bookkeeping remains open. Rank 77: snapshot cloning measured 0.66us against a
+  562us feed baseline — copy-on-write deferred with numbers, freeze-by-clone semantics kept.
+- Public API additions in this lib require `php tools/gen-api-reference.php sugar-vterm &&
+  php tools/gen-docs.php` from the repo root; the generated `docs/_data/*.api.html` and
+  `docs/lib/<slug>.html` must be committed with the change or `GenApiReferenceTest` goes stale.

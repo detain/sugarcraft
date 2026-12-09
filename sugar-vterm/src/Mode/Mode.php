@@ -88,6 +88,23 @@ final readonly class Mode
          * focus-out (CSI O) events to the focusEvents list.
          */
         public bool $reportFocusEvents = false,
+        /**
+         * DECCKM — application cursor keys (CSI ?1 h/l).
+         *
+         * When true, cursor keys transmit SS3-style codes instead of the
+         * default CSI form. Input-side state: the library records the
+         * mode and emits nothing for it; consumers decoding key bytes
+         * read the flag (see {@see KeyEncoding::for()}).
+         */
+        public bool $appCursorKeys = false,
+        /**
+         * DECKPAM — application keypad (CSI ?3 h/l).
+         *
+         * When true, the numeric keypad transmits application-mode codes.
+         * Input-side state with the same emitter-free contract as
+         * DECCKM above.
+         */
+        public bool $appKeypad = false,
     ) {
     }
 
@@ -100,7 +117,7 @@ final readonly class Mode
      * per-setter named-arg block. Mode fields are never nullable, so the
      * plain `??` fallback is total.
      *
-     * @param array{cursorVisible?:bool, bracketedPaste?:bool, mouseUtf8?:bool, mouseSgr?:bool, mouseUrxvt?:bool, mouseAny?:bool, mouseHighlights?:bool, mouseCellMotion?:bool, syncUpdate?:bool, mouseExtended?:bool, altScreenVariant?:int, autoWrap?:bool, originMode?:bool, cursorShape?:int, reportFocusEvents?:bool} $changes
+     * @param array{cursorVisible?:bool, bracketedPaste?:bool, mouseUtf8?:bool, mouseSgr?:bool, mouseUrxvt?:bool, mouseAny?:bool, mouseHighlights?:bool, mouseCellMotion?:bool, syncUpdate?:bool, mouseExtended?:bool, altScreenVariant?:int, autoWrap?:bool, originMode?:bool, cursorShape?:int, reportFocusEvents?:bool, appCursorKeys?:bool, appKeypad?:bool} $changes
      */
     private function mutate(array $changes): self
     {
@@ -120,6 +137,8 @@ final readonly class Mode
             originMode: $changes['originMode'] ?? $this->originMode,
             cursorShape: $changes['cursorShape'] ?? $this->cursorShape,
             reportFocusEvents: $changes['reportFocusEvents'] ?? $this->reportFocusEvents,
+            appCursorKeys: $changes['appCursorKeys'] ?? $this->appCursorKeys,
+            appKeypad: $changes['appKeypad'] ?? $this->appKeypad,
         );
     }
 
@@ -283,6 +302,16 @@ final readonly class Mode
         return $this->mutate(['reportFocusEvents' => $v]);
     }
 
+    public function withAppCursorKeys(bool $v): self
+    {
+        return $this->mutate(['appCursorKeys' => $v]);
+    }
+
+    public function withAppKeypad(bool $v): self
+    {
+        return $this->mutate(['appKeypad' => $v]);
+    }
+
     public function equals(self $other): bool
     {
         return $this->cursorVisible === $other->cursorVisible
@@ -299,6 +328,8 @@ final readonly class Mode
             && $this->autoWrap === $other->autoWrap
             && $this->originMode === $other->originMode
             && $this->cursorShape === $other->cursorShape
-            && $this->reportFocusEvents === $other->reportFocusEvents;
+            && $this->reportFocusEvents === $other->reportFocusEvents
+            && $this->appCursorKeys === $other->appCursorKeys
+            && $this->appKeypad === $other->appKeypad;
     }
 }
