@@ -332,6 +332,37 @@ $prompt = TextPrompt::new('> ')-&gt;withMode(new ViMode());</code></pre>
 </table>
 <h4 id="api-sugarcraft-readline-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-readline.</p>
+<h4 id="api-sugarcraft-readline-linebuffer"><code>LineBuffer</code> <small>final class</small></h4>
+<p>The line editor&#039;s whole state: the text and the caret inside it.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static empty(): self</code></td><td>An empty line with the caret at home.</td></tr>
+<tr><td><code>static of(string $text, ?int $caret = null): self</code></td><td>Wrap a text/caret pair, clamping the caret into the text. A null caret parks at the end of the line (the &quot;append&quot; convention prompts use when they replace content wholesale).</td></tr>
+<tr><td><code>text(): string</code></td><td></td></tr>
+<tr><td><code>caret(): int</code></td><td></td></tr>
+<tr><td><code>length(): int</code></td><td></td></tr>
+<tr><td><code>isEmpty(): bool</code></td><td></td></tr>
+<tr><td><code>insert(string $chars): self</code></td><td>Splice characters in at the caret and advance past them.</td></tr>
+<tr><td><code>insertText(string $chars): self</code></td><td>Alias used by paste paths: the splice law is identical.</td></tr>
+<tr><td><code>backspace(): self</code></td><td>Backspace: delete the character left of the caret; at 0 it is a no-op.</td></tr>
+<tr><td><code>deleteUnder(): self</code></td><td>Delete: remove the character under the caret; at end-of-line a no-op.</td></tr>
+<tr><td><code>killBefore(): self</code></td><td>Kill backwards (Ctrl-U): everything before the caret, caret to 0.</td></tr>
+<tr><td><code>killAfter(): self</code></td><td>Kill forwards (Ctrl-K): everything from the caret on, caret stays.</td></tr>
+<tr><td><code>deleteRange(int $from, int $to): self</code></td><td>Delete [from, to) in one atomic cut, clamping to the line edges. An empty or inverted range hands back the same instance; the caret lands at the cut&#039;s start (readline&#039;s <code>C-w</code> family convention, which keeps a single undo snapshot per call).</td></tr>
+<tr><td><code>caretTo(int $position): self</code></td><td>Move the caret to a position, clamped into the line.</td></tr>
+<tr><td><code>move(int $delta): self</code></td><td>Move the caret by a signed delta, clamped into the line.</td></tr>
+<tr><td><code>wordForwardTarget(): int</code></td><td>Walk the <code>w</code>/<code>W</code>/<code>D</code>-family forward motion: skip the word (or run of non-word characters) the caret starts inside, then land on the first character of the next token. At end-of-line the position is unchanged.</td></tr>
+<tr><td><code>wordBackwardTarget(): int</code></td><td>Walk the <code>b</code>/<code>B</code> backward motion: from the caret, step back over any non-word run, then over the word characters that remain, landing on the first character of the previous token.</td></tr>
+<tr><td><code>killWordStart(): int</code></td><td>The <code>C-w</code> cut boundary: walk left from the caret over non-word characters, then over the word characters ahead of them. Deleting [killWordStart, caret) removes exactly one &quot;word&quot; under readline&#039;s definition.</td></tr>
+<tr><td><code>wordForwardEnd(): int</code></td><td>The caret-inclusive end bound of a forward word cut.</td></tr>
+<tr><td><code>static charCount(string $text): int</code></td><td></td></tr>
+<tr><td><code>static sliceChars(string $text, int $start, ?int $length = null): string</code></td><td></td></tr>
+<tr><td><code>static isWordChar(string $text, int $position): bool</code></td><td>The single word-character law (see class docblock). An out-of-range position is NOT a word character — the walkers rely on the caller&#039;s bounds checks, exactly as the per-copy edits they replace did.</td></tr>
+<tr><td><code>static wordForwardTargetFrom(string $text, int $caret): int</code></td><td>Pure walker form for hosts that hold text/caret loosely (modes).</td></tr>
+<tr><td><code>static wordBackwardTargetFrom(string $text, int $caret): int</code></td><td>Pure backward walker form (also the <code>C-w</code> cut boundary).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-readline-multiselectprompt"><code>MultiSelectPrompt</code> <small>final class</small></h4>
 <p>Port-of-spirit (not literal) of erikgeiser/promptkit <code>selection</code> in multi-select mode.</p>
 <table class="api-table">
@@ -385,7 +416,7 @@ $prompt = TextPrompt::new('> ')-&gt;withMode(new ViMode());</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(?InputDriver $input = null, ?callable $idleSleeper = null)</code></td><td></td></tr>
+<tr><td><code>__construct(?InputDriver $input = null, ?callable $idleSleeper = null, $idlePollStream = null)</code></td><td></td></tr>
 <tr><td><code>static fromStdin(): self</code></td><td>Factory: build a Readline that reads from STDIN.</td></tr>
 <tr><td><code>static interactive(object $prompt, $output = null, ?self $readline = null): ReadlineResult</code></td><td>Run a prompt interactively: flip the terminal into raw mode for the duration of run(), then restore whatever settings it had.</td></tr>
 <tr><td><code>onKey(string $key, callable $handler): self</code></td><td>Register a handler for a symbolic key name.</td></tr>
@@ -733,20 +764,35 @@ $prompt = TextPrompt::new('> ')-&gt;withMode(new ViMode());</code></pre>
     </ul>
 
     <h3 id="terminal-mode" style="margin-top: 40px;">Terminal mode</h3>
-    <p><code>run()</code> never changes terminal settings. <code>Readline::interactive()</code> does it for you on a TTY: it saves the <code>stty -g</code> state, switches to <code>-icanon -echo -isig -ixon min 1 time 0</code>, runs the loop and restores the saved state in a <code>finally</code> block. When stdin is not a TTY, <code>interactive()</code> does nothing to the terminal, so piped and CI input never shell out. A host that owns its own loop can apply the same recipe around <code>run()</code>:</p>
-    <pre class="code"><code class="language-php">$isTty = stream_isatty(STDIN);
-$saved = $isTty ? trim((string) shell_exec('stty -g')) : '';
-if ($isTty) {
-    shell_exec('stty -icanon -echo -isig -ixon min 1 time 0');
-}
+    <p><code>run()</code> never changes terminal settings.
+<code>Readline::interactive()</code> carries the raw-mode ritual for you on a TTY — and the flip itself
+runs through sugar-core's <code>Util\Tty</code> facade: the backend captures the device state in process,
+applies raw mode, and hands the terminal back in a <code>finally</code> (with a shutdown backstop for hard
+exits), so quickstart-as-written cannot deadlock a Ctrl-S terminal. When stdin is not a TTY,
+<code>interactive()</code> does nothing to the terminal, so piped and CI input never shell out. Raw mode
+deliberately clears <code>ISIG</code> — this library's long-standing reading of "raw": Ctrl+C arrives as an
+ordinary in-band byte the prompt aborts on, and Ctrl+S reaches forward history search instead of freezing
+output. Full raw also clears <code>OPOST</code>, so the painter emits its own CR before every line feed on
+TTY sinks — the wire is byte-identical to the old cooked regime, and non-TTY sinks keep receiving exactly
+what the code wrote. A host that owns its own loop can wrap <code>run()</code> the same way:</p>
+<pre><code class="language-php">&lt;?php
+use SugarCraft\Core\Util\Tty;
+use SugarCraft\Readline\Readline;
+use SugarCraft\Readline\TextPrompt;
+
+$tty = stream_isatty(STDIN) ? new Tty(STDIN) : null;
+$tty?-&gt;enableRawMode();
 try {
-    $result = Readline::fromStdin()-&gt;run(TextPrompt::new('&gt; '), STDOUT);
+    $result = (new Readline())-&gt;run(TextPrompt::new('Name: '));
 } finally {
-    if ($isTty &amp;&amp; $saved !== '') {
-        shell_exec('stty ' . escapeshellarg($saved));
-    }
-}</code></pre>
-    <p>On Windows there is no <code>stty</code>, and the library carries no raw-mode path of its own. <code>interactive()</code> prints one warning to STDERR and continues in cooked mode, where the console may consume arrows and Ctrl chords before the prompt sees them.</p>
+    $tty?-&gt;restore();
+}
+</code></pre>
+<p>On native Windows the same facade selects the kernel32 console backend, so raw mode — arrows and Ctrl
+chords arriving — works out of the box; the old cooked-degradation warning path is gone. Over a pipe or
+socket (no tty at all) nothing needs flipping: the bytes arrive as written and the pump reads
+<code>php://stdin</code> directly, and a host driving <code>run()</code> may keep its STDIN cooked when it
+does not need chords.</p>
 
     <h3 id="how-it-works" style="margin-top: 40px;">How it works</h3>
     <p>The loop reads from a <code>SugarCraft\Input\InputDriver</code>. The default driver is <code>php://stdin</code>, and it detects a real end of input. An injected driver cannot tell "no event yet" from "stream ended", because both return <code>null</code>, so the loop keeps idling until the prompt ends or <code>stop()</code> is called. When no key arrives, the idle sleep backs off between 1 microsecond and 20 milliseconds (<code>Readline::IDLE_POLL_MIN_MICROSECONDS</code> to <code>IDLE_POLL_MAX_MICROSECONDS</code>).</p>

@@ -75,11 +75,8 @@ final class TextPrompt implements PromptInterface, SizingInterface
         return Lang::t('text.invalid_input');
     }
 
-    /** Text typed by the user. The label is rendered separately by {@see view()}. */
-    private string $buffer = '';
-
-    /** Cursor column inside {@see $buffer} (in characters, not bytes). */
-    private int $cursor = 0;
+    /** The editing state proper — text plus caret, owned by {@see LineBuffer}. */
+    private LineBuffer $line;
 
     private bool $hidden    = false;
     private int $charLimit  = 0;       // 0 = unlimited
@@ -201,6 +198,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
 
     public function __construct(private readonly string $label)
     {
+        $this->line = LineBuffer::empty();
     }
 
     public static function new(string $label): self
@@ -262,10 +260,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         $buffer = $this->charLimit > 0
             ? self::sliceChars($value, 0, $this->charLimit)
             : $value;
-        return $this->mutate([
-            'buffer' => $buffer,
-            'cursor' => self::charCount($buffer),
-        ]);
+        return $this->mutate(['line' => LineBuffer::of($buffer)]);
     }
 
     /**
@@ -356,10 +351,8 @@ final class TextPrompt implements PromptInterface, SizingInterface
     {
         $limit   = max(0, $limit);
         $changes = ['charLimit' => $limit];
-        if ($limit > 0 && self::charCount($this->buffer) > $limit) {
-            $buffer            = self::sliceChars($this->buffer, 0, $limit);
-            $changes['buffer'] = $buffer;
-            $changes['cursor'] = self::charCount($buffer);
+        if ($limit > 0 && $this->line->length() > $limit) {
+            $changes['line'] = LineBuffer::of(self::sliceChars($this->line->text(), 0, $limit));
         }
         return $this->mutate($changes);
     }
@@ -485,7 +478,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if (\ord($char) < 32 || \ord($char) === 127) {
             return $this;
         }
-        if ($this->charLimit > 0 && self::charCount($this->buffer) >= $this->charLimit) {
+        if ($this->charLimit > 0 && self::charCount($this->line->text()) >= $this->charLimit) {
             return $this;
         }
 
@@ -497,13 +490,10 @@ final class TextPrompt implements PromptInterface, SizingInterface
         // Consecutive inserts share ONE undo snapshot (pushUndoOn folds the
         // run); skipped on hidden prompts so secrets never enter undo state.
         $this->pushUndoOn($clone, true);
-        $clone->buffer = self::sliceChars($clone->buffer, 0, $clone->cursor)
-                       . $char
-                       . self::sliceChars($clone->buffer, $clone->cursor);
-        $clone->cursor++;
+        $clone->line = $clone->line->insert($char);
         // The caret now sits at the end of the open insert run; the next
         // handleChar that lands here folds into the same undo snapshot.
-        $clone->undoRunEnd = $clone->cursor;
+        $clone->undoRunEnd = $clone->line->caret();
         $clone->error = '';
         // Reset history navigation so Up goes back to the start of history.
         $clone->historyPosition = -1;
@@ -545,17 +535,14 @@ final class TextPrompt implements PromptInterface, SizingInterface
 
         $clone = clone $this;
         if ($clone->charLimit > 0) {
-            $room = $clone->charLimit - self::charCount($clone->buffer);
+            $room = $clone->charLimit - self::charCount($clone->line->text());
             if ($room <= 0) {
                 return $this;
             }
             $clean = self::sliceChars($clean, 0, $room);
         }
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($clone->buffer, 0, $clone->cursor)
-                       . $clean
-                       . self::sliceChars($clone->buffer, $clone->cursor);
-        $clone->cursor += self::charCount($clean);
+        $clone->line = $clone->line->insertText($clean);
         $clone->error = '';
         $clone->historyPosition = -1;
         $clone->bufferBeforeHistory = null;
@@ -625,7 +612,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
             // handleChar), so it must have its own arm or it vanishes.
             Key::Space     => $this->handleChar(' '),
             Key::Home      => $this->moveCursorTo(0),
-            Key::End       => $this->moveCursorTo(self::charCount($this->buffer)),
+            Key::End       => $this->moveCursorTo(self::charCount($this->line->text())),
             Key::Backspace => $this->deleteBeforeCursor(),
             // Ctrl+H is the historic terminal erase key (many terminals
             // send it for the Backspace key itself; sugar-input hands the
@@ -648,7 +635,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
             // Ctrl+D mirrors GNU readline's delete-char-or-eof: it deletes
             // the character under the cursor, and on an empty line it acts
             // as end-of-input (abort).
-            Key::CtrlD     => $this->buffer === '' ? $this->abort() : $this->deleteUnderCursor(),
+            Key::CtrlD     => $this->line->text() === '' ? $this->abort() : $this->deleteUnderCursor(),
             Key::Undo      => $this->undo(),
             Key::Redo      => $this->redo(),
             Key::Escape, Key::CtrlC => $this->abort(),
@@ -664,7 +651,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         }
         $clone = clone $this;
         if ($clone->validator !== null) {
-            $rejection = self::validatorRejection($clone->validator, $clone->buffer);
+            $rejection = self::validatorRejection($clone->validator, $clone->line->text());
             if ($rejection !== null) {
                 $clone->error = $rejection;
                 return $clone;
@@ -673,8 +660,8 @@ final class TextPrompt implements PromptInterface, SizingInterface
         // Push to the ORIGINAL history so the caller's reference is updated.
         // Hidden (password) prompts never persist their input: the secret
         // stays out of both in-memory and on-disk history.
-        if ($clone->historyOriginal !== null && $clone->buffer !== '' && !$clone->hidden) {
-            $clone->historyOriginal->push($clone->buffer);
+        if ($clone->historyOriginal !== null && $clone->line->text() !== '' && !$clone->hidden) {
+            $clone->historyOriginal->push($clone->line->text());
         }
         $clone->submitted = true;
         $clone->error     = '';
@@ -725,15 +712,14 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($this->undoManager === null || !$this->undoManager->canUndo()) {
             return $this;
         }
-        [$newManager, $frame, $ok] = $this->undoManager->undo(self::undoFrame($this->buffer, $this->cursor));
+        [$newManager, $frame, $ok] = $this->undoManager->undo(self::undoFrame($this->line->text(), $this->line->caret()));
         if (!$ok) {
             return $this;
         }
         [$text, $caret] = self::decodeUndoFrame($frame);
         $clone = clone $this;
         $clone->undoManager = $newManager;
-        $clone->buffer = $text;
-        $clone->cursor = $caret;
+        $clone->line = LineBuffer::of($text, $caret);
         $clone->undoRunEnd = -1;
         $clone->error = '';
         return $clone;
@@ -744,15 +730,14 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($this->undoManager === null || !$this->undoManager->canRedo()) {
             return $this;
         }
-        [$newManager, $frame, $ok] = $this->undoManager->redo(self::undoFrame($this->buffer, $this->cursor));
+        [$newManager, $frame, $ok] = $this->undoManager->redo(self::undoFrame($this->line->text(), $this->line->caret()));
         if (!$ok) {
             return $this;
         }
         [$text, $caret] = self::decodeUndoFrame($frame);
         $clone = clone $this;
         $clone->undoManager = $newManager;
-        $clone->buffer = $text;
-        $clone->cursor = $caret;
+        $clone->line = LineBuffer::of($text, $caret);
         $clone->undoRunEnd = -1;
         $clone->error = '';
         return $clone;
@@ -785,10 +770,10 @@ final class TextPrompt implements PromptInterface, SizingInterface
 
         if ($key === Key::Up) {
             $target = $clone->historyPosition === -1 ? 0 : $clone->historyPosition + 1;
-            if ($clone->historyPosition === -1 && $clone->buffer !== '') {
+            if ($clone->historyPosition === -1 && $clone->line->text() !== '') {
                 // Starting navigation from a live buffer: remember it so Down
                 // at the newest entry can restore what was typed.
-                $clone->bufferBeforeHistory = $clone->buffer;
+                $clone->bufferBeforeHistory = $clone->line->text();
             }
             $found = $clone->searchSource()->search('', $target, SearchDirection::Reverse);
             if ($found === null) {
@@ -796,8 +781,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
                 return $clone;
             }
             $clone->historyPosition = $target;
-            $clone->buffer = $found->entry;
-            $clone->cursor = self::charCount($found->entry);
+            $clone->line = LineBuffer::of($found->entry);
             return $clone;
         }
 
@@ -810,14 +794,12 @@ final class TextPrompt implements PromptInterface, SizingInterface
         $found = $target >= 0 ? $clone->searchSource()->search('', $target, SearchDirection::Forward) : null;
         if ($found === null) {
             // Stepping past the newest entry returns the saved buffer.
-            $clone->buffer = $clone->bufferBeforeHistory ?? '';
-            $clone->cursor = self::charCount($clone->buffer);
+            $clone->line = LineBuffer::of($clone->bufferBeforeHistory ?? '');
             $clone->historyPosition = -1;
             $clone->bufferBeforeHistory = null;
         } else {
             $clone->historyPosition = $target;
-            $clone->buffer = $found->entry;
-            $clone->cursor = self::charCount($found->entry);
+            $clone->line = LineBuffer::of($found->entry);
         }
         return $clone;
     }
@@ -853,8 +835,8 @@ final class TextPrompt implements PromptInterface, SizingInterface
         $clone->searchDirection = self::toDirection($direction);
         $clone->searchQuery = '';
         $clone->searchIndex = -1;
-        $clone->bufferBeforeSearch = $clone->buffer;
-        $clone->cursorBeforeSearch = $clone->cursor;
+        $clone->bufferBeforeSearch = $clone->line->text();
+        $clone->cursorBeforeSearch = $clone->line->caret();
         // Empty history can never match anything: flag as failed immediately
         // so view() shows "(failed …)" feedback rather than a broken state.
         $clone->searchFailed = $clone->searchSource()->search('', 0, SearchDirection::Reverse) === null;
@@ -941,8 +923,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         $clone = clone $this;
         if ($clone->searchIndex === -1) {
             // Nothing ever matched — fall back to the pre-search line.
-            $clone->buffer = $clone->bufferBeforeSearch ?? '';
-            $clone->cursor = self::charCount($clone->buffer);
+            $clone->line = LineBuffer::of($clone->bufferBeforeSearch ?? '');
         }
         return $clone->clearSearchState();
     }
@@ -951,8 +932,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
     private function cancelSearch(): self
     {
         $clone = clone $this;
-        $clone->buffer = $clone->bufferBeforeSearch ?? '';
-        $clone->cursor = min($clone->cursorBeforeSearch, self::charCount($clone->buffer));
+        $clone->line = LineBuffer::of($clone->bufferBeforeSearch ?? '', $clone->cursorBeforeSearch);
         return $clone->clearSearchState();
     }
 
@@ -974,8 +954,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         }
         $clone->searchFailed = false;
         $clone->searchIndex = $match->index;
-        $clone->buffer = $match->entry;
-        $clone->cursor = self::charCount($match->entry);
+        $clone->line = LineBuffer::of($match->entry);
         $clone->undoRunEnd = -1;
         return $clone;
     }
@@ -1011,13 +990,13 @@ final class TextPrompt implements PromptInterface, SizingInterface
     /** The user's typed input. Empty string when aborted. */
     public function value(): string
     {
-        return $this->aborted ? '' : $this->buffer;
+        return $this->aborted ? '' : $this->line->text();
     }
 
     /** Cursor column inside {@see value()} (0..length). */
     public function cursor(): int
     {
-        return $this->cursor;
+        return $this->line->caret();
     }
 
     /** Whether the buffer renders masked; secrets stay out of mode state too. */
@@ -1054,11 +1033,11 @@ final class TextPrompt implements PromptInterface, SizingInterface
     /** First completion that starts with the current input, or null. */
     public function suggestion(): ?string
     {
-        if ($this->buffer === '') {
+        if ($this->line->text() === '') {
             return null;
         }
         foreach ($this->completions as $c) {
-            if (str_starts_with($c, $this->buffer)) {
+            if (str_starts_with($c, $this->line->text())) {
                 return $c;
             }
         }
@@ -1076,13 +1055,13 @@ final class TextPrompt implements PromptInterface, SizingInterface
         }
 
         $display = $this->hidden
-            ? str_repeat($this->hideMask, self::charCount($this->buffer))
-            : Ansi::sanitize($this->buffer);
+            ? str_repeat($this->hideMask, self::charCount($this->line->text()))
+            : Ansi::sanitize($this->line->text());
 
         // Window the buffer into the display viewport when one is set
         // (null lets Readline adopt COLUMNS; an explicit width — bound or
         // 0 — always wins).
-        [$display, $viewCursor] = $this->fitToDisplay($display, $this->cursor);
+        [$display, $viewCursor] = $this->fitToDisplay($display, $this->line->caret());
 
         $before = self::sliceChars($display, 0, $viewCursor);
         $under  = self::sliceChars($display, $viewCursor, 1);
@@ -1093,7 +1072,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         // no suggestion can echo context around it.
         $autoSuggestText = '';
         if ($this->autoSuggestEnabled && !$this->hidden
-            && $this->historyOriginal !== null && $this->buffer !== '') {
+            && $this->historyOriginal !== null && $this->line->text() !== '') {
             $autoSuggestText = Ansi::sanitize($this->computeAutoSuggest());
         }
 
@@ -1122,9 +1101,9 @@ final class TextPrompt implements PromptInterface, SizingInterface
             : null;
 
         $hint = $this->suggestion();
-        if (!$this->hidden && $hint !== null && $hint !== $this->buffer) {
+        if (!$this->hidden && $hint !== null && $hint !== $this->line->text()) {
             // Character-aware tail (substr/strlen would split UTF-8).
-            $tail = self::sliceChars($hint, self::charCount($this->buffer));
+            $tail = self::sliceChars($hint, self::charCount($this->line->text()));
             $tail = Ansi::sanitize($tail);
             if ($tailCells !== null) {
                 if ($tailCells < 1) {
@@ -1147,7 +1126,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
 
         // Tab-armed candidate preview (finding 085): painted only while the
         // buffer is still empty; advancing into the ring clears the flag.
-        if (!$this->hidden && $this->buffer === '' && $this->completionHint !== null) {
+        if (!$this->hidden && $this->line->text() === '' && $this->completionHint !== null) {
             $preview = Ansi::sanitize($this->completionHint);
             if ($tailCells === null || $tailCells >= 1) {
                 $lines[] = $pad . Ansi::wrap(
@@ -1201,8 +1180,8 @@ final class TextPrompt implements PromptInterface, SizingInterface
             . ($this->searchFailed ? '_failed' : '');
         $labelRaw = Ansi::sanitize($this->label);
         $display = $this->hidden
-            ? str_repeat($this->hideMask, self::charCount($this->buffer))
-            : Ansi::sanitize($this->buffer);
+            ? str_repeat($this->hideMask, self::charCount($this->line->text()))
+            : Ansi::sanitize($this->line->text());
         $query = $this->hidden
             ? str_repeat($this->hideMask, self::charCount($this->searchQuery))
             : Ansi::sanitize($this->searchQuery);
@@ -1254,10 +1233,10 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($clone->undoManager === null || $clone->hidden) {
             return;
         }
-        if ($insertRun && $this->undoRunEnd === $clone->cursor) {
+        if ($insertRun && $this->undoRunEnd === $clone->line->caret()) {
             return; // run already snapshotted at its start
         }
-        $clone->undoManager = $clone->undoManager->push(self::undoFrame($clone->buffer, $clone->cursor));
+        $clone->undoManager = $clone->undoManager->push(self::undoFrame($clone->line->text(), $clone->line->caret()));
         $clone->undoRunEnd = -1;
     }
 
@@ -1374,18 +1353,14 @@ final class TextPrompt implements PromptInterface, SizingInterface
      */
     public function deleteRange(int $from, int $to): self
     {
-        $len = self::charCount($this->buffer);
-        $from = max(0, min($len, $from));
-        $to = max(0, min($len, $to));
-        if ($to <= $from) {
+        $line = $this->line->deleteRange($from, $to);
+        if ($line === $this->line) {
             return $this;
         }
 
         $clone = clone $this;
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($this->buffer, 0, $from)
-            . self::sliceChars($this->buffer, $to);
-        $clone->cursor = $from;
+        $clone->line = $line;
         $clone->error = '';
 
         return $clone;
@@ -1400,19 +1375,19 @@ final class TextPrompt implements PromptInterface, SizingInterface
      */
     public function withCursor(int $position): self
     {
-        $clamped = max(0, min(self::charCount($this->buffer), $position));
-        if ($clamped === $this->cursor) {
+        $line = $this->line->caretTo($position);
+        if ($line === $this->line) {
             return $this;
         }
 
         // A caret jump closes any open insert run: typing after it starts
         // a fresh undo segment rather than folding into the previous run.
-        return $this->mutate(['cursor' => $clamped, 'undoRunEnd' => -1]);
+        return $this->mutate(['line' => $line, 'undoRunEnd' => -1]);
     }
 
     private function moveCursor(int $delta): self
     {
-        $target = $this->cursor + $delta;
+        $target = $this->line->caret() + $delta;
         return $this->moveCursorTo($target);
     }
 
@@ -1423,52 +1398,48 @@ final class TextPrompt implements PromptInterface, SizingInterface
 
     private function deleteBeforeCursor(): self
     {
-        if ($this->cursor === 0) {
+        if ($this->line->caret() === 0) {
             return $this;
         }
         $clone = clone $this;
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($clone->buffer, 0, $clone->cursor - 1)
-                       . self::sliceChars($clone->buffer, $clone->cursor);
-        $clone->cursor--;
+        $clone->line = $clone->line->backspace();
         $clone->error = '';
         return $clone;
     }
 
     private function deleteUnderCursor(): self
     {
-        if ($this->cursor >= self::charCount($this->buffer)) {
+        if ($this->line->caret() >= self::charCount($this->line->text())) {
             return $this;
         }
         $clone = clone $this;
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($clone->buffer, 0, $clone->cursor)
-                       . self::sliceChars($clone->buffer, $clone->cursor + 1);
+        $clone->line = $clone->line->deleteUnder();
         $clone->error = '';
         return $clone;
     }
 
     private function deleteAllBeforeCursor(): self
     {
-        if ($this->cursor === 0) {
+        if ($this->line->caret() === 0) {
             return $this;
         }
         $clone = clone $this;
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($clone->buffer, $clone->cursor);
-        $clone->cursor = 0;
+        $clone->line = $clone->line->killBefore();
         $clone->error  = '';
         return $clone;
     }
 
     private function deleteAllAfterCursor(): self
     {
-        if ($this->cursor >= self::charCount($this->buffer)) {
+        if ($this->line->caret() >= self::charCount($this->line->text())) {
             return $this;
         }
         $clone = clone $this;
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($clone->buffer, 0, $clone->cursor);
+        $clone->line = $clone->line->killAfter();
         $clone->error  = '';
         return $clone;
     }
@@ -1481,39 +1452,22 @@ final class TextPrompt implements PromptInterface, SizingInterface
      */
     private function deleteWordBefore(): self
     {
-        if ($this->cursor === 0) {
+        if ($this->line->caret() === 0) {
             return $this;
         }
-        $buffer = $this->buffer;
-        $cursor = $this->cursor;
 
-        // Skip non-word chars before cursor
-        $start = $cursor;
-        while ($start > 0 && !$this->isWordChar($buffer, $start - 1)) {
-            $start--;
-        }
-        // Skip word chars
-        while ($start > 0 && $this->isWordChar($buffer, $start - 1)) {
-            $start--;
-        }
-
-        if ($start === $cursor) {
+        // Skip non-word chars before the caret, then the word characters
+        // ahead of them - the cut boundary is the LineBuffer's `C-w` law.
+        $start = $this->line->killWordStart();
+        if ($start === $this->line->caret()) {
             return $this;
         }
 
         $clone = clone $this;
         $this->pushUndoOn($clone);
-        $clone->buffer = self::sliceChars($buffer, 0, $start)
-                       . self::sliceChars($buffer, $cursor);
-        $clone->cursor = $start;
+        $clone->line = $clone->line->deleteRange($start, $clone->line->caret());
         $clone->error = '';
         return $clone;
-    }
-
-    private function isWordChar(string $buffer, int $pos): bool
-    {
-        $char = mb_substr($buffer, $pos, 1, 'UTF-8');
-        return $char !== '' && preg_match('/[a-zA-Z0-9_\p{L}]/u', $char) === 1;
     }
 
     /**
@@ -1527,13 +1481,12 @@ final class TextPrompt implements PromptInterface, SizingInterface
     {
         if (
             $this->completionRing !== []
-            && $this->buffer === ($this->completionRing[$this->completionRingIndex] ?? null)
+            && $this->line->text() === ($this->completionRing[$this->completionRingIndex] ?? null)
         ) {
             $clone = clone $this;
             $count = count($this->completionRing);
             $prev = ($this->completionRingIndex - 1 + $count) % $count;
-            $clone->buffer = $this->completionRing[$prev];
-            $clone->cursor = self::charCount($clone->buffer);
+            $clone->line = LineBuffer::of($this->completionRing[$prev]);
             $clone->completionRingIndex = $prev;
             $clone->error = '';
             $clone->undoRunEnd = -1;
@@ -1550,22 +1503,21 @@ final class TextPrompt implements PromptInterface, SizingInterface
         // behavior — repeated Tab cycles the match list instead of no-op'ing).
         if (
             $this->completionRing !== []
-            && $this->buffer === ($this->completionRing[$this->completionRingIndex] ?? null)
+            && $this->line->text() === ($this->completionRing[$this->completionRingIndex] ?? null)
         ) {
             $clone = clone $this;
             $next = ($this->completionRingIndex + 1) % count($this->completionRing);
-            $clone->buffer = $this->completionRing[$next];
-            $clone->cursor = self::charCount($clone->buffer);
+            $clone->line = LineBuffer::of($this->completionRing[$next]);
             $clone->completionRingIndex = $next;
             $clone->error = '';
             return $clone;
         }
 
-        $prefix = $this->buffer;
+        $prefix = $this->line->text();
         if ($this->completer !== null) {
             // Lazy seam (finding 089): the completer owns the context slice,
             // so its answer IS the candidate set — no outer prefix filter.
-            $candidates = array_values(($this->completer)($this->buffer, $this->cursor));
+            $candidates = array_values(($this->completer)($this->line->text(), $this->line->caret()));
         } else {
             $candidates = array_values(array_filter(
                 $this->completions,
@@ -1582,8 +1534,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
         if ($common !== $prefix) {
             // Ambiguous: complete to the longest common prefix; the next Tab
             // will move from the prefix into the first full candidate.
-            $clone->buffer = $common;
-            $clone->cursor = self::charCount($common);
+            $clone->line = LineBuffer::of($common);
             $clone->completionRingIndex = -1;
         } else {
             if ($prefix === '') {
@@ -1594,8 +1545,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
                 // A hidden prompt cannot paint the preview, so it keeps the
                 // plain commit rather than swallowing a key invisibly.
                 if (!$this->hidden && $this->completionHint !== null) {
-                    $clone->buffer = $candidates[0];
-                    $clone->cursor = self::charCount($clone->buffer);
+                    $clone->line = LineBuffer::of($candidates[0]);
                     $clone->completionRingIndex = 0;
                     $clone->completionHint = null;
                     $clone->error = '';
@@ -1609,8 +1559,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
                     return $clone;
                 }
             }
-            $clone->buffer = $candidates[0];
-            $clone->cursor = self::charCount($clone->buffer);
+            $clone->line = LineBuffer::of($candidates[0]);
             $clone->completionRingIndex = 0;
         }
         $clone->error = '';
@@ -1656,14 +1605,12 @@ final class TextPrompt implements PromptInterface, SizingInterface
 
     private static function charCount(string $s): int
     {
-        return mb_strlen($s, 'UTF-8');
+        return LineBuffer::charCount($s);
     }
 
     private static function sliceChars(string $s, int $start, ?int $length = null): string
     {
-        return $length === null
-            ? mb_substr($s, $start, null, 'UTF-8')
-            : mb_substr($s, $start, $length, 'UTF-8');
+        return LineBuffer::sliceChars($s, $start, $length);
     }
 
     /**
@@ -1674,7 +1621,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
      */
     private function computeAutoSuggest(): string
     {
-        if ($this->historyOriginal === null || $this->buffer === '') {
+        if ($this->historyOriginal === null || $this->line->text() === '') {
             return '';
         }
 
@@ -1687,9 +1634,9 @@ final class TextPrompt implements PromptInterface, SizingInterface
         $entries = $this->historyOriginal->entries();
         $limit = min(\count($entries), self::AUTOSUGGEST_SCAN_WINDOW);
         for ($i = 0; $i < $limit; $i++) {
-            if (str_starts_with($entries[$i], $this->buffer)) {
+            if (str_starts_with($entries[$i], $this->line->text())) {
                 // Return the remainder after the buffer prefix.
-                return self::sliceChars($entries[$i], self::charCount($this->buffer));
+                return self::sliceChars($entries[$i], self::charCount($this->line->text()));
             }
         }
 
