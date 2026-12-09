@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "93571c9e9764509580ac681962d39741",
+    "content-hash": "2762465ca410eae54e63a126e9f6cc35",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -846,20 +846,20 @@
         },
         {
             "name": "grpc/grpc",
-            "version": "1.82.0",
+            "version": "1.86.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/grpc/grpc-php.git",
-                "reference": "be984cb608f21e96453b3cfe54c748cc7b192250"
+                "reference": "9a57c4cf4f9f4a810747b6683c930809cd28ab0a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/grpc/grpc-php/zipball/be984cb608f21e96453b3cfe54c748cc7b192250",
-                "reference": "be984cb608f21e96453b3cfe54c748cc7b192250",
+                "url": "https://api.github.com/repos/grpc/grpc-php/zipball/9a57c4cf4f9f4a810747b6683c930809cd28ab0a",
+                "reference": "9a57c4cf4f9f4a810747b6683c930809cd28ab0a",
                 "shasum": ""
             },
             "require": {
-                "php": ">=7.1.0"
+                "php": ">=8.2.0"
             },
             "require-dev": {
                 "google/auth": "^v1.3.0"
@@ -884,9 +884,9 @@
                 "rpc"
             ],
             "support": {
-                "source": "https://github.com/grpc/grpc-php/tree/v1.82.0"
+                "source": "https://github.com/grpc/grpc-php/tree/v1.86.0"
             },
-            "time": "2026-07-03T09:39:53+00:00"
+            "time": "2026-11-30T14:01:08+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",
@@ -2419,6 +2419,60 @@
             "time": "2026-09-16T11:39:30+00:00"
         },
         {
+            "name": "ratchet/pawl",
+            "version": "v0.4.3",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/ratchetphp/Pawl.git",
+                "reference": "2c582373c78271de32cb04c755c4c0db7e09c9c0"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/ratchetphp/Pawl/zipball/2c582373c78271de32cb04c755c4c0db7e09c9c0",
+                "reference": "2c582373c78271de32cb04c755c4c0db7e09c9c0",
+                "shasum": ""
+            },
+            "require": {
+                "evenement/evenement": "^3.0 || ^2.0",
+                "guzzlehttp/psr7": "^2.0",
+                "php": ">=7.4",
+                "ratchet/rfc6455": "^0.3.1 || ^0.4.0",
+                "react/socket": "^1.9"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^9.3 || ^5.7 || ^4.8"
+            },
+            "suggest": {
+                "reactivex/rxphp": "~2.0"
+            },
+            "type": "library",
+            "autoload": {
+                "files": [
+                    "src/functions_include.php"
+                ],
+                "psr-4": {
+                    "Ratchet\\Client\\": "src"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Asynchronous WebSocket client",
+            "keywords": [
+                "Ratchet",
+                "async",
+                "client",
+                "websocket",
+                "websocket client"
+            ],
+            "support": {
+                "issues": "https://github.com/ratchetphp/Pawl/issues",
+                "source": "https://github.com/ratchetphp/Pawl/tree/v0.4.3"
+            },
+            "time": "2025-03-19T16:47:38+00:00"
+        },
+        {
             "name": "ratchet/rfc6455",
             "version": "v0.4.1",
             "source": {
@@ -3378,12 +3432,13 @@
             "dist": {
                 "type": "path",
                 "url": "candy-ansi-inspect",
-                "reference": "af8d27a15cf0b86ddc9eec715e03328d21eee584"
+                "reference": "021292d48902a496e0f5ef2c44f310224d1ad520"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-ansi-parser": "dev-master",
-                "sugarcraft/sugar-core": "dev-master"
+                "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-pty": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
@@ -3440,7 +3495,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-code",
-                "reference": "26606d000cb03db7587218415220623bb25c5ab0"
+                "reference": "e7b0dad962d36799872bcdc32c76facf8737f380"
             },
             "require": {
                 "aws/aws-sdk-php": "^3.300",
@@ -3456,40 +3511,61 @@
                 "react/http": "^1.11",
                 "react/promise": "^3.3",
                 "react/socket": "^1.16",
+                "sugarcraft/sugar-ansi-parser": "@dev",
+                "sugarcraft/sugar-async": "@dev",
                 "sugarcraft/sugar-cli": "@dev",
-                "sugarcraft/sugar-constraints": "dev-master",
-                "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-diff": "dev-master",
+                "sugarcraft/sugar-colorprofile": "@dev",
+                "sugarcraft/sugar-constraints": "@dev",
+                "sugarcraft/sugar-core": "@dev",
+                "sugarcraft/sugar-diff": "@dev",
                 "sugarcraft/sugar-focus": "@dev",
-                "sugarcraft/sugar-forms": "dev-master",
-                "sugarcraft/sugar-fuzzy": "dev-master",
-                "sugarcraft/sugar-image": "dev-master",
-                "sugarcraft/sugar-markdown": "dev-master",
-                "sugarcraft/sugar-mcp-client": "dev-master",
-                "sugarcraft/sugar-mouse": "dev-master",
-                "sugarcraft/sugar-overlay": "dev-master",
-                "sugarcraft/sugar-pty": "dev-master",
-                "sugarcraft/sugar-style": "dev-master",
-                "sugarcraft/sugar-toast": "dev-master",
+                "sugarcraft/sugar-forms": "@dev",
+                "sugarcraft/sugar-fuzzy": "@dev",
+                "sugarcraft/sugar-ignore": "@dev",
+                "sugarcraft/sugar-image": "@dev",
+                "sugarcraft/sugar-log": "@dev",
+                "sugarcraft/sugar-markdown": "@dev",
+                "sugarcraft/sugar-mcp-client": "@dev",
+                "sugarcraft/sugar-mouse": "@dev",
+                "sugarcraft/sugar-overlay": "@dev",
+                "sugarcraft/sugar-plugins": "@dev",
+                "sugarcraft/sugar-pty": "@dev",
+                "sugarcraft/sugar-releases": "@dev",
+                "sugarcraft/sugar-serve-protocol": "@dev",
+                "sugarcraft/sugar-style": "@dev",
+                "sugarcraft/sugar-toast": "@dev",
                 "sugarcraft/sugar-video": "@dev",
+                "sugarcraft/sugar-widgets": "@dev",
                 "symfony/yaml": "^7.4"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "mockery/mockery": "^1.6",
+                "phpstan/phpstan": "^2.1",
+                "phpstan/phpstan-phpunit": "^2.0",
                 "phpunit/phpunit": "^10.5",
                 "ratchet/pawl": "^0.4"
             },
             "suggest": {
                 "ext-curl": "Used by the HTTP-based providers (OpenAI, Anthropic, SGLang, Custom).",
+                "ext-dom": "Required by WebFetch's HTML-to-Markdown conversion (the default format); without it HTML bodies come back raw with a one-line note.",
                 "ext-ffi": "Required by `candy-code serve`: a forked turn child closes the server's inherited sockets through libc close(2).",
                 "ext-pcntl": "Required by `candy-code serve`: every turn runs in a forked child, and the blocking fallback would stall every session on the server.",
                 "ext-posix": "Required by `candy-code serve` (process identity and signals for the forked turn children).",
+                "ext-sodium": "Required by `candy-code self-update` and tools/install.sh: Ed25519 verification of release signatures; both refuse an unverifiable phar without it.",
                 "sugarcraft/candy-code-web": "The browser UI `candy-code serve` serves on its own port (Vite + Vue build shipped as a composer package)."
             },
             "bin": [
                 "bin/candy-code"
             ],
             "type": "project",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Code\\": "src/"
@@ -3503,6 +3579,14 @@
                     "tests/fixtures/"
                 ]
             },
+            "scripts": {
+                "test": [
+                    "vendor/bin/phpunit"
+                ],
+                "analyse": [
+                    "vendor/bin/phpstan analyse -c phpstan.neon --no-progress"
+                ]
+            },
             "license": [
                 "MIT"
             ],
@@ -3513,7 +3597,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Chat-shell TUI for AI coding assistants — port of charmbracelet/crush. Pluggable Backend interface (ship your own Anthropic / OpenAI / Ollama / shell-out adapter). Markdown rendering of replies via SugarMarkdown, scrollback viewport via SugarWidgets, input area via SugarWidgets TextArea.",
+            "description": "Chat-shell TUI for AI coding assistants — port of charmbracelet/crush. Pluggable Backend interface (ship your own provider or shell-out adapter — see docs/ADDING_A_PROVIDER.md). Markdown rendering of replies via SugarMarkdown, scrollback viewport via SugarWidgets, input area via SugarForms TextArea.",
             "homepage": "https://github.com/sugarcraft/candy-code",
             "keywords": [
                 "ai",
@@ -3543,7 +3627,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-code-web",
-                "reference": "8daf06edb40b1478e17a16e6a336f72a0e495186"
+                "reference": "05f5858fd09e695eb97dc812bcdffe2541ecbf59"
             },
             "require": {
                 "php": "^8.3"
@@ -3583,7 +3667,9 @@
                     "/tsconfig.vitest.json",
                     "/tsconfig.e2e.json",
                     "/playwright-report",
-                    "/test-results"
+                    "/test-results",
+                    "/tests",
+                    "/phpunit.xml"
                 ]
             },
             "license": [
@@ -3601,7 +3687,6 @@
             "keywords": [
                 "ai",
                 "candy-code",
-                "crush",
                 "sugarcraft",
                 "vite",
                 "vue",
@@ -3624,9 +3709,10 @@
             "dist": {
                 "type": "path",
                 "url": "candy-codeshot",
-                "reference": "1ebee6eac1cdbb4ad080c80fd9bc19483378a889"
+                "reference": "63695a7f71c5098f07d3d9bebaad259bc2677049"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-ansi-parser": "dev-master",
                 "sugarcraft/sugar-core": "dev-master"
@@ -3661,7 +3747,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/freeze — render code or terminal output to SVG screenshots with macOS-style window controls, drop shadow, line numbers, and inline ANSI SGR colour parsing.",
+            "description": "Render code or ANSI-decorated terminal output to SVG (or PNG with ext-gd) screenshots with macOS-style window controls, drop shadow, line numbers, and inline SGR colour parsing — inspired by charmbracelet/freeze.",
             "homepage": "https://github.com/sugarcraft/candy-codeshot",
             "keywords": [
                 "ansi",
@@ -3688,11 +3774,10 @@
             "dist": {
                 "type": "path",
                 "url": "candy-codetime",
-                "reference": "782a3eb9f9e7e93faa29942e736c1c7d44fe023d"
+                "reference": "b057e0f075c2cbfb83a943c7360861af0b3bd32f"
             },
             "require": {
-                "ext-sqlite3": "*",
-                "php": ">=8.3",
+                "php": "^8.3",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-charts": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
@@ -3700,6 +3785,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.0"
+            },
+            "suggest": {
+                "ext-sqlite3": "Enables the optional --backend=sqlite storage backend (the default file backend needs no extension)"
             },
             "bin": [
                 "bin/candy-codetime"
@@ -3725,7 +3813,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Privacy-first coding-time tracker — port of Rtarun3606k/TakaTime on the SugarCraft stack.",
+            "description": "Privacy-first coding-time tracker — design antecedent Rtarun3606k/TakaTime, native PHP on the SugarCraft stack.",
             "homepage": "https://sugarcraft.github.io/lib/candy-codetime.html",
             "keywords": [
                 "cli",
@@ -3747,12 +3835,76 @@
             }
         },
         {
+            "name": "sugarcraft/candy-discord",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "candy-discord",
+                "reference": "d09b0b3ee63a489aebe3198cf092c5974fdf9bab"
+            },
+            "require": {
+                "php": "^8.3",
+                "psr/http-message": "^1.1 || ^2.0",
+                "ratchet/pawl": "^0.4",
+                "ratchet/rfc6455": "^0.4",
+                "react/event-loop": "^1.6",
+                "react/http": "^1.11",
+                "react/promise": "^3.3",
+                "react/socket": "^1.16",
+                "react/stream": "^1.4",
+                "sugarcraft/sugar-mcp-client": "dev-master",
+                "sugarcraft/sugar-plugins": "dev-master"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "CandyCode\\Bundles\\Discord\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "CandyCode\\Bundles\\Discord\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Discord channel bundle for candy-code serve: dialogs from Discord into a served session through the serve's in-process host - pairing gates, guild allowlists, threaded sessions, queue modes, chunked redacted replies, approval buttons, native slash commands. Policy in the user-tier channels.discord settings; credentials only in the 0600 channels store.",
+            "homepage": "https://github.com/sugarcraft/candy-discord",
+            "keywords": [
+                "bundle",
+                "candy-code",
+                "channel",
+                "discord",
+                "sugarcraft"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/candy-discord/issues",
+                "source": "https://github.com/sugarcraft/candy-discord",
+                "docs": "https://github.com/sugarcraft/candy-discord#readme"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "sugarcraft/candy-files",
             "version": "dev-master",
             "dist": {
                 "type": "path",
                 "url": "candy-files",
-                "reference": "d000cbe4a372be211a4bab5684ec64aa4d3f56a3"
+                "reference": "495b30e1459cb01da79097a83948ebcd9a86db41"
             },
             "require": {
                 "php": "^8.3",
@@ -3760,10 +3912,17 @@
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
-                "sugarcraft/sugar-style": "dev-master"
+                "sugarcraft/sugar-style": "dev-master",
+                "sugarcraft/sugar-widgets": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.5"
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-pty": "@dev"
+            },
+            "suggest": {
+                "ext-bz2": "Browse and extract .tar.bz2 / .tbz2 archives (CF-33)",
+                "ext-zip": "Browse and extract .zip archives (CF-33)",
+                "ext-zlib": "Browse and extract .tar.gz / .tgz archives (CF-33)"
             },
             "bin": [
                 "bin/candy-files"
@@ -3789,7 +3948,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Dual-pane terminal file manager built on the SugarCraft stack. Inspired by superfile and Midnight Commander. Navigate two directories side-by-side, sort by name / mtime / size, multi-select, delete with confirmation, swap focus with Tab.",
+            "description": "Dual-pane terminal file manager on the SugarCraft stack: copy, move, rename, delete with undo, tabs and fuzzy search, next to plain two-directory browsing. Inspired by superfile and Midnight Commander.",
             "homepage": "https://github.com/sugarcraft/candy-files",
             "keywords": [
                 "candy-files",
@@ -3817,22 +3976,32 @@
             "dist": {
                 "type": "path",
                 "url": "candy-flappy",
-                "reference": "949e096cc4aae07d53aea24caaa16690485cbc19"
+                "reference": "73de2eec3330eb2f7654ddeb247558cd3f41eeea"
             },
             "require": {
-                "php": ">=8.3",
+                "ext-intl": "*",
+                "ext-mbstring": "*",
+                "php": "^8.3",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-spring": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0",
+                "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "bin": [
                 "bin/candy-flappy"
             ],
             "type": "project",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Flappy\\": "src/"
@@ -3853,7 +4022,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Flappy-Bird-style game — port of kbrgl/flapioca on the SugarCraft stack.",
+            "description": "Flappy-Bird-style terminal game on the SugarCraft stack, inspired by kbrgl/flapioca.",
             "homepage": "https://sugarcraft.github.io/lib/candy-flappy.html",
             "keywords": [
                 "flapioca",
@@ -3880,20 +4049,17 @@
             "dist": {
                 "type": "path",
                 "url": "candy-gifview",
-                "reference": "0656cbfcc6dee035d290fd3b2cdb4586f531b17a"
+                "reference": "14f99721c3f99b18f3c8dc7252ac819e4aaf4c22"
             },
             "require": {
+                "ext-gd": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-animation": "dev-master",
-                "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-pty": "dev-master"
+                "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0",
-                "sugarcraft/sugar-testing": "dev-master"
-            },
-            "suggest": {
-                "ext-gd": "Required to decode GIF animations (via sugarcraft/sugar-animation); ANSI art playback needs neither."
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-pty": "dev-master"
             },
             "bin": [
                 "bin/candy-gifview"
@@ -3919,11 +4085,10 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Terminal GIF and .ansi-art viewer (gifterm port) — the command-line front end of sugarcraft/sugar-animation.",
+            "description": "Terminal GIF viewer — the command-line front end of sugarcraft/sugar-animation.",
             "homepage": "https://sugarcraft.github.io/lib/candy-gifview.html",
             "keywords": [
-                "ansi-art",
-                "ascii-art",
+                "animation",
                 "cli",
                 "gif",
                 "gifterm",
@@ -3947,10 +4112,12 @@
             "dist": {
                 "type": "path",
                 "url": "candy-git",
-                "reference": "3b6654b6b7a7920a459feaf272fd06c541ff4f7b"
+                "reference": "9489f7fea575c441654caf196bdc18a261d64b7f"
             },
             "require": {
                 "php": "^8.3",
+                "sugarcraft/sugar-async": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
@@ -3962,6 +4129,13 @@
                 "bin/candy-git"
             ],
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Git\\": "src/"
@@ -3982,7 +4156,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Terminal Git client — port of jesseduffield/lazygit on the SugarCraft stack.",
+            "description": "Terminal Git client — a TUI for staging, branching, log, diff, stash, worktrees and rebase on the SugarCraft stack.",
             "homepage": "https://sugarcraft.github.io/lib/candy-git.html",
             "keywords": [
                 "cli",
@@ -4007,12 +4181,12 @@
             "dist": {
                 "type": "path",
                 "url": "candy-git-server",
-                "reference": "d07f027917332a64d996de04ffe8f175f3a9381e"
+                "reference": "abca2a4a89086e07fde1fb14b39d0d7adf3452ba"
             },
             "require": {
+                "ext-hash": "*",
                 "ext-json": "*",
-                "ext-openssl": "*",
-                "ext-ssh2": "*",
+                "ext-sockets": "*",
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
@@ -4021,7 +4195,12 @@
                 "symfony/yaml": "^6.4 || ^7.0"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-pcntl": "Graceful shutdown of the serve --http listener: SIGINT/SIGTERM handlers need pcntl, and a supervisor's stop signal on a pcntl-less host lands as the default-termination 130/143 exit instead of the documented clean stop. Minimal container images (php:8.3-cli) do not ship pcntl or sockets.",
+                "ext-ssh2": "Lets User::generateKeyPair mint account keypairs in-process; without it, key generation needs ssh-keygen on PATH. It plays no part in authentication — the SSH dispatcher answers AccessControl and stored keys alone (finding 099)."
             },
             "bin": [
                 "bin/candy-git-server"
@@ -4029,21 +4208,13 @@
             "type": "project",
             "autoload": {
                 "psr-4": {
-                    "SugarCraft\\GitServer\\": "src/",
-                    "SugarCraft\\GitServer\\SSH\\": "src/SSH/",
-                    "SugarCraft\\GitServer\\Git\\": "src/Git/",
-                    "SugarCraft\\GitServer\\LFS\\": "src/LFS/"
+                    "SugarCraft\\GitServer\\": "src/"
                 }
             },
             "autoload-dev": {
                 "psr-4": {
                     "SugarCraft\\GitServer\\Tests\\": "tests/"
                 }
-            },
-            "scripts": {
-                "serve": [
-                    "php bin/candy-git-server serve"
-                ]
             },
             "license": [
                 "MIT"
@@ -4055,20 +4226,21 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Self-hostable Git server over SSH, Git daemon, and HTTP. Supports user management via SSH public keys, repo access control (public/private), collaborators, on-demand repo creation, Git LFS, and an SSH-accessible TUI for browsing repos/files/commits. Modeled on the charmbracelet/soft-serve Go project.",
+            "description": "Self-hostable Git server: smart-HTTP clone, fetch and push with Git LFS, behind fail-closed access gates. PHP port of the charmbracelet/soft-serve Go project; the git-daemon, SSH dispatcher and stats faces ship as classes, with serve --http the assembled listener (README Known gaps).",
             "homepage": "https://github.com/sugarcraft/candy-git-server",
             "keywords": [
                 "git",
                 "git-server",
                 "lfs",
-                "self-hosted",
+                "self-hostable",
                 "soft-serve",
                 "ssh",
                 "sugarcraft"
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/candy-git-server/issues",
-                "source": "https://github.com/sugarcraft/candy-git-server"
+                "source": "https://github.com/sugarcraft/candy-git-server",
+                "docs": "https://sugarcraft.github.io/lib/candy-git-server.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -4081,20 +4253,17 @@
             "dist": {
                 "type": "path",
                 "url": "candy-image",
-                "reference": "545f6decfaae072b28b096575045dc8714820940"
+                "reference": "c3a71bac7ccdf9f13a6735978f997365f4c3b075"
             },
             "require": {
+                "ext-gd": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-animation": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-image": "dev-master",
-                "sugarcraft/sugar-pty": "dev-master"
+                "sugarcraft/sugar-image": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
-            },
-            "suggest": {
-                "ext-gd": "Required to decode image files (via sugarcraft/sugar-image); every render path in this app needs it."
             },
             "bin": [
                 "bin/candy-image"
@@ -4120,7 +4289,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Terminal image viewer CLI (F-18) — the chafa-independent front end of sugarcraft/sugar-image: file in, best-protocol image out, zero new render logic.",
+            "description": "Terminal image viewer CLI — the chafa-independent front end of sugarcraft/sugar-image: file in, best-protocol image out, zero new render logic.",
             "homepage": "https://sugarcraft.github.io/lib/candy-image.html",
             "keywords": [
                 "chafa",
@@ -4150,16 +4319,21 @@
             "dist": {
                 "type": "path",
                 "url": "candy-kv",
-                "reference": "15950afb5323e5532ee0b32af81ddbc701f880e4"
+                "reference": "390c7695a810fa5a5661ae5e077a4b9aedaeb460"
             },
             "require": {
+                "ext-mbstring": "*",
                 "ext-sqlite3": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.5"
+                "phpunit/phpunit": "^10.5",
+                "symfony/yaml": "^6.0||^7.0"
+            },
+            "suggest": {
+                "symfony/yaml": "^6.0||^7.0 — used for YAML import/export when installed; without it candy-kv uses its own flat YAML dialect"
             },
             "bin": [
                 "bin/candy-kv"
@@ -4185,7 +4359,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/skate — a personal key/value store with multi-database support, binary data, and glob/list filtering.",
+            "description": "Personal key/value store — a native PHP project inspired by charmbracelet/skate (Go), with multi-database support, binary-safe values, and glob/list filtering.",
             "homepage": "https://github.com/sugarcraft/candy-kv",
             "keywords": [
                 "database",
@@ -4197,7 +4371,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/candy-kv/issues",
-                "source": "https://github.com/sugarcraft/candy-kv"
+                "source": "https://github.com/sugarcraft/candy-kv",
+                "docs": "https://sugarcraft.github.io/lib/candy-kv.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -4210,7 +4385,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-mail",
-                "reference": "3dd8e81c6459d52324f0e1588202104adf656c87"
+                "reference": "ce1b98c4cda822f9fe84b8e3ff08441fa5d4764e"
             },
             "require": {
                 "php": "^8.3",
@@ -4221,6 +4396,11 @@
                 "phpstan/phpstan": "^2.2",
                 "phpstan/phpstan-phpunit": "^2.0",
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-curl": "Required by the Resend and Mailgun API transports (ResendTransport, MailgunTransport); direct SMTP works without it",
+                "ext-fileinfo": "Enables automatic MIME type detection for attachments created from file paths",
+                "ext-openssl": "Required for STARTTLS and implicit-TLS SMTP connections"
             },
             "bin": [
                 "bin/candy-mail"
@@ -4246,11 +4426,13 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Email sender for PHP, modeled on the charmbracelet/pop Go tool — send via the Resend API or direct SMTP. Compose from stdin, attach files, supports CC/BCC, HTML body.",
+            "description": "Email sender for PHP, modeled on the charmbracelet/pop Go tool — send via the Resend HTTP API, the Mailgun HTTP API or direct SMTP. Compose from stdin, attach files, supports CC/BCC, HTML body.",
             "homepage": "https://github.com/sugarcraft/candy-mail",
             "keywords": [
                 "email",
                 "mailer",
+                "mailgun",
+                "pop",
                 "resend",
                 "send",
                 "smtp",
@@ -4258,7 +4440,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/candy-mail/issues",
-                "source": "https://github.com/sugarcraft/candy-mail"
+                "source": "https://github.com/sugarcraft/candy-mail",
+                "docs": "https://sugarcraft.github.io/lib/candy-mail.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -4271,13 +4454,15 @@
             "dist": {
                 "type": "path",
                 "url": "candy-mdview",
-                "reference": "b1f5deedfed9132b667901601cbbfc87c6ffcf5f"
+                "reference": "e079600709f188f2614837ecf34c2f6fb6ae0781"
             },
             "require": {
                 "php": "^8.3",
+                "sugarcraft/sugar-async": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-forms": "dev-master",
                 "sugarcraft/sugar-markdown": "dev-master",
-                "sugarcraft/sugar-widgets": "dev-master",
                 "symfony/console": "^6.4 || ^7.0"
             },
             "require-dev": {
@@ -4287,7 +4472,7 @@
             "bin": [
                 "bin/candy-mdview"
             ],
-            "type": "library",
+            "type": "project",
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\MdView\\": "src/"
@@ -4308,7 +4493,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Markdown CLI viewer / pager composing SugarMarkdown + Viewport, modeled on charmbracelet/glow. 8 stock themes, word-wrap, OSC 8 hyperlinks.",
+            "description": "Markdown CLI viewer / pager composing SugarMarkdown + Viewport, modeled on charmbracelet/glow. 12 stock themes including an ascii accessibility tier, word-wrap, OSC 8 hyperlinks.",
             "homepage": "https://github.com/sugarcraft/candy-mdview",
             "keywords": [
                 "ansi",
@@ -4336,23 +4521,33 @@
             "dist": {
                 "type": "path",
                 "url": "candy-minesweeper",
-                "reference": "97accfeb7abe126ac17c4f465995a5f30b902669"
+                "reference": "47598d662fafcb4ddaab459fecb5eae7d1817caa"
             },
             "require": {
-                "php": ">=8.3",
+                "ext-intl": "*",
+                "ext-mbstring": "*",
+                "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-mouse": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0",
+                "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "bin": [
                 "bin/candy-minesweeper"
             ],
             "type": "project",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Minesweeper\\": "src/"
@@ -4373,7 +4568,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Minesweeper TUI — port of maxpaulus43/go-sweep on the SugarCraft stack.",
+            "description": "Minesweeper TUI on the SugarCraft stack, inspired by maxpaulus43/go-sweep.",
             "homepage": "https://sugarcraft.github.io/lib/candy-minesweeper.html",
             "keywords": [
                 "game",
@@ -4393,16 +4588,83 @@
             }
         },
         {
+            "name": "sugarcraft/candy-msteams",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "candy-msteams",
+                "reference": "0615827c71373b88199c1f55a7c95e3943d23958"
+            },
+            "require": {
+                "php": "^8.3",
+                "psr/http-message": "^1.1 || ^2.0",
+                "ratchet/pawl": "^0.4",
+                "ratchet/rfc6455": "^0.4",
+                "react/event-loop": "^1.6",
+                "react/http": "^1.11",
+                "react/promise": "^3.3",
+                "react/socket": "^1.16",
+                "react/stream": "^1.4",
+                "sugarcraft/sugar-mcp-client": "dev-master",
+                "sugarcraft/sugar-plugins": "dev-master"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "CandyCode\\Bundles\\MsTeams\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "CandyCode\\Bundles\\MsTeams\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Microsoft Teams channel bundle for candy-code serve: chat with a served session from Teams personal chats, group chats and channel posts. Webhook inbound with in-bundle Bot Framework JWT validation, activity-referenced REST outbound, pairing gates, group allowlists, queue modes, chunked redacted replies, and adaptive-card approvals with a same-chat text fallback. Policy rides the user-tier channels.msteams settings; credentials live only in the 0600 channels store.",
+            "homepage": "https://github.com/sugarcraft/candy-msteams",
+            "keywords": [
+                "bundle",
+                "candy-code",
+                "channel",
+                "microsoft-teams",
+                "sugarcraft",
+                "teams"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/candy-msteams/issues",
+                "source": "https://github.com/sugarcraft/candy-msteams",
+                "docs": "https://github.com/sugarcraft/candy-msteams#readme"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "sugarcraft/candy-scriptui",
             "version": "dev-master",
             "dist": {
                 "type": "path",
                 "url": "candy-scriptui",
-                "reference": "b6300ab4fb442426ebe6c14b2177fa30d5a4aefb"
+                "reference": "e26ac7cb817ffc85a16b6ab9b555d76f91cd1246"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-forms": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
@@ -4412,12 +4674,24 @@
                 "symfony/console": "^6.4 || ^7.0"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.5"
+                "brianium/paratest": "~7.4.9",
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-testing": "@dev"
+            },
+            "suggest": {
+                "ext-pcntl": "Install ext-pcntl so SIGINT/SIGTERM are caught and mapped to the conventional 130/143 exits with graceful child teardown (scriptui-07). Without it signals take the default disposition: the process dies instantly, skipping the exit mapping — the try/finally ladders and the 124-timeout verdict still run for their own paths."
             },
             "bin": [
                 "bin/candy-scriptui"
             ],
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\ScriptUi\\": "src/"
@@ -4438,7 +4712,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Interactive terminal widgets for shell scripts — composer-installable CLI of SugarCraft TUI primitives, modeled on charmbracelet/gum. 13 subcommands: choose, confirm, file, filter, format, input, join, log, pager, spin, style, table, write.",
+            "description": "Interactive terminal widgets for shell scripts — composer-installable CLI of SugarCraft TUI primitives, modeled on charmbracelet/gum. 13 interactive subcommands plus completion and version: choose, confirm, file, filter, format, input, join, log, pager, spin, style, table, write.",
             "homepage": "https://github.com/sugarcraft/candy-scriptui",
             "keywords": [
                 "cli",
@@ -4470,22 +4744,23 @@
             "dist": {
                 "type": "path",
                 "url": "candy-sql",
-                "reference": "1394e6cfd08f53beadc31de2efa3e915e115af87"
+                "reference": "398451bf7b0f16beff90b737e9de065089658c3a"
             },
             "require": {
-                "ext-pdo_mysql": "*",
-                "ext-pdo_pgsql": "*",
                 "ext-pdo_sqlite": "*",
-                "php": ">=8.3",
+                "ext-sqlite3": "*",
+                "php": "^8.3",
                 "react/mysql": "0.7.x-dev",
                 "react/promise-timer": "^1.9",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-charts": "dev-master",
                 "sugarcraft/sugar-cli": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-constraints": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-dashboard": "dev-master",
                 "sugarcraft/sugar-forms": "dev-master",
+                "sugarcraft/sugar-mouse": "dev-master",
                 "sugarcraft/sugar-style": "dev-master",
                 "sugarcraft/sugar-table": "dev-master",
                 "sugarcraft/sugar-toast": "dev-master",
@@ -4493,12 +4768,27 @@
                 "voryx/pgasync": "^2.2"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0"
+                "phpstan/phpstan": "^2.1",
+                "phpstan/phpstan-phpunit": "^2.0",
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-testing": "dev-master"
+            },
+            "suggest": {
+                "ext-pcntl": "Arms the SIGALRM-based query timeout (StatementTimeout). Without it the timeout degrades to the driver's network timeout instead of the configured deadline — common on Windows and slim Docker php-cli images.",
+                "ext-pdo_mysql": "Required to connect to MySQL servers (--driver=mysql).",
+                "ext-pdo_pgsql": "Required to connect to PostgreSQL servers (--driver=pgsql)."
             },
             "bin": [
                 "bin/candy-sql"
             ],
             "type": "project",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Sql\\": "src/"
@@ -4547,21 +4837,29 @@
             "dist": {
                 "type": "path",
                 "url": "candy-ssh-launcher",
-                "reference": "231f9b34661628927d7a6d96dbc02e40dcf2e5ab"
+                "reference": "de7746d35a48ae2e2adf071995b9dfa3eff603e9"
             },
             "require": {
                 "ext-pcntl": "*",
-                "php": ">=8.3",
+                "php": "^8.3",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0"
+                "phpunit/phpunit": "^10.5"
             },
             "bin": [
                 "bin/candy-ssh-launcher"
             ],
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\SshLauncher\\": "src/"
@@ -4610,19 +4908,16 @@
             "dist": {
                 "type": "path",
                 "url": "candy-starter",
-                "reference": "54dbb5c7a155551d5e99bd60431dab7960ec25f4"
+                "reference": "f85560829ccc0ed4afb26f70fadaf66b32db9f8e"
             },
             "require": {
-                "php": ">=8.3",
+                "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0"
+                "phpunit/phpunit": "^10.5"
             },
-            "bin": [
-                "bin/start"
-            ],
             "type": "project",
             "autoload": {
                 "psr-4": {
@@ -4634,6 +4929,11 @@
                     "App\\Tests\\": "tests/"
                 }
             },
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ]
+            },
             "license": [
                 "MIT"
             ],
@@ -4644,10 +4944,11 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Skeleton repo for bootstrapping a SugarCraft TUI app — `composer create-project sugarcraft/candy-starter my-app`. Ships a runnable counter Model wired through Program, plus a docs-as-code walkthrough that maps every file to the concept it demonstrates.",
+            "description": "Skeleton repo for bootstrapping a SugarCraft TUI app — `composer create-project sugarcraft/candy-starter my-app --stability=dev` (`--stability=dev` is required until a `candy-starter/*` tag exists; Packagist then serves the tagged release). Ships a runnable counter Model wired through Program, plus a docs-as-code walkthrough that maps each shipped file to the concept it demonstrates.",
             "homepage": "https://github.com/sugarcraft/candy-starter",
             "keywords": [
                 "bootstrap",
+                "bubbletea-app-template",
                 "create-project",
                 "skeleton",
                 "starter",
@@ -4671,22 +4972,32 @@
             "dist": {
                 "type": "path",
                 "url": "candy-tetris",
-                "reference": "73d42ce94490540097c9223d99b25db59ff9c8d3"
+                "reference": "2decbf3d3d134fe7f3151577b675cae6caa29991"
             },
             "require": {
-                "php": ">=8.3",
+                "ext-intl": "*",
+                "ext-mbstring": "*",
+                "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0",
+                "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "bin": [
                 "bin/candy-tetris"
             ],
             "type": "project",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Tetris\\": "src/"
@@ -4708,18 +5019,19 @@
                 }
             ],
             "description": "Tetris clone built on the SugarCraft stack — SugarCraft runtime, SugarStyle styling. Standard SRS rules (7-bag RNG, ghost piece, hard drop, hold, level/speed curve, line-clear scoring). A real demo of the runtime, not a toy.",
-            "homepage": "https://github.com/sugarcraft/candy-tetris",
+            "homepage": "https://github.com/detain/sugarcraft/tree/master/candy-tetris",
             "keywords": [
                 "demo",
                 "example",
                 "game",
                 "sugarcraft",
+                "tetrigo",
                 "tetris",
                 "tui"
             ],
             "support": {
-                "issues": "https://github.com/sugarcraft/candy-tetris/issues",
-                "source": "https://github.com/sugarcraft/candy-tetris",
+                "issues": "https://github.com/detain/sugarcraft/issues",
+                "source": "https://github.com/detain/sugarcraft/tree/master/candy-tetris",
                 "docs": "https://sugarcraft.github.io/lib/candy-tetris.html"
             },
             "transport-options": {
@@ -4733,26 +5045,42 @@
             "dist": {
                 "type": "path",
                 "url": "candy-top",
-                "reference": "82557c83b3c5b4557437388e70b70f8106fa5589"
+                "reference": "3fee68fd9300e7bf53f4dcec457482cf8f57598e"
             },
             "require": {
+                "guzzlehttp/guzzle": "^7.12.1",
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-animation": "@dev",
+                "sugarcraft/sugar-colorprofile": "@dev",
                 "sugarcraft/sugar-core": "@dev",
                 "sugarcraft/sugar-dashboard": "@dev",
                 "sugarcraft/sugar-style": "@dev",
                 "sugarcraft/sugar-widgets": "@dev"
             },
             "require-dev": {
+                "phpstan/phpstan": "^2.1",
                 "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-pty": "@dev",
                 "sugarcraft/sugar-testing": "@dev"
+            },
+            "suggest": {
+                "ext-pcntl": "Renicing processes (pcntl_setpriority) and saving the config on SIGTERM/SIGHUP.",
+                "ext-posix": "User names in the process list (instead of numeric uids), signal sending (posix_kill) and real-console detection (posix_ttyname).",
+                "ext-sodium": "Required by `candy-top self-update`: Ed25519 verification of release signatures; without it a phar whose signature cannot be verified refuses to install."
             },
             "bin": [
                 "bin/candy-top"
             ],
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Top\\": "src/"
@@ -4778,7 +5106,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Terminal system monitor (btop-style) built on SugarCraft charting libs — PHP TUI port inspired by aristocratos/btop.",
+            "description": "Terminal system monitor (btop-style) built on the SugarCraft stack — PHP TUI port inspired by aristocratos/btop.",
             "homepage": "https://github.com/sugarcraft/candy-top",
             "keywords": [
                 "btop",
@@ -4807,7 +5135,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-vcr",
-                "reference": "dc3257e91c01313e34710fff568ff14a58a8f5b3"
+                "reference": "5ec0d06c1992736da8a777e24c3e26f74f386096"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -4815,20 +5143,22 @@
                 "sugarcraft/sugar-ansi-parser": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-pty": "dev-master",
+                "sugarcraft/sugar-vterm": "dev-master",
                 "symfony/console": "^6.4 || ^7.0",
                 "symfony/process": "^6.4 || ^7.0"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "friendsofphp/php-cs-fixer": "^3.65",
                 "phpstan/phpstan": "^2.1",
                 "phpstan/phpstan-phpunit": "^2.0",
                 "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master",
-                "sugarcraft/sugar-vterm": "dev-master",
                 "symfony/yaml": "^6.4 || ^7.0"
             },
             "suggest": {
-                "sugarcraft/sugar-vterm": "Enables ScreenAssertion for cell-grid frame comparison; ByteAssertion is used otherwise.",
+                "ext-gd": "Required by the default gd rasterizer backend (render-tape / render-batch GIF output); TapeToGif::new() fails loud when it is absent.",
+                "ext-imagick": "Enables --backend=imagick for the ImageMagick rasterizer path in place of gd.",
                 "symfony/yaml": "Enables YamlFormat for human-readable cassettes (test fixtures, hand-written replays); JsonlFormat is the primary format."
             },
             "bin": [
@@ -4855,17 +5185,21 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Record and replay sugar-core Program sessions into cassettes — bug-repro / regression / fuzzing.",
+            "description": "Record and replay sugar-core Program sessions into cassettes, render VHS .tape scripts to GIFs — bug-repro / regression / fuzzing.",
             "homepage": "https://github.com/sugarcraft/candy-vcr",
             "keywords": [
                 "ansi",
+                "asciinema",
                 "cassette",
+                "gif",
                 "record",
                 "replay",
                 "sugarcraft",
+                "tape",
                 "terminal",
                 "tui",
-                "vcr"
+                "vcr",
+                "vhs"
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/candy-vcr/issues",
@@ -4883,21 +5217,29 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-animation",
-                "reference": "6c59d08a0e7b21701ec303ef9768d1157aea745a"
+                "reference": "d7e8a4cf3890a4d6198e56dfc67dee68afa42290"
             },
             "require": {
                 "php": "^8.3",
-                "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-pty": "dev-master"
+                "sugarcraft/sugar-colorprofile": "dev-master",
+                "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0",
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-pty": "dev-master",
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "suggest": {
-                "ext-gd": "Required to decode GIF animations (Player/Decoder); ANSI art playback needs neither."
+                "ext-gd": "Required to decode GIFs (Decoder). The .ansi art playback side (AnsiArt/ArtLibrary/ArtLoop) and Player do not need it."
             },
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Animation\\": "src/"
@@ -4945,13 +5287,16 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-ansi-parser",
-                "reference": "dc2cb6452fcb199d771446b3fa4bd9302cbfb12c"
+                "reference": "c01abf4a6b85c4461cbe980553d94561e8c21da0"
             },
             "require": {
                 "php": "^8.3"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-mbstring": "Required by the Parser's $replaceMalformed = true UTF-8 replacement mode (mb_check_encoding rune validation); the constructor fails loud when the mode is requested without it, and default parsing never touches the extension."
             },
             "type": "library",
             "autoload": {
@@ -5002,7 +5347,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-async",
-                "reference": "2692fb02c4a23e2458b85040145f00f6b3200297"
+                "reference": "65fdc3afdab978c07dd0bbe44ed7e13cb04e9e15"
             },
             "require": {
                 "php": "^8.3",
@@ -5011,8 +5356,13 @@
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master"
+            },
+            "suggest": {
+                "ext-pcntl": "Delivers SIGINT so a loop-driving program can map Ctrl-C onto CancellationSource::cancel() as ordinary teardown instead of a stack trace (see the README 'Cancellation' sketch).",
+                "ext-uv": "Drives the faster ReactPHP loop, but its deadline clock refreshes once per iteration: timers armed after a long synchronous idle are already overdue. Test suites that bound waits with timers need sugar-testing's LoopPin::pinStableClock() from tests/bootstrap.php (see the README 'Testing with AsyncOps' section)."
             },
             "type": "library",
             "autoload": {
@@ -5035,7 +5385,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Shared async utilities for SugarCraft — cancellation tokens, subscriptions, and AsyncOps helpers (withTimeout, retry, debounce, throttle) built on ReactPHP.",
+            "description": "Shared async utilities for SugarCraft — cancellation tokens, subscriptions, timeout/deadline combinators, fan-in, debounce/throttle handles, retry, and a bounded cache-aside store, built on ReactPHP.",
             "homepage": "https://github.com/sugarcraft/sugar-async",
             "keywords": [
                 "async",
@@ -5046,7 +5396,7 @@
                 "sugarcraft"
             ],
             "support": {
-                "issues": "https://github.com/sugarcraft/sugar-async/issues",
+                "issues": "https://github.com/detain/sugarcraft/issues",
                 "source": "https://github.com/sugarcraft/sugar-async",
                 "docs": "https://github.com/sugarcraft/sugar-async/blob/master/README.md"
             },
@@ -5061,7 +5411,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-cellbuffer",
-                "reference": "f812ae7a3785896e91fe279ac49564a1930c2370"
+                "reference": "b41957662310cb02130187944c8c8c895e5a80ee"
             },
             "require": {
                 "php": "^8.3",
@@ -5095,7 +5445,9 @@
             "homepage": "https://github.com/sugarcraft/sugar-cellbuffer",
             "keywords": [
                 "buffer",
+                "candy-buffer",
                 "cell",
+                "cellbuf",
                 "sugarcraft",
                 "terminal",
                 "tui"
@@ -5116,19 +5468,24 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-charts",
-                "reference": "81010f221b592a1ff9a9b1550f802601c57b5d5f"
+                "reference": "b2e3ca6589203d218adeb8c685882f364a6258ee"
             },
             "require": {
+                "ext-intl": "*",
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-dashboard": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.2",
                 "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-dashboard": "dev-master",
                 "sugarcraft/sugar-testing": "dev-master"
+            },
+            "suggest": {
+                "sugarcraft/sugar-dashboard": "Optional display helpers whose BrailleGrid/Plot widgets pair with LineChart's braille mode — not a runtime dependency: withBraille() and the withCanvas() CellGrid bridge are self-contained to this lib (sugar-charts-007)."
             },
             "type": "library",
             "autoload": {
@@ -5151,7 +5508,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of NimbleMarkets/ntcharts — terminal charts (canvas, sparkline, bar, line, heatmap, scatter, time-series, OHLC, streamline, waveline) for SugarCraft.",
+            "description": "Terminal charts for PHP — sparkline, bar, line, heatmap, scatter, time-series, streamline, waveline, OHLC, and inline Sixel/Kitty/iTerm2 images. Design antecedent: NimbleMarkets/ntcharts.",
             "homepage": "https://github.com/sugarcraft/sugar-charts",
             "keywords": [
                 "bar-chart",
@@ -5185,10 +5542,12 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-cli",
-                "reference": "8e09f4b0e00e4cd9bdfa389885fb2f538ef10cf3"
+                "reference": "11023c002136266dc4048d4c9481d20f837f76f4"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
@@ -5197,6 +5556,13 @@
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Cli\\": "src/"
@@ -5217,7 +5583,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/fang — opinionated CLI presentation helpers: StatusLine (✓/✗/⚠/ℹ), Banner, Section header, Stage step, HelpText page, and 6 stock themes (ansi/plain/charm/dracula/nord/catppuccin).",
+            "description": "Opinionated CLI presentation helpers shaped after charmbracelet/fang's output layer: StatusLine (✓/✗/⚠/ℹ), Banner, Section header, Stage step, HelpText page, Frame, Logo, and stock themes (ansi/plain/charm/dracula/nord/catppuccin, plus terminal-adaptive auto).",
             "homepage": "https://github.com/sugarcraft/sugar-cli",
             "keywords": [
                 "banner",
@@ -5240,26 +5606,142 @@
             }
         },
         {
+            "name": "sugarcraft/sugar-clipboard",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-clipboard",
+                "reference": "87e6bd1d452e0959e937de4c3945503266b242cf"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\Clipboard\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\Clipboard\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Clipboard access for SugarCraft: one API for reading and writing the system clipboard, with an OSC 52 terminal backend.",
+            "homepage": "https://github.com/sugarcraft/sugar-clipboard",
+            "keywords": [
+                "clipboard",
+                "osc52",
+                "sugarcraft",
+                "terminal",
+                "tui"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-clipboard/issues",
+                "source": "https://github.com/sugarcraft/sugar-clipboard",
+                "docs": "https://sugarcraft.github.io/lib/sugar-clipboard.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "sugarcraft/sugar-codec",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-codec",
+                "reference": "446798ad7d77692a4c8e0b9ed1a37da029eb3b55"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\Codec\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\Codec\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "YAML codec for SugarCraft: one parser and emitter for the YAML subset that SugarCraft tools read and write, shared instead of per-tool copies.",
+            "homepage": "https://github.com/sugarcraft/sugar-codec",
+            "keywords": [
+                "codec",
+                "config",
+                "serialization",
+                "sugarcraft",
+                "tui",
+                "yaml"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-codec/issues",
+                "source": "https://github.com/sugarcraft/sugar-codec",
+                "docs": "https://sugarcraft.github.io/lib/sugar-codec.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "sugarcraft/sugar-colorprofile",
             "version": "dev-master",
             "dist": {
                 "type": "path",
                 "url": "sugar-colorprofile",
-                "reference": "25a744d6995726a8f7453f4372eb97d0934c5b48"
+                "reference": "820dfee8677a773fde4c81362bf305fd410c675f"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "react/child-process": "^0.6",
+                "react/event-loop": "^1.2",
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpstan/phpstan": "^2.1",
                 "phpstan/phpstan-phpunit": "^2.0",
-                "phpunit/phpunit": "^10.5"
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-testing": "dev-master"
             },
             "type": "library",
             "autoload": {
+                "files": [
+                    "src/Profile.php"
+                ],
                 "psr-4": {
                     "SugarCraft\\ColorProfile\\": "src/"
                 }
@@ -5279,7 +5761,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/colorprofile — magical terminal color profile detection and color degradation (TrueColor → ANSI256 → ANSI → ASCII).",
+            "description": "Terminal color profile detection and color degradation (TrueColor → ANSI256 → ANSI → ASCII), inspired by charmbracelet/colorprofile.",
             "homepage": "https://github.com/sugarcraft/sugar-colorprofile",
             "keywords": [
                 "ansi",
@@ -5307,7 +5789,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-constraints",
-                "reference": "263cb619ad61924c8f791fda8b1f6e0a28c763cb"
+                "reference": "d1501a02f0caba54572b98f5b45fcfbefe40ce09"
             },
             "require": {
                 "php": "^8.3"
@@ -5336,7 +5818,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Constraint-based layout solver (Cassowary simplex + greedy fallback)",
+            "description": "Constraint-based greedy layout solver for terminal grids (deprecated Cassowary shim retained for compatibility)",
             "homepage": "https://github.com/sugarcraft/sugar-constraints",
             "keywords": [
                 "cassowary",
@@ -5348,8 +5830,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-constraints/issues",
-                "source": "https://github.com/sugarcraft/sugar-constraints/tree/master",
-                "docs": "https://github.com/sugarcraft/sugar-constraints/blob/master/README.md"
+                "source": "https://github.com/sugarcraft/sugar-constraints",
+                "docs": "https://sugarcraft.github.io/lib/sugar-constraints.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -5362,19 +5844,27 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-core",
-                "reference": "56fb199db246c1e05e9ccdc0486f87960162dc3b"
+                "reference": "f1d1b5acfc619fa2398f1b7a57ffb7eae09b255e"
             },
             "require": {
                 "ext-intl": "*",
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
+                "sugarcraft/sugar-ansi-parser": "dev-master",
                 "sugarcraft/sugar-pty": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpstan/phpstan": "^2.1",
                 "phpstan/phpstan-phpunit": "^2.0",
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-ffi": "Required on Windows for raw TTY support (the sugar-pty termios backend).",
+                "ext-pcntl": "Graceful signal handling on POSIX: SIGINT/SIGTERM/SIGHUP routed through the program's stop path, SIGWINCH resize callbacks, and Ctrl-Z suspend/resume. Without it these degrade silently (native Windows never has it); see README, Signals, raw TTY and terminal degradation.",
+                "sugarcraft/sugar-colorprofile": "Single color-detection ladder; Util\\ColorProfile::detect() delegates to it when installed (CP-22). Not required: it depends on sugar-core."
             },
             "type": "library",
             "autoload": {
@@ -5406,7 +5896,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/bubbletea — Elm-architecture TUI runtime.",
+            "description": "MVC-style Model–Update–View TUI runtime for PHP 8.3+ (formerly sugarcraft/candy-core).",
             "homepage": "https://github.com/sugarcraft/sugar-core",
             "keywords": [
                 "ansi",
@@ -5437,21 +5927,33 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-dashboard",
-                "reference": "80926f230d8e70316aa39764fa8fa1ffee46563c"
+                "reference": "f70465a05108fae37ad7dbae68c15142dc162d71"
             },
             "require": {
                 "php": "^8.3",
+                "react/promise": "^3.3",
+                "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-focus": "dev-master",
                 "sugarcraft/sugar-style": "dev-master",
                 "sugarcraft/sugar-toast": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpunit/phpunit": "^10.5",
-                "sugarcraft/candy-vcr": "@dev"
+                "sugarcraft/candy-vcr": "@dev",
+                "sugarcraft/sugar-pty": "dev-master"
             },
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Dashboard\\": "src/"
@@ -5475,9 +5977,10 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Dashboard TUI library — column grid, constraint layout, ratio grid, data grid, tree, modal, status bar, tabs, plot/canvas, and module/plugin system. Ports patterns from bubble-grid, bubbletea-tilelayout, go-tealeaves, bubbleboxer, lattice, Homedash, and termui.",
+            "description": "Dashboard TUI library — column grid, constraint layout, ratio grid, data grid, tree, modal, status bar, tabs, plot/canvas, and module/plugin system. Ports patterns from shahar3/bubble-grid, aristocratos/btop, treilik/bubbleboxer, gizak/termui, floatpane/lattice, mko88/bubbletea-tilelayout, mikeschinkel/go-tealeaves, and lamarios/Homedash2.",
             "homepage": "https://github.com/sugarcraft/sugar-dashboard",
             "keywords": [
+                "btop",
                 "bubbletea",
                 "chart",
                 "cli",
@@ -5511,16 +6014,18 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-datepicker",
-                "reference": "33449b66405de9d041fc727d74476eeb31c79c95"
+                "reference": "be6c82cc4a31a9e3747738c62fd2e271c7adb6fb"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5",
-                "sugarcraft/sugar-testing": "dev-master"
+                "sugarcraft/sugar-testing": "dev-master",
+                "sugarcraft/sugar-vterm": "dev-master"
             },
             "type": "library",
             "autoload": {
@@ -5543,7 +6048,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of EthanEFung/bubble-datepicker — interactive date picker component for terminal UIs. Supports month/year navigation, keyboard navigation, date selection with visual cursor, and customizable styling.",
+            "description": "Interactive month-grid date picker for terminal UIs. Supports month/year navigation with min/max selection constraints, single and range selection via a model wrapper implementing the MVC-style Model-Update-View (TEA) loop, keyboard navigation with a visible cursor, i18n month/day names, and customizable styling. Design antecedent: EthanEFung/bubble-datepicker, implemented natively in PHP.",
             "homepage": "https://github.com/sugarcraft/sugar-datepicker",
             "keywords": [
                 "bubble",
@@ -5555,7 +6060,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-datepicker/issues",
-                "source": "https://github.com/sugarcraft/sugar-datepicker"
+                "source": "https://github.com/sugarcraft/sugar-datepicker",
+                "docs": "https://sugarcraft.github.io/lib/sugar-datepicker.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -5624,22 +6130,24 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-flexbox",
-                "reference": "07e9067c835001e7d00b8565090400f129cfd89e"
+                "reference": "b92e1e78b3ee104cf7f62e946da873ce77614ddd"
             },
             "require": {
                 "php": "^8.3",
-                "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-widgets": "@dev"
+                "sugarcraft/sugar-cellbuffer": "@dev",
+                "sugarcraft/sugar-core": "@dev",
+                "sugarcraft/sugar-forms": "@dev"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
             },
+            "suggest": {
+                "ext-intl": "Enables accent-insensitive folding in the Table filter and string sort (\"Ä\" matches and sorts with \"A\"); case folding itself needs no extension"
+            },
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "SugarCraft\\Flexbox\\": "src/",
-                    "SugarCraft\\Flexbox\\Flex\\": "src/Flex/",
-                    "SugarCraft\\Flexbox\\Table\\": "src/Table/"
+                    "SugarCraft\\Flexbox\\": "src/"
                 }
             },
             "autoload-dev": {
@@ -5657,20 +6165,21 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of 76creates/stickers — Lipgloss utility components. FlexBox (CSS flexbox-like responsive grid layout) and Table (sortable, filterable data table with column definitions).",
+            "description": "Terminal-cell layout utilities: FlexBox (CSS-flexbox-like responsive row/column layout), Table (sortable, filterable grid with cursor, styled columns and a delta-rendering TableRenderer), a scrolling Viewport with sticky regions, and Scrollbar indicators.",
             "homepage": "https://github.com/sugarcraft/sugar-flexbox",
             "keywords": [
                 "flexbox",
                 "grid",
                 "layout",
-                "stickers",
                 "sugarcraft",
                 "table",
+                "terminal-cells",
                 "tui"
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-flexbox/issues",
-                "source": "https://github.com/sugarcraft/sugar-flexbox"
+                "source": "https://github.com/sugarcraft/sugar-flexbox",
+                "docs": "https://sugarcraft.github.io/lib/sugar-flexbox.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -5738,12 +6247,13 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-forms",
-                "reference": "886d2be48ea66ce4716f199c5ccbede43ffd565b"
+                "reference": "d657944130c03dd6718da0094cf67598165e3693"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-constraints": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
@@ -5754,6 +6264,13 @@
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Forms\\": "src/"
@@ -5774,7 +6291,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Foundation lib for form primitives (TextInput, TextArea, ItemList, Viewport, FilePicker, Field interface, Confirm, Form) extracted from sugar-widgets, with the interactive huh-style form engine folded in.",
+            "description": "Canonical form engine (port of charmbracelet/huh) and foundation lib for form primitives (TextInput, TextArea, ItemList, Viewport, FilePicker, Field interface, Confirm, Form); sugar-widgets re-exports it via 22 class_alias shims.",
             "homepage": "https://github.com/sugarcraft/sugar-forms",
             "keywords": [
                 "forms",
@@ -5800,7 +6317,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-fuzzy",
-                "reference": "e7f12335630484438e400a1d650345209aafd6ea"
+                "reference": "47931ae1e381d933614ddb65b1d2aedbe47a2cd7"
             },
             "require": {
                 "php": "^8.3"
@@ -5829,7 +6346,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Fuzzy string matching with scored matched indices — Smith-Waterman + Sahilm algorithms. Unblocks filter-highlighting UI across the ecosystem.",
+            "description": "Fuzzy string matching with matched character indices plus the match score — Smith-Waterman + Sahilm algorithms. Enables filter-highlighting UIs across the ecosystem.",
             "homepage": "https://github.com/sugarcraft/sugar-fuzzy",
             "keywords": [
                 "charmbracelet",
@@ -5856,7 +6373,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-gallery",
-                "reference": "c454a7592cd6009fd405bac7181bc9c4bb0abf37"
+                "reference": "a8038bf0d7022a6ebf40e310b195f8d794ba48d0"
             },
             "require": {
                 "php": "^8.3",
@@ -5867,6 +6384,10 @@
             "require-dev": {
                 "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-image": "dev-master"
+            },
+            "suggest": {
+                "ext-gd": "Decode raster sources when producing posters through sugar-image",
+                "sugarcraft/sugar-image": "Render poster bytes for the pipeline example and its integration tests (dev-only; the widgets never depend on it)"
             },
             "type": "library",
             "autoload": {
@@ -5912,12 +6433,67 @@
             }
         },
         {
+            "name": "sugarcraft/sugar-ignore",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-ignore",
+                "reference": "4292a7b1224fdd2ee6eba0ad39ddcb1148d40f9c"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\Ignore\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\Ignore\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "gitignore-style ignore matching over injected file contents (no IO): negation, dir-only, anchoring, **, escapes, nested ignore files, git/info/exclude precedence, and a backtrack-free matcher that fails closed on hostile patterns. Extracted from candy-code.",
+            "homepage": "https://github.com/sugarcraft/sugar-ignore",
+            "keywords": [
+                "git",
+                "gitignore",
+                "glob",
+                "ignore",
+                "pattern-matching",
+                "sugarcraft"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-ignore/issues",
+                "source": "https://github.com/sugarcraft/sugar-ignore",
+                "docs": "https://sugarcraft.github.io/lib/sugar-ignore.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "sugarcraft/sugar-image",
             "version": "dev-master",
             "dist": {
                 "type": "path",
                 "url": "sugar-image",
-                "reference": "8b11c11ccb8f747e6a58db14d9b372d97919f2e9"
+                "reference": "319869cd298a2e7d735899b83bf892b75649048a"
             },
             "require": {
                 "ext-gd": "*",
@@ -5925,11 +6501,13 @@
                 "php": "^8.3",
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-animation": "dev-master",
+                "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpunit/phpunit": "^10.5",
                 "react/http": "^1.11",
                 "sugarcraft/sugar-testing": "dev-master"
@@ -5958,7 +6536,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Image-to-cell renderer — PNG/JPEG/static GIF to terminal via Sixel, Kitty, iTerm2, or half-block Unicode fallback. Port of charmbracelet/x/mosaic.",
+            "description": "Image-to-cell renderer for terminals — PNG/JPEG/GIF/APNG/WebP/BMP decoded via ext-gd and pure-PHP animated-container decoders and rendered through the best available protocol: Sixel, Kitty, iTerm2, the chafa CLI, or Unicode text tiers (half/quarter block, ASCII character ramp, chafa-style symbol coverage).",
             "homepage": "https://github.com/sugarcraft/sugar-image",
             "keywords": [
                 "charmbracelet",
@@ -5987,15 +6565,22 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-input",
-                "reference": "8a5258921fe36994b29c6aea704516107eff7d98"
+                "reference": "1e0924ba4c72e9d28fffe657758f7675d4ee0aab"
             },
             "require": {
+                "evenement/evenement": "^3.0",
+                "ext-mbstring": "*",
                 "php": "^8.3",
+                "react/event-loop": "^1.6",
                 "react/stream": "^1.2",
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-pcntl": "Required by SignalResizeDriver for SIGWINCH detection; without it arm() returns false.",
+                "ext-posix": "Used by the test suite to self-signal SIGWINCH."
             },
             "type": "library",
             "autoload": {
@@ -6018,7 +6603,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Terminal escape sequence decoder for keyboard (legacy + Kitty progressive) and mouse (SGR 1006). Provides InputDriver interface and EscapeDecoder implementation. Unblocks sugar-readline migration to real-TTY input.",
+            "description": "Terminal escape sequence decoder for keyboard (legacy, Kitty progressive protocol, xterm modifyOtherKeys) and mouse (X10, urxvt 1015, SGR 1006/1016), with typed terminal-reply draining. Provides the InputDriver interface and the EscapeDecoder implementation.",
             "homepage": "https://github.com/sugarcraft/sugar-input",
             "keywords": [
                 "escape-sequences",
@@ -6042,12 +6627,68 @@
             }
         },
         {
+            "name": "sugarcraft/sugar-jwt",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-jwt",
+                "reference": "d90f68c5f7cb840dca1cc99bb58a1e84f36edbcf"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\Jwt\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\Jwt\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "JWT and JWK verification for SugarCraft: signature and claim checks for JSON Web Tokens and key sets, shared by the channel bundles instead of per-bundle copies.",
+            "homepage": "https://github.com/sugarcraft/sugar-jwt",
+            "keywords": [
+                "authentication",
+                "jose",
+                "jwk",
+                "jwt",
+                "signature",
+                "sugarcraft",
+                "tui"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-jwt/issues",
+                "source": "https://github.com/sugarcraft/sugar-jwt",
+                "docs": "https://sugarcraft.github.io/lib/sugar-jwt.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "sugarcraft/sugar-log",
             "version": "dev-master",
             "dist": {
                 "type": "path",
                 "url": "sugar-log",
-                "reference": "797802cd26b3203c450d5f74ed8b78b9b0301000"
+                "reference": "51d4e4d009fc24f4049a205c77c9dc874e928442"
             },
             "require": {
                 "php": "^8.3",
@@ -6080,7 +6721,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/log — minimal, colorful leveled logging with structured human-readable output, text/JSON/logfmt formatters, and stdlog adapter.",
+            "description": "PHP logger inspired by charmbracelet/log — minimal, colorful leveled logging with structured human-readable output, text/JSON/logfmt formatters, and stdlog adapter.",
             "homepage": "https://github.com/sugarcraft/sugar-log",
             "keywords": [
                 "cli",
@@ -6093,7 +6734,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-log/issues",
-                "source": "https://github.com/sugarcraft/sugar-log"
+                "source": "https://github.com/sugarcraft/sugar-log",
+                "docs": "https://sugarcraft.github.io/lib/sugar-log.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -6106,7 +6748,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-markdown",
-                "reference": "71ac9e0d5ab58d6e9eb5f7388311522404e26fc0"
+                "reference": "d35fce5f361de7c253e8bdd0d6b937fa383b5e5c"
             },
             "require": {
                 "league/commonmark": "^2.4",
@@ -6117,6 +6759,9 @@
             "require-dev": {
                 "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master"
+            },
+            "suggest": {
+                "ext-dom": "Needed by SugarCraft\\Markdown\\Html\\HtmlToMarkdown; without it the converter returns null and the caller keeps the raw body."
             },
             "type": "library",
             "autoload": {
@@ -6139,7 +6784,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/glamour — Markdown → ANSI renderer with word-wrap, OSC 8 hyperlinks, syntax highlighting, and 8 stock themes (ansi/plain/dark/light/notty/dracula/tokyo-night/pink).",
+            "description": "Markdown → ANSI renderer for PHP terminals — word-wrap, OSC 8 hyperlinks, syntax highlighting, 9 stock themes (notty aliases plain); originally inspired by charmbracelet/glamour.",
             "homepage": "https://github.com/sugarcraft/sugar-markdown",
             "keywords": [
                 "ansi",
@@ -6168,14 +6813,18 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-mcp-client",
-                "reference": "bf7eb20b10b8942e26a32db08855f2cf7e523c67"
+                "reference": "34bc4dc0341d3c7f5d97989073a39783d06846e3"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-posix": "Liveness probing of server children, lock owners and fork successors (signal 0, plus /proc state and start-time checks where procfs exists); without it these probes fail open as alive"
             },
             "type": "library",
             "autoload": {
@@ -6225,15 +6874,16 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-metrics",
-                "reference": "8d96c0b5746b0d3a8c97a40e2902d563ae923360"
+                "reference": "80fa4e9bd30bef3a66e108eb710c3e1cc33d4083"
             },
             "require": {
-                "php": ">=8.3",
+                "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-ssh-server": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.0"
+                "brianium/paratest": "~7.4.9",
+                "phpunit/phpunit": "^10.5"
             },
             "type": "library",
             "autoload": {
@@ -6256,7 +6906,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Telemetry primitives for SugarCraft / SugarSshServer — counters, gauges, histograms with pluggable backends (in-memory, StatsD UDP, Prometheus textfile, JSON stream). Drop-in middleware for SSH session metrics.",
+            "description": "Telemetry primitives for SugarCraft / SugarSshServer — six instrument kinds (counter, gauge, histogram, up/down counter, async counter, async gauge) with pluggable backends (in-memory, StatsD UDP, Prometheus textfile, JSON stream, multi fan-out). Drop-in middleware for SSH session metrics.",
             "homepage": "https://github.com/sugarcraft/sugar-metrics",
             "keywords": [
                 "counter",
@@ -6264,6 +6914,7 @@
                 "metrics",
                 "observability",
                 "prometheus",
+                "promwish",
                 "ssh",
                 "statsd",
                 "sugarcraft",
@@ -6286,7 +6937,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-mouse",
-                "reference": "ac7c95dc3904ab8410f39208acb765f89af76c40"
+                "reference": "5eec8f35b174dcbb0a9897e4b15661c8435884c7"
             },
             "require": {
                 "php": "^8.3",
@@ -6294,6 +6945,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-intl": "UAX #29 grapheme clustering in Scan::parse() — without it, ZWJ emoji, regional-indicator flags and combining runs split per lead byte and zone bounding-box columns can shift host-to-host"
             },
             "type": "library",
             "autoload": {
@@ -6316,7 +6970,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Self-contained Mark/Scan/Get mouse hit-testing (bubblezone pattern) plus ZoneClickTracker for press/release deduplication. No external Manager wiring needed.",
+            "description": "Mouse support for terminal UIs: sentinel-tagged Mark/Scan/Get hit-testing primitives (ZoneClickTracker press/release dedup, Selection) plus the bubblezone-style Zones Manager layer with hover, drag, and multi-click trackers — both layers in one package.",
             "homepage": "https://github.com/sugarcraft/sugar-mouse",
             "keywords": [
                 "bubblezone",
@@ -6342,9 +6996,10 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-navstack",
-                "reference": "8d41d9ce65fd4aac0a6543590d4b4750e1405402"
+                "reference": "62a309a36e35f3ca4c9ec116ddb5c02fba1cd437"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-mouse": "dev-master"
@@ -6355,7 +7010,8 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "SugarCraft\\NavStack\\": "src/"
+                    "SugarCraft\\NavStack\\": "src/",
+                    "SugarCraft\\Crumbs\\": "aliases/"
                 }
             },
             "autoload-dev": {
@@ -6373,7 +7029,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of KevM/bubbleo — NavStack and Breadcrumb components. Push/pop navigation stack with hierarchical breadcrumb rendering for terminal UIs.",
+            "description": "Navigation breadcrumbs for terminal UIs — a push/pop navigation stack with width-aware breadcrumb rendering, directory-driven stacks, and mouse-click crumb zones. Design antecedent: KevM/bubbleo.",
             "homepage": "https://github.com/sugarcraft/sugar-navstack",
             "keywords": [
                 "breadcrumbs",
@@ -6385,7 +7041,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-navstack/issues",
-                "source": "https://github.com/sugarcraft/sugar-navstack"
+                "source": "https://github.com/sugarcraft/sugar-navstack",
+                "docs": "https://sugarcraft.github.io/lib/sugar-navstack.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -6398,7 +7055,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-overlay",
-                "reference": "0691b30e78a214b313098c47fdb0abf8fa37c83b"
+                "reference": "60f07a53fd7a86e010638da8a45027bb14d30cc5"
             },
             "require": {
                 "php": "^8.3",
@@ -6432,7 +7089,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of rmhubbert/bubbletea-overlay — modal/overlay compositing for terminal UIs. Composite foreground content over a background at any position (Top/Right/Bottom/Left/Center) with optional cell (column/row) offsets.",
+            "description": "Modal/overlay compositing for terminal UIs. Composite foreground content over a background at any position (Top/Right/Bottom/Left/Center) with optional cell (column/row) offsets, backdrop dimming, animated transitions, border chrome and click-zone hit-testing. Antecedent design: rmhubbert/bubbletea-overlay.",
             "homepage": "https://github.com/sugarcraft/sugar-overlay",
             "keywords": [
                 "bubbletea-overlay",
@@ -6445,7 +7102,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-overlay/issues",
-                "source": "https://github.com/sugarcraft/sugar-overlay"
+                "source": "https://github.com/sugarcraft/sugar-overlay",
+                "docs": "https://sugarcraft.github.io/lib/sugar-overlay.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -6458,9 +7116,10 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-panels",
-                "reference": "9b2aaf2238f77214231ae5731a9cd245fc18111d"
+                "reference": "8a3a117827ad48ef28f3d906218df456a18c7a94"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-constraints": "dev-master",
@@ -6491,11 +7150,12 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of treilik/bubbleboxer — box-drawing layout engine. Compose terminal content into H/V panels with box-drawing borders, padding, and dynamic dimension calculation.",
+            "description": "Box-drawing layout engine — composes terminal content into horizontal and vertical panels with box-drawing borders, padding, and dynamic dimension calculation.",
             "homepage": "https://github.com/sugarcraft/sugar-panels",
             "keywords": [
                 "border",
                 "box",
+                "bubbleboxer",
                 "layout",
                 "panel",
                 "sugarcraft",
@@ -6504,7 +7164,126 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-panels/issues",
-                "source": "https://github.com/sugarcraft/sugar-panels"
+                "source": "https://github.com/sugarcraft/sugar-panels",
+                "docs": "https://sugarcraft.github.io/lib/sugar-panels.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "sugarcraft/sugar-plugin-installer",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-plugin-installer",
+                "reference": "c3e21d74ba2f75113e210c5b347285d6ee95371e"
+            },
+            "require": {
+                "composer-plugin-api": "^2.0",
+                "php": "^8.3",
+                "sugarcraft/sugar-plugins": "@dev"
+            },
+            "require-dev": {
+                "composer/composer": "^2.7",
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "composer-plugin",
+            "extra": {
+                "class": "SugarCraft\\PluginInstaller\\Plugin"
+            },
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\PluginInstaller\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\PluginInstaller\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Composer installer for SugarCraft plugin packages (type sugar-plugin): stages each package to the user or project bundle directory that the root project's extra selects, and never runs plugin code.",
+            "homepage": "https://github.com/sugarcraft/sugar-plugin-installer",
+            "keywords": [
+                "composer",
+                "installer",
+                "plugin",
+                "sugarcraft",
+                "tui"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-plugin-installer/issues",
+                "source": "https://github.com/sugarcraft/sugar-plugin-installer"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "sugarcraft/sugar-plugins",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-plugins",
+                "reference": "3bd737c82e21bf3c086301708d1df52d425ac9d2"
+            },
+            "require": {
+                "ext-tokenizer": "*",
+                "php": "^8.3",
+                "psr/http-message": "^1.1 || ^2.0",
+                "react/event-loop": "^1.6",
+                "react/promise": "^3.3",
+                "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-mcp-client": "dev-master"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\Plugins\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\Plugins\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Generic plugin core for SugarCraft hosts: the plugin and channel contracts, the plugin launch context, the prompt-fence escape, and the generic loader, quarantine ledger, registry and manifest reader.",
+            "homepage": "https://github.com/sugarcraft/sugar-plugins",
+            "keywords": [
+                "channel",
+                "plugin",
+                "sugarcraft",
+                "tui"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-plugins/issues",
+                "source": "https://github.com/sugarcraft/sugar-plugins/tree/master",
+                "docs": "https://sugarcraft.github.io/lib/sugar-plugins.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -6517,7 +7296,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-pty",
-                "reference": "17cea8c04b25e1e6a33e9f4f722a714bb4c641ae"
+                "reference": "c2b68faca47fd88f3e4af2f7ea0f5fd6ceffca2a"
             },
             "require": {
                 "ext-ffi": "*",
@@ -6529,13 +7308,15 @@
                 "sugarcraft/sugar-input": "dev-master"
             },
             "require-dev": {
+                "brianium/paratest": "~7.4.9",
                 "phpunit/phpunit": "^10.5",
                 "sugarcraft/candy-vcr": "dev-master",
                 "sugarcraft/sugar-testing": "dev-master",
                 "sugarcraft/sugar-vterm": "dev-master"
             },
             "suggest": {
-                "ext-pcntl": "Enables cleaner SIGCHLD reaping and signal-driven resize forwarding; the lib polls waitpid() when pcntl is absent."
+                "ext-pcntl": "Enables cleaner SIGCHLD reaping and signal-driven resize forwarding; the lib polls waitpid() when pcntl is absent.",
+                "ext-posix": "Routes Libc::kill() through posix_kill() when loaded; without it the same signal dispatch goes through libc kill(2) over FFI, so behaviour is unchanged — the extension is a preference, not a requirement."
             },
             "type": "library",
             "autoload": {
@@ -6558,7 +7339,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/x/xpty — pseudo-terminal abstraction (open / spawn / resize) for SugarCraft. Linux + macOS via FFI to libc.",
+            "description": "PHP pseudo-terminal primitives (open / spawn / resize) inspired by creack/pty and charmbracelet/x/xpty for SugarCraft. Linux + macOS via FFI to libc, Windows via ConPTY.",
             "homepage": "https://github.com/sugarcraft/sugar-pty",
             "keywords": [
                 "cli",
@@ -6588,18 +7369,21 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-quickpick",
-                "reference": "793202d663fff34bc144c63a5fcc5ec8453c69a8"
+                "reference": "59269798219f9e503dfb227a532af58f876d95fd"
             },
             "require": {
                 "php": "^8.3",
-                "sugarcraft/sugar-ansi-parser": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
-                "sugarcraft/sugar-pty": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.5"
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-pty": "dev-master"
+            },
+            "suggest": {
+                "ext-pcntl": "Required for QuickPick::attachSigwinch() to re-render the overlay on SIGWINCH terminal resizes.",
+                "sugarcraft/sugar-pty": "Installs the SIGWINCH handler automatically in QuickPick::attachSigwinch() (its SignalForwarder; brings an ext-ffi install floor with it). Without it attachSigwinch() returns false and the host drives resizes itself via QuickPick::invalidateAutoWidth() or its own installer callable."
             },
             "type": "library",
             "autoload": {
@@ -6622,7 +7406,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of Genekkion/theHermit — fuzzy finder / quick-fix overlay for terminal UIs. Wraps a background view, renders a filterable list overlay on top, background continues to update underneath.",
+            "description": "Fuzzy finder / quick-pick overlay for terminal UIs. Wraps a background view, renders a filterable, rankable list overlay on top with borders and styles, background continues to update underneath. JSONL-backed selection history. Inspired by Genekkion/theHermit (Go); developed as a native PHP project.",
             "homepage": "https://github.com/sugarcraft/sugar-quickpick",
             "keywords": [
                 "finder",
@@ -6634,7 +7418,8 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-quickpick/issues",
-                "source": "https://github.com/sugarcraft/sugar-quickpick"
+                "source": "https://github.com/sugarcraft/sugar-quickpick",
+                "docs": "https://sugarcraft.github.io/lib/sugar-quickpick.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -6647,12 +7432,15 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-readline",
-                "reference": "96b3e44cfc478fd54299370e13d0c189dad24359"
+                "reference": "920191053f327112a8e9c1939148489cfad2f419"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
-                "sugarcraft/sugar-forms": "dev-master",
-                "sugarcraft/sugar-input": "@dev"
+                "sugarcraft/sugar-core": "@dev",
+                "sugarcraft/sugar-forms": "@dev",
+                "sugarcraft/sugar-input": "@dev",
+                "sugarcraft/sugar-style": "@dev"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
@@ -6678,12 +7466,13 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of erikgeiser/promptkit — interactive line-editing prompt library. Supports text input with validation/completion/hidden-password mode, selection prompts with filtering/pagination/cursor navigation, confirmation prompts, and textarea multi-line input.",
+            "description": "Interactive line-editing prompts for terminal UIs — text input with validation/completion/hidden-password mode, selection prompts with filtering/pagination/cursor navigation, multi-select prompts, confirmation prompts and multi-line textarea input. Design antecedent: erikgeiser/promptkit; developed as a native PHP project.",
             "homepage": "https://github.com/sugarcraft/sugar-readline",
             "keywords": [
                 "input",
                 "interactive",
                 "prompt",
+                "promptkit",
                 "readline",
                 "selection",
                 "sugarcraft",
@@ -6691,7 +7480,129 @@
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-readline/issues",
-                "source": "https://github.com/sugarcraft/sugar-readline"
+                "source": "https://github.com/sugarcraft/sugar-readline",
+                "docs": "https://sugarcraft.github.io/lib/sugar-readline.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "sugarcraft/sugar-releases",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-releases",
+                "reference": "6526faf67408a0034168e92a6f8054d9269e5847"
+            },
+            "require": {
+                "guzzlehttp/guzzle": "^7.12.1",
+                "php": "^8.3",
+                "react/event-loop": "^1.6",
+                "react/http": "^1.11",
+                "react/promise": "^3.3",
+                "react/socket": "^1.16",
+                "sugarcraft/sugar-core": "dev-master"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-sodium": "Ed25519 verification of release signatures; with a key pinned and no sodium, every update is refused (fail-closed)."
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\Releases\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\Releases\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Phar self-update engine and launch-time update notice for SugarCraft apps: GitHub release selection (stable + rolling latest channel), sha256 sidecar + Ed25519 verification before the swap, one-shot .old rollback, Windows relaunch-dance swap helper. Extracted from candy-code.",
+            "homepage": "https://github.com/sugarcraft/sugar-releases",
+            "keywords": [
+                "ed25519",
+                "github-releases",
+                "phar",
+                "releases",
+                "self-update",
+                "sugarcraft",
+                "updater"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-releases/issues",
+                "source": "https://github.com/sugarcraft/sugar-releases",
+                "docs": "https://sugarcraft.github.io/lib/sugar-releases.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "sugarcraft/sugar-serve-protocol",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-serve-protocol",
+                "reference": "febcc6b49ff0e76eef5088d6aca51ce082ccf6c3"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-mcp-client": "dev-master"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\ServeProtocol\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\ServeProtocol\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Wire contract for the candy-code.v1 serve protocol: subprotocol names, frame cap, discovery and token readers, and WebSocket URL normalisation.",
+            "homepage": "https://github.com/sugarcraft/sugar-serve-protocol",
+            "keywords": [
+                "candy-code",
+                "protocol",
+                "serve",
+                "sugarcraft",
+                "tui",
+                "websocket"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-serve-protocol/issues",
+                "source": "https://github.com/sugarcraft/sugar-serve-protocol/tree/master",
+                "docs": "https://sugarcraft.github.io/lib/sugar-serve-protocol.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -6704,7 +7615,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-spring",
-                "reference": "9b942dd27ebb766e8b855f5d4d25002121fec215"
+                "reference": "bff3ea2733335b06ceb5d26b6f678475653fab2c"
             },
             "require": {
                 "php": "^8.3",
@@ -6736,7 +7647,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/harmonica — damped spring physics + Newtonian projectile simulation for terminal animation.",
+            "description": "Damped spring physics for PHP — spring core mirrors charmbracelet/harmonica, extended with projectile simulation, easing/Bezier timing curves, spring chains, collections and reduced-motion snapping for spring-driven types; pure math, no terminal dependency.",
             "homepage": "https://github.com/sugarcraft/sugar-spring",
             "keywords": [
                 "animation",
@@ -6765,11 +7676,12 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-ssh-server",
-                "reference": "258b61f625d733d0f1dd386d6ef067bbeda815dd"
+                "reference": "5dafdfcb786275755d403d00535ccc68d2b2e464"
             },
             "require": {
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
+                "react/promise": "^3.3",
                 "react/promise-timer": "^1.9",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-pty": "dev-master"
@@ -6779,7 +7691,8 @@
                 "sugarcraft/sugar-testing": "dev-master"
             },
             "suggest": {
-                "ext-ssh2": "Enables the Ssh2 client middleware (forwarding, sftp helpers)."
+                "ext-ffi": "sugar-pty binds libc through FFI to allocate the PTY; without it the default InProcessTransport cannot run, while the legacy HostSshdTransport needs nothing. sugar-pty's own manifest still hard-requires ext-ffi, so install-time enforcement is transitive.",
+                "ext-pcntl": "Forks and reaps the InProcessTransport session child and forwards SIGWINCH resizes; runChild() raises a PtyException when it is missing, and the legacy HostSshdTransport needs nothing."
             },
             "type": "library",
             "autoload": {
@@ -6802,7 +7715,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "SSH server middleware framework — port of charmbracelet/wish. Build TUIs that anyone can `ssh user@host` to run, with composable middleware (auth, logging, rate-limiting, ext-ssh2 client wrappers, mount a SugarCraft Program).",
+            "description": "SSH server middleware framework — inspired by charmbracelet/wish, developed as a native PHP project. Composable middleware (auth, logging, rate-limiting, channel handling) and a PTY supervisor that runs a shell or a SugarCraft Program under a host OpenSSH daemon's ForceCommand. It does not implement the SSH wire protocol, and it ships no client, no port forwarding and no SFTP server.",
             "homepage": "https://github.com/sugarcraft/sugar-ssh-server",
             "keywords": [
                 "charm",
@@ -6831,11 +7744,12 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-style",
-                "reference": "62afffaad540bc5045a83cd9d6da048fe187e4ca"
+                "reference": "ce9e811aaf00960277770df99d728fa3d68f192e"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
+                "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-constraints": "dev-master",
                 "sugarcraft/sugar-core": "dev-master"
             },
@@ -6843,6 +7757,13 @@
                 "phpunit/phpunit": "^10.5"
             },
             "type": "library",
+            "extra": {
+                "sugarcraft": {
+                    "deferred-wiring": {
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                    }
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "SugarCraft\\Style\\": "src/"
@@ -6863,7 +7784,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/lipgloss — declarative terminal styling and layout.",
+            "description": "Declarative styling and layout for terminal UIs, inspired by charmbracelet/lipgloss.",
             "homepage": "https://github.com/sugarcraft/sugar-style",
             "keywords": [
                 "ansi",
@@ -6895,12 +7816,13 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-table",
-                "reference": "ec4a0299f96e890a5f12d04a77e838e9f8a7548d"
+                "reference": "d0311d8bf9a5e76d3f4631f397c1906fa04b3f40"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-input": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
@@ -6931,6 +7853,7 @@
             "description": "PHP port of Evertras/bubble-table — customizable interactive table component for terminal UIs. Supports column definitions with keys/titles/widths, rows as key-value maps, styled cells, selection, pagination, sorting, filtering, frozen columns, horizontal scrolling, zebra striping, and ANSI border styling.",
             "homepage": "https://github.com/sugarcraft/sugar-table",
             "keywords": [
+                "bubble-table",
                 "grid",
                 "interactive",
                 "pagination",
@@ -6955,7 +7878,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-testing",
-                "reference": "d2f9c5bf2c6ea8627a6243d53f86033f928544cb"
+                "reference": "17761c457a04ee626ce1c69e0d65b5dd70388e85"
             },
             "require": {
                 "php": "^8.3",
@@ -6965,6 +7888,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-gd": "Pixel materialization in Graphics assertions (the pixel paths fail loudly without it)"
             },
             "type": "library",
             "autoload": {
@@ -6987,13 +7913,15 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Test harness for TEA programs — ProgramSimulator, golden-file assertions, and snapshot helpers for SugarCraft.",
+            "description": "Test harness for SugarCraft programs — ProgramSimulator, scripted input, golden/snapshot assertions, VHS tape building, and graphics-stream decoding.",
             "homepage": "https://github.com/sugarcraft/sugar-testing",
             "keywords": [
                 "bubbletea",
                 "elm-architecture",
+                "golden",
+                "golden-file",
                 "sugarcraft",
-                "tea",
+                "teatest",
                 "terminal",
                 "testing",
                 "tui"
@@ -7014,7 +7942,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-toast",
-                "reference": "8ddf7124d4b5d5f89a871cdc1c35381e229c168c"
+                "reference": "5a2827c343ef5a80502c312cb5279ded418f82fe"
             },
             "require": {
                 "php": "^8.3",
@@ -7046,7 +7974,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of DaltonSW/bubbleup — floating alert notification component for terminal UIs. Supports error/warning/info/success alerts at 6 screen positions, dynamic width, NerdFont/Unicode/ASCII symbols, auto-dismiss timers.",
+            "description": "Floating alert notification component for terminal UIs (design antecedent: DaltonSW/bubbleup). Supports error/warning/info/success alerts at 9 screen positions, fixed or content-fit width (via minWidth), NerdFont/Unicode/Ascii symbols, host-driven auto-dismiss.",
             "homepage": "https://github.com/sugarcraft/sugar-toast",
             "keywords": [
                 "alert",
@@ -7072,12 +8000,11 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-treelist",
-                "reference": "b83a1e30825e0a1a76e20438b380a159f0ee7050"
+                "reference": "a58a3af410ebb2547d72de5d5fdbdaa51f1da10a"
             },
             "require": {
                 "php": "^8.3",
-                "sugarcraft/sugar-async": "dev-master",
-                "sugarcraft/sugar-cellbuffer": "dev-master",
+                "psr/log": "^3.0",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master"
             },
@@ -7105,11 +8032,13 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of treilik/bubblelister — tree-list view component with customisable prefix/suffix rendering, line wrapping, cursor navigation, and per-item styling hooks.",
+            "description": "Tree-list view component for terminal UIs in PHP — customizable prefix/suffix rendering, whitespace-faithful line wrapping, cursor navigation, live filtering, and per-row delta repaint. Primary design source: charmbracelet/bubbles/list; naming and tree-gutter context: treilik/bubblelister.",
             "homepage": "https://github.com/sugarcraft/sugar-treelist",
             "keywords": [
                 "bubble",
                 "bubblelister",
+                "bubbles",
+                "charmbracelet",
                 "list",
                 "sugarcraft",
                 "terminal",
@@ -7133,9 +8062,10 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-video",
-                "reference": "fe7bb37981361778ab26dcaf1a5dcbe6ff81afb3"
+                "reference": "9bfbd90dfd93910396da5011a70d3a86450426fc"
             },
             "require": {
+                "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-animation": "dev-master",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
@@ -7146,6 +8076,9 @@
             "require-dev": {
                 "phpunit/phpunit": "^10.5",
                 "sugarcraft/sugar-testing": "dev-master"
+            },
+            "suggest": {
+                "ext-gd": "Required for .gif playback and animated .webp decoding (the pure-PHP routes; no ffmpeg needed). mp4/avi/webm need the ffmpeg and ffprobe binaries on $PATH — a runtime toolchain, not a Composer package."
             },
             "type": "library",
             "autoload": {
@@ -7174,8 +8107,11 @@
                 "ansi",
                 "ascii",
                 "ascii-art",
+                "avi",
                 "ffmpeg",
+                "gif",
                 "kitty",
+                "mp4",
                 "sixel",
                 "sugarcraft",
                 "terminal",
@@ -7183,7 +8119,10 @@
                 "tui",
                 "video",
                 "video-player",
-                "video-to-ascii"
+                "video-to-ascii",
+                "webm",
+                "webp",
+                "webvtt"
             ],
             "support": {
                 "issues": "https://github.com/sugarcraft/sugar-video/issues",
@@ -7201,7 +8140,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-vterm",
-                "reference": "1d809b37d9c110084afa25e6358a21a88886108e"
+                "reference": "de7c80a82cfe36b7e8459185e6f0bcc9e554a085"
             },
             "require": {
                 "php": "^8.3",
@@ -7243,9 +8182,11 @@
             "homepage": "https://github.com/sugarcraft/sugar-vterm",
             "keywords": [
                 "ansi",
+                "charmbracelet",
                 "sugarcraft",
                 "terminal",
                 "tui",
+                "vt",
                 "vt100",
                 "xterm"
             ],
@@ -7265,7 +8206,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-widgets",
-                "reference": "6c6de18e02cacda725201ddaf1b2fc48e5f24235"
+                "reference": "064ded38c866d0c4abada4c9e653d303c09e2b5a"
             },
             "require": {
                 "php": "^8.3",
@@ -7300,7 +8241,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "PHP port of charmbracelet/bubbles — 17 pre-built TUI components (text input, dynamic-height textarea, list, table with per-cell styleFunc, tree, viewport, file picker, progress, spinner, etc.) for SugarCraft.",
+            "description": "Pre-built terminal UI components for SugarCraft — text input, dynamic-height textarea, list, table with per-cell styleFunc, tree, viewport, file picker, progress, spinner (originally inspired by charmbracelet/bubbles).",
             "homepage": "https://github.com/sugarcraft/sugar-widgets",
             "keywords": [
                 "bubbles",
@@ -7323,6 +8264,61 @@
                 "issues": "https://github.com/sugarcraft/sugar-widgets/issues",
                 "source": "https://github.com/sugarcraft/sugar-widgets",
                 "docs": "https://sugarcraft.github.io/lib/sugar-widgets.html"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "sugarcraft/sugar-ws-rpc",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "sugar-ws-rpc",
+                "reference": "21fa873194c9e4b14b5122e5b6aef7d7756619f6"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "SugarCraft\\WsRpc\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "SugarCraft\\WsRpc\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Joe Huss",
+                    "email": "detain@interserver.net",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "WebSocket RPC transport for SugarCraft: a request/response channel with server-push frames over a WebSocket connection, for bundles and hosts that talk to a remote SugarCraft peer.",
+            "homepage": "https://github.com/sugarcraft/sugar-ws-rpc",
+            "keywords": [
+                "json-rpc",
+                "rpc",
+                "sugarcraft",
+                "transport",
+                "tui",
+                "websocket"
+            ],
+            "support": {
+                "issues": "https://github.com/sugarcraft/sugar-ws-rpc/issues",
+                "source": "https://github.com/sugarcraft/sugar-ws-rpc",
+                "docs": "https://sugarcraft.github.io/lib/sugar-ws-rpc.html"
             },
             "transport-options": {
                 "symlink": true,
@@ -7500,16 +8496,16 @@
         },
         {
             "name": "symfony/filesystem",
-            "version": "v7.4.21",
+            "version": "v7.4.25",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/filesystem.git",
-                "reference": "fd0e3462be6d32a0d130e8423e4940a7688162d8"
+                "reference": "c6adf2262feb9e08ba64632d2703987c24555e0d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/filesystem/zipball/fd0e3462be6d32a0d130e8423e4940a7688162d8",
-                "reference": "fd0e3462be6d32a0d130e8423e4940a7688162d8",
+                "url": "https://api.github.com/repos/symfony/filesystem/zipball/c6adf2262feb9e08ba64632d2703987c24555e0d",
+                "reference": "c6adf2262feb9e08ba64632d2703987c24555e0d",
                 "shasum": ""
             },
             "require": {
@@ -7546,7 +8542,7 @@
             "description": "Provides basic utilities for the filesystem",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/filesystem/tree/v7.4.21"
+                "source": "https://github.com/symfony/filesystem/tree/v7.4.25"
             },
             "funding": [
                 {
@@ -7566,7 +8562,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-06T20:05:19+00:00"
+            "time": "2026-11-27T10:49:08+00:00"
         },
         {
             "name": "symfony/polyfill-ctype",
@@ -8232,16 +9228,16 @@
         },
         {
             "name": "symfony/yaml",
-            "version": "v7.4.21",
+            "version": "v7.4.25",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/yaml.git",
-                "reference": "044907929c7999814378be22da34722c7a86bad4"
+                "reference": "539dd469c25466d7225d6cadac1795201c9cf454"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/yaml/zipball/044907929c7999814378be22da34722c7a86bad4",
-                "reference": "044907929c7999814378be22da34722c7a86bad4",
+                "url": "https://api.github.com/repos/symfony/yaml/zipball/539dd469c25466d7225d6cadac1795201c9cf454",
+                "reference": "539dd469c25466d7225d6cadac1795201c9cf454",
                 "shasum": ""
             },
             "require": {
@@ -8284,7 +9280,7 @@
             "description": "Loads and dumps YAML files",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/yaml/tree/v7.4.21"
+                "source": "https://github.com/symfony/yaml/tree/v7.4.25"
             },
             "funding": [
                 {
@@ -8304,7 +9300,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-12T12:34:30+00:00"
+            "time": "2026-11-27T13:07:44+00:00"
         },
         {
             "name": "voryx/event-loop",
@@ -8668,6 +9664,7 @@
         "sugarcraft/candy-code-web": 20,
         "sugarcraft/candy-codeshot": 20,
         "sugarcraft/candy-codetime": 20,
+        "sugarcraft/candy-discord": 20,
         "sugarcraft/candy-files": 20,
         "sugarcraft/candy-flappy": 20,
         "sugarcraft/candy-gifview": 20,
@@ -8678,6 +9675,7 @@
         "sugarcraft/candy-mail": 20,
         "sugarcraft/candy-mdview": 20,
         "sugarcraft/candy-minesweeper": 20,
+        "sugarcraft/candy-msteams": 20,
         "sugarcraft/candy-scriptui": 20,
         "sugarcraft/candy-sql": 20,
         "sugarcraft/candy-ssh-launcher": 20,
@@ -8691,7 +9689,10 @@
         "sugarcraft/sugar-cellbuffer": 20,
         "sugarcraft/sugar-charts": 20,
         "sugarcraft/sugar-cli": 20,
+        "sugarcraft/sugar-clipboard": 20,
+        "sugarcraft/sugar-codec": 20,
         "sugarcraft/sugar-colorprofile": 20,
+        "sugarcraft/sugar-constraints": 20,
         "sugarcraft/sugar-core": 20,
         "sugarcraft/sugar-dashboard": 20,
         "sugarcraft/sugar-datepicker": 20,
@@ -8701,7 +9702,10 @@
         "sugarcraft/sugar-forms": 20,
         "sugarcraft/sugar-fuzzy": 20,
         "sugarcraft/sugar-gallery": 20,
+        "sugarcraft/sugar-ignore": 20,
         "sugarcraft/sugar-image": 20,
+        "sugarcraft/sugar-input": 20,
+        "sugarcraft/sugar-jwt": 20,
         "sugarcraft/sugar-log": 20,
         "sugarcraft/sugar-markdown": 20,
         "sugarcraft/sugar-mcp-client": 20,
@@ -8710,9 +9714,13 @@
         "sugarcraft/sugar-navstack": 20,
         "sugarcraft/sugar-overlay": 20,
         "sugarcraft/sugar-panels": 20,
+        "sugarcraft/sugar-plugin-installer": 20,
+        "sugarcraft/sugar-plugins": 20,
         "sugarcraft/sugar-pty": 20,
         "sugarcraft/sugar-quickpick": 20,
         "sugarcraft/sugar-readline": 20,
+        "sugarcraft/sugar-releases": 20,
+        "sugarcraft/sugar-serve-protocol": 20,
         "sugarcraft/sugar-spring": 20,
         "sugarcraft/sugar-ssh-server": 20,
         "sugarcraft/sugar-style": 20,
@@ -8722,7 +9730,8 @@
         "sugarcraft/sugar-treelist": 20,
         "sugarcraft/sugar-video": 20,
         "sugarcraft/sugar-vterm": 20,
-        "sugarcraft/sugar-widgets": 20
+        "sugarcraft/sugar-widgets": 20,
+        "sugarcraft/sugar-ws-rpc": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
