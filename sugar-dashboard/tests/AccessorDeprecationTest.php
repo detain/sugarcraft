@@ -48,13 +48,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Pins the accessor-deprecation era (2026-10-24, ruling 3b).
+ * Pins the accessor-deprecation era (2026-10-24, ruling 3b) and its
+ * close (lane C1, 2.0 legacy-surface cleanup, 2026-12-09).
  *
- * Every swept legacy get*() accessor must stay a byte-identical BC
- * forwarder to its bare twin until v2.0.0 (REMOVED-IN: 2.0.0): the
- * provider legs pin runtime equality per pair, the structural pins
- * assert the forwarder shape, the docblock markers, and that the
- * census agrees with the README Accessor-deprecation table.
+ * The 88 swept legacy get*() forwarders are GONE. The roster is kept
+ * as a regression pin so no pair can re-grow: the BC legs now assert
+ * the forwarder is removed while the bare twin remains and answers,
+ * the src/ census must find zero MARKED get*() forwarders, and the
+ * README Accessor-deprecation table must be absent. The four non-get
+ * deprecated holdovers (copyGrids, resetPreviousFrame, Stopwatch and
+ * Timer withElapsed) belong to the P3-12 pass, not to this guard —
+ * the scans here stay get*-scoped on purpose.
  */
 final class AccessorDeprecationTest extends TestCase
 {
@@ -214,57 +218,44 @@ final class AccessorDeprecationTest extends TestCase
     }
 
     /**
-     * BC leg: the deprecated name must return exactly what the bare
-     * twin returns, on the same object, with the same arguments.
+     * Removal leg: the deprecated spelling is gone; the bare twin
+     * remains as the only public accessor under the root name.
      *
      * @param class-string $class
      * @param list<mixed> $args
      */
     #[DataProvider('deprecatedAccessors')]
-    public function testTheDeprecatedForwarderMatchesTheBareTwin(string $class, string $legacy, string $bare, array $args): void
+    public function testTheDeprecatedForwardersAreGoneAndBareTwinsRemain(string $class, string $legacy, string $bare, array $args): void
     {
         $object = self::fixture($class);
+        $this->assertFalse(
+            method_exists($object, $legacy),
+            $class . '::' . $legacy . '() must stay removed by the 2.0 legacy-surface cleanup'
+        );
         $this->assertTrue(method_exists($object, $bare), $class . "::" . $bare . "() must exist");
-        $this->assertEquals($object->{$bare}(...$args), $object->{$legacy}(...$args));
     }
 
     /**
-     * Structural leg: every swept forwarder is a one-line return
-     * statement carrying the @deprecated + REMOVED-IN markers and
-     * naming its bare twin in the docblock.
+     * Behaviour leg: the bare twin answers on a real fixture, so the
+     * cleanup moved no behaviour — and reflecting the legacy name on
+     * the class must now fail.
      *
      * @param class-string $class
+     * @param list<mixed> $args
      */
     #[DataProvider('deprecatedAccessors')]
-    public function testEverySweptForwarderCarriesMarkersAndSingleReturn(string $class, string $legacy, string $bare, array $args): void
+    public function testTheBareTwinAnswersAndTheForwarderCannotBeReflected(string $class, string $legacy, string $bare, array $args): void
     {
-        $method = new \ReflectionMethod($class, $legacy);
-        $doc = (string) $method->getDocComment();
-        $this->assertStringContainsString('@deprecated', $doc);
-        $this->assertStringContainsString(self::MARKER, $doc);
-        $this->assertStringContainsString('{@see self::' . $bare . '()}', $doc);
-        $this->assertTrue($method->isPublic());
-        $lines = array_slice(
-            file($method->getFileName()),
-            $method->getStartLine() - 1,
-            $method->getEndLine() - $method->getStartLine() + 1
-        );
-        $this->assertCount(1, $lines, $class . '::' . $legacy . ' must be a single-line forwarder');
-        $this->assertMatchesRegularExpression(
-            '/public function ' . preg_quote($legacy, '/') . '\(.*\)[^{]*\{ return \$this->' . preg_quote($bare, '/') . '\((\$\w+(, \$\w+)*)?\); \}\s*$/',
-            $lines[0]
-        );
-        $bareMethod = new \ReflectionMethod($class, $bare);
-        $this->assertTrue($bareMethod->isPublic());
-        $this->assertStringNotContainsString(self::MARKER, (string) $bareMethod->getDocComment());
-        $this->assertSame($method->getNumberOfParameters(), $bareMethod->getNumberOfParameters());
-        $this->assertSame((string) $method->getReturnType(), (string) $bareMethod->getReturnType());
+        $object = self::fixture($class);
+        $object->{$bare}(...$args);
+        $this->expectException(\ReflectionException::class);
+        new \ReflectionMethod($class, $legacy);
     }
 
     /**
-     * Census legs: discovery-first scan of src/ must find exactly the
-     * pairs under test, and the README Accessor-deprecation table must
-     * list the same 89 renames (nothing added, nothing dropped).
+     * Census legs: the discovery-first scan of src/ must find zero
+     * MARKED get*() forwarders, and the README must no longer carry
+     * the Accessor-deprecation table.
      */
     public function testTheSrcCensusFindsExactlyTheTestedPairs(): void
     {
@@ -307,43 +298,21 @@ final class AccessorDeprecationTest extends TestCase
                 $found[] = basename($file->getFilename(), '.php') . '::' . $name;
             }
         }
-        $expected = [];
-        foreach (self::deprecatedAccessors() as $key => [$class, $legacy]) {
-            $expected[] = substr($class, (int) strrpos($class, '\\') + 1) . '::' . $legacy;
-        }
         sort($found);
-        sort($expected);
-        $this->assertSame($expected, $found, 'src/ census drifted from the tested pairs');
-        // D-133 (2026-11-14) retired Address, dropping the roster 89 -> 88.
-        $this->assertCount(88, $found);
+        // The 2.0 legacy-surface cleanup (lane C1) deleted every MARKED
+        // get*() forwarder; only the four non-get P3-12 holdovers still
+        // carry the REMOVED-IN marker, and this scan is get*-scoped.
+        $this->assertSame([], $found, 'no MARKED get*() forwarder may survive the 2.0 cleanup');
     }
 
     public function testTheReadmeTableAgreesWithTheSrcCensus(): void
     {
         $readme = (string) file_get_contents(\dirname(__DIR__) . '/README.md');
-        $section = (string) preg_split('/^## /m', $readme, -1, PREG_SPLIT_NO_EMPTY)[
-            array_key_first(array_filter(
-                preg_split('/^## /m', $readme, -1, PREG_SPLIT_NO_EMPTY),
-                static fn (string $s): bool => str_starts_with($s, 'Accessor deprecation')
-            ))
-        ];
-        preg_match_all(
-            '/^\| `[^`]*` \| `(?P<class>[^`]+)` \| `(?P<legacy>get[A-Za-z]+)\(\)` \| `(?P<bare>[a-z][A-Za-z]+)\(\)` \|$/m',
-            $section,
-            $rows,
-            PREG_SET_ORDER
+        $this->assertStringNotContainsString(
+            '## Accessor deprecation',
+            $readme,
+            'the Accessor-deprecation table section must be removed with its 88 forwarders'
         );
-        // D-133 (2026-11-14) retired Address, dropping the roster 89 -> 88.
-        $this->assertCount(88, $rows, 'README Accessor-deprecation table must list exactly the swept pairs');
-        $tabled = [];
-        foreach ($rows as $row) {
-            $tabled[$row['class'] . '::' . $row['legacy']] = $row['bare'];
-        }
-        foreach (self::deprecatedAccessors() as [$class, $legacy, $bare]) {
-            $short = substr($class, (int) strrpos($class, '\\') + 1);
-            $this->assertArrayHasKey($short . '::' . $legacy, $tabled);
-            $this->assertSame($bare, $tabled[$short . '::' . $legacy]);
-        }
     }
 
     /**

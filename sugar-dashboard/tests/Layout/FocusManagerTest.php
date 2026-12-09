@@ -55,7 +55,7 @@ final class FocusManagerTest extends TestCase
     public function testInitialFocusedIdIsNull(): void
     {
         $fm = new FocusManager('root');
-        $this->assertNull($fm->getFocusedId());
+        $this->assertNull($fm->focusedId());
     }
 
     public function testInitialRootIsNotFocusedDespiteBeingRegistered(): void
@@ -73,7 +73,7 @@ final class FocusManagerTest extends TestCase
     public function testFocusSetsFocusedIdAndIsFocused(): void
     {
         $fm = (new FocusManager('root'))->focus('root');
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
         $this->assertTrue($fm->isFocused('root'));
     }
 
@@ -82,27 +82,27 @@ final class FocusManagerTest extends TestCase
         $original = new FocusManager('root');
         $focused = $original->focus('root');
         $this->assertNotSame($original, $focused);
-        $this->assertNull($original->getFocusedId());
+        $this->assertNull($original->focusedId());
     }
 
     public function testFocusCoercesIntId(): void
     {
         $fm = (new FocusManager('root'))->register(42)->focus(42);
-        $this->assertSame('42', $fm->getFocusedId());
+        $this->assertSame('42', $fm->focusedId());
         $this->assertTrue($fm->isFocused('42'));
     }
 
     public function testBlurClearsFocusWhenBlurringTheFocusedId(): void
     {
         $fm = (new FocusManager('root'))->focus('a')->blur('a');
-        $this->assertNull($fm->getFocusedId());
+        $this->assertNull($fm->focusedId());
         $this->assertFalse($fm->isFocused('a'));
     }
 
     public function testBlurOfAnotherIdLeavesFocusIntact(): void
     {
         $fm = (new FocusManager('root'))->register('a')->focus('a')->blur('root');
-        $this->assertSame('a', $fm->getFocusedId());
+        $this->assertSame('a', $fm->focusedId());
         $this->assertTrue($fm->isFocused('a'));
     }
 
@@ -128,19 +128,19 @@ final class FocusManagerTest extends TestCase
     public function testRegisterDoesNotChangeFocusedId(): void
     {
         $fm = (new FocusManager('root'))->focus('root')->register('a');
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     public function testUnregisterFocusedIdClearsFocus(): void
     {
         $fm = (new FocusManager('root'))->register('a')->focus('a')->unregister('a');
-        $this->assertNull($fm->getFocusedId());
+        $this->assertNull($fm->focusedId());
     }
 
     public function testUnregisterNonFocusedIdLeavesFocusIntact(): void
     {
         $fm = (new FocusManager('root'))->register('a')->focus('root')->unregister('a');
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -150,36 +150,36 @@ final class FocusManagerTest extends TestCase
     public function testFocusNextFromNullFocusesFirstRegistered(): void
     {
         $fm = $this->withPanels()->focusNext();
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     public function testFocusNextAdvancesThroughRegistrationOrder(): void
     {
         $fm = $this->withPanels()->focus('root');
         $fm = $fm->focusNext();
-        $this->assertSame('a', $fm->getFocusedId());
+        $this->assertSame('a', $fm->focusedId());
         $fm = $fm->focusNext();
-        $this->assertSame('b', $fm->getFocusedId());
+        $this->assertSame('b', $fm->focusedId());
         $fm = $fm->focusNext();
-        $this->assertSame('c', $fm->getFocusedId());
+        $this->assertSame('c', $fm->focusedId());
     }
 
     public function testFocusNextWrapsPastTheEnd(): void
     {
         $fm = $this->withPanels()->focus('c')->focusNext();
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     public function testFocusNextOnSingleElementStaysOnIt(): void
     {
         $fm = (new FocusManager('root'))->focus('root')->focusNext();
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     public function testFocusNextFromNullOnSingleElementFocusesIt(): void
     {
         $fm = (new FocusManager('root'))->focusNext();
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -189,28 +189,28 @@ final class FocusManagerTest extends TestCase
     public function testFocusPreviousFromNullFocusesLastRegistered(): void
     {
         $fm = $this->withPanels()->focusPrevious();
-        $this->assertSame('c', $fm->getFocusedId());
+        $this->assertSame('c', $fm->focusedId());
     }
 
     public function testFocusPreviousStepsBackwards(): void
     {
         $fm = $this->withPanels()->focus('b');
         $fm = $fm->focusPrevious();
-        $this->assertSame('a', $fm->getFocusedId());
+        $this->assertSame('a', $fm->focusedId());
         $fm = $fm->focusPrevious();
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     public function testFocusPreviousWrapsPastTheStart(): void
     {
         $fm = $this->withPanels()->focus('root')->focusPrevious();
-        $this->assertSame('c', $fm->getFocusedId());
+        $this->assertSame('c', $fm->focusedId());
     }
 
     public function testFocusPreviousOnSingleElementStaysOnIt(): void
     {
         $fm = (new FocusManager('root'))->focus('root')->focusPrevious();
-        $this->assertSame('root', $fm->getFocusedId());
+        $this->assertSame('root', $fm->focusedId());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -221,14 +221,14 @@ final class FocusManagerTest extends TestCase
     {
         $fm = (new FocusManager('root'))->unregister('root');
         $next = $fm->focusNext();
-        $this->assertNull($next->getFocusedId());
+        $this->assertNull($next->focusedId());
     }
 
     public function testFocusPreviousOnEmptySetIsANoOp(): void
     {
         $fm = (new FocusManager('root'))->unregister('root');
         $prev = $fm->focusPrevious();
-        $this->assertNull($prev->getFocusedId());
+        $this->assertNull($prev->focusedId());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -341,7 +341,7 @@ final class FocusManagerTest extends TestCase
 
         $restored = (new FocusManager('root'))->restoreState($persistence, $path);
 
-        $this->assertSame('b', $restored->getFocusedId());
+        $this->assertSame('b', $restored->focusedId());
         $this->assertTrue($restored->isFocused('b'));
     }
 
@@ -355,9 +355,9 @@ final class FocusManagerTest extends TestCase
         $restored = (new FocusManager('root'))->restoreState($persistence, $path);
 
         $restored = $restored->focusNext();
-        $this->assertSame('a', $restored->getFocusedId());
+        $this->assertSame('a', $restored->focusedId());
         $restored = $restored->focusNext();
-        $this->assertSame('b', $restored->getFocusedId());
+        $this->assertSame('b', $restored->focusedId());
     }
 
     public function testRestoreWithNoPersistedStateReturnsSelf(): void

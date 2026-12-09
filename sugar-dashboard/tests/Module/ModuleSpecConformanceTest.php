@@ -13,7 +13,7 @@ use SugarCraft\Dashboard\Module\Module;
 use SugarCraft\Dashboard\Modules\Clock\ClockModule;
 use SugarCraft\Dashboard\Modules\Generic\GenericModule;
 use SugarCraft\Dashboard\Modules\System\SystemModule;
-use SugarCraft\Dashboard\Modules\Uptime\TickMsg as UptimeTickMsg;
+use SugarCraft\Dashboard\Msg\TickMsg as UptimeTickMsg;
 use SugarCraft\Dashboard\Modules\Uptime\UptimeModule;
 use SugarCraft\Dashboard\Msg\TickMsg;
 use SugarCraft\Dashboard\Registry\Registry;

@@ -14,7 +14,7 @@ use SugarCraft\Core\TickRequest;
 use SugarCraft\Dashboard\Module\BoundedCommand;
 use SugarCraft\Dashboard\Modules\Generic\CommandOutputMsg;
 use SugarCraft\Dashboard\Modules\Generic\GenericModule;
-use SugarCraft\Dashboard\Modules\Generic\TickMsg;
+use SugarCraft\Dashboard\Msg\TickMsg;
 
 /**
  * Tests for GenericModule.

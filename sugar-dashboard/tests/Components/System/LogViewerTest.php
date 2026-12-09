@@ -158,7 +158,7 @@ final class LogViewerTest extends TestCase
     public function testFromMessagesWithMultipleEntries(): void
     {
         $viewer = LogViewer::fromMessages(['Msg1', 'Msg2', 'Msg3']);
-        $count = $viewer->getEntryCount();
+        $count = $viewer->entryCount();
 
         $this->assertSame(3, $count);
     }
@@ -188,7 +188,7 @@ final class LogViewerTest extends TestCase
             ['message' => 'Second', 'severity' => LogViewer::Warning],
         ]);
 
-        $this->assertSame(2, $viewer->getEntryCount());
+        $this->assertSame(2, $viewer->entryCount());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -276,8 +276,8 @@ final class LogViewerTest extends TestCase
         $original = LogViewer::new([['message' => 'First', 'severity' => LogViewer::Info]]);
         $updated = $original->withEntry(['message' => 'Second', 'severity' => LogViewer::Error]);
 
-        $this->assertSame(1, $original->getEntryCount());
-        $this->assertSame(2, $updated->getEntryCount());
+        $this->assertSame(1, $original->entryCount());
+        $this->assertSame(2, $updated->entryCount());
     }
 
     public function testWithShowTimestampsReturnsNewInstance(): void

@@ -165,13 +165,13 @@ final class SunburstTest extends TestCase
 
         $parentWithChildren = $parent->withChildren([$child]);
 
-        $this->assertEquals(150.0, $parentWithChildren->getTotalValue());
+        $this->assertEquals(150.0, $parentWithChildren->totalValue());
     }
 
     public function testSunburstSegmentGetTotalValueSingle(): void
     {
         $segment = new SunburstSegment('s1', 'Single', 75);
-        $this->assertEquals(75.0, $segment->getTotalValue());
+        $this->assertEquals(75.0, $segment->totalValue());
     }
 
     public function testMultipleSegmentsRender(): void

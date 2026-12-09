@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Tests\Modules\Uptime;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Msg;
 use SugarCraft\Dashboard\Module\ProcAvailability;
-use SugarCraft\Dashboard\Modules\Uptime\TickMsg;
+use SugarCraft\Dashboard\Msg\TickMsg;
 use SugarCraft\Dashboard\Modules\Uptime\UptimeModule;
 
 /**

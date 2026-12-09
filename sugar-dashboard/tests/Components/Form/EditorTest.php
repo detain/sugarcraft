@@ -46,14 +46,14 @@ final class EditorTest extends TestCase
             $editor = Editor::forFile($path);
 
             // Escape + BEL bytes are gone; the payload text survived whole.
-            $this->assertStringNotContainsString("\x1b", $editor->getContent());
-            $this->assertStringNotContainsString("\x07", $editor->getContent());
-            $this->assertStringContainsString('ALPHABETA', $editor->getContent());
-            $this->assertStringContainsString('GAMMA', $editor->getContent());
+            $this->assertStringNotContainsString("\x1b", $editor->content());
+            $this->assertStringNotContainsString("\x07", $editor->content());
+            $this->assertStringContainsString('ALPHABETA', $editor->content());
+            $this->assertStringContainsString('GAMMA', $editor->content());
 
             // Line and tab structure is preserved: untrusted keeps LF and TAB.
-            $this->assertSame(2, $editor->getLineCount());
-            $this->assertSame("line-two\tend", $editor->getLine(1));
+            $this->assertSame(2, $editor->lineCount());
+            $this->assertSame("line-two\tend", $editor->line(1));
 
             $rendered = $editor->setSize(40, 8)->render();
             $this->assertStringContainsString('ALPHABETAGAMMA', $rendered);
@@ -67,7 +67,7 @@ final class EditorTest extends TestCase
     {
         $editor = Editor::new("a\x1b[31mb");
 
-        $this->assertSame('ab', $editor->getContent());
+        $this->assertSame('ab', $editor->content());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -78,32 +78,32 @@ final class EditorTest extends TestCase
     {
         $editor = Editor::new('Hello World');
 
-        $this->assertSame('Hello World', $editor->getContent());
+        $this->assertSame('Hello World', $editor->content());
     }
 
     public function testEditorWithNullContent(): void
     {
         $editor = Editor::new(null);
 
-        $this->assertSame('', $editor->getContent());
+        $this->assertSame('', $editor->content());
     }
 
     public function testEditorWithEmptyContent(): void
     {
         $editor = Editor::new('');
 
-        $this->assertSame('', $editor->getContent());
-        $this->assertSame(1, $editor->getLineCount());
+        $this->assertSame('', $editor->content());
+        $this->assertSame(1, $editor->lineCount());
     }
 
     public function testEditorMultiLineContent(): void
     {
         $editor = Editor::new("Line 1\nLine 2\nLine 3");
 
-        $this->assertSame(3, $editor->getLineCount());
-        $this->assertSame('Line 1', $editor->getLine(0));
-        $this->assertSame('Line 2', $editor->getLine(1));
-        $this->assertSame('Line 3', $editor->getLine(2));
+        $this->assertSame(3, $editor->lineCount());
+        $this->assertSame('Line 1', $editor->line(0));
+        $this->assertSame('Line 2', $editor->line(1));
+        $this->assertSame('Line 3', $editor->line(2));
     }
 
     public function testEditorGetContent(): void
@@ -111,7 +111,7 @@ final class EditorTest extends TestCase
         $content = "Multi\nLine\nContent";
         $editor = Editor::new($content);
 
-        $this->assertSame($content, $editor->getContent());
+        $this->assertSame($content, $editor->content());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -122,31 +122,31 @@ final class EditorTest extends TestCase
     {
         $editor = Editor::new("First\nSecond\nThird");
 
-        $this->assertSame('First', $editor->getLine(0));
-        $this->assertSame('Second', $editor->getLine(1));
-        $this->assertSame('Third', $editor->getLine(2));
+        $this->assertSame('First', $editor->line(0));
+        $this->assertSame('Second', $editor->line(1));
+        $this->assertSame('Third', $editor->line(2));
     }
 
     public function testGetLineOutOfBounds(): void
     {
         $editor = Editor::new('Single line');
 
-        $this->assertSame('', $editor->getLine(-1));
-        $this->assertSame('', $editor->getLine(100));
+        $this->assertSame('', $editor->line(-1));
+        $this->assertSame('', $editor->line(100));
     }
 
     public function testGetLineCount(): void
     {
         $editor = Editor::new("Line 1\nLine 2\nLine 3");
 
-        $this->assertSame(3, $editor->getLineCount());
+        $this->assertSame(3, $editor->lineCount());
     }
 
     public function testGetLineCountEmptyContent(): void
     {
         $editor = Editor::new('');
 
-        $this->assertSame(1, $editor->getLineCount());
+        $this->assertSame(1, $editor->lineCount());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -157,7 +157,7 @@ final class EditorTest extends TestCase
     {
         $editor = Editor::new('Content');
 
-        [$x, $y] = $editor->getCursorPosition();
+        [$x, $y] = $editor->cursorPosition();
 
         $this->assertSame(0, $x);
         $this->assertSame(0, $y);
@@ -282,7 +282,7 @@ final class EditorTest extends TestCase
         $updated = $editor->withContent('Modified');
 
         $this->assertNotSame($editor, $updated);
-        $this->assertSame('Modified', $updated->getContent());
+        $this->assertSame('Modified', $updated->content());
     }
 
     public function testWithLineNumbersReturnsNewInstance(): void
@@ -344,7 +344,7 @@ final class EditorTest extends TestCase
 
         $editor = Editor::forFile($tmpFile);
 
-        $this->assertStringContainsString('File content', $editor->getContent());
+        $this->assertStringContainsString('File content', $editor->content());
 
         unlink($tmpFile);
     }
@@ -353,7 +353,7 @@ final class EditorTest extends TestCase
     {
         $editor = Editor::forFile('/nonexistent/path/file.txt');
 
-        $this->assertSame('', $editor->getContent());
+        $this->assertSame('', $editor->content());
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -404,8 +404,8 @@ final class EditorTest extends TestCase
         $editor = Editor::new("Original\nContent");
         $modified = $editor->withContent("New\nContent\nHere");
 
-        $this->assertSame('New', $modified->getLine(0));
-        $this->assertSame('Content', $modified->getLine(1));
-        $this->assertSame('Here', $modified->getLine(2));
+        $this->assertSame('New', $modified->line(0));
+        $this->assertSame('Content', $modified->line(1));
+        $this->assertSame('Here', $modified->line(2));
     }
 }

@@ -282,15 +282,6 @@ final class Boxer implements Item, Sizer
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::root()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getRoot(): Node { return $this->root(); }
-
-    /**
      * @return array<string, Item>
      */
     public function modelMap(): array
@@ -298,42 +289,15 @@ final class Boxer implements Item, Sizer
         return $this->modelMap;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::modelMap()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getModelMap(): array { return $this->modelMap(); }
-
     public function width(): int
     {
         return $this->width;
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::width()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getWidth(): int { return $this->width(); }
-
     public function height(): int
     {
         return $this->height;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::height()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getHeight(): int { return $this->height(); }
 
     /**
      * Get the item at a given address.
@@ -344,30 +308,12 @@ final class Boxer implements Item, Sizer
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::item()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getItem(string $address): ?Item { return $this->item($address); }
-
-    /**
      * Get the node at a given address.
      */
     public function node(string $address): ?Node
     {
         return $this->findNode($this->root, $address);
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::node()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getNode(string $address): ?Node { return $this->node($address); }
 
     // ─── Persistence ─────────────────────────────────────────────
 

@@ -70,9 +70,9 @@ final class BufferTest extends TestCase
 
         $this->assertNotSame($original, $modified);
         // Original should be unchanged (empty cell renders as space)
-        $this->assertSame(' ', $original->getCell(0, 0)->rune);
+        $this->assertSame(' ', $original->cell(0, 0)->rune);
         // Modified should have the new cell
-        $this->assertSame('X', $modified->getCell(0, 0)->rune);
+        $this->assertSame('X', $modified->cell(0, 0)->rune);
     }
 
     public function testFillReturnsNewInstance(): void
@@ -82,10 +82,10 @@ final class BufferTest extends TestCase
 
         $this->assertNotSame($original, $modified);
         // Original should be unchanged (empty cells render as space)
-        $this->assertSame(' ', $original->getCell(0, 0)->rune);
+        $this->assertSame(' ', $original->cell(0, 0)->rune);
         // Modified should have the filled cells
-        $this->assertSame('#', $modified->getCell(0, 0)->rune);
-        $this->assertSame('#', $modified->getCell(2, 2)->rune);
+        $this->assertSame('#', $modified->cell(0, 0)->rune);
+        $this->assertSame('#', $modified->cell(2, 2)->rune);
     }
 
     public function testSetStringReturnsNewInstance(): void
@@ -95,10 +95,10 @@ final class BufferTest extends TestCase
 
         $this->assertNotSame($original, $modified);
         // Original should be unchanged
-        $this->assertSame(' ', $original->getCell(0, 0)->rune);
+        $this->assertSame(' ', $original->cell(0, 0)->rune);
         // Modified should have the string
-        $this->assertSame('h', $modified->getCell(0, 0)->rune);
-        $this->assertSame('e', $modified->getCell(1, 0)->rune);
+        $this->assertSame('h', $modified->cell(0, 0)->rune);
+        $this->assertSame('e', $modified->cell(1, 0)->rune);
     }
 
     public function testClearReturnsNewInstance(): void
@@ -109,9 +109,9 @@ final class BufferTest extends TestCase
 
         $this->assertNotSame($original, $cleared);
         // Original should still have the string
-        $this->assertSame('a', $original->getCell(0, 0)->rune);
+        $this->assertSame('a', $original->cell(0, 0)->rune);
         // Cleared should have empty cells
-        $this->assertSame(' ', $cleared->getCell(0, 0)->rune);
+        $this->assertSame(' ', $cleared->cell(0, 0)->rune);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -124,7 +124,7 @@ final class BufferTest extends TestCase
 
         $this->expectException(\OutOfBoundsException::class);
         $this->expectExceptionMessageMatches('/out of bounds/');
-        $buffer->getCell(10, 0);
+        $buffer->cell(10, 0);
     }
 
     public function testGetCellNegativeCoordinatesThrowsException(): void
@@ -132,7 +132,7 @@ final class BufferTest extends TestCase
         $buffer = Buffer::new(3, 3);
 
         $this->expectException(\OutOfBoundsException::class);
-        $buffer->getCell(-1, 0);
+        $buffer->cell(-1, 0);
     }
 
     public function testSetCellOutOfBoundsThrowsException(): void
@@ -150,12 +150,12 @@ final class BufferTest extends TestCase
         $buffer = Buffer::new(3, 3)->setString(0, 0, 'hello');
 
         // Only first 3 characters fit
-        $this->assertSame('h', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('e', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('l', $buffer->getCell(2, 0)->rune);
+        $this->assertSame('h', $buffer->cell(0, 0)->rune);
+        $this->assertSame('e', $buffer->cell(1, 0)->rune);
+        $this->assertSame('l', $buffer->cell(2, 0)->rune);
         // Position beyond width throws OutOfBoundsException
         $this->expectException(\OutOfBoundsException::class);
-        $buffer->getCell(3, 0);
+        $buffer->cell(3, 0);
     }
 
     public function testFillRectExceedingBoundsClipsCorrectly(): void
@@ -165,11 +165,11 @@ final class BufferTest extends TestCase
             ->fill(new Rect(0, 0, 5, 5), new Cell('#', new Style()));
 
         // Should fill all cells within bounds (0,0 through 2,2)
-        $this->assertSame('#', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('#', $buffer->getCell(2, 2)->rune);
+        $this->assertSame('#', $buffer->cell(0, 0)->rune);
+        $this->assertSame('#', $buffer->cell(2, 2)->rune);
         // Position outside height throws
         $this->expectException(\OutOfBoundsException::class);
-        $buffer->getCell(0, 3);
+        $buffer->cell(0, 3);
     }
 
     public function testClearOnEmptyBuffer(): void
@@ -179,8 +179,8 @@ final class BufferTest extends TestCase
 
         // Should return a new instance with all empty cells
         $this->assertNotSame($buffer, $cleared);
-        $this->assertSame(' ', $cleared->getCell(0, 0)->rune);
-        $this->assertSame(' ', $cleared->getCell(2, 2)->rune);
+        $this->assertSame(' ', $cleared->cell(0, 0)->rune);
+        $this->assertSame(' ', $cleared->cell(2, 2)->rune);
     }
 
     public function testSetStringOutOfBoundsReturnsSameInstance(): void
@@ -211,7 +211,7 @@ final class BufferTest extends TestCase
         $buffer = Buffer::new(3, 3)
             ->setCell(1, 1, new Cell('X', new Style()));
 
-        $cell = $buffer->getCell(1, 1);
+        $cell = $buffer->cell(1, 1);
         $this->assertSame('X', $cell->rune);
     }
 
@@ -221,19 +221,19 @@ final class BufferTest extends TestCase
             ->fill(new Rect(1, 1, 3, 3), new Cell('#', new Style()));
 
         // Verify all 9 cells in the 3x3 region (1,1 to 3,3)
-        $this->assertSame('#', $buffer->getCell(1, 1)->rune);
-        $this->assertSame('#', $buffer->getCell(2, 1)->rune);
-        $this->assertSame('#', $buffer->getCell(3, 1)->rune);
-        $this->assertSame('#', $buffer->getCell(1, 2)->rune);
-        $this->assertSame('#', $buffer->getCell(2, 2)->rune);
-        $this->assertSame('#', $buffer->getCell(3, 2)->rune);
-        $this->assertSame('#', $buffer->getCell(1, 3)->rune);
-        $this->assertSame('#', $buffer->getCell(2, 3)->rune);
-        $this->assertSame('#', $buffer->getCell(3, 3)->rune);
+        $this->assertSame('#', $buffer->cell(1, 1)->rune);
+        $this->assertSame('#', $buffer->cell(2, 1)->rune);
+        $this->assertSame('#', $buffer->cell(3, 1)->rune);
+        $this->assertSame('#', $buffer->cell(1, 2)->rune);
+        $this->assertSame('#', $buffer->cell(2, 2)->rune);
+        $this->assertSame('#', $buffer->cell(3, 2)->rune);
+        $this->assertSame('#', $buffer->cell(1, 3)->rune);
+        $this->assertSame('#', $buffer->cell(2, 3)->rune);
+        $this->assertSame('#', $buffer->cell(3, 3)->rune);
 
         // Cells outside should be empty
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
-        $this->assertSame(' ', $buffer->getCell(4, 4)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(4, 4)->rune);
     }
 
     public function testSetStringWritesCellsHorizontally(): void
@@ -241,13 +241,13 @@ final class BufferTest extends TestCase
         $buffer = Buffer::new(10, 3)->setString(0, 0, 'hello');
 
         // Each character should be in its own cell
-        $this->assertSame('h', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('e', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('l', $buffer->getCell(2, 0)->rune);
-        $this->assertSame('l', $buffer->getCell(3, 0)->rune);
-        $this->assertSame('o', $buffer->getCell(4, 0)->rune);
+        $this->assertSame('h', $buffer->cell(0, 0)->rune);
+        $this->assertSame('e', $buffer->cell(1, 0)->rune);
+        $this->assertSame('l', $buffer->cell(2, 0)->rune);
+        $this->assertSame('l', $buffer->cell(3, 0)->rune);
+        $this->assertSame('o', $buffer->cell(4, 0)->rune);
         // Rest should be empty
-        $this->assertSame(' ', $buffer->getCell(5, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(5, 0)->rune);
     }
 
     public function testFillWithStyleIsPreserved(): void
@@ -256,7 +256,7 @@ final class BufferTest extends TestCase
         $buffer = Buffer::new(3, 3)
             ->fill(new Rect(0, 0, 2, 2), new Cell('#', $redStyle));
 
-        $cell = $buffer->getCell(0, 0);
+        $cell = $buffer->cell(0, 0);
         $this->assertSame('#', $cell->rune);
         $this->assertNotNull($cell->style->foreground);
     }
@@ -325,9 +325,9 @@ final class BufferTest extends TestCase
         $source->draw($target);
 
         // Verify target now has source's content
-        $this->assertSame('A', $target->getCell(0, 0)->rune);
-        $this->assertSame('B', $target->getCell(1, 0)->rune);
-        $this->assertSame('C', $target->getCell(2, 1)->rune);
+        $this->assertSame('A', $target->cell(0, 0)->rune);
+        $this->assertSame('B', $target->cell(1, 0)->rune);
+        $this->assertSame('C', $target->cell(2, 1)->rune);
     }
 
     public function testDrawRespectsTargetBounds(): void
@@ -342,7 +342,7 @@ final class BufferTest extends TestCase
         $source->draw($target);
 
         // Only content within target bounds should be drawn
-        $this->assertSame('X', $target->getCell(0, 0)->rune);
+        $this->assertSame('X', $target->cell(0, 0)->rune);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -398,7 +398,7 @@ final class BufferTest extends TestCase
         $redStyle = (new Style())->withForeground(Color::hex('#FF0000'));
         $buffer = Buffer::new(5, 1)->setString(0, 0, 'Hi', $redStyle);
 
-        $cell = $buffer->getCell(0, 0);
+        $cell = $buffer->cell(0, 0);
         $this->assertSame('H', $cell->rune);
         $this->assertNotNull($cell->style->foreground);
     }
@@ -436,12 +436,12 @@ final class BufferTest extends TestCase
             ->fill(new Rect(2, 2, 3, 3), new Cell('B', new Style()));
 
         // First fill with Rect(0,0,1,1) covers 2x2 area: (0,0), (1,0), (0,1), (1,1)
-        $this->assertSame('A', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('A', $buffer->getCell(1, 1)->rune);
+        $this->assertSame('A', $buffer->cell(0, 0)->rune);
+        $this->assertSame('A', $buffer->cell(1, 1)->rune);
         // Second fill with Rect(2,2,3,3) covers (2,2), (3,2), (2,3), (3,3)
-        $this->assertSame('B', $buffer->getCell(2, 2)->rune);
+        $this->assertSame('B', $buffer->cell(2, 2)->rune);
         // Cells between fills should be empty
-        $this->assertSame(' ', $buffer->getCell(1, 2)->rune);
+        $this->assertSame(' ', $buffer->cell(1, 2)->rune);
     }
 
     public function testChainedWithersCreateCorrectFinalState(): void
@@ -452,8 +452,8 @@ final class BufferTest extends TestCase
             ->clear();
 
         // After clear, all cells should be empty
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
-        $this->assertSame(' ', $buffer->getCell(4, 4)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(4, 4)->rune);
     }
     // ═══════════════════════════════════════════════════════════════
     // Moved from tests/Layout/BufferTest.php (D-159 suite consolidation:
@@ -484,50 +484,50 @@ final class BufferTest extends TestCase
     public function testSetStringBasic(): void
     {
         $buffer = Buffer::new(10, 5)->setString(0, 0, 'test');
-        $this->assertSame('t', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('e', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('s', $buffer->getCell(2, 0)->rune);
-        $this->assertSame('t', $buffer->getCell(3, 0)->rune);
+        $this->assertSame('t', $buffer->cell(0, 0)->rune);
+        $this->assertSame('e', $buffer->cell(1, 0)->rune);
+        $this->assertSame('s', $buffer->cell(2, 0)->rune);
+        $this->assertSame('t', $buffer->cell(3, 0)->rune);
     }
 
     public function testSetStringTruncatesAtRightEdge(): void
     {
         $buffer = Buffer::new(3, 3)->setString(0, 0, 'hello');
-        $this->assertSame('h', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('e', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('l', $buffer->getCell(2, 0)->rune);
+        $this->assertSame('h', $buffer->cell(0, 0)->rune);
+        $this->assertSame('e', $buffer->cell(1, 0)->rune);
+        $this->assertSame('l', $buffer->cell(2, 0)->rune);
     }
 
     public function testSetStringAtPosition(): void
     {
         $buffer = Buffer::new(5, 3)->setString(2, 1, 'ab');
-        $this->assertSame('ab', $buffer->getCell(2, 1)->rune . $buffer->getCell(3, 1)->rune);
+        $this->assertSame('ab', $buffer->cell(2, 1)->rune . $buffer->cell(3, 1)->rune);
     }
 
     public function testSetStringOutOfBoundsReturnsSameBuffer(): void
     {
         $buffer = Buffer::new(3, 3)->setString(5, 0, 'test');
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
     }
 
     public function testSetStringNegativeCoordinatesReturnsSameBuffer(): void
     {
         $buffer = Buffer::new(3, 3)->setString(-1, 0, 'test');
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
     }
 
     public function testSetStringYOutOfBoundsReturnsSameBuffer(): void
     {
         $buffer = Buffer::new(3, 3)->setString(0, 10, 'test');
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
     }
 
     public function testSetStringUnicodeCharacters(): void
     {
         $buffer = Buffer::new(3, 3)->setString(0, 0, '日本語');
-        $this->assertSame('日', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('本', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('語', $buffer->getCell(2, 0)->rune);
+        $this->assertSame('日', $buffer->cell(0, 0)->rune);
+        $this->assertSame('本', $buffer->cell(1, 0)->rune);
+        $this->assertSame('語', $buffer->cell(2, 0)->rune);
     }
 
     public function testFillBasic(): void
@@ -535,12 +535,12 @@ final class BufferTest extends TestCase
         $cell = new Cell('#', new Style());
         $buffer = Buffer::new(3, 3)->fill(new Rect(0, 0, 1, 1), $cell);
 
-        $this->assertSame('#', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('#', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('#', $buffer->getCell(0, 1)->rune);
-        $this->assertSame('#', $buffer->getCell(1, 1)->rune);
-        $this->assertSame(' ', $buffer->getCell(2, 0)->rune);
-        $this->assertSame(' ', $buffer->getCell(2, 2)->rune);
+        $this->assertSame('#', $buffer->cell(0, 0)->rune);
+        $this->assertSame('#', $buffer->cell(1, 0)->rune);
+        $this->assertSame('#', $buffer->cell(0, 1)->rune);
+        $this->assertSame('#', $buffer->cell(1, 1)->rune);
+        $this->assertSame(' ', $buffer->cell(2, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(2, 2)->rune);
     }
 
     public function testGetCellNegativeCoordinatesThrowOutOfBounds(): void
@@ -548,13 +548,13 @@ final class BufferTest extends TestCase
         // Moved-leg pin (D-159): negative coordinates are refused too
         $buffer = Buffer::new(3, 3);
         $this->expectException(\OutOfBoundsException::class);
-        $buffer->getCell(-1, 0);
+        $buffer->cell(-1, 0);
     }
 
     public function testGetCellEmptyReturnsDefaultCell(): void
     {
         $buffer = Buffer::new(3, 3);
-        $cell = $buffer->getCell(0, 0);
+        $cell = $buffer->cell(0, 0);
         $this->assertSame(' ', $cell->rune);
     }
 
@@ -565,9 +565,9 @@ final class BufferTest extends TestCase
             ->setString(0, 1, 'def')
             ->clear();
 
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
-        $this->assertSame(' ', $buffer->getCell(0, 1)->rune);
-        $this->assertSame(' ', $buffer->getCell(0, 2)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 1)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 2)->rune);
     }
 
     public function testInnerSizeRoundTripsLandscapeDimensions(): void
@@ -588,9 +588,9 @@ final class BufferTest extends TestCase
             ->setString(1, 0, 'b')
             ->setString(2, 0, 'c');
 
-        $this->assertSame('a', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('b', $buffer->getCell(1, 0)->rune);
-        $this->assertSame('c', $buffer->getCell(2, 0)->rune);
+        $this->assertSame('a', $buffer->cell(0, 0)->rune);
+        $this->assertSame('b', $buffer->cell(1, 0)->rune);
+        $this->assertSame('c', $buffer->cell(2, 0)->rune);
     }
 
     public function testChainedOperations(): void
@@ -601,9 +601,9 @@ final class BufferTest extends TestCase
             ->fill(new Rect(0, 1, 4, 1), $cell)
             ->setString(0, 2, 'world');
 
-        $this->assertSame('h', $buffer->getCell(0, 0)->rune);
-        $this->assertSame('-', $buffer->getCell(0, 1)->rune);
-        $this->assertSame('w', $buffer->getCell(0, 2)->rune);
+        $this->assertSame('h', $buffer->cell(0, 0)->rune);
+        $this->assertSame('-', $buffer->cell(0, 1)->rune);
+        $this->assertSame('w', $buffer->cell(0, 2)->rune);
     }
 
     public function testDrawBox(): void
@@ -616,25 +616,25 @@ final class BufferTest extends TestCase
             ->setString(0, 1, '│   │', new Style())
             ->setString(0, 2, '└───┘', new Style());
 
-        $this->assertSame('┌', $buffer->getCell(0, 0)->rune);
+        $this->assertSame('┌', $buffer->cell(0, 0)->rune);
     }
 
     public function testEmptyStringDoesNotCrash(): void
     {
         $buffer = Buffer::new(5, 5)->setString(0, 0, '');
-        $this->assertSame(' ', $buffer->getCell(0, 0)->rune);
+        $this->assertSame(' ', $buffer->cell(0, 0)->rune);
     }
 
     public function testSingleCharacterString(): void
     {
         $buffer = Buffer::new(5, 5)->setString(2, 2, 'X');
-        $this->assertSame('X', $buffer->getCell(2, 2)->rune);
+        $this->assertSame('X', $buffer->cell(2, 2)->rune);
     }
 
     public function testLargeBuffer(): void
     {
         $buffer = Buffer::new(100, 50)->setString(0, 0, 'test');
-        $this->assertSame('t', $buffer->getCell(0, 0)->rune);
+        $this->assertSame('t', $buffer->cell(0, 0)->rune);
         $this->assertSame(100, $buffer->innerSize()[0]);
         $this->assertSame(50, $buffer->innerSize()[1]);
     }

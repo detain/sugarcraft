@@ -239,19 +239,19 @@ final class CursorTest extends TestCase
     public function testGetCursorCharBlock(): void
     {
         $cursor = Cursor::new()->withStyle(Cursor::Block);
-        $this->assertSame('█', $cursor->getCursorChar());
+        $this->assertSame('█', $cursor->cursorChar());
     }
 
     public function testGetCursorCharUnderline(): void
     {
         $cursor = Cursor::new()->withStyle(Cursor::Underline);
-        $this->assertSame('▁', $cursor->getCursorChar());
+        $this->assertSame('▁', $cursor->cursorChar());
     }
 
     public function testGetCursorCharBar(): void
     {
         $cursor = Cursor::new()->withStyle(Cursor::Bar);
-        $this->assertSame('│', $cursor->getCursorChar());
+        $this->assertSame('│', $cursor->cursorChar());
     }
 
     // ═══════════════════════════════════════════════════════════════

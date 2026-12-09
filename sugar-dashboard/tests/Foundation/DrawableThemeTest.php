@@ -282,7 +282,7 @@ final class DrawableThemeTest extends TestCase
         $this->assertSame('cpu', $themedTile->name());
         $this->assertSame(20, $themedTile->size()->fixedWidth);
 
-        $themedBadge = $themedTile->getContent();
+        $themedBadge = $themedTile->content();
 
         // The themed badge should have different colors
         $origReflection = new \ReflectionClass($badge);

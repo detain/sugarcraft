@@ -11,7 +11,7 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Dashboard\Module\BoundedCommand;
 use SugarCraft\Dashboard\Module\ProcAvailability;
 use SugarCraft\Dashboard\Modules\System\GpuSampleMsg;
-use SugarCraft\Dashboard\Modules\System\RefreshMsg;
+use SugarCraft\Dashboard\Msg\TickMsg as RefreshMsg;
 use SugarCraft\Dashboard\Modules\System\SystemModule;
 
 /**
@@ -114,14 +114,14 @@ final class SystemModuleTest extends TestCase
 
         // First sample only seeds the differential baseline — honest -1.0,
         // not a fake 0.0. The second computes a real percentage.
-        $this->assertSame(ProcAvailability::UNMEASURED, $first->getState()['cpuLoad']);
-        $this->assertGreaterThanOrEqual(0.0, $second->getState()['cpuLoad']);
+        $this->assertSame(ProcAvailability::UNMEASURED, $first->state()['cpuLoad']);
+        $this->assertGreaterThanOrEqual(0.0, $second->state()['cpuLoad']);
 
         // A fresh instance must NOT inherit the first instance's baseline:
         // process-global statics used to leak across modules (and tests).
         $fresh = new SystemModule();
         [$freshFirst] = $fresh->update(new RefreshMsg());
-        $this->assertSame(ProcAvailability::UNMEASURED, $freshFirst->getState()['cpuLoad']);
+        $this->assertSame(ProcAvailability::UNMEASURED, $freshFirst->state()['cpuLoad']);
     }
 
     public function testViewReturnsNonEmptyString(): void
@@ -160,7 +160,7 @@ final class SystemModuleTest extends TestCase
         [$nextModule] = $module->update($msg);
 
         // The updated module should have some state
-        $state = $nextModule->getState();
+        $state = $nextModule->state();
         $this->assertIsArray($state);
     }
 
@@ -225,7 +225,7 @@ final class SystemModuleTest extends TestCase
         $module = new SystemModule();
         [$first] = $module->update(new RefreshMsg());
         [$second] = $first->update(new RefreshMsg());
-        $state = $second->getState();
+        $state = $second->state();
 
         // Percentages carry the negative sentinel (GPU's in-class precedent)…
         $this->assertSame(-1.0, $state['cpuLoad']);
@@ -284,7 +284,7 @@ final class SystemModuleTest extends TestCase
         $this->assertMatchesRegularExpression('/^MEM +\d+% [█░]{70}$/mu', $view);
         $this->assertStringNotContainsString('n/a', $view);
 
-        $state = $third->getState();
+        $state = $third->state();
         $this->assertGreaterThanOrEqual(0.0, $state['cpuLoad']);
         $this->assertGreaterThanOrEqual(0.0, $state['memLoad']);
         // The CPU series only counts samples after the baseline seed, so a

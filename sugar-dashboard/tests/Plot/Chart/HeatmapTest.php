@@ -168,7 +168,7 @@ final class HeatmapTest extends TestCase
     public function testGetDataDimensions(): void
     {
         $heatmap = Heatmap::new([[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]);
-        [$rows, $cols] = $heatmap->getDataDimensions();
+        [$rows, $cols] = $heatmap->dataDimensions();
 
         $this->assertSame(3, $rows);
         $this->assertSame(2, $cols);
@@ -177,7 +177,7 @@ final class HeatmapTest extends TestCase
     public function testGetMinValue(): void
     {
         $heatmap = Heatmap::new([[0.1, 0.5], [0.3, 0.9]]);
-        $min = $heatmap->getMinValue();
+        $min = $heatmap->minValue();
 
         $this->assertSame(0.1, $min);
     }
@@ -185,7 +185,7 @@ final class HeatmapTest extends TestCase
     public function testGetMaxValue(): void
     {
         $heatmap = Heatmap::new([[0.1, 0.5], [0.3, 0.9]]);
-        $max = $heatmap->getMaxValue();
+        $max = $heatmap->maxValue();
 
         $this->assertSame(0.9, $max);
     }
@@ -300,7 +300,7 @@ final class HeatmapTest extends TestCase
     public function testSampleHasCorrectDimensions(): void
     {
         $heatmap = Heatmap::sample(3, 4);
-        [$rows, $cols] = $heatmap->getDataDimensions();
+        [$rows, $cols] = $heatmap->dataDimensions();
 
         $this->assertSame(3, $rows);
         $this->assertSame(4, $cols);
