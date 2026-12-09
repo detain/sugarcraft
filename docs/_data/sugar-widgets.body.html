@@ -154,19 +154,11 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
     <p>Components are styled through <code>sugar-style</code> values. <code>Help\Styles::uniform(Style $s)</code> gives every part of the help line the same style. <code>Table::withStyles()</code> takes a <code>Table\Styles</code> set, and <code>Table::withUnfocusedSelection(?Style)</code> sets the muted style drawn on the cursor row while the table is blurred. <code>null</code> restores the default dim.</p>
 
     <h3 style="margin-top: 32px;">Examples</h3>
-    <p><code>examples/</code> holds 17 files, one per component, plus a timer that runs on a real event loop. Each runs with <code>php examples/&lt;name&gt;.php</code>.</p>
+    <p><code>examples/</code> holds 9 files, one per component, plus a timer that runs on a real event loop. Each runs with <code>php examples/&lt;name&gt;.php</code>.</p>
     <ul>
-      <li><code>spinner.php</code>: Runs every spinner style for a short time each.</li>
-      <li><code>text-input.php</code>: Every TextInput state side by side: empty with a placeholder, and the others.</li>
-      <li><code>text-input-enhanced.php</code>: The enhanced TextInput features, including custom placeholder styling.</li>
-      <li><code>text-area.php</code>: A static snapshot of the multi-line text area.</li>
-      <li><code>item-list.php</code>: A scrollable list with a title and a selection.</li>
       <li><code>table.php</code>: A styled table with headers, rows and custom styling.</li>
       <li><code>tree.php</code>: The tree component.</li>
-      <li><code>viewport.php</code>: A scrollable region rendered at three Y offsets.</li>
-      <li><code>file-picker.php</code>: The file picker over a known directory.</li>
       <li><code>progress.php</code>: An animated bar from 0% to 100%, then a static showcase.</li>
-      <li><code>cursor.php</code>: The cursor in each of its three modes.</li>
       <li><code>help.php</code>: The short and full help views built from a sample set of bindings.</li>
       <li><code>paginator.php</code>: Dot-style and Arabic-style pagination at three positions.</li>
       <li><code>stopwatch.php</code>: Starts the stopwatch, lets it tick, then shows the elapsed time.</li>
@@ -242,31 +234,6 @@ $bottom = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('bottom');
         <p class="lede">VHS-recorded GIFs of every example shipped with the library. Regenerated automatically on every push that touches the source.</p>
         <div class="demo-grid">
             <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/spinners.gif" alt="Spinner gallery">
-                <h3>Spinner gallery</h3>
-                <span class="demo-caption">All 12 spinner styles ticking in parallel.</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/text-input.gif" alt="TextInput">
-                <h3>TextInput</h3>
-                <span class="demo-caption">Single-line input with autocomplete + placeholder.</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/text-input-enhanced.gif" alt="text-input-enhanced">
-                <h3>Enhanced TextInput</h3>
-                <span class="demo-caption">Custom placeholder styling, prefix and suffix variants.</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/text-area.gif" alt="TextArea">
-                <h3>TextArea</h3>
-                <span class="demo-caption">Multi-line editor with line numbers + soft-wrap.</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/item-list.gif" alt="ItemList">
-                <h3>ItemList</h3>
-                <span class="demo-caption">Filterable scrollable list with status messages.</span>
-            </div>
-            <div class="demo-card">
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/table.gif" alt="Table">
                 <h3>Table</h3>
                 <span class="demo-caption">Selectable data table with per-cell styleFunc + sort/filter/pagination.</span>
@@ -275,16 +242,6 @@ $bottom = $template-&gt;withLabels(['Logs', 'Stats'])-&gt;withZoneKey('bottom');
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/tree.gif" alt="Tree">
                 <h3>Tree</h3>
                 <span class="demo-caption">Interactive tree — cursor, expand / collapse, scroll.</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/viewport.gif" alt="Viewport">
-                <h3>Viewport</h3>
-                <span class="demo-caption">Scrollable text region with mouse wheel + scrollbar.</span>
-            </div>
-            <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/file-picker.gif" alt="FilePicker">
-                <h3>FilePicker</h3>
-                <span class="demo-caption">Directory browser with icons + size + sort.</span>
             </div>
             <div class="demo-card">
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-widgets/.vhs/progress.gif" alt="Progress">

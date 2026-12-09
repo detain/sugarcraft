@@ -14,7 +14,7 @@
 <!-- BADGES:END -->
 
 
-![spinners](.vhs/spinners.gif)
+![table](.vhs/table.gif)
 
 sugar-widgets — TUI components for PHP 8.3+: 15 first-party components (Table, Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button, Rule, Disclosure, CollapsibleList, Confirm, Menu), two btop-derived render helpers (`Input\TextEdit`, `Menu\OptionRow`), and the pure `Window::around` scroll-window helper — including the interactive `Tree` and per-cell `Table::styleFunc(...)`.
 
@@ -318,45 +318,6 @@ echo $ti->view();
 // $ > Enter command… <   (the built-in '> ' prompt precedes the dim placeholder;
 //   once focused the placeholder is replaced by the reverse-video block cursor)
 ```
-
-## TextInput — ValidateOn and restrict
-
-`TextInput` supports deferred and filtered validation via the builders below:
-
-### ValidateOn timing control
-
-```php
-use SugarCraft\Forms\TextInput\{TextInput, ValidateOn};
-
-$ti = TextInput::new()
-    ->withValidateOn(ValidateOn::Blur);   // validate when focus leaves
-```
-
-| Case | When validation fires |
-|------|-----------------------|
-| `ValidateOn::None` | On every edit (default — immediate, like `Change`; nothing is deferred) |
-| `ValidateOn::Blur` | When the input loses focus |
-| `ValidateOn::Change` | On every keystroke |
-| `ValidateOn::Submit` | Only on `Enter` keypress |
-
-### Keystroke filter (restrict)
-
-```php
-use SugarCraft\Forms\TextInput\TextInput;
-
-// Accept only digits
-$numeric = TextInput::new()->withRestrict('[0-9]');
-
-// Accept alphanumeric only
-$alphanum = TextInput::new()->withRestrict('[a-zA-Z0-9]');
-```
-
-### TextInput notable builders
-
-| Method | What it does |
-|--------|--------------|
-| `withValidateOn(ValidateOn $timing)` | Set validation timing — `None` (default) and `Change` validate on every edit; `Blur` / `Submit` defer |
-| `withRestrict(string $pattern)` | Set a PCRE regex — only matching characters are accepted (no delimiters) |
 
 ## Table — multi-column sort
 
@@ -763,21 +724,9 @@ The three `Program`-driven demos (Tabs, Timer loop, Tree) refuse fast
 with exit 1 when stdin is not a TTY (CI/cron/piped runs); the rest are
 plain scripts that render and exit.
 
-### Cursor
-
-![cursor](.vhs/cursor.gif)
-
-### File picker
-
-![file-picker](.vhs/file-picker.gif)
-
 ### Help
 
 ![help](.vhs/help.gif)
-
-### Item list
-
-![item-list](.vhs/item-list.gif)
 
 ### Paginator
 
@@ -786,10 +735,6 @@ plain scripts that render and exit.
 ### Progress
 
 ![progress](.vhs/progress.gif)
-
-### Spinners
-
-![spinners](.vhs/spinners.gif)
 
 ### Stopwatch
 
@@ -803,18 +748,6 @@ plain scripts that render and exit.
 
 ![tabs](.vhs/tabs.gif)
 
-### Text area
-
-![text-area](.vhs/text-area.gif)
-
-### Text input
-
-![text-input](.vhs/text-input.gif)
-
-### Text input (enhanced)
-
-![text-input-enhanced](.vhs/text-input-enhanced.gif)
-
 ### Timer
 
 ![timer](.vhs/timer.gif)
@@ -826,10 +759,6 @@ For a tick-driven countdown on a real event loop — the
 ### Tree
 
 ![tree](.vhs/tree.gif)
-
-### Viewport
-
-![viewport](.vhs/viewport.gif)
 
 ## Related
 

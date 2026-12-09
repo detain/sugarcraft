@@ -166,17 +166,6 @@ final class DocumentedApiTest extends TestCase
         self::assertStringNotContainsString('<td>Create progress bar</td>', $body);
     }
 
-    public function testViewportTakesDimensionsNotContent(): void
-    {
-        $factory = new \ReflectionMethod(\SugarCraft\Forms\Viewport\Viewport::class, 'new');
-        $params = $factory->getParameters();
-        self::assertCount(2, $params);
-        self::assertSame('width', $params[0]->getName());
-        self::assertSame(80, $params[0]->getDefaultValue());
-        self::assertSame('height', $params[1]->getName());
-        self::assertSame(24, $params[1]->getDefaultValue());
-        self::assertTrue(method_exists(\SugarCraft\Forms\Viewport\Viewport::class, 'setContent'));
-    }
 
     public function testProgressFactoryAcceptsTheDocumentedRatio(): void
     {
