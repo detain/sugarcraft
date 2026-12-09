@@ -20,8 +20,8 @@ final class TextPromptFluentOrderTest extends TestCase
 {
     private static function textCursor(TextPrompt $p): int
     {
-        $property = new \ReflectionProperty(TextPrompt::class, 'cursor');
-        return $property->getValue($p);
+        $property = new \ReflectionProperty(TextPrompt::class, 'line');
+        return $property->getValue($p)->caret();
     }
 
     public function testDefaultFirstNowClampsLikeLimitFirst(): void

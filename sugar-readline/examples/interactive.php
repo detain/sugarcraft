@@ -28,10 +28,11 @@ echo "Paste: select text and paste (bracketed paste mode)\n";
 echo "Type 'quit' to exit.\n\n";
 
 // Raw-mode handling is the library's job: Readline::interactive() around
-// each run captures the `stty -g` snapshot, flips -icanon -echo -isig -ixon
-// for the duration (Ctrl+C and Ctrl+S must arrive as ordinary bytes — the
-// README's "Terminal mode" section explains why each flag is load-bearing),
-// and restores on every exit path, shutdown backstop included. Passing the
+// each run flips the terminal through sugar-core's `Tty` facade — raw mode
+// in-process (ICANON/ECHO/ISIG/IXON cleared), Ctrl+C and Ctrl+S must arrive
+// as ordinary bytes — the README's "Terminal mode" section explains why each
+// flag is load-bearing — and it restores on every exit path, shutdown backstop
+// included. Passing the
 // configured $readline keeps the owned STDIN pump — and its already-decoded
 // trailing bytes — alive between iterations.
 
