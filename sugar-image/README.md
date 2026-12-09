@@ -356,8 +356,10 @@ they decode or fetch:
   alpha 254 stays 254. It returns `null` for anything it declines: a non-PNG
   prefix, a malformed or CRC-failing stream, 16-bit or interlaced data, an
   image over `$maxPixels` (default: the 50 MP `ImageSource` cap), or an image
-  whose inflated scanlines exceed 64 MiB (`PngPixels::MAX_RAW_BYTES`). The
-  second limit is what declines a 4096² RGBA frame.
+  whose inflated scanlines or 4-byte-per-pixel RGBA output exceed 64 MiB
+  (`PngPixels::MAX_RAW_BYTES`). The scanline limit is what declines a 4096²
+  RGBA frame; the output limit is what declines a gray, gray+alpha or palette
+  still past 4096², whose RGBA expansion would otherwise exhaust `memory_limit`.
 
   The decode runs synchronously in pure PHP and its cost grows linearly with
   the pixel count: about 3.4 s for a 1000×1000 RGBA still and about 14 s for
@@ -650,6 +652,16 @@ environment-only Kitty claim is reported unconfirmed, never true (see below).
 `Mosaic::fromModeString('auto', false)` routes the `auto` mode through it.
 The answer is the env stage of `Detect::probe()`; a DA1 sixel promotion, a
 tmux feature veto and the OSC colour queries need the tty and are absent here.
+
+**Inside tmux, the env-only path does not flip `allow-passthrough`.** The
+passthrough envelope is still applied, but `Mosaic::fromEnv()` and
+`fromModeString('auto', false)` never run `TmuxPassthrough::ensure()` (that
+toggle is a tmux process, and this path must not spawn one). tmux defaults
+`allow-passthrough` to off, and with it off tmux drops the envelope: a Kitty,
+iTerm2 or Sixel frame then draws nothing, and no error is raised. Either set
+`set -g allow-passthrough on` yourself, or use `Mosaic::probe()` or
+`Mosaic::auto()`, which enable the toggle for the process (unless
+`Detect::setAutoPassthrough(false)` opted out).
 
 **Auto memo.** `Mosaic::auto()` is memoised per process: the first call probes,
 later calls return the same `Mosaic`. `Mosaic::resetAutoMemo()` forces the next

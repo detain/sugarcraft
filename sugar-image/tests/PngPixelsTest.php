@@ -390,6 +390,54 @@ final class PngPixelsTest extends TestCase
     }
 
     /**
+     * Regression: a gray still under the pixel cap and under the raw-scanline
+     * ceiling still expands to a 4x RGBA buffer past it (5000² gray is 25 MB of
+     * scanlines but 100 MB of RGBA8), a memory_limit fatal the decoder's catch
+     * cannot intercept. It must be declined on the header, before the inflate.
+     *
+     * The IDAT is a real zlib stream of exactly the declared scanline length,
+     * built incrementally so the test itself never holds the 25 MB. Its first
+     * filter byte is invalid, so a decoder missing the output gate fails fast at
+     * row 0 rather than unfiltering for tens of seconds, but only after the
+     * inflate has materialised the 25 MB of scanlines. The peak-memory delta is
+     * what tells the two apart: declined on the header, the decode allocates
+     * nothing near that.
+     */
+    public function testGrayWhoseRgbaOutputExceedsTheCeilingDeclinesBeforeInflate(): void
+    {
+        $side = 5000;
+        $rowBytes = $side + 1;
+        self::assertLessThanOrEqual(PngPixels::MAX_RAW_BYTES, $side * $rowBytes, 'scanlines alone pass the raw gate');
+        self::assertGreaterThan(PngPixels::MAX_RAW_BYTES, $side * $side * 4, 'the RGBA output does not');
+
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE);
+        self::assertNotFalse($deflate);
+        $idat = deflate_add($deflate, "", ZLIB_NO_FLUSH);
+        $block = str_repeat(" ", 1 << 20);
+        $remaining = $side * $rowBytes - 1;
+        while ($remaining > 0) {
+            $take = min($remaining, strlen($block));
+            $idat .= deflate_add($deflate, $take === strlen($block) ? $block : substr($block, 0, $take), ZLIB_NO_FLUSH);
+            $remaining -= $take;
+        }
+        $idat .= deflate_add($deflate, '', ZLIB_FINISH);
+        unset($block);
+
+        $stream = self::SIG . self::ihdr($side, $side, 0)
+            . self::chunk('IDAT', $idat)
+            . self::chunk('IEND', '');
+        unset($idat);
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $decoded = PngPixels::decode($stream);
+        $grown = memory_get_peak_usage() - $before;
+
+        self::assertNull($decoded);
+        self::assertLessThan(4 << 20, $grown, 'the gray still was declined after inflating its scanlines, not on the header');
+    }
+
+    /**
      * The default pixel ceiling is the loader's admission cap, so a still PNG
      * that ImageSource admits is decodable here too.
      */
