@@ -381,6 +381,7 @@ final class ReactPump
             return;
         }
         $this->sawIo = true;
+        $this->restartEofGraceOnOutput();
         if ($this->opts->recorder !== null) {
             $this->opts->recorder->recordOutput($bytes);
         }
@@ -433,8 +434,10 @@ final class ReactPump
     /**
      * Stdin EOF: stop watching stdin, send VEOF so a cooked-mode child
      * sees end-of-input, and give it {@see PumpOptions::$stdinEofGraceSec}
-     * to exit on its own before the pump tears down (resolving -1 so the
-     * caller can enforce its kill policy — identical to the sync pump).
+     * of silence to exit on its own before the pump tears down (resolving
+     * -1 so the caller can enforce its kill policy — identical to the sync
+     * pump). Every chunk read from the master or taken by STDOUT restarts
+     * that window unless {@see PumpOptions::$outputRestartsEofGrace} is off.
      */
     private function onStdinEof(): void
     {
@@ -447,11 +450,46 @@ final class ReactPump
         // writeToMaster parks the remainder and re-arms on writable.
         $this->writeToMaster($this->opts->veof);
         if ($this->deadlineTimer === null) {
-            $this->deadlineTimer = $this->loop->addTimer(
-                $this->opts->stdinEofGraceSec,
-                fn () => $this->finish(),
-            );
+            $this->armEofGrace();
         }
+    }
+
+    /**
+     * Arm the stdin-EOF grace timer. When output counts as progress
+     * ({@see PumpOptions::$outputRestartsEofGrace}) a lapse while STDOUT
+     * still owes bytes re-arms instead of finishing: master reads are held
+     * then, so the child's silence is unknown, and a stalled reader is
+     * back-pressure, not silence (mirrors PosixPump).
+     */
+    private function armEofGrace(): void
+    {
+        $this->deadlineTimer = $this->loop->addTimer(
+            $this->opts->stdinEofGraceSec,
+            function (): void {
+                if ($this->opts->outputRestartsEofGrace && $this->pendingSink !== '' && $this->running) {
+                    $this->armEofGrace();
+                    return;
+                }
+                $this->finish();
+            },
+        );
+    }
+
+    /**
+     * Output is progress, so the stdin-EOF grace restarts: it measures how
+     * long the child has been silent, and a child still writing is never
+     * cut off mid-output and left blocked on a full PTY (mirrors
+     * PosixPump's "Draining a live child"). No-op before stdin EOF, while
+     * flushing (the timer is the flush bound then), and when
+     * {@see PumpOptions::$outputRestartsEofGrace} is off.
+     */
+    private function restartEofGraceOnOutput(): void
+    {
+        if ($this->flushing || $this->deadlineTimer === null || !$this->opts->outputRestartsEofGrace) {
+            return;
+        }
+        $this->loop->cancelTimer($this->deadlineTimer);
+        $this->armEofGrace();
     }
 
     /**
@@ -593,6 +631,7 @@ final class ReactPump
         }
         if ($written > 0) {
             $this->pendingSink = (string) \substr($this->pendingSink, $written);
+            $this->restartEofGraceOnOutput();
         }
         if ($this->pendingSink === '') {
             $this->detachSinkWrite();

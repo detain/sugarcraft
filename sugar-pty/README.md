@@ -554,7 +554,7 @@ See [`examples/multi-pump.php`](examples/multi-pump.php) for the full
 interactive demo — two shells teed to stdout with per-session prefixes,
 quit on Ctrl-C.
 
-**API surface.** `add(MasterPty $master, resource $stdoutSink, ?Child $child = null, ?PumpOptions $opts = null): int` registers a session and returns its id; `tick(): int` pumps one round (bytes drained); `allDone(): bool` reports that every session has exited or EOF'd; `run(?int $pumpDeadlineUs = null): array` drives everything to completion in one blocking call and returns the session-id → exit-code map (`examples/multi-pump.php` sizes the fleet with `size()` and lets you watch it drain); `size(): int` counts registered sessions; `has(int $id): bool` answers membership; `remove(int $id): bool` unregisters (false for unknown ids). `runAsync()` is the promise form — see [Async](#async-reactphp).
+**API surface.** `add(MasterPty $master, resource $stdoutSink, ?Child $child = null, ?PumpOptions $opts = null): int` registers a session and returns its id; `tick(): int` pumps one round (bytes drained); `allDone(): bool` reports that every session has exited or EOF'd; `run(?int $pumpDeadlineUs = null, ?float $exitDeadlineSec = null): array` drives everything to completion in one blocking call and returns the session-id → exit-code map (`examples/multi-pump.php` sizes the fleet with `size()` and lets you watch it drain). With neither bound it runs until every session is done, so a live, silent child pins it. `$pumpDeadlineUs` returns the partial map on expiry and a later `run()` resumes; `$exitDeadlineSec` throws `SugarCraft\Pty\Exception\PumpDeadlineExceededException` if a session is still not done when it lapses, leaving every session registered and every child alive for the caller to kill, reap and `remove()`; `size(): int` counts registered sessions; `has(int $id): bool` answers membership; `remove(int $id): bool` unregisters (false for unknown ids). `runAsync()` is the promise form — see [Async](#async-reactphp).
 
 ## Async (ReactPHP)
 
@@ -655,11 +655,54 @@ count for the last run. Every byte read from the master is either
 delivered or counted, so with a recorder attached, recorded output equals
 delivered plus dropped.
 
+## Draining a live child, and the exit deadline
+
+The stdin-EOF grace measures how long the child has been **silent**, not
+how long it has been since the EOF. Every chunk read from the master, and
+every chunk a back-pressured STDOUT takes, restarts the window. The pump
+never gives up while bytes are waiting in the master, and the grace cannot
+lapse while STDOUT still owes bytes: a stalled reader is back-pressure, not
+silence. A child that is still writing (`seq 100000` with stdin on
+`/dev/null`) is therefore never cut off mid-output and left blocked on a
+full PTY with nobody reading it. A silent child (`sleep 5` ignoring VEOF)
+still ends the run at the grace with `-1`, so a supervisor can enforce
+kill-on-stdin-EOF. `ReactPump` restarts its grace timer the same way.
+
+A child that never stops writing (`yes`) keeps such a run going until it
+exits, STDOUT hits EPIPE, or a caller bound fires. A supervisor that must
+end the session at the grace however chatty the child is turns the policy
+off with `PumpOptions::withOutputRestartsEofGrace(false)`: the grace then
+runs from the EOF and only stdin progress restarts it.
+`PumpOptions::sshDefault()` does this, so `sugar-ssh-server` keeps its
+kill-on-stdin-EOF policy.
+
+A caller that wants the child's whole run (a recorder, a batch job, a
+test) passes `PosixPump::run()` an exit deadline in seconds as its sixth
+argument. The stdin-EOF grace then no longer ends the run while the child
+is alive: the master is drained until the child exits. If the child is
+still alive when the deadline lapses, the produced tail is flushed, the
+stream modes are restored, and `run()` throws
+`SugarCraft\Pty\Exception\PumpDeadlineExceededException` (deadline,
+elapsed seconds, bytes read, whether the child is still running). The pump
+never kills the child. The caller kills and reaps it, so a stall fails
+with a name instead of hanging:
+
+```php
+use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
+
+try {
+    $exit = (new PosixPump())->run($master, $stdin, $stdout, $child, $opts, 30.0);
+} catch (PumpDeadlineExceededException $e) {
+    $child->kill(SIGKILL);
+    $child->wait();
+    throw $e;
+}
+```
+
 ## Pump callbacks
 
 `PumpOptions` exposes four optional callbacks covering the pump loop
-lifecycle, plus a `sshDefault()` identity preset kept for call-site
-intent and a `withPumpDeadlineUs(?int)` wall-clock bound — the pump
+lifecycle, plus a `sshDefault()` preset for SSH sessions and a `withPumpDeadlineUs(?int)` wall-clock bound — the pump
 raises NO blanket I/O timeout; on expiry the run resolves with the
 still-running code (`-1` for `ReactPump`/`PosixPump` semantics),
 leaving the child and PTY for the caller to reap:
@@ -670,13 +713,15 @@ leaving the child and PTY for the caller to reap:
 | `onResize` | the pump *observes* `MasterPty::size()` differing from the last-known size on an idle tick — polled between reads, never signalled | React to a resize the consumer's `SignalForwarder` already applied; the pump itself never writes TIOCSWINSZ |
 | `onChildExit` | child process exits | Resource cleanup, notification |
 
-`PumpOptions::sshDefault(): self` — identity preset. Returns stock
-`PumpOptions` defaults: the values (`chunkBytes`, `selectTimeoutUs`,
-`flushDeadlineSec`, `stdinEofGraceSec`, `veof`) that `InProcessTransport`
-previously hardcoded have since become the class defaults, so the body is
-literally `return new self()`. Kept as a named entry point for call sites
-that mean "pump an interactive SSH session", including outside the
-`sugar-ssh-server` transport layer:
+`PumpOptions::sshDefault(): self` — SSH-session preset. The values
+(`chunkBytes`, `selectTimeoutUs`, `flushDeadlineSec`, `stdinEofGraceSec`,
+`veof`) that `InProcessTransport` previously hardcoded have since become the
+class defaults, so every numeric field is the stock default. The one
+difference is `outputRestartsEofGrace = false`: the stdin-EOF grace runs from
+the EOF, so a child that keeps printing after the client closed its input is
+still handed back at the grace for the transport to kill (see "Draining a
+live child" above). Use it for call sites that mean "pump an interactive SSH
+session", including outside the `sugar-ssh-server` transport layer:
 
 ```php
 $opts = PumpOptions::sshDefault()->withOnIdle(fn () => error_log('alive'));

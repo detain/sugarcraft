@@ -87,12 +87,8 @@ final class FrameStreamThemeResizeTest extends TestCase
         $bgLast = $this->sampleBgPixel($rasterizer->rasterize($last, 8, 16));
 
         // tokyoNight defaultBg index 0 = 0x15161e. With no-theme regression
-        // the default Theme bg index 0 would be 0x000000.
-        $this->assertSame(
-            $bgFirst,
-            $bgLast,
-            sprintf('Background must match before and after Resize — got #%06x vs #%06x', $bgFirst, $bgLast),
-        );
+        // the default Theme bg index 0 would be 0x000000. Pinning both sides
+        // to the same absolute value also pins that they match each other.
         $this->assertSame(
             0x15161e,
             $bgFirst,
@@ -101,7 +97,7 @@ final class FrameStreamThemeResizeTest extends TestCase
         $this->assertSame(
             0x15161e,
             $bgLast,
-            sprintf('Post-resize bg must STILL be TokyoNight 0x15161e — got #%06x', $bgLast),
+            sprintf('Post-resize bg must STILL be TokyoNight 0x15161e (matching pre-resize) — got #%06x', $bgLast),
         );
     }
 

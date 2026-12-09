@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vcr\Cli;
 
+use SugarCraft\Core\Recorder as CoreRecorder;
 use SugarCraft\Core\Util\Tty\WindowsBackend;
 use SugarCraft\Core\Util\Tty\WindowsConsoleInput;
 use SugarCraft\Pty\Contract\Child;
@@ -38,6 +39,22 @@ final class RecordCommand implements DocumentedCommand
     private const SIGTERM = 15;
     private const SIGKILL = 9;
 
+    /**
+     * Seconds a child still alive after STDOUT failed (the pump returned -1
+     * and nothing reads the master any more) gets to exit on its own before
+     * the SIGTERM/SIGKILL ladder of {@see reapBounded()}.
+     */
+    private const LIVE_CHILD_EXIT_GRACE_SEC = 2.0;
+
+    /**
+     * Bytes of child output the cassette takes once stdin has reached EOF.
+     * After EOF nothing can interrupt the command, so a child that never
+     * stops writing (`record -- yes < /dev/null`) would grow the cassette
+     * until the disk fills; past this cap the rest is dropped and the child
+     * is stopped. An interactive session (stdin a terminal) never reaches
+     * EOF and is not capped, the same as before.
+     */
+    public const EOF_OUTPUT_CAP_BYTES = 16 * 1024 * 1024;
 
     /** Default cassette path when `--output` is omitted. */
     public const DEFAULT_OUTPUT_PATTERN = 'session-%s.cas';
@@ -104,9 +121,17 @@ final class RecordCommand implements DocumentedCommand
      *                              `fopen('/dev/null', 'r')` so the
      *                              recorder can run headless.
      */
+    /**
+     * @param resource|null $stdin             stdin override (tests); null = STDIN
+     * @param int           $eofOutputCapBytes see {@see EOF_OUTPUT_CAP_BYTES}
+     */
     public function __construct(
         private $stdin = null,
+        private readonly int $eofOutputCapBytes = self::EOF_OUTPUT_CAP_BYTES,
     ) {
+        if ($eofOutputCapBytes < 1) {
+            throw new \InvalidArgumentException("eofOutputCapBytes must be >= 1; got {$eofOutputCapBytes}");
+        }
     }
 
     public function summary(): string
@@ -222,16 +247,74 @@ final class RecordCommand implements DocumentedCommand
                 // reap then waited on the live child forever).
                 $exitCode = $this->runWindowsLoop($pair->master(), $stdin, $stdout, $child, $recorder, $cols, $rows);
             } else {
-                $pumpOpts = (new PumpOptions())->withRecorder($recorder);
-                $exitCode = (new PosixPump())->run(
-                    $pair->master(),
-                    $stdin,
-                    $stdout,
-                    $child,
-                    $pumpOpts,
-                );
-                if ($exitCode === -1) {
-                    $exitCode = $child->wait();
+                // Past the cap the child gets SIGTERM, then SIGKILL if it is
+                // still alive 2 s later. The kill ends the pump through its
+                // child-exit condition, the bounding route PosixPump documents.
+                $cappedAt = null;
+                $killed = false;
+                $escalate = static function () use (&$cappedAt, &$killed, $child): void {
+                    if ($cappedAt === null) {
+                        $cappedAt = \microtime(true);
+                        $child->kill(self::SIGTERM);
+                    } elseif (!$killed && \microtime(true) - $cappedAt >= 2.0) {
+                        $killed = true;
+                        $child->kill(self::SIGKILL);
+                    }
+                };
+                $tap = self::eofOutputCap($recorder, $stdin, $this->eofOutputCapBytes, $escalate);
+                // A child that ignores SIGTERM and then goes silent sends no
+                // further chunk through the tap, so the SIGKILL step is also
+                // driven from the pump's idle ticks and the wait loop below.
+                $pumpOpts = (new PumpOptions())
+                    ->withRecorder($tap)
+                    ->withOnIdle(static function () use (&$cappedAt, $escalate): void {
+                        if ($cappedAt !== null) {
+                            $escalate();
+                        }
+                    });
+                $pump = new PosixPump();
+                $exitCode = $pump->run($pair->master(), $stdin, $stdout, $child, $pumpOpts);
+                // -1 with stdin at EOF and nothing dropped: the stdin-EOF
+                // grace ended the pump because the child was silent, not
+                // because STDOUT failed. Wait for it as before, still
+                // draining and recording the master so a child that writes
+                // again never blocks on a full PTY. The VEOF already went
+                // out, so it is not sent again. A child that writes past the
+                // cap is stopped by the tap.
+                $waitOpts = $pumpOpts->withVEOF('');
+                while (
+                    $exitCode === -1
+                    && !$child->exited()
+                    && $pump->droppedBytes() === 0
+                    && \is_resource($stdin)
+                    && \feof($stdin)
+                ) {
+                    if ($cappedAt !== null) {
+                        $escalate();
+                    }
+                    $exitCode = $pump->run($pair->master(), $stdin, $stdout, $child, $waitOpts);
+                }
+                if ($exitCode === -1 && !$child->exited()) {
+                    // STDOUT failed (EPIPE, as in `record -- seq 100000 |
+                    // head -n 1`): nothing reads the master after that, so
+                    // a child still writing blocks in a tty write once the
+                    // PTY fills, and a bare wait() never returned. Give it
+                    // a bounded window to exit on its own, which keeps the
+                    // exit code of a child about to finish, then run the
+                    // bounded reap ladder.
+                    self::awaitExit($child, self::LIVE_CHILD_EXIT_GRACE_SEC);
+                    self::reapBounded($child);
+                    $exitCode = $child->exitCode() ?? -1;
+                }
+                if ($cappedAt !== null) {
+                    // The cassette is short of the child's output: never
+                    // report that as a clean run.
+                    // -1 (status reaped elsewhere, code unknown) is not a
+                    // process exit code either: report the cap as 1.
+                    $exitCode = $exitCode <= 0 ? 1 : $exitCode;
+                    \fwrite($stderr, Lang::t('cli.err', ['verb' => 'record', 'message' => Lang::t('record.eof_output_cap', [
+                        'bytes' => $this->eofOutputCapBytes,
+                    ])]) . "\n");
                 }
             }
 
@@ -334,6 +417,82 @@ final class RecordCommand implements DocumentedCommand
             return (new WindowsRecordLoop($readInput, $hostSize))->run($master, $stdout, $child, $recorder, $cols, $rows);
         } finally {
             $backend?->restore();
+        }
+    }
+
+    /**
+     * Recorder tap that counts the child's output once stdin is at EOF. Past
+     * `$capBytes` it drops the rest and calls `$onOverflow` for every chunk
+     * it drops.
+     *
+     * @param resource         $stdin
+     * @param \Closure(): void $onOverflow
+     */
+    private static function eofOutputCap(CoreRecorder $inner, $stdin, int $capBytes, \Closure $onOverflow): CoreRecorder
+    {
+        return new class ($inner, $stdin, $capBytes, $onOverflow) implements CoreRecorder {
+            private int $afterEof = 0;
+
+            /**
+             * @param resource         $stdin
+             * @param \Closure(): void $onOverflow
+             */
+            public function __construct(
+                private readonly CoreRecorder $inner,
+                private $stdin,
+                private readonly int $capBytes,
+                private readonly \Closure $onOverflow,
+            ) {
+            }
+
+            public function recordResize(int $cols, int $rows): void
+            {
+                $this->inner->recordResize($cols, $rows);
+            }
+
+            public function recordInputBytes(string $bytes): void
+            {
+                $this->inner->recordInputBytes($bytes);
+            }
+
+            public function recordOutput(string $bytes): void
+            {
+                if ($this->afterEof <= $this->capBytes && (!\is_resource($this->stdin) || !\feof($this->stdin))) {
+                    $this->inner->recordOutput($bytes);
+                    return;
+                }
+                $room = $this->capBytes - $this->afterEof;
+                $this->afterEof += \strlen($bytes);
+                if ($this->afterEof <= $this->capBytes) {
+                    $this->inner->recordOutput($bytes);
+                    return;
+                }
+                if ($room > 0) {
+                    $this->inner->recordOutput(\substr($bytes, 0, $room));
+                }
+                ($this->onOverflow)();
+            }
+
+            public function recordQuit(): void
+            {
+                $this->inner->recordQuit();
+            }
+
+            public function close(): void
+            {
+                $this->inner->close();
+            }
+        };
+    }
+
+    /**
+     * Poll until $child exits or $seconds pass, whichever comes first.
+     */
+    private static function awaitExit(Child $child, float $seconds): void
+    {
+        $deadline = \microtime(true) + $seconds;
+        while (!$child->exited() && \microtime(true) < $deadline) {
+            \usleep(10_000);
         }
     }
 

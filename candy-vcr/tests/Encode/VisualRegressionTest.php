@@ -144,10 +144,14 @@ final class VisualRegressionTest extends TestCase
 
         // Fast-path: byte-identical short-circuit (still true on hosts
         // whose libgd matches the golden-rendering host).
+        // hash_file() returns false on a read failure, and false === false
+        // would pass the short-circuit with nothing compared — pin both as
+        // real digests first, then a match is a genuine byte-identical pass.
         $producedHash = hash_file('sha256', $producedPath);
         $goldenHash = hash_file('sha256', $goldenPath);
+        self::assertIsString($producedHash, "could not hash the produced GIF {$producedPath}");
+        self::assertIsString($goldenHash, "could not hash the golden GIF {$goldenPath}");
         if ($producedHash === $goldenHash) {
-            self::assertSame($goldenHash, $producedHash);
             return;
         }
 
@@ -231,10 +235,14 @@ final class VisualRegressionTest extends TestCase
         self::assertFileExists($producedPath);
 
         // Identical hash short-circuit — produced GIF matches the golden bit-for-bit.
+        // hash_file() returns false on a read failure, and false === false
+        // would pass the short-circuit with nothing compared — pin both as
+        // real digests first, then a match is a genuine byte-identical pass.
         $producedHash = hash_file('sha256', $producedPath);
         $goldenHash = hash_file('sha256', $goldenPath);
+        self::assertIsString($producedHash, "could not hash the produced GIF {$producedPath}");
+        self::assertIsString($goldenHash, "could not hash the golden GIF {$goldenPath}");
         if ($producedHash === $goldenHash) {
-            self::assertSame($goldenHash, $producedHash);
             return;
         }
 

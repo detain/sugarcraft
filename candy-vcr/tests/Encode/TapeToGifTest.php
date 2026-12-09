@@ -147,8 +147,9 @@ final class TapeToGifTest extends TestCase
      * monster GIF.
      *
      * Revert-proof: restoring `'Width' => $this->cols = (int) $node->value` in
-     * Compiler::compileSet() makes the GIF ~5600px wide and fails the ceiling
-     * assertion below.
+     * Compiler::compileSet() makes the GIF ~5600px wide and fails the
+     * `<= 700` upper bound below (which already rules out the ~5600x6720
+     * misread, so no separate hard ceiling is needed).
      */
     public function testRenderHonorsPixelDimensions(): void
     {
@@ -172,13 +173,9 @@ final class TapeToGifTest extends TestCase
 
             // Within one cell below the requested pixel image (floor rounding).
             $this->assertGreaterThan(700 - $cellW, $w, "width {$w} too far below 700");
-            $this->assertLessThanOrEqual(700, $w, "width {$w} exceeds requested 700");
+            $this->assertLessThanOrEqual(700, $w, "width {$w} exceeds requested 700 (Width px misread as the column count?)");
             $this->assertGreaterThan(240 - $cellH, $h, "height {$h} too far below 240");
-            $this->assertLessThanOrEqual(240, $h, "height {$h} exceeds requested 240");
-
-            // Hard ceiling: the buggy cols=700/rows=240 reading yielded ~5600x6720.
-            $this->assertLessThan(1000, $w, 'Width px was misread as the column count');
-            $this->assertLessThan(1000, $h, 'Height px was misread as the row count');
+            $this->assertLessThanOrEqual(240, $h, "height {$h} exceeds requested 240 (Height px misread as the row count?)");
         } finally {
             @unlink($tapePath);
             @unlink($outputPath);

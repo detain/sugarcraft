@@ -115,6 +115,29 @@ trait ChildPollTrait
     }
 
     /**
+     * The exit code a finished proc_get_status() reports, in tryWaitpid()'s
+     * convention: the plain code for a normal exit, 128 + signal for a
+     * signal death. proc_get_status() reports exitcode -1 for a signal death
+     * (only `signaled`/`termsig` carry it), so a child that died between a
+     * tryWaitpid() that still saw it running and this poll, which then
+     * consumed the status, used to be left with no code at all. Null when
+     * the status was already reaped by another waitpid.
+     *
+     * @param array<string, mixed> $status
+     */
+    private static function statusExitCode(array $status): ?int
+    {
+        $code = (int) ($status['exitcode'] ?? -1);
+        if ($code >= 0) {
+            return $code;
+        }
+        if (($status['signaled'] ?? false) === true && (int) ($status['termsig'] ?? 0) > 0) {
+            return 128 + (int) $status['termsig'];
+        }
+        return null;
+    }
+
+    /**
      * @see creack/pty.Cmd.ProcessState
      *
      * Sharp edge: a child reaped by a prior `waitpid` call may report
@@ -141,13 +164,7 @@ trait ChildPollTrait
         // Fallback: proc_get_status poll.
         $status = \proc_get_status($this->process);
         if ($status['running'] === false) {
-            // Note: exitcode is -1 if the child has already been reaped
-            // by a prior waitpid call; only use it if it's a real exit code
-            // and we haven't already captured the exit code.
-            $code = (int) $status['exitcode'];
-            if ($code >= 0 && $this->exitCode === null) {
-                $this->exitCode = $code;
-            }
+            $this->exitCode ??= self::statusExitCode($status);
             return true;
         }
         return false;
@@ -194,13 +211,7 @@ trait ChildPollTrait
             }
             $status = \proc_get_status($this->process);
             if ($status['running'] === false) {
-                // Note: exitcode is -1 if the child has already been reaped
-                // by a prior waitpid call; only use it if it's a real exit code
-                // and we haven't already captured the exit code.
-                $code = (int) $status['exitcode'];
-                if ($code >= 0 && $this->exitCode === null) {
-                    $this->exitCode = $code;
-                }
+                $this->exitCode ??= self::statusExitCode($status);
                 break;
             }
             // Tight polling: 10 ms sleep between proc_get_status checks.
@@ -644,10 +655,7 @@ trait ChildPollTrait
             // Keep the code this status poll consumed: a handle that shares
             // this child (PosixChild::withKillOnDrop()) reads it after the
             // close below.
-            $code = (int) ($status['exitcode'] ?? -1);
-            if ($code >= 0 && $this->exitCode === null) {
-                $this->exitCode = $code;
-            }
+            $this->exitCode ??= self::statusExitCode($status);
             @\proc_close($this->process);
             $this->process = null;
         }

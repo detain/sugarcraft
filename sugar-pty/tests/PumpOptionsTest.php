@@ -38,6 +38,24 @@ final class PumpOptionsTest extends TestCase
         $this->assertNull($opts->onChildExit);
     }
 
+    public function testOutputRestartsTheEofGraceByDefaultButNotForSsh(): void
+    {
+        $this->assertTrue((new PumpOptions())->outputRestartsEofGrace);
+        $this->assertFalse(PumpOptions::sshDefault()->outputRestartsEofGrace);
+    }
+
+    public function testWithOutputRestartsEofGraceReturnsNewInstanceAndSurvivesOtherSetters(): void
+    {
+        $original = new PumpOptions();
+        $fromEof = $original->withOutputRestartsEofGrace(false);
+
+        $this->assertNotSame($original, $fromEof);
+        $this->assertTrue($original->outputRestartsEofGrace, 'with* must not mutate');
+        $this->assertFalse($fromEof->outputRestartsEofGrace);
+        $this->assertFalse($fromEof->withChunkBytes(8)->withPumpDeadlineUs(1000)->outputRestartsEofGrace);
+        $this->assertTrue($fromEof->withOutputRestartsEofGrace(true)->outputRestartsEofGrace);
+    }
+
     public function testWithChunkBytesReturnsNewInstanceOriginalUnchanged(): void
     {
         $original = new PumpOptions();

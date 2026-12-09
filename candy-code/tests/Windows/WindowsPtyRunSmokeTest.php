@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Windows;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tests\Support\CensusesWindowsImagesTrait;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
 use SugarCraft\Code\Tools\BuiltIn\PtyRun;
 
@@ -24,11 +25,35 @@ use SugarCraft\Code\Tools\BuiltIn\PtyRun;
  * first real execution. The POSIX parity of this exact drive shape is
  * already proven live on every host by tests/Tools/PtyRunToolTest.php.
  *
+ * The leg carries a bash.exe census and a tearDown sweep, as
+ * WindowsBashSmokeTest does. PtyRun does not reap its child on every path:
+ * PtyRun::teardownSession() sends a still running child through
+ * ProcessContainment::terminatePid() (on Windows the WindowsTaskKill::tree()
+ * kill) and waits on it only when BoundedShutdown::escalate() reports it
+ * gone, so a tree kill that fails leaves the ConPTY bash.exe running with
+ * nothing waiting on it. The census reports that survivor, and the sweep
+ * ends it before the next leg. WindowsBootSmokeTest's only child is
+ * `candy-code --version`, waited out by proc_close().
+ *
  * @see PtyRun
  * @see ProcessContainment
  */
 final class WindowsPtyRunSmokeTest extends TestCase
 {
+    use CensusesWindowsImagesTrait;
+
+    protected function setUp(): void
+    {
+        if (SuiteSkipRoster::windowsSmokeRuns()) {
+            $this->recordImageBaseline(['bash.exe']);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->endNewImagePids();
+    }
+
     public function testPtyRunDrivesAReadPromptOverConPty(): void
     {
         if (!SuiteSkipRoster::windowsSmokeRuns()) {
@@ -52,5 +77,10 @@ final class WindowsPtyRunSmokeTest extends TestCase
         self::assertFalse($result->isError(), $result->content());
         self::assertStringContainsString('got:hello', $result->content());
         self::assertStringContainsString('exited code=0', $result->content());
+        self::assertSame(
+            [],
+            $this->newImagePidsAfterSettling('bash.exe', self::CENSUS_SETTLE_SECONDS),
+            'the PtyRun session left its bash.exe running; census: [' . $this->census('bash.exe') . ']',
+        );
     }
 }

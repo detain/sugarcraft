@@ -129,6 +129,7 @@ header geldt voor het renderen (render-tape/render-batch), niet voor live afspel
     'record.refuse_overwrite' => 'bestaande cassette {path} wordt niet overschreven — geef --force op om te vervangen',
     'record.command_not_found' => 'commando niet gevonden: {cmd}',
     'record.incomplete' => 'cassette-opname ONVOLLEDIG ({count} mislukte schrijfactie(s)) op {path}',
+    'record.eof_output_cap' => 'het commando schreef nog nadat stdin EOF had bereikt; het is gestopt zodra de cassette vanaf dat punt {bytes} bytes had ontvangen',
 'record.hook_error' => 'hookwaarschuwing: {error}',
     'record.recorded' => 'candy-vcrrecord: {path} opgenomen (exit {code})',
     'record.output_requires' => '--output vereist een pad',

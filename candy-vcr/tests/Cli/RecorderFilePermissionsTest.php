@@ -52,14 +52,18 @@ final class RecorderFilePermissionsTest extends TestCase
         $path = $this->freshPath('looser');
         file_put_contents($path, 'stale');
         chmod($path, 0644);
-        clearstatcache(true, $path);
-        $this->assertSame(0644, fileperms($path) & 0777, 'fixture must start loose');
+        // Each mode is read into its own variable: re-evaluating the same
+        // `fileperms($path) & 0777` expression after the first assertion
+        // would be read as already narrowed to 0644 by static analysis,
+        // which cannot see that open() re-permissions the file in between.
+        $before = self::modeOf($path);
+        $this->assertSame(0644, $before, 'fixture must start loose');
 
         $recorder = Recorder::open($path, self::header());
         $recorder->close();
 
-        clearstatcache(true, $path);
-        $this->assertSame(0600, fileperms($path) & 0777);
+        $after = self::modeOf($path);
+        $this->assertSame(0600, $after, 'open() must tighten a pre-existing looser file to 0600');
     }
 
     /**
@@ -81,6 +85,15 @@ final class RecorderFilePermissionsTest extends TestCase
         $path = sys_get_temp_dir() . "/candy-vcr-perms-{$tag}-" . bin2hex(random_bytes(4)) . '.cas';
         $this->paths[] = $path;
         return $path;
+    }
+
+    private static function modeOf(string $path): int
+    {
+        clearstatcache(true, $path);
+        $perms = fileperms($path);
+        self::assertIsInt($perms, "could not stat {$path}");
+
+        return $perms & 0777;
     }
 
     private static function header(): CassetteHeader

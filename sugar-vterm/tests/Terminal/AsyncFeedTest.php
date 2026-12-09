@@ -192,10 +192,23 @@ final class AsyncFeedTest extends TestCase
         $this->assertSame($boom, $reason);
 
         // React closes the stream after surfacing an error; the close that
-        // follows must not attempt a second settlement (it would be ignored
-        // anyway — the guard keeps listener teardown single-shot).
+        // follows must not reach the pump at all: the error settlement has
+        // already detached every listener, so there is nothing left on the
+        // stream for a second settlement to run through.
+        $this->assertSame([], $stream->listeners('data'));
+        $this->assertSame([], $stream->listeners('end'));
+        $this->assertSame([], $stream->listeners('error'));
+        $this->assertSame([], $stream->listeners('close'));
+
         $stream->close();
-        $this->assertSame($boom, $reason);
+
+        // A handler attached after the close still sees the original error:
+        // the close neither re-settled the promise nor replaced its reason.
+        $reasonAfterClose = null;
+        $promise->then(null, static function (Throwable $e) use (&$reasonAfterClose): void {
+            $reasonAfterClose = $e;
+        });
+        $this->assertSame($boom, $reasonAfterClose);
     }
 
     public function testFeedStreamRejectsWhenAttachedToAnAlreadyClosedStream(): void

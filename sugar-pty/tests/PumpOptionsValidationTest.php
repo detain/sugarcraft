@@ -83,12 +83,14 @@ final class PumpOptionsValidationTest extends TestCase
         $options->withChunkBytes(0);
     }
 
-    public function testSshDefaultIsTheIdentityPreset(): void
+    public function testSshDefaultDiffersFromTheDefaultsOnlyInTheEofPolicy(): void
     {
-        // M19 truth pin: sshDefault() is documented as an ALIAS for the
-        // defaults, not a differentiated profile. This comparison fails
-        // the day the two ever diverge — which is exactly when the prose
-        // must be updated too.
+        // M19 truth pin: sshDefault() keeps every numeric default and
+        // differs in one documented field: output does not restart the
+        // stdin-EOF grace, so an SSH session keeps its kill-on-stdin-EOF
+        // policy however chatty the child is. This comparison fails the
+        // day the two diverge anywhere else, which is exactly when the
+        // prose must be updated too.
         $preset = PumpOptions::sshDefault();
         $plain = new PumpOptions();
 
@@ -99,6 +101,8 @@ final class PumpOptionsValidationTest extends TestCase
         self::assertSame($plain->veof, $preset->veof);
         self::assertNull($preset->onIdle);
         self::assertNull($preset->pumpDeadlineUs);
+        self::assertTrue($plain->outputRestartsEofGrace);
+        self::assertFalse($preset->outputRestartsEofGrace);
     }
 
     public function testFluentCarryPreservesUnrelatedFields(): void

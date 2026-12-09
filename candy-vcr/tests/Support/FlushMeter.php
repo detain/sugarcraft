@@ -47,6 +47,14 @@ final class FlushMeter
         return $fh;
     }
 
+    /**
+     * Impure: the count advances whenever any code flushes the metered
+     * stream, so two calls with nothing visible in between may differ.
+     * Without the tag static analysis narrows a later call to the value an
+     * earlier assertion pinned and reads every door check as constant.
+     *
+     * @phpstan-impure
+     */
     public static function flushCount(): int
     {
         return self::$flushes;
@@ -54,6 +62,8 @@ final class FlushMeter
 
     /**
      * @return list<array<string, mixed>> Every JSONL line written so far.
+     *
+     * @phpstan-impure
      */
     public static function lines(): array
     {

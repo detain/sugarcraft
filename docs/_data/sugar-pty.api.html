@@ -110,12 +110,13 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(int $chunkBytes = self::DEFAULT_CHUNK_BYTES, int $selectTimeoutUs = self::DEFAULT_SELECT_TIMEOUT_US, float $flushDeadlineSec = self::DEFAULT_FLUSH_DEADLINE_SEC, float $stdinEofGraceSec = self::DEFAULT_STDIN_EOF_GRACE_SEC, string $veof = self::DEFAULT_VEOF, null $removedKeepalive = null, ?\Closure $onIdle = null, ?\Closure $onResize = null, ?\Closure $onChildExit = null, ?\SugarCraft\Core\Recorder $recorder = null, ?int $pumpDeadlineUs = null, null $removedOnSigwinch = null)</code></td><td></td></tr>
-<tr><td><code>static sshDefault(): self</code></td><td>SSH-session-tuned preset — historically the values hardcoded in InProcessTransport. Those values BECAME the class defaults, so this is now an alias for <code>new self()</code>: every field equals its <code>DEFAULT_*</code> constant. Kept as a named entry point for call sites that mean &quot;pump an interactive SSH session&quot; rather than &quot;whatever the defaults happen to be&quot;.</td></tr>
+<tr><td><code>__construct(int $chunkBytes = self::DEFAULT_CHUNK_BYTES, int $selectTimeoutUs = self::DEFAULT_SELECT_TIMEOUT_US, float $flushDeadlineSec = self::DEFAULT_FLUSH_DEADLINE_SEC, float $stdinEofGraceSec = self::DEFAULT_STDIN_EOF_GRACE_SEC, string $veof = self::DEFAULT_VEOF, null $removedKeepalive = null, ?\Closure $onIdle = null, ?\Closure $onResize = null, ?\Closure $onChildExit = null, ?\SugarCraft\Core\Recorder $recorder = null, ?int $pumpDeadlineUs = null, null $removedOnSigwinch = null, bool $outputRestartsEofGrace = true)</code></td><td></td></tr>
+<tr><td><code>static sshDefault(): self</code></td><td>SSH-session-tuned preset — historically the values hardcoded in InProcessTransport. Those values BECAME the class defaults, so every numeric field equals its <code>DEFAULT_*</code> constant. The one difference from <code>new self()</code> is $outputRestartsEofGrace = false: an SSH session keeps its kill-on-stdin-EOF policy, so a child that goes on printing after the client closed its input is still handed back at the grace for the transport to kill.</td></tr>
 <tr><td><code>withChunkBytes(int $v): self</code></td><td></td></tr>
 <tr><td><code>withSelectTimeoutUs(int $v): self</code></td><td></td></tr>
 <tr><td><code>withFlushDeadlineSec(float $v): self</code></td><td></td></tr>
 <tr><td><code>withStdinEofGraceSec(float $v): self</code></td><td></td></tr>
+<tr><td><code>withOutputRestartsEofGrace(bool $v): self</code></td><td>See $outputRestartsEofGrace.</td></tr>
 <tr><td><code>withVEOF(string $v): self</code></td><td>Replace the EOF byte (default \x04). Named after the termios spelling of the concept; the backing property is <code>$veof</code>.</td></tr>
 <tr><td><code>withOnIdle(?\Closure $v): self</code></td><td></td></tr>
 <tr><td><code>withOnResize(?\Closure $v): self</code></td><td>Register the polled size-diff observer. See the onResize docblock: it fires on an idle tick after the consumer&#039;s SignalForwarder has resized the master — and never on a session that opened at 0x0 until a real size is established.</td></tr>
@@ -249,7 +250,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the post-EOF grace window elapses. Does NOT block on Child::wait() when the child is still alive — the caller is responsible for kill / PTY close / final wait() so supervisors can enforce kill-on- STDIN-EOF policy without the pump holding them hostage.</td></tr>
+<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the child then stays silent for the post-EOF grace window (output restarts it unless \SugarCraft\Pty\PumpOptions::$outputRestartsEofGrace is off). Does NOT block on Child::wait() when the child is still alive — the caller is responsible for kill / PTY close / final wait() so supervisors can enforce kill-on-STDIN-EOF policy without the pump holding them hostage.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-contract-slavepty"><code>SlavePty</code> <small>interface</small></h4>
@@ -302,6 +303,16 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static atCapacity(int $maxSize): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-pty-exception-pumpdeadlineexceededexception"><code>PumpDeadlineExceededException</code> <small>final class</small></h4>
+<p>Raised when \SugarCraft\Pty\Posix\PosixPump::run() is given an exit deadline and the child has not exited when it lapses, or when \SugarCraft\Pty\Posix\MultiPump::run() is given one and a session is still not done when it lapses.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(string $message, public readonly float $deadlineSec, public readonly float $elapsedSec, public readonly int $readBytes, public readonly bool $childRunning)</code></td><td></td></tr>
+<tr><td><code>static forChild(float $deadlineSec, float $elapsedSec, int $readBytes, bool $childRunning): self</code></td><td>Build the exception for a run whose exit deadline lapsed.</td></tr>
+<tr><td><code>static forSessions(float $deadlineSec, float $elapsedSec, int $readBytes, bool $childRunning, int $liveSessions): self</code></td><td>Build the exception for a \SugarCraft\Pty\Posix\MultiPump::run() whose exit deadline lapsed with sessions still not done.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-exception-unsupportedplatformexception"><code>UnsupportedPlatformException</code> <small>final class</small></h4>
@@ -380,7 +391,7 @@
 <tr><td><code>remove(int $id): bool</code></td><td>Drop a session from the multiplexer. Does NOT close the master — the caller owns its lifecycle. Returns false when the id is not registered (idempotent, safe in finally blocks).</td></tr>
 <tr><td><code>size(): int</code></td><td>Number of sessions currently registered.</td></tr>
 <tr><td><code>has(int $id): bool</code></td><td>Whether session $id is registered.</td></tr>
-<tr><td><code>run(?int $pumpDeadlineUs = null): array</code></td><td>Run the multiplexer until every registered session is done (child exited or master EOF&#039;d). Returns a map of session-id → exit code (null when there was no child or the child had not captured an exit code at teardown).</td></tr>
+<tr><td><code>run(?int $pumpDeadlineUs = null, ?float $exitDeadlineSec = null): array</code></td><td>Run the multiplexer until every registered session is done (child exited or master EOF&#039;d). Returns a map of session-id → exit code (null when there was no child or the child had not captured an exit code at teardown).</td></tr>
 <tr><td><code>runAsync(?LoopInterface $loop = null): PromiseInterface</code></td><td>Non-blocking variant of run(): drives every registered session through the React event loop (one ReactPump per session, master → stdoutSink, no stdin — same output-only model as the sync multiplexer) and returns a promise that resolves with the same session-id → exit-code map once every child has exited / every master has EOF&#039;d.</td></tr>
 <tr><td><code>tick(): int</code></td><td>Single iteration of the multiplexer: select across every live master (and every owed sink), drain bytes from those that are ready, fire idle callbacks otherwise. Returns the number of ready masters that were drained on this tick (0 on idle / no live sessions).</td></tr>
 <tr><td><code>allDone(): bool</code></td><td>Returns true when every session has reached its <code>done</code> flag. Sessions whose child has exited stay live until the flush deadline lapses inside tick() — that&#039;s where the post-child master drain happens.</td></tr>
@@ -476,7 +487,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>droppedBytes(): int</code></td><td>How many bytes the most recent run() read from the master and then had to drop instead of delivering to STDOUT.</td></tr>
-<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null, ?PumpOptions $opts = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the post-EOF grace window elapses.</td></tr>
+<tr><td><code>run(MasterPty $master, $stdinStream, $stdoutStream, ?Child $child = null, ?PumpOptions $opts = null, ?float $exitDeadlineSec = null): int</code></td><td>Run the byte pump until pump conditions trigger: child exits, STDOUT hits EPIPE, or STDIN reaches EOF and the post-EOF grace window elapses.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-posix-posixslavepty"><code>PosixSlavePty</code> <small>final class</small></h4>

@@ -160,4 +160,65 @@ final class ChildPollTraitTest extends TestCase
         $this->assertTrue($stub->exited());
         $this->assertSame(4, $stub->exitCode());
     }
+
+    /**
+     * A child that dies between a tryWaitpid() that still saw it running and
+     * the proc_get_status() fallback has its status consumed by that poll,
+     * which reports exitcode -1 for a signal death. The code must come from
+     * termsig (128 + SIGTERM), not be lost: RecordCommand used to report a
+     * SIGTERMed child as -1 under load.
+     */
+    public function testExitedKeepsTheSignalCodeWhenTheStatusPollReapedASignaledChild(): void
+    {
+        $this->requireSh();
+
+        $stub = $this->signaledZombieBehindABlindWaitpid();
+
+        $this->assertTrue($stub->exited());
+        $this->assertSame(143, $stub->exitCode());
+    }
+
+    public function testWaitKeepsTheSignalCodeWhenTheStatusPollReapedASignaledChild(): void
+    {
+        $this->requireSh();
+
+        $stub = $this->signaledZombieBehindABlindWaitpid();
+
+        $this->assertSame(143, $stub->wait());
+        $this->assertSame(143, $stub->exitCode());
+    }
+
+    /**
+     * SIGTERM a child and leave it a zombie, behind a stub whose waitpid()
+     * targets pid 1 (never our child, so ECHILD): the trait's own
+     * proc_get_status() is then the poll that reaps it, the shape of the
+     * race made deterministic. PHP caches only `exitcode` across polls, not
+     * `signaled`/`termsig`, so the test must not poll the handle itself.
+     */
+    private function signaledZombieBehindABlindWaitpid(): ChildPollTraitStub
+    {
+        [$proc, $pid] = $this->spawn('exec sleep 30');
+        $stat = "/proc/{$pid}/stat";
+        if (!\is_readable($stat)) {
+            \proc_terminate($proc, 9);
+            \proc_close($proc);
+            $this->markTestSkipped('needs /proc to see the zombie without reaping it');
+        }
+        \proc_terminate($proc, 15);
+
+        $deadline = \microtime(true) + 5.0;
+        $state = '';
+        while (\microtime(true) < $deadline) {
+            $line = (string) @\file_get_contents($stat);
+            // The state follows the parenthesized command name.
+            $state = \substr(\ltrim(\substr($line, (int) \strrpos($line, ')') + 1)), 0, 1);
+            if ($state === 'Z') {
+                break;
+            }
+            \usleep(10_000);
+        }
+        $this->assertSame('Z', $state, 'the SIGTERMed child must be an unreaped zombie');
+
+        return new ChildPollTraitStub(1, $proc);
+    }
 }
