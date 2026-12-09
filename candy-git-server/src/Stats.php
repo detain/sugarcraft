@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\GitServer;
 
 use SugarCraft\GitServer\Support\AtomicWriter;
+use SugarCraft\Metrics\Backend\PrometheusFileBackend;
+use SugarCraft\Metrics\Descriptor;
+use SugarCraft\Metrics\HttpExposition;
+use SugarCraft\Metrics\Instrument\Counter;
+use SugarCraft\Metrics\Registry;
 
 /**
  * In-process counters for the stats collection server.
@@ -16,6 +21,15 @@ use SugarCraft\GitServer\Support\AtomicWriter;
  * `setInstance()` (or the per-object `setStats()` on GitDaemon and the
  * HTTP server).
  *
+ * Every recorded event rides TWO planes that are kept true to each other:
+ * a JSON snapshot ({@see snapshot()}/{@see toJson()}, served by
+ * {@see StatsServer} on `/stats` and `/stats.json`) and a sugar-metrics
+ * Prometheus exposition ({@see exposition()}, served on `/metrics`) over a
+ * {@see PrometheusFileBackend} whose textfile a node collector can also
+ * pick up. This is the parity with charmbracelet/soft-serve (which exposes
+ * Prometheus metrics on `stats.listen_addr`) that the JSON-only era could
+ * only cite as intent.
+ *
  * Persistence (108) is OFF by default: a plain `new Stats()` keeps the
  * volatile semantics every existing test depends on. Pass a path (the
  * bin arms this from `stats.persist_path`) and the counters become
@@ -24,15 +38,35 @@ use SugarCraft\GitServer\Support\AtomicWriter;
  * up to the merged truth, and writes through the S24 AtomicWriter
  * discipline — so neither a restart nor a concurrent worker flusher can
  * move operational history backwards. Uptime stays per-process truth:
- * the clock restarts because the listener did.
+ * the clock restarts because the listener did. The Prometheus plane
+ * follows the merged truth by DELTA (`inc(merged - already-reported)`),
+ * so the exposition carries the full recorded history — not merely this
+ * process's lifetime — and never contradicts the JSON snapshot.
  *
- * Mirrors charmbracelet/soft-serve's stats server intent (soft-serve
- * exposes Prometheus metrics on `stats.listen_addr`); candy-git-server keeps
- * the counter set minimal and serves it as JSON via {@see StatsServer}.
+ * The exposition path defaults beside the persist path (`<persist>.prom`)
+ * or, when persistence is off, at one bounded temp file per process — the
+ * sugar-metrics scrape renders in memory, so a volatile server never
+ * needs the file for anything but the textfile-collector contract.
  */
 final class Stats
 {
     private static ?self $instance = null;
+
+    /**
+     * The six counters, in one table: JSON snapshot key => [metric name, HELP prose].
+     * Descriptors and instruments are minted from this list, so the JSON
+     * plane and the Prometheus plane can never disagree on membership.
+     *
+     * @var array<string, array{0: string, 1: string}>
+     */
+    private const METRICS = [
+        'connections'          => ['gitserver_connections_total', 'Total connections handled by the git server transports.'],
+        'pack_uploads'         => ['gitserver_pack_uploads_total', 'Total git pack uploads received (git-receive-pack / push).'],
+        'pack_downloads'       => ['gitserver_pack_downloads_total', 'Total git pack downloads sent (git-upload-pack / clone, fetch).'],
+        'lfs_batch_requests'   => ['gitserver_lfs_batch_requests_total', 'Total LFS batch API requests served.'],
+        'lfs_object_downloads' => ['gitserver_lfs_object_downloads_total', 'Total LFS object downloads served.'],
+        'lfs_object_uploads'   => ['gitserver_lfs_object_uploads_total', 'Total LFS object uploads accepted.'],
+    ];
 
     private int $connections = 0;
     private int $packUploads = 0;
@@ -49,12 +83,32 @@ final class Stats
     /** Cadence anchor: boot counts as "just written" so the first real flush waits a full interval. */
     private float $lastFlushAt = 0.0;
 
-    public function __construct(?string $persistPath = null, int $flushIntervalSeconds = 60)
+    private string $promPath;
+
+    private PrometheusFileBackend $promBackend;
+
+    private Registry $registry;
+
+    private HttpExposition $exposition;
+
+    /** @var array<string, Counter> keyed by snapshot key */
+    private array $instruments = [];
+
+    /** @var array<string, int> per key, the value already reported onto the instrument plane */
+    private array $reported = [];
+
+    public function __construct(?string $persistPath = null, int $flushIntervalSeconds = 60, ?string $promPath = null)
     {
         $this->startedAt            = \microtime(true);
         $this->lastFlushAt          = $this->startedAt;
         $this->persistPath          = ($persistPath !== null && $persistPath !== '') ? $persistPath : null;
         $this->flushIntervalSeconds = \max(0, $flushIntervalSeconds);
+        $this->promPath             = ($promPath !== null && $promPath !== '')
+            ? $promPath
+            : ($this->persistPath !== null
+                ? $this->persistPath . '.prom'
+                : \sys_get_temp_dir() . '/candy-git-server-stats-' . \getmypid() . '.prom');
+        $this->buildPlane();
         if ($this->persistPath !== null) {
             // Hydrate from the persisted floor before any transport can
             // record: the process starts where history left off.
@@ -79,34 +133,34 @@ final class Stats
     /** A transport (git daemon or HTTP) handled a connection/request. */
     public function recordConnection(): void
     {
-        $this->bump($this->connections);
+        $this->bump($this->connections, 'connections');
     }
 
     /** A pack was received from a client (git-receive-pack / push). */
     public function recordPackUpload(): void
     {
-        $this->bump($this->packUploads);
+        $this->bump($this->packUploads, 'pack_uploads');
     }
 
     /** A pack was sent to a client (git-upload-pack / clone, fetch). */
     public function recordPackDownload(): void
     {
-        $this->bump($this->packDownloads);
+        $this->bump($this->packDownloads, 'pack_downloads');
     }
 
     public function recordLfsBatch(): void
     {
-        $this->bump($this->lfsBatchRequests);
+        $this->bump($this->lfsBatchRequests, 'lfs_batch_requests');
     }
 
     public function recordLfsDownload(): void
     {
-        $this->bump($this->lfsObjectDownloads);
+        $this->bump($this->lfsObjectDownloads, 'lfs_object_downloads');
     }
 
     public function recordLfsUpload(): void
     {
-        $this->bump($this->lfsObjectUploads);
+        $this->bump($this->lfsObjectUploads, 'lfs_object_uploads');
     }
 
     // -------------------------------------------------------------------------
@@ -168,11 +222,39 @@ final class Stats
     }
 
     /**
+     * The shared metrics registry behind the exposition. Hosts that want
+     * to register their own instruments on the same scrape surface use
+     * this; the six git-server counters ride it already.
+     */
+    public function registry(): Registry
+    {
+        return $this->registry;
+    }
+
+    /**
+     * The Prometheus exposition builder over this instance's backend.
+     * {@see StatsServer} serves `GET /metrics` from
+     * `$stats->exposition()->content()`; the bytes are code-fixed metric
+     * names and integers — nothing an attacker controls reaches them.
+     */
+    public function exposition(): HttpExposition
+    {
+        return $this->exposition;
+    }
+
+    /** Where the textfile surface lives (operator-visible, test-pinned). */
+    public function promPath(): string
+    {
+        return $this->promPath;
+    }
+
+    /**
      * Zero every counter and restart the uptime clock (test isolation).
      * On a PERSISTING instance this is still a live-plane reset, but the
      * merge discipline means the next flush pulls the file's higher
      * counters back up — history never un-happens; use a fresh volatile
-     * instance for test isolation.
+     * instance for test isolation. The Prometheus plane is rebuilt in
+     * lockstep so the two planes never disagree about what happened.
      */
     public function reset(): void
     {
@@ -183,6 +265,7 @@ final class Stats
         $this->lfsObjectDownloads = 0;
         $this->lfsObjectUploads = 0;
         $this->startedAt = \microtime(true);
+        $this->buildPlane();
     }
 
     /** Force a merge-and-write regardless of the cadence (stop path, tests). */
@@ -209,9 +292,11 @@ final class Stats
     // Internal
     // -------------------------------------------------------------------------
 
-    private function bump(int &$counter): void
+    private function bump(int &$counter, string $key): void
     {
         $counter++;
+        $this->instruments[$key]->inc();
+        $this->reported[$key] = ($this->reported[$key] ?? 0) + 1;
         $this->maybeFlush();
     }
 
@@ -224,6 +309,28 @@ final class Stats
             return;
         }
         $this->flushNow();
+    }
+
+    /**
+     * (Re)build the Prometheus plane: a fresh backend over the resolved
+     * path, its six descriptors, one instrument per counter, and a new
+     * exposition builder. Called at boot and on reset; the previous
+     * backend for the same path is replaced, never clobbered, because
+     * minting the new one and writing at its own cadence is what keeps
+     * the textfile surface honest.
+     */
+    private function buildPlane(): void
+    {
+        $this->promBackend = new PrometheusFileBackend($this->promPath);
+        $this->registry    = Registry::new($this->promBackend);
+        $this->instruments = [];
+        $this->reported    = [];
+        foreach (self::METRICS as $key => [$name, $help]) {
+            $this->promBackend->describe(Descriptor::new($name, $help, 'counter'));
+            $this->instruments[$key] = $this->registry->newCounter($name);
+            $this->reported[$key]    = 0;
+        }
+        $this->exposition = HttpExposition::new($this->promBackend);
     }
 
     /** Per-counter max(live, file) — the merge that keeps history monotonic. */
@@ -247,6 +354,18 @@ final class Stats
         $this->lfsBatchRequests     = $counters['lfs_batch_requests'];
         $this->lfsObjectDownloads   = $counters['lfs_object_downloads'];
         $this->lfsObjectUploads     = $counters['lfs_object_uploads'];
+        // The instrument plane follows the merged truth by delta: a
+        // Prometheus counter may only go forward, so we report exactly
+        // what this instance has not reported yet — never a regress,
+        // never a double-count.
+        foreach ($this->instruments as $key => $instrument) {
+            $target = $counters[$key];
+            $known  = $this->reported[$key];
+            if ($target > $known) {
+                $instrument->inc((float) ($target - $known));
+                $this->reported[$key] = $target;
+            }
+        }
     }
 
     /** @return array<string, int> */
