@@ -7,8 +7,10 @@ namespace SugarCraft\Sql\Tests\Admin;
 use PHPUnit\Framework\TestCase;
 use React\Promise\Deferred;
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Async\OperationCancelledException;
 use SugarCraft\Sql\Admin\CancellableQuery;
 use SugarCraft\Sql\Admin\QueryCancelledException;
+use SugarCraft\Sql\Lang;
 
 use function React\Promise\resolve;
 
@@ -51,6 +53,11 @@ final class CancellableQueryTest extends TestCase
 
         // Rejection is synchronous — no event-loop turn required.
         $this->assertInstanceOf(QueryCancelledException::class, $error);
+        // P1-7c-sql: the domain rejection carries the translated user message
+        // and rides the shared family underneath (the combinator's own
+        // OperationCancelledException is preserved as the cause).
+        $this->assertSame(Lang::t('query.cancelled'), $error->getMessage());
+        $this->assertInstanceOf(OperationCancelledException::class, $error->getPrevious());
     }
 
     public function testCancellationFiresTheServerCancelHookExactlyOnce(): void

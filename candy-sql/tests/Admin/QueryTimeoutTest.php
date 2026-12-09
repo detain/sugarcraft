@@ -9,7 +9,11 @@ use React\EventLoop\Loop;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\Promise;
+use SugarCraft\Async\OperationCancelledException;
+use SugarCraft\Async\TimeoutException;
+use SugarCraft\Sql\Admin\QueryCancelledException;
 use SugarCraft\Sql\Admin\QueryTimeout;
+use SugarCraft\Sql\Lang;
 use SugarCraft\Sql\Tests\Support\FakeTickLoop;
 
 use function React\Promise\resolve;
@@ -120,6 +124,40 @@ final class QueryTimeoutTest extends TestCase
         $this->assertSame(1, $kills, 'onTimeout hook fires exactly once on deadline');
         $this->assertInstanceOf(\RuntimeException::class, $error);
         $this->assertStringContainsString('Async query timed out after', $error->getMessage());
+        // P1-7c-sql: the deadline now rides the shared combinator — the domain
+        // RuntimeException keeps the translated message and carries the shared
+        // TimeoutException as its cause.
+        $this->assertInstanceOf(TimeoutException::class, $error->getPrevious());
+    }
+
+    /**
+     * P1-7c-sql new contract: abandoning the wait (caller cancels the wrapped
+     * promise) also runs the server-side abort hook exactly once and rejects
+     * through the cancellation family — the old promise-timer path only fired
+     * the hook at expiry and left the deadline timer armed.
+     */
+    public function testAbandoningTheWaitFiresTheHookOnceAndRejectsWithTheCancelledFamily(): void
+    {
+        $never = new Promise(static function (): void {}, static function (): void {});
+
+        $loop = new FakeTickLoop();
+        $kills = 0;
+        $wrapped = QueryTimeout::wrap($never, 5.0, $loop, static function () use (&$kills): void {
+            $kills++;
+        });
+
+        $error = null;
+        $wrapped->then(null, static function (\Throwable $e) use (&$error): void {
+            $error = $e;
+        });
+
+        $wrapped->cancel();
+
+        $this->assertSame(1, $kills, 'abandoning the wait aborts the server-side leg exactly once');
+        $this->assertInstanceOf(QueryCancelledException::class, $error);
+        $this->assertSame(Lang::t('query.cancelled'), $error->getMessage());
+        $this->assertInstanceOf(OperationCancelledException::class, $error->getPrevious());
+        $this->assertSame(0, $loop->liveTimerCount(), 'the abandoned deadline leaves no timer residue');
     }
 
     public function testOnTimeoutHookDoesNotFireWhenThePromiseSettlesInTime(): void

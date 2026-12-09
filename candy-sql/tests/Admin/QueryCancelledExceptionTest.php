@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Sql\Tests\Admin;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\OperationCancelledException;
 use SugarCraft\Sql\Admin\QueryCancelledException;
 
 /**
@@ -60,5 +61,18 @@ final class QueryCancelledExceptionTest extends TestCase
         $this->expectException(QueryCancelledException::class);
 
         throw new QueryCancelledException('User cancelled');
+    }
+
+    /**
+     * P1-7c-sql: the domain alias must sit INSIDE the shared cancellation
+     * family — callers catching OperationCancelledException generically see
+     * query aborts too, and the inherited label channel survives the move.
+     */
+    public function testIsPartOfTheSharedOperationCancelledFamily(): void
+    {
+        $exception = new QueryCancelledException('m', 0, null, 'q');
+
+        $this->assertInstanceOf(OperationCancelledException::class, $exception);
+        $this->assertSame('q', $exception->label());
     }
 }
