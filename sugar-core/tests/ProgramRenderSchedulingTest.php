@@ -6,6 +6,7 @@ namespace SugarCraft\Core\Tests;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
+use React\EventLoop\TimerInterface;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
@@ -240,62 +241,92 @@ final class ProgramRenderSchedulingTest extends TestCase
         self::assertTrue(socket_set_option($sock, SOL_SOCKET, SO_SNDBUF, 8192));
         $loop = new StreamSelectLoop();
         SaturatingFrameModel::$views = 0;
+        SaturatingFrameModel::$bumps = 0;
         $program = $this->program(new SaturatingFrameModel(), $output, $input, $loop);
         $writer = (new \ReflectionProperty(Program::class, 'writer'))->getValue($program);
         self::assertInstanceOf(Writer::class, $writer);
 
-        // Twelve dirtying messages, each a ~1 MiB frame, while nothing reads.
-        for ($i = 0; $i < 12; $i++) {
-            $loop->addTimer(0.05 + $i * 0.02, static function () use ($program): void {
-                $program->send(new BumpMsg());
-            });
-        }
-        $stalledViews = -1;
+        // Program's frame gate, read to tell "the frame timer fired and held the
+        // frame" apart from "the frame timer has not fired yet".
+        $dirty = new \ReflectionProperty(Program::class, 'dirty');
+        $renderTimer = new \ReflectionProperty(Program::class, 'renderTimer');
+
+        $sent = 0;
         $saturatedWhileStalled = false;
+        $stalledViews = -1;
+        $frameHeld = false;
         $heldViews = -1;
         $drained = 0;
-        $loop->addTimer(0.6, static function () use (&$stalledViews, &$saturatedWhileStalled, $writer): void {
-            $stalledViews = SaturatingFrameModel::$views;
-            $saturatedWhileStalled = $writer->isSaturated();
-        });
-        // Still stalled: no new paint while the writer is saturated.
-        $loop->addTimer(0.7, static function () use (&$heldViews, $reader, $loop, &$drained): void {
-            $heldViews = SaturatingFrameModel::$views;
-            stream_set_blocking($reader, false);
-            // Reading frees the pipe; the writer's own write watcher drains the backlog.
-            $loop->addPeriodicTimer(0.01, static function () use ($reader, &$drained): void {
-                while (($chunk = fread($reader, 1 << 20)) !== false && $chunk !== '') {
-                    $drained++;
-                }
-            });
-        });
-        // Nothing sends a message after the stall, so a later paint can only come
-        // from the held frame being re-armed when the backlog clears.
-        // The repaint lands on a tick after the queue empties, so quitting on the
-        // empty queue alone races it under load. Quit once the held frame has
-        // painted, or after a grace period that still fails the assertion below.
         $quitDeadline = null;
+
+        // Each phase waits on a condition, never on a wall-clock guess: how many
+        // frames a slow host (or pcov) paints for a burst of messages varies, so
+        // a fixed schedule cannot know whether any change is still unpainted
+        // when the writer saturates.
+        //
+        // Phase 3: read the pipe dry and quit once the held frame has painted,
+        // or after a grace period that still fails the assertion below.
         $quit = static function () use (&$quit, &$drained, &$quitDeadline, &$heldViews, $program, $loop, $writer, $reader): void {
             // Empty the pipe so teardown's last writes cannot block on a full socket.
             while (($chunk = fread($reader, 1 << 20)) !== false && $chunk !== '') {
                 $drained++;
             }
-            if ($writer->pendingBytes() > 0) {
-                $loop->addTimer(0.01, $quit);
-                return;
-            }
-            $quitDeadline ??= microtime(true) + 2.0;
-            if (SaturatingFrameModel::$views <= $heldViews && microtime(true) < $quitDeadline) {
+            $quitDeadline ??= microtime(true) + 10.0;
+            $painted = $writer->pendingBytes() === 0 && SaturatingFrameModel::$views > $heldViews;
+            if (!$painted && microtime(true) < $quitDeadline) {
                 $loop->addTimer(0.01, $quit);
                 return;
             }
             $program->quit();
         };
-        $loop->addTimer(1.0, $quit);
+
+        // Phase 2: one change arrives while the writer is saturated. Once
+        // update() has applied it and its frame timer has fired, the frame must
+        // still be dirty and unpainted. Then the reader starts draining.
+        $awaitHeld = static function (TimerInterface $timer) use (&$sent, &$frameHeld, &$heldViews, $dirty, $renderTimer, $program, $loop, $reader, &$drained, $quit): void {
+            if (SaturatingFrameModel::$bumps < $sent || $renderTimer->getValue($program) !== null) {
+                return;
+            }
+            $loop->cancelTimer($timer);
+            $frameHeld = $dirty->getValue($program) === true;
+            $heldViews = SaturatingFrameModel::$views;
+            stream_set_blocking($reader, false);
+            // Reading frees the pipe; the writer's own write watcher drains the backlog.
+            $loop->addReadStream($reader, static function ($reader) use (&$drained): void {
+                while (($chunk = fread($reader, 1 << 20)) !== false && $chunk !== '') {
+                    $drained++;
+                }
+            });
+            $loop->addTimer(0.01, $quit);
+        };
+
+        // Phase 1: dirty a ~1 MiB frame every 20 ms while nothing reads, until
+        // the backlog saturates the writer.
+        $loop->addPeriodicTimer(0.02, static function (TimerInterface $timer) use (&$sent, &$saturatedWhileStalled, &$stalledViews, $writer, $program, $loop, $reader, $awaitHeld, $quit): void {
+            if (!$writer->isSaturated()) {
+                if ($sent < 64) {
+                    $program->send(new BumpMsg());
+                    $sent++;
+                    return;
+                }
+                // Never saturated: wind down and let the assertions report it.
+                $loop->cancelTimer($timer);
+                stream_set_blocking($reader, false);
+                $loop->addTimer(0.01, $quit);
+                return;
+            }
+            $loop->cancelTimer($timer);
+            $saturatedWhileStalled = true;
+            $stalledViews = SaturatingFrameModel::$views;
+            $program->send(new BumpMsg());
+            $sent++;
+            $loop->addPeriodicTimer(0.01, $awaitHeld);
+        });
 
         $program->run();
 
         self::assertTrue($saturatedWhileStalled, 'the stalled reader saturated the writer');
+        self::assertTrue($frameHeld, 'the change made while saturated is still dirty after its frame timer fired');
         self::assertSame($stalledViews, $heldViews, 'a saturated writer holds the frame: no paint while stalled');
         self::assertGreaterThan($heldViews, SaturatingFrameModel::$views, 'the held frame paints once the backlog drains');
         self::assertGreaterThan(0, $drained, 'the reader drained the queued output');
