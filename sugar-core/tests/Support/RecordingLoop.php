@@ -16,6 +16,14 @@ final class RecordingLoop implements LoopInterface
 {
     public int $periodicArms = 0;
 
+    /**
+     * Every periodic arm in order, so a test can check its interval and fire
+     * its callback by hand.
+     *
+     * @var list<array{interval: float, callback: callable}>
+     */
+    public array $periodic = [];
+
     private readonly StreamSelectLoop $inner;
 
     public function __construct()
@@ -51,6 +59,7 @@ final class RecordingLoop implements LoopInterface
     public function addPeriodicTimer($interval, $callback): TimerInterface
     {
         $this->periodicArms++;
+        $this->periodic[] = ['interval' => (float) $interval, 'callback' => $callback];
         return $this->inner->addPeriodicTimer($interval, $callback);
     }
 

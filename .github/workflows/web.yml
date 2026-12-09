@@ -74,16 +74,14 @@ jobs:
 
       # Supply-chain gate for the lockfile, the Node twin of ci.yml's
       # `composer audit` legs (same posture: fail the job, accept an advisory
-      # only with a written exemption). LANDED AT --audit-level=critical, not
-      # high: measured 2026-11-04, the committed package-lock.json carries one
-      # HIGH (happy-dom GHSA-834v-8h66-3h79 + GHSA-c8p4-j97h-3vg8) and 16
-      # moderates under `npm audit --omit=dev` — npm counts the dev-only
-      # happy-dom chain even through that flag — so a high-level gate would
-      # redden web CI on arrival. Raise this to --audit-level=high in the
-      # change that bumps happy-dom past 21.0.3, and never let
-      # `npm audit fix --force` slip into a lockfile change silently.
-      - name: Audit dependencies (npm — critical advisories fail)
-        run: npm audit --omit=dev --audit-level=critical
+      # only with a written exemption). Raised from critical to high on
+      # 2026-12-08: `npm audit fix` (no --force) cleared the critical
+      # cross-spawn and the high ws advisories from the lockfile, leaving 5
+      # moderates, all in the @vue/test-utils -> js-beautify chain, whose only
+      # offered fix is a semver-major DOWNGRADE of @vue/test-utils to 2.4.11.
+      # Never let `npm audit fix --force` slip into a lockfile change silently.
+      - name: Audit dependencies (npm — high and critical advisories fail)
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Protocol types match the server schema
         run: |

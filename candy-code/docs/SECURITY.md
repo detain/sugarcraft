@@ -46,15 +46,15 @@ column.
 | Input | Trust | What enforces it | Read |
 |---|---|---|---|
 | Model output: tool calls, edits, shell commands | Untrusted | The permission gate runs the circuit breaker, then the channel tool scope (only when a channel sets one), then the rules, then the mode. The circuit breaker denies recursive deletes of `/` or `~` unconditionally. | [PERMISSIONS.md](PERMISSIONS.md) (`src/Permissions/PermissionGate.php:1002-1047`) |
-| A project's settings file | Ignored until you trust the project | The project layer is read only when the project root is listed under `trustedProjectSettings` (`src/Config/LayeredSettings.php:234`). Once trusted, your own files outrank the project's, so it only fills in what you left unset. The `trustedProject*` keys cannot be written from the project layer (`src/Config/LayeredSettings.php:109-118`). | [SETTINGS.md](SETTINGS.md) |
+| A project's settings file | Ignored until you trust the project | The project layer is read only when the project root is listed under `trustedProjectSettings` (`src/Config/LayeredSettings.php:233`). Once trusted, your own files outrank the project's, so it only fills in what you left unset. The `trustedProject*` keys cannot be written from the project layer (`src/Config/LayeredSettings.php:109-118`). | [SETTINGS.md](SETTINGS.md) |
 | A project's `.mcp.json` | Declined until you trust it | A project's servers start only after `candy-code mcp trust`, which records each server's command, arguments and environment. A later change is refused until you approve it again (`src/MCP/McpTrustPins.php:14`). | [MCP.md](MCP.md) |
 | A project's hooks file | Ignored until you trust the project | `<root>/.candy-code/hooks.yaml` loads only for a trusted project (`src/Hooks/HookManager.php:141`). | [HOOKS.md](HOOKS.md) |
 | An installed plugin bundle | Partly trusted | Its hooks run only through a channel listed in `trustedBundleChannels`, and its `.mcp.json` stays declined. | [PLUGINS.md](PLUGINS.md) |
 | Terminal output from tools, files and servers | Untrusted | Anything a program writes to the terminal is a control-sequence sink. The presentation code sanitizes these strings with `SugarCraft\Core\Util\Sanitize`, the fleet contract in section 1 of the root [`docs/TRUST-BOUNDARY.md`](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md). | [`docs/TRUST-BOUNDARY.md`](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md) |
-| Web content fetched by `WebFetch` | Untrusted | Each host is resolved and refused if any answer is in a blocked range, on every redirect hop (`src/Tools/BuiltIn/WebFetch.php:28-42`, hop check at `:353`). When you have permission rules configured, each redirect target is also judged by them, and a rule that denies or would ask refuses the hop (`src/Tools/BuiltIn/WebFetch.php:337-350`). With no rules configured that rule check does not run. | [PERMISSIONS.md](PERMISSIONS.md) |
+| Web content fetched by `WebFetch` | Untrusted | Each host is resolved and refused if any answer is in a blocked range, on every redirect hop (`src/Tools/BuiltIn/WebFetch.php:28-42`, hop check at `:361`). When you have permission rules configured, each redirect target is also judged by them, and a rule that denies or would ask refuses the hop (`src/Tools/BuiltIn/WebFetch.php:345-358`). With no rules configured that rule check does not run. | [PERMISSIONS.md](PERMISSIONS.md) |
 | A command you type with `!` | Trusted, by you | It runs without a prompt, because you typed it. A policy you configured still applies (`src/Commands/BangShell.php`). | [TUTORIAL.md](TUTORIAL.md#6-run-your-own-commands) |
 | The provider you select | Trusted with your prompts | Prompts go to the endpoint you chose, and your key authenticates the request. The offline echo provider makes no network calls. | [ENVIRONMENT.md](ENVIRONMENT.md) |
-| Network clients of `candy-code serve` | Untrusted until authenticated | The server binds `127.0.0.1` by default (`src/Server/ServerConfig.php:27`). Any other address needs `--allow-remote` (`src/Server/ServerConfig.php:753`). Every route except the health check, the login exchange and the static UI needs a credential: the owner token or a viewer token (as a bearer header or a WebSocket subprotocol), the HttpOnly login session cookie (API only, with its per-login secret header), or a single-use `/ws?ticket=` (`src/Server/Http/AuthMiddleware.php:24-45`). `--allowed-host` and `--allowed-ips` narrow who may connect. | [SERVER.md](SERVER.md) |
+| Network clients of `candy-code serve` | Untrusted until authenticated | The server binds `127.0.0.1` by default (`src/Server/ServerConfig.php:28`). Any other address needs `--allow-remote` (`src/Server/ServerConfig.php:754`). Every route except the health check, the login exchange and the static UI needs a credential: the owner token or a viewer token (as a bearer header or a WebSocket subprotocol), the HttpOnly login session cookie (API only, with its per-login secret header), or a single-use `/ws?ticket=` (`src/Server/Http/AuthMiddleware.php:24-45`). `--allowed-host` and `--allowed-ips` narrow who may connect. | [SERVER.md](SERVER.md) |
 
 Two defaults are worth knowing before you rely on the model. The TUI starts in
 `default` mode, which asks before it writes. The Bash sandbox is off, so a Bash
@@ -79,7 +79,7 @@ your user account can reach, including the shell.
 - *A project you clone.* Its `.mcp.json`, hooks, settings and bundles stay inert
   until you trust them. The table above names the gate for each.
 - *A network client of `serve`.* The server binds loopback by default, and any
-  other address needs `--allow-remote` (`src/Server/ServerConfig.php:27`). Every
+  other address needs `--allow-remote` (`src/Server/ServerConfig.php:754`). Every
   route except the health check, the login exchange and the static UI needs a
   token (`src/Server/Http/AuthMiddleware.php:18-30`).
 - *Untrusted pull requests in CI.* The fork-PR and prompt-injection rules in
@@ -105,11 +105,11 @@ them all.
 
 | Secret | Where | Protection |
 |---|---|---|
-| Provider API keys, saved by `candy-code login` or the first-run wizard | `~/.candy-code/config.json` | Plain text, unless you pass `--keychain` to `candy-code login`, which keeps the secret in the OS keychain and writes only a `${keychain:<provider>}` reference (`src/Support/Keychain.php`). The file is written at mode `0600` (`src/Cli/Bootstrap.php:5159`). |
+| Provider API keys, saved by `candy-code login` or the first-run wizard | `~/.candy-code/config.json` | Plain text, unless you pass `--keychain` to `candy-code login`, which keeps the secret in the OS keychain and writes only a `${keychain:<provider>}` reference (`src/Support/Keychain.php`). The file is written at mode `0600` (`src/Cli/Bootstrap.php:5189-5192`). |
 | MCP OAuth tokens | `~/.local/share/candy-code/mcp-auth.json` (`src/MCP/OAuthClientRegistration.php:772`) | Written at mode `0600` through an atomic rename, so no looser copy is ever on disk (`src/MCP/OAuthClientRegistration.php:821`). |
 | MCP trust pins | The MCP trust file | Hashes and display summaries only, at mode `0600` (`src/MCP/McpTrustPins.php:37`, `:197`). |
 | TUI error log | `~/.candy-code/logs/candy-code.log` | The directory is made `0700` and the file `0600` before the log is opened (`src/Diagnostics/TuiErrorLog.php:24-25`). |
-| Session transcripts | `~/.candy-code/session.db` | A plain SQLite database that candy-code does not encrypt. Anything the model saw in a session can be read back from it (`src/Cli/Bootstrap.php:10345`). |
+| Session transcripts | `~/.candy-code/session.db` | A plain SQLite database that candy-code does not encrypt. Anything the model saw in a session can be read back from it (`src/Cli/Bootstrap.php:10380`). |
 
 Do not store a key you cannot afford to rotate. If a key is exposed, revoke it at
 the provider, then remove it from `config.json`, or run `candy-code login` again
