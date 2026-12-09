@@ -64,6 +64,8 @@ final class ModeHandler
     private function applyOne(int $mode, bool $set, ScreenHandler $h): void
     {
         match ($mode) {
+            1 => $h->mode = $h->mode->withAppCursorKeys($set),
+            3 => $h->mode = $h->mode->withAppKeypad($set),
             6 => $h->mode = $h->mode->withOriginMode($set),
             7 => $h->mode = $h->mode->withAutoWrap($set),
             25 => $h->setCursorVisible($set),
@@ -81,8 +83,6 @@ final class ModeHandler
             1049 => $set ? $h->enterAltScreen() : $h->leaveAltScreen(),
             2004 => $h->mode = $h->mode->withBracketedPaste($set),
             2026 => $h->mode = $h->mode->withSyncUpdate($set),
-            1 => $h->mode = $h->mode->withAppCursorKeys($set),
-            3 => $h->mode = $h->mode->withAppKeypad($set),
             default => null,
         };
     }
