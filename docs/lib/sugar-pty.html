@@ -173,7 +173,6 @@
             <li class="toc-h3"><a href="#sugarcraft-pty-contract">SugarCraft\Pty\Contract</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-exception">SugarCraft\Pty\Exception</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-input">SugarCraft\Pty\Input</a></li>
-            <li class="toc-h3"><a href="#sugarcraft-pty-output">SugarCraft\Pty\Output</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-posix">SugarCraft\Pty\Posix</a></li>
             <li class="toc-h3"><a href="#sugarcraft-pty-windows">SugarCraft\Pty\Windows</a></li>
             <li class="toc-h2"><a href="#configuration">Configuration</a></li>
@@ -248,7 +247,7 @@ SignalForwarder::attachSigwinchToFd(
 
     <h2 id="concepts" style="margin-top: 40px;">Concepts</h2>
     <p>A PTY is a pair of file descriptors. The <em>master</em> is the end the host holds: bytes written to it arrive as keystrokes on the child, and bytes the child prints come back out of it. The <em>slave</em> is the end the child sees as its terminal, so the child's stdin, stdout and stderr all point at it. Cooked mode (the default line discipline) echoes input and rewrites <code>\n</code> to <code>\r\n</code>, which is why a needle that contains a bare newline can fail to match. The <a href="https://github.com/sugarcraft/sugar-pty/blob/master/docs/CONCEPTS.md">concepts guide</a> covers master versus slave, termios modes, the controlling terminal and SIGWINCH in more depth.</p>
-    <p>The library keeps bytes opaque. The pump moves them without interpreting them. Interpretation is opt-in: <code>Expect</code> matches needles, <code>PtyInputDecoder</code> turns master bytes into key and mouse events, and <code>AnsiOutputParser</code> tracks SGR state.</p>
+    <p>The library keeps bytes opaque. The pump moves them without interpreting them. Interpretation is opt-in: <code>Expect</code> matches needles, <code>PtyInputDecoder</code> turns master bytes into key and mouse events; SGR-state inspection lives in the fleet canonical, sugar-vterm's <code>Sgr::applyParams</code>.</p>
 
     <h2 id="tasks" style="margin-top: 40px;">Tasks</h2>
     <h3 id="use-it-for" style="margin-top: 24px;">Use it for</h3>
@@ -306,7 +305,6 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td>PtyLimiter</td><td>acquire(cols, rows) / release(pair) / drain()</td><td>Concurrency ceiling on live pairs; abandoned pairs free their slot</td></tr>
 <tr><td>Expect</td><td>on(master) / send() / sendLine() / expect() / expectAny() / expectPattern() / expectEof()</td><td>Bounded scripted automation over a master: needles, regex, stall-protected sends</td></tr>
 <tr><td>PtyInputDecoder</td><td>readEvents(timeout) / readEventsBlocking(timeout?) / isEof() / remainder() / reset()</td><td>Master bytes to key and mouse events via sugar-input's EscapeDecoder; an empty <code>readEvents()</code> is ambiguous, so <code>isEof()</code> is the only end-of-stream signal</td></tr>
-<tr><td>AnsiOutputParser + SgrHandler</td><td>forMaster(master) / readChunk(timeout) / readChunkWithTransitions(timeout) / state() / drainTransitions() / reset()</td><td>Verbatim byte reads with optimistic SGR state tracking (OSC not tracked); <code>SgrHandler</code> keeps up to 1024 transitions in a drop-oldest ring</td></tr>
 <tr><td>PosixProcess</td><td>spawn() / wait() / kill() / stdoutBytes() / stderrBytes()</td><td>Plain proc_open child with pipe capture (no PTY)</td></tr>
 </table>
 
@@ -649,48 +647,6 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td><code>readEventsBlocking(?float $timeout = null): array</code></td><td>Convenience: read events with a blocking wait until at least one event is available.</td></tr>
 <tr><td><code>remainder(): string</code></td><td>Get buffered bytes that could not form complete events. Use this when shutting down to drain partially-read sequences.</td></tr>
 <tr><td><code>reset(): void</code></td><td>Reset the decoder state (clears partial sequence buffer and the latched EOF verdict).</td></tr>
-</tbody>
-</table>
-<h3 id="sugarcraft-pty-output">SugarCraft\Pty\Output</h3>
-<h4 id="api-sugarcraft-pty-output-ansioutputparser"><code>AnsiOutputParser</code> <small>final class</small></h4>
-<p>High-level PTY output reader that parses ANSI sequences via the VT500 parser.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(private readonly MasterPty $master, private readonly Parser $parser, private readonly SgrHandler $handler, private int $readChunk = 8192)</code></td><td></td></tr>
-<tr><td><code>static forMaster(MasterPty $master): self</code></td><td>Create a new parser for the given master PTY.</td></tr>
-<tr><td><code>readChunk(float $timeout = 0.05): string</code></td><td>Read and parse the next chunk of output bytes.</td></tr>
-<tr><td><code>readChunkWithTransitions(float $timeout = 0.05): array</code></td><td>Read and parse with SGR transition tracking.</td></tr>
-<tr><td><code>state(): SgrState</code></td><td>Current SGR state after the last readChunk call. The state object itself is replaced wholesale by the handler on each chunk, so the value returned here is a snapshot; it is not a language-level readonly member (@readonly belongs on declarations, not methods).</td></tr>
-<tr><td><code>isEof(): bool</code></td><td>Latched once a read observed master EOF (<code>&#039;&#039;</code>). Cleared only by reset().</td></tr>
-<tr><td><code>reset(): void</code></td><td>Reset to ground state: clears the VT parser, the tracked SGR state, the pending transition log, and the latched EOF verdict — after this call the parser behaves as if it had never consumed any bytes.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-pty-output-sgrhandler"><code>SgrHandler</code> <small>final class</small></h4>
-<p>ANSI parser Handler that tracks SGR (Select Graphic Rendition) state.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(?SgrState $initialState = null)</code></td><td></td></tr>
-<tr><td><code>printChar(string $rune): void</code></td><td>Called for each printable UTF-8 rune in the stream. No-op for SGR tracking — we only care about escape sequences.</td></tr>
-<tr><td><code>execute(int $byte): void</code></td><td>Execute a C0/C1 control character (BEL, LF, FF, CR, etc.). No-op for SGR tracking.</td></tr>
-<tr><td><code>csiDispatch(int $final, array $params, int $prefix, int $intermediate): void</code></td><td>Dispatch a completed CSI sequence.</td></tr>
-<tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>Dispatch a completed ESC sequence. No-op for SGR tracking.</td></tr>
-<tr><td><code>oscDispatch(string $data): void</code></td><td>Dispatch a completed OSC (Operating System Command) sequence.</td></tr>
-<tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td>Dispatch a completed DCS sequence. No-op for SGR tracking.</td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td>Dispatch a completed SOS/PM/APC string. No-op for SGR tracking.</td></tr>
-<tr><td><code>drainTransitions(): array</code></td><td>Drain and reset the transition log accumulated since the last drain.</td></tr>
-<tr><td><code>reset(): void</code></td><td>Clear the tracked SGR state to a fresh default and drop the pending transition log. Used by AnsiOutputParser::reset() so a reset really does mean &quot;from a clean slate&quot; for both the parser and the style model.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-pty-output-sgrstate"><code>SgrState</code> <small>final readonly class</small></h4>
-<p>Immutable snapshot of the current SGR (Select Graphic Rendition) state.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(public int $foreground = self::COLOR_DEFAULT, public int $background = self::COLOR_DEFAULT, public bool $bold = false, public bool $italic = false, public bool $underline = false, public bool $reverse = false, public bool $strike = false, public bool $dim = false, public bool $invisible = false, public bool $blink = false, public int $foreground256 = self::COLOR_256, public int $background256 = self::COLOR_256, public int $foregroundRgb = 0, public int $backgroundRgb = 0)</code></td><td></td></tr>
-<tr><td><code>equals(self $other): bool</code></td><td>Returns true when $this represents the same visual style as $other. Used to detect SGR transitions in output tests.</td></tr>
-<tr><td><code>describe(): string</code></td><td>Describe the state as a human-readable string for debugging.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-pty-posix">SugarCraft\Pty\Posix</h3>
@@ -1057,7 +1013,7 @@ while (!$decoder-&gt;isEof()) {
 }</code></pre>
 
     <h2 id="styling-and-sgr-state" style="margin-top: 40px;">Styling and SGR state</h2>
-    <p><code>AnsiOutputParser</code> reads the master and returns the child's output verbatim, while tracking the SGR state (bold, color and the rest) the child has set. Use it to inspect styling without consuming the bytes. <code>SgrHandler</code> records each style transition, and <code>drainTransitions()</code> returns them. Because the tracking is optimistic, OSC sequences are not tracked. The parser never rewrites output, so color decisions stay with the child.</p>
+    <p>The SGR inspection classes under <code>src/Output/</code> (<code>AnsiOutputParser</code>, <code>SgrHandler</code>, <code>SgrState</code>) were copies of the canonical walk in sugar-vterm's <code>Sgr::applyParams</code> and were retired after folding onto it (plan item P3-1c-pty): a parity probe over a 69-case corpus confirmed the canonical agrees on every non-divergence family, and the residual families were pty-local choices on dead code. Inspect SGR state with <code>Sgr::applyParams</code>; the pump layer stays byte-opaque.</p>
 
     <h2 id="examples" style="margin-top: 40px;">Examples</h2>
     <ul>

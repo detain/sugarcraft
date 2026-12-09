@@ -339,48 +339,6 @@
 <tr><td><code>reset(): void</code></td><td>Reset the decoder state (clears partial sequence buffer and the latched EOF verdict).</td></tr>
 </tbody>
 </table>
-<h3>SugarCraft\Pty\Output</h3>
-<h4 id="api-sugarcraft-pty-output-ansioutputparser"><code>AnsiOutputParser</code> <small>final class</small></h4>
-<p>High-level PTY output reader that parses ANSI sequences via the VT500 parser.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(private readonly MasterPty $master, private readonly Parser $parser, private readonly SgrHandler $handler, private int $readChunk = 8192)</code></td><td></td></tr>
-<tr><td><code>static forMaster(MasterPty $master): self</code></td><td>Create a new parser for the given master PTY.</td></tr>
-<tr><td><code>readChunk(float $timeout = 0.05): string</code></td><td>Read and parse the next chunk of output bytes.</td></tr>
-<tr><td><code>readChunkWithTransitions(float $timeout = 0.05): array</code></td><td>Read and parse with SGR transition tracking.</td></tr>
-<tr><td><code>state(): SgrState</code></td><td>Current SGR state after the last readChunk call. The state object itself is replaced wholesale by the handler on each chunk, so the value returned here is a snapshot; it is not a language-level readonly member (@readonly belongs on declarations, not methods).</td></tr>
-<tr><td><code>isEof(): bool</code></td><td>Latched once a read observed master EOF (<code>&#039;&#039;</code>). Cleared only by reset().</td></tr>
-<tr><td><code>reset(): void</code></td><td>Reset to ground state: clears the VT parser, the tracked SGR state, the pending transition log, and the latched EOF verdict — after this call the parser behaves as if it had never consumed any bytes.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-pty-output-sgrhandler"><code>SgrHandler</code> <small>final class</small></h4>
-<p>ANSI parser Handler that tracks SGR (Select Graphic Rendition) state.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(?SgrState $initialState = null)</code></td><td></td></tr>
-<tr><td><code>printChar(string $rune): void</code></td><td>Called for each printable UTF-8 rune in the stream. No-op for SGR tracking — we only care about escape sequences.</td></tr>
-<tr><td><code>execute(int $byte): void</code></td><td>Execute a C0/C1 control character (BEL, LF, FF, CR, etc.). No-op for SGR tracking.</td></tr>
-<tr><td><code>csiDispatch(int $final, array $params, int $prefix, int $intermediate): void</code></td><td>Dispatch a completed CSI sequence.</td></tr>
-<tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>Dispatch a completed ESC sequence. No-op for SGR tracking.</td></tr>
-<tr><td><code>oscDispatch(string $data): void</code></td><td>Dispatch a completed OSC (Operating System Command) sequence.</td></tr>
-<tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td>Dispatch a completed DCS sequence. No-op for SGR tracking.</td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td>Dispatch a completed SOS/PM/APC string. No-op for SGR tracking.</td></tr>
-<tr><td><code>drainTransitions(): array</code></td><td>Drain and reset the transition log accumulated since the last drain.</td></tr>
-<tr><td><code>reset(): void</code></td><td>Clear the tracked SGR state to a fresh default and drop the pending transition log. Used by AnsiOutputParser::reset() so a reset really does mean &quot;from a clean slate&quot; for both the parser and the style model.</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-pty-output-sgrstate"><code>SgrState</code> <small>final readonly class</small></h4>
-<p>Immutable snapshot of the current SGR (Select Graphic Rendition) state.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(public int $foreground = self::COLOR_DEFAULT, public int $background = self::COLOR_DEFAULT, public bool $bold = false, public bool $italic = false, public bool $underline = false, public bool $reverse = false, public bool $strike = false, public bool $dim = false, public bool $invisible = false, public bool $blink = false, public int $foreground256 = self::COLOR_256, public int $background256 = self::COLOR_256, public int $foregroundRgb = 0, public int $backgroundRgb = 0)</code></td><td></td></tr>
-<tr><td><code>equals(self $other): bool</code></td><td>Returns true when $this represents the same visual style as $other. Used to detect SGR transitions in output tests.</td></tr>
-<tr><td><code>describe(): string</code></td><td>Describe the state as a human-readable string for debugging.</td></tr>
-</tbody>
-</table>
 <h3>SugarCraft\Pty\Posix</h3>
 <h4 id="api-sugarcraft-pty-posix-multipump"><code>MultiPump</code> <small>final class</small></h4>
 <p>Supervises N master-PTY → stdout pumps from a single <code>stream_select</code> so a host process (split-pane viewer, tmux-style supervisor, parallel test harness) can demux output from many children without spinning a pump-per-thread or polling each master in turn.</p>
