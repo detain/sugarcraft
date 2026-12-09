@@ -55,6 +55,7 @@ final class Help
         public readonly string $fullSeparator = "\n",
         public readonly ?Styles $styles    = null,
         public readonly bool   $showDisabled = false,
+        public readonly ?int   $keyColumn    = null,
     ) {}
 
     /**
@@ -70,6 +71,7 @@ final class Help
         string  $fullSeparator = "\n",
         ?Styles $styles        = null,
         bool    $showDisabled  = false,
+        ?int    $keyColumn     = null,
     ): self {
         return new self(
             separator:     $separator,
@@ -81,6 +83,7 @@ final class Help
             fullSeparator: $fullSeparator,
             styles:        $styles,
             showDisabled:  $showDisabled,
+            keyColumn:     $keyColumn,
         );
     }
 
@@ -217,6 +220,18 @@ final class Help
     public function ellipsis(string $glyph): self     { return $this->withEllipsis($glyph); }
     /** @deprecated Use withFullSeparator(); remove at 2.0. */
     public function fullSeparator(string $s): self    { return $this->withFullSeparator($s); }
+
+    /**
+     * Pad every FULL-view binding's key cell to this many cells before the
+     * key/description gap is applied (CC2-CHAT: the in-app key reference
+     * aligns its key column through the widget instead of post-composing the
+     * row by hand). Null — the default — never pads, so every existing
+     * snapshot renders byte-identical.
+     */
+    public function withKeyColumn(?int $cells): self
+    {
+        return $this->copy(keyColumn: $cells);
+    }
 
     /**
      * Pass-through update — returns `$this` for every message unchanged.
@@ -412,7 +427,14 @@ final class Help
         }
         $keyStyle  = $full ? $this->styles->fullKey  : $this->styles->shortKey;
         $descStyle = $full ? $this->styles->fullDesc : $this->styles->shortDesc;
-        return $keyStyle->render($key)
+        $keyCell = $keyStyle->render($key);
+        if ($full && $this->keyColumn !== null) {
+            // The pad rides AFTER the style render: SGR runs are zero-width,
+            // so the spaces land on visible cells exactly (CC2-CHAT).
+            $keyCell .= str_repeat(' ', max(0, $this->keyColumn - Width::string($keyCell)));
+        }
+
+        return $keyCell
              . $this->keyDescGap
              . $descStyle->render($desc);
     }
@@ -461,6 +483,7 @@ final class Help
         ?Styles $styles = null,
         bool    $stylesSet = false,
         ?bool   $showDisabled = null,
+        ?int $keyColumn = null
     ): self {
         return new self(
             separator:     $separator     ?? $this->separator,
@@ -472,6 +495,7 @@ final class Help
             fullSeparator: $fullSeparator ?? $this->fullSeparator,
             styles:        $stylesSet ? $styles : $this->styles,
             showDisabled:  $showDisabled ?? $this->showDisabled,
+            keyColumn:     $keyColumn ?? $this->keyColumn,
         );
     }
 }

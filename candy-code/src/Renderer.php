@@ -37,6 +37,10 @@ use SugarCraft\Markdown\Render\SectionStream;
 use SugarCraft\Markdown\Renderer as Markdown;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
+use SugarCraft\Widgets\Help\Help as KeyHelpWidget;
+use SugarCraft\Widgets\Help\Styles as KeyHelpStyles;
+use SugarCraft\Widgets\Key\Binding as KeyHelpBinding;
+use SugarCraft\Widgets\Key\Help as KeyHelpRow;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\Veil;
 use SugarCraft\Code\Agents\AgentManager;
@@ -8101,6 +8105,17 @@ final class Renderer
         $descStyle = Style::new()->foreground($theme->systemLabel);
         $hintStyle = Style::new()->foreground($theme->systemLabel)->faint();
 
+        // 'renderKeyHelp onto Help' (CC2-CHAT): each key/description row is
+        // composed by the sugar-widgets Help widget — styles carried in its
+        // Styles struct, the key column via its opt-in withKeyColumn pad, the
+        // gap a single space. Group headers, the blank separators, and the
+        // viewport paging stay here: the widget renders binding rows, not the
+        // reference's layout. Byte-for-byte this replaces the hand-built
+        // concat; KeyHelpTest and the width sweeps pin that unchanged.
+        $help = KeyHelpWidget::new(keyDescGap: ' ')
+            ->withStyles(new KeyHelpStyles(fullKey: $keyStyle, fullDesc: $descStyle))
+            ->withKeyColumn($keyCol);
+
         /** @var list<string> $lines already-styled content rows */
         $lines = [];
         foreach (KeyBindingRegistry::grouped() as $context => $bindings) {
@@ -8114,10 +8129,9 @@ final class Renderer
                 // columns with no sign the sentence went on. The ellipsis is
                 // that sign.
                 $key = self::clipWithEllipsis(self::keyHelpChord($binding), $keyCol);
-                $pad = str_repeat(' ', max(0, $keyCol - Width::of($key)));
                 $room = $width - $keyCol - 1;
                 $desc = $room > 0 ? self::clipWithEllipsis($binding->description, $room) : '';
-                $lines[] = $keyStyle->render($key) . $pad . ' ' . $descStyle->render($desc);
+                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new KeyHelpRow($key, $desc))]]);
             }
         }
 
@@ -8134,13 +8148,12 @@ final class Renderer
             $lines[] = $headerStyle->render(self::clipWithEllipsis(Lang::t('keys.command.heading'), $width));
             foreach ($commandBindings as $id => $chord) {
                 $key = self::clipWithEllipsis($chord, $keyCol);
-                $pad = str_repeat(' ', max(0, $keyCol - Width::of($key)));
                 $room = $width - $keyCol - 1;
                 $desc = $room > 0 ? self::clipWithEllipsis(
                     Lang::t('keys.command.runs', ['name' => '/' . substr($id, strlen(KeyBindingRegistry::COMMAND_BINDING_PREFIX))]),
                     $room,
                 ) : '';
-                $lines[] = $keyStyle->render($key) . $pad . ' ' . $descStyle->render($desc);
+                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new KeyHelpRow($key, $desc))]]);
             }
         }
 

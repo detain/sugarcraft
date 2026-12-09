@@ -366,4 +366,21 @@ final class HelpTest extends TestCase
         $h2 = $h->updateWithBinding(new \SugarCraft\Core\Msg\KeyMsg(\SugarCraft\Core\KeyType::Char, 'h'), $toggle);
         $this->assertSame($h->showAll, $h2->showAll, 'a disabled binding never toggles, flag or not');
     }
+
+    /**
+     * CC2-CHAT: withKeyColumn pads the key cell on the FULL view only, after
+     * styling; null (the default) leaves every existing byte untouched.
+     */
+    public function testKeyColumnPadsTheFullViewKeyCell(): void
+    {
+        $help = \SugarCraft\Widgets\Help\Help::new(keyDescGap: ' ')
+            ->withStyles(new \SugarCraft\Widgets\Help\Styles());
+        $rows = [[
+            $this->b('ab', 'x', ['a']),
+            $this->b('c', 'y', ['c']),
+        ]];
+
+        $this->assertSame("ab    x\nc     y", $help->withKeyColumn(5)->fullHelpView($rows));
+        $this->assertSame("ab x\nc y", $help->fullHelpView($rows), 'the default pads nothing');
+    }
 }
