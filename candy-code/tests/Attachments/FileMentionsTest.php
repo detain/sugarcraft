@@ -499,6 +499,24 @@ final class FileMentionsTest extends TestCase
     }
 
     /**
+     * The damaged-PNG door walks the file from the front, so a stream that
+     * cannot seek is not read and must count as not damaged: an unverified
+     * upload is not evidence of corruption. A socket pair is the one core
+     * stream shape that is genuinely non-seekable without a child process.
+     */
+    public function testANonSeekableStreamIsNotCountedDamaged(): void
+    {
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $this->assertIsArray($pair);
+        $this->assertFalse(stream_get_meta_data($pair[0])['seekable']);
+
+        $this->assertFalse(FileMentions::isDamagedOversizePng($pair[0], "\x89PNG\r\n\x1a\n"), 'unread is not damage');
+
+        fclose($pair[0]);
+        fclose($pair[1]);
+    }
+
+    /**
      * Every request re-reads every image in the history, so the verdict memo
      * must hold a long session's images: cycling 70 distinct screenshots
      * keeps every verdict, where a 64-entry FIFO missed on every lookup and
