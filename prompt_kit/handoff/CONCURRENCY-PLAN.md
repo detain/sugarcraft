@@ -170,7 +170,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P4-3a | tetris keymap file, packed board, help from bindings | app:candy-tetris | P3-8c-tetris | S | OPEN |
 | P4-3b | minesweeper keymap, `CustomForm` onto forms, wrap | app:candy-minesweeper | P2-6, P3-8c-minesweeper | M | OPEN |
 | P4-3c | flappy keymap, wrap | app:candy-flappy | P3-8c-flappy | S | OPEN |
-| P4-3d | gifview argv, watch interval on ASYNC-FW | app:candy-gifview | P3-2c-gifview, P3-8c-gifview, ASYNC-FW | S | OPEN |
+| P4-3d | gifview argv, watch interval on ASYNC-FW | app:candy-gifview | P3-2c-gifview, P3-8c-gifview, ASYNC-FW | S | DONE 2026-12-10 (chain-33 picks 806cbb49d7/2073186ac5/bfc2e68c83/8d86a931c8; r1 APPROVE 0C/0M/2m/2n) |
 | P4-3e | candy-image argv, viewport, decode off the loop | app:candy-image | P3-8c-image | S | OPEN |
 | P4-3f | candy-starter async and subscription example | app:candy-starter | none | S | OPEN (no commit found; check the example is absent) |
 | P4-4 | candy-top remainder: off-loop collectors, P1-16 diff hook, unwired options (D6), PlaceholderPanel, tables, KeyBindings HelpMenu, ClickCapture, sysctl and cpuinfo caching. **The Windows CI job edits `ci.yml`** (merge lane). The D13 wording conflicts (section 6 recommends B, the P4-4 text says "finish"); SETTLED: option A, finish (owner 2026-12-08). | app:candy-top | P3-8c-top, P3-11c-top, P2-7a | L | OPEN |
