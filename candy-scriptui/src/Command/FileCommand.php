@@ -126,7 +126,8 @@ final class FileCommand extends Command
         // discloses the cap); the parse above already refused non-numerics
         // instead of silently casting them to 0 (= no deadline).
         $seconds = min($timeoutSeconds, self::MAX_TIMEOUT_SECONDS);
-        $guard = TimeoutGuard::arm($loop, $seconds, fn () => $program->kill());
+        $guard = TimeoutGuard::arm($loop, $seconds);
+        $guard->token()->onCancel(fn () => $program->kill());
         /** @var FileModel $final */
         $final = $program->run();
         $final = $final instanceof StyledFrame ? $final->inner : $final;

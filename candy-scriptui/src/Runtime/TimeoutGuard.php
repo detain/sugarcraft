@@ -6,6 +6,8 @@ namespace SugarCraft\ScriptUi\Runtime;
 
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
+use SugarCraft\Async\CancellationToken;
+use SugarCraft\Async\CancellationSource;
 
 /**
  * Wall-clock deadline for an interactive {@see \SugarCraft\Core\Program} run.
@@ -14,56 +16,77 @@ use React\EventLoop\TimerInterface;
  * what the user is doing. sugar-core's Program has no built-in deadline and
  * we deliberately keep it that way — a general TUI runtime shouldn't grow a
  * policy knob that only the CandyScriptui CLI layer needs. Instead each command
- * arms a one-shot React timer on the SAME loop the Program runs on; when it
- * fires we hard-stop the loop (the `$onFire` closure calls `Program::kill()`)
- * and record that the *deadline* — not the user — ended the run, so the
- * caller can emit nothing and exit with {@see EXIT_TIMEOUT} instead of a
+ * arms a one-shot React timer on the SAME loop the Program runs on.
+ *
+ * P1-7c (sugar-async cancellation): when the timer fires it no longer calls a
+ * hand-passed kill closure — it CANCELS the guard's private
+ * {@see CancellationSource}. Every reaction (stopping a Program with
+ * `Program::kill()`, signalling a child process) subscribes on {@see token()}
+ * via {@see CancellationToken::onCancel()}, and the caller still decides the
+ * exit code from the deadline record: if the *deadline* — not the user —
+ * ended the run, emit nothing and exit with {@see EXIT_TIMEOUT} instead of a
  * normal result.
  *
  * A guard armed with `$seconds <= 0` is inert (gum's "0 = no limit"): no
- * timer is scheduled and {@see fired()} stays false forever.
+ * timer is scheduled, {@see fired()} stays false forever, and the token is
+ * never cancelled.
  */
 final class TimeoutGuard
 {
     /** GNU `timeout(1)` convention: 124 means "the deadline elapsed". */
     public const EXIT_TIMEOUT = 124;
 
-    private bool $fired = false;
-
     private function __construct(
         private readonly ?LoopInterface $loop,
         private ?TimerInterface $timer,
+        private readonly CancellationSource $source,
     ) {
     }
 
     /**
      * Schedule a one-shot deadline on $loop. When $seconds > 0 the timer
-     * flips {@see fired()} and invokes $onFire (typically
-     * `fn () => $program->kill()`) exactly once. When $seconds <= 0 the guard
-     * is inert — no timer is registered and the run is never interrupted.
+     * cancels the guard's source exactly once; reactions subscribe through
+     * {@see token()}. When $seconds <= 0 the guard is inert — no timer is
+     * registered, the token is never cancelled, and the run is never
+     * interrupted.
      */
-    public static function arm(LoopInterface $loop, float $seconds, \Closure $onFire): self
+    public static function arm(LoopInterface $loop, float $seconds): self
     {
+        $source = CancellationSource::new();
+
         if ($seconds <= 0.0) {
-            return new self(null, null);
+            return new self(null, null, $source);
         }
 
-        $guard = new self($loop, null);
-        $guard->timer = $loop->addTimer($seconds, static function () use ($guard, $onFire): void {
-            $guard->fired = true;
+        $guard = new self($loop, null, $source);
+        $guard->timer = $loop->addTimer($seconds, static function () use ($guard): void {
             // One-shot: the timer has spent itself, so there is nothing left
             // for a later disarm() to cancel.
             $guard->timer = null;
-            $onFire();
+            // Cooperative trigger: cancel() runs every onCancel subscriber
+            // synchronously and is exception-proof by contract — the same
+            // timing the hand-passed kill closure had before P1-7c.
+            $guard->source->cancel();
         });
 
         return $guard;
     }
 
-    /** True once the deadline elapsed and $onFire ran. */
+    /**
+     * The deadline's cancellation signal: cancelled exactly once, when the
+     * timer fires. The source is private and disarm() never cancels it, so
+     * this token is the guard's only cancellation origin — {@see fired()}
+     * and the token can never disagree.
+     */
+    public function token(): CancellationToken
+    {
+        return $this->source->token();
+    }
+
+    /** True once the deadline elapsed — that is, once {@see token()} was cancelled. */
     public function fired(): bool
     {
-        return $this->fired;
+        return $this->source->isCancelled();
     }
 
     /**

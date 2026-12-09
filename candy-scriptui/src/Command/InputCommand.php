@@ -103,7 +103,8 @@ final class InputCommand extends Command
         }
         $paintedCursorStyle = InteractiveRuntime::emitCursorStyle($cursorMode, $options);
         $program = new Program($frame !== null ? new StyledFrame($model, $frame) : $model, $options);
-        $guard = TimeoutGuard::arm($loop, $timeoutSeconds, fn () => $program->kill());
+        $guard = TimeoutGuard::arm($loop, $timeoutSeconds);
+        $guard->token()->onCancel(fn () => $program->kill());
         /** @var InputModel $final */
         try {
             $final = $program->run();

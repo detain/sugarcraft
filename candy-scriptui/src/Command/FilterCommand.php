@@ -166,7 +166,8 @@ final class FilterCommand extends Command
             return Command::FAILURE;
         }
         $program = new Program($frame !== null ? new StyledFrame($model, $frame) : $model, $options);
-        $guard = TimeoutGuard::arm($loop, $timeoutSeconds, fn () => $program->kill());
+        $guard = TimeoutGuard::arm($loop, $timeoutSeconds);
+        $guard->token()->onCancel(fn () => $program->kill());
         /** @var FilterModel $final */
         $final = $program->run();
         $final = $final instanceof StyledFrame ? $final->inner : $final;
