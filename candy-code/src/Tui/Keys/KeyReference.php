@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\Keys;
 
+use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\Msg\KeyMsg;
 use Throwable;
 
 use function array_key_exists;
+use function in_array;
 use function mb_strtolower;
 use function strtr;
 
@@ -33,7 +35,7 @@ use function strtr;
  * single chord is matched by the arm that ships it, never through the stack.
  *
  * The stack is built from SHIPPED labels, not user overrides: override/
- * suppression rewriting rides upstream at {@code KeyBindingRegistry::aliasPress()}
+ * suppression rewriting rides upstream at {@see \SugarCraft\Code\Commands\KeyBindingRegistry::aliasPress()}
  * (the funnel App::handleKey() runs before dispatch), so by the time a gate
  * asks us, the message already speaks shipped grammar.
  */
@@ -92,6 +94,70 @@ final class KeyReference
     public static function presses(KeyMsg $msg, string $id): bool
     {
         return self::bindings()->matches($msg, $id);
+    }
+
+    /**
+     * Does this keystroke actuate the shipped binding `$id` on the LEGACY
+     * chord-exact lane, or match its row's declared modifier set the way the
+     * pre-CC2-KEYS inline gates did?
+     *
+     * Two lanes, in order:
+     *  1. {@see presses()} — the canonical sugar-core chord (shift folded over
+     *     printables, exact mods otherwise).
+     *  2. the legacy ctrl-lane — every modifier the ROW names must be present
+     *     on the press; extra modifiers are ignored, exactly as the hand-rolled
+     *     `$msg->ctrl && $msg->rune === 'p'` arms did. A row with no single
+     *     chord (dual/sequence/range labels) answers false here, so those
+     *     actions keep their inline gate behavior (legacy fallback law).
+     *
+     * Chat's ctrl-chord arms convert through THIS method, never presses():
+     * the pre-4c handlers accept Alt+Ctrl+P the same as Ctrl+P, and a
+     * conversion that narrowed that would be a user-visible diff (§5a).
+     */
+    public static function binds(KeyMsg $msg, string $id): bool
+    {
+        if (self::presses($msg, $id)) {
+            return true;
+        }
+
+        $binding = \SugarCraft\Code\Commands\KeyBindingRegistry::byId($id);
+        if ($binding === null) {
+            return false;
+        }
+
+        $chord = self::chordForLabel($binding->keys);
+        if ($chord === null) {
+            return false;
+        }
+
+        $parts = explode('+', $chord);
+        $base = (string) array_pop($parts);
+
+        foreach (['ctrl', 'alt', 'shift'] as $modifier) {
+            if (in_array($modifier, $parts, true) && !self::modifierSet($modifier, $msg)) {
+                return false;
+            }
+        }
+
+        if ($base === 'space') {
+            return $msg->type === KeyType::Space || ($msg->type === KeyType::Char && $msg->rune === ' ');
+        }
+
+        if (KeyType::tryFrom($base) !== null && $base !== KeyType::Char->value) {
+            return $msg->type->value === $base;
+        }
+
+        return $msg->type === KeyType::Char && mb_strtolower($msg->rune) === $base;
+    }
+
+    private static function modifierSet(string $modifier, KeyMsg $msg): bool
+    {
+        return match ($modifier) {
+            'ctrl' => $msg->ctrl,
+            'alt' => $msg->alt,
+            'shift' => $msg->shift,
+            default => false,
+        };
     }
 
     /** Which shipped binding (declared-row order) this keystroke actuates. */

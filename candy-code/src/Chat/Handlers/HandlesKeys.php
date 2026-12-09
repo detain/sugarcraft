@@ -36,6 +36,7 @@ use SugarCraft\Code\Host\SessionTabState;
 use SugarCraft\Code\Host\SessionSwitch;
 use SugarCraft\Code\Media\Voice\VoiceSession;
 use SugarCraft\Code\Tui\ComposerVim;
+use SugarCraft\Code\Tui\Keys\KeyReference;
 use SugarCraft\Code\Tui\MessagePicker\OpenMessagePickerMsg;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Code\Tui\Pane;
@@ -838,7 +839,7 @@ trait HandlesKeys
             // Ctrl+P opens the command palette. Checked before the generic
             // Char arm below, or the literal "p" would be typed into the
             // input buffer instead - same reasoning as Ctrl+A just below.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'p'
+            KeyReference::binds($msg, 'chat.palette')
                 => [$this->mutate(['palette' => PaletteState::root()]), null],
             // Ctrl+O expands/collapses the most recent tool call's output
             // (§1 E5) and the most recent thought - successful
@@ -846,7 +847,7 @@ trait HandlesKeys
             // clicks off this is the only way to see one. Checked before
             // the generic Char arm below, or the literal "o" would be typed
             // into the input buffer instead - same reasoning as Ctrl+P above.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'o'
+            KeyReference::binds($msg, 'chat.tool-output')
                 => $this->toggleLatestToolOutput(),
             // Ctrl+D opens the image-generation form (crush-media W3.10). The
             // rune is free of every claim set - not a shell chord, not in
@@ -856,7 +857,7 @@ trait HandlesKeys
             // generic Char arm for the same reason as Ctrl+P above; the form
             // is screen-only until its generate row fires, so this paints, it
             // never spends.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'd'
+            KeyReference::binds($msg, 'media.open_form')
                 => $this->openMediaFormView(),
             // Ctrl+V attaches the clipboard's IMAGE (audit 15b-15). A terminal
             // pastes text only - Ctrl+Shift+V / Cmd+V already arrive as one
@@ -865,7 +866,7 @@ trait HandlesKeys
             // platform tool off the update path ({@see ClipboardImage}) and
             // answered by {@see ClipboardImagePastedMsg}. Checked before the
             // generic Char arm for the same reason as Ctrl+P above.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'v'
+            KeyReference::binds($msg, 'chat.paste-image')
                 => [$this, static fn (): Msg => new ClipboardImagePastedMsg(ClipboardImage::save())],
             // Ctrl+R opens the live session picker (section 5
             // E8). NOT the Ctrl+O that section suggests: §1 E5 already bound
@@ -878,7 +879,7 @@ trait HandlesKeys
             // registry yields the chord back rather than let this arm open a
             // picker underneath a view that claims up/down/enter. It mirrors
             // Claude Code's `--resume` picker mnemonic.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'r'
+            KeyReference::binds($msg, 'chat.session-picker')
                 => [$this->mutate(['sessionPicker' => $this->buildSessionPicker()]), null],
             // Ctrl+G opens the reverse history search (plan_comparison TUI-2,
             // owner ruling R10). The chord is shared with the shell's
@@ -888,7 +889,7 @@ trait HandlesKeys
             // declared dual claim; in every ordinary pane it reaches here.
             // While the overlay is already open this arm is unreachable (the
             // route above feeds the widget, whose own ctrl+g cycles matches).
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'g'
+            KeyReference::binds($msg, 'chat.history-search')
                 => [$this->mutate(['historySearch' => $this->buildHistorySearch()]), null],
             // R20: Ctrl+A re-runs the exact same /agents dispatch submit()
             // already uses for typed input (handleAgentsCommand()), giving
@@ -903,7 +904,7 @@ trait HandlesKeys
             // user typed, so it must leave their draft alone — the old arm
             // replaced whatever was in the box with `/agents` and submitted
             // it, silently discarding the draft.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'a'
+            KeyReference::binds($msg, 'chat.agents')
                 => $this->runCommand('/agents'),
             // Ctrl+L clears the screen and repaints the frame (rv-a11y,
             // 2026-10-14 review). The line-diff renderer only writes changed
@@ -916,7 +917,7 @@ trait HandlesKeys
             // ctrl-Char arm below — that arm used to type the letter here, and
             // the flip is disclosed in Renderer/KeyHelpTest's byte map and
             // ChatInputCursorTest's chord roster.
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'l'
+            KeyReference::binds($msg, 'chat.repaint')
                 => [$this, Cmd::batch(
                     Cmd::clearScreen(),
                     fn (): Msg => new WindowSizeMsg($this->cols(), $this->rows()),
@@ -1038,7 +1039,7 @@ trait HandlesKeys
             // the arrows and "by character" on Backspace would be
             // inconsistent with itself. Real bytes: `CSI 127;5u`, the Kitty
             // spelling, decodes to KeyMsg(Backspace, ctrl).
-            ($msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'w')
+            (KeyReference::binds($msg, 'chat.word-delete'))
                 || ($msg->type === KeyType::Backspace && ($msg->alt || $msg->ctrl))
                 => [$this->deleteInputWordBefore(), null],
             // The forward mirror of the arm above, through the forward
