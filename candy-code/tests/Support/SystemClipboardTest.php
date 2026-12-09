@@ -15,7 +15,7 @@ use SugarCraft\Code\Support\SystemClipboard;
  */
 final class SystemClipboardTest extends TestCase
 {
-    private const VARS = ['PATH', 'TMUX', 'DISPLAY', 'WAYLAND_DISPLAY'];
+    private const VARS = ['PATH', 'TMUX', 'TERM_PROGRAM', 'DISPLAY', 'WAYLAND_DISPLAY', 'WSL_INTEROP', 'WSL_DISTRO_NAME'];
 
     /** @var array<string, string|false> */
     private array $saved = [];
@@ -80,6 +80,42 @@ final class SystemClipboardTest extends TestCase
         $binaries = array_map(static fn (array $argv): string => basename($argv[0]), SystemClipboard::candidates());
         // pbcopy is not stubbed, so it is absent from this PATH on every OS.
         self::assertSame(['wl-copy', 'xclip', 'xsel'], $binaries);
+    }
+
+    public function testTheTmuxGateAlsoHonoursTermProgramWithoutTmux(): void
+    {
+        $this->stub('tmux');
+        $this->stub('xclip');
+        putenv('TERM_PROGRAM=tmux');
+        putenv('DISPLAY=:0');
+
+        self::assertSame(
+            [
+                [$this->bin . '/tmux', 'load-buffer', '-w', '-'],
+                [$this->bin . '/tmux', 'load-buffer', '-'],
+            ],
+            SystemClipboard::candidates(),
+            'the sugar-clipboard ladder gates tmux on TMUX *or* TERM_PROGRAM=tmux, so a client that exports only the latter still gets the route that works — the divergence the library README names for this seat, resolved by adopting the ladder (CC5-CLIP, 2026-12)',
+        );
+    }
+
+    public function testWslTriesTheWindowsHostClipboardFirst(): void
+    {
+        if (PHP_OS_FAMILY !== 'Linux') {
+            self::markTestSkipped('the WSL leg lives in the plan default arm; this host plans its OS family directly');
+        }
+
+        $this->stub('powershell.exe');
+        $this->stub('wl-copy');
+        putenv('WSL_DISTRO_NAME=Ubuntu-22.04');
+        putenv('WAYLAND_DISPLAY=wayland-0');
+
+        $binaries = array_map(static fn (array $argv): string => basename($argv[0]), SystemClipboard::candidates());
+        self::assertSame(
+            ['powershell.exe', 'wl-copy'],
+            $binaries,
+            'under WSL the session clipboard is the Windows host clipboard, so the powershell leg leads even beside a compositor',
+        );
     }
 
     public function testAToolThatIsNotOnPathIsNeverOffered(): void

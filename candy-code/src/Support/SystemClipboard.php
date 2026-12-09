@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Support;
 
+use SugarCraft\Clipboard\Chain;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
 /**
@@ -15,8 +16,16 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  * inside tmux went nowhere; many terminals also ship with OSC 52 writes off.
  * `tmux load-buffer -w -` is the documented way in: it fills a tmux paste
  * buffer AND forwards the text to the outer terminal through tmux's own
- * OSC 52. Outside tmux the platform tool is tried — the same order Neovim's
- * clipboard provider probes (pbcopy, wl-copy, xclip, xsel).
+ * OSC 52. Outside tmux the platform tool is tried — the same ladder
+ * sugar-clipboard's Chain plans (pbcopy, clip + powershell, wl-copy, xclip,
+ * xsel, with the WSL host-clipboard leg first). The LADDER itself is no
+ * longer hand-rolled here: CC5-CLIP (2026-12) adopted
+ * {@see Chain::plan()} after sugar-clipboard became the law home, which
+ * also fixes the divergence its README names — the tmux arm now gates on
+ * TMUX *or* TERM_PROGRAM=tmux, not on TMUX alone. Only the spawn stays
+ * local, because this seat must keep the containment-scrubbed child
+ * environment and the Windows staged-stdin route; the library's own runner
+ * inherits the full parent env and feeds a plain pipe.
  *
  * ONE TOOL, FIRST MATCH, BEST EFFORT. A copy is a convenience riding on a
  * mouse release: nothing here throws, a missing tool or a failed exit is
@@ -96,39 +105,15 @@ final class SystemClipboard
             return self::$candidatesOverride;
         }
 
-        $found = [];
-        $add = static function (string $binary, string ...$args) use (&$found): void {
-            $path = ProcessContainment::locateOnPath($binary);
-            if ($path !== '') {
-                $found[] = [$path, ...$args];
-            }
-        };
-
-        if ((string) getenv('TMUX') !== '') {
-            // `-w` (tmux >= 3.2) is the half that reaches the OUTER
-            // terminal; an older tmux rejects it, and the plain form still
-            // leaves the text in a paste buffer (`prefix ]`).
-            $add('tmux', 'load-buffer', '-w', '-');
-            $add('tmux', 'load-buffer', '-');
-
-            return $found;
-        }
-
-        if (PHP_OS_FAMILY === 'Darwin') {
-            $add('pbcopy');
-        }
-        if (PHP_OS_FAMILY === 'Windows') {
-            $add('clip');
-        }
-        if ((string) getenv('WAYLAND_DISPLAY') !== '') {
-            $add('wl-copy');
-        }
-        if ((string) getenv('DISPLAY') !== '') {
-            $add('xclip', '-selection', 'clipboard');
-            $add('xsel', '--clipboard', '--input');
-        }
-
-        return $found;
+        // sugar-clipboard owns the ladder (law home per its README); this
+        // seat only supplies the OS family and the PATH locator. Windows
+        // needs the extension walk (clip.exe, powershell.exe); everywhere
+        // else a bare name is the whole story.
+        return Chain::plan(
+            PHP_OS_FAMILY,
+            Chain::snapshotEnvironment(),
+            Chain::locator(withWindowsExtensions: PHP_OS_FAMILY === 'Windows'),
+        );
     }
 
     /**
