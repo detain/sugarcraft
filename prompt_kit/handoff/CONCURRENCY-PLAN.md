@@ -143,7 +143,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-9c-codetime | `Ignore/SugarTrackIgnore.php` deleted | app:candy-codetime | P3-9 | S | OPEN |
 | P3-10 | `SseReader` and the JSON-lines reader in sugar-async (moved out of sugar-mcp-client) | lib:sugar-async, lib:sugar-mcp-client | none | M | LANDED 2026-12-09 651de638ed (chain-22, 8 picks) |
 | P3-10c-cc3 | candy-code `Providers/{CustomProvider,SglangProvider,SseData}.php`, `Providers/Concerns/{OpenAiResponsesWire,AnthropicMessagesWire}.php` | cc-3 | P3-10, CC3-REST (same lane) | M | OPEN |
-| ASYNC-FW (new, from D25) | file-watch primitive in sugar-async (stat or inotify with backoff) | lib:sugar-async | P3-10 (same lane) | M | OPEN |
+| ASYNC-FW (new, from D25) | file-watch primitive in sugar-async (stat or inotify with backoff) | lib:sugar-async | P3-10 (same lane) | M | DONE |
 | P3-11 | sugar-charts absorbs the dashboard chart family, `BrailleGrid`, the Sparkline family | lib:sugar-charts | none (C2 done) | L | LANDED 2026-12-09 3194a3533f224dc0aa6259aa96e71af705a3dc08 |
 | P3-11c-dash | dashboard delegates charts | lib:sugar-dashboard | P3-11, C1 | S | OPEN |
 | P3-11c-sql / -top / -codetime | MetricsColumn, candy-top Ipmi/Cpu charts, and codetime sparkline onto sugar-charts (3 steps) | one app lane each | P3-11, plus each app's earlier step | S each | OPEN |
