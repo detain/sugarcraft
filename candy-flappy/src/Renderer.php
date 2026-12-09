@@ -252,9 +252,9 @@ final class Renderer
         // segments stay under 38 cells so nothing reflows at 40 columns).
         $warn = '';
         if ($g->started === false && $g->quarantinedSave !== null) {
-            $warn = implode("\n ", self::foldNoticeLine(Lang::t('ui.quarantine', [
+            $warn = implode("\n ", Width::wrapWords(Lang::t('ui.quarantine', [
                 'file' => $g->quarantinedSave,
-            ]))) . "\n ";
+            ]), 38, breakWords: false)) . "\n ";
         }
 
         return self::fit($g, $framed . "\n " . $warn . $score . $bestLine . '    ' . $hint . "\n");
@@ -353,9 +353,9 @@ final class Renderer
         // announcement (ASCII marker from the plain key family).
         $warn = '';
         if ($g->started === false && $g->quarantinedSave !== null) {
-            $warn = implode("\n ", self::foldNoticeLine(Lang::t('ui.plain_quarantine', [
+            $warn = implode("\n ", Width::wrapWords(Lang::t('ui.plain_quarantine', [
                 'file' => $g->quarantinedSave,
-            ]))) . "\n ";
+            ]), 38, breakWords: false)) . "\n ";
         }
         // flappy-31 (finding -034): the plain posture now shares the colour
         // path's last line of defence — fit() clamps every row to the live
@@ -372,8 +372,8 @@ final class Renderer
         // columns — fold every line so nothing wraps unpredictably, and end
         // with the single key that can leave the program (q or Ctrl-C).
         $lines = array_merge(
-            self::foldNoticeLine(Lang::t('notty.line1')),
-            self::foldNoticeLine(Lang::t('notty.line2')),
+            Width::wrapWords(Lang::t('notty.line1'), 38, breakWords: false),
+            Width::wrapWords(Lang::t('notty.line2'), 38, breakWords: false),
             [Lang::t('ui.quit_hint')],
         );
         return implode("\n", $lines) . "\n";
@@ -382,44 +382,23 @@ final class Renderer
     private static function tooSmallNotice(Game $g): string
     {
         $lines = array_merge(
-            self::foldNoticeLine(Lang::t('size.notice', [
+            Width::wrapWords(Lang::t('size.notice', [
                 'need' => Game::MIN_COLS . 'x' . Game::MIN_ROWS,
                 'have' => "{$g->frameCols}x{$g->frameRows}",
-            ])),
-            self::foldNoticeLine(Lang::t('size.resume')),
+            ]), 38, breakWords: false),
+            Width::wrapWords(Lang::t('size.resume'), 38, breakWords: false),
             [Lang::t('ui.quit_hint')],
         );
         return implode("\n", $lines) . "\n";
     }
 
     /**
-     * Word-wrap one notice line to at most 38 cells so it survives a 40
-     * column terminal without the terminal's own (invisible, uncooperative)
-     * reflow (flappy-11; tetris wraps its notice for the same reason).
-     *
-     * @return list<string>
+     * P4-3c: the hand-rolled notice fold (flappy-11) is gone — every notice
+     * site above now calls SugarCraft\Core\Util\Width::wrapWords with
+     * breakWords: false, the shape sugar-core's own docblock names the
+     * "flappy fold" parity for: a word too wide for the budget stands alone
+     * on its line, unsplit. The 38-cell budget survives verbatim.
      */
-    private static function foldNoticeLine(string $text, int $width = 38): array
-    {
-        $lines = [];
-        $current = '';
-        foreach (preg_split('/\s+/u', trim($text)) ?: [] as $word) {
-            if ($word === '') {
-                continue;
-            }
-            $trial = $current === '' ? $word : $current . ' ' . $word;
-            if ($current !== '' && Width::of($trial) > $width) {
-                $lines[] = $current;
-                $current = $word;
-            } else {
-                $current = $trial;
-            }
-        }
-        if ($current !== '') {
-            $lines[] = $current;
-        }
-        return $lines;
-    }
 
     /**
      * Choose the hint that keeps ' ' + $prefixPlain + '    ' + hint inside the

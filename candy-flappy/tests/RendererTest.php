@@ -267,4 +267,74 @@ final class RendererTest extends TestCase
         $this->assertStringNotContainsString('Style::new()', $body);
         $this->assertStringNotContainsString('Color::hex(', $body);
     }
+    /**
+     * P4-3c: the notice fold now rides sugar-core Width::wrapWords at the
+     * same 38-cell budget. The No-TTY refusal is a bare fold (no frame), so
+     * every emitted row must fit the budget, and the fold must have folded
+     * (the shipped lines exceed 38 cells end to end).
+     */
+    public function testNoTtyRefusalRowsStayInsideTheNoticeBudget(): void
+    {
+        $g = new Game(
+            bird: Bird::spawn(Game::BIRD_COL, 9.0),
+            pipes: [],
+            colorProfile: ColorProfile::NoTty,
+        );
+        $rows = explode("\n", Renderer::render($g));
+        $this->assertGreaterThanOrEqual(3, count($rows), 'the shipped lines must fold');
+        foreach ($rows as $row) {
+            $this->assertLessThanOrEqual(38, Width::of($row), 'no refusal row may exceed the budget: '.$row);
+        }
+    }
+
+    /** P4-3c: the too-small notice folds on the same 38-cell budget. */
+    public function testTooSmallNoticeRowsStayInsideTheNoticeBudget(): void
+    {
+        $g = new Game(
+            bird: Bird::spawn(Game::BIRD_COL, 9.0),
+            pipes: [],
+            frameCols: 40,
+            frameRows: 20,
+        );
+        $rows = explode("\n", Renderer::render($g));
+        $this->assertGreaterThanOrEqual(3, count($rows), 'the notice and resume lines must fold');
+        foreach ($rows as $row) {
+            $this->assertLessThanOrEqual(38, Width::of($row), 'no size-notice row may exceed the budget: '.$row);
+        }
+    }
+
+    /**
+     * P4-3c parity law (as the deleted fold did, and Width::wrapWords
+     * documents with breakWords: false): a word too wide for the budget
+     * stands on its own line UNSPLIT. A generation-counter quarantine name
+     * is 43 cells — wider than the 38-cell budget.
+     */
+    public function testAnOverWideQuarantineNameStandsAloneUnsplit(): void
+    {
+        $name = 'scores.json.corrupt-20261210-121314-000002';
+        $this->assertGreaterThan(38, Width::of($name), 'fixture must be over the budget');
+        $g = new Game(
+            bird: Bird::spawn(Game::BIRD_COL, 9.0),
+            pipes: [],
+            quarantinedSave: $name,
+        );
+        $rows = array_map(trim(...), explode("\n", Renderer::render($g)));
+        $this->assertContains($name, $rows, 'the artifact name must appear whole on its own row');
+    }
+
+    /**
+     * P4-3c: word-pack semantics survived the move — runs of whitespace
+     * collapse to single spaces, and no wrapped row carries edge padding
+     * (the board indents with the joiner, never the words).
+     */
+    public function testFoldCollapsesWhitespaceRunsAndTrimsEdges(): void
+    {
+        $rows = Width::wrapWords('  alpha    beta  gamma  ', 12, breakWords: false);
+        $this->assertNotSame([], $rows);
+        foreach ($rows as $row) {
+            $this->assertSame($row, trim($row), 'no row may carry edge padding');
+            $this->assertStringNotContainsString('  ', $row, 'runs must collapse to one space');
+        }
+        $this->assertSame(['alpha beta', 'gamma'], $rows);
+    }
 }
