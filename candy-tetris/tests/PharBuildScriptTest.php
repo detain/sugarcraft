@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Tetris\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Tetris\Support\Version;
+use SugarCraft\Releases\PharVersion;
+use SugarCraft\Tetris\Game;
 
 /**
  * The phar packaging contract, pinned without sealing the REAL vendor tree
@@ -20,9 +21,12 @@ use SugarCraft\Tetris\Support\Version;
  *     file suffix (candy-tetris-056).
  *  2. The build script fails fast (exit 2, usage on stderr, stdout clean) on
  *     options it does not know — the door its guard wording relies on.
- *  3. Support\Version answers CURRENT outside an archive, refuses every
- *     un-stampable path with null, and judges the stamp itself as a pure
- *     function: CURRENT is overridden ONLY under a stamped phar.
+ *  3. The version answer is the CONSUMER contract: the vendored sugar-releases
+ *     PharVersion (P3-8c retired the app-side copy) answers CURRENT outside an
+ *     archive, round-trips a stamped archive through the app's own tag prefix,
+ *     and refuses metadata that cannot be a version. The strict stamp grammar
+ *     keeps its own pins in sugar-releases tests/PharVersionTest.php and is
+ *     deliberately not re-forked app-side.
  *  4. The locales SHIP INSIDE the archive: `Lang::DIR = __DIR__ . '/../lang'`
  *     is a `__DIR__`-relative data site, so 'lang' must be in INCLUDE_ROOTS
  *     (a source pin) and the synthetic-package build must actually seal every
@@ -96,9 +100,23 @@ final class PharBuildScriptTest extends TestCase
     {
         // A five-file real package under a temp dir: the walk, the guards and
         // the seal run for real without freezing the monorepo's linked vendor.
+        // The stamp gate (P3-8c) reads its grammar from the vendored library,
+        // so the synthetic package must carry that dependency for real too —
+        // exactly what a composed install ships.
+        $libBytes = self::vendoredPharVersionSource();
+        if ($libBytes === null) {
+            self::markTestSkipped('sugar-releases is not vendored (scripts/refresh-deps.php --mode=linked)');
+        }
+
         $root = sys_get_temp_dir() . '/candy-tetris-phar-smoke-' . getmypid() . '-' . uniqid('u', true);
         $out = $root . '/dist/tetris.phar';
-        foreach (['/tools', '/bin', '/src', '/lang', '/vendor', '/tests'] as $dir) {
+        foreach (
+            [
+                '/tools', '/bin', '/src', '/lang', '/vendor', '/tests',
+                '/vendor/sugarcraft', '/vendor/sugarcraft/sugar-releases',
+                '/vendor/sugarcraft/sugar-releases/src',
+            ] as $dir
+        ) {
             self::assertTrue(mkdir($root . $dir, 0o755, true));
         }
         $script = realpath(__DIR__ . '/../tools/build-phar.php');
@@ -110,6 +128,7 @@ final class PharBuildScriptTest extends TestCase
         file_put_contents($root . '/lang/en.php', "<?php\nreturn [];\n");
         file_put_contents($root . '/lang/de.php', "<?php\nreturn [];\n");
         file_put_contents($root . '/vendor/autoload.php', "<?php\n");
+        file_put_contents($root . '/vendor/sugarcraft/sugar-releases/src/PharVersion.php', $libBytes);
         file_put_contents($root . '/LICENSE', "synthetic license\n");
         file_put_contents($root . '/tests/FakeTest.php', "<?php\n");
 
@@ -125,40 +144,195 @@ final class PharBuildScriptTest extends TestCase
         } finally {
             @unlink($out);
             @unlink($root . '/dist');
-            foreach (['/tools/build-phar.php', '/bin/candy-tetris', '/src/Fake.php', '/lang/en.php', '/lang/de.php', '/vendor/autoload.php', '/LICENSE', '/tests/FakeTest.php'] as $file) {
+            foreach (
+                [
+                    '/tools/build-phar.php', '/bin/candy-tetris', '/src/Fake.php',
+                    '/lang/en.php', '/lang/de.php', '/vendor/autoload.php',
+                    '/vendor/sugarcraft/sugar-releases/src/PharVersion.php',
+                    '/LICENSE', '/tests/FakeTest.php',
+                ] as $file
+            ) {
                 @unlink($root . $file);
             }
-            foreach (['/tools', '/bin', '/src', '/lang', '/vendor', '/tests', '/dist', ''] as $dir) {
+            foreach (
+                [
+                    '/tools', '/bin', '/src', '/lang', '/tests', '/dist',
+                    '/vendor/sugarcraft/sugar-releases/src',
+                    '/vendor/sugarcraft/sugar-releases',
+                    '/vendor/sugarcraft',
+                    '/vendor', '',
+                ] as $dir
+            ) {
                 @rmdir($root . $dir);
             }
         }
     }
 
+    public function testTheBuilderRefusesAMissingVendoredLibraryBeforeTheReadonlyGuard(): void
+    {
+        // The stamp gate is fail-CLOSED: a package that cannot prove its stamp
+        // is consumable must be refused, and it must be refused BEFORE the
+        // phar.readonly guard — naming the missing dependency is the actionable
+        // answer, and 'run the build with readonly off' would not help at all.
+        $root = sys_get_temp_dir() . '/candy-tetris-nolib-' . getmypid() . '-' . uniqid('m', true);
+        self::assertTrue(mkdir($root . '/tools', 0o755, true));
+        $script = realpath(__DIR__ . '/../tools/build-phar.php');
+        self::assertIsString($script);
+        self::assertTrue(copy($script, $root . '/tools/build-phar.php'));
+
+        try {
+            [$exit, $out, $err] = self::runPhp(
+                ['-d', 'phar.readonly=1', $root . '/tools/build-phar.php', '--vendor=monorepo', '--version=1.2.3', '--out=' . $root . '/dist/x.phar'],
+            );
+
+            self::assertSame(2, $exit, 'a package missing its sugar-releases copy must be refused, got: ' . $err);
+            self::assertStringContainsString(
+                'vendor/sugarcraft/sugar-releases/src/PharVersion.php is missing',
+                $err,
+                'the refusal must name the dependency and how to get it',
+            );
+            self::assertStringNotContainsString(
+                'phar.readonly is On',
+                $err,
+                'the stamp gate precedes the readonly guard; a readonly complaint here would bury the actionable answer',
+            );
+            self::assertSame('', $out, 'refusals are stderr-only; stdout stays clean');
+        } finally {
+            @unlink($root . '/tools/build-phar.php');
+            @rmdir($root . '/tools');
+            @rmdir($root);
+        }
+    }
+
     public function testVersionAnswersCurrentOutsideAnArchiveAndNullForUnopenablePaths(): void
     {
-        self::assertSame('', Version::hostArchive(), 'a phpunit process never lives inside an archive');
-        self::assertSame(Version::CURRENT, Version::current(), 'outside an archive CURRENT is the whole answer');
-        self::assertSame("candy-tetris " . Version::CURRENT . "\n", Version::line());
+        self::assertSame(Game::CURRENT, Game::runningVersion(), 'a phpunit process never lives inside an archive; CURRENT is the whole answer');
+        self::assertSame("candy-tetris " . Game::CURRENT . "\n", Game::line(), 'the --version line is byte-stable outside every archive');
 
-        self::assertNull(Version::fromPharMetadata(''), 'an empty path is a refusal, not an error');
+        self::assertSame(
+            Game::CURRENT,
+            PharVersion::new(Game::TAG_PREFIX, Game::CURRENT)->withPharPath('')->current(),
+            'an empty path is a refusal through the consumer route, not an error',
+        );
+
         $junk = tempnam(sys_get_temp_dir(), 'pharjunk');
         self::assertIsString($junk);
         file_put_contents($junk, 'not a phar');
         try {
-            self::assertNull(Version::fromPharMetadata($junk), 'an unreadable archive answers null, never throws');
+            self::assertSame(
+                Game::CURRENT,
+                PharVersion::new(Game::TAG_PREFIX, Game::CURRENT)->withPharPath($junk)->current(),
+                'an unreadable archive answers the fallback, never throws',
+            );
         } finally {
             @unlink($junk);
         }
     }
 
-    public function testTheStampJudgementIsAPureFunctionOverMetadata(): void
+    public function testAStampedArchiveReadsBackThroughTheConsumer(): void
     {
-        self::assertSame('v1.2.3', Version::versionFromMetadata(['version' => 'candy-tetris/v1.2.3']), 'the release namespace is decoration, stripped for the report');
-        self::assertSame('dev-test1', Version::versionFromMetadata(['version' => 'dev-test1']), 'an explicit build stamp is reported verbatim — no self-update means no ordering to fail closed on');
-        self::assertNull(Version::versionFromMetadata(['version' => 'dev-build']), 'the working-tree sentinel is not a version');
-        self::assertNull(Version::versionFromMetadata([]), 'a stamp-less manifest answers null');
-        self::assertNull(Version::versionFromMetadata(['version' => 42]), 'a stamp of the wrong type answers null');
-        self::assertNull(Version::versionFromMetadata(null), 'getMetadata() answering null is a refusal, not an error');
+        $built = self::sealArchiveWithStamp('candy-tetris/v9.9.9');
+        if ($built === null) {
+            self::markTestSkipped('this host refuses to seal a phar (phar.readonly + no writable escape); environment, not regression');
+        }
+
+        try {
+            self::assertSame(
+                '9.9.9',
+                PharVersion::new(Game::TAG_PREFIX, Game::CURRENT)->withPharPath($built)->current(),
+                'the release namespace is decoration, and the leading v is normalized away exactly as the fleet prints it',
+            );
+        } finally {
+            @unlink($built);
+            @rmdir(dirname($built));
+        }
+    }
+
+    public function testAnUnstampableArchiveMetadataReadsAsNull(): void
+    {
+        $built = self::sealArchiveWithStamp('release-0.2');
+        if ($built === null) {
+            self::markTestSkipped('this host refuses to seal a phar; environment, not regression');
+        }
+
+        try {
+            self::assertNull(
+                PharVersion::fromPharMetadata(Game::TAG_PREFIX, PharVersion::readMetadata($built)),
+                'a stamp outside the tag family and the version grammar answers null',
+            );
+            self::assertSame(
+                Game::CURRENT,
+                PharVersion::new(Game::TAG_PREFIX, Game::CURRENT)->withPharPath($built)->current(),
+                'a refused stamp falls back to CURRENT rather than printing the junk',
+            );
+        } finally {
+            @unlink($built);
+            @rmdir(dirname($built));
+        }
+    }
+
+    public function testTheRuntimeReaderIsTheVendoredLibraryNotAForkedGrammar(): void
+    {
+        // The grammar lives in the library; the app carries only constants.
+        $lib = self::vendoredPharVersionSource();
+        if ($lib === null) {
+            self::markTestSkipped('sugar-releases is not vendored (scripts/refresh-deps.php --mode=linked)');
+        }
+        self::assertStringContainsString("metadata['version']", $lib, 'the reader pulls the version key from archive metadata');
+        self::assertStringContainsString('fromPharMetadata', $lib, 'the metadata refusal leg must stay in the library');
+        self::assertStringContainsString('public static function normalizeStamp', $lib, 'the stamp grammar must stay public in the library');
+        self::assertStringContainsString('public static function isStampable', $lib, 'the build-side gate is a library method, not a build-script invention');
+
+        $game = file_get_contents(__DIR__ . '/../src/Game.php');
+        self::assertIsString($game);
+        self::assertStringNotContainsString('function normalizeStamp', $game, 'the retired copy must not regrow grammar on the consumer');
+        self::assertStringNotContainsString('function versionFromMetadata', $game, 'the lenient app-side judge is retired; the lib grammar governs (P3-8c)');
+        self::assertStringNotContainsString('function fromPharMetadata', $game, 'the consumer routes; it does not re-implement the reader');
+    }
+
+    public function testTheThreeTagSpellingsAgreeAndTheRoutingLegIsReal(): void
+    {
+        $build = file_get_contents(__DIR__ . '/../tools/build-phar.php');
+        $game = file_get_contents(__DIR__ . '/../src/Game.php');
+        self::assertIsString($build);
+        self::assertIsString($game);
+
+        // Builder side: the gate is required from the VENDORED file before any
+        // autoload, so the check works even when the script runs standalone.
+        self::assertStringContainsString(
+            "'/vendor/sugarcraft/sugar-releases/src/PharVersion.php'",
+            $build,
+            'the builder must require the library from the vendored path (P3-8c)',
+        );
+        self::assertStringContainsString('require_once $pharVersion', $build, 'the gate must load the library it judges through');
+        self::assertStringContainsString('PharVersion::isStampable(', $build, 'the build-time check is the library contract, not a regex copy');
+        self::assertStringContainsString("'dev-build'", $build, 'the untagged identity stays the honest dev-build sentinel the library accepts');
+
+        // One tag family, three spellings: the consumer constant, the builder
+        // gate, and the describe match the derivation asks git for.
+        self::assertSame(1, preg_match("/TAG_PREFIX = '([^']+)'/", $game, $tag), 'the consumer must define its tag prefix');
+        self::assertSame(1, preg_match("/PharVersion::isStampable\('([^']+)'/", $build, $gate), 'the builder must gate through a literal tag family');
+        self::assertSame($tag[1], $gate[1], 'consumer constant and builder gate must spell the tag family identically');
+        self::assertStringContainsString(
+            "escapeshellarg('" . $tag[1] . "v*')",
+            $build,
+            'the describe match, the tag constant and the builder gate are three spellings of one law',
+        );
+
+        // Routing: Game owns the constants and sends the answer through PharVersion.
+        self::assertStringContainsString("CURRENT = 'dev-master'", $game, 'the fallback identity is the app constant');
+        self::assertStringContainsString('PharVersion::new(', $game, 'the consumer must route through the library');
+        self::assertStringContainsString('withPharPath', $game, 'the archive path must reach the library read');
+        self::assertStringContainsString('->current()', $game, 'the answer is the library current-version projection');
+        $seat = strpos($game, 'function runningVersion');
+        self::assertIsInt($seat, 'the consumer keeps its runningVersion entry point');
+        $tail = strpos($game, "\n    }", $seat);
+        self::assertIsInt($tail, 'the runningVersion body must terminate at method indent');
+        self::assertStringContainsString(
+            'Phar::running(false)',
+            substr($game, $seat, $tail - $seat),
+            'inside the archive the identity is the running phar path — exactly what readMetadata wants',
+        );
     }
 
     public function testTheRealBootRefusesAHostMissingTheExtensionFloor(): void
@@ -249,6 +423,89 @@ PHP;
             @unlink($build);
             @rmdir($root);
         }
+    }
+
+    /**
+     * Bytes of the vendored sugar-releases PharVersion, or null when the
+     * dependency is not installed in this vendor tree (never a failure: a
+     * published-mode sandbox simply has not linked it yet).
+     */
+    private static function vendoredPharVersionSource(): ?string
+    {
+        $path = __DIR__ . '/../vendor/sugarcraft/sugar-releases/src/PharVersion.php';
+        if (!is_file($path)) {
+            return null;
+        }
+        $bytes = file_get_contents($path);
+        self::assertIsString($bytes);
+
+        return $bytes;
+    }
+
+    /**
+     * Seal a real one-file archive carrying $version as its metadata stamp.
+     * A child process is required because phar.readonly defaults to 1; when
+     * the host refuses, the answer is null and the caller SKIPS (never fails)
+     * — an environment gap is not a regression.
+     */
+    private static function sealArchiveWithStamp(string $version): ?string
+    {
+        if (!extension_loaded('Phar')) {
+            return null;
+        }
+        $root = sys_get_temp_dir() . '/candy-tetris-versiontest-' . uniqid('', true);
+        if (!mkdir($root, 0o755, true)) {
+            return null;
+        }
+        $target = $root . '/candy-tetris.phar';
+        $maker = $root . '/make.php';
+        $lines = [
+            '<?php',
+            '$phar = new Phar(' . var_export($target, true) . ", 0, 'candy-tetris.phar');",
+            '$phar->startBuffering();',
+            '$phar->addFromString(' . var_export('src/Fake.php', true) . ', ' . var_export("<?php\n", true) . ');',
+            '$phar->setMetadata([' . var_export('version', true) . ' => ' . var_export($version, true) . ']);',
+            '$phar->setStub(' . var_export('<?php __HALT_COMPILER();', true) . ');',
+            '$phar->stopBuffering();',
+            'echo ' . var_export("BUILT\n", true) . ';',
+        ];
+        if (file_put_contents($maker, implode("\n", $lines) . "\n") === false) {
+            @unlink($maker);
+            @rmdir($root);
+
+            return null;
+        }
+        @unlink($target);
+
+        // Bounded child; both pipes drained to EOF before judging (pipe-EOF law).
+        $proc = proc_open(
+            ['timeout', '30', PHP_BINARY, '-d', 'phar.readonly=0', $maker],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        if (!is_resource($proc)) {
+            @unlink($maker);
+            @rmdir($root);
+
+            return null;
+        }
+        fclose($pipes[0]);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+        @unlink($maker);
+
+        if ($exit !== 0 || !is_file($target)) {
+            @unlink($target);
+            @rmdir($root);
+
+            return null;
+        }
+        unset($out, $err);
+
+        return $target;
     }
 
     /**

@@ -8,7 +8,6 @@ use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Tetris\Game;
 use SugarCraft\Tetris\LaunchMode;
-use SugarCraft\Tetris\Support\Version;
 use SugarCraft\Tetris\Support\Bindings;
 use SugarCraft\Tetris\Support\CliVisible;
 use SugarCraft\Tetris\Support\KeyMap;
@@ -89,7 +88,7 @@ use SugarCraft\Tetris\VsGame;
 // The version line answers before the argv contract: `--version` is not a
 // game flag and must not reach the unknown-mode refusal in LaunchMode.
 if (in_array('--version', array_slice($argv ?? [], 1), true)) {
-    fwrite(STDOUT, Version::line());
+    fwrite(STDOUT, Game::line());
     exit(0);
 }
 

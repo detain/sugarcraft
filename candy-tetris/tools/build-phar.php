@@ -21,8 +21,9 @@ declare(strict_types=1);
  * SOURCE_DATE_EPOCH when the environment exports one (a release workflow can
  * pin it to the tag's commit date; the stamp is then that instant in UTC and
  * rebuilds agree byte-wise on this field). Unset, the wall clock answers. The
- * version stamp itself is read back at runtime by
- * `Support\Version::fromPharMetadata()` — candy-code's DST-1 lesson: the
+ * version stamp itself is read back at runtime by the vendored
+ * sugar-releases `PharVersion` (via `Game::runningVersion()`) — candy-code's
+ * DST-1 lesson: the
  * frozen vendor/ inside the artifact makes Composer's InstalledVersions
  * report the build root's dev guess, so a stamp NOTHING consumes means
  * `--version` lies.
@@ -110,6 +111,28 @@ foreach (array_slice($argv, 1) as $arg) {
     }
     fwrite(STDERR, "build-phar: unrecognized option {$arg} (usage: php -d phar.readonly=0 tools/build-phar.php [--out=PATH] [--gz] [--version=X] [--vendor=published|monorepo])\n");
     exit(2);
+}
+
+// Every stamp baked into an artifact must be one the runtime reader can
+// consume, or `--version` lies to the user. The reader is the vendored
+// sugar-releases PharVersion (P3-8c retired the app-side copy), so the
+// builder validates through the SAME grammar — required from the vendored
+// file directly, before any autoload, and a missing dependency is refused
+// CLOSED (naming itself) ahead of the phar.readonly guard below.
+$assertStampable = static function (string $stamp, string $how) use ($package): void {
+    $pharVersion = $package . '/vendor/sugarcraft/sugar-releases/src/PharVersion.php';
+    if (!is_file($pharVersion)) {
+        fwrite(STDERR, "build-phar: cannot validate the version stamp — vendor/sugarcraft/sugar-releases/src/PharVersion.php is missing (run composer install first; refusing to bake an unchecked artifact)\n");
+        exit(2);
+    }
+    require_once $pharVersion;
+    if (!\SugarCraft\Releases\PharVersion::isStampable('candy-tetris/', $stamp)) {
+        fwrite(STDERR, "build-phar: {$how} version stamp '{$stamp}' is not consumable by PharVersion::normalizeStamp() (want a candy-tetris/vX.Y.Z tag, a bare X.Y.Z, or a dev-<hex>/dev-build identity) — refusing to bake a lying artifact\n");
+        exit(2);
+    }
+};
+if ($version !== null) {
+    $assertStampable($version, 'explicit');
 }
 
 // Guard 1: the build needs to WRITE an archive; the runtime never does.
@@ -269,10 +292,13 @@ if (!str_starts_with($binSource, "#!/usr/bin/env php\n<?php")) {
 if ($version === null) {
     // Namespace-filtered: this monorepo's tag stream is shared by every lib,
     // so an unfiltered `describe --tags` would stamp some other package's tag
-    // onto a candy-tetris artifact. No candy-tetris tag reachable => dev-build, which
-    // Support\Version::fromPharMetadata() refuses to read as a version.
+    // onto a candy-tetris artifact. No candy-tetris tag reachable => an honest
+    // dev-build identity, which PharVersion reads verbatim (see its DEV stamp
+    // grammar); the consumer-contract arms in tests/PharBuildScriptTest.php
+    // pin the round trip.
     $described = @shell_exec('git -C ' . escapeshellarg($package) . ' describe --tags --abbrev=0 --match ' . escapeshellarg('candy-tetris/v*') . ' 2>/dev/null');
     $version = is_string($described) && trim($described) !== '' ? trim($described) : 'dev-build';
+    $assertStampable($version, 'derived');
 }
 $commit = trim((string) @shell_exec('git -C ' . escapeshellarg($package) . ' rev-parse HEAD 2>/dev/null'));
 

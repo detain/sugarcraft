@@ -14,6 +14,7 @@ use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\KeyRepeatMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Releases\PharVersion;
 use SugarCraft\Tetris\Scoring\TSpin;
 use SugarCraft\Tetris\Support\Bindings;
 use SugarCraft\Tetris\Support\Scores;
@@ -79,6 +80,12 @@ final class Game implements Model
      * Prevents infinite spin/stall.
      */
     public const LOCK_DELAY_RESET_CAP = 15;
+
+    /** Release display fallback: what `--version` answers outside a stamped archive. */
+    public const CURRENT = 'dev-master';
+
+    /** The tag family whose stamp names this archive's running version. */
+    public const TAG_PREFIX = 'candy-tetris/';
 
     public function __construct(
         public readonly Board        $board,
@@ -348,6 +355,30 @@ final class Game implements Model
     public function tooSmall(): bool
     {
         return $this->frameCols < Renderer::MIN_COLS || $this->frameRows < Renderer::MIN_ROWS;
+    }
+
+    /**
+     * The version string this process should report.
+     *
+     * P3-8c retired the app-side copy: the stamp grammar is owned by
+     * sugar-releases {@see PharVersion}. A phar freezes its vendor tree
+     * at build time, so the build stamp in the archive metadata is the
+     * truth — `Phar::running(false)` is exactly the path PharVersion's
+     * metadata reader wants. Outside an archive the fallback answers.
+     */
+    public static function runningVersion(): string
+    {
+        // Phar is not always compiled in; absence is exactly the ''
+        // non-archive answer readMetadata() already handles.
+        $running = \class_exists('Phar') ? \Phar::running(false) : '';
+
+        return PharVersion::new(self::TAG_PREFIX, self::CURRENT)->withPharPath($running)->current();
+    }
+
+    /** The `--version` line, byte-identical to the pre-P3-8c copy. */
+    public static function line(): string
+    {
+        return 'candy-tetris ' . self::runningVersion() . "\n";
     }
 
     public static function start(?Bag $bag = null, ?KeyBindings $bindings = null, ?Scores $scores = null, ?string $scoresPath = null, bool $introPending = false, ?int $seed = null, bool $reproducible = false, ?\Closure $clockUs = null): self
