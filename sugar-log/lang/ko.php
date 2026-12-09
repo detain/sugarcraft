@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => '로그 파일 \'{path}\' 열 수 없습니다',
     'reader.negative_count' => '줄 수는 0 이상이어야 합니다. 받은 값: {count}',
     'reader.unreadable' => '로그 파일 \'{path}\'을(를) 읽을 수 없습니다',
+    'rotator.non_positive_bytes' => '로테이션 바이트 상한은 0보다 커야 합니다. 받은 값: {value}',
+    'rotator.negative_keep' => '로테이션 시 보관할 세대 수는 0 이상이어야 합니다. 받은 값: {value}',
+    'rotator.rotate_failed' => '로그 파일 \'{path}\'을(를) 로테이션할 수 없습니다',
     'viewer.not_positive' => '{name}은(는) 0보다 커야 합니다. 받은 값: {value}',
     'window.growth_too_small' => '{name}은(는) 2 이상이어야 합니다. 받은 값: {value}',
 ];

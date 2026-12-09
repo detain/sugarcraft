@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'Protokolldatei \'{path}\' kann nicht geöffnet werden',
     'reader.negative_count' => 'Zeilenanzahl muss null oder mehr sein; erhalten {count}',
     'reader.unreadable' => 'Protokolldatei \'{path}\' kann nicht gelesen werden',
+    'rotator.non_positive_bytes' => 'Rotations-Begrenzung in Byte muss größer als null sein; erhalten {value}',
+    'rotator.negative_keep' => 'Anzahl der bei der Rotation zu behaltenden Generationen muss 0 oder größer sein; erhalten {value}',
+    'rotator.rotate_failed' => 'Protokolldatei \'{path}\' kann nicht rotiert werden',
     'viewer.not_positive' => '{name} muss größer als null sein; erhalten {value}',
     'window.growth_too_small' => '{name} muss 2 oder größer sein; erhalten {value}',
 ];

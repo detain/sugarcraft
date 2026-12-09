@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'не удалось открыть файл журнала \'{path}\'',
     'reader.negative_count' => 'число строк должно быть нулём или больше; получено {count}',
     'reader.unreadable' => 'не удалось прочитать файл журнала \'{path}\'',
+    'rotator.non_positive_bytes' => 'лимит ротации в байтах должен быть больше нуля; получено {value}',
+    'rotator.negative_keep' => 'число сохраняемых поколений ротации должно быть не меньше нуля; получено {value}',
+    'rotator.rotate_failed' => 'не удалось выполнить ротацию файла журнала \'{path}\'',
     'viewer.not_positive' => '{name} должно быть больше нуля; получено {value}',
     'window.growth_too_small' => '{name} должно быть не меньше 2; получено {value}',
 ];

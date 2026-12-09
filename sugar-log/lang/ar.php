@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'لا يمكن فتح ملف السجل \'{path}\'',
     'reader.negative_count' => 'يجب أن يكون عدد الأسطر صفرًا أو أكثر؛ القيمة {count}',
     'reader.unreadable' => 'لا يمكن قراءة ملف السجل \'{path}\'',
+    'rotator.non_positive_bytes' => 'يجب أن تكون حدود البايات للتدوير أكبر من صفر؛ القيمة {value}',
+    'rotator.negative_keep' => 'يجب أن يكون عدد النسخ المحتفظ بها عند التدوير صفرًا أو أكثر؛ القيمة {value}',
+    'rotator.rotate_failed' => 'لا يمكن تدوير ملف السجل \'{path}\'',
     'viewer.not_positive' => 'يجب أن تكون قيمة {name} أكبر من صفر؛ القيمة {value}',
     'window.growth_too_small' => 'يجب أن تكون قيمة {name} 2 أو أكثر؛ القيمة {value}',
 ];

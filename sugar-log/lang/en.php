@@ -23,6 +23,9 @@ return [
     'logger.unopenable_stream' => 'cannot open log file \'{path}\'',
     'reader.negative_count' => 'tail count must be zero or more; got {count}',
     'reader.unreadable' => 'cannot read log file \'{path}\'',
+    'rotator.non_positive_bytes' => 'rotation byte bound must be greater than zero; got {value}',
+    'rotator.negative_keep' => 'rotated generations to keep must be zero or more; got {value}',
+    'rotator.rotate_failed' => 'cannot rotate log file \'{path}\'',
     'viewer.not_positive' => '{name} must be greater than zero; got {value}',
     'window.growth_too_small' => '{name} must be 2 or more; got {value}',
 ];

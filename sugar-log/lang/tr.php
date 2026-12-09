@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'günlük dosyası \'{path}\' açılamıyor',
     'reader.negative_count' => 'satır sayısı sıfır veya daha fazla olmalı; alınan {count}',
     'reader.unreadable' => 'günlük dosyası \'{path}\' okunamıyor',
+    'rotator.non_positive_bytes' => 'rotasyon bayt sınırı sıfırdan büyük olmalı; alınan {value}',
+    'rotator.negative_keep' => 'rotasyonda saklanacak nesil sayısı sıfır veya daha büyük olmalı; alınan {value}',
+    'rotator.rotate_failed' => 'günlük dosyası \'{path}\' döndürülemiyor',
     'viewer.not_positive' => '{name} sıfırdan büyük olmalı; alınan {value}',
     'window.growth_too_small' => '{name} en az 2 olmalı; alınan {value}',
 ];

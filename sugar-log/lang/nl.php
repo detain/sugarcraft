@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'logbestand \'{path}\' kan niet geopend worden',
     'reader.negative_count' => 'aantal regels moet nul of meer zijn; ontvangen {count}',
     'reader.unreadable' => 'logbestand \'{path}\' kan niet gelezen worden',
+    'rotator.non_positive_bytes' => 'de rotatiegrens in bytes moet groter dan nul zijn; ontvangen {value}',
+    'rotator.negative_keep' => 'te bewaren rotatiegeneraties moeten nul of meer zijn; ontvangen {value}',
+    'rotator.rotate_failed' => 'logbestand \'{path}\' kan niet geroteerd worden',
     'viewer.not_positive' => '{name} moet groter dan nul zijn; ontvangen {value}',
     'window.growth_too_small' => '{name} moet 2 of meer zijn; ontvangen {value}',
 ];

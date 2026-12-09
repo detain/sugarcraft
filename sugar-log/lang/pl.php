@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'nie można otworzyć pliku dziennika \'{path}\'',
     'reader.negative_count' => 'liczba wierszy musi wynosić zero lub więcej; otrzymano {count}',
     'reader.unreadable' => 'nie można odczytać pliku dziennika \'{path}\'',
+    'rotator.non_positive_bytes' => 'limit bajtów rotacji musi być większy od zera; otrzymano {value}',
+    'rotator.negative_keep' => 'liczba pokoleń rotacji do zachowania musi wynosić co najmniej zero; otrzymano {value}',
+    'rotator.rotate_failed' => 'nie można wykonać rotacji pliku dziennika \'{path}\'',
     'viewer.not_positive' => '{name} musi być większe od zera; otrzymano {value}',
     'window.growth_too_small' => '{name} musi wynosić co najmniej 2; otrzymano {value}',
 ];

@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'impossible d\'ouvrir le fichier de journal \'{path}\'',
     'reader.negative_count' => 'le nombre de lignes doit être nul ou positif ; reçu {count}',
     'reader.unreadable' => 'impossible de lire le fichier de journal \'{path}\'',
+    'rotator.non_positive_bytes' => 'la limite d\'octets de rotation doit être supérieure à zéro ; reçu {value}',
+    'rotator.negative_keep' => 'les générations à conserver lors de la rotation doivent être au nombre de zéro ou plus ; reçu {value}',
+    'rotator.rotate_failed' => 'impossible de faire pivoter le fichier de journal \'{path}\'',
     'viewer.not_positive' => '{name} doit être supérieur à zéro ; reçu {value}',
     'window.growth_too_small' => '{name} doit valoir 2 ou plus ; reçu {value}',
 ];

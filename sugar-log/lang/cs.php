@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'nelze otevřít soubor protokolu \'{path}\'',
     'reader.negative_count' => 'počet řádků musí být nula nebo více; zadáno {count}',
     'reader.unreadable' => 'nelze číst soubor protokolu \'{path}\'',
+    'rotator.non_positive_bytes' => 'limit rotace v bajtech musí být větší než 0; zadáno {value}',
+    'rotator.negative_keep' => 'počet zachovaných generací rotace musí být 0 nebo více; zadáno {value}',
+    'rotator.rotate_failed' => 'nelze rotovat soubor protokolu \'{path}\'',
     'viewer.not_positive' => '{name} musí být větší než nula; zadáno {value}',
     'window.growth_too_small' => '{name} musí být 2 nebo více; zadáno {value}',
 ];

@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => '无法打开日志文件 \'{path}\'',
     'reader.negative_count' => '行数必须为零或更大；收到 {count}',
     'reader.unreadable' => '无法读取日志文件 \'{path}\'',
+    'rotator.non_positive_bytes' => '轮转字节上限必须大于 0；收到 {value}',
+    'rotator.negative_keep' => '轮转保留的代数必须不小于 0；收到 {value}',
+    'rotator.rotate_failed' => '无法轮转日志文件 \'{path}\'',
     'viewer.not_positive' => '{name} 必须大于零；收到 {value}',
     'window.growth_too_small' => '{name} 必须不小于 2；收到 {value}',
 ];

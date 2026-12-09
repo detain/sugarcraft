@@ -24,6 +24,9 @@ return [
     'logger.unopenable_stream' => 'no se puede abrir el archivo de registro \'{path}\'',
     'reader.negative_count' => 'el número de líneas debe ser cero o más; se recibió {count}',
     'reader.unreadable' => 'no se puede leer el archivo de registro \'{path}\'',
+    'rotator.non_positive_bytes' => 'el límite de bytes de rotación debe ser mayor que cero; se recibió {value}',
+    'rotator.negative_keep' => 'las generaciones conservadas tras la rotación deben ser cero o más; se recibió {value}',
+    'rotator.rotate_failed' => 'no se puede rotar el archivo de registro \'{path}\'',
     'viewer.not_positive' => '{name} debe ser mayor que cero; se recibió {value}',
     'window.growth_too_small' => '{name} debe ser 2 o más; se recibió {value}',
 ];
