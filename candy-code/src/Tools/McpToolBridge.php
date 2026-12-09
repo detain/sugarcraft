@@ -1175,7 +1175,9 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * Strict base64, non-empty result, within $maxBytes — refused on the TEXT
      * length BEFORE decoding — and the bytes must SNIFF as the family the
      * channel carries: images for the image channel, `%PDF-` for the document
-     * channel. The mime string is never consulted:
+     * channel. An image is checked with
+     * {@see FileMentions::attachableImageMime()}, so a PNG with a damaged
+     * signature or a corrupt body stays text. The mime string is never consulted:
      * the same distrust that makes the wire re-sniff applies at the source, so
      * `data:` holding a PDF with `mimeType: image/png` reaches neither channel
      * as the wrong thing (it sniffs as a document, and the document walk only

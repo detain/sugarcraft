@@ -177,7 +177,8 @@ final class TurnMethods
      * Decode `session.send`'s `images` into Image attachments (WEB-5b). The
      * declared mime is a claim, never a fact: the bytes are re-sniffed
      * ({@see FileMentions::attachableImageMime()}, which also refuses a PNG
-     * whose signature is damaged) and the SNIFFED type is what rides
+     * whose signature is damaged or whose body is corrupt or truncated) and
+     * the SNIFFED type is what rides
      * the attachment, so a data-URL string, an svg, or any bytes that are not
      * a real raster image are refused at the door instead of reaching a
      * provider wire as an image block whose media_type lies. The per-field

@@ -84,7 +84,7 @@ final readonly class UserMessage implements Message
                 // An image with no captured bytes can ride no wire at all, so
                 // it is named here, where EVERY encoder reads.
                 if (self::isDamagedPng($attachment)) {
-                    $blocks[] = "[Attached image {$path} could not be included: its PNG signature is damaged.]";
+                    $blocks[] = "[Attached image {$path} could not be included: its PNG signature or image data is damaged.]";
                 } elseif (!self::isSendableImage($attachment)) {
                     $blocks[] = "[Attached image {$path} could not be included: its bytes were not captured.]";
                 }
@@ -185,12 +185,15 @@ final readonly class UserMessage implements Message
     }
 
     /**
-     * An image whose bytes are a PNG prefix with a damaged signature. The
-     * ingestion gates refuse these ({@see FileMentions::attachableImageMime()}),
-     * but a session restored from disk can still carry one attached before
-     * they existed, and every encoder sends {@see images()} unvalidated - so it
-     * is re-checked here, the one place every wire reads, and named instead
-     * of reaching a provider as an image/png block that is not a PNG.
+     * An image whose bytes begin like a PNG but are not a whole one: a damaged
+     * signature, or a corrupt or truncated body. The ingestion gates refuse
+     * these ({@see FileMentions::attachableImageMime()}), but a session
+     * restored from disk can still carry one attached before they existed,
+     * and every encoder sends {@see images()} undecoded - so it is re-checked
+     * here, the one place every wire reads, and named instead of reaching a
+     * provider as an image/png block that is not a PNG. The check is a full
+     * verify, remembered per image, so re-reading a turn's images on every
+     * request costs one hash each.
      */
     private static function isDamagedPng(Attachment $a): bool
     {

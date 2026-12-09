@@ -8,6 +8,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Lang;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\PngPixels;
 
 /**
  * `@file` mentions in a prompt: finding them, turning them into
@@ -82,6 +83,20 @@ final class FileMentions
 
     /** The complete PNG signature (ISO 15948 §5.2). */
     private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
+
+    /** Most PNG verdicts {@see isIntactPng()} remembers. */
+    private const PNG_VERDICT_MEMO = 64;
+
+    /**
+     * PNG verdicts by SHA-256 of the bytes. Every encoder re-reads a turn's
+     * images on each request ({@see \SugarCraft\Code\Messages\UserMessage::images()}
+     * and the tool-result wires), and a full verify inflates the image data:
+     * about 50 ms for a 2560×1440 screenshot. The memo keeps that to once per
+     * image; a hash is under a millisecond for an image under the size cap.
+     *
+     * @var array<string, bool>
+     */
+    private static array $pngVerdicts = [];
 
     /**
      * `@path` or `@"path with spaces"`, at the start or after whitespace. The
@@ -274,21 +289,55 @@ final class FileMentions
      * keeps sugar-image's label for a PNG whose signature tail is damaged,
      * because the ImageSource paths decode the stream and refuse it there. A
      * mention, a session.send image, a Read result and an MCP image part carry
-     * their bytes to a vision wire unvalidated, so a damaged PNG prefix is not
-     * an attachable image: each of those refuses it instead of sending the
+     * their bytes to a vision wire undecoded, so a damaged PNG is not an
+     * attachable image: each of those refuses it instead of sending the
      * provider an image/png block whose bytes are not a PNG.
      *
-     * Only the signature is checked: a PNG with a whole signature and a
-     * corrupt body still passes, because refusing it would need a decode.
+     * $bytes must be the WHOLE file. A PNG is checked end to end by
+     * {@see PngPixels::verify()}: the signature, every chunk CRC, the chunk
+     * order, IEND, and the image data inflated to exactly the size its header
+     * declares. So a PNG with a whole signature and a corrupt or truncated
+     * body is refused like one with a damaged signature. The verify is
+     * bounded (streamed inflate, header ceilings first) and builds no pixels.
+     * JPEG, GIF and WebP are labelled by their magic number only.
      */
-    public static function attachableImageMime(string $head): ?string
+    public static function attachableImageMime(string $bytes): ?string
     {
-        $mime = self::sniffImage($head);
-        if ($mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE)) {
+        $mime = self::sniffImage($bytes);
+        if ($mime === 'image/png' && !self::isIntactPng($bytes)) {
             return null;
         }
 
         return $mime;
+    }
+
+    /**
+     * Whether $bytes are one whole, undamaged PNG ({@see PngPixels::verify()}),
+     * remembered by content hash ({@see $pngVerdicts}).
+     */
+    private static function isIntactPng(string $bytes): bool
+    {
+        if (!str_starts_with($bytes, self::PNG_SIGNATURE)) {
+            return false;
+        }
+
+        $key = hash('sha256', $bytes);
+        if (isset(self::$pngVerdicts[$key])) {
+            return self::$pngVerdicts[$key];
+        }
+
+        try {
+            PngPixels::verify($bytes);
+            $intact = true;
+        } catch (\InvalidArgumentException) {
+            $intact = false;
+        }
+
+        if (\count(self::$pngVerdicts) >= self::PNG_VERDICT_MEMO) {
+            unset(self::$pngVerdicts[array_key_first(self::$pngVerdicts)]);
+        }
+
+        return self::$pngVerdicts[$key] = $intact;
     }
 
     /**
@@ -328,9 +377,12 @@ final class FileMentions
 
         try {
             $head = (string) fread($handle, 16);
-            $mime = self::attachableImageMime($head);
+            $mime = self::sniffImage($head);
+            // A PNG lead with a damaged signature is refused here, before the
+            // size check: it is no image at any size.
+            $damagedPng = $mime === 'image/png' && !str_starts_with($head, self::PNG_SIGNATURE);
 
-            if ($mime !== null) {
+            if ($mime !== null && !$damagedPng) {
                 if ($size > self::IMAGE_MAX_BYTES) {
                     return [null, sprintf(
                         '@%s was not attached: the image is %s, over the %s limit.',
@@ -340,6 +392,12 @@ final class FileMentions
                     )];
                 }
                 $bytes = $head . (string) stream_get_contents($handle);
+                // The whole file is in hand now, so the PNG body is checked too:
+                // a corrupt or truncated one gets the damaged-signature notice.
+                $mime = self::attachableImageMime($bytes);
+                if ($mime === null) {
+                    return [null, self::damagedPngNotice($display)];
+                }
 
                 return [new Attachment($display, AttachmentType::Image, $bytes, $mime), null];
             }
@@ -359,7 +417,7 @@ final class FileMentions
                 $bytes = $head . (string) stream_get_contents($handle);
                 $pages = self::estimatePdfPages($bytes);
                 if ($pages > self::DOCUMENT_MAX_PAGES) {
-                    // The only mention refusal promised as a lang key (C-CTX-6.b,
+                    // A mention refusal promised as a lang key (C-CTX-6.b,
                     // docs/MEDIA.md): routed through Lang so a translated launch
                     // can localize it; the byte-identical English rides lang/en.php.
                     return [null, Lang::t('chat.attach.pdf_pages', [
@@ -372,18 +430,21 @@ final class FileMentions
                 return [new Attachment($display, AttachmentType::Document, $bytes, $mime), null];
             }
 
-            // A PNG prefix that attachableImageMime() refused is image bytes,
-            // not text, NUL bytes or not: refuse it rather than attach it as a
-            // File with its \x89 lead replaced. Checked on the four lead bytes,
-            // not through sniffImage(), whose PNG label needs eight bytes: a 4-
-            // to 7-byte file opening with \x89PNG is a damaged PNG too.
-            $damagedPng = str_starts_with($head, "\x89PNG");
+            // A damaged PNG prefix is image bytes, not text, NUL bytes or not:
+            // refuse it rather than attach it as a File with its \x89 lead
+            // replaced. Checked on the four lead bytes as well as through
+            // sniffImage(), whose PNG label needs eight bytes: a 4- to 7-byte
+            // file opening with \x89PNG is a damaged PNG too.
+            $damagedPng = $damagedPng || str_starts_with($head, "\x89PNG");
             $text = $damagedPng ? '' : $head . (string) stream_get_contents($handle, self::TEXT_MAX_BYTES - strlen($head));
         } finally {
             fclose($handle);
         }
 
-        if ($damagedPng || str_contains($text, "\0")) {
+        if ($damagedPng) {
+            return [null, self::damagedPngNotice($display)];
+        }
+        if (str_contains($text, "\0")) {
             return [null, sprintf(
                 '@%s was not attached: it is neither text nor a PNG, JPEG, GIF or WebP image, nor a PDF document.',
                 self::shown($display),
@@ -409,6 +470,15 @@ final class FileMentions
         }
 
         return [new Attachment($display, AttachmentType::File, $text), $notice];
+    }
+
+    /**
+     * The notice for a file that begins like a PNG but is not a whole one: a
+     * damaged signature, or a body {@see PngPixels::verify()} refuses.
+     */
+    private static function damagedPngNotice(string $display): string
+    {
+        return Lang::t('chat.attach.damaged_png', ['path' => self::shown($display)]);
     }
 
     /**

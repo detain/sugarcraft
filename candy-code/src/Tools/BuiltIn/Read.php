@@ -839,6 +839,11 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      * stat could not answer counts as over-cap — refusing a real file beats
      * guessing at a huge one.
      *
+     * A file that sniffs as PNG but is not a whole one gets the damaged-PNG
+     * notice and carries no bytes: a damaged signature is refused from the
+     * head at any size, and a corrupt or truncated body once the capped file
+     * is read whole ({@see FileMentions::attachableImageMime()}).
+     *
      * A failed open answers null — the read below produces the real error,
      * with the message callers and their tests already know.
      */
@@ -858,17 +863,20 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             $shown = $stat !== false ? number_format((int) $stat['size']) . ' bytes'
                 : number_format(self::BINARY_SNIFF_BYTES) . '+ bytes';
 
-            $image = FileMentions::attachableImageMime($head);
-            if ($image === null && FileMentions::sniffImage($head) === 'image/png') {
-                // A damaged PNG prefix is image bytes, not text, and carrying
-                // it as imageBytes would hand a vision wire a non-PNG.
-                return new ToolResult(
-                    toolCallId: $callId,
-                    content: Lang::t('tools.read.damaged_png', [
-                        'size' => $stat !== false ? number_format((int) $stat['size']) : number_format(self::BINARY_SNIFF_BYTES) . '+',
-                    ]),
-                    isError: false,
-                );
+            $image = FileMentions::sniffImage($head);
+            // A damaged PNG is image bytes, not text, and carrying it as
+            // imageBytes would hand a vision wire a non-PNG. A damaged
+            // signature is refused from the head, at any size; a damaged body
+            // once the whole file is read below.
+            $damagedPng = fn (): ToolResult => new ToolResult(
+                toolCallId: $callId,
+                content: Lang::t('tools.read.damaged_png', [
+                    'size' => $stat !== false ? number_format((int) $stat['size']) : number_format(self::BINARY_SNIFF_BYTES) . '+',
+                ]),
+                isError: false,
+            );
+            if ($image === 'image/png' && !str_starts_with($head, "\x89PNG\r\n\x1a\n")) {
+                return $damagedPng();
             }
             if ($image !== null) {
                 $size = $stat !== false ? (int) $stat['size'] : PHP_INT_MAX;
@@ -882,6 +890,9 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 }
 
                 $bytes = $head . (string) stream_get_contents($handle);
+                if (FileMentions::attachableImageMime($bytes) === null) {
+                    return $damagedPng();
+                }
 
                 return new ToolResult(
                     toolCallId: $callId,

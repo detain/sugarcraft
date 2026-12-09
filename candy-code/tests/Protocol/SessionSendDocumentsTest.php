@@ -10,6 +10,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Methods\TurnMethods;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * `session.send`'s `documents` (plan_comparison C-WEB-4.e): base64 PDFs
@@ -230,6 +231,6 @@ final class SessionSendDocumentsTest extends TestCase
 
     private function png(int $padding): string
     {
-        return "\x89PNG\r\n\x1a\n" . \str_repeat('x', $padding);
+        return TinyPng::ofSize(\max(8 + $padding, \strlen(TinyPng::BYTES) + 12));
     }
 }

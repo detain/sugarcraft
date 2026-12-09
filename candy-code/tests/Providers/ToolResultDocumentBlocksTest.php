@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Providers;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Attachment;
+use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Messages\UserMessage;
@@ -14,6 +14,7 @@ use SugarCraft\Code\Providers\AnthropicProvider;
 use SugarCraft\Code\Providers\AttachmentEncoding;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\VertexProvider;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * C-TOOL-2 (GAP-TL-20): a PDF Read CARRIED (no extractor on the host, file
@@ -347,7 +348,7 @@ final class ToolResultDocumentBlocksTest extends TestCase
         $provider->complete($this->request(self::DOC_MODEL, new ToolResultMessage(
             toolCallId: 'tu_1',
             content: self::CAPTION,
-            imageBytes: "\x89PNG\r\n\x1a\n" . str_repeat('b', 16),
+            imageBytes: TinyPng::bytes(),
             imageProtocol: 'sixel',
             documentBytes: self::pdf(),
             documentName: 'plan.pdf',

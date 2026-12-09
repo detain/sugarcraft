@@ -17,6 +17,7 @@ use SugarCraft\Code\Providers\AttachmentEncoding;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\OpenAIProvider;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * C-TOOL-2.g: the OpenAI Responses `function_call_output` row carries a
@@ -45,11 +46,9 @@ final class ResponsesToolResultMediaTest extends TestCase
 {
     use HomeSandboxTrait;
 
-    /** Real PNG magic + filler — sniffImage reads headers only. Named
-     *  file-unique: the byte-identical twin lives in
-     *  OpenAiResponsesReasoningTest (PNG_BYTES), and the drift guard's
-     *  duplication polity wants a human, not this lane, to roster it. */
-    private const MEDIA_PNG_BYTES = "\x89PNG\r\n\x1a\n" . 'filler-bytes-not-a-valid-image';
+    /** A real PNG: the wire checks the whole image, not only its
+     *  signature (FileMentions::attachableImageMime). */
+    private const MEDIA_PNG_BYTES = TinyPng::BYTES;
 
     /** Real PDF head + filler — sniffDocument reads the head only. */
     private const PDF_HEAD = "%PDF-1.4\n";
@@ -245,6 +244,12 @@ final class ResponsesToolResultMediaTest extends TestCase
     {
         $row = new ToolResultMessage('c_damaged', 'claimed png', imageBytes: "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 64));
         $this->assertSame($row->content(), $this->completeRow($row), 'a damaged PNG prefix is not sent as an input_image');
+    }
+
+    public function testAPngWithACorruptBodyStaysCaptionText(): void
+    {
+        $row = new ToolResultMessage('c_torn', 'claimed png', imageBytes: TinyPng::corruptBody());
+        $this->assertSame($row->content(), $this->completeRow($row), 'a whole signature over a corrupt body is not sent as an input_image');
     }
 
     public function testBudgetBoundaryRidesAndPastItStaysCaption(): void

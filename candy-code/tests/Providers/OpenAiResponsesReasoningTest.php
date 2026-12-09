@@ -19,6 +19,7 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\OpenAIProvider;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -54,9 +55,9 @@ final class OpenAiResponsesReasoningTest extends TestCase
      *  prefers this over reflecting a private const). */
     private const ITEM_TAG = 'openai_reasoning_item';
 
-    /** Real PNG magic; the rest is filler — FileMentions::sniffImage reads
-     *  headers, and so does the API door this stands in for. */
-    private const PNG_BYTES = "\x89PNG\r\n\x1a\n" . 'filler-bytes-not-a-valid-image';
+    /** A real PNG: the wire checks the whole image, not only its
+     *  signature (FileMentions::attachableImageMime). */
+    private const PNG_BYTES = TinyPng::BYTES;
 
     private string $reasoningSandboxHome = '';
 

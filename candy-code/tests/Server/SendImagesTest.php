@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Message;
-use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Protocol\Methods\TurnMethods;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * `session.send`'s `images` (plan_comparison WEB-5b): the base64 paste strip
@@ -97,6 +98,14 @@ final class SendImagesTest extends TestCase
             'images' => [['mime' => 'image/png', 'data' => \base64_encode($damagedPng)]],
         ]);
         self::assertSame('image_not_decodable', $damaged['error']['data']['kind']);
+
+        // A whole signature over a corrupt body is refused the same way: the
+        // handler checks the PNG end to end, not its first eight bytes.
+        $torn = $client->request('session.send', [
+            'sessionId' => $sessionId, 'text' => 'x',
+            'images' => [['mime' => 'image/png', 'data' => \base64_encode(TinyPng::corruptBody())]],
+        ]);
+        self::assertSame('image_not_decodable', $torn['error']['data']['kind']);
 
         // An unnamed PNG gets the sniffed subtype for a chip label.
         $named = $client->call('session.send', [
@@ -211,9 +220,9 @@ final class SendImagesTest extends TestCase
         self::assertSame('image/png', $row['attachments'][0]['mimeType']);
     }
 
-    /** @return string real PNG magic over $padding filler bytes */
+    /** @return string a real PNG of 8 + $padding bytes, or the smallest padded one when that is less */
     private function png(int $padding): string
     {
-        return "\x89PNG\r\n\x1a\n" . \str_repeat('x', $padding);
+        return TinyPng::ofSize(\max(8 + $padding, \strlen(TinyPng::BYTES) + 12));
     }
 }

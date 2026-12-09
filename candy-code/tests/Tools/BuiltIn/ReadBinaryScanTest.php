@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Attachments\FileMentions;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Core\I18n\T;
@@ -78,7 +79,7 @@ final class ReadBinaryScanTest extends TestCase
 
     public function testAPngWithinTheCapRidesTheResultAsAnImageNotAPage(): void
     {
-        $png = "\x89PNG\r\n\x1a\n" . str_repeat("\x00", 200) . 'IHDR-not-really';
+        $png = TinyPng::ofSize(223, "\x00");
         $path = $this->file('logo.png', $png);
 
         $result = (new Read())->execute(['file_path' => $path]);
@@ -91,15 +92,15 @@ final class ReadBinaryScanTest extends TestCase
         self::assertStringContainsString('Binary image (image/png)', $result->content());
         self::assertStringContainsString(number_format(strlen($png)) . ' bytes', $result->content());
         self::assertStringContainsString($path, $result->content(), 'the caption names the file');
-        self::assertStringNotContainsString('1×1', $result->content(), 'a forged header cannot answer dimensions — and must not fake any');
         self::assertStringNotContainsString('not shown as text', $result->content(), 'the old refusal is gone for carried images');
         self::assertStringNotContainsString('1: ', $result->content(), 'the mojibake page must not be produced at all');
     }
 
     /**
      * A header a real decoder can answer gets its dimensions in the caption:
-     * this is a genuine 1x1 PNG (base64 of the smallest lossless one), not
-     * the forged magic-only fixture above.
+     * this is a genuine 1x1 PNG (base64 of the smallest lossless one). A
+     * forged magic-only PNG no longer reaches the caption at all: Read checks
+     * the whole PNG and refuses it as damaged.
      */
     public function testARealPngCaptionCarriesItsDimensions(): void
     {
@@ -129,7 +130,7 @@ final class ReadBinaryScanTest extends TestCase
      */
     public function testAnImageOverTheDisplayCapKeepsTheRefusalNote(): void
     {
-        $bytes = "\x89PNG\r\n\x1a\n" . str_repeat('a', FileMentions::IMAGE_MAX_BYTES - 8 + 1);
+        $bytes = TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 1, 'a');
         $path = $this->file('huge.png', $bytes);
 
         $result = (new Read())->execute(['file_path' => $path]);
@@ -143,7 +144,7 @@ final class ReadBinaryScanTest extends TestCase
 
     public function testAnImageExactlyAtTheCapStillRidesTheResult(): void
     {
-        $bytes = "\x89PNG\r\n\x1a\n" . str_repeat('a', FileMentions::IMAGE_MAX_BYTES - 8);
+        $bytes = TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES, 'a');
         $path = $this->file('edge.png', $bytes);
 
         $result = (new Read())->execute(['file_path' => $path]);
@@ -169,6 +170,25 @@ final class ReadBinaryScanTest extends TestCase
             self::assertFalse($result->hasImage(), "$label: damaged PNG bytes never ride the image channel");
             self::assertStringContainsString('begins like a PNG image', $result->content(), $label);
             self::assertStringNotContainsString('1: ', $result->content(), "$label: never paged as text");
+        }
+    }
+
+    /**
+     * A whole signature is not enough: Read reads the capped file whole and
+     * checks the PNG end to end, so a corrupt or truncated body gets the same
+     * damaged-PNG notice as a damaged signature and never rides the image
+     * channel.
+     */
+    public function testAPngWithAWholeSignatureAndACorruptBodyIsRefusedNotCarried(): void
+    {
+        foreach (['torn' => TinyPng::corruptBody(), 'no-iend' => substr(TinyPng::BYTES, 0, -12)] as $label => $bytes) {
+            $path = $this->file("$label.png", $bytes);
+
+            $result = (new Read())->execute(['file_path' => $path]);
+
+            self::assertFalse($result->isError(), $label);
+            self::assertFalse($result->hasImage(), "$label: a corrupt PNG body never rides the image channel");
+            self::assertStringContainsString('begins like a PNG image, but its signature or image data is damaged', $result->content(), $label);
         }
     }
 

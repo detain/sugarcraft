@@ -11,6 +11,7 @@ use SugarCraft\Code\Providers\AnthropicProvider;
 use SugarCraft\Code\Providers\AttachmentEncoding;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\VertexProvider;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * SHL-3 T2: an image a tool CARRIED (T1: Read's in-cap image) rides into the
@@ -43,7 +44,7 @@ final class ToolResultImageBlocksTest extends TestCase
 
     private static function png(): string
     {
-        return "\x89PNG\r\n\x1a\n" . str_repeat('a', 64);
+        return TinyPng::bytes();
     }
 
     /** @param-out array{0: string, 1: array<string, mixed>} $captured */
@@ -226,8 +227,8 @@ final class ToolResultImageBlocksTest extends TestCase
         // Inside the tool's 5MiB DISPLAY cap (so Read carried them), past the
         // 256KiB model budget: the human still gets the pixels, the model
         // keeps the caption. The budget refuses OVER it, exactly at it rides.
-        $over = "\x89PNG\r\n\x1a\n" . str_repeat('a', AnthropicProvider::TOOL_RESULT_IMAGE_MAX_BYTES);
-        $at = "\x89PNG\r\n\x1a\n" . str_repeat('a', AnthropicProvider::TOOL_RESULT_IMAGE_MAX_BYTES - 8);
+        $over = TinyPng::ofSize(AnthropicProvider::TOOL_RESULT_IMAGE_MAX_BYTES + 8, 'a');
+        $at = TinyPng::ofSize(AnthropicProvider::TOOL_RESULT_IMAGE_MAX_BYTES, 'a');
         $this->assertLessThanOrEqual(FileMentions::IMAGE_MAX_BYTES, strlen($over), 'the fixture must stay inside the human channel to isolate this gate');
 
         $captured = [];
@@ -269,7 +270,7 @@ final class ToolResultImageBlocksTest extends TestCase
         $provider->complete($this->request(self::VISION_MODEL, new ToolResultMessage(
             toolCallId: 'tu_1',
             content: $caption,
-            imageBytes: "\x89PNG\r\n\x1a\n" . str_repeat('a', AnthropicProvider::TOOL_RESULT_IMAGE_MAX_BYTES),
+            imageBytes: TinyPng::ofSize(AnthropicProvider::TOOL_RESULT_IMAGE_MAX_BYTES + 8, 'a'),
             imageProtocol: 'sixel',
         )));
 
@@ -308,6 +309,23 @@ final class ToolResultImageBlocksTest extends TestCase
             toolCallId: 'tu_1',
             content: self::CAPTION,
             imageBytes: "\x89PNG\x00\x00\x00\x00" . str_repeat('a', 64),
+            imageProtocol: 'sixel',
+        )));
+
+        $this->assertSame(self::CAPTION, $this->toolResultBlock($captured)['content']);
+    }
+
+    public function testAPngWithAWholeSignatureAndACorruptBodyStaysCaptionText(): void
+    {
+        // The signature alone is no proof: the wire checks the whole PNG, so a
+        // truncated image stream stays text instead of an image block the API 400s on.
+        $captured = [];
+        $provider = $this->nativeProvider(self::VISION_MODEL, $captured);
+
+        $provider->complete($this->request(self::VISION_MODEL, new ToolResultMessage(
+            toolCallId: 'tu_1',
+            content: self::CAPTION,
+            imageBytes: TinyPng::corruptBody(),
             imageProtocol: 'sixel',
         )));
 

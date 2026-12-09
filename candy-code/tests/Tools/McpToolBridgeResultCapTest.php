@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\McpOutputFence;
 use SugarCraft\Code\MCP\McpClient;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\McpToolBridge;
 
@@ -49,7 +50,8 @@ final class McpToolBridgeResultCapTest extends TestCase
                         // answer — the clip eats the tail of the RENDER, the
                         // channel carries the bytes regardless.
                         $parts[] = ['type' => 'image', 'mimeType' => 'image/png',
-                            'data' => base64_encode("\x89PNG\r\n\x1a\nab")];
+                            // TinyPng::BYTES, base64: the bridge checks the whole PNG.
+                            'data' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='];
                     }
                     $out['result'] = ['content' => $parts];
                 }
@@ -153,7 +155,7 @@ final class McpToolBridgeResultCapTest extends TestCase
         self::assertFalse($result->isError());
         self::assertLessThanOrEqual(65_536, strlen($result->content()), 'the render obeys the cap');
         self::assertStringContainsString('[truncated:', $result->content(), 'and says so');
-        self::assertSame("\x89PNG\r\n\x1a\nab", $result->imageBytes(), 'the channel is not part of the clipped text');
+        self::assertSame(TinyPng::BYTES, $result->imageBytes(), 'the channel is not part of the clipped text');
         self::assertNull($result->documentBytes());
     }
 }

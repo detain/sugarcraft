@@ -6,19 +6,20 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\AttachmentType;
-use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\CancellationToken;
+use SugarCraft\Code\Backend;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\McpDecision;
+use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpResourceProvider;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpTool;
-use SugarCraft\Code\Cli\NonInteractive;
-use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * Audit 15b-15 residual: the headless `-p` path resolves `@` mentions the
@@ -37,7 +38,7 @@ final class NonInteractiveMentionsTest extends TestCase
         mkdir($this->root, 0700, true);
         file_put_contents($this->root . '/a.txt', "alpha\n");
         file_put_contents($this->root . '/secret.txt', "do not attach\n");
-        file_put_contents($this->root . '/shot.png', "\x89PNG\r\n\x1a\n" . 'pixels');
+        file_put_contents($this->root . '/shot.png', TinyPng::bytes());
     }
 
     protected function tearDown(): void

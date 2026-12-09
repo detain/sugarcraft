@@ -24,6 +24,7 @@ use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Tests\Prompt\PromptFixture;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
@@ -317,7 +318,9 @@ final class PromptStabilityTest extends TestCase
     public function testAnImageBearingToolResultExtendsThePrefixAsCaptionTextOnly(): void
     {
         $provider = $this->provider();
-        $png = "\x89PNG\r\n\x1a\n" . str_repeat('a', 64);
+        // A real PNG, so the caption-only shape is the wire family's choice,
+        // not the whole-PNG check refusing forged bytes.
+        $png = TinyPng::bytes();
 
         $turnOne = [
             new UserMessage('look at this'),

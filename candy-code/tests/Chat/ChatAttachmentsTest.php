@@ -5,19 +5,20 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Core\KeyType;
-use SugarCraft\Core\Msg\KeyMsg;
-use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\ClipboardImagePastedMsg;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
-use SugarCraft\Code\App\ClipboardImagePastedMsg;
 use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Support\ClipboardImage;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 
 /**
  * Audit 15b-15, the input half: `@file` mentions become attachments on the
@@ -29,7 +30,7 @@ final class ChatAttachmentsTest extends TestCase
 {
     use HomeSandboxTrait;
 
-    private const SCREENSHOT = "\x89PNG\r\n\x1a\n" . 'screenshot';
+    private const SCREENSHOT = TinyPng::BYTES;
 
     private string $sandbox;
 

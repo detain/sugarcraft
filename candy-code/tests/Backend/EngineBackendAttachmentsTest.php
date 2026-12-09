@@ -18,6 +18,7 @@ use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * Audit 15b-15: attachments reach the wire. `EngineBackend::toTypedMessages()`
@@ -31,7 +32,7 @@ final class EngineBackendAttachmentsTest extends TestCase
 {
     use HomeSandboxTrait;
 
-    private const IMAGE_BYTES = "\x89PNG\r\n\x1a\n" . 'pixel-bytes';
+    private const IMAGE_BYTES = TinyPng::BYTES;
 
     private const PDF_BYTES = '%PDF-1.4' . "\n" . "\x00\x01\x00\x02" . 'xref body';
 

@@ -11,6 +11,7 @@ use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpTool;
 use SugarCraft\Code\Providers\AnthropicProvider;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Code\ToolResult as BootProbe;
 use SugarCraft\Code\Tools\McpToolBridge;
 
@@ -32,10 +33,10 @@ use SugarCraft\Code\Tools\McpToolBridge;
  */
 final class McpToolBridgeImageChannelTest extends TestCase
 {
-    /** Twelve bytes whose PNG magic sniffs, with filler so the two fixtures differ. */
-    private const PNG_A_BYTES = "\x89PNG\r\n\x1a\nab";
+    /** Two real PNGs whose bytes differ: the bridge checks the whole image, not its magic. */
+    private const PNG_A_BYTES = TinyPng::BYTES;
 
-    private const PNG_B_BYTES = "\x89PNG\r\n\x1a\ncd";
+    private const PNG_B_BYTES = TinyPng::RED;
 
     /** Decodes, sniffs as a document, and stays far inside the channel budget. */
     private const PDF_BYTES = "%PDF-1.7\n%\xE2\xE3\xCF\xD3\ntrailer stub\n";
@@ -89,7 +90,7 @@ final class McpToolBridgeImageChannelTest extends TestCase
 
     public function testAnOversizeImageStaysTextWithAnEmptyChannel(): void
     {
-        $huge = base64_encode("\x89PNG\r\n\x1a\n" . str_repeat('x', FileMentions::IMAGE_MAX_BYTES));
+        $huge = base64_encode(TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 8));
 
         $result = $this->bridgeOver($this->serving([
             ['type' => 'image', 'mimeType' => 'image/png', 'data' => $huge],
@@ -131,7 +132,7 @@ final class McpToolBridgeImageChannelTest extends TestCase
         self::assertIsInt($decodeAt);
         self::assertLessThan($decodeAt, $doorAt, 'the door must run BEFORE base64_decode — after it, the transient materialisation the door exists to avoid still happens');
 
-        $pngOverDoor = base64_encode("\x89PNG\r\n\x1a\n" . str_repeat('x', FileMentions::IMAGE_MAX_BYTES + 1));
+        $pngOverDoor = base64_encode(TinyPng::ofSize(FileMentions::IMAGE_MAX_BYTES + 9));
         self::assertGreaterThan(4 * intdiv(FileMentions::IMAGE_MAX_BYTES, 3) + 4, strlen($pngOverDoor), 'a real oversize PNG candidate sits past the door for the real image budget');
 
         $result = $this->bridgeOver($this->serving([
@@ -173,6 +174,16 @@ final class McpToolBridgeImageChannelTest extends TestCase
 
         self::assertStringNotContainsString('carried as an image', $result->content());
         self::assertNull($result->imageBytes(), 'a damaged PNG prefix must not ride the image channel to a vision wire');
+    }
+
+    public function testAPngWithACorruptBodyReachesNoChannel(): void
+    {
+        $result = $this->bridgeOver($this->serving([
+            ['type' => 'image', 'mimeType' => 'image/png', 'data' => base64_encode(TinyPng::corruptBody())],
+        ]))->execute([]);
+
+        self::assertStringNotContainsString('carried as an image', $result->content());
+        self::assertNull($result->imageBytes(), 'a whole signature over a corrupt body must not ride the image channel');
     }
 
     public function testInvalidBase64StaysText(): void

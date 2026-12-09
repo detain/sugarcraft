@@ -999,8 +999,9 @@ trait AnthropicMessagesWire
             return null;
         }
 
-        // attachableImageMime, not sniffImage: a damaged PNG prefix keeps
-        // sniffImage's label, and sending it would earn a provider 400.
+        // attachableImageMime, not sniffImage: a PNG with a damaged signature
+        // or a corrupt body keeps sniffImage's label, and sending it would
+        // earn a provider 400.
         $mediaType = FileMentions::attachableImageMime($bytes);
         if ($mediaType === null) {
             return null;

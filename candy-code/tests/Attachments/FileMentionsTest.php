@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Image\ImageSource;
 
 /**
@@ -247,8 +248,8 @@ final class FileMentionsTest extends TestCase
 
     /**
      * The damaged-tail label is for the decode paths. A mention attaches its bytes
-     * unvalidated, so a `\x89PNG` prefix without the full signature must not reach
-     * the vision wire as an image: it gets the binary refusal instead.
+     * undecoded, so a `\x89PNG` prefix without the full signature must not reach
+     * the vision wire as an image: it gets the damaged-PNG refusal instead.
      */
     public function testADamagedPngPrefixIsRefusedNotAttachedAsAnImage(): void
     {
@@ -258,7 +259,7 @@ final class FileMentionsTest extends TestCase
 
         $this->assertSame([], $r['attachments']);
         $this->assertCount(1, $r['notices']);
-        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+        $this->assertSame('@dump.bin was not attached: it begins like a PNG image, but its signature or image data is damaged.', $r['notices'][0]);
     }
 
     /**
@@ -273,7 +274,7 @@ final class FileMentionsTest extends TestCase
 
         $this->assertSame([], $r['attachments']);
         $this->assertCount(1, $r['notices']);
-        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+        $this->assertSame('@dump.bin was not attached: it begins like a PNG image, but its signature or image data is damaged.', $r['notices'][0]);
     }
 
     /**
@@ -289,19 +290,50 @@ final class FileMentionsTest extends TestCase
 
         $this->assertSame([], $r['attachments']);
         $this->assertCount(1, $r['notices']);
-        $this->assertStringContainsString('neither text nor a PNG', $r['notices'][0]);
+        $this->assertSame('@dump.bin was not attached: it begins like a PNG image, but its signature or image data is damaged.', $r['notices'][0]);
     }
 
-    public function testAFullPngSignatureStillAttachesAsAnImage(): void
+    public function testAWholePngStillAttachesAsAnImage(): void
     {
-        file_put_contents($this->root . '/ok.png', "\x89PNG\r\n\x1a\n" . str_repeat("\x00", 16));
+        file_put_contents($this->root . '/ok.png', TinyPng::bytes());
 
         $r = FileMentions::resolve('@ok.png', $this->root);
 
         $this->assertCount(1, $r['attachments']);
         $this->assertSame(AttachmentType::Image, $r['attachments'][0]->type);
         $this->assertSame('image/png', $r['attachments'][0]->mimeType);
+        $this->assertSame(TinyPng::bytes(), $r['attachments'][0]->data);
         $this->assertSame([], $r['notices']);
+    }
+
+    /**
+     * A whole signature is not enough: the mention reads the whole file and
+     * checks the PNG end to end, so a corrupt or truncated body gets the same
+     * refusal as a damaged signature and never reaches a vision wire.
+     */
+    public function testAPngWithAWholeSignatureAndACorruptBodyIsRefused(): void
+    {
+        file_put_contents($this->root . '/torn.png', TinyPng::corruptBody());
+        $badCrc = TinyPng::bytes();
+        $badCrc[45] = "\x00";
+        file_put_contents($this->root . '/crc.png', $badCrc);
+        file_put_contents($this->root . '/cut.png', substr(TinyPng::bytes(), 0, -12));
+
+        foreach (['torn.png', 'crc.png', 'cut.png'] as $name) {
+            $r = FileMentions::resolve('@' . $name, $this->root);
+
+            $this->assertSame([], $r['attachments'], $name);
+            $this->assertSame(["@{$name} was not attached: it begins like a PNG image, but its signature or image data is damaged."], $r['notices'], $name);
+        }
+    }
+
+    public function testAttachableImageMimeChecksTheWholePng(): void
+    {
+        $this->assertSame('image/png', FileMentions::attachableImageMime(TinyPng::bytes()));
+        $this->assertNull(FileMentions::attachableImageMime(TinyPng::corruptBody()));
+        $this->assertNull(FileMentions::attachableImageMime(substr(TinyPng::bytes(), 0, 16)), 'a head is not a whole PNG');
+        $this->assertNull(FileMentions::attachableImageMime("\x89PNG\x00\x00\x00\x00rest"));
+        $this->assertSame('image/jpeg', FileMentions::attachableImageMime("\xFF\xD8\xFF\xE0"), 'only PNG is decoded');
     }
 
     public function testImagesAreSniffedByContentNotName(): void

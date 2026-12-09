@@ -11,6 +11,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Host\InProcessPeer;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Client;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
@@ -18,12 +19,12 @@ use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
 use SugarCraft\Code\Protocol\MethodSpec;
-use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\McpClient\Protocol\JsonRpc;
 
 /**
@@ -693,7 +694,7 @@ final class InProcessHostServicesTest extends TestCase
         $this->connect();
         $wireId = $this->wire->call('session.create', [])['id'];
         $inId = $this->call($this->host->createSession(null, null))['id'];
-        $png = ['name' => 'shot.png', 'mime' => 'image/png', 'data' => \base64_encode("\x89PNG\r\n\x1a\n" . \str_repeat("\0", 8))];
+        $png = ['name' => 'shot.png', 'mime' => 'image/png', 'data' => \base64_encode(TinyPng::bytes())];
         $pdf = ['name' => 'spec.pdf', 'mime' => 'application/pdf', 'data' => \base64_encode('%PDF-1.4 ' . \str_repeat('x', 8))];
 
         $wireImage = $this->wire->request('session.send', ['sessionId' => $wireId, 'text' => '/help', 'delivery' => 'queue', 'images' => [$png]]);

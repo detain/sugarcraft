@@ -29,6 +29,7 @@ use SugarCraft\Code\Providers\ProviderFactory;
 use SugarCraft\Code\Providers\SglangProvider;
 use SugarCraft\Code\Providers\SglangServerInfo;
 use SugarCraft\Code\Providers\VertexProvider;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * Audit 15b-15: an attachment on a user turn reaches every wire this app
@@ -38,7 +39,8 @@ use SugarCraft\Code\Providers\VertexProvider;
  */
 final class AttachmentWireTest extends TestCase
 {
-    private const PNG = "\x89PNG\r\n\x1a\n" . "\x00\xffbinary";
+    /** A real PNG: it carries NUL and high bytes, so the binary-safe legs are still tested. */
+    private const PNG = TinyPng::BYTES;
 
     private const PDF = '%PDF-1.7' . "\n" . "\x00\x00\x00" . 'body' . "\n%%EOF\n";
 
@@ -86,20 +88,29 @@ final class AttachmentWireTest extends TestCase
         $this->assertSame([], $bare->images());
     }
 
-    /**
-     * A session restored from disk can hold a damaged-signature PNG attached
-     * before the ingestion gates refused one. It must be named in the text and
-     * reach no wire as an image block, or the provider answers 400 every turn.
-     */
-    public function testARestoredDamagedPngIsNamedAndSentAsNoImageBlock(): void
+    /** @return iterable<string, array{string}> */
+    public static function damagedPngs(): iterable
     {
-        $damaged = "\x89PNG\x00\x00\x00\x00rest";
+        yield 'damaged signature' => ["\x89PNG\x00\x00\x00\x00rest"];
+        yield 'whole signature, corrupt body' => [TinyPng::corruptBody()];
+        yield 'whole signature, no IEND' => [substr(TinyPng::BYTES, 0, -12)];
+    }
+
+    /**
+     * A session restored from disk can hold a damaged PNG attached before the
+     * ingestion gates refused one: a damaged signature, or a whole signature
+     * over a corrupt body. It must be named in the text and reach no wire as
+     * an image block, or the provider answers 400 every turn.
+     */
+    #[DataProvider('damagedPngs')]
+    public function testARestoredDamagedPngIsNamedAndSentAsNoImageBlock(string $damaged): void
+    {
         $message = (new UserMessage('what is this?'))
             ->withAttachment(new Attachment('dump.png', AttachmentType::Image, $damaged, 'image/png'));
 
         $this->assertSame([], $message->images());
         $this->assertStringContainsString(
-            '[Attached image dump.png could not be included: its PNG signature is damaged.]',
+            '[Attached image dump.png could not be included: its PNG signature or image data is damaged.]',
             $message->wireText(),
         );
         $this->assertStringNotContainsString('was not sent', $message->textOnly());

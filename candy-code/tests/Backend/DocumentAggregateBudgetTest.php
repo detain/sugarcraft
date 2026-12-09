@@ -14,6 +14,7 @@ use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
  * C-CTX-6.b: document bytes are a request-wide law. AttachmentEncoding
@@ -29,7 +30,7 @@ final class DocumentAggregateBudgetTest extends TestCase
 {
     use HomeSandboxTrait;
 
-    private const TINY_PNG = "\x89PNG\r\n\x1a\n" . 'pixel-bytes';
+    private const TINY_PNG = TinyPng::BYTES;
 
     private string $home;
 
