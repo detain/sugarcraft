@@ -63,10 +63,95 @@ final class EnhancedSessionStore
             // Both stores use the same SQLite database file.
             $this->pdo = $this->sessionStore->pdo();
 
+            $this->applyWalDiscipline();
+
             $this->initEnhancedSchema();
             $this->searchIndex = SessionSearchIndex::new($this->pdo, $ftsModule);
         } finally {
             umask($previousUmask);
+        }
+    }
+
+    /**
+     * D20: confirm the WAL transition SessionStore's constructor blind-executed,
+     * then apply the rest of the WAL discipline on THIS connection.
+     *
+     * Why a read-back and not just another exec: `PRAGMA journal_mode=WAL`
+     * ANSWERS with the mode it settled on — the only honest evidence the
+     * transition took rather than the pragma having silently gone nowhere.
+     * A filesystem that cannot host the -wal/-shm sidecars (NFS/SMB-style
+     * mounts without working shared memory or POSIX locking) refuses the
+     * transition inside SessionStore's own exec, which raises before this
+     * method ever runs: the store-open fails LOUDLY with the SQLite error.
+     * There is deliberately no silent downgrade to rollback journaling — a
+     * session database whose durability story the caller cannot see is worse
+     * than one that refuses to open, so the operator moves ~/.candy-code to a
+     * local filesystem instead.
+     *
+     * In-memory databases answer `journal_mode` with 'memory': there are no
+     * sidecar files to restrict and an fsync policy is moot on RAM, so the
+     * non-'wal' branch below is the documented, exercised fallback — quiet by
+     * design. `synchronous=NORMAL` rides the WAL answer only: it is a
+     * per-connection pragma (a reopened connection falls back to SQLite's
+     * FULL default), and NORMAL keeps WAL's cheap-commits speed while
+     * crash-safety still comes from the log itself.
+     */
+    private function applyWalDiscipline(): void
+    {
+        $observed = (string) $this->pdo->query('PRAGMA journal_mode=WAL')->fetchColumn();
+
+        if ($observed !== 'wal') {
+            // 'memory' for the in-memory shapes this store accepts, or on any
+            // future build an answer other than 'wal': synchronous and the
+            // sidecar restriction both PRESUPPOSE WAL, so they are skipped
+            // together rather than half-applied.
+            return;
+        }
+
+        $this->pdo->exec('PRAGMA synchronous=NORMAL');
+        $this->restrictWalSidecars();
+    }
+
+    /**
+     * The WAL triplet IS session data: the -wal file holds committed rows
+     * until the next checkpoint and the -shm file indexes it, so all three
+     * carry the same privacy requirement as the main database file. SQLite
+     * creates the sidecars lazily, and under the 0077 umask this constructor
+     * already holds they are BORN 0600; re-asserting on every open (and
+     * verifying the chmod actually took) closes the window where a sidecar
+     * left behind by a looser umask, or hand-edited, outlives the store's
+     * promise.
+     *
+     * @throws \RuntimeException when a sidecar exists but its mode cannot be
+     *                           brought to 0600 (chmod refused, or the
+     *                           re-read disagrees): the restriction must
+     *                           actually apply, and a caller needs to know
+     *                           when it did not.
+     */
+    private function restrictWalSidecars(): void
+    {
+        foreach (['-wal', '-shm'] as $suffix) {
+            $sidecar = $this->dbPath . $suffix;
+            if (!is_file($sidecar)) {
+                continue; // lazily created by SQLite; absence is not a failure
+            }
+
+            if (!@chmod($sidecar, 0600)) {
+                throw new \RuntimeException(sprintf(
+                    'Could not restrict the WAL sidecar %s to owner-only mode.',
+                    $sidecar,
+                ));
+            }
+
+            clearstatcache(true, $sidecar);
+            $mode = @fileperms($sidecar);
+            if ($mode === false || ($mode & 0777) !== 0600) {
+                throw new \RuntimeException(sprintf(
+                    'The WAL sidecar %s is not owner-only after the restriction (observed %s).',
+                    $sidecar,
+                    $mode === false ? 'unreadable' : substr(sprintf('%o', $mode), -4),
+                ));
+            }
         }
     }
 
@@ -78,6 +163,17 @@ final class EnhancedSessionStore
     public function path(): string
     {
         return $this->dbPath;
+    }
+
+    /**
+     * The shared PDO connection, for callers that must read per-connection
+     * state the store itself set (the WAL discipline: journal mode and the
+     * synchronous policy live on THIS handle, not on a fresh reopen).
+     * Mirrors {@see SessionStore::pdo()}.
+     */
+    public function pdo(): PDO
+    {
+        return $this->pdo;
     }
 
     /**
