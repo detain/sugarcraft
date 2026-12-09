@@ -113,6 +113,55 @@ final class StatsServerTest extends TestCase
         $this->assertArrayHasKey('uptime_seconds', $decoded);
     }
 
+    public function testMetricsPathServesPrometheusExposition(): void
+    {
+        $stats = new Stats(null, 60, $this->tmpDir . '/stats.prom');
+        $stats->recordConnection();
+        $stats->recordConnection();
+        $stats->recordPackUpload();
+
+        $server = new StatsServer($this->config, $stats);
+        $loop = new StreamSelectLoop();
+        $server->start($loop);
+
+        $response = $this->httpRequest($server, $loop, "GET /metrics HTTP/1.1\r\nHost: x\r\n\r\n");
+
+        $server->stop();
+        $stats = null;
+        @\unlink($this->tmpDir . '/stats.prom');
+
+        $this->assertStringStartsWith('HTTP/1.1 200 OK', $response);
+        $this->assertStringContainsString('Content-Type: text/plain; version=0.0.4', $response);
+
+        $body = \substr($response, \strpos($response, "\r\n\r\n") + 4);
+        $this->assertStringContainsString('# TYPE gitserver_connections_total counter', $body);
+        $this->assertStringContainsString('gitserver_connections_total 2', $body);
+        $this->assertStringContainsString('gitserver_pack_uploads_total 1', $body);
+    }
+
+    public function testMetricsRouteKeepsTheJsonContentTypeDefault(): void
+    {
+        $stats = new Stats(null, 60, $this->tmpDir . '/coexist.prom');
+        $stats->recordConnection();
+
+        $server = new StatsServer($this->config, $stats);
+        $loop = new StreamSelectLoop();
+        $server->start($loop);
+
+        $json = $this->httpRequest($server, $loop, "GET /stats.json HTTP/1.1\r\nHost: x\r\n\r\n");
+        $text = $this->httpRequest($server, $loop, "GET /metrics HTTP/1.1\r\nHost: x\r\n\r\n");
+
+        $server->stop();
+        $stats = null;
+        @\unlink($this->tmpDir . '/coexist.prom');
+
+        $this->assertStringContainsString('Content-Type: application/json', $json);
+        $decoded = \json_decode(\substr($json, \strpos($json, "\r\n\r\n") + 4), true);
+        $this->assertIsArray($decoded);
+        $this->assertSame(1, $decoded['connections']);
+        $this->assertStringContainsString('Content-Type: text/plain; version=0.0.4', $text);
+    }
+
     public function testRootPathServesSamePayload(): void
     {
         $server = new StatsServer($this->config, new Stats());

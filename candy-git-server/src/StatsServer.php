@@ -8,13 +8,16 @@ use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use SugarCraft\GitServer\Support\HttpWire;
+use SugarCraft\Metrics\HttpExposition;
 
 /**
  * Minimal HTTP stats endpoint on `stats.listen_addr`.
  *
- * Serves the {@see Stats} counters as JSON: `GET /`, `GET /stats` and
+ * Serves the {@see Stats} counters as JSON — `GET /`, `GET /stats` and
  * `GET /stats.json` return
- * `{"uptime_seconds": …, "connections": …, …}`. Runs on a
+ * `{"uptime_seconds": …, "connections": …, …}` — and as Prometheus text at
+ * `GET /metrics`, rendered through the same {@see HttpExposition} builder the
+ * textfile collector would use. Runs on a
  * ReactPHP event loop only (same transport pattern as
  * `GitDaemon::serveAsync()`); there is deliberately no blocking mode —
  * a stats endpoint that monopolises the process would starve the very
@@ -23,8 +26,9 @@ use SugarCraft\GitServer\Support\HttpWire;
  * README).
  *
  * Mirrors charmbracelet/soft-serve's stats server on
- * `stats.listen_addr` (upstream serves Prometheus metrics; candy-git-server
- * serves a minimal JSON counter set).
+ * `stats.listen_addr`: upstream serves Prometheus metrics; candy-git-server
+ * serves the same Prometheus counters at `GET /metrics` (sugar-metrics plane,
+ * P3-6c) alongside its JSON trio.
  *
  * Every seat is bounded three ways, ported from the {@see HttpListener}
  * hardening (same slowloris class): a connection cap (the newcomer is
@@ -270,6 +274,18 @@ final class StatsServer
             return;
         }
 
+        if ($path === '/metrics') {
+            $this->writeResponse(
+                $client,
+                200,
+                'OK',
+                $stats->exposition()->content(),
+                HttpExposition::CONTENT_TYPE,
+            );
+
+            return;
+        }
+
         if ($path !== '/' && $path !== '/stats' && $path !== '/stats.json') {
             $this->writeResponse($client, 404, 'Not Found', '{"error":"not found"}');
 
@@ -279,11 +295,15 @@ final class StatsServer
         $this->writeResponse($client, 200, 'OK', $stats->toJson());
     }
 
-    /** @param resource $client */
-    private function writeResponse($client, int $status, string $reason, string $body): void
+    /**
+     * @param resource $client
+     * @param string|null $contentType defaults to the JSON trio's type; the
+     * Prometheus route passes HttpExposition::CONTENT_TYPE
+     */
+    private function writeResponse($client, int $status, string $reason, string $body, ?string $contentType = null): void
     {
         $headers = "HTTP/1.1 {$status} {$reason}\r\n"
-            . "Content-Type: application/json\r\n"
+            . 'Content-Type: ' . ($contentType ?? 'application/json') . "\r\n"
             . 'Content-Length: ' . \strlen($body) . "\r\n"
             . "Connection: close\r\n"
             . "Server: CandyGitServer/1.0\r\n\r\n";
