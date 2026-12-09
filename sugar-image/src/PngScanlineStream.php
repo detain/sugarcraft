@@ -115,15 +115,30 @@ final class PngScanlineStream
      */
     public function feed(string $compressed): void
     {
-        if ($compressed === '') {
+        $this->feedRange($compressed, 0, strlen($compressed));
+    }
+
+    /**
+     * {@see feed()} the $length bytes of $source at $offset, read a slice at a
+     * time straight from $source. A chunk payload is fed this way from the
+     * file bytes, so it is never copied whole: one slice is the most held.
+     *
+     * @throws \InvalidArgumentException as {@see feed()}
+     */
+    public function feedRange(string $source, int $offset, int $length): void
+    {
+        if ($length <= 0) {
             return;
         }
         $this->fed = true;
-        $length = strlen($compressed);
+        $end = $offset + $length;
 
-        for ($offset = 0; $offset < $length && !$this->ended; $offset += self::SLICE_BYTES) {
-            $slice = $length <= self::SLICE_BYTES ? $compressed : substr($compressed, $offset, self::SLICE_BYTES);
+        for ($at = $offset; $at < $end && !$this->ended; $at += self::SLICE_BYTES) {
+            $slice = $at === 0 && $length <= self::SLICE_BYTES && strlen($source) === $length
+                ? $source
+                : substr($source, $at, min(self::SLICE_BYTES, $end - $at));
             $out = @inflate_add($this->inflate, $slice, ZLIB_SYNC_FLUSH);
+            unset($slice);
             if ($out === false) {
                 throw new \InvalidArgumentException(Lang::t('apng.inflate_failed'));
             }

@@ -15,8 +15,10 @@ use GuzzleHttp\Psr7\Response;
 use OpenAI\Contracts\ClientContract;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Providers\AttachmentEncoding;
@@ -118,6 +120,32 @@ final class AttachmentWireTest extends TestCase
         $this->assertSame(['text'], array_column(AttachmentEncoding::anthropicBlocks($message), 'type'));
         $this->assertCount(1, AttachmentEncoding::geminiParts($message));
         $this->assertCount(1, AttachmentEncoding::bedrockBlocks($message));
+    }
+
+    /**
+     * Both image wire notices are lang keys, so a translated launch reads them
+     * in its own language on the wire and in the transcript, as it reads the
+     * mention and Read refusals. LangParityTest holds every locale to the
+     * English key set; this holds the notices to the catalog.
+     */
+    public function testTheImageWireNoticesFollowTheLaunchLocale(): void
+    {
+        $damaged = (new UserMessage(''))
+            ->withAttachment(new Attachment('dump.png', AttachmentType::Image, TinyPng::corruptBody(), 'image/png'));
+        $uncaptured = (new UserMessage(''))->withImage('gone.png');
+        $before = T::locale();
+
+        try {
+            T::setLocale('de');
+            $this->assertSame(Lang::t('provider.attachment.image_damaged_png', ['path' => 'dump.png']), $damaged->wireText());
+            $this->assertSame(Lang::t('provider.attachment.image_not_captured', ['path' => 'gone.png']), $uncaptured->wireText());
+            $this->assertStringContainsString('beschädigt', $damaged->wireText());
+            $this->assertStringContainsString('nicht erfasst', $uncaptured->wireText());
+        } finally {
+            T::setLocale($before);
+        }
+
+        $this->assertSame('[Attached image gone.png could not be included: its bytes were not captured.]', $uncaptured->wireText());
     }
 
     public function testAQuoteInAPathCannotBreakOutOfTheFileAttribute(): void

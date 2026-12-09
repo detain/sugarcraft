@@ -8,6 +8,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Attachments\ContextMentions;
 use SugarCraft\Code\Attachments\FileMentions;
+use SugarCraft\Code\Lang;
 
 final readonly class UserMessage implements Message
 {
@@ -82,11 +83,14 @@ final readonly class UserMessage implements Message
             $path = self::attributeValue($attachment->path);
             if ($attachment->type === AttachmentType::Image) {
                 // An image with no captured bytes can ride no wire at all, so
-                // it is named here, where EVERY encoder reads.
+                // it is named here, where EVERY encoder reads. Through Lang,
+                // like the mention and Read refusals, so a translated launch
+                // gets the notice in its own language on the wire and in the
+                // transcript.
                 if (self::isDamagedPng($attachment)) {
-                    $blocks[] = "[Attached image {$path} could not be included: its PNG signature or image data is damaged.]";
+                    $blocks[] = Lang::t('provider.attachment.image_damaged_png', ['path' => $path]);
                 } elseif (!self::isSendableImage($attachment)) {
-                    $blocks[] = "[Attached image {$path} could not be included: its bytes were not captured.]";
+                    $blocks[] = Lang::t('provider.attachment.image_not_captured', ['path' => $path]);
                 }
 
                 continue;

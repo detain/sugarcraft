@@ -327,6 +327,62 @@ final class FileMentionsTest extends TestCase
         }
     }
 
+    /**
+     * Over the verify budget is not damage. A valid 5000×5000 solid-color PNG
+     * is about 80 KB on disk but inflates to 75 MB, past the 64 MiB ceiling
+     * the check holds to, so it is not checked; it is attached as it was
+     * before the body check, never refused with the damaged-PNG notice.
+     */
+    public function testAValidPngOverTheVerifyBudgetIsAttachedNotCalledDamaged(): void
+    {
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE);
+        $this->assertNotFalse($deflate);
+        $row = "\x00" . str_repeat("\x40\x80\xc0", 5000);
+        $idat = '';
+        for ($y = 0; $y < 5000; $y++) {
+            $idat .= deflate_add($deflate, $row, $y === 4999 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+        }
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $png = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 5000, 5000, 8, 2, 0, 0, 0)) . $chunk('IDAT', $idat) . $chunk('IEND', '');
+        file_put_contents($this->root . '/solid.png', $png);
+
+        $r = FileMentions::resolve('@solid.png', $this->root);
+
+        $this->assertSame([], $r['notices'], 'too large to check is not damaged');
+        $this->assertCount(1, $r['attachments']);
+        $this->assertSame('image/png', $r['attachments'][0]->mimeType);
+        $this->assertSame('image/png', FileMentions::attachableImageMime($png));
+    }
+
+    /**
+     * Every request re-reads every image in the history, so the verdict memo
+     * must hold a long session's images: cycling 70 distinct screenshots
+     * keeps every verdict, where a 64-entry FIFO missed on every lookup and
+     * re-ran each full verify per request.
+     */
+    public function testThePngVerdictMemoHoldsALongSessionsImages(): void
+    {
+        $memo = new \ReflectionProperty(FileMentions::class, 'pngVerdicts');
+        $memo->setValue(null, []);
+        $images = [];
+        for ($i = 0; $i < 70; $i++) {
+            $images[] = TinyPng::tagged("shot-{$i}");
+        }
+
+        foreach ([1, 2] as $request) {
+            foreach ($images as $png) {
+                $this->assertSame('image/png', FileMentions::attachableImageMime($png));
+            }
+        }
+
+        $verdicts = $memo->getValue();
+        $this->assertCount(70, $verdicts);
+        foreach ($images as $png) {
+            $this->assertArrayHasKey(hash('sha256', $png), $verdicts);
+        }
+        $memo->setValue(null, []);
+    }
+
     public function testAttachableImageMimeChecksTheWholePng(): void
     {
         $this->assertSame('image/png', FileMentions::attachableImageMime(TinyPng::bytes()));

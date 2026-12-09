@@ -113,9 +113,12 @@ final class ApngDecoder
      * (72 MB, about 68.7 MiB, of RGBA) is therefore refused.
      *
      * The ceiling binds the peak too: the walk keeps payload offsets, not
-     * copies, and each frame is inflated in slices and painted onto the canvas
-     * a scanline at a time, so beside the kept frames the decode holds the
-     * working canvas, its DISPOSE_PREVIOUS snapshot, and one chunk.
+     * copies, and each frame is inflated in slices read straight from the file
+     * bytes and painted onto the canvas a scanline at a time. Beside the kept
+     * frames the decode holds the working canvas the next frame paints on (and
+     * its DISPOSE_PREVIOUS snapshot) and one inflate slice. The last frame has
+     * no next frame, so its disposal is skipped and a single-frame APNG peaks
+     * at its one canvas whatever its dispose op.
      *
      * @param string $bytes     Full PNG/APNG file bytes.
      * @param int    $maxPixels Per-frame AND aggregate pixel ceiling (≤ 0 disables
@@ -171,14 +174,14 @@ final class ApngDecoder
                     $events[] = ['type' => 'fcTL', 'data' => $c['data']];
                     break;
                 case 'IDAT':
-                    $events[] = ['type' => 'IDAT', 'start' => $c['start'], 'length' => strlen($c['data'])];
+                    $events[] = ['type' => 'IDAT', 'start' => $c['start'], 'length' => $c['length']];
                     break;
                 case 'fdAT':
                     $events[] = [
                         'type'   => 'fdAT',
                         'start'  => $c['start'],
-                        'length' => strlen($c['data']),
-                        'head'   => substr($c['data'], 0, 4),
+                        'length' => $c['length'],
+                        'head'   => substr($bytes, $c['start'], min(4, $c['length'])),
                     ];
                     break;
             }
@@ -281,7 +284,7 @@ final class ApngDecoder
     }
 
     /**
-     * @param array{type: string, data: string, start: int}|null $chunk  the first acTL
+     * @param array{type: string, data: string, start: int, length: int}|null $chunk  the first acTL
      */
     private static function parseAcTL(?array $chunk): int
     {
@@ -380,9 +383,10 @@ final class ApngDecoder
      *
      * Streamed: each frame's payload pieces are read from the file bytes one at
      * a time, inflated in slices, and every scanline is unfiltered, expanded and
-     * painted onto the canvas as it lands. No frame's joined payload, inflated
+     * painted onto the canvas as it lands. No frame's payload, inflated
      * scanlines or RGBA is held whole, so the peak is the kept canvases plus the
-     * working canvas (and its DISPOSE_PREVIOUS snapshot) and one chunk.
+     * working canvas (and its DISPOSE_PREVIOUS snapshot) and one inflate slice.
+     * The last frame's disposal is skipped, since no frame paints after it.
      *
      * @param list<array{fc: string, pieces: list<array{int, int}>}> $frames
      * @param list<int> $palette
@@ -395,8 +399,9 @@ final class ApngDecoder
         $canvas = str_repeat("\0", $canvasW * $canvasH * 4);
 
         $out = [];
+        $last = count($frames) - 1;
 
-        foreach ($frames as $frame) {
+        foreach ($frames as $index => $frame) {
             $fc = unpack('Nseq/Nw/Nh/Nx/Ny/nnum/nden/Cdispose/Cblend', $frame['fc']);
             if ($fc === false) {
                 throw new \InvalidArgumentException(Lang::t('apng.bad_fcTL'));
@@ -420,6 +425,14 @@ final class ApngDecoder
                 throw new \InvalidArgumentException(Lang::t('apng.unsupported_blend', ['op' => $blend]));
             }
 
+            // The last frame's disposal prepares a canvas no frame paints on,
+            // so it is skipped: the snapshot and the cleared copy would each
+            // separate a full canvas from the kept frame, doubling the peak of
+            // a single-frame APNG for nothing.
+            if ($index === $last) {
+                $dispose = self::DISPOSE_NONE;
+            }
+
             // Snapshot BEFORE drawing, for DISPOSE_PREVIOUS.
             $before = $dispose === self::DISPOSE_PREVIOUS ? $canvas : null;
 
@@ -435,7 +448,7 @@ final class ApngDecoder
                 },
             );
             foreach ($frame['pieces'] as [$start, $length]) {
-                $stream->feed(substr($bytes, $start, $length));
+                $stream->feedRange($bytes, $start, $length);
             }
             $stream->finish();
             unset($stream);

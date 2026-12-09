@@ -371,7 +371,9 @@ they decode or fetch:
   seconds. Decode untrusted bytes off the event loop, or lower `$maxPixels`,
   before handing them to a presenter. The image data is inflated in slices and
   each scanline becomes RGBA as it lands, so the peak memory is the RGBA output
-  plus one chunk; the APNG path paints each frame onto its canvas the same way.
+  plus one inflate slice, even when the image data is one large IDAT chunk; the
+  APNG path paints each frame onto its canvas the same way, and skips the last
+  frame's disposal so a single-frame APNG holds one canvas.
 - `PngPixels::verify($bytes, $maxPixels = PngPixels::MAX_PIXELS)` checks a PNG
   end to end without building pixels, and throws `\InvalidArgumentException`
   naming the first defect: a bad signature or chunk CRC, IHDR not first, a
@@ -383,9 +385,12 @@ they decode or fetch:
   allows passes, so a file `decode()` declines can still verify. It is bounded:
   the pixel budget (per frame and summed over an APNG's frames) and the 64 MiB
   inflated-bytes ceiling are read from the headers before any inflate, and the
-  inflate is streamed, so it holds one chunk and about 1 MiB of output at a
-  time. Use it to refuse a PNG whose signature is intact but whose body is not,
-  before passing the bytes on.
+  inflate is streamed, so it holds one inflate slice and about 1 MiB of output
+  at a time. A PNG over the pixel or byte ceiling throws
+  `ImageTooLargeException` (a subclass of `\InvalidArgumentException`) from its
+  headers: it was not checked, which is not the same as damaged, so a caller
+  can tell the two apart. Use it to refuse a PNG whose signature is intact but
+  whose body is not, before passing the bytes on.
 
 ```php
 use SugarCraft\Image\ImageSource;

@@ -115,7 +115,7 @@ final class PngVerifier
                         $base = self::stream($header, $header['width'], $header['height'], $checkFilter);
                         $idat = self::IN_IDAT;
                     }
-                    $base?->feed($chunk['data']);
+                    $base?->feedRange($bytes, $chunk['start'], $chunk['length']);
                     break;
 
                 case 'IEND':
@@ -153,7 +153,7 @@ final class PngVerifier
                     }
                     $total = $header['width'] * $header['height'] * $frames;
                     if ($maxPixels > 0 && $total > $maxPixels) {
-                        throw new \InvalidArgumentException(Lang::t('animation.too_many_pixels', [
+                        throw new ImageTooLargeException(Lang::t('animation.too_many_pixels', [
                             'frames' => $frames,
                             'width'  => $header['width'],
                             'height' => $header['height'],
@@ -172,15 +172,15 @@ final class PngVerifier
                     if ($frame === null || $frame['idat']) {
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
-                    if (strlen($chunk['data']) < 4) {
+                    if ($chunk['length'] < 4) {
                         throw new \InvalidArgumentException(Lang::t('apng.truncated'));
                     }
-                    if (unpack('N', $chunk['data'])[1] !== $nextSeq) {
+                    if (unpack('N', substr($bytes, $chunk['start'], 4))[1] !== $nextSeq) {
                         throw new \InvalidArgumentException(Lang::t('apng.sequence'));
                     }
                     $nextSeq++;
                     $frame['stream'] ??= self::stream($header, $frame['width'], $frame['height'], $checkFilter);
-                    $frame['stream']->feed(substr($chunk['data'], 4));
+                    $frame['stream']->feedRange($bytes, $chunk['start'] + 4, $chunk['length'] - 4);
                     break;
 
                 default:
@@ -249,7 +249,7 @@ final class PngVerifier
 
         // Both dimensions are under 2^31, so the product fits in int.
         if ($maxPixels > 0 && $width * $height > $maxPixels) {
-            throw new \InvalidArgumentException(Lang::t('image_source.too_large', [
+            throw new ImageTooLargeException(Lang::t('image_source.too_large', [
                 'width'  => $width,
                 'height' => $height,
                 'max'    => $maxPixels,
@@ -261,7 +261,7 @@ final class PngVerifier
         // stream as well as the base image's.
         $inflated = PngScanlineStream::inflatedSize($width, $height, $bitsPerPixel, $interlaced);
         if ($inflated > PngPixels::MAX_RAW_BYTES) {
-            throw new \InvalidArgumentException(Lang::t('png.scanlines_too_large', [
+            throw new ImageTooLargeException(Lang::t('png.scanlines_too_large', [
                 'bytes' => $inflated,
                 'max'   => PngPixels::MAX_RAW_BYTES,
             ]));
@@ -287,7 +287,7 @@ final class PngVerifier
             throw new \InvalidArgumentException(Lang::t('apng.bad_acTL'));
         }
         if ($frames > Animation::MAX_FRAMES) {
-            throw new \InvalidArgumentException(Lang::t('animation.too_many_frames', [
+            throw new ImageTooLargeException(Lang::t('animation.too_many_frames', [
                 'max'   => Animation::MAX_FRAMES,
                 'count' => $frames,
             ]));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Image\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\ApngDecoder;
 use SugarCraft\Image\PngPixels;
@@ -79,6 +80,70 @@ final class PngDecodePeakMemoryTest extends TestCase
         self::assertNotNull($decoded);
         self::assertSame($rgba, $decoded->rgba, 'the streamed decode is byte-identical');
         self::assertLessThan((int) ($output * 1.3), $peak, sprintf('peak %d bytes for %d bytes of RGBA', $peak, $output));
+    }
+
+    /**
+     * The whole image data as ONE IDAT chunk, as some encoders write it: the
+     * payload is read from the file bytes a slice at a time, never copied
+     * whole, so the peak is still near the output alone.
+     */
+    public function testAStillWithOneLargeIdatPeaksNearItsOutputSize(): void
+    {
+        [$raw, $rgba] = self::scanlines(1024, 1024);
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', 1024, 1024, 8, 6, 0, 0, 0))
+            . self::chunk('IDAT', (string) gzcompress($raw, 0)) . self::chunk('IEND', '');
+        unset($raw);
+        $output = strlen($rgba);
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $decoded = PngPixels::decode($png);
+        $peak = memory_get_peak_usage() - $base;
+
+        self::assertNotNull($decoded);
+        self::assertSame($rgba, $decoded->rgba, 'the streamed decode is byte-identical');
+        self::assertLessThan((int) ($output * 1.3), $peak, sprintf('peak %d bytes for %d bytes of RGBA', $peak, $output));
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        PngPixels::verify($png);
+        $peak = memory_get_peak_usage() - $base;
+        self::assertLessThan(2 * 1024 * 1024, $peak, 'the verify holds no copy of the 4 MiB IDAT payload');
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function disposeOps(): iterable
+    {
+        yield 'none' => [0];
+        yield 'background' => [1];
+        yield 'previous' => [2];
+    }
+
+    /**
+     * A single-frame APNG holds one canvas whatever its dispose op: the last
+     * frame's disposal prepares a canvas no frame paints on, so it is skipped
+     * rather than paid for with a second full canvas.
+     */
+    #[DataProvider('disposeOps')]
+    public function testASingleFrameApngPeaksNearOneCanvasForEveryDisposeOp(int $dispose): void
+    {
+        $w = 1024;
+        $h = 1024;
+        [$raw, $rgba] = self::scanlines($w, $h);
+        $png = self::SIG . self::chunk('IHDR', pack('NNCCCCC', $w, $h, 8, 6, 0, 0, 0))
+            . self::chunk('acTL', pack('NN', 1, 0))
+            . self::chunk('fcTL', pack('NNNNNnnCC', 0, $w, $h, 0, 0, 1, 10, $dispose, 0))
+            . self::split('IDAT', $raw) . self::chunk('IEND', '');
+        unset($raw);
+        $output = strlen($rgba);
+
+        memory_reset_peak_usage();
+        $base = memory_get_usage();
+        $decoded = ApngDecoder::decode($png, 0);
+        $peak = memory_get_peak_usage() - $base;
+
+        self::assertSame([$rgba], array_column($decoded, 'rgba'), 'the frame is byte-identical');
+        self::assertLessThan((int) ($output * 1.3), $peak, sprintf('dispose_op %d: peak %d bytes for %d bytes of RGBA', $dispose, $peak, $output));
     }
 
     public function testAnApngDecodePeaksNearItsKeptFrames(): void

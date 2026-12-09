@@ -29,6 +29,17 @@ final class PngPixels
     /** PNG signature — the fixed 8 bytes every PNG stream opens with. */
     private const SIGNATURE = "\x89PNG\r\n\x1a\n";
 
+    /**
+     * Chunks {@see chunks()} yields without a `data` copy: the image data,
+     * read back from the file bytes by offset instead.
+     *
+     * @internal
+     */
+    public const STREAMED_CHUNKS = ['IDAT' => true, 'fdAT' => true];
+
+    /** Bytes of a streamed chunk hashed per CRC update. */
+    private const CRC_SLICE_BYTES = 65536;
+
     /** Colour type → samples per pixel (valid only for bit depth 8). */
     private const CHANNELS = [0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4];
 
@@ -74,10 +85,11 @@ final class PngPixels
      * for tens of seconds. Call this off the event loop, or pass a lower
      * $maxPixels, when the bytes come from an untrusted user.
      *
-     * Memory: the image data is inflated in slices and each scanline becomes
-     * RGBA as it lands, so the peak is the RGBA output plus one chunk and one
-     * inflate slice; the joined IDAT payload and the inflated scanlines are
-     * never held whole. A PLTE or tRNS after the image data declines the file.
+     * Memory: the image data is inflated in slices read straight from $bytes
+     * and each scanline becomes RGBA as it lands, so the peak is the RGBA output
+     * plus one inflate slice; no IDAT payload, however large the chunk, and no
+     * inflated scanline buffer is ever copied whole. A PLTE or tRNS after the
+     * image data declines the file.
      *
      * @param int $maxPixels Largest width×height accepted. A non-positive value
      *                       declines every image.
@@ -91,10 +103,10 @@ final class PngPixels
         try {
             // One pass over the chunks, keeping only what is read back: IHDR, the
             // first PLTE and tRNS, and the RGBA rows. Each IDAT payload is
-            // inflated as it is reached and each scanline is turned into RGBA as
-            // it lands, so neither the joined IDAT payload nor the inflated
-            // scanlines are ever held whole: the peak is the RGBA output plus one
-            // chunk and one inflate slice.
+            // inflated from its offsets in $bytes as it is reached and each
+            // scanline is turned into RGBA as it lands, so no IDAT payload and
+            // no inflated scanline buffer is ever copied whole: the peak is the
+            // RGBA output plus one inflate slice.
             $ihdr = null;
             $plte = null;
             $trns = null;
@@ -134,7 +146,7 @@ final class PngPixels
                             },
                         );
                     }
-                    $stream->feed($chunk['data']);
+                    $stream->feedRange($bytes, $chunk['start'], $chunk['length']);
                 } elseif ($type === 'PLTE' || $type === 'tRNS') {
                     // PNG places both before the image data (ISO 15948 §5.6). One
                     // after it cannot recolor rows already decoded, so the file
@@ -178,16 +190,20 @@ final class PngPixels
      * Bounded: the declared pixel count is held to $maxPixels (per frame, and
      * across an APNG's frames as {@see ApngDecoder::decode()} holds it) and
      * each image stream's inflated size to {@see MAX_RAW_BYTES}, both from the
-     * headers before any inflate runs. The inflate is streamed and no RGBA is
-     * built, so a verify holds one chunk and one inflate slice at a time,
-     * whatever the image size. The RGBA ceiling of {@see decode()} does not
-     * apply, because nothing here is expanded to RGBA.
+     * headers before any inflate runs. The inflate is streamed from the file
+     * bytes and no RGBA is built, so a verify holds one inflate slice at a
+     * time (and one non-image chunk), whatever the image size. The RGBA
+     * ceiling of {@see decode()} does not apply, because nothing here is
+     * expanded to RGBA.
      *
      * Not checked: palette indexes past PLTE and the content of ancillary
      * chunks, which the standard leaves to the decoder.
      *
      * @param int $maxPixels Largest width×height accepted; a non-positive
      *                       value lifts the pixel ceiling, never the byte one.
+     * @throws ImageTooLargeException when the headers declare more than the
+     *                                pixel or byte ceiling: the bytes were not
+     *                                checked, and are not known to be damaged
      * @throws \InvalidArgumentException naming the first defect found
      */
     public static function verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void
@@ -200,10 +216,16 @@ final class PngPixels
     /**
      * Walk length-prefixed PNG chunks, verifying each CRC, one chunk at a time
      * so a caller that keeps only part of the stream never holds the whole
-     * chunk list. `start` is the offset of the chunk's data in $bytes. The walk
-     * stops after IEND, or at the end of the bytes when there is none.
+     * chunk list. `start` and `length` locate the chunk's data in $bytes. The
+     * walk stops after IEND, or at the end of the bytes when there is none.
      *
-     * @return \Generator<int, array{type: string, data: string, start: int}>
+     * The image data chunks ({@see STREAMED_CHUNKS}: IDAT and fdAT) are yielded
+     * with an empty `data`: their payload is CRC-checked a slice at a time and
+     * read back from $bytes by `start` and `length`
+     * ({@see PngScanlineStream::feedRange()}), so a PNG whose image data is one
+     * large chunk is never copied whole. Every other chunk carries its `data`.
+     *
+     * @return \Generator<int, array{type: string, data: string, start: int, length: int}>
      * @throws \InvalidArgumentException  on a truncated stream or a bad CRC
      * @internal Shared PNG container primitive (see {@see PngPixels}).
      */
@@ -234,19 +256,27 @@ final class PngPixels
                 throw new \InvalidArgumentException(Lang::t('apng.truncated'));
             }
 
-            $data = substr($bytes, $dataStart, $dataLen);
+            $streamed = isset(self::STREAMED_CHUNKS[$type]);
+            $data = $streamed ? '' : substr($bytes, $dataStart, $dataLen);
             $crcUn = unpack('N', substr($bytes, $crcStart, 4));
             $storedCrc = $crcUn === false ? 0 : $crcUn[1];
-            // Hashed in two updates, not over `$type . $data`: the join would
-            // copy a multi-megabyte IDAT payload a second time.
+            // Hashed in pieces, never over `$type . $data`: the join would copy
+            // a multi-megabyte IDAT payload, and image data is hashed a slice
+            // at a time so it is not copied at all.
             $crc = hash_init('crc32b');
             hash_update($crc, $type);
-            hash_update($crc, $data);
+            if ($streamed) {
+                for ($at = $dataStart; $at < $crcStart; $at += self::CRC_SLICE_BYTES) {
+                    hash_update($crc, substr($bytes, $at, min(self::CRC_SLICE_BYTES, $crcStart - $at)));
+                }
+            } else {
+                hash_update($crc, $data);
+            }
             if ($storedCrc !== (int) hexdec(hash_final($crc))) {
                 throw new \InvalidArgumentException(Lang::t('apng.bad_chunk_crc', ['type' => $type]));
             }
 
-            yield ['type' => $type, 'data' => $data, 'start' => $dataStart];
+            yield ['type' => $type, 'data' => $data, 'start' => $dataStart, 'length' => $dataLen];
             unset($data);
 
             if ($type === 'IEND') {

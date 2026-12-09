@@ -8,6 +8,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Lang;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\ImageTooLargeException;
 use SugarCraft\Image\PngPixels;
 
 /**
@@ -84,8 +85,14 @@ final class FileMentions
     /** The complete PNG signature (ISO 15948 §5.2). */
     private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
 
-    /** Most PNG verdicts {@see isIntactPng()} remembers. */
-    private const PNG_VERDICT_MEMO = 64;
+    /**
+     * Most PNG verdicts {@see isIntactPng()} remembers. Sized past any real
+     * session's image count, because every request re-reads every image in
+     * the history: a memo smaller than that set misses on each lookup once
+     * the requests cycle through it. An entry is a hash and a bool, so 4096
+     * of them cost well under a megabyte.
+     */
+    private const PNG_VERDICT_MEMO = 4096;
 
     /**
      * PNG verdicts by SHA-256 of the bytes. Every encoder re-reads a turn's
@@ -299,6 +306,10 @@ final class FileMentions
      * declares. So a PNG with a whole signature and a corrupt or truncated
      * body is refused like one with a damaged signature. The verify is
      * bounded (streamed inflate, header ceilings first) and builds no pixels.
+     * A PNG whose header is over the verify's ceilings (a valid 5000×5000
+     * screenshot inflates past 64 MiB) is not checked rather than called
+     * damaged: it stays attachable, as it was before the body check, and the
+     * provider judges it.
      * JPEG, GIF and WebP are labelled by their magic number only.
      */
     public static function attachableImageMime(string $bytes): ?string
@@ -312,8 +323,9 @@ final class FileMentions
     }
 
     /**
-     * Whether $bytes are one whole, undamaged PNG ({@see PngPixels::verify()}),
-     * remembered by content hash ({@see $pngVerdicts}).
+     * Whether $bytes are a PNG with no damage found ({@see PngPixels::verify()}),
+     * remembered by content hash ({@see $pngVerdicts}). One too large to
+     * verify counts as intact: over the budget is not damage.
      */
     private static function isIntactPng(string $bytes): bool
     {
@@ -323,11 +335,18 @@ final class FileMentions
 
         $key = hash('sha256', $bytes);
         if (isset(self::$pngVerdicts[$key])) {
-            return self::$pngVerdicts[$key];
+            // Moved to the end on a hit, so eviction takes the least recently
+            // used verdict, never one the current request keeps reading.
+            $intact = self::$pngVerdicts[$key];
+            unset(self::$pngVerdicts[$key]);
+
+            return self::$pngVerdicts[$key] = $intact;
         }
 
         try {
             PngPixels::verify($bytes);
+            $intact = true;
+        } catch (ImageTooLargeException) {
             $intact = true;
         } catch (\InvalidArgumentException) {
             $intact = false;

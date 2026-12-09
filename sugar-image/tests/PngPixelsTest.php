@@ -570,13 +570,14 @@ final class PngPixelsTest extends TestCase
 
     public function testChunksYieldsEachChunkInOrderUpToIend(): void
     {
-        $stream = self::chunk('IHDR', 'abc') . self::chunk('IDAT', '') . self::chunk('IEND', '') . 'trailing';
+        // IDAT's payload is not copied out: it is read back by start and length.
+        $stream = self::chunk('IHDR', 'abc') . self::chunk('IDAT', 'xyz') . self::chunk('IEND', '') . 'trailing';
 
         self::assertSame(
             [
-                ['type' => 'IHDR', 'data' => 'abc', 'start' => 8],
-                ['type' => 'IDAT', 'data' => '', 'start' => 23],
-                ['type' => 'IEND', 'data' => '', 'start' => 35],
+                ['type' => 'IHDR', 'data' => 'abc', 'start' => 8, 'length' => 3],
+                ['type' => 'IDAT', 'data' => '', 'start' => 23, 'length' => 3],
+                ['type' => 'IEND', 'data' => '', 'start' => 38, 'length' => 0],
             ],
             iterator_to_array(PngPixels::chunks($stream, 0), false),
         );

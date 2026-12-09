@@ -6,6 +6,7 @@ namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\ImageTooLargeException;
 use SugarCraft\Image\PngPixels;
 use SugarCraft\Image\PngScanlineStream;
 use SugarCraft\Image\PngVerifier;
@@ -233,6 +234,60 @@ final class PngPixelsVerifyTest extends TestCase
         $png = self::SIG . self::ihdr(100_000, 100_000) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
 
         self::assertRefused($png, 'exceed the maximum');
+        $this->expectException(ImageTooLargeException::class);
+        PngPixels::verify($png);
+    }
+
+    /**
+     * Over the budget is not damage: a caller that refuses a corrupt PNG must
+     * not refuse a valid 5000×5000 screenshot for being too large to check, so
+     * the ceilings throw their own type and the defects do not.
+     */
+    public function testOnlyTheCeilingsThrowTheTooLargeType(): void
+    {
+        // The ceiling reads the header, so the image data need not be built:
+        // 5000×5000 RGB inflates to 75 MB, under the pixel ceiling and over
+        // the 64 MiB byte one.
+        $solid = self::SIG . self::ihdr(5000, 5000, 2) . self::chunk('IDAT', (string) gzcompress('x')) . self::chunk('IEND', '');
+        try {
+            PngPixels::verify($solid);
+            $this->fail('a 75 MB inflate is over the 64 MiB ceiling');
+        } catch (ImageTooLargeException $e) {
+            $this->assertStringContainsString('ceiling', $e->getMessage());
+        }
+
+        $corrupt = [
+            'truncated IDAT' => self::rgba2x2(substr(self::validRaw(), 0, 4)),
+            'bad CRC'        => substr_replace(self::rgba2x2(self::validRaw()), "\x00\x00\x00\x00", -16, 4),
+            'missing IEND'   => self::SIG . self::ihdr(2, 2) . self::chunk('IDAT', (string) gzcompress(self::validRaw())),
+            'APNG sequence'  => self::apng(fdatSeq: 3),
+        ];
+        foreach ($corrupt as $label => $bytes) {
+            try {
+                PngPixels::verify($bytes);
+                $this->fail("{$label}: accepted");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertNotInstanceOf(ImageTooLargeException::class, $e, "{$label} is damage, not size");
+            }
+        }
+    }
+
+    /**
+     * Image data is CRC-checked a slice at a time from the file bytes, not
+     * copied: one bit flipped deep inside a single large IDAT is still caught.
+     */
+    public function testABadCrcDeepInsideALargeIdatIsRefused(): void
+    {
+        $raw = '';
+        for ($y = 0; $y < 300; $y++) {
+            $raw .= "\x00" . random_bytes(300 * 4);
+        }
+        $png = self::SIG . self::ihdr(300, 300) . self::chunk('IDAT', (string) gzcompress($raw)) . self::chunk('IEND', '');
+        PngPixels::verify($png);
+
+        $at = 33 + 8 + 200_000;
+        $png[$at] = chr(ord($png[$at]) ^ 0x01);
+        self::assertRefused($png, 'CRC');
     }
 
     /** A lifted pixel ceiling still leaves the inflated-bytes ceiling. */
@@ -243,7 +298,7 @@ final class PngPixelsVerifyTest extends TestCase
         try {
             PngPixels::verify($png, 0);
             $this->fail('the scanline ceiling must hold');
-        } catch (\InvalidArgumentException $e) {
+        } catch (ImageTooLargeException $e) {
             $this->assertStringContainsString('ceiling', $e->getMessage());
         }
     }
