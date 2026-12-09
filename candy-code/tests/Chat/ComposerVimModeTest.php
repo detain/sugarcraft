@@ -423,4 +423,25 @@ final class ComposerVimModeTest extends TestCase
         self::assertFalse($settled->composerVim->isArmed(), 'a forgotten count is dropped for Tab exactly like a forgotten d');
         self::assertSame('x', $settled->input->value());
     }
+
+    public function testQuoteSelectorRidesRealKeysThroughToANamedKill(): void
+    {
+        $chat = $this->armed(new Chat(inputBuf: "one\ntwo\nthree"));
+        $targetRow = $chat->input->row;
+        $targetLine = $chat->input->lines[$targetRow];
+
+        $settled = $this->drive($chat, $this->k('"'), $this->k('a'), $this->k('d'), $this->k('d'));
+
+        self::assertSame(
+            count($chat->input->lines) - 1,
+            count($settled->input->lines),
+            'the dd killed exactly one row',
+        );
+        self::assertSame($targetLine, $settled->composerVim->register, 'the named write lands in the unnamed pair too (D5)');
+        self::assertTrue($settled->composerVim->registerLinewise);
+        self::assertSame(['a'], array_keys($settled->composerVim->registers));
+        self::assertSame([$targetLine, true], $settled->composerVim->registers['a']);
+        self::assertSame('', $settled->composerVim->registerName, 'the one-shot selector clears');
+        self::assertNull($settled->composerVim->pending);
+    }
 }

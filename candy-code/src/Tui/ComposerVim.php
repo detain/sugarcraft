@@ -74,14 +74,17 @@ use SugarCraft\Forms\Vim\VimOperator;
  *   AFTER a digit appends to the count. That is why `claimsKey` is an
  *   instance predicate keyed on the armed count.
  *
- * Deliberately NOT implemented (recorded, not silently skipped): the named
- * registers (`"a` etc.) — `p`/`P` paste the one unnamed register. The plan's
+ * NAMED registers are implemented (D5 owner ruling, CC2-CHAT): `"<a-z>`
+ * names a slot and `"_` the blackhole, and the selection is ONE-SHOT like
+ * vim's — the next kill, yank, or paste reads it and the unnamed register
+ * returns, and a named write lands in the unnamed register too, as vim's
+ * does. The plan's
  * minimum key set — i a I A o O Esc h j k l w b e 0 $ x dd D v V d y — plus
  * the paste that makes `y` observable (`p`/`P`) and the C-TUI-1 additions
  * (`c`/`C`, counts, `i`/`a` objects) is the contract. In this
- * set `v`/`V` open the character-wise selection in the widget (V arrives
- * lower-cased and aliases v — line-wise entry awaits the E736 3.2 / R4
- * owner ruling), and `d`/`y` mean two different things by state: inside a
+ * set `v` opens the character-wise selection in the widget (line-wise entry
+ * awaits the E736 3.2 / R4 owner ruling), while capital `V` in NORMAL arms
+ * THIS class's register selector as the quote-prefix alias per D5, and `d`/`y` mean two different things by state: inside a
  * live selection they are the widget's span operators (delete / OSC-52
  * copy, TUI-3A), while in NORMAL they arm THIS class's pending grammar
  * whose kill/yank lands in the register that `p`/`P` paste. An
@@ -89,10 +92,15 @@ use SugarCraft\Forms\Vim\VimOperator;
  * key is swallowed, exactly like the lib's own "beep (no-op) on anything it
  * declines to translate".
  *
- * Immutability: `pending` is `'d'`/`'y'`/`'c'` or null; `pendingScope` is
+ * Immutability: `pending` is `'d'`/`'y'`/`'c'`/`'"'` or null; `pendingScope` is
  * `'i'`/`'a'` or null while a text object awaits its target; `count` is the
  * accumulated repeat or null. `register` holds the last killed/yanked text
- * and `registerLinewise` says how `p` should re-insert it.
+ * and `registerLinewise` says how `p` should re-insert it. `registerName` is
+ * the slot selected with `"<reg>` — consumed by the next write or paste
+ * (null and the empty string both answer the unnamed pair) — and
+ * `registers` maps every named slot written so far to its [text,
+ * linewise] pair; the unnamed register never appears in the map and the
+ * blackhole is never stored.
  * The register is carried across operator cycles and across clones (it rides
  * Chat's `mutate()` by value); a submit does not clear it, same as a turn
  * does not clear the draft's kill-ring in any editor.
@@ -102,13 +110,14 @@ final class ComposerVim
     /**
      * Runes this class claims from Chat's delegation path while NORMAL state
      * has nothing armed: `d`/`y`/`c` ARM an operator, `1`-`9` arm a count,
-     * the rest act at once. Every other printable belongs to the lib
-     * (`i a I A h j k l w b 0 $ x v V` are bound there) or is a normal-mode
+     * `"`/`V` arm the register selector (D5, CC2-CHAT), the rest act at once.
+     * Every other printable belongs to the lib
+     * (`i a I A h j k l w b 0 $ x v` are bound there) or is a normal-mode
      * beep the lib already swallows (`o O e p P D Y C` fall through its
      * handler as unbound NoOps — which is precisely the gap this class
      * fills).
      */
-    private const CLAIMED_RUNES = ['d', 'y', 'c', 'D', 'Y', 'o', 'O', 'e', 'p', 'P', 'C'];
+    private const CLAIMED_RUNES = ['"', 'V', 'd', 'y', 'c', 'D', 'Y', 'o', 'O', 'e', 'p', 'P', 'C'];
 
     /** Digits that START a count: `0` cannot — bare `0` is the lib's line-start motion. */
     private const COUNT_LEADING_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -135,6 +144,8 @@ final class ComposerVim
         public readonly bool $registerLinewise = false,
         public readonly ?string $pendingScope = null,
         public readonly ?int $count = null,
+        public readonly ?string $registerName = null,
+        public readonly array $registers = [],
     ) {
     }
 
@@ -143,10 +154,16 @@ final class ComposerVim
         return new self();
     }
 
-    /** Same register, nothing armed (operator, scope or count) — the "forgotten" cleanup the caller re-routes with. */
+    /** Same registers (pair, selected slot, named-slot map), nothing armed — the "forgotten" cleanup the caller re-routes with. */
     public function pendingCleared(): self
     {
-        return new self(null, $this->register, $this->registerLinewise);
+        return new self(
+            null,
+            $this->register,
+            $this->registerLinewise,
+            registerName: $this->registerName,
+            registers: $this->registers,
+        );
     }
 
     /** Whether ANY part of the multi-keystroke grammar is waiting for its next key. */
@@ -158,7 +175,8 @@ final class ComposerVim
     /**
      * Clone with fresh grammar fields; `null` means CLEAR for `pending`,
      * `pendingScope` and `count` (callers keep a value by re-passing it),
-     * while the register pair inherits unless passed.
+     * while the register pair, the active slot name and the named-slot map
+     * inherit unless passed.
      *
      * @return $this
      */
@@ -168,6 +186,8 @@ final class ComposerVim
         ?bool $registerLinewise = null,
         ?string $pendingScope = null,
         ?int $count = null,
+        ?string $registerName = null,
+        ?array $registers = null,
     ): self {
         return new self(
             $pending,
@@ -175,6 +195,8 @@ final class ComposerVim
             $registerLinewise ?? $this->registerLinewise,
             $pendingScope,
             $count,
+            $registerName ?? $this->registerName,
+            $registers ?? $this->registers,
         );
     }
 
@@ -231,7 +253,7 @@ final class ComposerVim
             // Chat routes it here only when no popup owns Enter, and the
             // caller re-routes it on `false` otherwise. Under a bare count
             // Enter is the user submitting — cancel and re-route.
-            if ($op !== null && $key->type === KeyType::Enter && !$key->alt && !$key->shift && !$key->ctrl) {
+            if ($op !== null && $op !== '"' && $key->type === KeyType::Enter && !$key->alt && !$key->shift && !$key->ctrl) {
                 [$out, $done] = self::applyLinewise($op, $input, $state, $input->row, min($input->lineCount() - 1, $input->row + $count - 1));
                 if ($op === 'c') {
                     $out = self::enterInsert($out);
@@ -244,6 +266,20 @@ final class ComposerVim
         }
 
         $rune = $key->rune;
+
+        if ($op === '"') {
+            // D5 (CC2-CHAT): the letter after the quote prefix picks the
+            // target slot — a-z name a register, `_` the blackhole. The
+            // selection is ONE-SHOT like vim's: it rides the next write or
+            // paste and then clears back to the unnamed register, which a
+            // named write also receives. Any other key (a second `"` or a
+            // stale letter) beeps (consume) and cancels.
+            if (\ctype_lower($rune) || $rune === '_') {
+                return [$input, $state->with(registerName: $rune), true];
+            }
+
+            return [$input, $state->with(), true];
+        }
 
         if ($state->count !== null) {
             // Digits append to the count wherever the grammar stands. The
@@ -382,7 +418,7 @@ final class ComposerVim
                     $out = self::paste($out, $state, after: $rune === 'p');
                 }
 
-                return [$out, $state->with(), true];
+                return [$out, $state->with(registerName: ''), true];
 
             case 'D':
                 return [...self::applyCharwise('d', $input, $state, self::rowLen($input, $input->row)), true];
@@ -443,6 +479,14 @@ final class ComposerVim
     public static function start(KeyMsg $key, TextArea $input, self $state): array
     {
         switch ($key->rune) {
+            case '"':
+            case 'V':
+                // D5 (CC2-CHAT): `"<reg>` — and V as an alias of the quote
+                // prefix — arm the register selector; resolve() binds the
+                // named slot on the next letter. The widget only ever sees
+                // lower-case v, so visual entry is unaffected.
+                return [$input, $state->with(pending: '"')];
+
             case 'd':
             case 'y':
             case 'c':
@@ -490,7 +534,7 @@ final class ComposerVim
 
             case 'p':
             case 'P':
-                return [self::paste($input, $state, after: $key->rune === 'p'), $state];
+                return [self::paste($input, $state, after: $key->rune === 'p'), $state->with(registerName: '')];
         }
 
         // claimsKey() and this switch must agree; unreachable by construction.
@@ -524,7 +568,7 @@ final class ComposerVim
     {
         $lines = $input->lines;
         $killed = \array_slice($lines, $from, $to - $from + 1);
-        $next = $state->with(register: implode("\n", $killed), registerLinewise: true);
+        $next = self::store($state, implode("\n", $killed), true);
         if ($op === 'y') {
             return [$input, $next];
         }
@@ -577,7 +621,7 @@ final class ComposerVim
         $text = $r0 === $r1
             ? mb_substr($lines[$r0], $c0, $c1 - $c0, 'UTF-8')
             : implode("\n", self::spanLines($lines, $r0, $c0, $r1, $c1));
-        $next = $state->with(register: $text, registerLinewise: false);
+        $next = self::store($state, $text, false);
         if ($op === 'y') {
             // The delegated motion already moved the caret; put it back.
             return [$input->setCursor($input->row, $input->col), $next];
@@ -634,7 +678,28 @@ final class ComposerVim
     }
 
     /**
-     * Re-insert the register. Linewise (from dd/yy/Y/d<CR>/dj) inserts the
+     * The [text, linewise] pair `p`/`P` re-insert: the slot armed by
+     * `"<x>` while it waits, the blackhole as empty (it stores nothing),
+     * otherwise the unnamed pair. (D5, CC2-CHAT)
+     *
+     * @return array{0: string, 1: bool}
+     */
+    private static function slotView(self $state): array
+    {
+        return match (true) {
+            $state->registerName === null || $state->registerName === '' =>
+                [$state->register, $state->registerLinewise],
+            $state->registerName === '_' => ['', false],
+            default => [
+                $state->registers[$state->registerName][0] ?? '',
+                $state->registers[$state->registerName][1] ?? false,
+            ],
+        };
+    }
+
+    /**
+     * Re-insert the slot the state points at (D5, CC2-CHAT): a register
+     * named by `"<x>`, or the unnamed pair. Linewise (from dd/yy/Y/d<CR>/dj) inserts the
      * held lines on a NEW row below (`p`) or above (`P`) the caret row and
      * lands the caret at column 0 of the pasted block — a yank of whole lines
      * must not glue text onto the caret's line, that is what charwise is for.
@@ -644,13 +709,16 @@ final class ComposerVim
      */
     private static function paste(TextArea $input, self $state, bool $after): TextArea
     {
-        if ($state->register === '') {
+        [$text, $linewise] = self::slotView($state);
+
+        if ($text === '') {
             return $input;
         }
 
         $lines = $input->lines;
-        if ($state->registerLinewise) {
-            $block = explode("\n", $state->register);
+        if ($linewise) {
+            $block = explode("
+", $text);
             $at = $after ? $input->row + 1 : $input->row;
             $spliced = \array_merge(
                 \array_slice($lines, 0, $at),
@@ -665,11 +733,11 @@ final class ComposerVim
         $row = $input->row;
         $line = $lines[$row] ?? '';
         $at = $after ? min(mb_strlen($line, 'UTF-8'), $input->col + 1) : $input->col;
-        $spliced = mb_substr($line, 0, $at, 'UTF-8') . $state->register . mb_substr($line, $at, null, 'UTF-8');
+        $spliced = mb_substr($line, 0, $at, 'UTF-8') . $text . mb_substr($line, $at, null, 'UTF-8');
         $next = [...$lines];
         $next[$row] = $spliced;
         $rewritten = $input->setValue(implode("\n", $next));
-        $caret = $at + mb_strlen($state->register, 'UTF-8');
+        $caret = $at + mb_strlen($text, 'UTF-8');
 
         return $rewritten->setCursor($row, $after ? max(0, $caret - 1) : min($caret, self::rowLen($rewritten, $row)));
     }
@@ -733,5 +801,31 @@ final class ComposerVim
     private static function rowLen(TextArea $input, int $row): int
     {
         return mb_strlen($input->lines[$row] ?? '', 'UTF-8');
+    }
+
+    /**
+     * Land a kill/yank in the selected slot (D5, CC2-CHAT) and consume the
+     * one-shot selector. The unnamed register is the pair `with()` carries;
+     * a named `"x` write fills the map slot AND the pair, like vim's
+     * double-drop into the unnamed register. `_` is the blackhole: the
+     * operator still edits, the text is discarded, and the unnamed pair
+     * keeps whatever it held before.
+     */
+    private static function store(self $state, string $text, bool $linewise): self
+    {
+        if ($state->registerName === null) {
+            return $state->with(register: $text, registerLinewise: $linewise);
+        }
+
+        if ($state->registerName === '_') {
+        return $state->with(registerName: '');
+        }
+
+        return $state->with(
+            register: $text,
+            registerLinewise: $linewise,
+            registerName: '',
+            registers: [...$state->registers, $state->registerName => [$text, $linewise]],
+        );
     }
 }

@@ -55,7 +55,7 @@ final class ComposerVimTest extends TestCase
     {
         $idle = ComposerVim::empty();
 
-        foreach (['d', 'y', 'c', 'D', 'Y', 'o', 'O', 'e', 'p', 'P', 'C'] as $claimed) {
+        foreach (['"', 'V', 'd', 'y', 'c', 'D', 'Y', 'o', 'O', 'e', 'p', 'P', 'C'] as $claimed) {
             self::assertTrue($idle->claimsKey($claimed), $claimed);
         }
         foreach (['1', '2', '3', '4', '5', '6', '7', '8', '9'] as $digit) {
@@ -66,7 +66,7 @@ final class ComposerVimTest extends TestCase
         // insert entries, the visual family and unbound letters alike. The
         // line-start `0` is the named risk — UNARMED it is the lib's motion,
         // so `d0` survives the count grammar.
-        foreach (['i', 'a', 'I', 'A', 'h', 'j', 'k', 'l', 'w', 'b', 'x', 'v', 'V', '0', '$', 'q', '!', ' '] as $unclaimed) {
+        foreach (['i', 'a', 'I', 'A', 'h', 'j', 'k', 'l', 'w', 'b', 'x', 'v', '0', '$', 'q', '!', ' '] as $unclaimed) {
             self::assertFalse($idle->claimsKey($unclaimed), $unclaimed);
         }
 
@@ -75,10 +75,10 @@ final class ComposerVimTest extends TestCase
         // still belong to the lib (a `3i` enters Insert, vim's own reading).
         $counted = new ComposerVim(null, '', false, null, 3);
         self::assertTrue($counted->isArmed());
-        foreach (['0', '$', 'w', 'b', 'h', 'l', 'j', 'k', 'x', 'd', 'y', 'c', 'D', 'e', 'p'] as $claimed) {
+        foreach (['"', 'V', '0', '$', 'w', 'b', 'h', 'l', 'j', 'k', 'x', 'd', 'y', 'c', 'D', 'e', 'p'] as $claimed) {
             self::assertTrue($counted->claimsKey($claimed), $claimed);
         }
-        foreach (['i', 'a', 'I', 'A', 'v', 'V', 'q', '!'] as $unclaimed) {
+        foreach (['i', 'a', 'I', 'A', 'v', 'q', '!'] as $unclaimed) {
             self::assertFalse($counted->claimsKey($unclaimed), $unclaimed);
         }
 
@@ -354,5 +354,139 @@ final class ComposerVimTest extends TestCase
 
         /** @phpstan-ignore-next-line offsets the claims/start agreement pin */
         ComposerVim::start($this->k('q'), $this->widget('alpha', 0, 0), ComposerVim::empty());
+    }
+
+    public function testQuoteArmsSelectorAndLetterSelectsSlotWithoutTouchingUnnamed(): void
+    {
+        $state = new ComposerVim(null, 'held', false);
+        [$input, $armed] = ComposerVim::start($this->k('"'), $this->widget('alpha', 0, 0), $state);
+        self::assertSame('"', $armed->pending);
+
+        [$out, $selected] = ComposerVim::resolve($this->k('a'), $input, $armed);
+
+        self::assertSame('alpha', $out->value(), 'the selector letter never types');
+        self::assertFalse($selected->isArmed(), 'the selection clears the selector');
+        self::assertSame('a', $selected->registerName);
+        self::assertSame('held', $selected->register, 'selecting does not touch the unnamed pair');
+    }
+
+    public function testASecondQuoteCancelsBackToUnnamed(): void
+    {
+        [$out, $state, $handled] = ComposerVim::resolve(
+            $this->k('"'),
+            $this->widget('alpha', 0, 0),
+            new ComposerVim('"'),
+        );
+
+        self::assertTrue($handled);
+        self::assertNull($state->pending);
+        self::assertNull($state->registerName);
+        self::assertSame('alpha', $out->value());
+    }
+
+    public function testStaleDigitAfterQuoteBeepsAway(): void
+    {
+        [$out, $state, $handled] = ComposerVim::resolve(
+            $this->k('3'),
+            $this->widget('alpha', 0, 0),
+            new ComposerVim('"'),
+        );
+
+        self::assertTrue($handled, 'the quote swallows its stale continuation');
+        self::assertNull($state->pending);
+        self::assertNull($state->registerName);
+        self::assertNull($state->count);
+        self::assertSame('alpha', $out->value());
+    }
+
+    public function testCapitalVAliasArmsTheSelector(): void
+    {
+        [$input, $state] = ComposerVim::start($this->k('V'), $this->widget('alpha', 0, 0), ComposerVim::empty());
+
+        self::assertSame('"', $state->pending, 'V is the quote prefix per D5');
+        self::assertSame('alpha', $input->value());
+    }
+
+    public function testNamedKillDualWritesAndConsumesTheSelector(): void
+    {
+        $input = $this->widget("one\ntwo\nthree", 1, 0);
+
+        [$input, $selected] = ComposerVim::resolve($this->k('a'), $input, $this->started('"', $input));
+        [$input, $armed] = ComposerVim::start($this->k('d'), $input, $selected);
+        [$out, $done] = ComposerVim::resolve($this->k('d'), $input, $armed);
+
+        self::assertSame("one\nthree", $out->value());
+        self::assertSame('two', $done->register, 'a named write also lands in the unnamed pair');
+        self::assertTrue($done->registerLinewise);
+        self::assertSame(['a' => ['two', true]], $done->registers);
+        self::assertSame('', $done->registerName, 'the one-shot selector clears after the kill');
+    }
+
+    public function testPasteUnderASelectionReadsTheNamedSlot(): void
+    {
+        $state = new ComposerVim(null, 'pairtext', false, null, null, 'a', ['a' => ['slottext', false]]);
+
+        [$out, $done] = ComposerVim::start($this->k('p'), $this->widget('hello', 0, 5), $state);
+
+        self::assertSame('helloslottext', $out->value(), 'p reads the selected slot, not the pair');
+        self::assertSame('', $done->registerName, 'the selection is consumed by the paste');
+        self::assertSame('pairtext', $done->register, 'the unnamed pair keeps its own text');
+    }
+
+    public function testBlackholeDiscardsWritesAndPastesNothing(): void
+    {
+        $input = $this->widget("one\ntwo\nthree", 1, 0);
+        [$input, $seeded] = ComposerVim::resolve($this->k('d'), $input, $this->started('d', $input));
+        self::assertSame('two', $seeded->register);
+
+        [$input, $armed] = ComposerVim::start($this->k('"'), $input, $seeded);
+        [$input, $hole] = ComposerVim::resolve($this->k('_'), $input, $armed);
+        [$input, $op] = ComposerVim::start($this->k('d'), $input, $hole);
+        [$out, $done] = ComposerVim::resolve($this->k('d'), $input, $op);
+
+        self::assertSame('one', $out->value(), 'the blackhole delete still edits');
+        self::assertSame('two', $done->register, 'the unnamed pair keeps what it held before');
+        self::assertSame([], $done->registers, 'the blackhole is never stored');
+        self::assertSame('', $done->registerName);
+
+        [$out, $done] = ComposerVim::start($this->k('p'), $out, $done);
+        self::assertSame("one\ntwo", $out->value(), 'p pastes the unnamed register after the consumed hole');
+
+        [$input, $rearmed] = ComposerVim::start($this->k('"'), $out, $done);
+        [$input, $rehole] = ComposerVim::resolve($this->k('_'), $input, $rearmed);
+        [$out, $done] = ComposerVim::start($this->k('p'), $input, $rehole);
+        self::assertSame("one\ntwo", $out->value(), 'pasting the blackhole answers nothing');
+    }
+
+    public function testEscapeCancelsTheSelector(): void
+    {
+        [$out, $state, $handled] = ComposerVim::resolve(
+            $this->km(KeyType::Escape),
+            $this->widget('alpha', 0, 0),
+            new ComposerVim('"'),
+        );
+
+        self::assertTrue($handled);
+        self::assertNull($state->pending);
+        self::assertNull($state->registerName);
+        self::assertSame('alpha', $out->value());
+    }
+
+    public function testNamedSlotsSurvivePendingCleared(): void
+    {
+        $cleared = (new ComposerVim('d', 'held', true, null, null, 'a', ['a' => ['stored', true]]))->pendingCleared();
+
+        self::assertNull($cleared->pending);
+        self::assertSame('held', $cleared->register);
+        self::assertTrue($cleared->registerLinewise);
+        self::assertSame('a', $cleared->registerName);
+        self::assertSame(['a' => ['stored', true]], $cleared->registers);
+    }
+
+    private function started(string $op, \SugarCraft\Forms\TextArea\TextArea $input): ComposerVim
+    {
+        [, $state] = ComposerVim::start($this->k($op), $input, ComposerVim::empty());
+
+        return $state;
     }
 }

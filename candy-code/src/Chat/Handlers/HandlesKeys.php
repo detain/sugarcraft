@@ -1203,7 +1203,8 @@ trait HandlesKeys
             // TUI-3A: vim-mode composer, wiring half 2 of 2 — the letters
             // the sugar-forms Vim layer does NOT bind and a host must: `d`/`y`/`c`
             // arm an operator, `1`-`9` arm a count (C-TUI-1), `D Y C o O e p
-            // P` act at once. NORMAL state
+            // P` act at once, and `"`/`V` arm the register selector (D5,
+            // CC2-CHAT). NORMAL state
             // only (Insert is the lib's verbatim passthrough — typing must
             // reach the draft), nothing armed yet (that grammar resolved
             // above the
