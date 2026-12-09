@@ -17,6 +17,7 @@ use SugarCraft\Log\Logger;
 use SugarCraft\Log\LogReader;
 use SugarCraft\Log\LogRecord;
 use SugarCraft\Log\PartsOrder;
+use SugarCraft\Log\Rotator;
 use SugarCraft\Log\Tests\Support\CountingReadStream;
 
 final class LogReaderTest extends TestCase
@@ -567,5 +568,64 @@ final class LogReaderTest extends TestCase
 
         $this->assertSame([$long, ' '], self::lines($reader->tail(2)));
         $this->assertSame(["INF a\r", $long, ' '], self::lines($reader->follow(null, 5)->records));
+    }
+
+    public function testTailReadsBackThroughARotatedGeneration(): void
+    {
+        $this->file('rot.log.1', "INF old-one\nINF old-two\n");
+        $current = $this->file('rot.log', "INF new-one\n");
+
+        $this->assertSame(
+            ['INF old-one', 'INF old-two', 'INF new-one'],
+            self::lines(LogReader::new($current)->tail(4)),
+        );
+        $this->assertSame(
+            ['INF old-two', 'INF new-one'],
+            self::lines(LogReader::new($current)->tail(2)),
+        );
+    }
+
+    public function testTailStopsAtTheKeepCeilingWhenGenerationsAreMissing(): void
+    {
+        // Only `.2` exists and `.1` does not: the walk stops at the gap,
+        // because a generation whose predecessor is gone is not a contiguous
+        // history the caller can trust.
+        $this->file('gap.log.2', "INF orphan\n");
+        $current = $this->file('gap.log', "INF here\n");
+
+        $this->assertSame(['INF here'], self::lines(LogReader::new($current)->tail(5)));
+    }
+
+    public function testFollowCrossesARenameIntoTheGeneration(): void
+    {
+        $path = $this->file('cycle.log', "INF one\nINF two\n");
+        $reader = LogReader::new($path);
+
+        $first = $reader->follow(null, 2);
+        $this->assertTrue($first->fresh);
+
+        \file_put_contents($path, "INF three\n", FILE_APPEND);
+        Rotator::new(1)->rotate($path);
+        \file_put_contents($path, "INF four\n");
+
+        $second = $reader->follow($first->cursor, 2);
+        $this->assertFalse($second->fresh);
+        $this->assertSame(['INF three', 'INF four'], self::lines($second->records));
+        $this->assertSame((int) (\stat($path)['ino'] ?? 0), $second->cursor?->inode);
+    }
+
+    public function testTruncateInPlaceStillRestartsFresh(): void
+    {
+        $path = $this->file('trunc.log', "INF one\nINF two\n");
+        $reader = LogReader::new($path);
+
+        $first = $reader->follow(null, 2);
+        $this->assertTrue($first->fresh);
+
+        \file_put_contents($path, "INF short\n");
+
+        $second = $reader->follow($first->cursor, 2);
+        $this->assertTrue($second->fresh);
+        $this->assertSame(['INF short'], self::lines($second->records));
     }
 }

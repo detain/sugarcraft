@@ -31,9 +31,12 @@ use SugarCraft\Log\Formatter\TextFormatter;
  * ({@see WindowTail}). tail() and follow() never use it.
  *
  * Immutable: every with*() returns a new reader through mutate(). Rotation
- * (following a log across a rename to `.1`) is not handled here; it waits on
- * plan decision D6. {@see follow()} only notices that the file under the
- * path was replaced, and starts over from the new file's tail.
+ * (SL-ROT-1) is understood: tail() reads back through the kept generations
+ * (`path.1`, `path.2`, …) when the current file holds fewer lines than
+ * asked, and follow() notices a rename-to-`.1` — a cursor whose inode now
+ * lives in a generation is served the rest of that generation and the whole
+ * current file in one non-fresh chunk. A file truncated in place is still a
+ * fresh restart; the fingerprint catches it.
  *
  * Original SugarCraft read side: charmbracelet/log has no reader.
  */
@@ -123,7 +126,30 @@ final readonly class LogReader
         }
 
         try {
-            return $this->backwards($handle, (int) (\fstat($handle)['size'] ?? 0), $n, $filter);
+            $records = $this->backwards($handle, (int) (\fstat($handle)['size'] ?? 0), $n, $filter);
+
+            // Rotated generations hold the lines the current file lost by
+            // being renamed away (SL-ROT-1): walk `.1`, `.2`, … from newest
+            // to oldest and prepend until the tail is full or a generation
+            // is missing (the keep ceiling).
+            for ($i = 1; count($records) < $n; ++$i) {
+                $generation = Rotator::generationPath($this->path, $i);
+                \clearstatcache(true, $generation);
+
+                if (!\is_file($generation)) {
+                    break;
+                }
+
+                $older = $this->backwardsFrom($generation, $n - count($records), $filter);
+
+                if ($older === null) {
+                    break;
+                }
+
+                $records = [...$older, ...$records];
+            }
+
+            return $records;
         } finally {
             \fclose($handle);
         }
@@ -253,6 +279,26 @@ final readonly class LogReader
                 return new LogChunk($this->forwards($handle, $from->offset, $end, $filter, $limit), $cursor, false);
             }
 
+            // The inode under the cursor may now live in a rotated
+            // generation: the file was renamed to `.1` (SL-ROT-1), not
+            // replaced. Serve the rest of that generation plus the current
+            // file as one continuous, non-fresh chunk.
+            if ($from !== null) {
+                $generation = $this->generationHolding($from->inode);
+
+                if ($generation !== null) {
+                    $records = [...$this->forwardsFromGeneration($generation, $from->offset, $filter),
+                        ...$this->forwards($handle, 0, $end, $filter, null),
+                    ];
+
+                    if ($limit !== null) {
+                        $records = \array_slice($records, -$limit);
+                    }
+
+                    return new LogChunk($records, $cursor, false);
+                }
+            }
+
             return new LogChunk($n === 0 ? [] : $this->backwards($handle, $end, $n, $filter), $cursor, true);
         } finally {
             \fclose($handle);
@@ -276,6 +322,65 @@ final readonly class LogReader
         }
 
         return $handle;
+    }
+
+    /**
+     * Tail a rotated generation by path, or null when it cannot be opened.
+     */
+    private function backwardsFrom(string $path, int $n, ?LogFilter $filter): ?array
+    {
+        $handle = @\fopen($path, 'rb');
+
+        if (!\is_resource($handle)) {
+            return null;
+        }
+
+        try {
+            return $this->backwards($handle, (int) (\fstat($handle)['size'] ?? 0), $n, $filter);
+        } finally {
+            \fclose($handle);
+        }
+    }
+
+    /**
+     * The generation path whose inode matches $inode, or null when none of
+     * `.1`, `.2`, … exists with it (the scan stops at the first missing one,
+     * which is where the Logger's keep ceiling lives).
+     */
+    private function generationHolding(int $inode): ?string
+    {
+        for ($i = 1;; ++$i) {
+            $generation = Rotator::generationPath($this->path, $i);
+            \clearstatcache(true, $generation);
+
+            if (!\is_file($generation)) {
+                return null;
+            }
+
+            if ((int) (\stat($generation)['ino'] ?? 0) === $inode) {
+                return $generation;
+            }
+        }
+    }
+
+    /**
+     * Everything from $offset to the last whole line of a generation.
+     */
+    private function forwardsFromGeneration(string $path, int $offset, ?LogFilter $filter): array
+    {
+        $handle = @\fopen($path, 'rb');
+
+        if (!\is_resource($handle)) {
+            return [];
+        }
+
+        try {
+            $end = self::lineEnd($handle, (int) (\fstat($handle)['size'] ?? 0));
+
+            return $offset <= $end ? $this->forwards($handle, $offset, $end, $filter, null) : [];
+        } finally {
+            \fclose($handle);
+        }
     }
 
     /**
