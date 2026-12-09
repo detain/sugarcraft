@@ -380,10 +380,28 @@ final class CassetteHeaderValidationTest extends TestCase
 
         $this->assertSame(2, $ceiling['version'], 'the readable ceiling is exactly v2');
         $this->assertSame(1, $stamped['version'], "the recorder's stamp is exactly v1");
-        $this->assertLessThanOrEqual(
-            CassetteHeader::MAX_READABLE_VERSION,
-            V1ToV2Migrator::TARGET_VERSION,
-            'a migrator must not target a version this build cannot read',
+
+        // A migrator must not target a version this build cannot read. Pin
+        // it behaviorally rather than comparing the two constants (statically
+        // certain): migrate a v1 cassette, write it through the JSONL codec,
+        // and read it back — the reader's ceiling check is what refuses an
+        // out-of-range version, so a raised TARGET_VERSION without a matching
+        // MAX_READABLE_VERSION throws here.
+        $format = new JsonlFormat();
+        $v1 = $format->decode(json_encode([
+            'v' => CassetteHeader::CURRENT_VERSION,
+            'created' => '2026-05-07T10:00:00Z',
+            'cols' => 80,
+            'rows' => 24,
+            'runtime' => 'test',
+        ], \JSON_THROW_ON_ERROR) . "\n");
+        $migrator = new V1ToV2Migrator();
+        $this->assertTrue($migrator->canMigrate($v1), "the recorder's stamp must still be migratable");
+        $migrated = $format->decode($format->encode($migrator->migrate($v1)));
+        $this->assertSame(
+            $migrator->targetVersion(),
+            $migrated->header->version,
+            'a migrated cassette must read back at the migrator target version',
         );
     }
 
