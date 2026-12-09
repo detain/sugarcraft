@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Vcr\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Recorder as RecorderContract;
 use SugarCraft\Pty\Posix\PosixPump;
 use SugarCraft\Pty\PtySystemFactory;
 use SugarCraft\Pty\PumpOptions;
@@ -29,28 +30,41 @@ use SugarCraft\Vcr\Tests\Support\TimedRecorderTap;
  * nothing in the code changed. No budget separates a regression from that
  * noise. The old test also hung on such a host (see below).
  *
- * WHAT IS GATED. Count-based, exact, and immune to load: every recorded
- * run must write exactly one cassette output event per chunk the pump
- * handed to the tap, and those events must reassemble, byte for byte, the
- * output the pump delivered. A second serialization or write per chunk (a
- * duplicated event), a dropped or split event, or a tap that records bytes
- * the terminal never saw fails here on any host. The flush policy per event
- * is pinned the same way, by count, in RecorderTest's FlushMeter tests.
- * Beyond that, the whole bench is held to {@see self::MAX_TOTAL_SEC}.
+ * WHAT IS GATED, BY COUNT. Exact and immune to load: every recorded run
+ * must write exactly one cassette output event per chunk the pump handed to
+ * the tap, and those events must reassemble, byte for byte, the output the
+ * pump delivered. A second serialization or write per chunk (a duplicated
+ * event), a dropped or split event, or a tap that records bytes the terminal
+ * never saw fails here on any host. The flush policy per event is pinned the
+ * same way, by count, in RecorderTest's FlushMeter tests.
+ *
+ * WHAT IS GATED, BY RATIO. The recorder's CPU cost per chunk, against the
+ * irreducible work for the same chunk. After each recorded run, the chunks
+ * that run recorded are replayed, in this process, into a fresh Recorder
+ * and into a reference writer that only JSON-encodes the event line and
+ * fwrite()s it to a file. Each chunk is timed through both, back to back,
+ * with the order alternating, over {@see self::COST_PASSES} passes, and each
+ * side keeps its fastest time per chunk ({@see self::recorderCostRatio()}).
+ * The two sides run on the same core in the same instant, so load slows both
+ * alike, and taking the minimum drops a preemption that hit one timing. The
+ * asserted number is the median, over the recorded runs, of
+ * sum(recorder) / sum(reference), held to {@see self::COST_RATIO_BUDGET}.
+ * Measured on one host: 1.2-1.3 for 4 KiB chunks and 1.8 for 512-byte
+ * chunks, both unchanged with three busy loops pinned on the bench's core.
+ * A recorder that does its per-chunk work four times measured 5.0 and 7.5,
+ * so the 3.0 ceiling catches it at either size;
+ * testCostRatioGateCatchesAFourfoldPerChunkCost pins that.
  *
  * WHAT IS ONLY REPORTED. The tap's share of a recorded run's wall time (the
  * time the pump spends in the tap, {@see TimedRecorderTap}, over that run's
  * wall time) and the end-to-end difference against the plan's 2 % target
- * ({@see self::PLAN_TARGET_OVERHEAD}) go to STDERR as information. The
- * share used to be gated by a ceiling and is not load-stable: a run takes
- * about 70 ms, so one busy moment moves it. Measured on one tree: 17-27 %
- * medians idle, 37.6-46.8 % under the load of other test sessions, and one
- * 67.2 % median (49.5-76.8 % single runs) in thirteen back-to-back runs
- * while a ParaTest job loaded the host. A ceiling above that noise (0.65
- * failed that run) let a 4x per-chunk cost through anyway, since a share
- * s0 only becomes m*s0 / (m*s0 + 1 - s0) when the cost grows m-fold. No
- * in-run ceiling separates a moderate recorder regression from load, so
- * none is asserted; the counts are the gate.
+ * ({@see self::PLAN_TARGET_OVERHEAD}) go to STDERR as information. Both are
+ * set by host load, not by the recorder: a run takes about 70 ms, so one
+ * busy moment moves them. Measured on one tree, the share's median ran from
+ * 17-27 % idle to 67.2 % while a ParaTest job loaded the host, and a ceiling
+ * above that noise let a 4x per-chunk cost through, since a share s0 only
+ * becomes m*s0 / (m*s0 + 1 - s0) when the cost grows m-fold. The cost ratio
+ * above is the gate for that regression.
  *
  * BOUNDED. Each run passes PosixPump::run() an exit deadline: what is left of
  * {@see self::MAX_TOTAL_SEC}. With stdin on /dev/null the pump used to end
@@ -67,6 +81,17 @@ use SugarCraft\Vcr\Tests\Support\TimedRecorderTap;
 final class ShirleyOverheadTest extends TestCase
 {
     use RequiresWorkingPty;
+
+    /**
+     * Ceiling on the median recorder cost ratio: the recorder's time per
+     * chunk over the reference encode-and-write of the same chunk (class
+     * docblock). Measured 1.2-1.8 at idle and under load; a fourfold
+     * per-chunk cost measured 5.0-7.5.
+     */
+    private const COST_RATIO_BUDGET = 3.0;
+
+    /** Replay passes per ratio measurement; each chunk keeps its fastest time. */
+    private const COST_PASSES = 5;
 
     /** Plan's end-to-end acceptance target: reported, not asserted. */
     private const PLAN_TARGET_OVERHEAD = 0.02;
@@ -119,6 +144,62 @@ final class ShirleyOverheadTest extends TestCase
         }
     }
 
+    /**
+     * The ratio gate catches the regression the tap share could not: a
+     * recorder whose per-chunk work costs four times as much. Pure CPU, no
+     * PTY, so it runs on every host. The chunks are seq 100000's output as
+     * the PTY delivers it, cut at 4 KiB, where the measured margin is
+     * smallest (class docblock).
+     */
+    public function testCostRatioGateCatchesAFourfoldPerChunkCost(): void
+    {
+        $seq = '';
+        for ($i = 1; $i <= 100000; $i++) {
+            $seq .= $i . "\r\n";
+        }
+        $chunks = \str_split($seq, 4096);
+
+        $base = self::recorderCostRatio($chunks);
+        $fourfold = self::recorderCostRatio(
+            $chunks,
+            static fn (RecorderContract $inner): RecorderContract => new class ($inner) implements RecorderContract {
+                public function __construct(private readonly RecorderContract $inner)
+                {
+                }
+
+                public function recordResize(int $cols, int $rows): void
+                {
+                    $this->inner->recordResize($cols, $rows);
+                }
+
+                public function recordInputBytes(string $bytes): void
+                {
+                    $this->inner->recordInputBytes($bytes);
+                }
+
+                public function recordOutput(string $bytes): void
+                {
+                    for ($i = 0; $i < 4; $i++) {
+                        $this->inner->recordOutput($bytes);
+                    }
+                }
+
+                public function recordQuit(): void
+                {
+                    $this->inner->recordQuit();
+                }
+
+                public function close(): void
+                {
+                    $this->inner->close();
+                }
+            },
+        );
+
+        $this->assertLessThanOrEqual(self::COST_RATIO_BUDGET, $base, 'the shipped recorder must sit under the ratio budget');
+        $this->assertGreaterThan(self::COST_RATIO_BUDGET, $fourfold, 'a fourfold per-chunk cost must cross the ratio budget');
+    }
+
     public function testRecorderOverheadOnSeq100k(): void
     {
         $this->requirePosixBench();
@@ -136,18 +217,19 @@ final class ShirleyOverheadTest extends TestCase
         $without = [];
         $with = [];
         $shares = [];
+        $ratios = [];
         for ($pass = 0; $pass < 2; $pass++) {
             for ($r = 0; $r < self::ROUNDS; $r++) {
                 $without[] = $this->runOnce(false, $benchDeadline)['wall'];
                 $run = $this->runOnce(true, $benchDeadline);
                 $with[] = $run['wall'];
                 $shares[] = $run['tap'] / $run['wall'];
+                $ratios[] = $run['ratio'];
             }
         }
 
-        \sort($shares);
-        $mid = \intdiv(\count($shares), 2);
-        $medianShare = ($shares[$mid - 1] + $shares[$mid]) / 2;
+        $medianShare = self::median($shares);
+        $medianRatio = self::median($ratios);
 
         // The tap share and the end-to-end difference (trimmed means, min
         // and max dropped) are reported for the record, not asserted
@@ -159,8 +241,13 @@ final class ShirleyOverheadTest extends TestCase
         $overhead = ($avgWith - $avgWithout) / $avgWithout;
 
         $report = \sprintf(
-            'shirley overhead: tap share median=%.1f%% (min=%.1f%% max=%.1f%%, not asserted); '
+            'shirley overhead: recorder cost ratio median=%.2f (min=%.2f max=%.2f, budget <=%.1f); '
+            . 'tap share median=%.1f%% (min=%.1f%% max=%.1f%%, not asserted); '
             . 'wall without=%.3f ms, with=%.3f ms, end-to-end=%+.2f%% (plan target <=%.1f%%, not asserted)',
+            $medianRatio,
+            \min($ratios),
+            \max($ratios),
+            self::COST_RATIO_BUDGET,
             $medianShare * 100,
             $shares[0] * 100,
             $shares[\count($shares) - 1] * 100,
@@ -170,6 +257,12 @@ final class ShirleyOverheadTest extends TestCase
             self::PLAN_TARGET_OVERHEAD * 100,
         );
         \fwrite(\STDERR, "\n[ShirleyOverheadTest] {$report}\n");
+
+        $this->assertLessThanOrEqual(
+            self::COST_RATIO_BUDGET,
+            $medianRatio,
+            "recorder cost per chunk against the reference encode-and-write; {$report}",
+        );
 
         $this->assertLessThan(
             self::MAX_TOTAL_SEC,
@@ -185,12 +278,13 @@ final class ShirleyOverheadTest extends TestCase
      * seq's complete output arrived, and returns the wall time plus the
      * time spent inside the tap. A recorded run also gets the count-based
      * gate (class docblock): one cassette output event per tap chunk,
-     * reassembling exactly the delivered output.
+     * reassembling exactly the delivered output; its recorded chunks then
+     * give the run's recorder cost ratio.
      *
      * The cassette file is unlinked immediately after the run so disk
      * pressure stays bounded across the bench.
      *
-     * @return array{wall: float, tap: float}
+     * @return array{wall: float, tap: float, ratio: float}
      */
     private function runOnce(bool $withRecorder, float $benchDeadline): array
     {
@@ -231,12 +325,14 @@ final class ShirleyOverheadTest extends TestCase
             $delivered = (string) \stream_get_contents($stdout);
             $this->assertStringEndsWith(self::SEQ_TAIL, $delivered, 'the pump must deliver seq\'s complete output');
 
+            $ratio = 0.0;
             if ($tap !== null && $cassette !== null) {
                 $tap->close();
-                $this->assertRecordedOncePerChunk($cassette, $tap->chunks(), $delivered);
+                $chunks = $this->assertRecordedOncePerChunk($cassette, $tap->chunks(), $delivered);
+                $ratio = self::recorderCostRatio($chunks);
             }
 
-            return ['wall' => $elapsed, 'tap' => $tap?->tapSeconds() ?? 0.0];
+            return ['wall' => $elapsed, 'tap' => $tap?->tapSeconds() ?? 0.0, 'ratio' => $ratio];
         } finally {
             $tap?->close();
             if (!$child->exited()) {
@@ -258,12 +354,14 @@ final class ShirleyOverheadTest extends TestCase
      * The count-based gate: exactly one cassette output event per chunk the
      * pump handed to the tap, and the events' bytes in order are exactly what
      * the pump delivered.
+     *
+     * @return list<string> the recorded output events' bytes, in order
      */
-    private function assertRecordedOncePerChunk(string $cassette, int $chunks, string $delivered): void
+    private function assertRecordedOncePerChunk(string $cassette, int $chunks, string $delivered): array
     {
         $lines = \file($cassette, \FILE_IGNORE_NEW_LINES | \FILE_SKIP_EMPTY_LINES);
         $this->assertIsArray($lines);
-        $events = 0;
+        $events = [];
         $recorded = '';
         foreach ($lines as $line) {
             $event = \json_decode($line, true);
@@ -276,12 +374,85 @@ final class ShirleyOverheadTest extends TestCase
             if (!\is_string($event['b'] ?? null)) {
                 $this->fail("cassette output event carries no byte string: {$line}");
             }
-            $events++;
+            $events[] = $event['b'];
             $recorded .= $event['b'];
         }
         $this->assertGreaterThan(0, $chunks, 'the tap must see the run\'s output');
-        $this->assertSame($chunks, $events, 'one cassette output event per tap chunk: no second write, no split, no drop');
+        $this->assertSame($chunks, \count($events), 'one cassette output event per tap chunk: no second write, no split, no drop');
         $this->assertSame(\strlen($delivered), \strlen($recorded), 'recorded output must equal delivered output');
         $this->assertTrue($recorded === $delivered, 'recorded output must reassemble the delivered bytes exactly');
+
+        return $events;
+    }
+
+    /**
+     * The recorder's CPU cost for these chunks over the reference cost of
+     * JSON-encoding each one as an output event line and fwrite()ing it to
+     * a file. Each chunk goes through both back to back, the order
+     * alternating by chunk and pass, and each side keeps its fastest time
+     * per chunk over {@see self::COST_PASSES} passes, so load that slows the
+     * core slows both sides and a preemption inside one timing is dropped.
+     *
+     * @param list<string> $chunks
+     * @param (\Closure(RecorderContract): RecorderContract)|null $wrap
+     *        decorates the recorder under test (the gate's own self-test)
+     */
+    private static function recorderCostRatio(array $chunks, ?\Closure $wrap = null): float
+    {
+        $recorderPath = \tempnam(\sys_get_temp_dir(), 'shirley-cost-rec-');
+        $referencePath = \tempnam(\sys_get_temp_dir(), 'shirley-cost-ref-');
+        if ($recorderPath === false || $referencePath === false) {
+            throw new \RuntimeException('cannot create the cost-ratio scratch files');
+        }
+        $reference = null;
+        $recorder = null;
+        try {
+            $recorder = Recorder::open($recorderPath);
+            $target = $wrap === null ? $recorder : $wrap($recorder);
+            $reference = \fopen($referencePath, 'wb');
+            if ($reference === false) {
+                throw new \RuntimeException("cannot open {$referencePath}");
+            }
+            $t0 = \microtime(true);
+            $recorderNs = \array_fill(0, \count($chunks), \PHP_INT_MAX);
+            $referenceNs = $recorderNs;
+            for ($pass = 0; $pass < self::COST_PASSES; $pass++) {
+                foreach ($chunks as $i => $chunk) {
+                    $recorderFirst = ($i + $pass) % 2 === 0;
+                    for ($side = 0; $side < 2; $side++) {
+                        if ($recorderFirst === ($side === 0)) {
+                            $start = \hrtime(true);
+                            $target->recordOutput($chunk);
+                            $recorderNs[$i] = \min($recorderNs[$i], \hrtime(true) - $start);
+                        } else {
+                            $start = \hrtime(true);
+                            \fwrite($reference, \json_encode(
+                                ['t' => \round(\microtime(true) - $t0, 3), 'k' => 'output', 'b' => $chunk],
+                                \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE,
+                            ) . "\n");
+                            $referenceNs[$i] = \min($referenceNs[$i], \hrtime(true) - $start);
+                        }
+                    }
+                }
+            }
+
+            return \array_sum($recorderNs) / \max(1, \array_sum($referenceNs));
+        } finally {
+            $recorder?->close();
+            if (\is_resource($reference)) {
+                \fclose($reference);
+            }
+            @\unlink($recorderPath);
+            @\unlink($referencePath);
+        }
+    }
+
+    /** @param non-empty-list<float> $values */
+    private static function median(array $values): float
+    {
+        \sort($values);
+        $mid = \intdiv(\count($values), 2);
+
+        return \count($values) % 2 === 0 ? ($values[$mid - 1] + $values[$mid]) / 2 : $values[$mid];
     }
 }
