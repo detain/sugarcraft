@@ -77,6 +77,12 @@ final class ColourGateTest extends TestCase
             'TERM screen-256color'    => [['TERM' => 'screen-256color'], ColorProfile::Ansi256],
             'TERM xterm-256color'     => [['TERM' => 'xterm-256color'], ColorProfile::Ansi256],
             // The chain keeps the 16-colour tier for vt100/vt220 (CP-10); the local ladder that said Ascii is gone (P1-10a).
+            // Dated triage note (2026-12-11): an Ascii answer here means the
+            // INSTALLED sugar-core predates the CP-22 delegation to the
+            // DetectionChain (the deleted local ladder had no vt tier) — a
+            // drifted vendor tree, not a broken promise. Refresh linked
+            // vendors (scripts/refresh-deps.php --mode=linked) first; CI
+            // installs the chain and runs this leg green.
             'TERM vt100 keeps 16 colours' => [['TERM' => 'vt100'], ColorProfile::Ansi],
             'TERM linux console'      => [['TERM' => 'linux'], ColorProfile::Ansi],
             'COLORTERM wins over TERM' => [['TERM' => 'screen', 'COLORTERM' => '24bit'], ColorProfile::TrueColor],
