@@ -638,9 +638,11 @@ switched back afterwards, so a reader that has stopped reading cannot
 hold `run()` past the deadline. Bytes still undelivered at the deadline,
 or refused by a write error such as EPIPE, are dropped and counted:
 `PosixPump::droppedBytes()` and `ReactPump::droppedBytes()` report the
-count for the last run. Every byte read from the master is either
-delivered or counted, so with a recorder attached, recorded output equals
-delivered plus dropped.
+count for the last run. `MultiPump::readBytes()` and
+`MultiPump::droppedBytes()` carry the same accounting over the pump's
+lifetime rather than the last run. Every byte read from the master is
+either delivered or counted, so with a recorder attached, recorded output
+equals delivered plus dropped.
 
 ## Draining a live child, and the exit deadline
 
