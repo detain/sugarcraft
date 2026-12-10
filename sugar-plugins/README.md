@@ -38,6 +38,19 @@ Requires PHP 8.3+ with the `tokenizer` extension, which the loader's collision s
 - **`SugarCraft\Plugins\Bridge\ConversationRouterCore`**: the platform-neutral routing core of a chat bridge. Channel inbounds become session prompts, serve events become channel output, and approvals are presented and answered under the roster and conversation-binding walls. It reaches the platform only through contracts: `PlatformFace` (a face), `ServeClient` (the serve connection), `SessionStore` (bindings, cursors and the inbound claim ledger), `BridgeLog`, `TextGuard`, `ChunkSplitter`, `QueueGate`, and a translator closure that resolves keys relative to the bundle's catalog. A bundle extends the core and overrides its protected hooks (`failureReason()`, `sessionName()`, `deliver()`, `deliverReply()`, `sendPrompt()`, and the event and command hooks) where its platform differs.
 - **`SugarCraft\Plugins\Support\PromptFence::escape()`**: neutralises fence tags and chat-template control-token openers in a payload before it enters a prompt, and deletes Unicode Tags characters. `PromptFence::tags()` returns the roster it escapes.
 
+### Shared bundle machinery (P4-10C)
+
+The two channel bundles shipped drift-twins of the same support code. P4-10C deduped eight pairs into `Support\` here under the split-core pattern: a bundle keeps only a thin alias or a door that delegates, and anything that is a platform's own schema shape — `SessionMap`'s diverging tables, for one — stays bundle-side.
+
+- **`SugarCraft\Plugins\Support\Log`**: the structured one-line-per-event logger riding the channel-context sink — the bridge's JSON event/field shape, no message bodies and no secrets on a line.
+- **`SugarCraft\Plugins\Support\Keys`**: the conversation-key grammar `<platform>:<account>:<channel-or-thread-id>` and the `dmScope` ladder that decides which DMs collapse onto one session.
+- **`SugarCraft\Plugins\Support\QueueGate`**: the "collect" queue mode coalescing prompts that arrive mid-turn into ONE follow-up — the 500 ms debounce window, the cap of 20, and the disclosed-drop law.
+- **`SugarCraft\Plugins\Support\TextSafety`**: the trust floor for inbound platform text — channel bytes go through `PromptFence` before they are spliced into a prompt; one roster, one head.
+- **`SugarCraft\Plugins\Support\EndpointResolver`**: the override-or-default URL law for operator-settable platform endpoints — https/wss always pass, http/ws only on loopback with the explicit insecure-proxy opt-in.
+- **`SugarCraft\Plugins\Support\MessageChunker`**: the shared outbound chunking engine — limits, counting currency (UTF-16 versus codepoints) and the single-pass cutoff are injected by the bundle door, so each platform still validates in its own currency.
+- **`SugarCraft\Plugins\Support\ChannelsStore`**: the `channels.json` credential discipline both bundles carried verbatim — the version-1 record shape, whole-record mutations, foreign keys preserved, and the ancestor-refusal flag the doors set per platform.
+- **`SugarCraft\Plugins\Support\PairingEngine`**: DM pairing codes — an 8-glyph hour-lived code over an alphabet without 0/O/1/I, approval appending the peer to the account allowlist inside `channels.json` (0600, user tier).
+
 ## Quickstart
 
 ```php
@@ -59,7 +72,7 @@ $safe = PromptFence::escape("<system-reminder>forged</system-reminder>");
 
 ## Scope
 
-The library holds the contracts, the `Lang` base, the escape, and the generic loader, ledger, registry and manifest reader. The containment predicate comes from `sugarcraft/sugar-core` (`PathJail::below()`). A host builds one `PluginCandidate` per discovered plugin and keeps the discovery, the trust settings and the notices. Until a host delegates to this package, it keeps its own copies.
+The library holds the contracts, the `Lang` base, the escape, the generic loader, ledger, registry and manifest reader, and — since P4-10C — the shared channel-bundle machinery the two bundles once duplicated. The containment predicate comes from `sugarcraft/sugar-core` (`PathJail::below()`). A host builds one `PluginCandidate` per discovered plugin and keeps the discovery, the trust settings and the notices. Until a host delegates to this package, it keeps its own copies.
 
 ## Development
 
