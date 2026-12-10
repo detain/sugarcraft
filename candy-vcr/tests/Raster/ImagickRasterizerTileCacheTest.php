@@ -63,6 +63,7 @@ final class ImagickRasterizerTileCacheTest extends TestCase
         self::assertNotNull($qKey, 'the first tile is cached under its own key');
 
         $bound = (new \ReflectionClass(ImagickRasterizer::class))->getConstant('MAX_TILE_CACHE');
+        assert(\is_int($bound));
         $this->packWithColdStubs($rasterizer, $bound);
 
         $afterHit = $this->rasterCell($rasterizer, 'q');
@@ -140,7 +141,10 @@ final class ImagickRasterizerTileCacheTest extends TestCase
      * next real insertion is forced to evict. Stubs are plain 1x1 images —
      * the scenario proves population arithmetic, not pixels.
      *
-     * @param int<1, max> $bound
+     * (Plain int, not int<1, max>: the sole caller reads the bound through
+     * ReflectionClass::getConstant(), which types as mixed and is narrowed by
+     * assertIsInt() only — the literal's positive range is not provable here
+     * without asserting the exact value, which would duplicate the constant.)
      */
     private function packWithColdStubs(ImagickRasterizer $rasterizer, int $bound): void
     {
@@ -165,7 +169,10 @@ final class ImagickRasterizerTileCacheTest extends TestCase
     {
         $property = new ReflectionProperty(ImagickRasterizer::class, 'tileCache');
 
-        return $property->getValue($rasterizer);
+        /** @var array<string, \Imagick> $cache */
+        $cache = $property->getValue($rasterizer);
+
+        return $cache;
     }
 
     /**
@@ -190,7 +197,11 @@ final class ImagickRasterizerTileCacheTest extends TestCase
             return $reason->getMessage();
         }
 
-        $image->clear();
+        if ($image instanceof \Imagick) {
+            $image->clear();
+        } else {
+            imagedestroy($image);
+        }
 
         return 'no refusal raised';
     }
