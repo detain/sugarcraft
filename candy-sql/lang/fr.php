@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'nommez la table cible — échap annule',
     'status.export_failed' => 'échec de l\'export : {message}',
     'status.exported' => '{count} lignes exportées vers {path}',
+    'status.export_nothing' => 'rien à exporter — exécutez une requête ou choisissez une table d\'abord',
     'status.import_failed' => 'échec de l\'import : {message}',
     'status.imported' => '{path} importé dans {table}',
     'status.history' => 'historique {pos}/{count}',

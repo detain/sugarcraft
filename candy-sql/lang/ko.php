@@ -129,6 +129,7 @@ return [
     'status.table_required' => '대상 테이블 이름을 입력하세요 — Esc 취소',
     'status.export_failed' => '내보내기 실패: {message}',
     'status.exported' => '{count}개 행을 {path}(으)로 내보냈습니다',
+    'status.export_nothing' => '내보낼 항목이 없습니다 — 쿼리를 실행하거나 테이블을 먼저 선택하세요',
     'status.import_failed' => '가져오기 실패: {message}',
     'status.imported' => '{path}을(를) {table}(으)로 가져왔습니다',
     'status.history' => '기록 {pos}/{count}',

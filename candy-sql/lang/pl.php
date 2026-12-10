@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'podaj tabelę docelową — esc anuluje',
     'status.export_failed' => 'eksport nie powiódł się: {message}',
     'status.exported' => 'wyeksportowano {count} wierszy do {path}',
+    'status.export_nothing' => 'nie ma czego eksportować — najpierw wykonaj zapytanie lub wybierz tabelę',
     'status.import_failed' => 'import nie powiódł się: {message}',
     'status.imported' => 'zaimportowano {path} do {table}',
     'status.history' => 'historia {pos}/{count}',

@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'zadejte cílovou tabulku — esc zruší',
     'status.export_failed' => 'export selhal: {message}',
     'status.exported' => 'exportováno {count} řádků do {path}',
+    'status.export_nothing' => 'nic k exportu — nejprve spusťte dotaz nebo vyberte tabulku',
     'status.import_failed' => 'import selhal: {message}',
     'status.imported' => '{path} importován do {table}',
     'status.history' => 'historie {pos}/{count}',

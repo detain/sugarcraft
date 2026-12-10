@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'hedef tabloyu adlandırın — esc iptal eder',
     'status.export_failed' => 'dışa aktarma başarısız: {message}',
     'status.exported' => '{count} satır {path} dosyasına aktarıldı',
+    'status.export_nothing' => 'dışa aktarılacak bir şey yok — önce bir sorgu çalıştırın veya bir tablo seçin',
     'status.import_failed' => 'içe aktarma başarısız: {message}',
     'status.imported' => '{path}, {table} tablosuna aktarıldı',
     'status.history' => 'geçmiş {pos}/{count}',

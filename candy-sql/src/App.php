@@ -835,7 +835,17 @@ final class App implements Model
     private function doExport(string $path): array
     {
         $rows = $this->browse->rows;
-        $columns = $rows === [] ? [] : array_map('strval', array_keys((array) $rows[0]));
+        if ($rows === []) {
+            // P4-5: the result can empty AFTER the line opened — an async
+            // query error landing mid-typing stores rows = [] (the
+            // applyQueryRows error arm). Refuse at the confirm arm instead
+            // of writing a headerless empty file and claiming zero rows.
+            return [$this->mutate([
+                'io' => $this->io->closed(),
+                'ui' => $this->ui->withError(null)->withStatus(Lang::t('status.export_nothing')),
+            ]), null];
+        }
+        $columns = array_map('strval', array_keys((array) $rows[0]));
         try {
             (new CsvExporter($this->connection->db))->exportReportResults($path, $columns, $rows);
         } catch (\RuntimeException | \PDOException $e) {

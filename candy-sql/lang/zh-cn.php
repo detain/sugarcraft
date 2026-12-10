@@ -129,6 +129,7 @@ return [
     'status.table_required' => '请输入目标表名 — Esc 取消',
     'status.export_failed' => '导出失败：{message}',
     'status.exported' => '已导出 {count} 行到 {path}',
+    'status.export_nothing' => '没有可导出的内容——请先运行查询或选择表',
     'status.import_failed' => '导入失败：{message}',
     'status.imported' => '已将 {path} 导入 {table}',
     'status.history' => '历史 {pos}/{count}',

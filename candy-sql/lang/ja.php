@@ -129,6 +129,7 @@ return [
     'status.table_required' => '対象テーブル名を入力 — Esc で中止',
     'status.export_failed' => 'エクスポートに失敗しました: {message}',
     'status.exported' => '{count} 行を {path} にエクスポートしました',
+    'status.export_nothing' => 'エクスポートするものがありません — 先にクエリを実行するかテーブルを選択してください',
     'status.import_failed' => 'インポートに失敗しました: {message}',
     'status.imported' => '{path} を {table} にインポートしました',
     'status.history' => '履歴 {pos}/{count}',

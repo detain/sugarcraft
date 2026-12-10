@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'укажите целевую таблицу — esc отменяет',
     'status.export_failed' => 'экспорт не удался: {message}',
     'status.exported' => 'экспортировано строк: {count} в {path}',
+    'status.export_nothing' => 'нечего экспортировать — сначала выполните запрос или выберите таблицу',
     'status.import_failed' => 'импорт не удался: {message}',
     'status.imported' => '{path} импортирован в {table}',
     'status.history' => 'история {pos}/{count}',

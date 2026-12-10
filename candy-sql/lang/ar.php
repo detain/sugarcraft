@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'حدّد الجدول الهدف — Esc للإلغاء',
     'status.export_failed' => 'فشل التصدير: {message}',
     'status.exported' => 'تم تصدير {count} صف إلى {path}',
+    'status.export_nothing' => 'لا شيء للتصدير — شغّل استعلامًا أو اختر جدولًا أولًا',
     'status.import_failed' => 'فشل الاستيراد: {message}',
     'status.imported' => 'تم استيراد {path} إلى {table}',
     'status.history' => 'السجل {pos}/{count}',

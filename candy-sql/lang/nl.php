@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'geef de doeltabel op — esc annuleert',
     'status.export_failed' => 'exporteren mislukt: {message}',
     'status.exported' => '{count} rijen geëxporteerd naar {path}',
+    'status.export_nothing' => 'niets om te exporteren — voer eerst een query uit of kies een tabel',
     'status.import_failed' => 'importeren mislukt: {message}',
     'status.imported' => '{path} geïmporteerd in {table}',
     'status.history' => 'geschiedenis {pos}/{count}',

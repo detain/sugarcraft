@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'indique la tabla de destino — esc cancela',
     'status.export_failed' => 'falló la exportación: {message}',
     'status.exported' => '{count} filas exportadas a {path}',
+    'status.export_nothing' => 'nada que exportar — ejecute una consulta o elija una tabla primero',
     'status.import_failed' => 'falló la importación: {message}',
     'status.imported' => '{path} importado en {table}',
     'status.history' => 'historial {pos}/{count}',

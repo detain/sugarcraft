@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'Zieltabelle benennen — Esc bricht ab',
     'status.export_failed' => 'Export fehlgeschlagen: {message}',
     'status.exported' => '{count} Zeilen nach {path} exportiert',
+    'status.export_nothing' => 'nichts zu exportieren — zuerst eine Abfrage ausführen oder eine Tabelle wählen',
     'status.import_failed' => 'Import fehlgeschlagen: {message}',
     'status.imported' => '{path} in {table} importiert',
     'status.history' => 'Verlauf {pos}/{count}',

@@ -129,6 +129,7 @@ return [
     'status.table_required' => 'name the target table — esc cancels',
     'status.export_failed' => 'export failed: {message}',
     'status.exported' => 'exported {count} rows to {path}',
+    'status.export_nothing' => 'nothing to export — run a query or pick a table first',
     'status.import_failed' => 'import failed: {message}',
     'status.imported' => 'imported {path} into {table}',
     'status.history' => 'history {pos}/{count}',
