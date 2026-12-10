@@ -12,7 +12,10 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
+use SugarCraft\QuickPick\Item;
+use SugarCraft\QuickPick\QuickPick;
 
+use function array_map;
 use function count;
 use function mb_str_split;
 use function mb_stripos;
@@ -49,6 +52,12 @@ use function str_pad;
  * S-X06 (2026-11-13): this class's with*() methods hand-carry their constructor
  * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
  * its guard live in tests/Support/MutateDriftGuardTest.php.
+ *
+ * CC2-PICKERS (plan :202): the filter machinery is sugar-quickpick — rows
+ * ride as {@see MessageRowItem}s walked by the engine's predicate, while
+ * this class keeps the visible rules (unanchored containment, newest-first
+ * rank, wrapping highlight) pinned in tests/Tui/PickerParityPinsTest.php.
+ * The reported row shapes are the same contract the host reads.
  */
 final class MessagePicker
 {
@@ -60,13 +69,16 @@ final class MessagePicker
 
     /**
      * @param list<array{stepsBack: int, prompt: string}> $rows newest-first, each with its rewind position
-     * @param list<array{stepsBack: int, prompt: string}> $matches last derived hit list (render/window only)
+     * @param QuickPick $pick the hit-list backing: every row as a
+     *   {@see MessageRowItem}, filtered by the current query through
+     *   sugar-quickpick's engine. The lib's own filter text is
+     *   deliberately never used — see engine().
      */
     private function __construct(
         private readonly array $rows,
         private readonly string $query,
         private readonly int $selected,
-        private readonly array $matches,
+        private readonly QuickPick $pick,
     ) {
     }
 
@@ -85,7 +97,29 @@ final class MessagePicker
             $stepsBack++;
         }
 
-        return new self($rows, '', 0, []);
+        return new self($rows, '', 0, self::engine($rows, ''));
+    }
+
+    /**
+     * The CC2-PICKERS (plan :202) engine behind the hit list, the same
+     * shape {@see \SugarCraft\Code\Tui\HistorySearch} settled on: rows ride
+     * as items and the CURRENT query walks them through the predicate,
+     * while the lib's own filter text stays empty so neither
+     * MAX_FILTER_LENGTH nor the anchored substring path ever engages
+     * (recency stays the rank: containment anywhere, newest first). The
+     * wrapping highlight stays here too — quickpick's cursor clamps.
+     *
+     * @param list<array{stepsBack: int, prompt: string}> $rows
+     */
+    private static function engine(array $rows, string $query): QuickPick
+    {
+        $items = array_map(
+            static fn (array $row): MessageRowItem => new MessageRowItem((int) $row['stepsBack'], (string) $row['prompt']),
+            $rows,
+        );
+
+        return QuickPick::new($items)
+            ->withFilterFn(static fn (Item $item): bool => $query === '' || mb_stripos($item->value(), $query) !== false);
     }
 
     public function query(): string
@@ -107,11 +141,14 @@ final class MessagePicker
     /** @return list<array{stepsBack: int, prompt: string}> the filter result, newest-first */
     public function matches(): array
     {
-        if ($this->matches !== []) {
-            return $this->matches;
+        $hits = [];
+        foreach ($this->pick->items() as $item) {
+            if ($item instanceof MessageRowItem) {
+                $hits[] = $item->row();
+            }
         }
 
-        return $this->computeMatches();
+        return $hits;
     }
 
     /** The highlighted row, or null when there is nothing to highlight. */
@@ -227,27 +264,10 @@ final class MessagePicker
         return $stepsBack === null ? [$this, null] : [$this, MessagePickerAction::accept($stepsBack)];
     }
 
-    /** @return list<array{stepsBack: int, prompt: string}> */
-    private function computeMatches(): array
-    {
-        if ($this->query === '') {
-            return $this->rows;
-        }
-
-        $hits = [];
-        foreach ($this->rows as $row) {
-            if (mb_stripos($row['prompt'], $this->query) !== false) {
-                $hits[] = $row;
-            }
-        }
-
-        return $hits;
-    }
-
-    /** Re-derive matches for a new query: the highlight restarts at the top. */
+    /** Re-derive the engine for a new query: the highlight restarts at the top. */
     private function withQuery(string $query): self
     {
-        return new self($this->rows, $query, 0, []);
+        return new self($this->rows, $query, 0, self::engine($this->rows, $query));
     }
 
     /** Move the highlight with wrap; vacuous on an empty hit list. */
@@ -258,7 +278,7 @@ final class MessagePicker
             return $this;
         }
 
-        return new self($this->rows, $this->query, (($index % $count) + $count) % $count, $this->matches());
+        return new self($this->rows, $this->query, (($index % $count) + $count) % $count, $this->pick);
     }
 
     /**
