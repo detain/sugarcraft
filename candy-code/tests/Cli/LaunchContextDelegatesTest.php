@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\LaunchOverrides;
 use SugarCraft\Code\Cli\ServiceMemoShelf;
+use SugarCraft\Code\Cli\SkipAnnounceLedger;
 use SugarCraft\Code\Cli\TrustPolicyLedger;
 
 /**
@@ -30,8 +31,9 @@ use SugarCraft\Code\Cli\TrustPolicyLedger;
  * THE FAMILY-A ROUNDTRIPS REST WHAT THEY TOUCHED through the public writers
  * (snapshot, write, assert, finally-restore) — these stores are live
  * process state other tests read (since D22: family A
- * rides the process's {@see LaunchOverrides} holder and family B its
- * {@see ServiceMemoShelf}, plan :250), and this file has no
+ * rides the process's {@see LaunchOverrides} holder, family B its
+ * {@see ServiceMemoShelf} and family C its {@see SkipAnnounceLedger} (L4),
+ * plan :250), and this file has no
  * licence to leave a probe value behind. The shutdown managers are NEVER invoked: they arm real
  * signal/pcntl hooks; existence, visibility, and signature equality are the
  * whole of what a delegate owes.
@@ -167,56 +169,20 @@ final class LaunchContextDelegatesTest extends TestCase
         self::assertSame('void', (string) $old->getReturnType());
     }
 
-    /**
-     * Family C — the memoised stores. Their props stay private
-     * process-global statics on LaunchContext (the sentence this provider
-     * exists to police), because their memos span objects and must survive a
-     * root re-mint. FAMILY A LEFT THIS PROVIDER AT THE D22 SPLIT (plan
-     * :250); FAMILY B (service memos) LEFT IT AT D22-L2 (same row): the
-     * fifteen pid-memo props are not statics at all any more — they ride
-     * the process's injected {@see ServiceMemoShelf} behind one static
-     * slot, and
-     * {@see self::testAFamilyAStoreLivesOnTheHolderBehindTheStaticDoor()}
-     * polices their NEW shape instead. FAMILY D (trust/policy freezes) LEFT
-     * IT AT D22-L3 (same row): the fourteen region statics plus the E-latch
-     * are not statics at all any more — they ride the process's injected
-     * {@see TrustPolicyLedger} behind one static slot, and
-     * {@see self::testAFamilyDStoreLivesOnTheLedgerBehindTheStaticDoor()}
-     * polices their NEW shape instead.
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function migratedStores(): iterable
-    {
-        foreach ([
-            // family C — skip/frontmatter report ledgers
-            'skillSkips', 'reportedSkillSkips', 'reportedMemorySkips', 'commandSkips', 'reportedCommandSkips',
-            'commandOverrides', 'reportedCommandOverrides', 'ignoredFrontmatter', 'reportedIgnoredFrontmatter',
-        ] as $name) {
-            yield $name => [$name];
-        }
-    }
-
-    /**
-     * @dataProvider migratedStores
-     */
-    public function testAMigratedStoreLivesPrivatelyOnLaunchContextAndNotOnBootstrap(string $name): void
-    {
-        $moved = new ReflectionProperty(LaunchContext::class, $name);
-
-        self::assertTrue($moved->isStatic(), "LaunchContext::\${$name} must stay process-global static");
-        self::assertTrue($moved->isPrivate(), "LaunchContext::\${$name} stayed public in the split — accessors are the surface");
-        self::assertFalse(property_exists(Bootstrap::class, $name),
-            "Bootstrap::\${$name} came BACK after the v4 S1b split; if a store legitimately belongs there, this test "
-            . "and LaunchContext must both lose the row in the same commit");
-    }
+    // migratedStores() — the v4 S1b static mandate — EXITED AT L4
+    // (2026-12-11, plan :250): family C's nine report ledgers were its last
+    // rows, and they now ride {@see SkipAnnounceLedger} behind one static
+    // slot, so no LaunchContext store is a flat static any more. The arm's
+    // job passed to testAFamilyCStoreLivesOnTheLedgerBehindTheStaticDoor()
+    // and testTheFamilyCPropsStayRetiredOnLaunchContext() below; the family
+    // A/B/D exit lines this provider carried are preserved in git history.
 
     /**
      * Family A — the launch-override shelf, ALL FOURTEEN names, context-owned
      * since the D22 split (plan :250). The polarity is the design, not a
-     * widening: these props must NOT be static on LaunchContext (the
-     * memoised families above keep :193's static mandate precisely because
-     * they are not this family), must not be on Bootstrap, and on the holder
+     * widening: these props must NOT be static on LaunchContext (family C held :193's static
+     * mandate until L4; no store here is a flat static any more — plan
+     * :250), must not be on Bootstrap, and on the holder
      * they are private, per-object state.
      *
      * @return array<string, array{0: string}>
@@ -253,9 +219,9 @@ final class LaunchContextDelegatesTest extends TestCase
     /**
      * Family B — the service-memo shelf, ALL FIFTEEN names, shelf-owned
      * since the D22 second leg (plan :250). The polarity is the design,
-     * not a widening: these props must NOT be static on LaunchContext (the
-     * memoised families above keep :193's static mandate precisely because
-     * they are not this family), must not be on Bootstrap, and on the shelf
+     * not a widening: these props must NOT be static on LaunchContext (family C held :193's static
+     * mandate until L4; no store here is a flat static any more — plan
+     * :250), must not be on Bootstrap, and on the shelf
      * they are private, per-object state — process visibility comes from
      * the single static slot {@see LaunchContext::serviceMemos()} resolves,
      * which is what keeps the fork contract intact: a child forked after
@@ -419,6 +385,76 @@ final class LaunchContextDelegatesTest extends TestCase
 
         self::assertSame([], $violations,
             'family D props must stay ledger-owned (D22-L3, plan :250) — a static declaration '
+            . 'resurfaced in LaunchContext.php for: ' . implode(', ', $violations));
+    }
+
+    /**
+     * The nine family-C names — the skip/override/frontmatter report
+     * ledgers. They left the migratedStores() roster at D22-L4 (plan :250):
+     * the props are not statics any more, so the static-mandate arm cannot
+     * speak for them. One entry per prop, so a prop quietly renamed on the
+     * ledger reddens its own row instead of vanishing.
+     */
+    public static function familyCStores(): iterable
+    {
+        foreach ([
+            'skillSkips', 'reportedSkillSkips', 'reportedMemorySkips', 'commandSkips', 'reportedCommandSkips',
+            'commandOverrides', 'reportedCommandOverrides', 'ignoredFrontmatter', 'reportedIgnoredFrontmatter',
+        ] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    /**
+     * Family-C's stores are not statics any more (D22-L4, plan :250). They
+     * live private and per-object on {@see SkipAnnounceLedger}, reached
+     * through the one slot at {@see LaunchContext::skipAnnounce()}. The fork
+     * contract is the same argument families B and D made: the slot holds
+     * ONE object, so a worker forked after the parent collected notices sees
+     * them; child writes after the fork stay child-local (copy-on-write),
+     * and the install door threads the parent's exact instance where a
+     * launch wants the install to precede forking.
+     *
+     * @dataProvider familyCStores
+     */
+    public function testAFamilyCStoreLivesOnTheLedgerBehindTheStaticDoor(string $name): void
+    {
+        self::assertFalse(property_exists(LaunchContext::class, $name),
+            'the ' . $name . ' store left LaunchContext at the D22-L4 split');
+
+        $prop = new ReflectionProperty(SkipAnnounceLedger::class, $name);
+
+        self::assertTrue($prop->isPrivate(), 'the ' . $name . ' store stays private on the ledger');
+        self::assertFalse($prop->isStatic(), 'the ' . $name . ' store rides the object, not the class');
+        self::assertFalse(property_exists(Bootstrap::class, $name),
+            'Bootstrap must not have acquired the ' . $name . ' store either — one home');
+    }
+
+    /**
+     * Resurrection check: a family-C prop declared static on LaunchContext
+     * again would keep every door working while splitting state with the
+     * ledger, so no family-C name may appear as any static declaration in
+     * the file. The slot line itself declares $skipAnnounce, which is none
+     * of these nine — the same false-hit avoidance families A, B and D
+     * noted for $launchOverrides, $serviceMemos and $trustPolicy.
+     */
+    public function testTheFamilyCPropsStayRetiredOnLaunchContext(): void
+    {
+        $source = file_get_contents((new \ReflectionClass(LaunchContext::class))->getFileName());
+        self::assertIsString($source);
+
+        $names = array_keys(iterator_to_array(self::familyCStores()));
+        self::assertCount(9, $names, 'the nine report ledgers — nine to nine');
+
+        $violations = [];
+        foreach ($names as $name) {
+            if (preg_match('/(?:private|protected|public)\s+static\s+(?:\??[\w\\\\]+\s+)?\$' . preg_quote($name, '/') . '\s*[=;]/', $source) === 1) {
+                $violations[] = $name;
+            }
+        }
+
+        self::assertSame([], $violations,
+            'family C props must stay ledger-owned (D22-L4, plan :250) — a static declaration '
             . 'resurfaced in LaunchContext.php for: ' . implode(', ', $violations));
     }
 
