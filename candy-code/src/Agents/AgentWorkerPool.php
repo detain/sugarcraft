@@ -1125,6 +1125,13 @@ final class AgentWorkerPool
             // rebuild that drops it is a lie by omission.
             stallTimeout: $agent->stallTimeout,
             stallRestarts: $agent->stallRestarts,
+            // The P1-6 effort and the C6 toolless flag ride too. Dated
+            // 2026-12-11 (PS-PROBE): a budget-bounded stage silently lost its
+            // declared reasoning effort — the same drop the two notes above
+            // refuse, caught only on a loaded CI leg because the rebuild
+            // branch runs when the budget's remainder is the tighter bound.
+            effort: $agent->effort,
+            toolless: $agent->toolless,
         );
     }
 

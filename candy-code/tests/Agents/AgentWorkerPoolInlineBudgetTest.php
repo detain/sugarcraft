@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Agents\Effort;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\SubAgent;
@@ -118,6 +119,16 @@ final class AgentWorkerPoolInlineBudgetTest extends TestCase
             // S2 ask: distinct from the preset's model 'm' so a copy that
             // fell back to the preset instead of carrying the ask also reddens.
             model: 'stage-model',
+            // The stall ask, the P1-6 effort and the C6 toolless flag, all
+            // distinct from their defaults: this fixture had drifted to
+            // zero-valued copies for these very fields, and the loop below
+            // cannot tell "carried" from "dropped" when both sides compare
+            // equal at the default — the vacuity its own comment warns about
+            // is what hid the effort drop (PS-PROBE, dated 2026-12-11).
+            stallTimeout: 7,
+            stallRestarts: 2,
+            effort: Effort::Medium,
+            toolless: true,
         );
 
         iterator_to_array((new AgentWorkerPool(executor: $executor))->withTimeBudget(30.0)->executeAll([$agent], $this->budgetRequest()), false);
