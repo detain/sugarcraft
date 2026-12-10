@@ -248,7 +248,7 @@ phlix.
 | P5-3 | sugar-ssh-server in-process channel handlers (D14), SftpStub, 11 placeholder translations | lib:sugar-ssh-server | A4, P1-7c-ssh, P1-8c-ssh | L | OPEN |
 | P5-4 | candy-git interactive rebase execution | app:candy-git | P4-6a | L | OPEN |
 | P5-5 | `Cli/LaunchContext.php` 53 statics injected (D22) | cc-5 and cc-2h (candy-code wide) | every CC2-* and CC5-* step | L | OPEN |
-| P5-6 | sugar-testing virtual clock, shared dispatch reducer, bounded frame capture | lib:sugar-testing | none (C8 done) | M | OPEN |
+| P5-6 | sugar-testing virtual clock, shared dispatch reducer, bounded frame capture | lib:sugar-testing | none (C8 done) | M | 🟢 CLOSED-at-60P 2026-12-10 (TESTING-VC r1 APPROVE 0 0 0 1) — VirtualClock+withVirtualClock armed-tick scheduling, DispatchReducer/DispatchFold canonical fold, withFrameCap keep-newest-N + TestResult::droppedFrames; sugar-testing 431T/1278A/0F/0E/2S; consumer migrations deliberately future rows (chain-60P: picks 2f6e537702→4d1b97e45c, 7ea2e973f4→4184df3211, 794062d03a→46c74936e7, bf9738e30f→738f303a64, patch-ids SAME) |
 | P5-7 | sugar-dashboard input model (D6) | lib:sugar-dashboard | P3-12 | L | OPEN |
 
 ### 1i. Phase 6 build-outs (42 steps, all L, lane = lib:<slug>)
