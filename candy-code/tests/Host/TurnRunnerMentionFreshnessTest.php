@@ -34,6 +34,12 @@ use SugarCraft\Code\Workspace\GitRunner;
  * `git add` anywhere — the untracked `--others` listing is exactly the shape
  * a Write, ApplyPatch or Bash creates, so "present after the turn" pins the
  * fresh file's arrival by its untracked-ness.
+ *
+ * Rank 43 (CC4-REST, 2026-12-11): the close no longer only DROPS. A turn that
+ * names its root through start()'s $mentionRoot gets the bounded re-list PAID
+ * AT THE CLOSE itself, so the next `@` answers warm; the rewarm is pinned by
+ * testTheTurnEndRewarmsTheMentionRoot. Without the name the close stays
+ * drop-only — tests 1 through 3 above.
  */
 final class TurnRunnerMentionFreshnessTest extends TestCase
 {
@@ -88,6 +94,52 @@ final class TurnRunnerMentionFreshnessTest extends TestCase
 
         self::assertContains('fresh-note.md', MentionIndex::files($this->root), 'the turn closing re-listed the root');
         self::assertContains('fresh-note.md', array_column(MentionIndex::rank('fresh', $this->root), 'path'), 'and the popup shows it untracked and all');
+    }
+
+    /**
+     * Rank 43: when the turn NAMES its root, the close pays the bounded
+     * re-list itself. The pin inspects the memo directly, BEFORE any files()
+     * call could fill it lazily — that fill is the whole improvement, and it
+     * only exists at close time if complete() prewarms. Drop the prewarm call
+     * (or neuter prewarm itself) and the check right after answer() goes red.
+     * The warm answer then proves its content: the turn's write is in the
+     * listing the close paid for, and a file created after the close stays
+     * invisible to the next `@` — because the close, not the keystroke path,
+     * did the walking.
+     */
+    public function testTheTurnEndRewarmsTheMentionRoot(): void
+    {
+        self::assertContains('early-note.md', MentionIndex::files($this->root));
+
+        $runner = TurnRunner::new();
+        $cancellation = new CancellationSource();
+        $backend = self::singleTurnBackend();
+        $run = $runner->start(
+            backend: $backend,
+            history: [Message::user('write a note')],
+            inbox: new \ArrayObject(),
+            generation: 1,
+            cancellation: $cancellation,
+            mentionRoot: $this->root,
+        );
+        $run();
+
+        \file_put_contents($this->root . '/fresh-note.md', 'written by the turn');
+        $backend->answer(Message::assistant('done'));
+
+        $key = realpath($this->root);
+        $memo = $this->currentFilesMemo();
+        self::assertArrayHasKey($key, $memo, 'the close refilled the listing memo — nothing called files() between the turn-end forget and this probe');
+        self::assertContains('fresh-note.md', $memo[$key], 'and the listing it paid for already holds the turn write');
+
+        \file_put_contents($this->root . '/post-close.md', 'created after the close');
+        self::assertNotContains('post-close.md', MentionIndex::files($this->root), 'the next @ answers warm: the bounded re-list rode the close, not the keystroke path');
+    }
+
+    /** @return array<string, list<string>> */
+    private function currentFilesMemo(): array
+    {
+        return (new \ReflectionProperty(MentionIndex::class, 'filesMemo'))->getValue() ?? [];
     }
 
     /**

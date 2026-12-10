@@ -13416,6 +13416,7 @@ final class Chat implements Model
             // session's event log, rows named by the identity their save keeps.
             transcripts: $next->transcripts(),
             sessionId: $next->currentSessionId,
+            mentionRoot: $this->projectRoot(),
         );
 
         return Cmd::promise($run);

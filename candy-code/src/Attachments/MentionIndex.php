@@ -121,6 +121,27 @@ final class MentionIndex
     }
 
     /**
+     * Fill the listing memo without ranking anything (rank 43, CC4-REST,
+     * 2026-12-11). TurnRunner::complete() calls this at the turn end for the
+     * root the turn named: one process-wide forget per turn end used to leave
+     * the next `@` paying the same bounded re-list as today's first `@` — this
+     * moves that bounded re-list off the keystroke path onto the turn-end
+     * event, where the tree is known to have changed. Idempotent through the
+     * memo: an already-warm root does zero filesystem work. No timers, no
+     * subscriptions (E646-clean): it only ever rides an event that already
+     * exists.
+     */
+    public static function prewarm(string $root): void
+    {
+        $key = realpath($root);
+        if ($key === false || !is_dir($key)) {
+            return;
+        }
+
+        self::listingOf($key);
+    }
+
+    /**
      * The memoized listing for an ALREADY-RESOLVED root — the shared tail of
      * files() and rank(). Split out so the per-keystroke hot path resolves
      * realpath() exactly once per call (n09: rank() used to pay it twice,

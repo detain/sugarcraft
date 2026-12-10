@@ -15,6 +15,7 @@ use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\ObservesReasoning;
 use SugarCraft\Code\App\BackendToolEventsMsg;
 use SugarCraft\Code\Attachments\MentionIndex;
+use SugarCraft\Code\Attachments\WorkspaceWalk;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\ContextCategories;
@@ -371,6 +372,9 @@ final class TurnRunner
      *        log is written and its rows named; null records nothing durable
      * @param string|null $sessionId the session this turn belongs to, captured
      *        now so a session switch mid-turn cannot re-home its events
+     * @param string|null $mentionRoot the root the `@` popup indexes; a turn
+     *        that names it gets its index rewarm at the close (rank 43,
+     *        CC4-REST, 2026-12-11); null leaves the close drop-only
      */
     public function start(
         Backend $backend,
@@ -385,6 +389,7 @@ final class TurnRunner
         ?AgentManager $agentManager = null,
         ?TranscriptStore $transcripts = null,
         ?string $sessionId = null,
+        ?string $mentionRoot = null,
     ): \Closure {
         // E199's wiring seam: ONE DISPATCH, ONE BUDGET. A tool-continuation
         // re-enters here and re-opens the budget, which is the rhythm
@@ -402,7 +407,7 @@ final class TurnRunner
         // finished report gets read.
         $agentManager?->clearProjectedSubAgents();
 
-        $this->open($cancellation, $history, $transcripts, $sessionId);
+        $this->open($cancellation, $history, $transcripts, $sessionId, $mentionRoot);
 
         // Only the rows the model may see (audit 15b-03): command echoes and
         // their output, notices and error strings live in the same list for
@@ -1005,17 +1010,24 @@ final class TurnRunner
      * to the popup — and to the web `@` list, which answers through the same
      * memo — until the process restarted. It runs before the early returns
      * because a cancelled or failed turn's tools ran too, and what they wrote
-     * deserves to show at the next `@` just the same. One process-wide
-     * forget per turn end leaves the next `@` paying the same bounded
-     * re-list as today's first `@`.
+     * deserves to show at the next `@` just the same. The forget stays the
+     * first act; since CC4-REST (2026-12-11, rank 43) a close also DROPS the
+     * {@see WorkspaceWalk} memo alongside it (the same turn-end refresh seam
+     * the walk's own docblock advertises), and a turn that named its root
+     * through start()'s $mentionRoot now has that bounded re-list PAID AT THE
+     * CLOSE via {@see MentionIndex::prewarm()} — so the next `@` answers warm
+     * instead of paying the first-`@` cost the paragraph above describes.
      *
      * @internal the settle calls this; a caller reaches it through {@see completeParked()}
      */
     public function complete(?CancellationSource $turn, Message $reply, bool $failed = false): void
     {
-        MentionIndex::forget();
-
         $state = $this->state($turn);
+        MentionIndex::forget();
+        WorkspaceWalk::forget();
+        if ($state !== null && is_string($state['mentionRoot'] ?? null)) {
+            MentionIndex::prewarm($state['mentionRoot']);
+        }
         if ($state === null) {
             return;
         }
@@ -1084,12 +1096,14 @@ final class TurnRunner
 
     /**
      * @param list<Message> $history
+     * @param string|null $mentionRoot the root to rewarm when this turn closes
      */
-    private function open(CancellationSource $turn, array $history, ?TranscriptStore $transcripts, ?string $sessionId): void
+    private function open(CancellationSource $turn, array $history, ?TranscriptStore $transcripts, ?string $sessionId, ?string $mentionRoot): void
     {
         $state = [
             'turnId' => 't_' . bin2hex(random_bytes(8)),
             'sessionId' => $sessionId,
+            'mentionRoot' => $mentionRoot,
             'transcripts' => $sessionId !== null && $transcripts?->persists() === true ? $transcripts : null,
             'spendCapped' => false,
             'parked' => null,
@@ -1115,7 +1129,7 @@ final class TurnRunner
     }
 
     /**
-     * @return array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}|null
+     * @return array{turnId: string, sessionId: ?string, mentionRoot: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}|null
      */
     private function state(?CancellationSource $turn): ?array
     {
