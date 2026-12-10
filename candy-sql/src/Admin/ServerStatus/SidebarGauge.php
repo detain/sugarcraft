@@ -6,8 +6,8 @@ namespace SugarCraft\Sql\Admin\ServerStatus;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\Threshold;
-use SugarCraft\Dashboard\Plot\Chart\Gauge;
+use SugarCraft\Charts\Plot\Foundation\Threshold;
+use SugarCraft\Charts\Plot\Chart\Gauge;
 use SugarCraft\Sql\Lang;
 
 /**

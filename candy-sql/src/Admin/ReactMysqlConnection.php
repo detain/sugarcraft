@@ -142,7 +142,13 @@ final class ReactMysqlConnection implements AsyncConnection
         // share the $killed flag, and the deadline-only client retirement is
         // gated by $userCancel below.
         $killed = false;
-        $userCancel = false;
+        // Boxed, not a by-ref bool: the deadline hook below READS this flag and
+        // the cancel hook further down WRITES it — two different closures.
+        // A shared object keeps the pairing explicit and type-stable across the
+        // closures (a by-ref scalar's write is invisible to the reader's scope).
+        $userCancel = new class {
+            public bool $fired = false;
+        };
         $kill = function () use (&$killed): void {
             if ($killed) {
                 return;
@@ -151,9 +157,9 @@ final class ReactMysqlConnection implements AsyncConnection
             $this->killQueryOnServer();
         };
 
-        $timed = QueryTimeout::wrap($promise, $this->queryTimeout, $this->loop, function () use ($kill, &$userCancel): void {
+        $timed = QueryTimeout::wrap($promise, $this->queryTimeout, $this->loop, function () use ($kill, $userCancel): void {
             $kill();
-            if (!$userCancel) {
+            if (!$userCancel->fired) {
                 // admindata-015: the deadline fired precisely because the leg is
                 // not settling — react/mysql keeps the queued command and its
                 // buffered rows pending on this client forever (one wedged leg per
@@ -166,8 +172,8 @@ final class ReactMysqlConnection implements AsyncConnection
             }
         });
 
-        return CancellableQuery::wrap($timed, $cancellation, function () use ($kill, &$userCancel): void {
-            $userCancel = true;
+        return CancellableQuery::wrap($timed, $cancellation, function () use ($kill, $userCancel): void {
+            $userCancel->fired = true;
             $kill();
         });
     }

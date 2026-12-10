@@ -14,9 +14,11 @@ use PHPUnit\Framework\TestCase;
  * byte-identical twin copies of the canonical sugar-charts classes (each differs
  * only on the namespace line), and the dashboard family is scheduled for shim
  * fusion in a later wave. This guard pins the seat files onto the canonical
- * names so a regression back to the twin copies goes red, and it rosters the
- * one known remaining dashboard import (SidebarGauge) so the future fusion wave
- * must update this file consciously rather than drift silently.
+ * names so a regression back to the twin copies goes red. The SidebarGauge
+ * exception fused on 2026-12-11 (FIX-PHPSTAN wave: phpstan shim-blindness cure
+ * pointed it, with MeterCell and MultiSeriesCell, at the canonical
+ * sugar-charts classes), so the roster below is empty by design and kept as
+ * the fail-closed tripwire for any re-introduced twin import.
  *
  * Mirrors the GetAliasWindow-style dated fail-closed census pattern
  * (sugar-charts/tests/GetAliasWindowTest.php, 2d4c8f883c).
@@ -36,14 +38,13 @@ final class ServerStatusChartsCanonicalTest extends TestCase
     ];
 
     /**
-     * Known remaining dashboard import outside this seat (P3-11c-sql covers the
-     * MetricsColumn graph family only; the sidebar gauge rides the dashboard
-     * fusion wave). Rostered so the guard fails if it is fused without a
-     * conscious update here.
+     * Dashboard twin imports outside SEAT_FILES. EMPTY as of the 2026-12-11
+     * FIX-PHPSTAN fusion wave (SidebarGauge/MeterCell/MultiSeriesCell all
+     * point at canonical sugar-charts classes now). Kept as a fail-closed
+     * roster: a non-empty entry means a twin import exists that this guard
+     * must consciously adjudicate.
      */
-    private const KNOWN_REMAINING_TWIN_IMPORTS = [
-        'SidebarGauge.php' => 'use SugarCraft\Dashboard\Plot\Chart\Gauge;',
-    ];
+    private const KNOWN_REMAINING_TWIN_IMPORTS = [];
 
     public function testMetricsColumnNamesTheCanonicalChartsGauge(): void
     {
@@ -68,8 +69,12 @@ final class ServerStatusChartsCanonicalTest extends TestCase
         }
     }
 
-    public function testTheSidebarGaugeExceptionIsRosteredWhileItStillNeedsFusion(): void
+    public function testNoDashboardTwinImportsRemainOutsideTheSeatRoster(): void
     {
+        $this->assertSame([], self::KNOWN_REMAINING_TWIN_IMPORTS,
+            'The exception roster must stay empty: a new dashboard twin import appeared '
+            . 'outside SEAT_FILES — fuse it to sugar-charts or pin it here consciously.');
+
         foreach (self::KNOWN_REMAINING_TWIN_IMPORTS as $file => $import) {
             $source = $this->readSource($file);
             $this->assertStringContainsString($import, $source, sprintf(

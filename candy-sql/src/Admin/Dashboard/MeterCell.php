@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Sql\Admin\Dashboard;
 
-use SugarCraft\Dashboard\Plot\Chart\Donut;
-use SugarCraft\Dashboard\Plot\Chart\Gauge;
-use SugarCraft\Dashboard\Plot\Chart\Meter;
+use SugarCraft\Charts\Plot\Chart\Donut;
+use SugarCraft\Charts\Plot\Chart\Gauge;
+use SugarCraft\Charts\Plot\Chart\Meter;
 use SugarCraft\Core\Util\Color;
 
 /**
