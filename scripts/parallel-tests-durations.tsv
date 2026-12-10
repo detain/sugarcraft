@@ -1453,6 +1453,7 @@ candy-code/tests/MCP/GitMcpServerTest.php	0.014	27
 candy-code/tests/Chat/BareMcpAuthWordBoundaryTest.php	0.014	8
 candy-code/tests/Providers/OpenAIProviderTest.php	0.014	48
 candy-code/tests/App/MenuCommandDraftPreservationTest.php	0.014	12
+candy-code/tests/Tui/PickerParityPinsTest.php	0.013	12
 candy-code/tests/Renderer/BidiOverrideFrameTest.php	0.013	7
 candy-code/tests/Renderer/PermissionModalWrapTest.php	0.013	22
 candy-code/tests/MCP/SseMcpServerServerRequestTest.php	0.013	5
