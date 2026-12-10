@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use SugarCraft\Diff\Patch;
 use SugarCraft\Diff\Reader\UnifiedScan;
 
 /**
@@ -160,13 +161,16 @@ final readonly class DiffViewer
      * The raw patch for just the current hunk (for git apply --cached).
      *
      * Contract (candy-git-073): a diff with no hunks has no patchable
-     * selection, so the result is the empty string. The old behavior
-     * prepended the header to currentHunkLines() — which falls back to
-     * EVERY line when hunkStarts is empty — emitting each header line
-     * twice in a string destined for git apply --cached and the undo
-     * payload. Production survived only because git rejects the
-     * malformed blob with an opaque error; the guard in
-     * App::stageCurrentHunk now refuses it cleanly before that.
+     * selection, so the result is the empty string — the guard stays.
+     * P3-4c-git folds the assembly itself onto Patch: the selection is
+     * re-parsed from the stored rows, so each hunk carries its OWN file
+     * section header instead of the file-leading header the old hand-
+     * rolled prepend bled onto every hunk of a multi-file blob (a
+     * strict improvement; those blobs are read-only navigations, never
+     * staged). Well-formed single-file output is byte-identical. A body
+     * that over-runs its declared counts is trimmed at exhaustion — the
+     * same fail-closed git itself applies — so malformed input yields
+     * stricter bytes than the old line slice did.
      */
     public function currentHunkPatch(): string
     {
@@ -174,9 +178,7 @@ final readonly class DiffViewer
             return '';
         }
 
-        $header = implode("\n", $this->header);
-        $hunk = implode("\n", $this->currentHunkLines());
-        return $header === '' ? $hunk . "\n" : $header . "\n" . $hunk . "\n";
+        return Patch::fromRaw($this->lines)->hunk($this->hunkIndex())->toPatch();
     }
 
     /** 0-based position of the selected hunk within $hunkStarts. */

@@ -44,6 +44,27 @@ final class DiffGrammarCensusTest extends TestCase
         );
     }
 
+    public function testThePatchAssemblyDelegatesToTheLibrarySlice(): void
+    {
+        $source = $this->readTarget('hunkScan');
+
+        $this->assertSame(
+            1,
+            substr_count($source, '->hunk($this->hunkIndex())->toPatch()'),
+            'the hunk selection must ride the library Patch slice',
+        );
+        $this->assertStringNotContainsString(
+            "implode(\"\\n\", \$this->header)",
+            $source,
+            'the retired header-prepend assembly must not regrow',
+        );
+        $this->assertStringNotContainsString(
+            "implode(\"\\n\", \$this->currentHunkLines())",
+            $source,
+            'the retired line-slice assembly must not regrow',
+        );
+    }
+
     private function readTarget(string $key): string
     {
         $file = dirname(__DIR__) . '/' . self::FOLD_TARGETS[$key];

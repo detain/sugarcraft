@@ -92,6 +92,51 @@ final class DiffViewerTest extends TestCase
         $this->assertSame("diff --git a/src/A.php b/src/A.php\n@@ -1,3 +1,4 @@\n-line 1\n+line 1 modified\n context\n", $patch);
     }
 
+    public function testTheSecondFileHunkCarriesItsOwnSectionHeader(): void
+    {
+        $lines = [
+            'diff --git a/src/A.php b/src/A.php',
+            '@@ -1,2 +1,2 @@',
+            '-a1',
+            '+a1x',
+            'diff --git a/src/B.php b/src/B.php',
+            '@@ -1,2 +1,2 @@',
+            '-b1',
+            '+b1x',
+        ];
+
+        $dv = DiffViewer::fromRawDiff('src/B.php', $lines);
+        $dv = $dv->withHunkIndex(1);
+
+        // P3-4c-git fold: the selection is re-parsed through Patch, so the
+        // second file's hunk carries ITS section header. The retired hand-
+        // rolled prepend stamped the blob-leading line onto every hunk.
+        $this->assertSame(
+            "diff --git a/src/B.php b/src/B.php\n@@ -1,2 +1,2 @@\n-b1\n+b1x\n",
+            $dv->currentHunkPatch(),
+        );
+    }
+
+    public function testAHunkThatOverrunsItsDeclaredCountsIsTrimmedFailClosed(): void
+    {
+        $lines = [
+            'diff --git a/src/A.php b/src/A.php',
+            '@@ -1,1 +1,0 @@',
+            '-only old',
+            ' trailing junk',
+        ];
+
+        $dv = DiffViewer::fromRawDiff('src/A.php', $lines);
+
+        // The trailing row claims a side the hunk already exhausted, so
+        // Patch closes the hunk there — the same fail-closed git apply
+        // enforces. The old line slice forwarded the junk verbatim.
+        $this->assertSame(
+            "diff --git a/src/A.php b/src/A.php\n@@ -1,1 +1,0 @@\n-only old\n",
+            $dv->currentHunkPatch(),
+        );
+    }
+
     public function testWithHunkCursorClampsToValidRange(): void
     {
         $lines = [
