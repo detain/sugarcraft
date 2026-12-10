@@ -164,6 +164,8 @@ pub fn strip_str(data: &str) -> StrippedStr<'_>  // Strip ANSI from string
 
 ✅ **Shipped (2026-10/11 waves + 2026-11 review EXEC).** C0/C1 named via `C0C1` tables, controls isolated as their own segments (`tests/C0InTextTest.php`, `tests/C0C1Test.php`), and the full 0x80–0x9F execute/introduce partition pinned by `tests/C1ClassificationSweepTest.php`.
 
+> **ERRATUM 2026-12-10 (chain-60O, ANSI-BULK r1 NIT-1):** C0C1 retired in P4-9e; the name table now lives in sugar-ansi-parser `Codec\ControlNames` — 64-byte identity verified at review; `src/C0C1.php` + `tests/C0C1Test.php` deleted at this weld. Append-only: the history sentence above stands as written.
+
 **Why:** sequin handles 0x00-0x1F (C0) and 0x80-0x9F (C1) control codes. candy-ansi-inspect ignores them.
 
 **Current state:** Control codes pass through as text.
