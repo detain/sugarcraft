@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Kv;
 
 use SugarCraft\Kv\Support\Ttl;
+use SugarCraft\Kv\Support\ValueCipher;
 
 /**
  * SQLite-backed store for one named database.
@@ -37,6 +38,12 @@ use SugarCraft\Kv\Support\Ttl;
  *
  * The database file is a secrets store: it is chmod'ed to 0600 on open,
  * tightening any pre-existing world/group-readable file in place.
+ *
+ * When a ValueCipher is attached the value column additionally rides the
+ * KVENC1: envelope at rest (Support\ValueCipher): sealing happens at the
+ * single set() writer, and every row carrying the envelope shape on read is
+ * opened — or refused loudly — before callers ever see it. A sealed row read
+ * WITHOUT a cipher is a hard error, never a silent echo of envelope bytes.
  */
 final class Database
 {
@@ -55,6 +62,7 @@ final class Database
     private string $name;
     private bool $closed = false;
     private bool $inTransaction = false;
+    private ?ValueCipher $cipher;
 
     /**
      * @param bool $create When false the file MUST already exist: opening a
@@ -62,8 +70,9 @@ final class Database
      *     Read paths pass false so a typo'd "@dbname" cannot litter the data
      *     directory; only writes create.
      */
-    public function __construct(string $path, string $name, bool $create = true)
+    public function __construct(string $path, string $name, bool $create = true, ?ValueCipher $cipher = null)
     {
+        $this->cipher = $cipher;
         // A secrets path must be the file itself, never a pointer at
         // someone else's file: SQLite follows symlinks happily, so a
         // planted link at a database path would redirect every write —
@@ -471,7 +480,7 @@ final class Database
         $row = $result->fetchArray(\SQLITE3_ASSOC);
         $stmt->close();
 
-        return $row ? Entry::fromRow($row) : null;
+        return $row ? Entry::fromRow($this->openRow($row)) : null;
     }
 
     /**
@@ -489,7 +498,7 @@ final class Database
         $row = $result->fetchArray(\SQLITE3_ASSOC);
         $stmt->close();
 
-        return $row ? Entry::fromRow($row) : null;
+        return $row ? Entry::fromRow($this->openRow($row)) : null;
     }
 
     /**
@@ -498,7 +507,9 @@ final class Database
      * @param string $key    Entry key (unique within this database)
      * @param string $value  Stored value form: raw text when $binary is
      *                       false, already-base64 when true (Store::set
-     *                       encodes; this layer stores what it is handed).
+     *                       encodes; this layer stores what it is handed —
+     *                       unless a cipher is attached, and then it seals
+     *                       what it is handed, see self::seal()).
      * @param bool   $binary Whether the value is base64-encoded binary data
      * @param int|null $ttlSeconds If set, entry expires after this many seconds
      */
@@ -543,6 +554,8 @@ final class Database
                modified  = excluded.modified,
                expires_at = excluded.expires_at'
         );
+        $value = $this->seal($key, $value, $binary);
+
         $stmt->bindValue(':key', $key, \SQLITE3_TEXT);
         $stmt->bindValue(':value', $value, \SQLITE3_TEXT);
         $stmt->bindValue(':binary', $binary ? 1 : 0, \SQLITE3_INTEGER);
@@ -632,7 +645,7 @@ final class Database
         $result = $stmt->execute();
 
         while ($row = $result->fetchArray(\SQLITE3_ASSOC)) {
-            $entry = Entry::fromRow($row);
+            $entry = Entry::fromRow($this->openRow($row));
             yield match ($mode) {
                 'keys'   => $entry->key,
                 'values' => $entry->rawValue(),
@@ -871,6 +884,171 @@ final class Database
      * @return mixed The return value of the callback.
      * @throws \Throwable Re-throws any exception from the callback after rollback.
      */
+    /**
+     * Seal one stored value form for the row about to be written.
+     *
+     * Fail-soft by law: a store configured for encryption but momentarily
+     * without a usable secret (no keyring entry, daemon down, ext-openssl
+     * missing) must keep the application working — the row lands in
+     * plaintext and ONE stderr announcement is emitted per process, in the
+     * house quarantine shape. Refusing the write instead would hold the
+     * user's actual task hostage; the announcement is the alarm.
+     */
+    private function seal(string $key, string $value, bool $binary): string
+    {
+        if ($this->cipher === null) {
+            return $value;
+        }
+        try {
+            return $this->cipher->seal($this->name, $key, $value, $binary);
+        } catch (\RuntimeException $e) {
+            $this->announceSealingUnavailable($e->getMessage());
+            return $value;
+        }
+    }
+
+    private function announceSealingUnavailable(string $reason): void
+    {
+        static $announced = false;
+        if ($announced) {
+            return;
+        }
+        $announced = true;
+        \fwrite(STDERR, \sprintf("%s\n", Store::sanitizeForTty(
+            "candy-kv: encrypting values is unavailable ({$reason}); continuing in plaintext."
+        )));
+    }
+
+    /**
+     * Open a row's value in place when it carries the envelope shape.
+     *
+     * Detection law (pinned in tests/SupportValueCipherStoreWiringTest.php):
+     * the envelope prefix is checked on EVERY row regardless of cipher
+     * presence. A sealed row in a store with no cipher is a hard refusal —
+     * never an echo of KVENC1: bytes — mirroring Entry::rawValue()'s
+     * corrupt-base64 doctrine. Non-envelope rows pass through untouched,
+     * byte-identical.
+     *
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private function openRow(array $row): array
+    {
+        $value = (string) $row['value'];
+        if (!ValueCipher::isEnvelope($value)) {
+            return $row;
+        }
+        if ($this->cipher === null) {
+            throw new \RuntimeException(\sprintf(
+                "candy-kv: value for key '%s' in database '%s' is sealed and this store has no encryption configured, so it cannot be read as plaintext.",
+                (string) $row['key'],
+                $this->name,
+            ));
+        }
+        [$plain, $flag] = $this->openSealed((string) $row['key'], $value);
+        if ($flag !== ((int) $row['binary'] === 1)) {
+            // The envelope carries its own binary flag; a row whose column
+            // disagrees was rewritten behind the codec's back — a transplant
+            // or byte-flip the AAD binding alone would not catch.
+            throw new \RuntimeException(sprintf(
+                "candy-kv: value for key '%s' in database '%s' has a binary flag that does not match its envelope; refusing to emit content.",
+                (string) $row['key'],
+                $this->name,
+            ));
+        }
+        $row['value'] = $plain;
+
+        return $row;
+    }
+
+    /**
+     * @return array{0: string, 1: bool} opened plaintext plus the binary
+     *     flag the envelope was sealed under
+     */
+    private function openSealed(string $key, string $envelope): array
+    {
+        \assert($this->cipher !== null);
+        $opened = $this->cipher->open($this->name, $key, $envelope);
+
+        return [$opened[0], $opened[1]];
+    }
+
+    /**
+     * Count sealed vs plaintext rows WITHOUT TTL filtering — the migration
+     * census. Expired-but-still-stored rows are counted because a later
+     * sealPlaintextRows() pass seals them too; the point of the census is
+     * bytes on disk, not visibility.
+     *
+     * @return array{sealed:int,plaintext:int}
+     */
+    public function encryptionCensus(): array
+    {
+        $sealed = 0;
+        $plaintext = 0;
+        $result = $this->db->query('SELECT key, value, binary FROM entries');
+        while ($row = $result->fetchArray(\SQLITE3_ASSOC)) {
+            if (ValueCipher::isEnvelope((string) $row['value'])) {
+                $sealed++;
+            } else {
+                $plaintext++;
+            }
+        }
+        return ['sealed' => $sealed, 'plaintext' => $plaintext];
+    }
+
+    /**
+     * One-shot loud migration: re-seal every plaintext row in this file.
+     *
+     * Walks the table unfiltered (expired rows included — their bytes stay
+     * on disk and must be sealed too). Rows already carrying the envelope
+     * are counted as skipped, so the verb is idempotent: a second run
+     * seals nothing. Each rewrite is a compare-and-set on the exact stored
+     * value (rewriteLegacyExpiryRow's discipline), so a concurrent writer
+     * that moved the row first wins: our CAS matches zero changes and the
+     * row is counted as skipped, never clobbered.
+     *
+     * @return array{sealed:int,skipped:int}
+     */
+    public function sealPlaintextRows(): array
+    {
+        if ($this->cipher === null) {
+            throw new \RuntimeException(
+                'candy-kv: refusing to seal a database while encryption is off; open the store with encryption auto.'
+            );
+        }
+        $sealed = 0;
+        $skipped = 0;
+        $rows = [];
+        $result = $this->db->query('SELECT key, value, binary FROM entries');
+        while ($row = $result->fetchArray(\SQLITE3_ASSOC)) {
+            $rows[] = $row;
+        }
+        foreach ($rows as $row) {
+            $key = (string) $row['key'];
+            $raw = (string) $row['value'];
+            if (ValueCipher::isEnvelope($raw)) {
+                $skipped++;
+                continue;
+            }
+            // Seal through the codec directly (no fail-soft here): the
+            // migration verb is loud — a missing secret must abort, not
+            // "skip" rows that are actually plaintext.
+            $sealedValue = $this->cipher->seal($this->name, $key, $raw, (bool) $row['binary']);
+            $stmt = $this->db->prepare('UPDATE entries SET value = :sealed WHERE key = :key AND value = :raw');
+            $stmt->bindValue(':sealed', $sealedValue, \SQLITE3_TEXT);
+            $stmt->bindValue(':key', $key, \SQLITE3_TEXT);
+            $stmt->bindValue(':raw', $raw, \SQLITE3_TEXT);
+            $stmt->execute();
+            if ($this->db->changes() > 0) {
+                $sealed++;
+            } else {
+                $skipped++; // raced: another writer moved this row mid-pass
+            }
+            $stmt->close();
+        }
+        return ['sealed' => $sealed, 'skipped' => $skipped];
+    }
+
     public function transaction(callable $fn, bool $write = true): mixed
     {
         if ($this->inTransaction) {

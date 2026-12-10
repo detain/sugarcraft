@@ -18,10 +18,12 @@ declare(strict_types=1);
 namespace SugarCraft\Kv;
 
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Core\Util\SecretStore;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Kv\Support\InputPath;
 use SugarCraft\Kv\Support\SizeCap;
 use SugarCraft\Kv\Support\Ttl;
+use SugarCraft\Kv\Support\ValueCipher;
 
 /**
  * Main entry point for the candy-kv key/value store.
@@ -76,6 +78,18 @@ final class Store
     /** Default database name. */
     private string $defaultDb;
 
+    /** At-rest encryption mode: 'off' or 'auto'. */
+    private string $encryption;
+
+    /** SecretStore entry name the value key is looked up under. */
+    private string $cipherKeyEntry;
+
+    /** @var \Closure(string): ?string resolves the secret for an entry name. */
+    private \Closure $secretResolver;
+
+    /** Lazily-built envelope codec; null while encryption is off. */
+    private ?ValueCipher $cipher = null;
+
     /**
      * Create a new Store handle.
      *
@@ -88,11 +102,37 @@ final class Store
      * @param string|null $dataDir  Override the data directory path.
      *                              Defaults to $XDG_CONFIG_HOME/skate or ~/.config/skate.
      * @param string      $defaultDb Default database name (used when no @db suffix is given).
+     * @param string      $encryption 'off' (the default: values are stored as handed) or
+     *                              'auto' (values are sealed at rest through
+     *                              {@see ValueCipher} whenever the secret resolves;
+     *                              when it does not, sealing degrades to plaintext
+     *                              with ONE loud stderr announce — availability is
+     *                              fail-soft, content integrity is fail-loud).
+     * @param string|null $cipherKeyEntry SecretStore entry override (default 'values').
+     * @param (callable(string): ?string)|null $secretResolver Test seam for secret
+     *                              lookup; production leaves it null.
      */
-    public function __construct(?string $dataDir = null, string $defaultDb = 'default')
-    {
+    public function __construct(
+        ?string $dataDir = null,
+        string $defaultDb = 'default',
+        string $encryption = 'off',
+        ?string $cipherKeyEntry = null,
+        ?callable $secretResolver = null,
+    ) {
+        if (!\in_array($encryption, ['off', 'auto'], true)) {
+            throw new \InvalidArgumentException(sprintf(
+                "Unknown encryption mode '%s'; expected 'off' or 'auto'.",
+                $encryption,
+            ));
+        }
+
         $this->dataDir = $dataDir ?? self::resolveDataDir();
         $this->defaultDb = $defaultDb;
+        $this->encryption = $encryption;
+        $this->cipherKeyEntry = $cipherKeyEntry ?? ValueCipher::DEFAULT_ENTRY;
+        $this->secretResolver = $secretResolver !== null
+            ? \Closure::fromCallable($secretResolver)
+            : static fn(string $entry): ?string => SecretStore::lookup(ValueCipher::SERVICE, $entry);
     }
 
     // -------------------------------------------------------------------------
@@ -685,6 +725,57 @@ final class Store
         return $this->defaultDb;
     }
 
+    /** Which at-rest encryption mode this handle was created with. */
+    public function encryptionMode(): string
+    {
+        return $this->encryption;
+    }
+
+    /**
+     * Bytes-on-disk census for one database: sealed envelopes vs plaintext
+     * rows, expired rows included (it counts what is STORED, not what is
+     * live). A database that has never been written censuses as zeros.
+     *
+     * @return array{sealed: int, plaintext: int}
+     */
+    public function encryptionCensus(string $dbName): array
+    {
+        $db = $this->database($dbName);
+
+        return $db?->encryptionCensus() ?? ['sealed' => 0, 'plaintext' => 0];
+    }
+
+    /**
+     * Opt-in migration: seal every plaintext row in one database in place,
+     * through the codec (never around it). Idempotent — already-sealed rows
+     * are counted skipped, never re-wrapped. Requires 'auto' mode and a
+     * resolvable secret; a missing secret aborts loudly rather than leaving
+     * a half-sealed database (see Database::sealPlaintextRows()).
+     *
+     * @return array{sealed: int, skipped: int}
+     */
+    public function encryptDatabase(string $dbName): array
+    {
+        $db = $this->database($dbName, create: true);
+
+        return $db->sealPlaintextRows();
+    }
+
+    /**
+     * Build the envelope codec once per handle. SecretStore memoizes the
+     * secret itself, so re-invoking the provider closure stays cheap.
+     */
+    private function cipher(): ?ValueCipher
+    {
+        if ($this->encryption === 'off') {
+            return null;
+        }
+
+        return $this->cipher ??= new ValueCipher(
+            fn(): ?string => ($this->secretResolver)($this->cipherKeyEntry),
+        );
+    }
+
     /**
      * Execute a callback inside an atomic transaction on a named database.
      *
@@ -763,7 +854,7 @@ final class Store
             }
         }
 
-        return $this->databases[$name] = new Database($path, $name, $create);
+        return $this->databases[$name] = new Database($path, $name, $create, $this->cipher());
     }
 
     /**
