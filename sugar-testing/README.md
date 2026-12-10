@@ -274,6 +274,21 @@ but it is a simulator, not the real runtime, and the boundary is explicit:
   `run()`, which resets all drain state and replays from the initial model —
   repeated runs are identical.
 
+### DispatchReducer
+
+`SugarCraft\Testing\Dispatch\DispatchReducer` is the canonical one-way fold
+of messages into a model: `DispatchReducer::new()->fold($model, $messages)`
+threads each `update()`'s returned model forward, captures every command in
+emission order, and returns a `DispatchFold` value (`->model`, `->cmds`).
+An optional `onCmd:` closure observes each captured command as it lands.
+
+The fold deliberately runs nothing: commands are caught, not executed, and
+their produced messages are never re-fed — full cmd↔message threading lives
+in `ProgramSimulator`'s pump, and a fold that secretly became a runner would
+cost the cheap thing that makes it usable in a model unit test. The input is
+any `iterable<Msg>` (array or generator); it is consumed once, in order. The
+fold is stateless, so one reducer instance can serve any number of runs.
+
 ### ScriptedInput
 
 ```php
