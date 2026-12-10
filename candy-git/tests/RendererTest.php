@@ -197,6 +197,53 @@ final class RendererTest extends TestCase
         $this->assertStringNotContainsString("\x1b[38;2;137;180;250mfunction\x1b[0m", $out);
     }
 
+    public function testTheScannedGrammarDrivesTheDiffPaneColors(): void
+    {
+        // P3-4c-git fold L3: the pane paints by UnifiedScan's row kinds, the
+        // same grammar hunk navigation uses - not a second leading-byte
+        // regex. A degenerate '@@' row that navigation refuses must not
+        // steal the hunk-header purple, and a header-prefixed row inside an
+        // open unspent hunk is content, so it paints green.
+        $dv = DiffViewer::fromRawDiff('src/A.php', [
+            'diff --git a/src/A.php b/src/A.php',
+            '@@ -1,3 +1,3 @@',
+            '-dropped',
+            '+kept',
+            '+++ b/late',
+            '@@ junk not a header',
+        ]);
+        $out = Renderer::render(new App($this->git(), diffViewer: $dv));
+
+        $this->assertStringContainsString(
+            "\x1b[3;7m\x1b[38;2;167;139;250m @@ -1,3 +1,3 @@\x1b[0m",
+            $out,
+            'a real hunk header keeps the purple italic',
+        );
+        $this->assertStringContainsString(
+            "\x1b[7m\x1b[38;2;255;95;135m -dropped\x1b[0m",
+            $out,
+        );
+        $this->assertStringContainsString(
+            "\x1b[7m\x1b[38;2;110;231;183m +kept\x1b[0m",
+            $out,
+        );
+        $this->assertStringContainsString(
+            "\x1b[7m\x1b[38;2;110;231;183m +++ b/late\x1b[0m",
+            $out,
+            'a +++ row inside the open hunk is Insert content, not a header',
+        );
+        $this->assertStringNotContainsString(
+            "\x1b[38;2;167;139;250m @@ junk not a header",
+            $out,
+            'the degenerate double-at row must not paint hunk-header purple',
+        );
+        $this->assertStringContainsString(
+            "\x1b[7m\x1b[38;2;197;182;221m @@ junk not a header\x1b[0m",
+            $out,
+            'and lands on the neutral metadata color instead',
+        );
+    }
+
     public function testDiffTitleCarriesTheSideChip(): void
     {
         $lines = ['diff --git a/src/A.php b/src/A.php', '@@ -1,2 +1,2 @@', '+added'];

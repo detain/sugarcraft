@@ -21,6 +21,7 @@ final class DiffGrammarCensusTest extends TestCase
     /** @var array<string, string> folded seats, package-root relative */
     private const FOLD_TARGETS = [
         'hunkScan' => 'src/DiffViewer.php',
+        'paint' => 'src/Renderer.php',
     ];
 
     public function testTheViewerDelegatesItsHunkGrammarToTheLibrary(): void
@@ -62,6 +63,27 @@ final class DiffGrammarCensusTest extends TestCase
             "implode(\"\\n\", \$this->currentHunkLines())",
             $source,
             'the retired line-slice assembly must not regrow',
+        );
+    }
+
+    public function testTheDiffPanePaintRidesTheLibraryScan(): void
+    {
+        $source = $this->readTarget('paint');
+
+        $this->assertSame(
+            1,
+            substr_count($source, 'UnifiedScan::lines($dv->lines)'),
+            'the pane must classify its rows through the one library scan',
+        );
+        $this->assertStringNotContainsString(
+            "preg_match('/^(diff ",
+            $source,
+            'the retired leading-byte header regex must not regrow',
+        );
+        $this->assertStringNotContainsString(
+            "str_starts_with(\$line, '@@')",
+            $source,
+            'the retired double-at prefix test must not regrow',
         );
     }
 

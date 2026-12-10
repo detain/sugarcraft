@@ -8,6 +8,8 @@ use SugarCraft\Core\Syntax\TokenKind;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Diff\Reader\ScanRowKind;
+use SugarCraft\Diff\Reader\UnifiedScan;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Layout;
 use SugarCraft\Style\Position;
@@ -878,27 +880,38 @@ final class Renderer
                 : count($dv->lines) - 1;
         }
 
+        // Loop-invariant scan of the whole blob, hoisted once: entry $i
+        // describes raw row $i (see the color match below).
+        $kinds = [];
+        foreach (UnifiedScan::lines($dv->lines) as $scanIndex => $scanned) {
+            $kinds[$scanIndex] = $scanned->kind;
+        }
+
         foreach (array_slice($dv->lines, $winStart, $winShown, true) as $i => $line) {
             $isSelectedHunkLine = ($i >= $selStart && $i <= $selEnd);
 
             $st = Style::new();
             $line = self::truncate(self::sanitize($line), $inner);
-            // Extended-header lines ('--- a/f', '+++ b/f',
-            // 'diff ', 'index ') start with the same bytes as content
-            // markers and were painted green/red as if they were changes.
-            // They are metadata - keep them neutral like context lines.
-            $isHeaderLine = preg_match('/^(diff |index |--- |\+\+\+ |new file|deleted file|similarity |rename )/', $line) === 1;
-            if ($isHeaderLine) {
-                $st = $st->foreground(Color::hex('#c5b6dd'));
-            } elseif (str_starts_with($line, '+') === true) {
-                $st = $st->foreground(Color::hex('#6ee7b7'));
-            } elseif (str_starts_with($line, '-') === true) {
-                $st = $st->foreground(Color::hex('#ff5f87'));
-            } elseif (str_starts_with($line, '@@') === true) {
-                $st = $st->foreground(Color::hex('#a78bfa'))->italic();
-            } else {
-                $st = $st->foreground(Color::hex('#c5b6dd'));
-            }
+            // P3-4c-git fold L3: color rides the SAME scanned grammar that
+            // navigation learned in fold L1, not a second leading-byte
+            // regex of its own. UnifiedScan::lines() returns exactly one
+            // entry per raw row, so the list is index-aligned with the
+            // viewer's lines; the scan deliberately sees pre-sanitize bytes
+            // (control bytes cannot forge a marker; sanitize only decorates
+            // what is painted). Section headers, extended headers, the
+            // no-newline annotation and anything outside a counted hunk are
+            // metadata and keep the context color, as the retired regex
+            // intended. Two deliberate divergences, both alignment wins: a
+            // header-prefixed row that lands inside an open unspent hunk is
+            // content by the hunk grammar, and a degenerate double-at row
+            // the navigation grammar already refuses no longer steals the
+            // hunk-header purple.
+            $st = match ($kinds[$i] ?? ScanRowKind::OutsideHunk) {
+                ScanRowKind::Insert => $st->foreground(Color::hex('#6ee7b7')),
+                ScanRowKind::Delete => $st->foreground(Color::hex('#ff5f87')),
+                ScanRowKind::HunkHeader => $st->foreground(Color::hex('#a78bfa'))->italic(),
+                default => $st->foreground(Color::hex('#c5b6dd')),
+            };
 
             if ($isSelectedHunkLine) {
                 $st = $st->reverse();
