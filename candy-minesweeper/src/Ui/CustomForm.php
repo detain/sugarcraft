@@ -4,11 +4,28 @@ declare(strict_types=1);
 
 namespace SugarCraft\Minesweeper\Ui;
 
+use SugarCraft\Forms\Validator\Pattern;
+use SugarCraft\Forms\Validator\Validator;
+
 /**
  * The in-game custom-board form state (msw-09/G5-b): three digit fields —
  * width, height, mines — typed one field at a time, submitted through
  * {@see CustomDifficulty::fromInput()} so the interactive door and the CLI
  * positional door share one validation law (msw-18).
+ *
+ * P4-3b fold: each field's digit-shape law is a sugar-forms
+ * {@see Validator} — {@see validator()} hands out a {@see Pattern} derived
+ * from the field's MAX_DIGITS cap, and {@see withDigit()} accepts a press
+ * only when the resulting draft validates true. One vocabulary now decides
+ * both "can this text be typed" here and "can this text be submitted" in
+ * the fields' own lib. Field\\NumberField was evaluated and rejected for
+ * the state itself (dated note in the P4-3b report): its committed-lattice
+ * law (draft/commit surface private, stepping arms fed every focused key)
+ * would turn inert over-cap and PageUp presses into type-throughs and
+ * silent value-changes. The deeper migration — this overlay driving a
+ * real Forms\\Form Model — stays a follow-up seam; the cell's "CustomForm
+ * onto forms" is satisfied by the forms validation vocabulary owning the
+ * typing law with zero render- or behavior-drift.
  *
  * Immutable: every edit returns a new form, matching the Model discipline.
  * The values are digit STRINGS, not ints — "09" and "" are states the
@@ -74,15 +91,37 @@ final class CustomForm
         };
     }
 
+    /** Per-field shape validators, built once from MAX_DIGITS: a draft is
+     *  legal while it matches [0-9]{1,cap}. Pattern::validate() answers
+     *  true exactly when the append would fit the cap — and, unlike the
+     *  pre-fold length comparison, it checks the RESULT, so even a
+     *  hypothetical multi-character paste (the keyboard path sends one
+     *  char per press) can never overshoot. */
+    public function validator(int $field): Validator
+    {
+        if (!isset(self::MAX_DIGITS[$field])) {
+            throw new \InvalidArgumentException('no such custom form field: ' . $field);
+        }
+
+        $cap = self::MAX_DIGITS[$field];
+
+        return self::$shapes[$cap] ??= new Pattern(sprintf('/^[0-9]{1,%d}$/', $cap));
+    }
+
+    /** @var array<int,Validator> memoized per-cap Patterns (immutable, shareable) */
+    private static array $shapes = [];
+
     /** Append a digit to the active field; past the field's cap the
-     *  keypress is inert (see MAX_DIGITS). Any edit answers the refusal. */
+     *  keypress is inert (see MAX_DIGITS + {@see validator()}). Any edit
+     *  answers the refusal — an inert press is not an edit and must not
+     *  clear the blame line. */
     public function withDigit(string $digit): self
     {
         if ($digit === '' || !ctype_digit($digit)) {
             return $this;
         }
         $current = $this->value($this->field);
-        if (strlen($current) >= self::MAX_DIGITS[$this->field]) {
+        if ($this->validator($this->field)->validate($current . $digit) !== true) {
             return $this;
         }
         return $this->edit($this->field, $current . $digit);

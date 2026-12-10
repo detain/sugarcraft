@@ -140,6 +140,26 @@ flags than mines — a hand-restored savegame — reads a negative remaining
 counter rather than a false zero, so the impossibility shows before the
 wrong-chord detonation does.
 
+**Remapping.** The gameplay keys above are a named table of fourteen actions
+(`Keymap::MAP` in `src/Support/Keymap.php`), and users may retune it by
+writing `$XDG_CONFIG_HOME/candy-minesweeper/keys.json` (the same directory as
+the savegame slot; `CANDY_MINESWEEPER_KEYS_FILE` overrides the path). The
+shape is `{"action": ["chords"]}` and the law is REPLACE: an entry swaps that
+action's whole chord list, so a retired chord stops working:
+
+```json
+{"reveal": ["x"], "flag": ["g"]}
+```
+
+An unknown action, a malformed chord, or an unreadable slot means the whole
+file is ignored with a loud stderr warning and the defaults stand — a keymap
+never half-loads. Three surfaces are fixed on purpose: `S`/`L` stay uppercase
+literal gates outside the map (the binding registry folds characters to
+lowercase, so an uppercase chord could never arrive through it — dated
+decision 2026-12-11), `Ctrl+C` keeps its instant terminal contract, and the
+structural typing inside the preset picker and the custom-board form (digits,
+`Tab`/`Enter`, `Backspace`) is editing, not a remappable verb.
+
 Mouse support installs SGR cell-tracking (`MouseMode::CellMotion`), so a click
 plus drag also reports motion rows, not just button presses. Terminals or
 multiplexers that do not honour the mode simply never deliver mouse rows —
@@ -203,7 +223,7 @@ The first reveal is always safe — mines are placed only after click 1. The nor
 
 ## Shared foundations
 
-The minefield renderer builds output via [sugar-cellbuffer](https://github.com/detain/sugarcraft/tree/master/sugar-cellbuffer), and mouse hit-testing via [sugar-mouse](https://github.com/detain/sugarcraft/tree/master/sugar-mouse): the frame sent to the terminal is deliberately built UNMARKED (zone sentinels would leak onto screen and inflate the box), and a throwaway marked copy of the same layout — each cell tagged with `Mark::zone("cell:$row:$col", $glyph)` — feeds `Scanner::hit($x, $y)` so a click maps directly to a cell address. `Renderer::resolveClick()` decodes that hit into `[col, row]`. Snapshot tests via [sugar-testing](https://github.com/detain/sugarcraft/tree/master/sugar-testing) pin canonical game states (first-click safe area, cascade reveal, win overlay).
+The minefield renderer builds output via [sugar-cellbuffer](https://github.com/detain/sugarcraft/tree/master/sugar-cellbuffer), and mouse hit-testing via [sugar-mouse](https://github.com/detain/sugarcraft/tree/master/sugar-mouse): the frame sent to the terminal is deliberately built UNMARKED (zone sentinels would leak onto screen and inflate the box), and a throwaway marked copy of the same layout — each cell tagged with `Mark::zone("cell:$row:$col", $glyph)` — feeds `Scanner::hit($x, $y)` so a click maps directly to a cell address. `Renderer::resolveClick()` decodes that hit into `[col, row]`. Snapshot tests via [sugar-testing](https://github.com/detain/sugarcraft/tree/master/sugar-testing) pin canonical game states (first-click safe area, cascade reveal, win overlay). The custom-board form's per-field digit law rides [sugar-forms](https://github.com/detain/sugarcraft/tree/master/sugar-forms) `Validator\Pattern` objects — the shared form vocabulary owns the typing rules (`{1,2}`/`{1,2}`/`{1,3}` digit shapes derived from `CustomForm::MAX_DIGITS`) while the minesweeper renderer keeps its own compact chrome (P4-3b fold).
 
 ## Test
 
