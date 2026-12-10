@@ -3847,11 +3847,31 @@ final class App implements Model
             // Completed left clicks on own rows fall through to the tracker.
         }
 
-        // The player covers the band too (W5.4) — but it has no scrollable
-        // surface yet: the wheel answers to nothing and a click lands on no
-        // zone, so the whole gesture is inert over the picture.
+        // The player covers the band (W5.4). The wheel still answers to
+        // nothing — it has no digit to type — but D23 (plan :203) let the
+        // scrubber deciles through: a completed left-click on one of the
+        // player's own `vid:scrub:<digit>` zones falls through to the shared
+        // chrome tracker below, and everything else over the band keeps the
+        // whole-swallow it always had.
         if ($this->videoPlayer !== null) {
-            return [$this, null];
+            if ($msg instanceof MouseWheelMsg) {
+                return [$this, null];
+            }
+
+            $zone = TuiRenderer::chromeZoneAt($msg->x, $msg->y);
+            if ($zone === null || !str_starts_with($zone->id, VideoPlayerScreen::ZONE_PREFIX)) {
+                return [$this, null];
+            }
+
+            if (!$msg instanceof MouseClickMsg && !$msg instanceof MouseReleaseMsg) {
+                return [$this, null];
+            }
+
+            if ($msg->button !== MouseButton::Left) {
+                return [$this, null];
+            }
+
+            // Completed left clicks on scrub deciles fall through to the tracker.
         }
 
         // The wheel scrolls whatever scrollable surface is under the pointer —
@@ -4415,6 +4435,18 @@ final class App implements Model
             \assert($action === null, 'selecting is all a click answers');
 
             return [$this->mutate(['diffReview' => $next]), null];
+        }
+
+        if (str_starts_with($zoneId, VideoPlayerScreen::ZONE_PREFIX)) {
+            // D23 (plan :203): the click types the decile's digit through the
+            // player's own percent-seek arm — unknown-length refusal, frame
+            // clamps and all stay keyboard-side. A non-digit tail is no key.
+            $digit = substr($zoneId, strlen(VideoPlayerScreen::ZONE_PREFIX));
+            if (preg_match('/\A[0-9]\z/', $digit) !== 1) {
+                return [$this, null];
+            }
+
+            return $this->driveVideoPlayer(new KeyMsg(KeyType::Char, $digit));
         }
 
         $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;

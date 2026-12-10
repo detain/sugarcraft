@@ -1912,8 +1912,11 @@ final class Renderer
      * so the width clip is skipped for it — {@see
      * \SugarCraft\Code\Tui\VideoPlayer\VideoPlayerScreen::clipsLines()}
      * answers false and the geometry the shell asked the Player for at
-     * open stands. The v1 screen has no clickable zones of its own, so
-     * `$zoneRows` stays empty. A TEXT-mode frame is a cell grid like any
+     * open stands. D23 (plan :203) gave the TEXT-mode chrome row its click
+     * map: the scrubber run answers `vid:scrub:<digit>` decile zones, and a
+     * click types the Player's own percent-seek digit — the graphics leg
+     * still refuses paint and mark together, so it registers nothing. A
+     * TEXT-mode frame is a cell grid like any
      * other: the open menu's dropdown rides over it there, and the chrome
      * scan marks exactly the rows this path painted. A graphics frame is
      * protocol bytes, so this path neither splices a panel into it nor
@@ -1938,7 +1941,8 @@ final class Renderer
         if ($notice !== '') {
             $parts[] = $notice;
         }
-        $parts[] = $screen->view($theme, $cols, $paneRows);
+        $screenView = $screen->view($theme, $cols, $paneRows);
+        $parts[] = $screenView;
         if ($bottom !== '') {
             $parts[] = $bottom;
         }
@@ -1960,7 +1964,31 @@ final class Renderer
         $a->adoptPaintedDockFrame(null);
         self::$scrollRegions = [];
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), $cellGrid ? self::lineCount($menuBar) : null, []);
+        // D23 (plan :203): the text-mode chrome row's decile runs are the
+        // digit keys' own spans — one scratch row, ten ids at most. The
+        // graphics leg keeps its no-mark seam, and the clicks-off law rides
+        // scanChrome's own gate.
+        $zoneRows = [];
+        if ($cellGrid) {
+            $bandTop = self::lineCount($menuBar) + ($notice === '' ? 0 : self::lineCount($notice));
+            $chromeRow = $bandTop + count(explode("\n", $screenView)) - 1;
+            $spans = [];
+
+            foreach ($screen->scrubBuckets($cols) as [$from, $to, $id]) {
+                if ($to <= $from) {
+                    continue;
+                }
+
+                $spans[] = [$from, $to, \SugarCraft\Mouse\Mark::zone($id, \str_repeat(' ', $to - $from))];
+            }
+
+            if ($spans !== []) {
+                usort($spans, static fn (array $x, array $y): int => $x[0] <=> $y[0]);
+                $zoneRows[$chromeRow] = self::scratchRow($cols, $spans);
+            }
+        }
+
+        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), $cellGrid ? self::lineCount($menuBar) : null, $zoneRows);
 
         return new View($frame);
     }

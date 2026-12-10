@@ -59,6 +59,16 @@ use SugarCraft\Video\Render\Mode;
  */
 final class VideoPlayerScreen
 {
+    /**
+     * D23 (plan :203): the click ids the text-mode scrubber row answers with.
+     * The tail is a DIGIT 0-9 — the Player's own percent-seek key arm answers
+     * `0`-`9` (seek to that decade of the duration), so a click types a key
+     * rather than inventing a transition the keyboard refuses. Unknown-length
+     * streams refuse the digit for free, and the graphics leg registers
+     * nothing at all (the seat's paint-and-mark seam).
+     */
+    public const ZONE_PREFIX = 'vid:scrub:';
+
     /** Probe/spawn has not answered yet. */
     public const STATE_PREPARING = 'preparing';
 
@@ -327,5 +337,66 @@ final class VideoPlayerScreen
         $row = Scrubber::render($player->position(), $player->duration(), $track);
 
         return $hint === '' ? $row : $row . '  ' . $hint;
+    }
+
+    /**
+     * Decile click spans over the painted scrubber run, as chrome-absolute
+     * display cells: `[fromCol, toCol, zoneId]` with the id carrying the
+     * digit whose percent-seek key owns that stretch of the track.
+     *
+     * This is the painted-geometry twin of {@see self::chrome()} — the same
+     * hint reservation and the same `Scrubber::render()` track math, so it
+     * answers exactly where the block glyphs are, and drift between the two
+     * breaks the pins. A screen that paints no track (no player yet, or a
+     * band under the scrubber floor) answers nothing.
+     *
+     * @return list<array{0: int, 1: int, 2: string}>
+     */
+    public function scrubBuckets(int $cols): array
+    {
+        $player = $this->player;
+        if ($this->state !== self::STATE_READY || $player === null) {
+            return [];
+        }
+
+        $hint = VideoPlayerKeys::hint();
+        $hintCols = Width::of($hint);
+        $track = $cols;
+
+        if ($cols < $hintCols + 2 + Scrubber::MIN_WIDTH) {
+            $hint = '';
+        } else {
+            $track = $cols - $hintCols - 2;
+        }
+
+        if ($track < Scrubber::MIN_WIDTH) {
+            return [];
+        }
+
+        $elapsed = Scrubber::formatTime($player->position());
+        $total = Scrubber::formatTime($player->duration() > 0.0 ? $player->duration() : 0.0);
+        $cells = max(1, $track - strlen($elapsed) - strlen($total) - 2);
+        $start = strlen($elapsed) + 1;
+
+        if ($cells === 1) {
+            return [[$start, $start + 1, self::ZONE_PREFIX . '0']];
+        }
+
+        $buckets = [];
+        $runFrom = $start;
+        $digit = 0;
+
+        for ($c = 1; $c < $cells; $c++) {
+            $next = min(9, max(0, (int) round($c * 10 / ($cells - 1))));
+            if ($next !== $digit) {
+                $buckets[] = [$runFrom, $start + $c, self::ZONE_PREFIX . $digit];
+                $runFrom = $start + $c;
+                $digit = $next;
+            }
+        }
+
+        $buckets[] = [$runFrom, $start + $cells, self::ZONE_PREFIX . $digit];
+
+        return $buckets;
     }
 }
