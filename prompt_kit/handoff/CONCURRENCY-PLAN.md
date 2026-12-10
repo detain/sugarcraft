@@ -140,14 +140,14 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-9 | sugar-ignore `Glob::matches`, `IgnoreWalker`, verdict memo | lib:sugar-ignore | none | M | LANDED 2026-12-09 2c8ebab094f76397ec68ab073946a190de55cadf |
 | P3-9c-cc1 | candy-code `Tools/BuiltIn/{Glob,Grep}.php`, `Tools/IgnoreRules.php` | cc-1 (Tools) | P3-9 | S | OPEN |
 | P3-9c-cc4 | candy-code `Context/RuleLoader.php` | cc-4 | P3-9 | S | OPEN |
-| P3-9c-codetime | `Ignore/SugarTrackIgnore.php` deleted | app:candy-codetime | P3-9 | S | OPEN |
+| P3-9c-codetime | `Ignore/SugarTrackIgnore.php` deleted | app:candy-codetime | P3-9 | S | LANDED 2026-12-11 chain-45 tip=80cf4c8557a55834cf0a8bd7379220c41813ced3 |
 | P3-10 | `SseReader` and the JSON-lines reader in sugar-async (moved out of sugar-mcp-client) | lib:sugar-async, lib:sugar-mcp-client | none | M | LANDED 2026-12-09 651de638ed (chain-22, 8 picks) |
 | P3-10c-cc3 | candy-code `Providers/{CustomProvider,SglangProvider,SseData}.php`, `Providers/Concerns/{OpenAiResponsesWire,AnthropicMessagesWire}.php` | cc-3 | P3-10, CC3-REST (same lane) | M | OPEN |
 | ASYNC-FW (new, from D25) | file-watch primitive in sugar-async (stat or inotify with backoff) | lib:sugar-async | P3-10 (same lane) | M | DONE |
 | P3-11 | sugar-charts absorbs the dashboard chart family, `BrailleGrid`, the Sparkline family | lib:sugar-charts | none (C2 done) | L | LANDED 2026-12-09 3194a3533f224dc0aa6259aa96e71af705a3dc08 |
 | P3-11c-dash | dashboard delegates charts | lib:sugar-dashboard | P3-11, C1 | S | OPEN |
 | P3-11c-sql / -top / -codetime | MetricsColumn, candy-top Ipmi/Cpu charts, and codetime sparkline onto sugar-charts (3 steps) | one app lane each | P3-11, plus each app's earlier step | S each | OPEN |
-| P3-12 | sugar-dashboard retire and delegate (tables, markdown, diff, log, toast, modal, tree, palette, charts); façades kept; `JustifyContent` tests move | lib:sugar-dashboard | C1, P3-11c-dash, P3-4, P2-7a | L | OPEN |
+| P3-12 | sugar-dashboard retire and delegate (tables, markdown, diff, log, toast, modal, tree, palette, charts); façades kept; `JustifyContent` tests move | lib:sugar-dashboard | C1, P3-11c-dash, P3-4, P2-7a | L | LEG1-LANDED 2026-12-11 chain-45 tip=313709ab49a32ac8852dc027dd1346662bd56994 (Foundation fusion 13-shim identity); row OPEN — Leg-2 tables/markdown/diff/toast/modal/tree/palette + JustifyContent tests-move |
 | P3-13a | sugar-fuzzy SmithWaterman buffers and traceback | lib:sugar-fuzzy | none | M | Status: DONE on master at 634df8fdf2d52d22ca5ba2c8599a74b06744007d (landed 2026-12-09 by P3-13a lander) |
 | P3-13b | sugar-gallery `PagedPosterGrid`, `SparseWindow`, injected cache, alias families | lib:sugar-gallery | none | M | DONE |
 
