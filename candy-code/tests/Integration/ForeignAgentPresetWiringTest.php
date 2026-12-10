@@ -542,6 +542,14 @@ final class ForeignAgentPresetWiringTest extends TestCase
                 // CommandEffect::permissionMode() — the mode the USER typed,
                 // routed through the same togglePermissionMode() as Alt+M.
                 'Chat.php',
+                // FIX-DRIFT-67: NOT Agent readers — the needle matches the
+                // launch flag's OWN carrier. `--permission-mode` is stored
+                // RAW on LaunchOverrides (setPermissionMode, validation
+                // deferred to the gate consumer which refuses loud) and
+                // LaunchContext only forwards that own accessor. Neither
+                // touches a preset's or an Agent's field.
+                'Cli/LaunchContext.php',
+                'Cli/LaunchOverrides.php',
                 // O-3a: NOT Agent readers — the needle also matches another
                 // class's own `$permissionMode`. `serve` reads its ParsedArgs
                 // flag and ServerConfig's launch mode; ServerConfig reads its
