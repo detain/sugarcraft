@@ -7,15 +7,18 @@ namespace SugarCraft\Code\Tests\Config\Settings\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Config\Settings\Validator\AbsolutePathValidator;
+use SugarCraft\Code\Config\Settings\Validator\ExecutableValidator;
 use SugarCraft\Code\Config\Settings\Validator\GlobListValidator;
 use SugarCraft\Code\Config\Settings\Validator\KeyBindingsValidator;
 
 /**
- * CC4-VALID: three settings seats delegate their string-shape probes onto the
+ * CC4-VALID: four settings seats delegate their string-shape probes onto the
  * sugar-forms validator layer (Pattern for regex grammars, Required for entry
- * emptiness) instead of hand-rolling their own matches.
+ * emptiness) instead of hand-rolling their own matches. ExecutableValidator
+ * delegates only its path-shape leg — its is_file()/is_executable() legs stay
+ * in-seat because the forms string-only contract cannot carry the filesystem.
  *
- * The pins are deliberately two-sided. The structural half reads the three
+ * The pins are deliberately two-sided. The structural half reads the four
  * source files and forbids the old hand-rolled shapes from reappearing, so a
  * future edit cannot quietly detach a seat from forms and re-open an
  * unbudgeted preg_match on hostile input. The behavioral half re-pins the
@@ -25,8 +28,8 @@ use SugarCraft\Code\Config\Settings\Validator\KeyBindingsValidator;
  * empty string to true, while these seats have always refused it, so the
  * empty guards in front of each delegate are load-bearing and mutation-tested.
  *
- * The eight non-delegating siblings (Enum, Range, SpendCap, ThemeName,
- * SandboxScope, Executable, Url, ThresholdOrder) stay honest to this file's
+ * The seven non-delegating siblings (Enum, Range, SpendCap, ThemeName,
+ * SandboxScope, Url, ThresholdOrder) stay honest to this file's
  * title by absence: their checks are vocabulary, typing, filesystem, registry
  * and cross-field probes that the forms string-only contract cannot carry —
  * their behavior is pinned in SettingsSchemaTest, SettingsWriterTest and the
@@ -65,6 +68,41 @@ final class FormsValidatorDelegationTest extends TestCase
         self::assertStringNotContainsString('preg_match(', $source);
     }
 
+    public function testTheExecutablePathShapeProbeDelegatesToTheFormsPattern(): void
+    {
+        $source = self::seatSource('ExecutableValidator');
+
+        self::assertStringContainsString('new Pattern(self::SHAPE_PATTERN)', $source);
+        self::assertStringNotContainsString('str_starts_with', $source);
+    }
+
+    public function testTheExecutableShapeRefusalsStayByteIdenticalThroughTheDelegate(): void
+    {
+        $refusals = ['', 'x', 'rel/ative', 7, true];
+        foreach ($refusals as $entry) {
+            // The empty-string discriminator: forms Pattern would PASS '',
+            // this seat has always refused it — the guard in front of the
+            // delegate is load-bearing.
+            self::assertSame(
+                'must be an absolute path',
+                ExecutableValidator::new()->validate($entry),
+            );
+        }
+
+        $binary = \tempnam(\sys_get_temp_dir(), 'cc4v2f');
+        self::assertIsString($binary);
+        \chmod($binary, 0755);
+        try {
+            self::assertNull(ExecutableValidator::new()->validate($binary));
+            self::assertSame(
+                'must name an existing executable file',
+                ExecutableValidator::new()->validate('/cc4v2f-definitely-not-here'),
+            );
+        } finally {
+            @\unlink($binary);
+        }
+    }
+
     public function testTheCommandNameConstantSurvivesForTheReflectionPin(): void
     {
         // KeyBindingCommandBindingTest reads this constant through reflection to
@@ -82,6 +120,7 @@ final class FormsValidatorDelegationTest extends TestCase
         yield 'absolute path' => [AbsolutePathValidator::class, 'Pattern'];
         yield 'glob list' => [GlobListValidator::class, 'Required'];
         yield 'key bindings' => [KeyBindingsValidator::class, 'Pattern'];
+        yield 'executable' => [ExecutableValidator::class, 'Pattern'];
     }
 
     #[DataProvider('delegatingSeats')]

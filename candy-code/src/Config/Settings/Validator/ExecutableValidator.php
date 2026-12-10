@@ -5,16 +5,29 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Config\Settings\Validator;
 
 use SugarCraft\Code\Config\Settings\SettingValidator;
+use SugarCraft\Forms\Validator\Pattern;
 
 /**
  * An absolute path to an existing, executable regular file — the same shape
  * {@see \SugarCraft\Code\MCP\ClaudeCodeMcpServer::fromGrant()} insists on for
  * `claudeMcpBinary`, checked before the write instead of at the next launch.
+ *
+ * The path-shape probe runs on the sugar-forms {@see Pattern} validator
+ * (CC4-VALID), so this grammar check shares the forms ReDoS-budgeted preg
+ * pipeline instead of opening its own unbounded match. The filesystem legs
+ * stay in-seat: the forms string-only contract cannot carry is_file() or
+ * is_executable().
  */
 final class ExecutableValidator implements SettingValidator
 {
+    /** Anchor-only grammar: rooted at the filesystem, nothing before the slash. */
+    public const SHAPE_PATTERN = '/^\//';
+
+    private readonly Pattern $shape;
+
     private function __construct()
     {
+        $this->shape = new Pattern(self::SHAPE_PATTERN);
     }
 
     public static function new(): self
@@ -28,7 +41,9 @@ final class ExecutableValidator implements SettingValidator
             return null;
         }
 
-        if (!\is_string($value) || !str_starts_with($value, '/')) {
+        // The empty-string guard stays: the forms Pattern contract short-circuits
+        // '' to true, and this seat has refused '' since it landed ('' is not absolute).
+        if (!\is_string($value) || $value === '' || $this->shape->validate($value) !== true) {
             return 'must be an absolute path';
         }
 
