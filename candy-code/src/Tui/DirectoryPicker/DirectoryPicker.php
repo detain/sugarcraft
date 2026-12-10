@@ -183,6 +183,68 @@ final class DirectoryPicker
         };
     }
 
+    /**
+     * A click on one painted row (D23, plan :203): the absolute
+     * select-highlight twin of {@see self::update()}'s arrows. The second
+     * element is ALWAYS null — a click selects, it never activates. Opening
+     * a directory, starting the session, and climbing to the parent stay
+     * keyboard actions, one deliberate `↵` away: a stray click must not be
+     * able to walk the session into a different root.
+     *
+     * While a confirm question or a typed path owns the box, it is not a row
+     * list any more and every row is refused — exactly what the keys do.
+     *
+     * @return array{0: self, 1: ?DirectoryPickerAction}
+     */
+    public function updateClick(int $row): array
+    {
+        if ($this->confirm !== null || $this->typed !== null) {
+            return [$this, null];
+        }
+        if ($row < 0 || $row > \count($this->listing->entries)) {
+            return [$this, null];
+        }
+        if ($row === $this->selected) {
+            return [$this, null];
+        }
+
+        return [$this->select($row), null];
+    }
+
+    /**
+     * The painted-geometry twin of {@see self::render()}'s body loop — the
+     * styled line per row actually on screen, keyed by the same absolute row
+     * index the renderer stamps `dir-row:` zones with and the whitelist in
+     * {@see \SugarCraft\Code\Chat::dirPickerRowIndex()} re-checks. If
+     * render()'s arithmetic changes, this changes with it; the pins break
+     * when the two drift apart. The empty-listing and truncation state lines
+     * are not rows and never carry a zone.
+     *
+     * @return array<int, string>
+     */
+    public function rowZoneLines(int $width, int $height, Theme $theme): array
+    {
+        $body = \max(1, $height - self::HEADER_LINES - self::CHROME_LINES);
+        $rows = $this->rowLabels();
+        [$from, $to] = self::window(\count($rows), $this->selected, $body);
+
+        $lines = [];
+        for ($i = $from; $i < $to; $i++) {
+            $line = self::fit($rows[$i], $width);
+            $style = Style::new();
+            if ($i === $this->selected) {
+                $style = $style->reverse();
+            } elseif ($i === 0) {
+                $style = $style->foreground($theme->shellPrimary)->bold();
+            } elseif (!$this->listing->entries[$i - 1]->readable) {
+                $style = $style->foreground($theme->shellMuted);
+            }
+            $lines[$i] = $style->render($line);
+        }
+
+        return $lines;
+    }
+
     /** @return array{0: self, 1: ?DirectoryPickerAction} */
     private function updateConfirm(KeyMsg $msg): array
     {

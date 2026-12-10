@@ -6715,6 +6715,73 @@ final class Chat implements Model
     }
 
     /**
+     * Which painted folder-picker row a zone id names, or null (D23, plan
+     * :203). The same three-property whitelist {@see sessionRowIndex()}
+     * documents: the `dir-row:` prefix, a digits-only index, and membership
+     * in the box's OWN painted geometry — index 0 is start-here, 1.. are the
+     * directories. A row scrolled out of the window is not clickable;
+     * clicking NEVER activates (open/start/parent stay keyboard).
+     */
+    private function dirPickerRowIndex(string $zoneId): ?int
+    {
+        if ($this->dirPicker === null) {
+            return null;
+        }
+
+        $prefix = Renderer::DIR_ROW_ZONE_PREFIX;
+        if (!str_starts_with($zoneId, $prefix)) {
+            return null;
+        }
+        $index = substr($zoneId, strlen($prefix));
+        if (preg_match('/\A\d+\z/', $index) !== 1) {
+            return null;
+        }
+
+        [$width, $height] = \SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker::overlayGeometry(
+            $this->cols(),
+            $this->rows(),
+            Renderer::SHELL_CHROME_COLS,
+        );
+        $row = (int) $index;
+
+        return array_key_exists($row, $this->dirPicker->rowZoneLines($width, $height, $this->theme()))
+            ? $row
+            : null;
+    }
+
+    /**
+     * Which painted history-box row a zone id names, or null (D23, plan
+     * :203). Same whitelist law, over the FILTERED row ordinal the box
+     * paints — {@see \SugarCraft\Code\Tui\HistorySearch::rowZoneLines()}.
+     */
+    private function historySearchRowIndex(string $zoneId): ?int
+    {
+        if ($this->historySearch === null) {
+            return null;
+        }
+
+        $prefix = Renderer::HIST_ROW_ZONE_PREFIX;
+        if (!str_starts_with($zoneId, $prefix)) {
+            return null;
+        }
+        $index = substr($zoneId, strlen($prefix));
+        if (preg_match('/\A\d+\z/', $index) !== 1) {
+            return null;
+        }
+
+        [$width, $height] = \SugarCraft\Code\Tui\HistorySearch::overlayGeometry(
+            $this->cols(),
+            $this->rows(),
+            Renderer::SHELL_CHROME_COLS,
+        );
+        $row = (int) $index;
+
+        return array_key_exists($row, $this->historySearch->rowZoneLines($width, $height, $this->theme()))
+            ? $row
+            : null;
+    }
+
+    /**
      * Click-to-select on an open session picker row (E744 WS4).
      *
      * Deliberately SELECT-only, unlike the palette's click (§8 E6 mirrors
@@ -6744,6 +6811,55 @@ final class Chat implements Model
         }
 
         return [$this->mutate(['sessionPicker' => $next]), $cmd === null ? null : $this->relayWidgetCmd($cmd)];
+    }
+
+    /**
+     * Click-to-select on an open folder picker row (D23, plan :203).
+     * SELECT-only on the session picker's law: opening a directory, starting
+     * the session at start-here, and going to the parent all stay keyboard
+     * gestures — a click moves the highlight and nothing else. The index was
+     * whitelisted by {@see dirPickerRowIndex()} at the guard; the widget's
+     * own bounds re-check covers a state rebuilt between press and release.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function selectDirPickerRow(string $zoneId): array
+    {
+        $row = $this->dirPickerRowIndex($zoneId);
+        if ($row === null) {
+            return [$this, null];
+        }
+
+        [$picker, $action] = $this->dirPicker->updateClick($row);
+        if ($picker === $this->dirPicker) {
+            return [$this, null];
+        }
+
+        return $this->applyDirPickerAction($picker, $action);
+    }
+
+    /**
+     * Click-to-select on an open history box row (D23, plan :203). A click
+     * NEVER accepts — accept stays Enter alone ({@see handleHistorySearchKey()}'s
+     * accept leg); the click lands the highlight on the painted row exactly
+     * (HistorySearch::updateClick never wraps, unlike the key path's
+     * modulo select). Whitelisted by {@see historySearchRowIndex()}.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function selectHistoryRow(string $zoneId): array
+    {
+        $row = $this->historySearchRowIndex($zoneId);
+        if ($row === null) {
+            return [$this, null];
+        }
+
+        [$search] = $this->historySearch->updateClick($row);
+        if ($search === $this->historySearch) {
+            return [$this, null];
+        }
+
+        return [$this->mutate(['historySearch' => $search]), null];
     }
 
     /**

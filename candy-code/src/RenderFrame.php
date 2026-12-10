@@ -90,6 +90,25 @@ final class RenderFrame
     private array $sessionRowZones = [];
 
     /**
+     * D23 (plan :203) folder-picker rows this frame wants clickable, as the
+     * fully rendered overlay lines they became — the same pre-composite
+     * detour the palette registry documents, for the identical reason.
+     * See {@see \SugarCraft\Code\Renderer::markDirRows()}.
+     *
+     * @var list<array{id: string, line: string}>
+     */
+    private array $dirRowZones = [];
+
+    /**
+     * D23 (plan :203) history-search rows this frame wants clickable, as the
+     * fully rendered overlay lines they became — the same detour again.
+     * See {@see \SugarCraft\Code\Renderer::markHistoryRows()}.
+     *
+     * @var list<array{id: string, line: string}>
+     */
+    private array $historyRowZones = [];
+
+    /**
      * Live agent lines this frame wants clickable (roadmap P-C2), as
      * `['id' => runId, 'label' => the line's plain text]`, collected while the
      * transcript is built and marked once the shell is drawn — the
@@ -312,6 +331,38 @@ final class RenderFrame
     public function sessionRowZones(): array
     {
         return $this->sessionRowZones;
+    }
+
+    /**
+     * Remember one rendered folder-picker overlay line as a clickable row.
+     *
+     * @param array{id: string, line: string} $row
+     */
+    public function recordDirRowZone(array $row): void
+    {
+        $this->dirRowZones[] = $row;
+    }
+
+    /** @return list<array{id: string, line: string}> in row order */
+    public function dirRowZones(): array
+    {
+        return $this->dirRowZones;
+    }
+
+    /**
+     * Remember one rendered history-search overlay line as a clickable row.
+     *
+     * @param array{id: string, line: string} $row
+     */
+    public function recordHistoryRowZone(array $row): void
+    {
+        $this->historyRowZones[] = $row;
+    }
+
+    /** @return list<array{id: string, line: string}> in row order */
+    public function historyRowZones(): array
+    {
+        return $this->historyRowZones;
     }
 
     /**

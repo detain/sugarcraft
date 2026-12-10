@@ -1083,6 +1083,34 @@ final class Renderer
     public const SESSION_ACT_ZONE_PREFIX = 'session-act:';
 
     /**
+     * Zone-id prefix the `/new` folder picker's painted rows carry
+     * (D23, plan :203): `dir-row:<index>`, where `<index>` is the SAME
+     * absolute row index {@see \SugarCraft\Code\Tui\DirectoryPicker::rowZoneLines()}
+     * keys its map by — entry 0 is the start-here row, entries 1.. are the
+     * visible directories' order, counted from the first visible entry and
+     * clamped to the directory count, never a slice ordinal. The whitelist in
+     * {@see Chat::dirPickerRowIndex()} re-checks the same derivation rather
+     * than trusting a painted id, so a row scrolled out of the window
+     * between frames selects nothing. Clicks only EVER move the highlight;
+     * activation (open / start here / parent) stays on the keyboard's side
+     * of the line — it launches or destroys state.
+     */
+    public const DIR_ROW_ZONE_PREFIX = 'dir-row:';
+
+    /**
+     * Zone-id prefix the history-search box's painted rows carry (D23,
+     * plan :203): `hist-row:<index>`, where `<index>` is the SAME absolute
+     * FILTERED row index {@see \SugarCraft\Code\Tui\HistorySearch::rowZoneLines()}
+     * keys its map by — counted from the first visible match and clamped to
+     * the match count, never a slice ordinal. The whitelist in
+     * {@see Chat::historySearchRowIndex()} re-checks the same derivation
+     * rather than trusting a painted id, so a match scrolled out between
+     * frames selects nothing. Clicks move the highlight only; accepting a
+     * selection into the input stays the Enter key's job.
+     */
+    public const HIST_ROW_ZONE_PREFIX = 'hist-row:';
+
+    /**
      * Zone-id prefix every clickable tool-call row carries (§8
      * E5). The suffix is the SAME key {@see Chat::expanded()} is keyed by
      * (`ToolResult::$id`, falling back to its name), so a click can be handed
@@ -2279,10 +2307,10 @@ final class Renderer
             $overlay = self::renderSessionPicker($chat, $theme, $drawing);
         }
         if ($overlay === '') {
-            $overlay = self::renderDirectoryPicker($chat, $theme);
+            $overlay = self::renderDirectoryPicker($chat, $theme, $drawing);
         }
         if ($overlay === '') {
-            $overlay = self::renderHistorySearch($chat, $theme);
+            $overlay = self::renderHistorySearch($chat, $theme, $drawing);
         }
         if ($overlay !== '') {
             // The width invariant does not stop at $body: a Veil box is built
@@ -2350,13 +2378,15 @@ final class Renderer
                 );
                 $frame = self::restoreLiftedZones($frame, $lifted, $backdrop, $overlay, $shift);
             }
-            // No-op unless the overlay was the palette or the session picker:
-            // only renderPalette()/renderSessionPicker() record item zones,
-            // an overlay earlier in the chain above takes the slot before
-            // either is ever called, and the two registries are therefore
-            // never both non-empty for one frame.
+            // No-op unless the overlay was the palette, the session picker,
+            // the folder picker, or the history box: only those four render
+            // seats record item zones, an overlay earlier in the chain above
+            // takes the slot before any later one is ever called, and the
+            // registries are therefore never two of them non-empty per frame.
             $frame = self::markPaletteItems($frame, $drawing);
             $frame = self::markSessionRows($frame, $drawing);
+            $frame = self::markDirRows($frame, $drawing);
+            $frame = self::markHistoryRows($frame, $drawing);
         }
 
         // N-P3: what a settings save did, as a toast in the top-right corner.
@@ -7558,10 +7588,11 @@ final class Renderer
      * The `/new` folder picker, composited over the frame like the session
      * picker and sized by the same rule
      * ({@see \SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker::overlayGeometry()}),
-     * every line fitted to it. Keyboard-driven; the wheel moves its
-     * highlight ({@see Chat::dirPicker()}).
+     * every line fitted to it. Keyboard-driven — the wheel moves its
+     * highlight, and painted rows answer clicks by index (D23, plan :203)
+     * ({@see Chat::dirPicker()}).
      */
-    private static function renderDirectoryPicker(Chat $chat, Theme $theme): string
+    private static function renderDirectoryPicker(Chat $chat, Theme $theme, RenderFrame $frame): string
     {
         $picker = $chat->dirPicker();
         if ($picker === null) {
@@ -7569,16 +7600,20 @@ final class Renderer
         }
         [$width, $height] = \SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker::overlayGeometry($chat->cols(), $chat->rows(), self::SHELL_CHROME_COLS);
 
-        return $picker->render($width, $height, $theme);
+        $overlay = $picker->render($width, $height, $theme);
+        self::recordPlainRows($overlay, $picker->rowZoneLines($width, $height, $theme), 'dir', $frame);
+
+        return $overlay;
     }
 
     /**
      * The Ctrl+G history search (plan_comparison TUI-2), composited over the
      * frame like the folder picker and sized by the same rule
      * ({@see \SugarCraft\Code\Tui\HistorySearch::overlayGeometry()}).
-     * Keyboard-driven; its rows carry no click ids.
+     * Keyboard-driven; its painted rows carry `hist-row:` click ids
+     * (D23, plan :203).
      */
-    private static function renderHistorySearch(Chat $chat, Theme $theme): string
+    private static function renderHistorySearch(Chat $chat, Theme $theme, RenderFrame $frame): string
     {
         $search = $chat->historySearch();
         if ($search === null) {
@@ -7586,7 +7621,10 @@ final class Renderer
         }
         [$width, $height] = \SugarCraft\Code\Tui\HistorySearch::overlayGeometry($chat->cols(), $chat->rows(), self::SHELL_CHROME_COLS);
 
-        return $search->render($width, $height, $theme);
+        $overlay = $search->render($width, $height, $theme);
+        self::recordPlainRows($overlay, $search->rowZoneLines($width, $height, $theme), 'hist', $frame);
+
+        return $overlay;
     }
 
     /**
@@ -7917,6 +7955,41 @@ final class Renderer
     }
 
     /**
+     * The session picker recorder's mechanics minus the acts cluster (D23,
+     * plan :203): the same CANDY_CODE_DISABLE_MOUSE_CLICKS gate, each overlay
+     * line claimed once, the search resuming past the last claim, and the
+     * WHOLE rendered line recorded so the later mark wraps the box's own
+     * cells rather than the backdrop. `$which` picks the registry: 'dir' for
+     * the folder picker, 'hist' for the history box.
+     *
+     * @param array<int, string> $rows painted line per absolute row index
+     */
+    private static function recordPlainRows(string $overlay, array $rows, string $which, RenderFrame $frame): void
+    {
+        if ($rows === [] || !Chat::mouseClicksEnabled()) {
+            return;
+        }
+
+        $lines = explode("\n", $overlay);
+        $from  = 0;
+        foreach ($rows as $id => $row) {
+            for ($i = $from, $n = count($lines); $i < $n; $i++) {
+                if (str_contains($lines[$i], $row)) {
+                    $entry = ['id' => (string) $id, 'line' => $lines[$i]];
+                    if ($which === 'dir') {
+                        $frame->recordDirRowZone($entry);
+                    } else {
+                        $frame->recordHistoryRowZone($entry);
+                    }
+                    $from = $i + 1;
+
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
      * Turn each picker overlay line recorded by {@see recordSessionRowZones()}
      * into a `session-row:<index>` click zone on the ALREADY-composited frame
      * (E744 WS4) — see RenderFrame::$sessionRowZones for why the mark cannot happen
@@ -7942,6 +8015,62 @@ final class Renderer
                 $lines[$i] = substr_replace(
                     $lines[$i],
                     Mark::zone(self::SESSION_ROW_ZONE_PREFIX . $zone['id'], self::markSessionActs($zone['id'], $zone['line'], $zone['acts'])),
+                    $at,
+                    strlen($zone['line']),
+                );
+                $from = $i + 1;
+
+                break;
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Wrap the recorded folder-picker rows in `dir-row:<index>` click zones
+     * on the already-composited frame (D23, plan :203).
+     */
+    private static function markDirRows(string $shell, RenderFrame $frame): string
+    {
+        return self::markRowsFor($shell, $frame->dirRowZones(), self::DIR_ROW_ZONE_PREFIX);
+    }
+
+    /**
+     * Wrap the recorded history-box rows in `hist-row:<index>` click zones
+     * on the already-composited frame (D23, plan :203).
+     */
+    private static function markHistoryRows(string $shell, RenderFrame $frame): string
+    {
+        return self::markRowsFor($shell, $frame->historyRowZones(), self::HIST_ROW_ZONE_PREFIX);
+    }
+
+    /**
+     * The {@see markPaletteItems()} walk for the two plain registries added
+     * by D23 (plan :203): same cell-exact claim rules — locate the recorded
+     * overlay line, wrap exactly those bytes, resume the search past each
+     * claim. markPaletteItems() and markSessionRows() are left untouched.
+     *
+     * @param list<array{id: string, line: string}> $zones
+     */
+    private static function markRowsFor(string $shell, array $zones, string $prefix): string
+    {
+        if ($zones === []) {
+            return $shell;
+        }
+
+        $lines = explode("\n", $shell);
+        $from  = 0;
+        foreach ($zones as $zone) {
+            for ($i = $from, $n = count($lines); $i < $n; $i++) {
+                $at = strpos($lines[$i], $zone['line']);
+                if ($at === false) {
+                    continue;
+                }
+
+                $lines[$i] = substr_replace(
+                    $lines[$i],
+                    Mark::zone($prefix . $zone['id'], $zone['line']),
                     $at,
                     strlen($zone['line']),
                 );

@@ -286,6 +286,10 @@ trait HandlesPointer
             if ($this->dirPicker !== null) {
                 return $this->handleDirPickerKey(new KeyMsg($msg->button === MouseButton::WheelUp ? KeyType::Up : KeyType::Down));
             }
+            // The Ctrl+G history box takes the wheel the same way (D23, plan :203).
+            if ($this->historySearch !== null) {
+                return $this->handleHistorySearchKey(new KeyMsg($msg->button === MouseButton::WheelUp ? KeyType::Up : KeyType::Down));
+            }
 
             return $this->scrollTranscript($msg->button);
         }
@@ -463,6 +467,18 @@ trait HandlesPointer
         // put the zone on the whitelist in the first place).
         if ($typed->inNamespace(self::zoneNamespace(Renderer::SESSION_ROW_ZONE_PREFIX))) {
             return $this->selectSessionRow($typed->key);
+        }
+
+        // D23 (plan :203): folder picker and history box rows — select-only
+        // clicks, the same law as the session rows above; the validators
+        // re-derive painted membership because the box may have changed
+        // between press and release.
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::DIR_ROW_ZONE_PREFIX))) {
+            return $this->selectDirPickerRow($zoneId);
+        }
+
+        if ($typed->inNamespace(self::zoneNamespace(Renderer::HIST_ROW_ZONE_PREFIX))) {
+            return $this->selectHistoryRow($zoneId);
         }
 
         // P-CTX.e: the status bar's context meter. A click toggles the
@@ -647,6 +663,17 @@ trait HandlesPointer
         }
 
         if ($this->palette !== null && $this->paletteRowIndex($zoneId) === null) {
+            return [$this, null];
+        }
+
+        // D23 (plan :203): the folder picker and the history box own the
+        // frame while they are up — their painted rows answer, everything
+        // else is swallowed, the session-picker law.
+        if ($this->dirPicker !== null && $this->dirPickerRowIndex($zoneId) === null) {
+            return [$this, null];
+        }
+
+        if ($this->historySearch !== null && $this->historySearchRowIndex($zoneId) === null) {
             return [$this, null];
         }
 

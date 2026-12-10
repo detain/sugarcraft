@@ -180,6 +180,56 @@ final class HistorySearch
     }
 
     /**
+     * A click on one painted row (D23, plan :203): the absolute-select twin
+     * of {@see self::update()}'s arrows. The second element is ALWAYS null —
+     * accepting the highlighted entry stays Enter's own job, exactly as the
+     * session picker's click only arms. Unlike the keys, a click NEVER
+     * wraps: it lands on the painted row it hit, and a row scrolled out of
+     * the window is outside the bounds and refused.
+     *
+     * @return array{0: self, 1: ?string}
+     */
+    public function updateClick(int $row): array
+    {
+        if ($row < 0 || $row >= count($this->matches())) {
+            return [$this, null];
+        }
+        if ($row === $this->selected) {
+            return [$this, null];
+        }
+
+        return [new self($this->entries, $this->query, $row, $this->seedDraft, $this->seedCursor, $this->pick), null];
+    }
+
+    /**
+     * The painted-geometry twin of {@see self::render()}'s body loop — the
+     * styled line per row actually on screen, keyed by the same absolute
+     * filtered ordinal the renderer stamps `hist-row:` zones with and the
+     * whitelist in {@see \SugarCraft\Code\Chat::historySearchRowIndex()}
+     * re-checks. The no-match and more-above/below state lines are not rows
+     * and never carry a zone.
+     *
+     * @return array<int, string>
+     */
+    public function rowZoneLines(int $width, int $height, Theme $theme): array
+    {
+        $body = max(1, $height - self::HEADER_LINES - self::CHROME_LINES);
+        $rows = $this->matches();
+        [$from, $to] = self::window(count($rows), $this->selected, $body);
+
+        $lines = [];
+        for ($i = $from; $i < $to; $i++) {
+            $style = Style::new();
+            if ($i === $this->selected) {
+                $style = $style->reverse();
+            }
+            $lines[$i] = $style->render(self::fit('  ' . $rows[$i], $width));
+        }
+
+        return $lines;
+    }
+
+    /**
      * The overlay box geometry, the same rule as the other Chat overlays
      * ({@see \SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker::overlayGeometry()}).
      *
