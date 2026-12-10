@@ -33,7 +33,7 @@ use SugarCraft\Code\Lang;
  * target's ask and broadcasts it server-scope (the BackgroundEvents precedent:
  * an ask outside any turn still rides `permission.asked`), every later
  * sighting — reloads, other sessions, reconnects — re-reads the same record.
- * C-SEC-5.b widened the key from root alone to root plus target because the
+ * Widened the key from root alone to root plus target because the
  * census (5.a) found a root can owe more than one decision at once: the
  * `.mcp.json` grant, a drifted MCP pin re-approval, hooks, command shell
  * forms, and the project settings layer each open their own prompt, and
@@ -140,7 +140,7 @@ final class TrustAsks
      * must never let settle a different root's prompt, answered as
      * `ask_not_found` — the honest answer from where it came.
      *
-     * C-SEC-5.b: a user-tier grant goes through the census's own writer door,
+     * A user-tier grant goes through the census's own writer door,
      * {@see Bootstrap::grantProjectTrust()}, so each target lands in the list
      * its {@see TrustTarget::configKey()} names — the MCP door (whose pin
      * re-approval re-records the refused fingerprints) for `mcp` and
@@ -183,7 +183,7 @@ final class TrustAsks
             // other three write their own trustedProject* list. Every grant
             // applies at next launch — the trust keys are ApplyMode::Frozen,
             // and saying so honestly is this method's job.
-            // C-SEC-4: honesty continues past the door — `writeUserConfig`
+            // Honesty continues past the door — `writeUserConfig`
             // fails SILENTLY on an unwritable config, so the list-not-updated
             // verdict (or a named error) is refused HERE rather than settled
             // as a grant whose persistence was a lie.

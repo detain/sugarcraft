@@ -91,7 +91,7 @@ final class PermissionSettings implements SettingDefinitionSet
                 // cell is the table's half of it.
                 ->withDefaultText('`false` stored; UNSET still engages whenever a reviewable model exists (every review is a paid call) — an explicit `false` is the opt-out')
                 ->withReaderSymbol(Bootstrap::class . '::permissionGate'),
-            // C-SEC-7.d: what the auto reviewer reviews and what it reviews
+            // What the auto reviewer reviews and what it reviews
             // it with. User tier only like the switch itself — a repository
             // may neither widen the paid-call scope nor point the reviewer at
             // a model of its choosing. `shell` is the ISS-013 law unchanged;
@@ -155,7 +155,7 @@ final class PermissionSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.permissions.autoAllowReadOnly.help'))
                 ->withReaderSymbol(ReadOnlyCommands::class . '::autoAllowEnabled')
                 ->withReadBy('`PermissionGate::evaluateDefault()` / `evaluateAcceptEdits()` → `readOnlyAutoAllow()` → `ReadOnlyCommands::autoAllowEnabled()`'),
-            // C-SEC-8.b: opt-IN secret redaction of settled tool output.
+            // Opt-IN secret redaction of settled tool output.
             // Off by default: results land in history, sessions.db and the
             // event log raw, exactly as they always have, and nothing here
             // alters what the tool itself executed. On, Runtime folds every
@@ -229,7 +229,7 @@ final class PermissionSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.trustedProjectSettings.label'))
                 ->withHelp(Lang::t('settings.trustedProjectSettings.help'))
                 ->withReaderSymbol(Bootstrap::class . '::projectSettingsTrusted'),
-            // C-SEC-3.b: the per-origin opt-ins for the two third-party shell
+            // The per-origin opt-ins for the two third-party shell
             // postures. Deliberately NOT layered, like the `trustedProject*`
             // root lists above — a key absent from LAYERED_KEYS is answered by
             // the user's own config file alone, so a checked-out project can

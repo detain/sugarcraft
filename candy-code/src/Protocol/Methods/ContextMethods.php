@@ -41,7 +41,7 @@ use SugarCraft\Code\Support\PrivateDir;
  * over the wire, so the first sighting mints that target's prompt once per
  * (root, target) ({@see TrustAsks}) — the discovery is a notification raised
  * by a read, the same posture as the launch notices the CLI prints while
- * answering any question (C-SEC-4 added the same discovery to
+ * answering any question (added the same discovery to
  * `session.subscribe`, so prompts reach a watcher without the panel having to
  * mount first); answering still takes a write, `context.trust`, under the
  * Approve scope. C-SEC-5.b widened the answer from the one MCP verdict to the
@@ -71,7 +71,7 @@ final class ContextMethods
         $answer = $host->contextSources();
         $root = $host->workspace()->root;
 
-        // C-SEC-5.b: the 5.a launch census replaces the single MCP verdict.
+        // The 5.a launch census replaces the single MCP verdict.
         // Every pending target mints (once) and rides the answer as its own
         // row; settled rows restate their truth so a session grant that
         // expires with the process, or a rejection that must not nag, still
@@ -87,7 +87,7 @@ final class ContextMethods
     /** @return array<string, mixed> */
     private static function trust(CallContext $call, Params $params): array
     {
-        // C-SEC-4: the sessionId routes the answer to the process that minted
+        // The sessionId routes the answer to the process that minted
         // the prompt (a gateway's workspace host holds its own TrustAsks
         // statics) and roots it: settle() refuses a prompt from any other
         // root, so a misroute can never answer a different project's question.
@@ -98,7 +98,7 @@ final class ContextMethods
         $decision = $params->enum('decision', ['grant', 'reject']);
         $remember = $params->has('remember') ? $params->enum('remember', ['session', 'user', 'project']) : null;
 
-        // C-SEC-5.b: the answering session's own settings writer is the door
+        // The answering session's own settings writer is the door
         // non-MCP grants land in (the SettingsMethods precedent — the same
         // service the live settings surface uses); settle() falls back to the
         // launch's writer when a workspace carries none, and the MCP door
@@ -233,7 +233,7 @@ final class ContextMethods
      * the TUI's open-arm: owned home, private directory, no symlink. The file
      * itself is deliberately NOT created here — a resolve that mints would
      * leave a refused write an empty primary masking the {@see
-     * InstructionFileLoader::loadPersonal()} stand-in (round-1 MAJOR-1). The
+     * InstructionFileLoader::loadPersonal()} stand-in (MAJOR-1). The
      * 0600 first-write happens in the success path below, where the absent
      * file latches zero and the $isPersonal mode arm mints it.
      */

@@ -261,14 +261,14 @@ final class LspLauncher
         }
 
         if ($autoDetect && !$projectTrusted) {
-            // C-TOOL-7.c: the fingerprints are read out of the clone's own
+            // The fingerprints are read out of the clone's own
             // tree, and acting on them is a launch. Provenance rows are what
             // this method emits for every fingerprint outcome, so the skipped
             // one lands on the same surface and is never mistaken for
             // "matched nothing".
             $problems[] = 'lsp: auto-detect skipped — this project is not trusted for hooks';
         } elseif ($autoDetect) {
-            // C-TOOL-5.c: with no injected probe, resolution prefers the
+            // With no injected probe, resolution prefers the
             // install tree (bin/ then node_modules/.bin/) over PATH, and an
             // install-dir hit is stored as an ABSOLUTE path so launch()
             // execs the installed copy, not whatever PATH answers. An
@@ -378,7 +378,7 @@ final class LspLauncher
         $client = null;
         $problems = $this->problems;
         foreach ($this->servers as $server) {
-            // C-TOOL-4.e: the `lsp` scope jail. A server opted out with a
+            // The `lsp` scope jail. A server opted out with a
             // user-tier `"sandbox": false`, or no jail installed, runs exactly
             // as it did before the scope. A scoped server whose jail cannot
             // start is NOT started at all — the refusal rides problems() and
@@ -560,7 +560,7 @@ final class LspLauncher
             'env' => $cleanEnv,
             'initializationOptions' => $options,
             'timeout' => (float) $timeout,
-            // C-TOOL-4.e: only a literal `false` opts the server out of the
+            // Only a literal `false` opts the server out of the
             // `lsp` jail — the map is user tier, so that word is the user's
             // own. Anything else (junk included) jails, strictest.
             'sandbox' => !isset($spec['sandbox']) || $spec['sandbox'] !== false,

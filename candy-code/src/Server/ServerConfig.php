@@ -115,7 +115,7 @@ final class ServerConfig
      * @param list<string> $interfaceAddresses this machine's own IPs, for a wildcard bind ({@see InterfaceAddresses})
      * @param list<string> $allowedIps     client IPs/CIDRs admitted beside loopback; empty admits every address ({@see Http\ClientAddressGuard})
      * @param bool         $dirBrowse      whether `fs.listDirs` and the browse-rooted `workspace.open` answer
-     * @param bool         $clientTools    C-TOOL-6.i: whether `tools.client.*` answers at all — off means every client-hosted tool call is refused with kind `client_tools_disabled`
+     * @param bool $clientTools whether `tools.client.*` answers at all — off means every client-hosted tool call is refused with kind `client_tools_disabled`
      * @param string|null  $browseRoot     the directory they are confined to (resolved by {@see \SugarCraft\Code\Cli\Serve::config()}; null = the user's home)
      * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
      *                                     AUT-6 inbound webhook hooks, validated at launch ({@see self::webhooksValue()}); empty = the route is not mounted at all
@@ -249,7 +249,7 @@ final class ServerConfig
         if (!\is_bool($dirBrowseKey)) {
             throw new ServerConfigException(Lang::t('serve.dir_browse.not_bool'));
         }
-        // C-TOOL-6.i: key-only — there is deliberately no command-line flag
+        // Key-only — there is deliberately no command-line flag
         // for this door; the user config is its single switch.
         $clientToolsKey = $userConfig['server.clientTools'] ?? false;
         if (!\is_bool($clientToolsKey)) {

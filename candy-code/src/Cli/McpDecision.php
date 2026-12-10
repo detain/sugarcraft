@@ -470,7 +470,7 @@ final class McpDecision
     }
 
     /**
-     * C-SEC-5.a: the servers the memo client's admission check refused —
+     * The servers the memo client's admission check refused —
      * command, args or env drifted from what `mcp trust` fingerprinted.
      *
      * MEMO ONLY, for exactly the reason {@see mcpLivenessSnapshot()} gives:

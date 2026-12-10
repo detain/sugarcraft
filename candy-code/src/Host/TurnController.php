@@ -600,8 +600,8 @@ final class TurnController
      * later `@path` forms are checked against.
      *
      * @param (\Closure(string): void)|null $onGateEvaluated see {@see refuseCommandShell()}
-     * @param list<string> $trustedBundleCommands C-SEC-3.b user-tier opt-in, forwarded
-     * @param list<string> $mcpPromptShell C-SEC-3.b user-tier opt-in, forwarded
+     * @param list<string> $trustedBundleCommands user-tier opt-in, forwarded
+     * @param list<string> $mcpPromptShell user-tier opt-in, forwarded
      */
     public function commandDirective(
         CommandSpec $spec,
@@ -641,8 +641,8 @@ final class TurnController
      *    body fetched over a wire, and a `Bundle` row whatever tier it
      *    installed under — are REFUSED before trust is even asked: the
      *    project-trust list vouches for this checkout's own files, and a
-     *    stranger's text is not one of them (C-SEC-3, plan_comparison §6).
-     *    The C-SEC-3.b per-origin opt-in is the ONE unlock for these rows:
+     * stranger's text is not one of them (plan_comparison §6).
+     * The C-SEC-3.b per-origin opt-in is the ONE unlock for these rows:
      *    {@see CommandShellPosture::optedIn()} matches the row's stamped
      *    origin name against $trustedBundleCommands / $mcpPromptShell — both
      *    user-tier-only, both empty by default, so the refusal is still the
@@ -670,8 +670,8 @@ final class TurnController
      * thread evaluates against the CHILD's copy of the gate, whose counters die
      * with it, so the child reports every command it put to the gate through
      * $onGateEvaluated and the parent replays them against its own.
-     * @param list<string> $trustedBundleCommands C-SEC-3.b: bundle names whose rows may reach the gate (user tier only)
-     * @param list<string> $mcpPromptShell C-SEC-3.b: MCP server keys whose prompt bodies may reach the gate (user tier only)
+     * @param list<string> $trustedBundleCommands bundle names whose rows may reach the gate (user tier only)
+     * @param list<string> $mcpPromptShell MCP server keys whose prompt bodies may reach the gate (user tier only)
      */
     public function refuseCommandShell(
         CommandSpec $spec,
@@ -759,8 +759,8 @@ final class TurnController
      * build can fork.
      *
      * @param array<string, CommandSpec> $customCommands
-     * @param list<string> $trustedBundleCommands C-SEC-3.b user-tier opt-in, forwarded
-     * @param list<string> $mcpPromptShell C-SEC-3.b user-tier opt-in, forwarded
+     * @param list<string> $trustedBundleCommands user-tier opt-in, forwarded
+     * @param list<string> $mcpPromptShell user-tier opt-in, forwarded
      */
     public function customCommandMustFork(
         string $text,

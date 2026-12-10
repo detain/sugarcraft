@@ -322,7 +322,7 @@ trait ServeStartup
                 }
             },
         );
-        // C-TOOL-6.g: sandboxed canvas pages. Built after the detach fork,
+        // Sandboxed canvas pages. Built after the detach fork,
         // like $share — the minted-link table is live server state and must
         // not ride into the child. The controller answers both doors: the
         // authenticated `POST /api/canvas` mint and the public single-use

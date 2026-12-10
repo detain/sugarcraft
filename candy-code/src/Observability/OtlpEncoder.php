@@ -464,7 +464,7 @@ final class OtlpEncoder
     }
 
     /**
-     * C-SEC-6.e: the safety verdicts of a turn — every denial, ask and
+     * The safety verdicts of a turn — every denial, ask and
      * non-approval settlement — additionally ride the span as ordered
      * span events, so a collector can chart verdicts over the turn's
      * timeline instead of reading a last-write-wins attribute.

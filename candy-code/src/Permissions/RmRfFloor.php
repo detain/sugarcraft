@@ -87,7 +87,7 @@ final class RmRfFloor
      */
     public static function isRmRfRootOrHome(ToolCall $call): bool
     {
-        // C-TOOL-6.k: typed input reaches the same floor. A ShellSend carries
+        // Typed input reaches the same floor. A ShellSend carries
         // no command line, so each DECODED LINE of its keystrokes is judged
         // through the very word test a shell command passes — typing
         // `rm -rf /` at a rescue shell trips the breaker even under

@@ -197,7 +197,7 @@ final class McpClient
     private array $sessionDisabled = [];
 
     /**
-     * C-TOOL-4.e: the sandboxScope `mcp` jail installed by
+     * The sandboxScope `mcp` jail installed by
      * {@see setSandbox()} — null means nothing jails (the `mcp` scope is not
      * requested or `bashSandbox` is off), a backend means every stdio server
      * that does not carry the user-tier `"sandbox": false` opt-out spawns
@@ -1257,7 +1257,7 @@ final class McpClient
                     ? (float) $config['startTimeout']
                     : null,
                 toolTimeoutSeconds: self::toolTimeout($config['toolTimeout'] ?? null),
-                // C-TOOL-4.e: the jail prefix (empty unless the `mcp` scope jails
+                // The jail prefix (empty unless the `mcp` scope jails
                 // this server and no user-tier opt-out exempted it) — read here so
                 // the Keys census and the factory agree on the spelled key.
                 spawnPrefix: $this->stdioJailPrefix($name, $tierPath, $config['sandbox'] ?? null, $this->stdioSpawnCwd($config['cwd'] ?? null, $tierPath)),

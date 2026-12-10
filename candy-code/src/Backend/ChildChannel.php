@@ -144,10 +144,10 @@ final class ChildChannel
     public const CLIENT_CALL = 'client_call';
     public const CLIENT_RESULT = 'client_result';
 
-    /** The D1 kinds the child writes (C-TOOL-6.h appended `client_call`). */
+    /** The D1 kinds the child writes (appended `client_call`). */
     public const TO_PARENT = [self::ASK, self::STEER_ACK, self::USAGE, self::STEP, self::CLIENT_CALL];
 
-    /** The D1 kinds the parent writes (C-TOOL-6.h appended `client_result`). */
+    /** The D1 kinds the parent writes (appended `client_result`). */
     public const TO_CHILD = [self::ASK_REPLY, self::STEER, self::CANCEL_SOFT, self::CANCEL_TOOL, self::AGENT_CANCEL, self::CLIENT_RESULT];
 
     /** A reply's `note` and a cancellation's reason are clipped to this many bytes (§5.1). */

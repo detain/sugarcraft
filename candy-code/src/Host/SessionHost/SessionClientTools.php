@@ -95,7 +95,7 @@ use SugarCraft\Core\Util\Sanitize;
 trait SessionClientTools
 {
     /**
-     * C-TOOL-6.h: host $specs as this client's tools for the session's NEXT
+     * Host $specs as this client's tools for the session's NEXT
      * turns, replacing whatever $clientKey held before. Returns the
      * registration id every later answer for these tools must carry.
      * Throws with a one-word verdict when the batch is not shippable
@@ -111,7 +111,7 @@ trait SessionClientTools
     }
 
     /**
-     * C-TOOL-6.h: drop $clientKey's registrations (its connection closed —
+     * Drop $clientKey's registrations (its connection closed —
      * the ruling that kills a client's tools with it) and settle its open
      * calls as errors, so a child blocked on one of them learns the truth
      * instead of waiting out its deadline.
@@ -129,7 +129,7 @@ trait SessionClientTools
     }
 
     /**
-     * C-TOOL-6.h: answer the open client call $callId — first answer wins
+     * Answer the open client call $callId — first answer wins
      * (the same law {@see answer()} keeps for questions). An id not open, a
      * call already settled another way, and an answer carrying a
      * registration id other than the one that opened the call all read the
@@ -161,7 +161,7 @@ trait SessionClientTools
     }
 
     /**
-     * C-TOOL-6.h: bind (or pass null to clear) the listener that hears each
+     * Bind (or pass null to clear) the listener that hears each
      * freshly opened client call with the client and registration that must
      * answer it — the handle the serve relay (6.i) forwards on.
      *

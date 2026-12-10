@@ -252,7 +252,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     private const MAX_OUTPUT_TOKENS_CONFIG_KEY = 'maxOutputTokens';
 
     /**
-     * C-SEC-8.b: the `redactToolOutput` config key — the user's opt-in to run
+     * The `redactToolOutput` config key — the user's opt-in to run
      * settled tool output through {@see \SugarCraft\Code\Memory\SecretRedactor}
      * before it persists. Config-only like `maxOutputTokens`: no env var and no
      * CLI flag, because a launch-time escape hatch would let one shell line
@@ -263,7 +263,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     private const REDACT_TOOL_OUTPUT_CONFIG_KEY = 'redactToolOutput';
 
     /**
-     * C-SEC-7.c: the tools `plan` mode advertises whatever the declaration
+     * The tools `plan` mode advertises whatever the declaration
      * verdict says — the three names the mode's own contract promises.
      * `Write` is how the plan file itself is written (`.candy-code/plans/`),
      * `Bash` is judged per call because its plan verdict lives in the command
@@ -3144,7 +3144,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // rules reach every turn of this backend and no other Runtime
             // construction is touched. Null everywhere the flag was not given.
             appendedSystemPrompt: $this->appendedSystemPrompt,
-            // C-SEC-8.b: the per-turn redaction opt-in, handed in as a
+            // The per-turn redaction opt-in, handed in as a
             // parameter like the money ceiling above it — the four
             // config-reading call sites pass what their once-per-turn
             // userConfig() read; every other newRuntime() caller keeps the
@@ -3638,7 +3638,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         foreach ($this->tools as $tool) {
             $tool = $limits->applyTo($tool);
             if ($tool instanceof \SugarCraft\Code\Tools\AcceptsShellOwner) {
-                // C-TOOL-3.c: a served launch shares this tool set across its
+                // A served launch shares this tool set across its
                 // sessions, so the registry needs this turn's session id to
                 // scope its answers. Bound BEFORE the AcceptsToolProgress arm
                 // below — that arm `continue`s, and Bash implements both;
@@ -3671,7 +3671,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ) {
                     $tool = $tool->withPermissionApprover($this->permissionApprover);
                 }
-                // C-TOOL-6.h: the client-call relay lands beside the approver —
+                // The client-call relay lands beside the approver —
                 // on a forked turn the proxy's answer travels the same socket,
                 // and outside one it stays unbound so the proxy refuses.
                 if ($tool instanceof \SugarCraft\Code\Tools\RelaysClientToolCalls
@@ -3706,7 +3706,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ) {
                     $tool = $tool->withPermissionApprover($this->permissionApprover);
                 }
-                // C-TOOL-6.h: same door for the client-call relay.
+                // Same door for the client-call relay.
                 if ($tool instanceof \SugarCraft\Code\Tools\RelaysClientToolCalls
                     && $this->clientCaller !== null
                 ) {
@@ -3767,7 +3767,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 && $this->permissionApprover !== null) {
                 $boundTool = $boundTool->withPermissionApprover($this->permissionApprover);
             }
-            // C-TOOL-6.h: a client proxy is DelegatesToEngine only for the
+            // A client proxy is DelegatesToEngine only for the
             // sub-agent-withholding side effect, so it arrives here — bind
             // the turn's caller onto the bound copy, beside the approver arm.
             if ($boundTool instanceof \SugarCraft\Code\Tools\RelaysClientToolCalls
@@ -3795,7 +3795,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             }
         }
 
-        // C-SEC-7.c: while the session's gate is in `plan` mode the advertised
+        // While the session's gate is in `plan` mode the advertised
         // roster is the tools that gate does NOT refuse by declaration — the
         // model cannot be offered what it can never run, so the list can no
         // longer drift from the enforcement. Asked through
@@ -4193,7 +4193,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-     * C-SEC-8.b: the opt-in `redactToolOutput` reader — true only when the
+     * The opt-in `redactToolOutput` reader — true only when the
      * setting actually says yes. A default-false security switch must not be
      * raised by anything that "isn't false" (the {@see
      * parallelToolCallsEnabled()} polarity exists because that key defaults ON
@@ -4470,7 +4470,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             $pendingAsks = [];
         };
 
-        // C-TOOL-6.h: the same life for open client calls. While this map is
+        // The same life for open client calls. While this map is
         // non-empty the idle ceiling stays paused exactly like a pending ask
         // — a person's browser fetching a page is progress waiting to land,
         // not a stalled provider. Each open call also owns ONE deadline
@@ -4605,7 +4605,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             if ($pendingAsks !== []) {
                 return;
             }
-            // C-TOOL-6.h: a child blocked on a CLIENT answer is the same
+            // A child blocked on a CLIENT answer is the same
             // silence by design — the ceiling resumes when the last call
             // settles.
             if ($pendingClientCalls !== []) {
@@ -4725,7 +4725,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             $onEvent(new \SugarCraft\Code\Events\PermissionAsked($pending));
         };
 
-        // C-TOOL-6.h: where every client call settles, whoever settles it —
+        // Where every client call settles, whoever settles it —
         // the client's answer through the sink, the deadline timer, the turn
         // settling, or an unreadable frame's instant error. The reply always
         // goes down as `client_result` (the child matches it by callId);
@@ -4864,7 +4864,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     continue;
                 }
 
-                // C-TOOL-6.h: a client-hosted call from the child, handled
+                // A client-hosted call from the child, handled
                 // in the same frame order so the session's sink sees it
                 // between the events it actually sits between.
                 if (($frame['kind'] ?? null) === ChildChannel::CLIENT_CALL) {
@@ -5617,7 +5617,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             if ($interactive) {
                 $engine = $this->withPermissionApprover($channel->approver());
             }
-            // C-TOOL-6.h: the client-call relay binds beside the approver and
+            // The client-call relay binds beside the approver and
             // on the same condition the approver itself needs — a live
             // channel. Every announced client proxy in this child picks the
             // caller up in turnTools(); an UNFORKED turn never comes through
@@ -6221,7 +6221,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // ordinary error row. Its backing value — a plain string, safe
             // under allowed_classes => false.
             'denial' => $event->result->denial()?->value,
-            // C-TOOL-2: document bytes/name cross the same raw-binary-safe
+            // Document bytes/name cross the same raw-binary-safe
             // event frame as imageBytes (serialize() round-trips plain
             // strings natively; allowed_classes => false is unaffected).
             // The result frame's root-Message image fields are NOT extended:
@@ -6362,7 +6362,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             usage: Usage::fromArray($encoded['usage'] ?? null),
             // Absent (an older frame) or not a known kind: not a refusal.
             denial: is_string($encoded['denial'] ?? null) ? DenialKind::tryFrom($encoded['denial']) : null,
-            // C-TOOL-2: tolerant like the image trio — an older frame simply
+            // Tolerant like the image trio — an older frame simply
             // carries no document.
             documentBytes: is_string($encoded['documentBytes'] ?? null) ? $encoded['documentBytes'] : null,
             documentName: is_string($encoded['documentName'] ?? null) ? $encoded['documentName'] : null,
@@ -6409,7 +6409,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             if ($interactive && $onEvent !== null) {
                 $fallback = $this->permissionApprover;
                 $mode = $this->permissionGate?->mode()->value ?? '';
-                // C-SEC-2.b: the preview jail — same root the tools run under.
+                // The preview jail — same root the tools run under.
                 $askRoot = $this->root;
                 $engine = $this->withPermissionApprover(static function (\SugarCraft\Code\Tools\ToolCall $call, \SugarCraft\Code\Hooks\HookResult $ask) use ($onEvent, $fallback, $mode, $askRoot): bool {
                     $pending = PendingAsk::fromFrame(

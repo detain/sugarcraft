@@ -505,7 +505,7 @@ final class LayeredSettings
      * {@see \SugarCraft\Code\Cli\Bootstrap::permissionSettingsLayer()},
      * which applies the strict reader to the same user-tier file, and whose
      * result `Bootstrap::permissionConfigLayers()` puts BENEATH `config.json`.
-     * C-SEC-6.b added the project tier's shared settings file to the STRICT
+     * Added the project tier's shared settings file to the STRICT
      * side of this door — but beside it, not inside it:
      * `Bootstrap::projectNarrowingRules()` reads that one file's
      * `permissionRules` under the trust grant, keeps deny/ask entries only,
@@ -1426,7 +1426,7 @@ final class LayeredSettings
 
         if ($root !== null && trim($root) !== '') {
             foreach (self::projectFiles($root, true) as $path => $decoded) {
-                // C-SEC-6.b: the shared file IS read for `permissionRules`
+                // The shared file IS read for `permissionRules`
                 // now — deny/ask entries only, under the trust grant, by
                 // `Bootstrap::projectNarrowingRules()` — so for this one file
                 // the key is allowed and its value shape gets the schema

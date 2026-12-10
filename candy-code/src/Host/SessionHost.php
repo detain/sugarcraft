@@ -302,7 +302,7 @@ final class SessionHost
     private array $pendingAsks = [];
 
     /**
-     * C-TOOL-6.h: the tools clients have hosted for THIS session, one
+     * The tools clients have hosted for THIS session, one
      * registry per host — the same lifetime law as the transcript lease.
      * A connection's registrations die with it ({@see
      * forgetClientTools()}); the roster a turn dispatches with is fixed at
@@ -314,7 +314,7 @@ final class SessionHost
     private readonly ClientToolRegistry $clientTools;
 
     /**
-     * C-TOOL-6.h: this session's open client-hosted calls, by callId, each
+     * This session's open client-hosted calls, by callId, each
      * paired with the registration that carried it — the handle
      * {@see resolveClientCall()} needs to answer a call and to refuse an
      * answer from a stale registration with the same reading as a stale id.
@@ -326,7 +326,7 @@ final class SessionHost
     private array $pendingClientCalls = [];
 
     /**
-     * C-TOOL-6.h: the serve-side listener for a freshly opened client call
+     * The serve-side listener for a freshly opened client call
      * ({@see onClientCall()}); null until 6.i wires it.
      *
      * @var (\Closure(PendingClientCall, string, string): void)|null
@@ -431,7 +431,7 @@ final class SessionHost
         // null into its own honest refusal. Injectable for the surface test.
         $this->mcpProvider = $mcpProvider
             ?? static fn (): ?McpClient => Bootstrap::mcpClient($root);
-        // C-SEC-4.a: the launch's trust answer rides in here exactly as it
+        // The launch's trust answer rides in here exactly as it
         // rides the TUI load (the `projectCommandsTrusted:` seam in Chat's
         // constructor), so a granted project's built-in override is a command
         // row over serve and the web too — and an ungranted one is refused.
@@ -838,7 +838,7 @@ final class SessionHost
             return TurnTicket::refused($this->turns()->emptyPromptNotice())->withIdempotencyKey($options->idempotencyKey);
         }
 
-        // C-SEC-8.d: the served twin of the TUI's submit choke. `session.send`
+        // The served twin of the TUI's submit choke. `session.send`
         // reaches this method through `TurnMethods`, so a client cannot route
         // around the strip, and every admission route below — admit,
         // admitWhileBusy, the queue and the steering — carries the cleaned
@@ -1390,7 +1390,7 @@ final class SessionHost
         // the DROP arm consults only aheadOfNeedModelMatches(), because the
         // floor is a request rule and re-applying it on the way out would
         // discard an idle-minted small-window slot that was never expected
-        // to clear it (MINOR-2, round-1 review). Same tier arithmetic as the
+        // to clear it (MINOR-2). Same tier arithmetic as the
         // reminder above, over the dispatched history.
         $aheadEngine = $this->backend();
         $currentModel = $aheadEngine instanceof EngineBackend ? $aheadEngine->model() : '';
@@ -1424,7 +1424,7 @@ final class SessionHost
             if ($this->requestAheadOfNeed($dispatched, $baseHistory)) {
                 // Every minting site stamps its model now — the CTX-5 idle
                 // watch stamps its own slot at request time (MINOR-1,
-                // round-1 review) — so a switch discards whichever kind it
+                // Review) — so a switch discards whichever kind it
                 // held. This stamp rides on the slot this block asked for.
                 $this->aheadOfNeed = [...$this->aheadOfNeed, 'model' => $currentModel];
             }

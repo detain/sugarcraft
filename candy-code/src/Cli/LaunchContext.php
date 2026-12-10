@@ -1816,7 +1816,7 @@ final class LaunchContext
                 advisorSpend: static fn (string $sessionId): ?array => Bootstrap::sessionStore(prune: false)->usageTotals($sessionId),
             )),
             ...Bootstrap::mcpTools($root),
-            // C-TOOL-6.e: the person's own script tools, appended right after
+            // The person's own script tools, appended right after
             // the MCP arm so the allowedTools/disabledTools narrowing applied
             // by every tools() caller filters them exactly like everything
             // else here — declared in ~/.candy-code/tools/ (user tier only),
@@ -2648,7 +2648,7 @@ final class LaunchContext
                     ? $writer
                     : self::settingsWriter($root),
             )
-            // C-SEC-5.d: ask the trust question AT LAUNCH, once per root per
+            // Ask the trust question AT LAUNCH, once per root per
             // process, when the census finds declared-but-untrusted rows.
             // This is the dialog's only seed: `-p` and serve never build an
             // App, so they never see one — they refuse the same rows they

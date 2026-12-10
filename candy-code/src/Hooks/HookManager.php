@@ -232,7 +232,7 @@ final class HookManager
             $hook = match ($config['type'] ?? HookConfig::TYPE_COMMAND) {
                 HookConfig::TYPE_HTTP => HttpHook::fromConfig($config),
                 HookConfig::TYPE_PROMPT => PromptHook::fromConfig($config, $this->promptBackend),
-                // C-TOOL-4.d: the command arm is the scoped one. When the
+                // The command arm is the scoped one. When the
                 // launch paired `hooks` into a jail the row is built through
                 // withSandbox(); out of scope (null jail) it is the byte-for-byte
                 // row this arm has always returned.

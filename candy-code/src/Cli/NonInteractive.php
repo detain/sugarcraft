@@ -797,7 +797,7 @@ final class NonInteractive
         // only reports it. When the settled answer follows a tool result —
         // either ONE RAN THIS RUN ($sawToolResult, read off the observer
         // above) or the CARRIED history ends on one a resume has to answer
-        // (historyCarriesUnansweredToolResult, round-2 review) — the shape
+        // (historyCarriesUnansweredToolResult) — the shape
         // the caller asked for was never in force on the answering step. Say
         // so on stderr for all three formats, and let the JSON envelope carry
         // `json_schema_applied: false`: the key reports what happened, and its
@@ -1919,7 +1919,7 @@ final class NonInteractive
             ? throw new \JsonException('json_encode() returned false without raising')
             : $json;
 
-        // C-TOOL-7.d: the invisibility post-pass the doc-block above describes.
+        // The invisibility post-pass the doc-block above describes.
         // A `/u` code-point class rather than a byte list, so every match is
         // exactly one whole character; the escape it writes is the shape
         // json_encode() itself uses for those code points when

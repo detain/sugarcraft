@@ -1342,7 +1342,7 @@ final class CompactionService
      * {@see aheadOfNeedModelMatches()}: the floor is a REQUEST rule, and
      * applying it on the way out would discard already-paid summaries of a
      * small-window session that was never expected to clear it (MINOR-2,
-     * round-1 review).
+     * Review).
      *
      * $heldModel is the stamped model of a slot already held (null only for
      * a slot predating the stamp, which the model rule leaves alone); pass

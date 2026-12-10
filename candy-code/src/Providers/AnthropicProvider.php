@@ -270,7 +270,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     }
 
     /**
-     * C-TOOL-2.c: this IS the direct Messages wire — the only arm on which
+     * This IS the direct Messages wire — the only arm on which
      * `webSearchBackend=anthropic` means anything. The search runs
      * provider-side inside the same reply (Anthropic's `web_search_20250305`
      * server tool), so no client `WebSearch` call ever needs an endpoint;
@@ -358,7 +358,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             $body = $this->withFastMode($body, $model);
             $data = ($this->http)($this->messagesEndpoint(), $body);
 
-            // C-TOOL-2.c: the body travels with the document so a
+            // The body travels with the document so a
             // `pause_turn` stop can be continued verbatim by the wire's
             // bounded loop; the arms that pass it nowhere (Vertex's
             // rawPredict) never see a second dial.
@@ -403,7 +403,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
         // than a property because this class is `final readonly`.
         $toolCallBuffer = [];
         $thinkingBuffer = [];
-        // C-TOOL-2.c: the resume accumulator for server-side web search —
+        // The resume accumulator for server-side web search —
         // verbatim partial blocks, source URLs, the leg's search count and
         // whether the leg ended on `pause_turn`. Reset per `message_start`.
         $pauseState = [];
@@ -443,7 +443,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
                 }
             }
 
-            // C-TOOL-2.c: a turn whose server search ended (or paused) gets
+            // A turn whose server search ended (or paused) gets
             // one closing frame — the Sources notice, and on a pause the
             // continuation legs run through the unary transport and arrive
             // whole. A non-swap arm (or a stream that never touched the

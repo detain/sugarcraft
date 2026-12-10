@@ -851,7 +851,7 @@ trait AnthropicMessagesWire
         if ($msg instanceof ToolResultMessage) {
             $content = $msg->content();
 
-            // C-TOOL-2: media blocks append after the text, in the order
+            // Media blocks append after the text, in the order
             // image, document; a lone block keeps the array-without-text
             // shape, and a result with NO media keeps the plain-string shape
             // byte-for-byte (both pinned by test).
@@ -1110,7 +1110,7 @@ trait AnthropicMessagesWire
         ];
     }
     /**
-     * C-TOOL-2.c: the server-side web search declaration this arm would swap
+     * The server-side web search declaration this arm would swap
      * INTO the tools list, or null when it must not swap. The default is
      * null on purpose: the swap means the provider itself runs the search
      * inside the reply, and only the direct Anthropic Messages wire has that
@@ -1126,7 +1126,7 @@ trait AnthropicMessagesWire
     }
 
     /**
-     * C-TOOL-2.c: resend a PAUSED turn — the same body with the partial
+     * Resend a PAUSED turn — the same body with the partial
      * assistant reply appended verbatim — and return the next response
      * document, or null to stop continuing. Default null: an arm whose trait
      * never sets this hook never pauses, and an arm without the unary
@@ -1228,7 +1228,7 @@ trait AnthropicMessagesWire
             && $leg['blocks'] !== []
             && $continuations < self::MAX_PAUSED_TURN_CONTINUATIONS
         ) {
-            // C-TOOL-2.c fix-round: these blocks arrive RAW from the wire
+            // Fix-round: these blocks arrive RAW from the wire
             // (assoc-decoded), so the zero-argument-input normalization
             // toolUseFrom() applies at construction runs over them here.
             $assistantTurns[] = ['role' => 'assistant', 'content' => $this->normalizedEchoBlocks($leg['blocks'])];
@@ -1328,7 +1328,7 @@ trait AnthropicMessagesWire
      * {@see parseAnthropicResponse()} has always done, lifted so a paused
      * turn's continuation legs parse through identical code.
      *
-     * C-TOOL-2.c additions in the walk: a `web_search_tool_result` block
+     * Additions in the walk: a `web_search_tool_result` block
      * contributes its result URLs to `sources`; `server_tool_use` carries no
      * arm at all — the block rides `blocks` verbatim for the resume turn and
      * NEVER surfaces as a client ToolCall.
@@ -1580,7 +1580,7 @@ trait AnthropicMessagesWire
         return array_values(array_filter($content, 'is_array'));
     }
     /**
-     * C-TOOL-2.c fix-round: prepare wire-decoded assistant blocks for the
+     * Fix-round: prepare wire-decoded assistant blocks for the
      * `pause_turn` echo. A zero-argument `tool_use`/`server_tool_use`
      * arrives from the wire as `'input' => []` under assoc decoding (PHP
      * cannot tell an empty map from an empty list — see Concern\ToolSchema
@@ -1616,7 +1616,7 @@ trait AnthropicMessagesWire
      *
      * @param array<string, mixed> $event
      * @param array<int, array{id?: string, name?: string, json?: string}> $toolCallBuffer
-     * @param array<string, mixed> $pauseState C-TOOL-2.c per-stream-leg
+     * @param array<string, mixed> $pauseState per-stream-leg
      *                     accumulator: `blocks` (index => partial assistant
      *                     block, the VERBATIM resume payload), `sources`
      *                     (url => true), `searches` (the leg's cumulative
@@ -1650,7 +1650,7 @@ trait AnthropicMessagesWire
                 return null;
             }
 
-            // C-TOOL-2.c: a `server_tool_use` block announces like a tool_use
+            // A `server_tool_use` block announces like a tool_use
             // and streams its input the same way — but it is the PROVIDER's
             // own call, never a client one. It gets its own buffer, under
             // $pauseState, so the tool loop below can never pick it up; the
@@ -1666,7 +1666,7 @@ trait AnthropicMessagesWire
                 return null;
             }
 
-            // C-TOOL-2.c: a `web_search_tool_result` block arrives WHOLE in
+            // A `web_search_tool_result` block arrives WHOLE in
             // its start event (the results list is complete, no deltas follow)
             // — capture the block verbatim for the resume turn and harvest
             // the result URLs for the Sources notice. Nothing here becomes a
@@ -1711,7 +1711,7 @@ trait AnthropicMessagesWire
                 if (isset($toolCallBuffer[$index])) {
                     $toolCallBuffer[$index]['json'] .= (string) ($delta['partial_json'] ?? '');
                 } elseif (isset($pauseState['server'][$index])) {
-                    // C-TOOL-2.c: the provider's own call streams its input
+                    // The provider's own call streams its input
                     // through the same delta type — same buffer discipline,
                     // separate buffer, resume payload only.
                     $pauseState['server'][$index]['json'] .= (string) ($delta['partial_json'] ?? '');
@@ -1736,7 +1736,7 @@ trait AnthropicMessagesWire
             $thought = is_string($delta['thinking'] ?? null) ? $delta['thinking'] : '';
 
             if ($text !== '') {
-                // C-TOOL-2.c: a resumed turn must echo the partial TEXT
+                // A resumed turn must echo the partial TEXT
                 // verbatim too — accumulate the open text block, but only
                 // where this index is a text block (or still unopened; the
                 // start arm leaves text blocks unbuffered, so first-write
@@ -1774,7 +1774,7 @@ trait AnthropicMessagesWire
         if ($type === 'content_block_stop') {
             $index = (int) ($event['index'] ?? 0);
 
-            // C-TOOL-2.c: a closing server_tool_use buffer becomes RESUME
+            // A closing server_tool_use buffer becomes RESUME
             // PAYLOAD only — never a ToolCall. Its input decodes the same
             // way a client call's would; a truncated server document is not
             // a call this client could run or refuse, so an undecodable
@@ -1902,7 +1902,7 @@ trait AnthropicMessagesWire
                 );
             }
 
-            // C-TOOL-2.c: a completed client call inside a turn that then
+            // A completed client call inside a turn that then
             // pauses must ride the echo too, or the resume would lose it.
             $pauseState['blocks'][$index] = [
                 'type' => 'tool_use',
@@ -1963,7 +1963,7 @@ trait AnthropicMessagesWire
         // only the input-side buckets, the delta carrier only the output
         // side, whatever extra fields a stray document may have carried.
         if ($type === 'message_start') {
-            // C-TOOL-2.c: one message document per stream leg — the resume
+            // One message document per stream leg — the resume
             // payload, the URL set, the search count and the pause verdict
             // all start fresh here, never carrying a previous leg's state.
             $pauseState = ['blocks' => [], 'sources' => [], 'searches' => 0, 'paused' => false, 'server' => []];
@@ -2016,7 +2016,7 @@ trait AnthropicMessagesWire
                 $model,
             );
 
-            // C-TOOL-2.c: the terminal delta carries the leg's stop reason
+            // The terminal delta carries the leg's stop reason
             // and its CUMULATIVE server-search count. `pause_turn` is a
             // continuation request, not an end — recorded, never truncated
             // (pause is deliberately absent from TRUNCATED_STOP_REASONS);
@@ -2153,7 +2153,7 @@ trait AnthropicMessagesWire
 
             $searches += $leg['usage']->webSearchRequests;
             $stopReason = $leg['stopReason'];
-            // C-TOOL-2.c fix-round: a resumed leg's blocks are RAW
+            // Fix-round: a resumed leg's blocks are RAW
             // wire-decoded (unlike the first echo's, which this file
             // built), so they take the same walk the batch echo does.
             $blocks = $this->normalizedEchoBlocks($leg['blocks']);

@@ -865,7 +865,7 @@ final class Runtime
     public const MCP_TOOL_PREFIX = McpToolBridge::NAME_PREFIX;
 
     /**
-     * C-TOOL-6.e: the wire-name prefix of the person's own script tools
+     * The wire-name prefix of the person's own script tools
      * (`~/.candy-code/tools/`), the same derived-constant shape as
      * {@see MCP_TOOL_PREFIX} above — the class is the authority, and a
      * re-spelling there goes red here. A `user__*` call runs argv the file
@@ -877,7 +877,7 @@ final class Runtime
     public const USER_TOOL_PREFIX = \SugarCraft\Code\Tools\UserTools\UserScriptTool::NAME_PREFIX;
 
     /**
-     * C-TOOL-6.h: the wire-name prefix of the client-hosted tools an attached
+     * The wire-name prefix of the client-hosted tools an attached
      * client registers for one session (`client__*` proxies over the turn
      * channel), the same derived-constant shape as {@see MCP_TOOL_PREFIX}
      * above — the class is the authority, and a re-spelling there goes red
@@ -971,7 +971,7 @@ final class Runtime
          */
         private ?string $appendedSystemPrompt = null,
         /**
-         * C-SEC-8.b: opt-in secret redaction of settled tool output, read
+         * Opt-in secret redaction of settled tool output, read
          * per turn from the `redactToolOutput` user-tier setting at the one
          * construction site ({@see \SugarCraft\Code\Backend\EngineBackend::newRuntime()}).
          * False — the default and every path that never asked — settles
@@ -2083,7 +2083,7 @@ final class Runtime
                 throw ProviderResponseException::fromResponse($errorChunk);
             }
 
-            // C-TOOL-7.e gate: mixed replies keep today's path (the
+            // Gate: mixed replies keep today's path (the
             // runnable calls run, the malformed ones get their A11
             // results); a reply that streamed text at all is NOT thrown
             // away because what reached the screen cannot be un-emitted.
@@ -2120,7 +2120,7 @@ final class Runtime
         // and before a call runs, so the history, the ToolStarted/ToolFinished
         // events and every ToolResultMessage all carry the same id.
         $toolCalls = ($this->toolCallIds ??= \SugarCraft\Code\Support\ToolCallIdAllocator::new())->assign($toolCalls);
-        // C-TOOL-7.e: the discarded wholly-malformed replies' usage sums in
+        // The discarded wholly-malformed replies' usage sums in
         // alongside this sequence's - a discarded call is a billed one.
         // With no discards the spread is $usages itself, byte-identical to
         // the answer before this step.
@@ -2297,7 +2297,7 @@ final class Runtime
             // them; {@see foldUsage()} keeps the projection shape for every
             // provider that still reports only totals.
             //
-            // C-TOOL-7.e: when the sequence discarded wholly-malformed
+            // When the sequence discarded wholly-malformed
             // replies, their usage is summed in too - a discarded call is a
             // billed one. Empty discards keep this byte-identical to the
             // single-call answer (Usage::sum of one is that one).
@@ -2562,7 +2562,7 @@ final class Runtime
             return $this->failure($toolCall, "Tool not found: {$toolCall->name()}", $onEvent);
         }
 
-        // C-TOOL-6.d: a nested-dispatch tool's bridge calls run through THIS
+        // A nested-dispatch tool's bridge calls run through THIS
         // Runtime — the same gate, the same hook chain, the same settled
         // output, judged with the live outer call's permission callback so a
         // script's write reaches the same UI the model's write reaches. There
@@ -3807,7 +3807,7 @@ final class Runtime
         $withheldBy = null;
         try {
             $hookResult = $this->hookManager->postToolUse(
-                // C-TOOL-1: the chain sees whether the call ENDED IN ERROR. A
+                // The chain sees whether the call ENDED IN ERROR. A
                 // refused write left the user's bytes on disk, and the format
                 // hook — which WRITES — stands down on that bit; the lint hook,
                 // which only reads, keeps reporting. The withhold logic below
@@ -3919,7 +3919,7 @@ final class Runtime
             );
         }
 
-        // C-SEC-8.b: the opt-in redaction sits AFTER every note, scrub and tag
+        // The opt-in redaction sits AFTER every note, scrub and tag
         // strip (the announced removals are ours, not secret material) and
         // BEFORE the emit, because the ToolFinished payload is what persists:
         // the serve projector's transcript rows, the EventLog content and the
@@ -3952,7 +3952,7 @@ final class Runtime
     }
 
     /**
-     * C-SEC-8.b: the one place this class consults the redactor. Off does
+     * The one place this class consults the redactor. Off does
      * nothing at all — the SAME {@see ToolResult} object comes back, so every
      * untouched path is byte-identical to the tree before this existed (no
      * `withContent` rebuild, no re-stamp). On runs
@@ -4011,7 +4011,7 @@ final class Runtime
             // turn sum and spend cap on this message, so this builder — the
             // only one — must never drop it.
             $result->usage(),
-            // C-TOOL-2: the document pair threads exactly like the image
+            // The document pair threads exactly like the image
             // pair above — the wire leg reads them off the typed accessors.
             $result->documentBytes(),
             $result->documentName(),
@@ -4486,7 +4486,7 @@ final class Runtime
             // string, so it survives allowed_classes => false. A tool that
             // DECLARES a refusal in the child keeps it across the fork.
             'denial' => $result->denial()?->value,
-            // C-TOOL-2: raw PDF bytes cross the same native-binary-safe
+            // Raw PDF bytes cross the same native-binary-safe
             // serialize frame as imageBytes — no base64 step here either.
             'documentBytes' => $result->documentBytes(),
             'documentName' => $result->documentName(),
@@ -4843,7 +4843,7 @@ final class Runtime
     }
 
     /**
-     * C-TOOL-7.e: whether a reply is wholly unrunnable — it carries at least
+     * Whether a reply is wholly unrunnable — it carries at least
      * one tool call and EVERY one of them arrived with an undecodable
      * argument blob ({@see ToolCall::argumentsError()}, the audit-A11
      * carrier). Such a reply would cost the step one A11 error result per
@@ -4900,7 +4900,7 @@ final class Runtime
             denial: $denial,
         ));
 
-        // C-SEC-8.b: the same single choke as settle() — a refusal can quote
+        // The same single choke as settle() — a refusal can quote
         // the very output that carried the credential (classifier echoes,
         // hook reasons), and this emit is what persists.
         $result = $this->redactResult($result);

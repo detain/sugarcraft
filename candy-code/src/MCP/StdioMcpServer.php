@@ -116,7 +116,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
      * @param \Closure|null $onServerMessage C-MCP-3: connection-wide
      *        answerer for the server's own requests and notifications;
      *        null lets the library default answer ping and refuse the rest
-     * @param list<string> $spawnPrefix C-TOOL-4.e: the sandboxScope `mcp`
+     * @param list<string> $spawnPrefix the sandboxScope `mcp`
      *        jail's argv prefix, resolved by {@see McpClient::stdioJailPrefix()}
      *        — empty unless the scope jails this server and neither the
      *        user-tier `"sandbox": false` opt-out nor an absent scope exempts
@@ -168,7 +168,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
      * from `.mcp.json` is exactly the untrusted command class containment is
      * for; the entry's own env rides as overrides so configured keys still win.
      *
-     * C-TOOL-4.e: the sandboxScope `mcp` jail prefix (ctor) prepends the argv
+     * The sandboxScope `mcp` jail prefix (ctor) prepends the argv
      * INSIDE the existing spec wrapper — the E672 pre-check above still names
      * the server binary itself, never the jail fronting it, and no new
      * proc_open site or token appears anywhere.

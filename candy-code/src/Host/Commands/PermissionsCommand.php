@@ -285,7 +285,7 @@ final class PermissionsCommand implements HostCommand
      * all (a corrupt top-level, say). Every surface that WOULD show the
      * list answers through here, so a crash can never ride out of a typed
      * slash command and `saved` and `forget` refuse identically on the
-     * same unreadable file (C-SEC-6.a review r1, MAJOR).
+     * same unreadable file (r1, MAJOR).
      */
     private static function readFailed(string $text, \Throwable $e): CommandResult
     {
@@ -339,7 +339,7 @@ final class PermissionsCommand implements HostCommand
         // no-match reply — re-show the list, and that read can fail on the
         // very file whose existence prompted them: the corrupt config that
         // makes `saved` refuse must make THIS refuse the same way, never
-        // throw out of run() into the program loop (C-SEC-6.a review r1,
+        // throw out of run() into the program loop (r1,
         // MAJOR). One guarded read serves both branches.
         try {
             $body = self::savedBody($rules);

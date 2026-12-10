@@ -88,7 +88,7 @@ final class PermissionMethods
         if (($remember === 'session' || $rememberUser) && $reply === PermissionReply::Once) {
             // A remember that reaches past this single call implies the
             // session grant: `remember: "user"` answers `always` first (the
-            // C-SEC-6.c wire verdict "Always (save)") and persists on top.
+            // Wire verdict "Always (save)") and persists on top.
             $reply = PermissionReply::Always;
         }
 
@@ -317,7 +317,7 @@ final class PermissionMethods
 
         $host = $params->has('sessionId') ? $call->server->hub()->get(SessionMethods::sessionId($params)) : null;
 
-        // C-SEC-6.c: a rule the user SAVED through `p` or `remember: "user"`
+        // A rule the user SAVED through `p` or `remember: "user"`
         // is told apart from a hand-edited config row, and numbered with the
         // SAME 1-based count `permission.forget` and `/permissions saved`
         // address by. A saved file that cannot be read degrades every row to
@@ -355,7 +355,7 @@ final class PermissionMethods
     }
 
     /**
-     * Take one saved rule back out (C-SEC-6.c, the wire twin of
+     * Take one saved rule back out (the wire twin of
      * `/permissions forget`). `Scope::Approve`: removing a saved allow-rule
      * narrows what the agent may do without asking — strictly the safe
      * direction — but it edits the operator's config, and only an approver

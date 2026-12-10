@@ -506,7 +506,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
      * {@see ContextOverflow::describe()} so it is still recognisable once the
      * exception is gone. For an overflow the server's own message is used
      * rather than Guzzle's status-line-plus-clipped-body dump (the reading
-     * SglangProvider settled on, E-56); every other failure keeps
+     * SglangProvider settled on); every other failure keeps
      * `$e->getMessage()` byte for byte.
      */
     private static function failureText(GuzzleException $e): string

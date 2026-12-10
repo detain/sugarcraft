@@ -62,7 +62,7 @@ final class AttachmentEncoding
      * the model — only {@see \SugarCraft\Code\Providers\OpenAIProvider}'s
      * chat arm passes it, so SGLang/Custom and the OpenAI Responses USER rows
      * stay on the default and keep naming declined documents in the text.
-     * (C-TOOL-2.g corrected an earlier note here claiming `input_file` was a
+     * (corrected an earlier note here claiming `input_file` was a
      * file-ID-only construct: it is this API's pasted-PDF part shape too, and
      * the Responses TOOL-ROW leg builds it natively through
      * {@see responsesInputFile()} — a different door than this user-attachment
@@ -197,7 +197,7 @@ final class AttachmentEncoding
     }
 
     /**
-     * C-TOOL-2.g: the Responses `function_call_output` parts list's document
+     * The Responses `function_call_output` parts list's document
      * member, in exactly one spelling — the tool-result leg in {@see
      * \SugarCraft\Code\Providers\Concerns\OpenAiResponsesWire} is its only
      * builder, mirroring how {@see anthropicDocument()} is the single Anthropic
@@ -234,7 +234,7 @@ final class AttachmentEncoding
         foreach ($message->images() as $image) {
             $parts[] = ['inlineData' => ['mimeType' => $image->mimeType, 'data' => base64_encode((string) $image->data)]];
         }
-        // C-TOOL-2.e: a carried PDF rides the same inlineData part family as
+        // A carried PDF rides the same inlineData part family as
         // the image leg, tagged `application/pdf` — the form the Gemini files
         // API documents for inline PDF uploads. The shared wire covers Vertex's
         // Gemini arm unchanged.
@@ -293,7 +293,7 @@ final class AttachmentEncoding
     }
 
     /**
-     * C-TOOL-2.e split for the native document wires: documents whose bytes
+     * Split for the native document wires: documents whose bytes
      * are an actual PDF within the inbound capture ceiling become blocks,
      * everything else is named. The declared mime is ignored on purpose -
      * the bytes decide the presentation, exactly as the tool-result leg's
@@ -355,7 +355,7 @@ final class AttachmentEncoding
     }
 
     /**
-     * C-TOOL-2.e: the chat/completions `file.filename` is free text, but a
+     * The chat/completions `file.filename` is free text, but a
      * control byte in a JSON string is a wire hazard, so control characters
      * and whitespace runs collapse to single spaces and the ends trim; an
      * empty outcome falls back to `document.pdf`. Unlike the Converse name,
@@ -374,7 +374,7 @@ final class AttachmentEncoding
      * PDF can only reach here past the upstream capability gate (a
      * hand-built message), and the never-silent rule says such an arrival
      * is named, not dropped - the bytes are never inlined as text either.
-     * C-TOOL-2.e keeps this leg for the wires that still decline; the
+     * Keeps this leg for the wires that still decline; the
      * native legs name only their refused documents, through
      * {@see nameUndelivered()}.
      */

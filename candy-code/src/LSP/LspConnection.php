@@ -286,7 +286,7 @@ final class LspConnection implements LspConnectionInterface
     /**
      * @param string $serverPath The server executable this connection fronts
      * @param array<int, string> $serverArgs argv AFTER the program name
-     * @param list<string> $spawnPrefix C-TOOL-4.e: the sandboxScope jail prefix
+     * @param list<string> $spawnPrefix the sandboxScope jail prefix
      *     for the `lsp` scope (see {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::forScope()}).
      *     Like the 4.d hook jail this is PREFIX-ONLY: it prepends the backend's
      *     own `argv()` output in front of the server command at the one spawn
@@ -1685,7 +1685,7 @@ final class LspConnection implements LspConnectionInterface
      * read of fd 2, for the process that owns this connection, AT A MOMENT
      * WHEN IT HAS NO CALL IN FLIGHT.
      *
-     * WHAT THIS COVERS, STATED NARROWLY (round-62 review found the bare
+     * WHAT THIS COVERS, STATED NARROWLY (found the bare
      * between-exchanges wording too strong a claim on idle windows): the
      * drain an ACTIVE exchange guarantees is the internal cadence on
      * {@see drainStderr()} — every {@see writeMessage()}, {@see refill()} and

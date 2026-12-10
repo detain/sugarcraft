@@ -157,7 +157,7 @@ final class SessionTurnRules
      * backend to exist — those terms are not shared and stay outside.
      *
      * The 64,000-token floor is a REQUEST rule: the drop arm never consults
-     * it (MINOR-2, round-1 review) — re-applying it on the way out would
+     * it (MINOR-2) — re-applying it on the way out would
      * discard an idle-minted small-window slot that was never expected to
      * clear it — which is why dropping is a separate judgement
      * ({@see self::summariesOutOfDate()} and each driver's own model test),

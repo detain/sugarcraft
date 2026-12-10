@@ -100,7 +100,7 @@ final class PendingAsk
          */
         public readonly string $alwaysAsks = '',
         /**
-         * C-SEC-2.b: the server-computed unified diff of the proposed call
+         * The server-computed unified diff of the proposed call
          * ({@see \SugarCraft\Code\Permissions\AskDiffPreview}) — confined to the
          * session root, capped, and ABSENT (null) when the call has no
          * previewable outcome or the root cannot be established. Unlike the
@@ -185,7 +185,7 @@ final class PendingAsk
             // (a relayed member's question); absent for the turn's own.
         ] + ($alwaysAsks === '' ? [] : ['alwaysAsks' => $alwaysAsks])
             + (($origin = \SugarCraft\Code\Permissions\AskOrigin::current()) === null ? [] : ['origin' => $origin->toArray()])
-            // C-SEC-2.b: the diff of what will run, computed here against the
+            // The diff of what will run, computed here against the
             // real files — absent (the key, not a null value) when there is no
             // previewable outcome.
             + (($diff = \SugarCraft\Code\Permissions\AskDiffPreview::for($call->name(), $call->arguments(), $projectRoot)) === null ? [] : ['diff' => $diff]);
@@ -305,7 +305,7 @@ final class PendingAsk
 
         $string = static fn (mixed $v): string => is_string($v) ? $v : '';
 
-        // C-SEC-2.b: the diff is a peer-supplied string on an un-validated
+        // The diff is a peer-supplied string on an un-validated
         // channel — a shape check and the wire bound, or it is dropped. A
         // dropped or absent value is the same as never having one; the card
         // falls back to its client-side preview and the raw arguments.

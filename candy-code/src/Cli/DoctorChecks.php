@@ -447,7 +447,7 @@ final class DoctorChecks
                     // announceBypassMode: false — this probe READS the policy to
                     // diagnose it; the bypass transcript row describes a session
                     // about to run, and doctor starts none (audit v3:U-F3).
-                    // C-SEC-7.a split the console default by surface, so the
+                    // Split the console default by surface, so the
                     // probe resolves all three paths a launch can fall back to.
                     $headless = Bootstrap::permissionGate(
                         consoleSurface: Bootstrap::PERMISSION_SURFACE_HEADLESS,

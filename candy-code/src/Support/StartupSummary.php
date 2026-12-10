@@ -195,7 +195,7 @@ final class StartupSummary
      * never the bag, so keying the bag by the full frame key stranded a
      * cheap-only paint after a Shift+Tab toggle or a /model switch: the frame
      * key moved, the bag did not, and no re-gather fires before /clear or a
-     * session switch (round-1 review MAJOR).
+     * session switch (MAJOR).
      */
     private static function deriveGatherKey(Chat $chat): string
     {

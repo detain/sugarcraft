@@ -312,7 +312,7 @@ final class ServerContext
         foreach ($this->feeds as $feed) {
             $feed->unsubscribe($client);
         }
-        // C-TOOL-6.i: a registration belongs to the connection that made it —
+        // A registration belongs to the connection that made it —
         // the moment the socket is gone the tools are gone with it, and any
         // call already opened against them fails at once instead of waiting
         // out its deadline. Swept over every open host, not just served ones:
@@ -397,7 +397,7 @@ final class ServerContext
             $this->broadcast(EventEnvelope::server(EventType::SESSION_UPDATED, $this->summaryOf($sessionId)));
         });
 
-        // C-TOOL-6.i: when the engine calls a client__* tool, the host opens a
+        // When the engine calls a client__* tool, the host opens a
         // pending call and hands it here; the announcement rides the feed the
         // very same line below attaches, so every subscriber of THIS session
         // hears it and only a client whose current registration matches
@@ -761,7 +761,7 @@ final class ServerContext
         // bound it — a host released from following announces nothing, the
         // same silence its missing status lane keeps.
         $this->hub->get($sessionId)?->onSummaryChanged(null);
-        // C-TOOL-6.i: same lifetime for the client-call relay — with no feed
+        // Same lifetime for the client-call relay — with no feed
         // there is no subscriber to ask, and the engine's own deadline is the
         // answer path again (the pending call settles as an error on expiry).
         $this->hub->get($sessionId)?->onClientCall(null);

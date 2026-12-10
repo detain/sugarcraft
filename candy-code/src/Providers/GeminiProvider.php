@@ -269,7 +269,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
 
     public function supportsDocuments(): bool
     {
-        // C-TOOL-2.e: a well-formed PDF rides an `application/pdf`
+        // A well-formed PDF rides an `application/pdf`
         // `inlineData` part built by the shared
         // AttachmentEncoding::geminiParts(); a forged or oversized one is
         // named in the text, never inlined.

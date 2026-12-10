@@ -415,7 +415,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
     }
 
     /**
-     * C-TOOL-2.e: the Claude arm speaks the Messages `document` block (CTX-2)
+     * The Claude arm speaks the Messages `document` block (CTX-2)
      * and the Gemini arm speaks `application/pdf` `inlineData` through the
      * shared encoders, so both native arms carry PDFs. The legacy PaLM
      * envelope speaks neither, and gets the attachment as named text instead.

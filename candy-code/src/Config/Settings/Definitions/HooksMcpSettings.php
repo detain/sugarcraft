@@ -58,7 +58,7 @@ final class HooksMcpSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.formatCommands.help'))
                 ->withReaderSymbol(Bootstrap::class . '::hooks')
                 ->withReadBy('`Bootstrap::hooks()` → `FormatRunner::withCommands()`'),
-            // C-TOOL-5.b: the built-in formatter table behind the post-edit
+            // The built-in formatter table behind the post-edit
             // format hook. Exec for `formatCommands`' reason plus lspAutoDetect's:
             // the table's values are binaries the operator never typed, chosen by
             // the file's extension, and they OVERWRITE the edited file — the

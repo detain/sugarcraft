@@ -27,7 +27,7 @@ final readonly class ToolResultMessage implements Message
      *
      * $documentBytes/$documentName carry an in-budget PDF {@see
      * \SugarCraft\Code\Tools\BuiltIn\Read} returned when no host text
-     * extractor answered it (C-TOOL-2, GAP-TL-20). Same in-turn doctrine as
+     * extractor answered it (GAP-TL-20). Same in-turn doctrine as
      * the image pair: the wire leg reads them through typed accessors while
      * the bytes live in the child-side loop, and a parent-side history
      * replay rebuilds these rows text-only — neither media ever survives a

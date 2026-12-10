@@ -249,7 +249,7 @@ final class SessionMethods
     {
         $sessionId = self::sessionId($params);
         $host = $call->host($sessionId);
-        // C-SEC-4: the trust prompt must reach a client before it opens the
+        // The trust prompt must reach a client before it opens the
         // Context panel — subscribing is the moment a client says it is
         // watching this session, so the same once-per-root discovery
         // `context.sources` runs rides here first, off the cheap launch
@@ -266,7 +266,7 @@ final class SessionMethods
      * Mint (once per root, per target) the project-trust prompts the launch
      * census says are pending, announcing each exactly as
      * {@see ContextMethods::sources()} does; nothing else is read.
-     * C-SEC-5.b: this is the widened census from 5.a, not just the MCP
+     * This is the widened census from 5.a, not just the MCP
      * verdict — a root with an untrusted `.mcp.json` plus untrusted hooks and
      * settings files opens three prompts on subscribe, and answering one
      * leaves the others open.

@@ -15,7 +15,7 @@ use SugarCraft\Code\Lang;
  * session. `p` at a prompt appends one allow-rule here
  * ({@see PermissionPrompt::persistRules()} delegates to {@see self::append()});
  * `/permissions saved` lists them and `/permissions forget` takes one out
- * (C-SEC-6.a, the step that made this list readable and reversible from the
+ * (the step that made this list readable and reversible from the
  * transcript instead of only by hand-editing config).
  *
  * Every access goes through the workspace's {@see SettingsWriter} — the
@@ -46,7 +46,7 @@ final class SavedRules
      * same rows {@see \SugarCraft\Code\Cli\Bootstrap::permissionRules()}
      * refuses with its launch warning. Fabricating them as `allow` would
      * over-count against this report's own first-match-wins header and print
-     * an action no gate will ever try (C-SEC-6.a review r1, MINOR).
+     * an action no gate will ever try (r1, MINOR).
      *
      * A read failure propagates — a caller showing the list must say the
      * read failed rather than show an empty list and imply the user has

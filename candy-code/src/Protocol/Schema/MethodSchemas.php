@@ -833,7 +833,7 @@ final class MethodSchemas
                     'more' => Schema::boolean(),
                 ], ['toolCallId', 'offset', 'content', 'total', 'isError', 'more']),
             ],
-            // C-TOOL-6.i: client-hosted tools. `tools.client.register` replaces
+            // Client-hosted tools. `tools.client.register` replaces
             // the calling connection's whole set (an empty list withdraws it);
             // the per-entry shape mirrors the host-side ClientToolSpec, whose
             // validation is the authority — this schema admits the field shapes

@@ -362,7 +362,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-TOOL-2.e: PDFs ride the chat/completions `file` part (a
+     * PDFs ride the chat/completions `file` part (a
      * `data:application/pdf` `file_data`), which the official API accepts on
      * its vision models. The flag stays chat-only — the Responses arm's USER
      * rows keep declining the block (its tool rows carry a native
@@ -1000,7 +1000,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
             return match (true) {
                 // Audit 15b-15: inlined files, plus image_url parts when an
                 // image was attached (only ever handed to a vision provider).
-                // C-TOOL-2.e opts this chat-only arm into `file` parts for
+                // Opts this chat-only arm into `file` parts for
                 // well-formed PDFs; the Responses arm never reaches here.
                 $msg instanceof UserMessage => ['role' => 'user', 'content' => AttachmentEncoding::openAiContent($msg, documentsAsBlocks: true)],
                 $msg instanceof AssistantMessage => array_filter([

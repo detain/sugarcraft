@@ -106,7 +106,7 @@ final readonly class PostEditFormatHook implements BoundedHookInterface
      * nothing to format, the call failed, or the formatter left every file
      * alone.
      *
-     * A FAILED call is NOT formatted (C-TOOL-1, the opposite of the pre-fix
+     * A FAILED call is NOT formatted (the opposite of the pre-fix
      * rule). A refused or errored edit left the user's bytes on disk — the
      * call's whole point is that those bytes were never the model's to change.
      * Formatting them anyway would REWRITE the user's file in the very call

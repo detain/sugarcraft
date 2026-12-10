@@ -8,7 +8,7 @@ namespace SugarCraft\Code\Commands;
  * WHOSE shell a command row's `` !`…` `` forms are — the one answer
  * {@see CommandShellPosture::of()} reads off (tier, source) and
  * {@see \SugarCraft\Code\Host\TurnController::refuseCommandShell()} judges by
- * (C-SEC-3, plan_comparison §6 "Third-party `!cmd`").
+ * (plan_comparison §6 "Third-party `!cmd`").
  *
  * WHY A CASE PER PROVENANCE instead of a yes/no flag: the cases differ in WHO
  * can undo a refusal. The operator edits their own file; a repository's author

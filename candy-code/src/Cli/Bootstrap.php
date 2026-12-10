@@ -207,7 +207,7 @@ final class Bootstrap
     private const TRUSTED_PROJECT_COMMANDS_CONFIG_KEY = 'trustedProjectCommands';
 
     /**
-     * C-SEC-3.b: the per-origin opt-in naming the BUNDLES whose command rows
+     * The per-origin opt-in naming the BUNDLES whose command rows
      * may put their `` !`cmd` `` forms to the permission gate instead of
      * meeting the blanket posture refusal. Entries are a bundle's manifest
      * name spelled as the bundle names itself, matched exactly by
@@ -218,7 +218,7 @@ final class Bootstrap
     private const TRUSTED_BUNDLE_COMMANDS_CONFIG_KEY = 'trustedBundleCommands';
 
     /**
-     * C-SEC-3.b: the per-origin opt-in naming the MCP SERVERS whose fetched
+     * The per-origin opt-in naming the MCP SERVERS whose fetched
      * prompt bodies may put their `` !`cmd` `` forms to the permission gate.
      * Entries are the server key as the user's own MCP config spells it.
      * {@see TRUSTED_BUNDLE_COMMANDS_CONFIG_KEY} says why this is its own key:
@@ -385,7 +385,7 @@ final class Bootstrap
         'reportIgnoredFrontmatter' => 4,
         'lspClient' => 1,
         'permissionGate' => 2,
-        // C-SEC-6.b: one new PLACE that warns — the project-narrowing notice,
+        // One new PLACE that warns — the project-narrowing notice,
         // raised by the filter it reports on, never from inside the banner
         // branch above it. Independent worst-case row: a bypassed launch on a
         // narrowing project raises both.
@@ -427,7 +427,7 @@ final class Bootstrap
         // every matching `name@marketplace` is named inside the single
         // sentence, so the bounded worst case is 1, not MAX_RECOMMENDATIONS.
         'reportBundleRecommendations' => 1,
-        // C-SEC-7.b: one row EACH — `--restricted` and `--safe-mode` each
+        // One row EACH — `--restricted` and `--safe-mode` each
         // raise their own launch notice from their own registration seam,
         // and both can be armed on one launch, so the bounded worst case is
         // one row per switch, not one per launch.
@@ -1422,7 +1422,7 @@ final class Bootstrap
             // {@see projectCommandShellIsTrusted()}. A null $root cannot be
             // trusted by a list of absolute paths, so it is false without asking.
             projectCommandsTrusted: $workspace->projectCommandsTrusted,
-            // C-SEC-3.b: the per-origin opt-ins, ANSWERS read once at launch
+            // The per-origin opt-ins, ANSWERS read once at launch
             // from the frozen user-tier lists — the same once-per-process
             // freeze as the roots above, and root-independent like them.
             trustedBundleCommands: $workspace->trustedBundleCommands,
@@ -1610,7 +1610,7 @@ final class Bootstrap
         // seam: narrowedGrantWarnings() is an uncapped per-agent-per-tool list,
         // and round 62 measured the naive drain flooding this transcript with
         // a dozen near-identical sentences — the same per-agent-flood defect
-        // round-61 lane A recorded. drainNarrowedGrantWarnings() gives stderr
+        // Lane A recorded. drainNarrowedGrantWarnings() gives stderr
         // the complete record exactly as before and gives the transcript at
         // most two rows: a header packing as many compact grant pairs as fit
         // inside LAUNCH_NOTICE_MAX_CHARS, and an "and M more" tail when the
@@ -2016,7 +2016,7 @@ final class Bootstrap
             backgroundSupervisor: new BackgroundSupervisor(),
             workflowEngine: self::workflowEngine($root, $permissionGate, $skills),
             projectCommandsTrusted: $root !== null && self::projectCommandShellIsTrusted(self::configRoot($root)),
-            // C-SEC-3.b: the per-origin opt-ins, ANSWERS not the ability to
+            // The per-origin opt-ins, ANSWERS not the ability to
             // ask — same freeze argument as projectCommandShellIsTrusted above.
             // Root-independent: a name is not anchored to a checkout.
             trustedBundleCommands: self::trustedBundleCommandNames(),
@@ -2663,7 +2663,7 @@ final class Bootstrap
         // a running session. That is the same "one config source for the whole
         // launch" the main-loop gate already commits to.
         //
-        // C-SEC-6.b completes that identity on the RULES axis: the trusted
+        // Completes that identity on the RULES axis: the trusted
         // project's deny/ask entries ride this feed BEFORE the user's, exactly
         // as they ride ahead at {@see permissionGate()}. Without the prepend
         // here the project's narrowing would bind the main chat's gate only
@@ -3132,7 +3132,7 @@ final class Bootstrap
         $registry = new ForeignAgentPresetRegistry();
 
         try {
-            // C-SEC-7.b: the bundles argument is already `[]` under
+            // The bundles argument is already `[]` under
             // `--safe-mode` ({@see bundles()}), but that only empties the
             // EXTRA scan roots — `discover()` would still walk this root's
             // own foreign agent directories (`.claude/agents` and the rest
@@ -7313,7 +7313,7 @@ public static function useMaxCost(?string $maxCost): void
      *   {@see NonInteractive::consoleBackend()}). Its approver is
      *   {@see HeadlessPermissionPrompt}, which asks on stderr at a terminal
      *   and REFUSES without one — the refusal names `--permission-mode`, so a
-     *   scripted run that must not stop has a one-flag fix. C-SEC-7.a
+     * scripted run that must not stop has a one-flag fix. C-SEC-7.a
      *   reversed the earlier permissive `-p` default (rv-sec-1); asking
      *   unattended runs fail closed, loudly, instead of running unprompted.
      * - THE BACKGROUND DAEMON keeps {@see BACKGROUND_DEFAULT_PERMISSION_MODE},
@@ -7474,7 +7474,7 @@ public static function useMaxCost(?string $maxCost): void
         // saved is reviewed on the call alone). No provider to review with is
         // said out loud: flagged calls then stay denied, as without the key.
         //
-        // C-SEC-7.d adds the two companions, user-tier for the same money
+        // Adds the two companions, user-tier for the same money
         // reason: `autoReviewScope` says WHICH passed calls get reviewed
         // (read where it acts — PermissionGate::autoReviewsUnflagged()), and
         // `autoReviewModel` says WHAT reviews them — a `provider/model` pair
@@ -7552,7 +7552,7 @@ public static function useMaxCost(?string $maxCost): void
         // gate instance is shared, and a mode read from config is not
         // something this method should have to predict.
         //
-        // C-SEC-6.b: the project's narrowed rules ride BEFORE the user's.
+        // The project's narrowed rules ride BEFORE the user's.
         // PermissionGate answers first-match-wins, so this ordering is the
         // whole of the promise that a user `allow` cannot beat a project
         // `deny` — and it is why the project tier may contribute deny/ask
@@ -8628,7 +8628,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * C-SEC-5.a: which trust targets this root declares but does not yet hold
+     * Which trust targets this root declares but does not yet hold
      * — the census behind the one prompt. Reads the four trust doors and the
      * memo client's pin refusals through {@see ProjectTrustCensus}; never
      * launches, never writes. The declares probes are deliberately narrow:
@@ -8671,7 +8671,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * C-SEC-5.a: the servers this process's memo client refused — pins that
+     * The servers this process's memo client refused — pins that
      * drifted from what `mcp trust` fingerprinted. Read through
      * {@see McpDecision::mcpPinRefusals()}, memo-only: a cold process has
      * nothing to refuse and this never builds a client to find out.
@@ -8687,7 +8687,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * C-SEC-5.a: THE ONE GRANT DOOR for one census row. `mcp` and `mcp-pin`
+     * THE ONE GRANT DOOR for one census row. `mcp` and `mcp-pin`
      * go through {@see trustProjectMcp()} — grant and pin record land
      * together, because a pin cannot be approved apart from the list it keys
      * on; every other target goes through
@@ -9107,7 +9107,7 @@ public static function useMaxCost(?string $maxCost): void
             'deny',
         ));
 
-        // C-TOOL-4.e: the `mcp` sandboxScope jail, installed BEFORE the
+        // The `mcp` sandboxScope jail, installed BEFORE the
         // start and BEFORE rememberMcpClient — same before-the-start posture
         // as the deny patterns above (E696 law). The writable root is the
         // trust root; each server's resolved cwd rides the jail's --chdir.
@@ -9320,7 +9320,7 @@ public static function useMaxCost(?string $maxCost): void
             $notices[] = $client->authRequiredNotice();
         }
 
-        // C-TOOL-4.e: project-tier `"sandbox": false` opt-outs are ignored —
+        // Project-tier `"sandbox": false` opt-outs are ignored —
         // the user learns which servers stayed jailed because the file that
         // asked for the exemption was not theirs.
         if ($client->sandboxOptOutNotice() !== '') {
@@ -9599,7 +9599,7 @@ public static function useMaxCost(?string $maxCost): void
             $config[\SugarCraft\Code\LSP\LspLauncher::SETTINGS_KEY] ?? null,
             $root,
             $autoDetect,
-            // C-TOOL-7.c: the AUTO_TABLE launches what a CLONE's files name,
+            // The AUTO_TABLE launches what a CLONE's files name,
             // so it runs only where the hooks-trust grant already says this
             // root's code may run here. Short-circuited on the key: with auto-
             // detect off this stays the exact pre-fix read, and a corrupt
@@ -9608,7 +9608,7 @@ public static function useMaxCost(?string $maxCost): void
             projectTrusted: $autoDetect && self::projectHooksAreTrusted($root),
         );
 
-        // C-TOOL-4.e: the `lsp` sandboxScope jail, resolved from the SAME
+        // The `lsp` sandboxScope jail, resolved from the SAME
         // config array as the server map (one read, one decision — the 4.d
         // pairing law). Installed BEFORE launch: a jailed server spawns
         // behind the jail's prefix, and a jail that cannot start leaves the
@@ -9745,7 +9745,7 @@ public static function useMaxCost(?string $maxCost): void
         ?AgentManager $taskManager = null,
         ?\SugarCraft\Code\Agents\AgentWorkerPool $taskPool = null,
     ): array {
-        // C-TOOL-4.g: the launch's egress relay is started HERE — before any
+        // The launch's egress relay is started HERE — before any
         // tool child exists to inherit a dead socket — and only this once;
         // the memo answers every later read, including the jail builder's.
         self::egressProxy();
@@ -9833,7 +9833,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * C-SEC-7.b: the tools `--restricted` drops from the model-facing set,
+     * The tools `--restricted` drops from the model-facing set,
      * in one roster so the rule cannot drift from the flag. These are the
      * names that can run code the operator did not read first: the
      * shell-subject pair ({@see ShellSubjectTools::NAMES} — the same

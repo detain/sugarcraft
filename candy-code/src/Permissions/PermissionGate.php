@@ -168,7 +168,7 @@ final class PermissionGate
      * breaker, the second has to read honestly to a model being asked to judge
      * a call nothing flagged — telling it the classifier "flagged it as
      * unflagged" would invite exactly the hallucinated risk it must not invent.
-     * C-SEC-7.d adds the pair for a non-shell call the `autoReviewScope`
+     * Adds the pair for a non-shell call the `autoReviewScope`
      * widened in — same self-denial law, different words.
      */
     private const UNFLAGGED_REVIEW_CATEGORY = 'unflagged-shell';
@@ -177,7 +177,7 @@ final class PermissionGate
     private const UNFLAGGED_REVIEW_BASIS_OTHER = 'nothing — the pattern list passed this call, and the autoReviewScope includes it';
 
     /**
-     * C-SEC-7.d: the user-tier scope key naming which pattern-list-passed
+     * The user-tier scope key naming which pattern-list-passed
      * calls auto mode reviews, its three accepted spellings, and the
      * read-write set `writes` adds to the shell-subject pair. `WebFetch`
      * rides as a literal because it has no NAME constant of its own, and
@@ -1428,7 +1428,7 @@ final class PermissionGate
             return $this->isReadOnlyTool($call) ? PermissionDecision::Allow : PermissionDecision::Ask;
         }
 
-        // C-TOOL-6.e: a `user__*` script tool runs the argv its file declared.
+        // A `user__*` script tool runs the argv its file declared.
         // Nothing can answer "read-only" for one — there is no hint to consult
         // (it is not an MCP announcement), and the classifier would judge the
         // FILE's fixed spine, never the model-supplied values that fill its
@@ -1440,7 +1440,7 @@ final class PermissionGate
             return PermissionDecision::Ask;
         }
 
-        // C-TOOL-6.h: a `client__*` proxy runs wherever the attached client
+        // A `client__*` proxy runs wherever the attached client
         // decided to run it — a browser tab, an IDE, a phone. Nothing in the
         // serve process can answer "read-only" for one: there is no hint to
         // consult (it is not an MCP announcement, and the descriptor's own
@@ -1458,7 +1458,7 @@ final class PermissionGate
         // classifications: keystrokes typed into a live terminal can open a
         // shell no pattern has judged (vim `:!`, mysql `\!`), so Auto never
         // Allows them and never resets its counters on them. decide() has
-        // already set the forced-ask mark (C-TOOL-6.k widened it to the
+        // already set the forced-ask mark (widened it to the
         // ShellSend name — a send IS typing, whatever the keys say).
         if (ShellSubjectTools::stepTexts($call->name, $call->arguments) !== []
             || $call->name === \SugarCraft\Code\Tools\BuiltIn\ShellSend::NAME) {
@@ -1472,7 +1472,7 @@ final class PermissionGate
         // it misses. When a reviewer is configured (`autoReview`), a call the
         // list passed is put to the reviewer anyway — the one call path where
         // the cheap model widens coverage instead of only softening a block.
-        // C-SEC-7.d generalises which calls that covers: `autoReviewScope`
+        // Generalises which calls that covers: `autoReviewScope`
         // stays `shell` by default (byte-identical to the ISS-013 law), and
         // only a widening spelling — `writes` or `all` — sends more than
         // shell-subject tools, at one paid call each. Read-only auto-allowed
@@ -1904,7 +1904,7 @@ final class PermissionGate
             return false;
         }
 
-        // C-TOOL-6.e: a `user__*` script tool is write-class for every
+        // A `user__*` script tool is write-class for every
         // evaluator — its argv spine is chosen by the file, but the holes in
         // it are filled by the model, and there is no per-call read-only hint
         // for one (it is not an MCP announcement). The arm sits BEFORE the
@@ -1914,7 +1914,7 @@ final class PermissionGate
             return true;
         }
 
-        // C-TOOL-6.h: a `client__*` proxy is write-class for every evaluator
+        // A `client__*` proxy is write-class for every evaluator
         // too — the execution happens outside this process entirely, on the
         // client's own say-so, and a registered descriptor carries no
         // read-only claim this gate is allowed to trust. Like the `user__`

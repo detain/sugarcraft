@@ -462,7 +462,7 @@ final class TranscriptProjector
         return array_filter([
             'artifactId' => MediaStore::idOf(basename($path)),
             'kind' => match (true) {
-                // C-TOOL-6.g: a Canvas page is neither raster nor video; the
+                // A Canvas page is neither raster nor video; the
                 // web client routes this kind to the sandboxed canvas card
                 // instead of the bytes-fetching media element.
                 $extension === 'html' => MediaKind::Html->value,
@@ -598,7 +598,7 @@ final class TranscriptProjector
             // P-E2: the delegated run that asked, when a sub-agent's question
             // was relayed up; absent for the turn's own.
         ] + ($ask->origin === null ? [] : ['origin' => $ask->origin->toArray()])
-            // C-SEC-2.b: the server-computed diff, absent when none.
+            // The server-computed diff, absent when none.
             + ($ask->diff === null ? [] : ['diff' => $ask->diff])
             // C-WEB-7.d: AskUser's own choices (typed accessor), absent for
             // every other ask — the same arm SessionFeed::askSummary() rides.

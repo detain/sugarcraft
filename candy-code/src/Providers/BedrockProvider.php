@@ -408,7 +408,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     }
 
     /**
-     * C-TOOL-2.e: document blocks ride the same family rule as images - see
+     * Document blocks ride the same family rule as images - see
      * {@see supportsVision()} for the allow-list, and
      * {@see AttachmentEncoding::bedrockBlocks()} for the `document` block
      * shape (format `pdf`, RAW bytes, name shaved to the Converse charset).

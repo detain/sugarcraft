@@ -115,7 +115,7 @@ final class McpBackgroundCalls
      * beat keeps the inline path, which is also what keeps the fork count of a
      * non-turn dispatch at zero.
      *
-     * WHY THE CHANNEL DOOR IS A DOOR AND NOT A RELAY (round-1 ruling, option
+     * WHY THE CHANNEL DOOR IS A DOOR AND NOT A RELAY (option
      * (b) of the review): a call that has been handed the turn's ASK channel or
      * its live tail is a call whose mid-flight messages need the PARENT — an
      * `elicitation/create` must reach the human and carry an answer back, and a

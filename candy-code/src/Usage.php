@@ -160,7 +160,7 @@ final readonly class Usage
         public ?int $cacheCreationTokens = null,
         /**
          * Reasoning tokens on the completion side — the OpenAI-compatible
-         * family's flat `usage.reasoning_tokens` (qwen.md E-31; carried since
+         * family's flat `usage.reasoning_tokens` (qwen.md; carried since
          * §Q6, which the P4.S2 parse seam explicitly deferred to this one).
          * A SUBSET of {@see $outputTokens}, the same relationship
          * `cached_tokens` has to {@see $inputTokens}: never added to

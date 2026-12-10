@@ -392,7 +392,7 @@ final class RuntimeNoticeSink
      * forensic record down with it.
      *
      * WHAT IS PINNED AND WHAT IS NOT, measured rather than assumed, because a
-     * round-47 review read this paragraph as claiming a property nothing held
+     * Read this paragraph as claiming a property nothing held
      * and only half of that was right. MEASURED by mutation, PHP 8.3.6:
      *   - Making the stderr copy CONDITIONAL on `record()` succeeding —
      *     `if (self::record($m)) { error_log($m); }` — is KILLED, three

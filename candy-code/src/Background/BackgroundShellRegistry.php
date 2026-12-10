@@ -1008,7 +1008,7 @@ final class BackgroundShellRegistry
      * A bare integer is a legacy combined offset and decodes with today's
      * arithmetic (stdout first, the remainder stderr) — exact only while
      * stdout is frozen at decode time, which is precisely why the token
-     * replaced it (C-TOOL-1: a single global offset skipped stdout bytes
+     * replaced it (a single global offset skipped stdout bytes
      * written after stderr had been read, and replayed those stderr
      * bytes). Only a DEFAULT fresh read is tail-wins: when its backlog
      * exceeds the budget the OLDEST bytes are skipped and `skippedBytes`
@@ -1057,7 +1057,7 @@ final class BackgroundShellRegistry
         // The per-stream clamp: an offset past the end of a log that has
         // since shrunk restarts at that stream's true end, and the OTHER
         // stream keeps its own offset — nothing is stranded by arithmetic
-        // against a file that no longer exists (C-TOOL-1 collapses the old
+        // against a file that no longer exists (collapses the old
         // global clamp and the SHL-1 `lastStdoutSize` remap into this).
         $stdoutOffset = \max(0, \min($stdoutOffset, $stdoutSize));
         $stderrOffset = \max(0, \min($stderrOffset, $stderrSize));

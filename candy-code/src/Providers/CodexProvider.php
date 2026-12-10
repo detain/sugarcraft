@@ -31,7 +31,7 @@ use SugarCraft\Code\Usage;
  * - NOT a function-calling relay. `supportsFunctionCalling()` answers false
  *   because candy-code's tool set is never bridged into the child: codex runs
  *   its OWN sandboxed agent upstream and we relay its text. Advertising the
- *   capability would repeat the exact lie round-65 caught in claude-code.
+ * capability would repeat the exact lie round-65 caught in claude-code.
  * - NOT an ADVERTISED schema channel, even though C-PRV-4.b wired the
  *   `--output-schema` path ({@see options()} carries the temp-file spill):
  *   the flag exists in `codex exec --help` at PROBED_CODEX_VERSION, but

@@ -169,7 +169,7 @@ trait SessionAdmission
             if ($this->workspace->backend === null) {
                 return TurnTicket::refused($turns->noBackendNotice());
             }
-            // C-SEC-3.b: the serve path carries the same user-tier opt-in
+            // The serve path carries the same user-tier opt-in
             // lists the TUI forwards — an empty pair here would deny-all a
             // bundle the owner explicitly trusted in their own config.
             if ($turns->customCommandMustFork(
@@ -295,7 +295,7 @@ trait SessionAdmission
         $trusted = $this->workspace->projectCommandsTrusted;
         $gate = $this->workspace->permissionGate;
         $provider = $this->mcpProvider;
-        // C-SEC-3.b: the forked child expands with the SAME user-tier opt-in
+        // The forked child expands with the SAME user-tier opt-in
         // lists the parent's fork decision consulted; thread them through the
         // closure's capture, not the (empty) defaults.
         $bundles = $this->workspace->trustedBundleCommands;

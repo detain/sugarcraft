@@ -432,13 +432,13 @@ trait OpenAiResponsesWire
      * trait-constant reason as {@see responsesToolResultImageBudget()}: one
      * ceiling covers documents on both wires — {@see
      * \SugarCraft\Code\Providers\Concerns\AnthropicMessagesWire::TOOL_RESULT_DOCUMENT_MAX_BYTES}
-     * is the source of truth (C-TOOL-2 shipped it first), and a PDF that fit
+     * is the source of truth (shipped it first), and a PDF that fit
      * on one row fits on the other.
      */
     abstract protected function responsesToolResultDocumentBudget(): int;
 
     /**
-     * C-TOOL-2.g: whether the configured model reads a pasted PDF on its own
+     * Whether the configured model reads a pasted PDF on its own
      * tool row, named through the host. This is deliberately NOT
      * {@see supportsVision()}: the C-TOOL-2.e document gate law says a
      * provider block's vision override buys images (an `image_url` part any
@@ -492,7 +492,7 @@ trait OpenAiResponsesWire
     }
 
     /**
-     * C-TOOL-2.g: the PDF a tool carried, as this row's `input_file` part.
+     * The PDF a tool carried, as this row's `input_file` part.
      * The gate ladder mirrors the Anthropic arm's toolResultDocument rung for
      * rung by DECISION — error rows stay text, the model must be able to read
      * the bytes, the shared budget must hold, and the `%PDF-` head is

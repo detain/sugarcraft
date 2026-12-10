@@ -32,7 +32,7 @@ final class SessionRelaunch
     public const KEPT_FLAGS = ['--config', '--model', '--permission-mode', '--max-cost'];
 
     /**
-     * C-SEC-7.b: the bare boolean launch switches carried into the restart.
+     * The bare boolean launch switches carried into the restart.
      * The split from {@see KEPT_FLAGS} is what keeps that constant's doc-block
      * true — "each takes one value" is exactly what a switch must NOT do: a
      * carry that consumed `--restricted`'s following word would eat the next

@@ -320,7 +320,7 @@ final class ArgvParser
         $worktreeRequested = false;
         $worktreeName = null;
         $incognito = false;
-        // C-SEC-7.b: the two launch-narrowing switches, read as one-shot
+        // The two launch-narrowing switches, read as one-shot
         // decisions by Bootstrap (the tool-set drop and the trust/bundle/
         // foreign choke points). They change NO stored state, so they carry
         // no refusal family beside --continue/--resume the way --incognito
