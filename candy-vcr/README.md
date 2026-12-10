@@ -502,7 +502,7 @@ Custom matchers implement `EventMatcher::matches(Event $recorded, Event $actual)
 
 ## Rendering `.tape` files to GIF
 
-The `render-tape` and `render-batch` commands convert `.tape` files to animated GIFs. They use the `TapeToGif` pipeline: Lexer → Parser → Compiler → Player → Terminal → Renderer → FrameStream → FrameDedup → Rasterizer → GifEncoder. `.tape` is the only renderable input — a recorded cassette cannot be exported to GIF, and no command seeks or window-crops a tape (see [Limitations](#limitations)).
+The `render-tape` and `render-batch` commands convert `.tape` files to animated GIFs. They use the `TapeToGif` pipeline: Lexer → Parser → Compiler → Player → Terminal → Renderer → FrameStream → FrameDedup → Rasterizer → GifEncoder. Since P4-9a, `render-tape` also opens on recorded cassettes (`.cast` / `.cas` / `.jsonl` / `.gz` / `.yaml`): the cassette is decompiled back into tape source and replayed through the same pipeline — header-carried framing (pixel dims, theme, font) survives the bridge, and `--shell`/`--exec` are refused because a recording has already run. `render-batch` stays tape-only, and no command seeks or window-crops a tape (see [Limitations](#limitations)).
 
 > **⚠ Security — a `.tape` file is a program.** The `Set Shell` directive,
 > `--shell=<sh>`, or `--exec` put the renderer into exec mode: every typed
@@ -1046,11 +1046,6 @@ Honest capability boundaries, each with what closing it would take:
   writes a trimmed cassette back out, so cutting a demo out of a long
   recording means hand-editing JSONL. Closing it needs a time-window filter
   that rewrites a slice with rebased timestamps through the format writers.
-- **A recording can't become a shareable clip.** `render-tape` accepts only
-  hand-authored `.tape` DSL files, and the Asciinema importer has no
-  writer, so there is no cassette → GIF path today. Closing it needs a
-  cassette → tape translation (or a direct cassette renderer) feeding the
-  same `TapeToGif` pipeline.
 - **Exec-mode timing scales with playback speed.** The live shell's read
   window per command is tape-clock deltas divided by `Set PlaybackSpeed`,
   so 2× playback halves every command's real time and the final command

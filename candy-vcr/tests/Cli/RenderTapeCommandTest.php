@@ -20,6 +20,7 @@ final class RenderTapeCommandTest extends TestCase
         $command = new RenderTapeCommand();
 
         $this->assertSame('render-tape', $command->getName());
-        $this->assertSame('Render a .tape file to a .gif', $command->getDescription());
+        // P4-9a: the door widened — cassettes ride the decompiler bridge too.
+        $this->assertSame('Render a .tape file or a cassette to a .gif', $command->getDescription());
     }
 }

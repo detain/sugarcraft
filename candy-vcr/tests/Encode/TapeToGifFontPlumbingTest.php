@@ -74,7 +74,9 @@ final class TapeToGifFontPlumbingTest extends TestCase
     public function testResolvedFontSizeIsForwardedToEveryRasterizerBackend(): void
     {
         $helper = $this->methodSource('themedRasterizerWithFonts');
-        $render = $this->methodSource('render');
+        // P4-9a: the frame walk moved into the shared encodeCassetteFrames
+        // half (cassettes feed it directly now) — the pin follows the wiring.
+        $frameHalf = $this->methodSource('encodeCassetteFrames');
 
         // Both backend arms must receive the size, and neither may fall back
         // to the family-only call that left the glyphs at the ctor default.
@@ -83,8 +85,13 @@ final class TapeToGifFontPlumbingTest extends TestCase
 
         // The size handed to the font plumbing must be the same resolved value
         // the cell grid uses — one source of truth, not a re-read of options.
-        $this->assertSame(1, substr_count($render, 'themedRasterizerWithFonts($theme, $fontFamily, $fontSize)'));
-        $this->assertSame(1, substr_count($render, 'Compiler::cellMetrics($fontSize)'));
+        $this->assertSame(1, substr_count($frameHalf, 'themedRasterizerWithFonts($theme, $fontFamily, $fontSize)'));
+        $this->assertSame(1, substr_count($frameHalf, 'Compiler::cellMetrics($fontSize)'));
+
+        // render() keeps delegating the walk instead of re-growing its own.
+        $render = $this->methodSource('render');
+        $this->assertSame(1, substr_count($render, 'encodeCassetteFrames('));
+        $this->assertSame(0, substr_count($render, 'Compiler::cellMetrics('));
     }
 
     private function renderThroughRecorder(int $fontSize): void

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vcr\Cli;
 
+use SugarCraft\Vcr\Cassette;
 use SugarCraft\Vcr\Encode\TapeToGif;
+use SugarCraft\Vcr\Format\CassetteLoader;
 use SugarCraft\Vcr\Lang;
 use SugarCraft\Vcr\Tape\Compiler;
 use SugarCraft\Vcr\Tape\Lexer;
@@ -86,8 +88,23 @@ final class RenderTapeCommand extends Command
             return 1;
         }
 
+        // P4-9a: the cassette door mirrors inspect/diff's sniff, so the same
+        // file shapes route to the same loader. Tapes keep the compile path;
+        // everything else rides the decompiler bridge through
+        // TapeToGif::renderCassette().
+        $isTapeSource = (new CassetteLoader())->isTape($tapePath);
+
         if ($dryRun) {
-            return $this->dryRun($tapePath, $output, (bool) $input->getOption('strict'));
+            return $isTapeSource
+                ? $this->dryRun($tapePath, $output, (bool) $input->getOption('strict'))
+                : $this->dryRunCassette($tapePath, $output);
+        }
+
+        // A cassette has already been executed; --exec/--shell would silently
+        // lie about replaying it, so they stay tape-only at the CLI door.
+        if (!$isTapeSource && ($exec || $shell !== null)) {
+            $output->writeln('<error>' . Lang::t('cli.err', ['verb' => 'render-tape', 'message' => '--exec/--shell drive a .tape compile; a cassette is already executed. Drop the flags to export it, or render the original tape.']) . '</error>');
+            return 1;
         }
 
         $fontOpt = $input->getOption('font');
@@ -113,17 +130,27 @@ final class RenderTapeCommand extends Command
         ]);
 
         try {
-            $writtenPath = $tapeToGif->render($tapePath, $explicitOutput, [
-                'fps' => $fps,
-                'backend' => $backend,
-                'encoder' => $encoderType,
-                'theme' => $themeName,
-                'fontFamily' => $fontFamily,
-                'strict' => $strict,
-                'shell' => $shell,
-                'exec' => $exec,
-                'onProgress' => $progress,
-            ]);
+            $writtenPath = $isTapeSource
+                ? $tapeToGif->render($tapePath, $explicitOutput, [
+                    'fps' => $fps,
+                    'backend' => $backend,
+                    'encoder' => $encoderType,
+                    'theme' => $themeName,
+                    'fontFamily' => $fontFamily,
+                    'strict' => $strict,
+                    'shell' => $shell,
+                    'exec' => $exec,
+                    'onProgress' => $progress,
+                ])
+                : $tapeToGif->renderCassette($tapePath, $explicitOutput, [
+                    'fps' => $fps,
+                    'backend' => $backend,
+                    'encoder' => $encoderType,
+                    'theme' => $themeName,
+                    'fontFamily' => $fontFamily,
+                    'strict' => $strict,
+                    'onProgress' => $progress,
+                ]);
         } catch (\Throwable $e) {
             $output->writeln('<error>' . Lang::t('cli.err', ['verb' => 'render-tape', 'message' => $e->getMessage()]) . '</error>');
             return 1;
@@ -181,6 +208,39 @@ final class RenderTapeCommand extends Command
             }
         }
 
+        $this->emitCassetteJsonl($cassette, $output);
+
+        return 0;
+    }
+
+    /**
+     * P4-9a: `--dry-run` on a recorded cassette. There is nothing to compile,
+     * so the stream is the cassette's own header and events in the exact
+     * same JSONL shape the tape path prints — the point of the door is to
+     * show what a source means to the pipeline, and for a cassette the
+     * answer is already compiled.
+     */
+    private function dryRunCassette(string $cassettePath, OutputInterface $output): int
+    {
+        try {
+            $cassette = (new CassetteLoader())->load($cassettePath);
+        } catch (\Throwable $e) {
+            $output->writeln('<error>' . Lang::t('cli.err', ['verb' => 'render-tape', 'message' => $e->getMessage()]) . '</error>');
+            return 1;
+        }
+
+        $this->emitCassetteJsonl($cassette, $output);
+
+        return 0;
+    }
+
+    /**
+     * Header + event stream as JSONL on stdout. One line per event, first
+     * line tagged `_header`; undisplayable bytes degrade to U+FFFD (the
+     * recorder's SUBSTITUTE contract), never vanish.
+     */
+    private function emitCassetteJsonl(Cassette $cassette, OutputInterface $output): void
+    {
         $header = $cassette->header;
         $headerLine = [
             '_header' => [
@@ -209,7 +269,5 @@ final class RenderTapeCommand extends Command
             ];
             $output->writeln((string) json_encode($line, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
         }
-
-        return 0;
     }
 }

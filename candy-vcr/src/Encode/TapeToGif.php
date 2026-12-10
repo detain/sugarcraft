@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vcr\Encode;
 
+use SugarCraft\Vcr\Cassette;
 use SugarCraft\Vcr\Format\AtomicFileWriter;
+use SugarCraft\Vcr\Format\CassetteLoader;
 use SugarCraft\Vcr\Player;
 use SugarCraft\Vcr\Render\FrameDedup;
 use SugarCraft\Vcr\Render\FrameStream;
@@ -149,13 +151,58 @@ final class TapeToGif
         $strict = (bool) ($options['strict'] ?? false);
         $cassette = $this->compiler->compile($ast, $tapePath, $strict);
 
-        // fps precedence (finding 008): an explicit --fps always wins; next
-        // the tape's `Set Framerate`; the 30.0 seat is the last word. The
-        // compile has run, so the compiler's framerate knob is live.
+        return $this->encodeCassetteFrames(
+            $cassette,
+            $tapePath,
+            // Output precedence: explicit caller-supplied path > the tape's
+            // confined `Output <path>` directive > the tape name with a
+            // `.gif` extension.
+            $outputPath
+                ?? $this->compiler->outputPath()
+                ?? (preg_replace('/\.tape$/', '.gif', $tapePath) ?: $tapePath . '.gif'),
+            // fps precedence (finding 008): an explicit --fps always wins;
+            // next the tape's `Set Framerate`; the 30.0 seat is the last
+            // word. The compile has run, so the compiler's framerate knob
+            // is live.
+            $this->compiler->framerate(),
+            // Resolve the shell for exec mode. Explicit CLI --shell wins,
+            // else the tape's own `Set Shell`, else a default shell when
+            // --exec was passed. Null ⇒ the byte-identical echo path (the
+            // goldens' path), unchanged.
+            $this->resolveShell($options),
+            $options,
+        );
+    }
+
+    /**
+     * The shared frame/encode half of the pipeline, working from an already
+     * compiled {@see Cassette}: build the frame stream through Player →
+     * Terminal → Renderer, rasterize each deduped frame, and encode
+     * atomically. {@see render()} feeds it a compiled tape; {@see
+     * renderCassette()} feeds it a loaded recording.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function encodeCassetteFrames(
+        Cassette $cassette,
+        string $sourcePath,
+        string $candidateOutput,
+        ?float $tapeFramerate,
+        ?string $shell,
+        array $options,
+    ): string {
+        // Per-run render notices: the pipeline instance is reused across
+        // batch renders, so the frame half resets them at its own door
+        // (covers the cassette path, which never runs render()).
+        $this->renderWarnings = [];
+        $this->lastFrameStream = null;
+        $cliTheme = $options['theme'] ?? null;
+        $strict = (bool) ($options['strict'] ?? false);
+
         $optionsFps = $options['fps'] ?? null;
         $fps = self::resolveFps(
             is_numeric($optionsFps) ? (float) $optionsFps : null,
-            $this->compiler->framerate(),
+            $tapeFramerate,
         );
 
         // Prefer font settings from the cassette header (Set FontSize/FontFamily
@@ -177,11 +224,6 @@ final class TapeToGif
         $terminal = Terminal::new($cassette->header->cols, $cassette->header->rows, $theme);
         $player = new Player($cassette);
 
-        // Resolve the shell for exec mode. Explicit CLI --shell wins, else the
-        // tape's own `Set Shell`, else a default shell when --exec was passed.
-        // Null ⇒ the byte-identical echo path (the goldens' path), unchanged.
-        $shell = $this->resolveShell($options);
-
         $frameStream = $this->renderer->render(
             $player,
             $terminal,
@@ -201,12 +243,9 @@ final class TapeToGif
         $pngPaths = [];
         $frameHoldsMs = [];
 
-        // Compute the output path early so screenshots can be confined to its directory.
-        // Precedence: explicit caller-supplied path > the tape's confined `Output <path>`
-        // directive > the tape name with a `.gif` extension.
-        $output = $outputPath
-            ?? $this->compiler->outputPath()
-            ?? (preg_replace('/\.tape$/', '.gif', $tapePath) ?: $tapePath . '.gif');
+        // Screenshots confine to the output directory, so the path is fixed
+        // before the frame walk.
+        $output = $candidateOutput;
 
         // Finding 009: the only artifact candy-vcr emits is GIF bytes, so a
         // mislabeled suffix used to make the file lie about itself (demo.mp4
@@ -272,7 +311,7 @@ final class TapeToGif
                     // cast into a bogus delay.
                     $holdSeconds = $frameInfo['hold'];
                     if (!is_finite($holdSeconds)) {
-                        throw new \RuntimeException("Non-finite frame hold duration at frame {$index} of {$tapePath}");
+                        throw new \RuntimeException("Non-finite frame hold duration at frame {$index} of {$sourcePath}");
                     }
                     // Screenshot capture — confined to output directory for
                     // safety. The SAME rasterized image is stored here before
@@ -296,7 +335,7 @@ final class TapeToGif
             }
 
             if ($pngPaths === []) {
-                throw new \RuntimeException("Tape produced no frames: {$tapePath}");
+                throw new \RuntimeException("Produced no frames from: {$sourcePath}");
             }
 
             $this->encodeAtomically($pngPaths, $output, $fps, $frameHoldsMs);
@@ -305,6 +344,73 @@ final class TapeToGif
         }
 
         return $output;
+    }
+
+    /**
+     * P4-9a: turn a recorded cassette into a GIF.
+     *
+     * The recording itself feeds the pipeline: the cassette is loaded
+     * through the same content-sniffing door as inspect/diff
+     * (`CassetteLoader`) and its events are replayed straight into the
+     * shared frame/encode half that {@see render()} uses, so the GIF shows
+     * the recorded screen frame for frame — input and output alike. The
+     * earlier idea of bridging through the Decompiler was dropped on
+     * contact: the Decompiler by design keeps only what was TYPED (it
+     * skips recorded output), which would have exported a wrong movie.
+     *
+     * The recorded grid governs the canvas: `cols`/`rows` from the header
+     * times the cell metrics for its `fontSize` (22px default), so an
+     * 80x24 recording lands on an 80x24 cell canvas no matter what pixel
+     * numbers a later `Set Width` once carried.
+     *
+     * `shell`/`exec` options are dropped here: a cassette has already been
+     * executed, and re-running it is the recorder's job, not the exporter's.
+     * Without an explicit output the sibling name is used (`clip.cast` →
+     * `clip.gif`); the GIF-suffix rewrite law of {@see render()} still
+     * applies to any explicit output.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function renderCassette(string $cassettePath, ?string $outputPath = null, array $options = []): string
+    {
+        $loader = new CassetteLoader();
+        if ($loader->isTape($cassettePath)) {
+            throw new \RuntimeException(
+                "renderCassette expects a recorded cassette; .tape sources go through render(): {$cassettePath}"
+            );
+        }
+
+        $cassette = $loader->load($cassettePath);
+        $target = $outputPath ?? self::cassetteSiblingGifPath($cassettePath);
+
+        // A cassette has already been executed: --shell/--exec only steer
+        // the compile of a .tape, and this path never compiles. The
+        // recorder-side CLI refuses the flags so callers are never left
+        // wondering why they changed nothing here.
+        unset($options['shell'], $options['exec']);
+
+        // The recorded grid is the truth: cols/rows from the header paint
+        // the canvas, and the header's own fontSize (when it has one) sizes
+        // the cells. Pixel dimensions from Set Width/Height deliberately do
+        // not re-derive the grid — that would resize a recording.
+        return $this->encodeCassetteFrames($cassette, $cassettePath, $target, null, null, $options);
+    }
+
+    /**
+     * Sibling GIF name for a cassette: strips one known container extension
+     * (compressed cassette files carry the format extension under the .gz,
+     * so both levels peel off) and swaps in `.gif`.
+     */
+    private static function cassetteSiblingGifPath(string $cassettePath): string
+    {
+        $stem = basename($cassettePath);
+        foreach (['.gz', '.cassette', '.jsonl', '.yaml', '.yml', '.cast', '.cas'] as $extension) {
+            if (str_ends_with(strtolower($stem), $extension)) {
+                $stem = substr($stem, 0, -strlen($extension));
+            }
+        }
+
+        return dirname($cassettePath) . '/' . $stem . '.gif';
     }
 
     /**
