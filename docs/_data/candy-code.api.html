@@ -96,7 +96,7 @@
 <tr><td><code>incognito(): bool</code></td><td>Whether this launch keeps nothing (C-SES-7.c, <code>--incognito</code>).</td></tr>
 <tr><td><code>withSessionStore(\SugarCraft\Code\Session\SessionStore|\SugarCraft\Code\Session\EnhancedSessionStore|null $sessionStore): self</code></td><td>Create a new Chat with an explicit session store.</td></tr>
 <tr><td><code>currentSessionId(): ?string</code></td><td>Get the current session ID, if any.</td></tr>
-<tr><td><code>openTabs(): SessionTabs</code></td><td>The tabs opened this run (ISS-102): the model Renderer&#039;s session tab strip renders and cycleSessionTab() switches through. Thin delegate onto the SessionTabState fold (v4 S3) — the renderer keeps reading this entry point.</td></tr>
+<tr><td><code>openTabs(): SessionTabs</code></td><td>The tabs opened this run (ISS-102): the model Renderer&#039;s session tab strip renders. Cycling moved to App&#039;s deck route (SessionTabs::handleKey via SessionDeck::cycle); the legacy <code>cycleSessionTab()</code> was deleted at CC2-CHAT (2026-12-09). Thin delegate onto the SessionTabState fold (v4 S3) — the renderer keeps reading this entry point.</td></tr>
 <tr><td><code>contextLedgerView(): ?\SugarCraft\Code\Context\Pruning\ContextLedger</code></td><td>This session&#039;s context ledger as its turn runner holds it, or null when it holds none yet (roadmap 3.B-3) — the copy the transcript&#039;s pruned / distilled badges and its compressed-block rows read. Never the store: \SugarCraft\Code\Host\TurnRunner::heldLedger() is a memory read, so Renderer may call this per frame. Kept current by every save — a turn&#039;s settle, a live <code>ledger</code> frame, <code>/sweep</code>.</td></tr>
 <tr><td><code>measureContextCmd(): ?\Closure</code></td><td>P-CTX.d: schedule one context measurement OFF the loop. The pane never measures in view() — assembling prompt sections touches disk — so a settle, a landed compaction, or a dock hand hands this closure to the runner, which resolves it against the memo-backed prompt assembly and answers with a \SugarCraft\Code\App\ContextMeasuredMsg repaint nudge once \SugarCraft\Code\Host\TurnRunner::heldContext() is fresh. The state the pass reads is captured at schedule time, so a slow answer still stamps the transcript it was measured against. No wall-clock timer is armed anywhere (E646): the pass is a single prompt assembly.</td></tr>
 <tr><td><code>withCurrentSessionId(string $currentSessionId): self</code></td><td>Create a new Chat with an explicit current session ID.</td></tr>
@@ -361,6 +361,8 @@
 <tr><td><code>static toolRowPrefix(): string</code></td><td>Fixed head of a finished tool row, ahead of the model-chosen tool name. Named because renderToolResults() subtracts its width from the row budget and a boundary spelled twice is a boundary that drifts. The word is translated, so the head is built per call and measured by width.</td></tr>
 <tr><td><code>static skillRowPrefix(): string</code></td><td>The head prefix of a Skill tool row — <code>✨ skill: &lt;name&gt;</code> instead of the generic <code>🔧 tool: Skill</code>, so the collapsed transcript says WHICH skill loaded (lane B, skills-qa F1). Pairs with toolRowPrefix(): same shape, same verbatim-prefix law for the click zones.</td></tr>
 <tr><td><code>static toolOutputExpandedByDefault(): bool</code></td><td>Whether a settled tool call&#039;s output is shown in full until the user collapses it: the <code>expandToolOutput</code> setting (roadmap N-P4g, default off — hide-on-success, §1 E5). Chat::expanded() then records only the calls that differ from it, so a <code>false</code> entry is a call the user closed. Thoughts keep their own collapsed default.</td></tr>
+<tr><td><code>static outputExpandedByDefault(string $id): bool</code></td><td>The expansion default for one row id under the shared fold law (CC2-CHAT): a thought row is collapsed whatever <code>expandToolOutput</code> says, and so is a memory-recall row (C-CTX-6.e) — the first click on one has to close it, like a thought — while a tool call follows the setting (roadmap N-P4g). Chat&#039;s map check answers through this same law (Chat::expandedByDefault()), so no row kind can drift to a second default.</td></tr>
+<tr><td><code>static expandedFor(array $expanded, string $id): bool</code></td><td>Whether row <code>$id</code> paints open: the recorded override when the user toggled it away from its default, the shared default otherwise (§8 E5&#039;s one mechanism, now spelled exactly once for every row kind).</td></tr>
 <tr><td><code>static markDividerCell(string $sideValue, int $absRow, int $frameRows, int $width = 1): string</code></td><td>The marked segment for one band row of a side&#039;s resize seam: <code>divider:&lt;side&gt;:r&lt;absRow&gt;</code> wrapping <code>$width</code> cells (the side box&#039;s border, any stacked divider column, and the centre&#039;s border — see \SugarCraft\Code\Tui\Renderer::dividerZones()).</td></tr>
 <tr><td><code>static markStackGapRow(string $sideValue, int $slotIndex, int $absRow, int $frameRows, int $width): string</code></td><td>The marked segment for one stacked side&#039;s whole intra-stack gap row: <code>stackdiv:&lt;side&gt;:&lt;slotIndex&gt;:r&lt;absRow&gt;</code> wrapping $width cells, where <code>slotIndex</code> is the slot ABOVE the gap. Same degrade rules — and the same one-zone-per-line invariant — as markDividerCell().</td></tr>
 <tr><td><code>static markSideRow(string $paneId, string $key, int $absRow, int $frameRows, int $width): string</code></td><td>A <code>siderow:&lt;paneId&gt;:&lt;key&gt;</code> grab span of $width blanks for the scanner scratch row — or plain blanks when clicks are off or the id cannot be marked. Same validation as markDockedPaneHeader(): a key is provider- or model-authored (a tool-call id), and a bad one must cost its row the click, never the frame its zones.</td></tr>
@@ -1029,7 +1031,7 @@
 <li><code>SugarCraft\Code\Host\SessionHost</code>: 5 public types</li>
 <li><code>SugarCraft\Code\LSP</code>: 13 public types</li>
 <li><code>SugarCraft\Code\Lint</code>: 4 public types</li>
-<li><code>SugarCraft\Code\MCP</code>: 32 public types</li>
+<li><code>SugarCraft\Code\MCP</code>: 18 public types</li>
 <li><code>SugarCraft\Code\MCP\Serve</code>: 2 public types</li>
 <li><code>SugarCraft\Code\Media</code>: 15 public types</li>
 <li><code>SugarCraft\Code\Media\Capability</code>: 4 public types</li>
@@ -1068,7 +1070,7 @@
 <li><code>SugarCraft\Code\Tools\BuiltIn</code>: 44 public types</li>
 <li><code>SugarCraft\Code\Tools\Catalog</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Tools\Concerns</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Tools\Edit</code>: 18 public types</li>
+<li><code>SugarCraft\Code\Tools\Edit</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tools\Sandbox</code>: 10 public types</li>
 <li><code>SugarCraft\Code\Tools\Script</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Tools\UserTools</code>: 3 public types</li>
