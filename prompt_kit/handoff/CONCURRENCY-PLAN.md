@@ -156,7 +156,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | ID | Scope | Lanes / key files | Prereqs | Size | Status |
 |---|---|---|---|---|---|
 | NL-wsrpc | JSON-RPC over WebSocket client in `sugar-ws-rpc/src` | lib:sugar-ws-rpc. If it adds a third-party dependency, the root `composer.json` and `composer.lock` change: merge lane. | none (P1-5 done) | L | LANDED 2026-12-09 ac66bc33c03fdc5495df4929efbce9f994e9f72b |
-| NL-codec | flat YAML codec (best of candy-kv `YamlDialect.php` and candy-ssh-launcher `Config.php:289-560`) | lib:sugar-codec | none | M | OPEN |
+| NL-codec | flat YAML codec (best of candy-kv `YamlDialect.php` and candy-ssh-launcher `Config.php:289-560`) | lib:sugar-codec | none | M | LANDED 2026-12-11 chain-43 tip bf4d4b14ed |
 | NL-jwt | RS256 verify and JWKS (from candy-msteams `Jwt.php` and `Jwk.php`, and `scripts/channel-bridge/src/Teams/JwtValidator.php`) | lib:sugar-jwt | none | M | OPEN |
 | NL-clipboard | clipboard and OSC 52. Decide the relation to `sugar-core/src/Util/Clipboard/Clipboard.php` and `candy-git-server/src/Clipboard/Osc52.php` in the brief. | lib:sugar-clipboard | none | S | LANDED 2026-12-10 c7d31b084fbcb2943debbb013baaa54f46d99eaa |
 | DOC-LATE-wsrpc / -codec / -jwt / -clipboard | doc plan item 2: depth pass to the section 5.3 bar (4 steps) | `docs/_data/<slug>.{json,body.html}`, regenerated `docs/lib/<slug>.html`, `docs/js/search-index.json` | the matching NL step | S each | OPEN |
