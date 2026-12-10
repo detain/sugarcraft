@@ -130,7 +130,7 @@ final class TurnRunner
     /**
      * The turns this runner started and has not yet closed.
      *
-     * @var \WeakMap<CancellationSource, array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}>
+     * @var \WeakMap<CancellationSource, array{turnId: string, sessionId: ?string, mentionRoot: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}>
      */
     private \WeakMap $turns;
 
