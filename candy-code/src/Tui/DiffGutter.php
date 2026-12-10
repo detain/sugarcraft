@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tui;
 
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Diff\Reader\ScanRowKind;
 use SugarCraft\Diff\Reader\UnifiedScan;
 
 /**
@@ -133,6 +134,31 @@ final class DiffGutter
     public static function fileHeaders(array $lines): array
     {
         return UnifiedScan::fileHeaders($lines);
+    }
+
+    /**
+     * What each row IS, per the same scan: one {@see ScanRowKind} verdict per
+     * input row, produced by {@see UnifiedScan::lines()} — the identical
+     * classify() state machine behind {@see fileHeaders()}, so a paint leg can
+     * gate on the row's kind instead of re-sniffing the marker column, which
+     * is the drift sugar-diff's reader exists to prevent (README: a pairing
+     * renderer gates its runs on the kind). D1a lineage, chain-21 (P3-4c-cc2):
+     * the review pane's row paint used to answer this question with its own
+     * `substr($row, 0, 1)` sniff and could disagree with the scan about a
+     * stray `+`/`-`-shaped row that sits outside any open hunk — the scan
+     * calls those OutsideHunk, the sniff called them content and tinted them.
+     *
+     * @param list<string> $lines
+     * @return list<ScanRowKind> One per input row.
+     */
+    public static function rowKinds(array $lines): array
+    {
+        $kinds = [];
+        foreach (UnifiedScan::lines($lines) as $row) {
+            $kinds[] = $row->kind;
+        }
+
+        return $kinds;
     }
 
     /**

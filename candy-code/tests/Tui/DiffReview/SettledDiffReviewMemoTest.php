@@ -8,12 +8,14 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\DiffReview\DiffReview;
 use SugarCraft\Code\Tui\Renderer;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Syntax\RegexHighlighter;
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Diff\Reader\ScanRowKind;
 
 /**
  * F-m13d (rollup M-13): the review-pane sweep.
@@ -27,7 +29,10 @@ use SugarCraft\Core\Util\Sanitize;
  * header flags and per-row languages are pure functions of the raw review
  * content, so they are keyed by exactly those bytes — and the highlighter
  * tokenizer instance (and its internal pattern/token caches) is hoisted out
- * of the per-frame rebuild.
+ * of the per-frame rebuild. P3-4c-cc2 (chain-21) adds the fifth channel,
+ * per-row ScanRowKind verdicts, and pins the paint leg's kind gate on this
+ * file's reflection harness: the review pane's tint gate now rides the
+ * UnifiedScan kind instead of re-sniffing the marker column.
  *
  * The pins are STRUCTURAL counters over the memo static, never wall-clock
  * elapsed time (standing E646 ban): cache membership, sentinel-served hits,
@@ -234,9 +239,85 @@ final class SettledDiffReviewMemoTest extends TestCase
         self::assertSame($instance, self::highlighter());
     }
 
+    public function testTheKindsChannelCarriesOneScanVerdictPerSweptRow(): void {
+        $artifacts = self::sweep(self::reviewWithPatch('src/paypal.php', self::patch()));
+
+        // The fifth memo channel: one kind per row, from the same scan the
+        // header verdicts come from. The sequence below is the fixture patch
+        // read as UnifiedScan reads it — two side-headers, a numbered hunk,
+        // a git-restart header trio, a second hunk — pinned BY NAME so a
+        // scanner-behaviour change lands here loudly instead of silently
+        // re-tinting a corrupt row on live paint.
+        self::assertCount(\count($artifacts['lines']), $artifacts['kinds']);
+        self::assertSame(
+            [
+                'FileHeader', 'FileHeader', 'HunkHeader', 'Context', 'Delete', 'Insert', 'Insert',
+                'FileHeader', 'FileHeader', 'FileHeader', 'HunkHeader', 'Context', 'Insert', 'Context',
+            ],
+            \array_map(static fn (ScanRowKind $kind): string => $kind->name, $artifacts['kinds']),
+        );
+    }
+
+    public function testContentRowsTintIdenticallyUnderTheKindAndTheLegacySniff(): void {
+        // The fold's byte-preservation law in one assertion: an Insert row
+        // reached through its scan kind paints the SAME bytes the pre-fold
+        // marker-sniff painted (the null-kind legacy branch), and that paint
+        // really is tinted — the comment slot rides the theme's markdown
+        // styles, not the row colour.
+        $row = '+$x = 1; // c';
+        $commentPaint = Theme::dark()->markdown->comment->render('// c');
+
+        $underKind = self::paintRow($row, false, ScanRowKind::Insert, 'php');
+        $underSniff = self::paintRow($row, false, null, 'php');
+
+        self::assertSame($underSniff, $underKind, 'content rows must not repaint across the fold');
+        self::assertStringContainsString($commentPaint, $underKind);
+        self::assertStringContainsString($commentPaint, $underSniff);
+    }
+
+    public function testStrayMarkerRowsOutsideAnyOpenHunkPaintPlain(): void {
+        // The one behaviour the kind gate intentionally changes, and the pin
+        // that keeps it honest: a `+`-shaped row the scan has already ruled
+        // OutsideHunk (only malformed past-budget patches can produce one)
+        // rides the plain whole-row paint — row colour from styleDiffLine,
+        // NO inner token tint. The null-kind branch still tints it (the
+        // legacy sniff), so flipping this gate back to a pure re-sniff
+        // reddens here, not on a golden.
+        $row = '+$x = 1; // c';
+        $theme = Theme::dark();
+        $plain = \SugarCraft\Code\Renderer::styleDiffLine($row, $theme, false)->render($row);
+
+        self::assertSame($plain, self::paintRow($row, false, ScanRowKind::OutsideHunk, 'php'));
+        self::assertSame($plain, self::paintRow($row, false, ScanRowKind::HunkHeader, 'php'));
+        self::assertNotSame($plain, self::paintRow($row, false, null, 'php'));
+    }
+
+    public function testTheNullKindBranchStillRefusesToTintRowsWithoutAMarker(): void {
+        // The legacy branch is a SNIFF, not a free pass: a row that reaches it
+        // with no marker column at all (only a memo shaped without the kinds
+        // channel can ask for this) must still fall to the plain whole-row
+        // paint, exactly as it did before the fold. The Context-kind leg
+        // proves the row itself is genuinely tintable — its body past the
+        // marker column tokenises to Number + Comment spans, so the plainness
+        // above is the gate refusing, not the highlighter coming up empty.
+        $row = 'x$amount = 42; // note';
+        $theme = Theme::dark();
+        $plain = \SugarCraft\Code\Renderer::styleDiffLine($row, $theme, false)->render($row);
+
+        self::assertSame($plain, self::paintRow($row, false, null, 'php'));
+        self::assertNotSame($plain, self::paintRow($row, false, ScanRowKind::Context, 'php'));
+    }
+
     // ------------------------------------------------------------------
     // Fixtures and structural harness
     // ------------------------------------------------------------------
+
+    /** Invoke the private row paint directly — the gate under test is one arg deep. */
+    private static function paintRow(string $row, bool $isHeader, ?ScanRowKind $kind, ?string $language): string
+    {
+        return (string) (new ReflectionMethod(Renderer::class, 'reviewDiffRow'))
+            ->invoke(null, $row, $isHeader, $kind, $language, Theme::dark(), self::highlighter());
+    }
 
     /** @return array<string,mixed> the memo static */
     private static function memo(): array {

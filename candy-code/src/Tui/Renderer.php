@@ -10,6 +10,7 @@ use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\Syntax\RegexHighlighter;
 use SugarCraft\Core\Syntax\TokenKind;
+use SugarCraft\Diff\Reader\ScanRowKind;
 use SugarCraft\Core\View;
 use SugarCraft\Code\Lang;
 use SugarCraft\Style\Bar\Segment;
@@ -488,13 +489,14 @@ final class Renderer
      * Scrubbed text of the diff-review pane, keyed by its content — the
      * shared-process memo contract of {@see \SugarCraft\Code\Renderer::$diffMemo}
      * (M12) applied to the TUI's per-frame full-input sweep. While the diff
-     * pane is open every idle tick re-painted the overlay, and the four
+     * pane is open every idle tick re-painted the overlay, and the five
      * derivations below ({@see self::reviewArtifacts()}: label scrub, patch
-     * scrub, gutter-header scan, per-row language scan) walked the ENTIRE
+     * scrub, gutter-header scan, per-row language scan, per-row kind scan)
+     * walked the ENTIRE
      * review each frame although only {@see self::reviewDiffRow()} of the
      * visible window needs fresh work. Every stored artifact is a pure
      * function of the review's raw bytes — Sanitize sweeps, the UnifiedScan
-     * header flags and languageForPath touch no theme, terminal size,
+     * header and kind flags and languageForPath touch no theme, terminal size,
      * settings or locale (verified in their sources) — so, unlike the
      * painted-bytes diff memo, nothing ambient is key material and the
      * theme itself is deliberately NOT a discriminator: switching themes
@@ -503,7 +505,7 @@ final class Renderer
      * discipline: a collision overwrites a pane, never corrupts one). Plain
      * unset() only — never array_splice(), which reindexes int-string keys.
      *
-     * @var array<string, array{labels: list<string>, lines: list<string>, headers: list<bool>, languages: list<?string>}>
+     * @var array<string, array{labels: list<string>, lines: list<string>, headers: list<bool>, languages: list<?string>, kinds: list<ScanRowKind>}>
      */
     private static array $reviewMemo = [];
 
@@ -1442,6 +1444,10 @@ final class Renderer
         $lines = $artifacts['lines'];
         $headers = $artifacts['headers'];
         $languages = $artifacts['languages'];
+        // The kinds channel joins the memo at P3-4c-cc2; a legacy-shaped entry
+        // (only ever a test poison, but frame the row by its marker as the
+        // paint did before the kind gate) is served by the ?? null below.
+        $kinds = $artifacts['kinds'] ?? [];
 
         $listWidth = 0;
         foreach ($labels as $label) {
@@ -1485,6 +1491,7 @@ final class Renderer
                     ? self::reviewDiffRow(
                         $window[$i],
                         $headers[$index] ?? false,
+                        $kinds[$index] ?? null,
                         $languages[$index] ?? null,
                         $theme,
                         $highlighter,
@@ -1594,7 +1601,7 @@ final class Renderer
      * resize) costs a hash and four array reads instead of the full sweep.
      * Scroll and motion inside the SAME content are served warm by design.
      *
-     * @return array{labels: list<string>, lines: list<string>, headers: list<bool>, languages: list<?string>}
+     * @return array{labels: list<string>, lines: list<string>, headers: list<bool>, languages: list<?string>, kinds: list<ScanRowKind>}
      */
     private static function reviewArtifacts(DiffReview $review): array
     {
@@ -1625,6 +1632,7 @@ final class Renderer
             'lines' => $lines,
             'headers' => $headers,
             'languages' => self::reviewRowLanguages($lines, $headers),
+            'kinds' => DiffGutter::rowKinds($lines),
         ];
 
         self::$reviewMemo[$key] = $artifacts;
@@ -1677,10 +1685,23 @@ final class Renderer
      * keeps its no-colour-literal law (ShellContrastTest). Byte-identical to
      * the plain whole-row paint when nothing tints (the same no-op law
      * {@see LiveRenderer::renderDiffBody} gives).
+     *
+     * The tint gate rides the scan verdict (P3-4c-cc2, chain-21): {@see
+     * DiffGutter::rowKinds()} carries one {@see ScanRowKind} per row from the
+     * same UnifiedScan state machine the header verdicts come from, so this
+     * leg asks the library what the row IS instead of re-sniffing the marker
+     * column — sugar-diff's README law for consumers. The sniff only ever
+     * differed on malformed past-budget patches whose stray `+`/`-`/space
+     * rows the scan had already ruled OutsideHunk: they now paint plain
+     * (their row colour still rides styleDiffLine). Well-formed git output
+     * paints byte-identical. A null kind is a pre-kinds memo shape — only a
+     * pinned poison can carry one — and falls back to the old sniff so that
+     * frame never mispaints.
      */
     private static function reviewDiffRow(
         string $row,
         bool $isHeader,
+        ?ScanRowKind $kind,
         ?string $language,
         Theme $theme,
         RegexHighlighter $highlighter,
@@ -1696,7 +1717,11 @@ final class Renderer
         }
 
         $marker = $row === '' ? ' ' : substr($row, 0, 1);
-        if ($marker !== ' ' && $marker !== '+' && $marker !== '-') {
+        if ($kind === null) {
+            if ($marker !== ' ' && $marker !== '+' && $marker !== '-') {
+                return $style->render($row);
+            }
+        } elseif (!$kind->isContentRow()) {
             return $style->render($row);
         }
 
@@ -1724,7 +1749,14 @@ final class Renderer
      * The language each body row's tint uses, travelling with the file
      * headers exactly like {@see DiffGutter}'s verdicts — a copy of
      * LiveRenderer's private walk, same ownership note as
-     * {@see reviewDiffRow()}.
+     * {@see reviewDiffRow()}. The header WHICH is the library's (the headers
+     * channel rides UnifiedScan; P3-4c-cc2 folded the row paint's own sniff
+     * onto kinds the same way); what stays here is app-side language
+     * REFINEMENT the scan deliberately does not model: distinguishing the
+     * `diff --git ` restart from a lone side-header, and mapping the raw
+     * header's path text to a language — ScannedLine exposes kind, not path.
+     * Unifying this walk with LiveRenderer's byte-identical private copy is
+     * a src/Renderer.php visibility follow-up, recorded as a lane seam.
      *
      * @param list<string> $rows
      * @param list<bool> $headers
