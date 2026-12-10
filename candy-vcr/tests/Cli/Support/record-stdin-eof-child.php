@@ -31,7 +31,15 @@ if ($cmd === null) {
 }
 
 $stdin = \fopen('/dev/null', 'r');
+if ($stdin === false) {
+    \fwrite(\STDERR, "cannot open /dev/null for reading\n");
+    exit(90);
+}
 $sink = \fopen('/dev/null', 'w');
+if ($sink === false) {
+    \fwrite(\STDERR, "cannot open /dev/null for writing\n");
+    exit(90);
+}
 $rc = (new RecordCommand($stdin, 64 * 1024))->run(
     ['--force', '--output', $cassette, '--', ...$cmd],
     $sink,

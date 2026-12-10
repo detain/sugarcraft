@@ -24,6 +24,10 @@ if ($pair === false) {
 \fclose($reader);
 
 $stdin = \fopen('/dev/null', 'r');
+if ($stdin === false) {
+    \fwrite(\STDERR, "cannot open /dev/null for reading\n");
+    exit(90);
+}
 $rc = (new RecordCommand($stdin))->run(
     ['--force', '--output', $cassette, '--', \PHP_BINARY, '-r', 'for (;;) { echo str_repeat("x", 1023), "\n"; }'],
     $sink,
