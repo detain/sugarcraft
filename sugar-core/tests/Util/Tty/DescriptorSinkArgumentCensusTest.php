@@ -688,6 +688,35 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
             'NOT A LIBC CALL, step() generic-advance arm: the epsilon-closure of the $advance state computed by the LITERAL/ONE/STAR/GLOBSTAR match just above. '
             . 'A third site spelled exactly like the $next row, hence the ordinal; same DFA-closure helper, same live-state array.',
         ],
+
+        // ---- sugar-ws-rpc websocket-close family ------------------------
+        // Rostered 2026-12-12 via FIX-CORE-ROSTER: the verification wave
+        // surfaced these sites LIVE — sugar-ws-rpc's Transport/WebSocketTransport
+        // and Client/RpcClient carry the RFC6455 close-handshake machinery,
+        // every spelling below sharing only the word close with libc close(2).
+        // Same family shape as the candy-discord Gateway and candy-code
+        // Ws/Protocol rows above; the scanner names no receiver, so each row
+        // states what the receiver really is.
+        'sugar-ws-rpc/src/Client/RpcClient.php::->close($code)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, the user-initiated teardown in close(): $this->transport?->close($code, $reason) on the TransportInterface field (production: WebSocketTransport), whose close(int $code, string $reason = \'\') drives the RFC6455 close handshake. The receiver is a transport object; $code is a wire status code, not a descriptor.',
+        ],
+        'sugar-ws-rpc/src/Client/RpcClient.php::->close(\SugarCraft\WsRpc\Transport\Frame::CLOSE_GOING_AWAY)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, the connect() rollback: when the user closed the client mid-dial, the fully-built transport is released with $transport->close(Frame::CLOSE_GOING_AWAY, \'Client closed during connect\') — the 1001 going-away wire code on the same TransportInterface close(int $code, string $reason) as the row above.',
+        ],
+        'sugar-ws-rpc/src/Transport/WebSocketTransport.php::->close(Frame::echoableCloseCode($code))' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, not a close AT ALL: this is the static encoder SugarCraft\WsRpc\Transport\Frame::close(int $code, string $reason = \'\'): string, called from the public close() to build the CLOSE control frame bytes handed to queueControl(). Frame::echoableCloseCode() maps the requested code to one sendable on the wire. The call consumes no descriptor and returns a string.',
+        ],
+        'sugar-ws-rpc/src/Transport/WebSocketTransport.php::->close(Frame::echoableCloseCode($code)) #2' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, onPeerClose(): the echo of a valid peer CLOSE frame, spelled exactly like the close() row — hence the ordinal; same static Frame::close encoder, same returned-bytes-not-descriptor reasoning.',
+        ],
+        'sugar-ws-rpc/src/Transport/WebSocketTransport.php::->close(Frame::echoableCloseCode($closeCode))' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, onProtocolViolation(): tells the peer why before tearing down — $this->queueControl(Frame::close(Frame::echoableCloseCode($closeCode), $why)). Same static encoder; $closeCode is a wire code.',
+        ],
     ];
 
 
