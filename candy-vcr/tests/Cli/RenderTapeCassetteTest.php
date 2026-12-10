@@ -60,7 +60,7 @@ final class RenderTapeCassetteTest extends TestCase
         $this->assertIsArray($headerLine);
         $this->assertArrayHasKey('_header', $headerLine, 'first line must be the header tagged with _header');
         $header = $headerLine['_header'];
-        $this->assertIsArray($header, 'the _header block must decode as an object');
+        assert(\is_array($header), 'the _header block must decode as an object');
         $this->assertSame(80, $header['cols'] ?? null, 'the recorded grid must be reported verbatim');
 
         $event = json_decode($lines[1], true, flags: JSON_THROW_ON_ERROR);

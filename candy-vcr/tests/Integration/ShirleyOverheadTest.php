@@ -344,7 +344,7 @@ final class ShirleyOverheadTest extends TestCase
             if (!$pair->master()->isClosed()) {
                 $pair->master()->close();
             }
-            if ($cassette !== null && \file_exists($cassette)) {
+            if (\is_string($cassette) && \file_exists($cassette)) {
                 @\unlink($cassette);
             }
         }
