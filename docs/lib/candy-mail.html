@@ -165,6 +165,7 @@
             <li class="toc-h3"><a href="#send-from-the-command-line">Send from the command line</a></li>
             <li class="toc-h2"><a href="#api-reference">API reference</a></li>
             <li class="toc-h3"><a href="#sugarcraft-mail">SugarCraft\Mail</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-mail-support">SugarCraft\Mail\Support</a></li>
             <li class="toc-h3"><a href="#sugarcraft-mail-tui">SugarCraft\Mail\Tui</a></li>
             <li class="toc-h2"><a href="#configuration">Configuration</a></li>
             <li class="toc-h2"><a href="#keys-in-the-compose-tui">Keys in the compose TUI</a></li>
@@ -412,13 +413,27 @@ candy-mail --from ops@example.com --to you@example.com --attach build.zip --rend
 <tr><td><code>name(): string</code></td><td>Name of this transport for logging/debugging.</td></tr>
 </tbody>
 </table>
-<h3 id="sugarcraft-mail-tui">SugarCraft\Mail\Tui</h3>
-<h4 id="api-sugarcraft-mail-tui-composemodel"><code>ComposeModel</code> <small>final class</small></h4>
-<p>Interactive compose form: <code>candy-mail tui</code>.</p>
+<h3 id="sugarcraft-mail-support">SugarCraft\Mail\Support</h3>
+<h4 id="api-sugarcraft-mail-support-offloopsender"><code>OffLoopSender</code> <small>final class</small></h4>
+<p>Runs one send in a bounded child process instead of on the UI event loop (D11 A in the concurrency plan): the compose form&#039;s blocking SMTP dial used to freeze every frame while the wire conversation ran.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(\Closure $send, \Closure $render, array $prefill = []): self</code></td><td></td></tr>
+<tr><td><code>static send(Email $email, array $opts, ?LoopInterface $loop = null, ?array $argvOverride = null): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>static workerPath(): string</code></td><td>Absolute path of the worker script (the package&#039;s own bin).</td></tr>
+<tr><td><code>static envelope(Email $email, array $opts): string</code></td><td></td></tr>
+<tr><td><code>static childEnvironment(): array</code></td><td></td></tr>
+<tr><td><code>static sanitize(string $text): string</code></td><td>Wire text is never a control stream: sweep every C0/DEL byte to a space.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-mail-tui">SugarCraft\Mail\Tui</h3>
+<h4 id="api-sugarcraft-mail-tui-composemodel"><code>ComposeModel</code> <small>final class</small></h4>
+<p>Interactive compose form: <code>candy-mail tui</code>.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(\Closure $send, \Closure $render, array $prefill = [], bool $offLoop = false): self</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td></td></tr>
 <tr><td><code>focused(): string</code></td><td>Name of the focused field.</td></tr>

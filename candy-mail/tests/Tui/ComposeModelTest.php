@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Mail\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\PasteMsg;
@@ -226,6 +228,89 @@ final class ComposeModelTest extends TestCase
         $this->assertFalse($m->dirty);
         $this->assertFalse($m->statusIsError);
         $this->assertStringContainsString('fake', $m->status);
+    }
+
+    public function testOffLoopDispatchYieldsAnAsyncCmdAndReportsTheTransportOnResolve(): void
+    {
+        $m = ComposeModel::new(
+            static fn (Email $e): \React\Promise\PromiseInterface => \React\Promise\resolve('smtp'),
+            static fn (Email $e): string => 'preview',
+            ['from' => 'me@example.com', 'to' => 'you@example.com', 'body' => 'x'],
+            true,
+        );
+        [$m, $cmd] = $this->step($m, 'ctrl+s');
+        $this->assertSame('sending', $m->mode);
+
+        $msg = $cmd();
+        $this->assertInstanceOf(AsyncCmd::class, $msg);
+
+        $result = null;
+        $msg->promise->then(static function (Msg $r) use (&$result): void {
+            $result = $r;
+        });
+        $this->assertInstanceOf(SendResultMsg::class, $result);
+        $this->assertNull($result->error);
+        $this->assertSame('smtp', $result->transport);
+
+        [$m] = $m->update($result);
+        $this->assertSame('edit', $m->mode);
+        $this->assertFalse($m->dirty);
+        $this->assertStringContainsString('smtp', $m->status);
+    }
+
+    public function testOffLoopRejectionArrivesAsTheErrorRowTheSyncSeamProduces(): void
+    {
+        $m = ComposeModel::new(
+            static fn (Email $e): \React\Promise\PromiseInterface => \React\Promise\reject(new \RuntimeException('relay said no')),
+            static fn (Email $e): string => 'preview',
+            ['from' => 'me@example.com', 'to' => 'you@example.com', 'body' => 'x'],
+            true,
+        );
+        [$m, $cmd] = $this->step($m, 'ctrl+s');
+
+        $result = null;
+        $cmd()->promise->then(static function (Msg $r) use (&$result): void {
+            $result = $r;
+        });
+        $this->assertInstanceOf(SendResultMsg::class, $result);
+        $this->assertSame('relay said no', $result->error);
+
+        [$m] = $m->update($result);
+        $this->assertTrue($m->statusIsError);
+        $this->assertStringContainsString('relay said no', $m->status);
+    }
+
+    public function testOffLoopStaysLazyUntilTheCmdRunsAndSwallowsKeysWhilePending(): void
+    {
+        $sent = 0;
+        $deferred = new \React\Promise\Deferred();
+        $m = ComposeModel::new(
+            static function (Email $e) use ($deferred, &$sent): \React\Promise\PromiseInterface {
+                $sent++;
+
+                return $deferred->promise();
+            },
+            static fn (Email $e): string => 'preview',
+            ['from' => 'me@example.com', 'to' => 'you@example.com', 'body' => 'x'],
+            true,
+        );
+        [$m, $cmd] = $this->step($m, 'ctrl+s');
+        $this->assertSame(0, $sent, 'update() itself never sends off-loop either');
+
+        $msg = $cmd();
+        $this->assertSame(1, $sent);
+        $this->assertInstanceOf(AsyncCmd::class, $msg);
+
+        $m = $this->press($m, 'z');
+        $this->assertSame('sending', $m->mode);
+
+        $deferred->resolve('smtp');
+        $result = null;
+        $msg->promise->then(static function (Msg $r) use (&$result): void {
+            $result = $r;
+        });
+        $this->assertInstanceOf(SendResultMsg::class, $result);
+        $this->assertSame('smtp', $result->transport);
     }
 
     public function testKeysAreIgnoredWhileSendingUntilTheResultArrives(): void
