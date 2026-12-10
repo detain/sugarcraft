@@ -66,7 +66,7 @@ final class PlotDrawIntoBufferTest extends TestCase
         $brailleCells = [];
         for ($y = 1; $y <= 4; $y++) {
             for ($x = 2; $x <= 5; $x++) {
-                $rune = $buffer->getCell($x, $y)->rune;
+                $rune = $buffer->cell($x, $y)->rune;
                 $ord = mb_ord($rune, 'UTF-8');
                 if ($ord >= 0x2800 && $ord <= 0x28FF) {
                     $brailleCells[] = [$x, $y, $rune];
@@ -96,7 +96,7 @@ final class PlotDrawIntoBufferTest extends TestCase
         $canvasBrailleCells = [];
         for ($y = 1; $y <= 4; $y++) {
             for ($x = 2; $x <= 5; $x++) {
-                $cell = $buffer->getCell($x, $y);
+                $cell = $buffer->cell($x, $y);
                 $ord = mb_ord($cell->rune, 'UTF-8');
                 if ($ord >= 0x2800 && $ord <= 0x28FF) {
                     $canvasBrailleCells[] = [$x, $y, $cell->rune];
@@ -127,7 +127,7 @@ final class PlotDrawIntoBufferTest extends TestCase
         $brailleCount = 0;
         for ($y = 0; $y < 4; $y++) {
             for ($x = 0; $x < 4; $x++) {
-                $rune = $buffer->getCell($x, $y)->rune;
+                $rune = $buffer->cell($x, $y)->rune;
                 $ord = mb_ord($rune, 'UTF-8');
                 if ($ord >= 0x2800 && $ord <= 0x28FF) {
                     $brailleCount++;
@@ -156,7 +156,7 @@ final class PlotDrawIntoBufferTest extends TestCase
         $brailleCells = [];
         for ($y = 0; $y < 4; $y++) {
             for ($x = 0; $x < 4; $x++) {
-                $rune = $buffer->getCell($x, $y)->rune;
+                $rune = $buffer->cell($x, $y)->rune;
                 $ord = mb_ord($rune, 'UTF-8');
                 if ($ord >= 0x2800 && $ord <= 0x28FF) {
                     $brailleCells[] = [$x, $y, $rune];
@@ -204,7 +204,7 @@ final class PlotDrawIntoBufferTest extends TestCase
         // All cells should remain as default (space)
         for ($y = 0; $y < 6; $y++) {
             for ($x = 0; $x < 6; $x++) {
-                $this->assertSame(' ', $buffer->getCell($x, $y)->rune, "Cell ($x,$y) should be space for empty data");
+                $this->assertSame(' ', $buffer->cell($x, $y)->rune, "Cell ($x,$y) should be space for empty data");
             }
         }
     }
@@ -227,7 +227,7 @@ final class PlotDrawIntoBufferTest extends TestCase
         $foundStyled = false;
         for ($y = 0; $y < 4; $y++) {
             for ($x = 0; $x < 4; $x++) {
-                $cell = $buffer->getCell($x, $y);
+                $cell = $buffer->cell($x, $y);
                 if ($cell->rune !== ' ') {
                     $this->assertNotNull($cell->style->foreground, 'Braille cell should have foreground color');
                     $foundStyled = true;

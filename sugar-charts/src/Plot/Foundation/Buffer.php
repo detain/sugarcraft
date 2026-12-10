@@ -65,15 +65,6 @@ final class Buffer implements Drawable, SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::cell()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getCell(int $x, int $y): Cell { return $this->cell($x, $y); }
-
-    /**
      * Set a cell at the given coordinates (wither).
      *
      * @param int  $x   X coordinate
