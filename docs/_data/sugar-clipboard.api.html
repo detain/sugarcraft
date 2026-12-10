@@ -99,6 +99,14 @@
 <tr><td><code>emit($stream = STDOUT): int</code></td><td>Write the frame to a caller-owned stream (default: stdout) and report how many bytes landed. Tests pass a php://memory handle and compare the drained buffer against bytes(); the library never opens stdout itself, so a caller can route the escape through a buffered writer.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-clipboard-paste"><code>Paste</code> <small>final class</small></h4>
+<p>The image-paste ladder: the read tools a host credibly has.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static plan(string $osFamily, array $environment, callable $locate): array</code></td><td>The candidate ladder for this host: every argv as it would run, in preference order, with argv[0] replaced by the located absolute path. A row containing self::DESTINATION_PLACEHOLDER takes the image destination as an argument; every other row writes the image bytes to stdout.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-clipboard-selection"><code>Selection</code> <small>final class</small></h4>
 <p>The OSC 52 selection parameter: which clipboard the sequence addresses.</p>
 <table class="api-table">
