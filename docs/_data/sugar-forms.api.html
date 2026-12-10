@@ -81,9 +81,9 @@
 <tr><td><code>withWidth(int $cells): self</code></td><td>Pin the rendered width to <code>$cells</code> cells (clamped to 0). The budget is a CEILING, never an enlargement: each width-aware field keeps its own narrower budget where it set one. Choice lists cap and clip their lines at it, text fields scroll inside it, Slider/RadioPills size their track/row to it; every rendered line of a width-aware field — including its title, description and error rows — never exceeds it. The form&#039;s own chrome (group title/description, help footer, error summary) is clipped to it as well. Confirm, Note, Date, Color and FilePicker render at natural width: they carry no meaningful width knob, so the budget does not bind them (documented exemption, not a silent surprise). Default 0 = no budget: every line ships exactly as the field painted it. Mirrors charmbracelet/huh.<code>WithWidth</code>.</td></tr>
 <tr><td><code>withHeight(int $rows): self</code></td><td>Pin the rendered height. Currently advisory — fields decide how to use the budget. Default 0 = no cap. Mirrors charmbracelet/huh.<code>WithHeight</code>.</td></tr>
 <tr><td><code>withTimeout(int $ms): self</code></td><td>Auto-abort after <code>$ms</code> milliseconds of wall-clock time. The form stores the budget for the runtime to consult — it does not start a timer itself. Default 0 = no timeout. Mirrors charmbracelet/huh.<code>WithTimeout(time.Duration)</code>.</td></tr>
-<tr><td><code>withKeyMap(?KeyMap $keyMap): self</code></td><td>Replace the form&#039;s KeyMap — the bindings for next / prev / submit / abort. Pass null to fall back to KeyMap::new().</td></tr>
+<tr><td><code>withKeyMap(?FormKeyMap $keyMap): self</code></td><td>Replace the form&#039;s FormKeyMap — the bindings for next / prev / submit / abort. Pass null to fall back to FormKeyMap::new().</td></tr>
 <tr><td><code>withConstraints(?array $constraints): self</code></td><td>Store an explicit constraint set from sugar-constraints.</td></tr>
-<tr><td><code>activeKeyMap(): KeyMap</code></td><td>Resolved keymap — the configured override if set, else the default.</td></tr>
+<tr><td><code>activeKeyMap(): FormKeyMap</code></td><td>Resolved keymap — the configured override if set, else the default.</td></tr>
 <tr><td><code>theme(Theme $t): self</code></td><td></td></tr>
 <tr><td><code>accessible(bool $on = true): self</code></td><td></td></tr>
 <tr><td><code>showHelp(bool $on = true): self</code></td><td></td></tr>
@@ -92,7 +92,7 @@
 <tr><td><code>width(int $cells): self</code></td><td></td></tr>
 <tr><td><code>height(int $rows): self</code></td><td></td></tr>
 <tr><td><code>timeout(int $ms): self</code></td><td></td></tr>
-<tr><td><code>keyMap(?KeyMap $keyMap): self</code></td><td></td></tr>
+<tr><td><code>keyMap(?FormKeyMap $keyMap): self</code></td><td></td></tr>
 <tr><td><code>constraints(?array $constraints): self</code></td><td></td></tr>
 <tr><td><code>focus(string $key): self</code></td><td></td></tr>
 <tr><td><code>timeoutMs(): int</code></td><td>Configured timeout in milliseconds; 0 means none.</td></tr>
@@ -118,6 +118,7 @@
 <tr><td><code>getArray(string $key): array</code></td><td></td></tr>
 <tr><td><code>isSubmitted(): bool</code></td><td>True after the last interactive field&#039;s Enter — <code>values()</code> is final.</td></tr>
 <tr><td><code>isAborted(): bool</code></td><td>True after Esc / Ctrl-C — partial values may still be available via <code>values()</code>.</td></tr>
+<tr><td><code>result(): FormResult</code></td><td>The run&#039;s outcome as one value object — the P2-6 fold of <code>values()</code> + <code>isSubmitted()</code> + <code>isAborted()</code> into a FormResult. Read-only: it snapshots the current answers without touching model state.</td></tr>
 <tr><td><code>focusedField(): ?Field</code></td><td>The focused field, or null when the form is empty / submitted / aborted.</td></tr>
 <tr><td><code>getFocusedField(): ?Field</code></td><td></td></tr>
 <tr><td><code>withFocus(string $key): self</code></td><td>Move focus to the field with the given key (E736 5.3, round 89).</td></tr>
@@ -137,6 +138,35 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public array $errors, public int $seq)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-forms-formkeymap"><code>FormKeyMap</code> <small>final class</small></h4>
+<p>Form-level key bindings — defines which keys advance / retreat / submit / abort a Form.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $next, public readonly array $prev, public readonly array $submit, public readonly array $abort)</code></td><td></td></tr>
+<tr><td><code>static new(): self</code></td><td>Default huh-style bindings (the canonical factory — AGENTS.md naming: <code>::new()</code> default, never <code>::default()</code>; round-90 audit rename, no cross-lib callers existed):</td></tr>
+<tr><td><code>isNext(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>next</code> list.</td></tr>
+<tr><td><code>isPrev(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>prev</code> list.</td></tr>
+<tr><td><code>isSubmit(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>submit</code> list.</td></tr>
+<tr><td><code>isAbort(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>abort</code> list.</td></tr>
+<tr><td><code>labelsFor(string $binding): array</code></td><td>Human-readable key labels for one binding list, in the order they are bound — the surface Form::keyBinds() renders so help text always reflects the ACTIVE map, never a hardcoded string (m21). Modifier prefixes follow KeyMsg::string()&#039;s <code>ctrl+</code> / <code>alt+</code> / <code>shift+</code> order.</td></tr>
+<tr><td><code>withNext(array $entries): self</code></td><td>Replace the <code>next</code> binding list.</td></tr>
+<tr><td><code>withPrev(array $entries): self</code></td><td>Replace the <code>prev</code> binding list.</td></tr>
+<tr><td><code>withSubmit(array $entries): self</code></td><td>Replace the <code>submit</code> binding list.</td></tr>
+<tr><td><code>withAbort(array $entries): self</code></td><td>Replace the <code>abort</code> binding list.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-forms-formresult"><code>FormResult</code> <small>final class</small></h4>
+<p>The completion of a form as data: the collected values plus the verdict of how the run ended.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $values = [], bool $submitted = false, bool $aborted = false): self</code></td><td></td></tr>
+<tr><td><code>ok(): bool</code></td><td>True only when the run ended in a submit and was never aborted.</td></tr>
+<tr><td><code>pending(): bool</code></td><td>True while neither verdict has arrived — the form is still in play.</td></tr>
+<tr><td><code>value(string $key): mixed</code></td><td>One answer by field key; null when the key was never collected.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-forms-formsuggestionsreadymsg"><code>FormSuggestionsReadyMsg</code> <small>final readonly class</small></h4>
@@ -262,24 +292,6 @@
 <tr><td><code>revalidate(): Field</code></td><td>Re-run validators/constraints against the current value and return a new field instance with the recomputed error. Idempotent: if no error exists and the value is unchanged, returns $this. Does not alter focus.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-forms-keymap"><code>KeyMap</code> <small>final class</small></h4>
-<p>Form-level key bindings — defines which keys advance / retreat / submit / abort a Form.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(public readonly array $next, public readonly array $prev, public readonly array $submit, public readonly array $abort)</code></td><td></td></tr>
-<tr><td><code>static new(): self</code></td><td>Default huh-style bindings (the canonical factory — AGENTS.md naming: <code>::new()</code> default, never <code>::default()</code>; round-90 audit rename, no cross-lib callers existed):</td></tr>
-<tr><td><code>isNext(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>next</code> list.</td></tr>
-<tr><td><code>isPrev(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>prev</code> list.</td></tr>
-<tr><td><code>isSubmit(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>submit</code> list.</td></tr>
-<tr><td><code>isAbort(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>abort</code> list.</td></tr>
-<tr><td><code>labelsFor(string $binding): array</code></td><td>Human-readable key labels for one binding list, in the order they are bound — the surface Form::keyBinds() renders so help text always reflects the ACTIVE map, never a hardcoded string (m21). Modifier prefixes follow KeyMsg::string()&#039;s <code>ctrl+</code> / <code>alt+</code> / <code>shift+</code> order.</td></tr>
-<tr><td><code>withNext(array $entries): self</code></td><td>Replace the <code>next</code> binding list.</td></tr>
-<tr><td><code>withPrev(array $entries): self</code></td><td>Replace the <code>prev</code> binding list.</td></tr>
-<tr><td><code>withSubmit(array $entries): self</code></td><td>Replace the <code>submit</code> binding list.</td></tr>
-<tr><td><code>withAbort(array $entries): self</code></td><td>Replace the <code>abort</code> binding list.</td></tr>
-</tbody>
-</table>
 <h4 id="api-sugarcraft-forms-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-forms.</p>
 <h4 id="api-sugarcraft-forms-spinnerresult"><code>SpinnerResult</code> <small>final class</small></h4>
@@ -380,7 +392,7 @@
 <tr><td><code>getDescription(): string</code></td><td></td></tr>
 <tr><td><code>getError(): ?string</code></td><td></td></tr>
 <tr><td><code>skippable(): bool</code></td><td></td></tr>
-<tr><td><code>consumes(Msg $msg): bool</code></td><td>Claims only what the default KeyMap would otherwise steal (see Select).</td></tr>
+<tr><td><code>consumes(Msg $msg): bool</code></td><td>Claims only what the default FormKeyMap would otherwise steal (see Select).</td></tr>
 <tr><td><code>hydrateValue(mixed $raw, array &amp;$notes = []): static</code></td><td>Return a field carrying the snapshot&#039;s value for this field. — accepts a stringable snapshot value; the picker&#039;s hex shape is enforced by withValue() as always (SF-23).</td></tr>
 <tr><td><code>withValidator(Validator|\Closure|null $validator): self</code></td><td>Attach a validator (replaces the previous one; null clears). The new rule judges the current value immediately — the Confirm attach precedent — so a form restored over bad data shows its error on the first frame, not after the first edit.</td></tr>
 <tr><td><code>validator(Validator|\Closure|null $validator): self</code></td><td>Short-form alias for withValidator (README :124 alias contract).</td></tr>
@@ -405,7 +417,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-forms-field-confirm"><code>Confirm</code> <small>final class</small></h4>
-<p>Yes / No question. The user toggles the answer with <code>←/→</code>, <code>h/l</code>, <code>y</code> / <code>n</code>, or <code>Tab</code> — with the honest caveat that <code>Tab</code> is the qualified one: <code>consumes()</code> never claims it, so under the default KeyMap Tab is routed to navigation at the form door and the toggle arm below is unreachable (the README row carries the same sentence — this docblock used to advertise the bare promise, the divergence SF-26 closed). The arm fires only when a custom map frees Tab from navigation; both polarities are pinned in tests/FormKeyDispatchTest.php.</p>
+<p>Yes / No question. The user toggles the answer with <code>←/→</code>, <code>h/l</code>, <code>y</code> / <code>n</code>, or <code>Tab</code> — with the honest caveat that <code>Tab</code> is the qualified one: <code>consumes()</code> never claims it, so under the default FormKeyMap Tab is routed to navigation at the form door and the toggle arm below is unreachable (the README row carries the same sentence — this docblock used to advertise the bare promise, the divergence SF-26 closed). The arm fires only when a custom map frees Tab from navigation; both polarities are pinned in tests/FormKeyDispatchTest.php.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -481,7 +493,7 @@
 <tr><td><code>error(): ?string</code></td><td>Latest validator error, or null when the value passes validation.</td></tr>
 <tr><td><code>getError(): ?string</code></td><td></td></tr>
 <tr><td><code>skippable(): bool</code></td><td></td></tr>
-<tr><td><code>consumes(Msg $msg): bool</code></td><td>The default KeyMap binds Up/Down to form navigation; like Select in list mode the picker claims exactly those while focused (every other binding — arrows are its only collision) and Tab keeps leaving the field.</td></tr>
+<tr><td><code>consumes(Msg $msg): bool</code></td><td>The default FormKeyMap binds Up/Down to form navigation; like Select in list mode the picker claims exactly those while focused (every other binding — arrows are its only collision) and Tab keeps leaving the field.</td></tr>
 <tr><td><code>hydrateValue(mixed $raw, array &amp;$notes = []): static</code></td><td>Return a field carrying the snapshot&#039;s value for this field. — accepts <code>string|null</code> (SF-23).</td></tr>
 <tr><td><code>withHideFunc(?\Closure $fn): static</code></td><td></td></tr>
 <tr><td><code>hideFunc(?\Closure $fn): static</code></td><td>Short-form alias of withHideFunc() (SF-44 alias grid).</td></tr>
