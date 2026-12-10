@@ -51,7 +51,7 @@ final class FrameMachine
      * @param \Closure(): void                $onStreamClosed    The socket closed under the current wiring
      * @param \Closure(\Throwable): void      $onStreamFailed    The socket failed under the current wiring
      * @param \Closure(int, string): void     $onServerClose     The peer sent CLOSE (code, reason)
-     * @param \Closure(MessageInterface): void $onMessage        Raw completion hook; defaults to forwarding the payload
+     * @param ?\Closure(MessageInterface): void $onMessage       Raw completion hook; defaults to forwarding the payload
      */
     public function __construct(
         private readonly DuplexStreamInterface $stream,
