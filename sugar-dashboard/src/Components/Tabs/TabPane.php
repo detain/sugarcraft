@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Tabs;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A pane container for tab content.
@@ -18,13 +18,13 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors pane/container UI patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class TabPane implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class TabPane implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly ?Color $borderColor = null,
         private readonly string $borderChar = '│',
         private readonly bool $padded = true,
@@ -33,7 +33,7 @@ final class TabPane implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new tab pane with default styling.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -46,7 +46,7 @@ final class TabPane implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this tab pane.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -64,7 +64,7 @@ final class TabPane implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Size the content if we have dimensions
         $content = $this->content;
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer && $contentWidth !== null && $contentHeight !== null) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer && $contentWidth !== null && $contentHeight !== null) {
             $content = $content->setSize($contentWidth, $contentHeight);
         }
 
@@ -87,7 +87,7 @@ final class TabPane implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         $content = $this->content;
 
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             return $content->innerSize();
         }
 

@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * Text with ASCII-art style border characters.
@@ -21,13 +21,13 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors charmbracelet/bubbletea border text patterns adapted to PHP.
  */
-final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class BorderText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content,
         private readonly ?Color $borderColor = null,
         private readonly ?Color $textColor = null,
         private readonly string $style = 'single',
@@ -38,7 +38,7 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new border text component.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -53,7 +53,7 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create with a top and bottom border.
      */
-    public static function withBorders(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function withBorders(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -68,7 +68,7 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this component.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -149,9 +149,9 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
      */
     private function renderContentLines(int $contentWidth): array
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
             $contentToRender = $this->content;
-            if ($contentToRender instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($contentToRender instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $contentToRender = $contentToRender->setSize($contentWidth, 0);
             }
             $rendered = $contentToRender->render();
@@ -241,8 +241,8 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         $contentWidth = 0;
 
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, ] = $this->content->innerSize();
                 $contentWidth = $w + 2;
             }
@@ -264,8 +264,8 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
         $useWidth = max($useWidth, 4);
 
         $contentHeight = 1;
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $h] = $this->content->innerSize();
                 $contentHeight = max(1, $h);
             }
@@ -344,7 +344,7 @@ final class BorderText implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,

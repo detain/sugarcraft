@@ -19,7 +19,7 @@ use SugarCraft\Core\Util\Width;
  * Mirrors lipgloss transformer functionality but adapted to PHP
  * with wither-style immutable setters.
  */
-final class Transformer implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Transformer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -31,14 +31,14 @@ final class Transformer implements \SugarCraft\Dashboard\Foundation\SizedItem
     public const UpperWords = 'upper_words';
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly string $transform = self::Upper,
     ) {}
 
     /**
      * Create a new transformer with uppercase transformation.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -49,7 +49,7 @@ final class Transformer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this transformer.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

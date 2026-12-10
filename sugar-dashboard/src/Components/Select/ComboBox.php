@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Select;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Dashboard\Support\ListWindow;
 use SugarCraft\Dashboard\Components\GridTable\Calc;
 
@@ -23,7 +23,7 @@ use SugarCraft\Dashboard\Components\GridTable\Calc;
  * Mirrors combobox UI concepts adapted to PHP with
  * wither-style immutable setters.
  */
-final class ComboBox implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class ComboBox implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -75,7 +75,7 @@ final class ComboBox implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this combobox.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

@@ -18,13 +18,13 @@ use SugarCraft\Dashboard\Output\Truncate;
  * Mirrors the box concept from bubbleboxer but adapted to PHP with
  * wither-style immutable setters.
  */
-final class Pad implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarCraft\Dashboard\Foundation\Measurable
+final class Pad implements \SugarCraft\Charts\Plot\Foundation\SizedItem, \SugarCraft\Dashboard\Foundation\Measurable
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly array $padding = [0, 0, 0, 0],
         private readonly bool $border = false,
         private readonly VAlign $verticalAlign = VAlign::Top,
@@ -33,7 +33,7 @@ final class Pad implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarCra
     /**
      * Create a pad with default settings (no padding, no border).
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             $content,
@@ -46,7 +46,7 @@ final class Pad implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarCra
     /**
      * Set the allocated dimensions for this pad.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -205,7 +205,7 @@ final class Pad implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarCra
      */
     private function renderContent(int $innerW, int $innerH): string
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $sized = $this->content->setSize($innerW, $innerH);
             return $sized->render();
         }

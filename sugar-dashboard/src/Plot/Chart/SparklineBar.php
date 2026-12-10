@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A bar-style sparkline chart component.
@@ -26,7 +26,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *   SparklineArea  first arg = DATA (list<float>); line + fill
  *   SparkArea      first arg = VALUES (list<float>); minimal area, no width arg
  */
-final class SparklineBar implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     use SparklineScaling;
 
@@ -87,7 +87,7 @@ final class SparklineBar implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this sparkline.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

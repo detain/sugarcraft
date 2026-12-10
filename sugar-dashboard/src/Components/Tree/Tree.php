@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Tree;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A hierarchical tree view component.
@@ -21,7 +21,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors the tree concept from bubble-tea/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Tree implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Tree implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     /** Painted after a collapsed node's label; shared by render and measure (D-140). */
     private const COLLAPSED_INDICATOR = ' [+]';
@@ -65,7 +65,7 @@ final class Tree implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this tree.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

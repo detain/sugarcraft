@@ -24,7 +24,7 @@ use SugarCraft\Dashboard\Plot\RingBuffer;
  *   SparklineArea  first arg = DATA (list<float>); line + fill
  *   SparkArea      first arg = VALUES (list<float>); minimal area, no width arg
  */
-final class Sparkline implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $sizerHeight = null;
@@ -99,7 +99,7 @@ final class Sparkline implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this sparkline.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

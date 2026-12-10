@@ -10,7 +10,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Foundation\EnumCoerce;
 use SugarCraft\Dashboard\Layout\HAlign;
 use SugarCraft\Dashboard\Output\Truncate;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A page footer component.
@@ -25,7 +25,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors footer UI concepts adapted to PHP with wither-style immutable setters.
  */
-final class Footer implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Footer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -90,7 +90,7 @@ final class Footer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this footer.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

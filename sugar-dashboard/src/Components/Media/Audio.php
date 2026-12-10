@@ -21,7 +21,7 @@ use SugarCraft\Core\Util\Color;
  * Mirrors audio player patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class Audio implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Audio implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -69,7 +69,7 @@ final class Audio implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this audio player.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

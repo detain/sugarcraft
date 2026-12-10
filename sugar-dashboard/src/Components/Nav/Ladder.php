@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Components\Nav;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A ladder diagram for displaying process steps and timeline.
@@ -21,7 +21,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors ladder/gantt-style diagram patterns adapted to PHP with wither-style
  * immutable setters.
  */
-final class Ladder implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Ladder implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -74,7 +74,7 @@ final class Ladder implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this ladder.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Tabs;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A tabbed interface component.
@@ -22,7 +22,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors the tab concept from bubble-tea but adapted to PHP with
  * wither-style immutable setters.
  */
-final class Tabs implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Tabs implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -59,7 +59,7 @@ final class Tabs implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for these tabs.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -213,7 +213,7 @@ final class Tabs implements \SugarCraft\Dashboard\Foundation\SizedItem
         $tabBarHeight = $this->activeChar !== '' ? 2 : 1; // Same calculation as innerSize()
         $contentHeight = $this->height !== null ? $this->height - $tabBarHeight : 0;
 
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer&& $this->width !== null && $contentHeight > 0) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer&& $this->width !== null && $contentHeight > 0) {
             $sized = $content->setSize($this->width, $contentHeight);
             return $sized->render();
         }
@@ -248,7 +248,7 @@ final class Tabs implements \SugarCraft\Dashboard\Foundation\SizedItem
         if (isset($this->tabs[$safeIndex])) {
             $tab = $this->tabs[$safeIndex];
             $content = $tab['content'];
-            if ($content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $h] = $content->innerSize();
                 $contentHeight += $h;
             } else {

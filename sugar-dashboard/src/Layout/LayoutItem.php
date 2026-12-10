@@ -10,14 +10,14 @@ namespace SugarCraft\Dashboard\Layout;
 final class LayoutItem
 {
     public function __construct(
-        public readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        public readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         public readonly int $flex = 0,
     ) {}
 
     /**
      * Create a LayoutItem with flex grow behavior.
      */
-    public static function flex(\SugarCraft\Dashboard\Foundation\Item $content, int $flex = 1): self
+    public static function flex(\SugarCraft\Charts\Plot\Foundation\Item $content, int $flex = 1): self
     {
         return new self($content, $flex);
     }
@@ -25,7 +25,7 @@ final class LayoutItem
     /**
      * Create a LayoutItem that takes its natural size.
      */
-    public static function fixed(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function fixed(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self($content, 0);
     }

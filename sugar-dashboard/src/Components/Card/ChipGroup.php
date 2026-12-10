@@ -19,7 +19,7 @@ use SugarCraft\Core\Util\Width;
  *
  * Mirrors chip-group UI concepts adapted to PHP with wither-style immutable setters.
  */
-final class ChipGroup implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class ChipGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -165,7 +165,7 @@ final class ChipGroup implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this chip group.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

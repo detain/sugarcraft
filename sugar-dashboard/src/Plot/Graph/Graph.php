@@ -22,7 +22,7 @@ use SugarCraft\Core\Util\Width;
  * Mirrors chart visualization patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class Graph implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -76,7 +76,7 @@ final class Graph implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this graph.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

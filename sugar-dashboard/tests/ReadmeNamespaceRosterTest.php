@@ -83,7 +83,13 @@ final class ReadmeNamespaceRosterTest extends TestCase
             $resolved = false;
             if (str_contains($token, '\\')) {
                 foreach ([$token, $section . '\\' . $token] as $candidate) {
-                    if (in_array($candidate, $truth, true)) {
+                    // P3-12 adjudication (owner GAP-2 ruling 2026-12-10): alias-export
+                    // shims carry no declaration — the alias census (dir\FileName from
+                    // the class_alias second literal) IS the namespace the file exports.
+                    // Multi-segment rows must resolve through it exactly like the
+                    // single-segment arm below already does; a documented type that is
+                    // ONLY an alias stays a documented, resolvable dash-visible type.
+                    if (in_array($candidate, $truth, true) || in_array($candidate, $aliases, true)) {
                         $resolved = true;
                         break;
                     }

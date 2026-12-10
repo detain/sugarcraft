@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Components\GridTable;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\Item;
-use SugarCraft\Dashboard\Foundation\Sizer;
+use SugarCraft\Charts\Plot\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\Sizer;
 
 /**
  * A full-featured data grid with sort, filter, pagination, and column freezing.

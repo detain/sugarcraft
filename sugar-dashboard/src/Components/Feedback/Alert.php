@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Feedback;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A non-modal alert feedback component.
@@ -18,7 +18,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors alert UI patterns adapted to PHP with wither-style immutable setters.
  */
-final class Alert implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -99,7 +99,7 @@ final class Alert implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this alert.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

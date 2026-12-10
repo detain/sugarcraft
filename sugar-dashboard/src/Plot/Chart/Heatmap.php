@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A heat map visualization component.
@@ -16,7 +16,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors heat map visualization concepts adapted to PHP with wither-style immutable setters.
  */
-final class Heatmap implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     use HeatmapColorScale;
 
@@ -80,7 +80,7 @@ final class Heatmap implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this heat map.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         return clone $this;
     }

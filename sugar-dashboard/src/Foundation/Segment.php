@@ -17,7 +17,7 @@ use SugarCraft\Core\Util\ColorProfile;
  *
  * Mirrors 7-segment display concepts adapted to PHP with wither-style immutable setters.
  */
-final class Segment implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Segment implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $sizerHeight = null;
@@ -90,7 +90,7 @@ final class Segment implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this display.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

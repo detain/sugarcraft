@@ -24,7 +24,7 @@ namespace SugarCraft\Dashboard\Keys;
  * Mirrors keymap handling from bubble-keymap but adapted
  * to PHP with wither-style immutable setters.
  */
-final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     /** @var array<string, list<KeyAction>> */
     private array $actions = [];
@@ -36,13 +36,13 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
     private array $size = ['width' => null, 'height' => null];
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
     ) {}
 
     /**
      * Create a new keymap with default styling.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self($content);
     }
@@ -58,10 +58,10 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this keymap.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $newContent = $this->content;
-        if ($newContent instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($newContent instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $newContent = $newContent->setSize($width, $height);
         }
         $clone = new self($newContent);
@@ -81,7 +81,7 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
         if ($this->size['width'] !== null && $this->size['height'] !== null) {
             return [$this->size['width'], $this->size['height']];
         }
-        if (! $this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if (! $this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             return [0, 0];
         }
         return $this->content->innerSize();
@@ -98,7 +98,7 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
      * announced via error_log so a typo-collision is diagnosable instead
      * of a silent unreachable entry (documented first-wins policy).
      *
-     * @param callable(Key): \SugarCraft\Dashboard\Foundation\Item $action
+     * @param callable(Key): \SugarCraft\Charts\Plot\Foundation\Item $action
      */
     public function on(string $key, callable $action, bool $ctrl = false, bool $alt = false, bool $shift = false): self
     {
@@ -124,7 +124,7 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
      * registration wins (later ones are shadowed, same first-wins policy
      * as on()).
      *
-     * @param callable(Key): \SugarCraft\Dashboard\Foundation\Item $action
+     * @param callable(Key): \SugarCraft\Charts\Plot\Foundation\Item $action
      */
     public function onAny(callable $action): self
     {
@@ -219,7 +219,7 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set new content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         $clone = new self($content);
         $clone->actions = $this->actions;
@@ -231,7 +231,7 @@ final class KeyMap implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new KeyMap with an action registered for a simple key.
      *
-     * @param callable(Key): \SugarCraft\Dashboard\Foundation\Item $action
+     * @param callable(Key): \SugarCraft\Charts\Plot\Foundation\Item $action
      */
     public function withAction(string $key, callable $action): self
     {

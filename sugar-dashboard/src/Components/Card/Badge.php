@@ -6,11 +6,11 @@ namespace SugarCraft\Dashboard\Components\Card;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\Buffer;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Rect;
-use SugarCraft\Dashboard\Foundation\Theme;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\Buffer;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Rect;
+use SugarCraft\Charts\Plot\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A badge/tag component for displaying labels and statuses.
@@ -25,7 +25,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors badge/tag patterns adapted to PHP with wither-style immutable setters.
  */
-final class Badge implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
+final class Badge implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawable
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -193,7 +193,7 @@ final class Badge implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawabl
     /**
      * Set the allocated dimensions for this badge.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

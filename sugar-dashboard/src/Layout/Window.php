@@ -25,7 +25,7 @@ use SugarCraft\Dashboard\Output\Truncate;
  * Mirrors window concepts from bubble-tea/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Window implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarCraft\Dashboard\Foundation\Measurable
+final class Window implements \SugarCraft\Charts\Plot\Foundation\SizedItem, \SugarCraft\Dashboard\Foundation\Measurable
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -35,7 +35,7 @@ final class Window implements \SugarCraft\Dashboard\Foundation\SizedItem, \Sugar
     public const ControlsAll = 'all';
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly ?string $title = null,
         private readonly ?Color $titleColor = null,
         private readonly ?Color $borderColor = null,
@@ -48,7 +48,7 @@ final class Window implements \SugarCraft\Dashboard\Foundation\SizedItem, \Sugar
     /**
      * Create a new window with default styling.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content, ?string $title = null): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content, ?string $title = null): self
     {
         return new self(
             content: $content,
@@ -65,7 +65,7 @@ final class Window implements \SugarCraft\Dashboard\Foundation\SizedItem, \Sugar
     /**
      * Set the allocated dimensions for this window.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -200,7 +200,7 @@ final class Window implements \SugarCraft\Dashboard\Foundation\SizedItem, \Sugar
      */
     private function renderContent(int $innerW, int $innerH): string
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             // Account for title bar in height
             $contentH = max(1, $innerH - 1);
             $sized = $this->content->setSize($innerW, $contentH);

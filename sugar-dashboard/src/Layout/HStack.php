@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Layout;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A horizontal stack layout component.
@@ -16,13 +16,13 @@ use SugarCraft\Dashboard\Foundation\Theme;
  *
  * Mirrors HStack layout concepts adapted to PHP with wither-style immutable setters.
  */
-final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class HStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     /**
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function __construct(
         private readonly array $items = [],
@@ -33,7 +33,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new horizontal stack with default styling.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -45,7 +45,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a horizontal stack with spacing between items.
      */
-    public static function spaced(int $spacing, \SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function spaced(int $spacing, \SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -57,7 +57,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a horizontally centered stack.
      */
-    public static function centered(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function centered(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -69,7 +69,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this stack.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -102,7 +102,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         foreach ($this->items as $item) {
             $sizedItem = $item;
-            if ($sizedItem instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($sizedItem instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$naturalWidth, $naturalHeight] = $sizedItem->innerSize();
                 $sizedItem = $sizedItem->setSize($naturalWidth, $useHeight > 0 ? $useHeight : $naturalHeight);
             }
@@ -194,7 +194,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
         $maxHeight = 0;
 
         foreach ($this->items as $index => $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, $h] = $item->innerSize();
                 $totalWidth += $w;
                 $maxHeight = max($maxHeight, $h);
@@ -223,7 +223,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the items in this stack.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function withItems(array $items): self
     {
@@ -237,7 +237,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add an item to the end of the stack.
      */
-    public function withAppended(\SugarCraft\Dashboard\Foundation\Item $item): self
+    public function withAppended(\SugarCraft\Charts\Plot\Foundation\Item $item): self
     {
         return new self(
             items: [...$this->items, $item],
@@ -249,7 +249,7 @@ final class HStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add an item to the beginning of the stack.
      */
-    public function withPrepended(\SugarCraft\Dashboard\Foundation\Item $item): self
+    public function withPrepended(\SugarCraft\Charts\Plot\Foundation\Item $item): self
     {
         return new self(
             items: [$item, ...$this->items],

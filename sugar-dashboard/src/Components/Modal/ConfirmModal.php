@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Components\Modal;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\Item;
-use SugarCraft\Dashboard\Foundation\SizedItem;
+use SugarCraft\Charts\Plot\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\SizedItem;
 
 /**
  * A confirmation modal dialog.

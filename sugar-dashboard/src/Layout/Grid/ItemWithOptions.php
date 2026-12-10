@@ -12,7 +12,7 @@ namespace SugarCraft\Dashboard\Layout\Grid;
 final readonly class ItemWithOptions
 {
     public function __construct(
-        public \SugarCraft\Dashboard\Foundation\Item $item,
+        public \SugarCraft\Charts\Plot\Foundation\Item $item,
         public ItemOptions $options,
     ) {}
 }

@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 use SugarCraft\Style\Style;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A horizontal bullet chart component.
@@ -19,7 +19,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors bullet chart concepts from bubbletea/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Bullet implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Bullet implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $sizerHeight = null;
@@ -70,7 +70,7 @@ final class Bullet implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this bullet chart.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

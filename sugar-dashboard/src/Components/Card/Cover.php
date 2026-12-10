@@ -22,13 +22,13 @@ use SugarCraft\Dashboard\Layout\VAlign;
  *
  * Mirrors cover layout concepts adapted to PHP with wither-style immutable setters.
  */
-final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Cover implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly HAlign $horizontalAlign = HAlign::Center,
         private readonly VAlign $verticalAlign = VAlign::Middle,
     ) {}
@@ -36,7 +36,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new cover layout with the given content.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -48,7 +48,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a cover layout aligned to the top-left corner.
      */
-    public static function topLeft(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function topLeft(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -60,7 +60,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a cover layout aligned to the top-right corner.
      */
-    public static function topRight(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function topRight(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -72,7 +72,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a cover layout aligned to the bottom-left corner.
      */
-    public static function bottomLeft(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function bottomLeft(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -84,7 +84,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a cover layout aligned to the bottom-right corner.
      */
-    public static function bottomRight(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function bottomRight(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -96,7 +96,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this cover layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -119,7 +119,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Set content to fill the allocated size
         $sizedContent = $this->content;
-        if ($sizedContent instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($sizedContent instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $sizedContent = $sizedContent->setSize($w, $h);
         }
 
@@ -183,7 +183,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
         }
 
         // Return content's natural size
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             return $this->content->innerSize();
         }
 
@@ -226,7 +226,7 @@ final class Cover implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,

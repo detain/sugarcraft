@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Layout\HAlign;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A single metric/number display component.
@@ -20,7 +20,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors metric display from homedash/metrics but adapted to PHP
  * with wither-style immutable setters.
  */
-final class Metric implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Metric implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -62,7 +62,7 @@ final class Metric implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this metric.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

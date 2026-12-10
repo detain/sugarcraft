@@ -8,8 +8,8 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
 use SugarCraft\Dashboard\Layout\AlignItems;
 use SugarCraft\Dashboard\Layout\JustifyContent;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A flexbox-style layout component.
@@ -22,13 +22,13 @@ use SugarCraft\Dashboard\Foundation\Theme;
  *
  * Mirrors flexbox layout concepts adapted to PHP with wither-style immutable setters.
  */
-final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class FlexLayout implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     /**
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function __construct(
         private readonly array $items = [],
@@ -42,7 +42,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new flex layout with row direction.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public static function row(array $items = []): self
     {
@@ -59,7 +59,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new flex layout with column direction.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public static function column(array $items = []): self
     {
@@ -76,7 +76,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this flex layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -153,7 +153,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
             $itemWidth = $itemWidths[$index];
             $itemHeight = $itemSizes[$index]['height'];
 
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $sized = $item->setSize($itemWidth, $totalHeight);
             } else {
                 $sized = $item;
@@ -300,7 +300,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
         foreach ($this->orderedItems() as $index => $item) {
             $itemHeight = $itemHeights[$index];
 
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $sized = $item->setSize($totalWidth, $itemHeight);
             } else {
                 $sized = $item;
@@ -366,7 +366,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
      * (finding 038). array_reverse re-indexes, so positional size lookups stay
      * aligned with every loop that consumes it.
      *
-     * @return list<\SugarCraft\Dashboard\Foundation\Item>
+     * @return list<\SugarCraft\Charts\Plot\Foundation\Item>
      */
     private function orderedItems(): array
     {
@@ -384,7 +384,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         $sizes = [];
         foreach ($this->orderedItems() as $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, $h] = $item->innerSize();
                 if ($w === 0 || $h === 0) {
                     $rendered = $item->render();
@@ -631,7 +631,7 @@ final class FlexLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add an item to the flex layout.
      */
-    public function withItem(\SugarCraft\Dashboard\Foundation\Item $item): self
+    public function withItem(\SugarCraft\Charts\Plot\Foundation\Item $item): self
     {
         return new self(
             items: [...$this->items, $item],

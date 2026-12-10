@@ -6,8 +6,8 @@ namespace SugarCraft\Dashboard\Layout;
 
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A CSS Grid-style layout component.
@@ -19,7 +19,7 @@ use SugarCraft\Dashboard\Foundation\Theme;
  *
  * Mirrors CSS Grid layout concepts adapted to PHP with wither-style immutable setters.
  */
-final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class GridLayout implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -34,7 +34,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
      * class is never read here. Every element is used as a bare Item
      * (render(), setSize()/innerSize() behind instanceof guards).
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function __construct(
         private readonly array $items = [],
@@ -57,7 +57,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new grid layout with the specified columns.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public static function columns(int $columns, array $items = []): self
     {
@@ -73,7 +73,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new grid layout with fixed rows.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public static function rows(int $rows, array $items = []): self
     {
@@ -89,7 +89,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this grid layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -197,7 +197,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
             $y = $row * ($cellHeight + $this->rowGap);
 
             // Set size on item
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $sized = $item->setSize($cellWidth, $cellHeight);
             } else {
                 $sized = $item;
@@ -247,7 +247,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     {
         $sizes = [];
         foreach ($this->items as $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, $h] = $item->innerSize();
                 if ($w === 0 || $h === 0) {
                     $rendered = $item->render();
@@ -319,7 +319,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add an item to the grid layout.
      */
-    public function withItem(\SugarCraft\Dashboard\Foundation\Item $item): self
+    public function withItem(\SugarCraft\Charts\Plot\Foundation\Item $item): self
     {
         // D-16: dims live outside the ctor (setSize), so every rebuild
         // must re-apply them — the Bar.php in-lib exemplar. Without this
@@ -340,7 +340,7 @@ final class GridLayout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the items in this grid layout.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function withItems(array $items): self
     {

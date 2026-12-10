@@ -10,7 +10,7 @@ namespace SugarCraft\Dashboard\Layout;
 final class GridItem
 {
     public function __construct(
-        public readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        public readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         public readonly int $column = 0,
         public readonly int $row = 0,
         public readonly int $columnSpan = 1,

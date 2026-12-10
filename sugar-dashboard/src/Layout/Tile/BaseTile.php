@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Layout\Tile;
 
-use SugarCraft\Dashboard\Foundation\Item;
-use SugarCraft\Dashboard\Foundation\Sizer;
-use SugarCraft\Dashboard\Foundation\SizedItem;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\Sizer;
+use SugarCraft\Charts\Plot\Foundation\SizedItem;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * Base tile implementation.

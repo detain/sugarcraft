@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Nav;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A simple pagination control component.
@@ -20,7 +20,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors pagination concept adapted to PHP with wither-style immutable setters.
  * Simpler alternative to the full-featured Pagination component.
  */
-final class PaginationSimple implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class PaginationSimple implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -54,7 +54,7 @@ final class PaginationSimple implements \SugarCraft\Dashboard\Foundation\SizedIt
     /**
      * Set the allocated dimensions for this pagination.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

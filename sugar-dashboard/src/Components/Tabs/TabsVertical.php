@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Tabs;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A vertical tabs component.
@@ -22,7 +22,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors the tab concept from bubble-tea but adapted to PHP with
  * vertical orientation and wither-style immutable setters.
  */
-final class TabsVertical implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class TabsVertical implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -59,7 +59,7 @@ final class TabsVertical implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for these vertical tabs.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -159,7 +159,7 @@ final class TabsVertical implements \SugarCraft\Dashboard\Foundation\SizedItem
         $tab = $this->tabs[$selectedIndex];
         $content = $tab['content'];
 
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer&& $this->width !== null && $this->height !== null) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer&& $this->width !== null && $this->height !== null) {
             // Account for separator and label column width
             $contentWidth = max(0, $this->width - $this->labelWidth - Width::string($this->separator));
             $sized = $content->setSize($contentWidth, $this->height);
@@ -191,7 +191,7 @@ final class TabsVertical implements \SugarCraft\Dashboard\Foundation\SizedItem
         if (isset($this->tabs[$safeIndex])) {
             $tab = $this->tabs[$safeIndex];
             $content = $tab['content'];
-            if ($content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $contentHeight] = $content->innerSize();
                 $height = max($height, $contentHeight);
             }

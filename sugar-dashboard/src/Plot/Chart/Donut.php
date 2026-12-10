@@ -9,7 +9,7 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Plot\Braille\Bresenham;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A donut chart component for displaying proportional data.
@@ -26,7 +26,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors donut/pie chart patterns adapted to PHP with wither-style
  * immutable setters.
  */
-final class Donut implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     /**
      * Terminal cells are roughly twice as wide as they are tall, so distances
@@ -266,7 +266,7 @@ final class Donut implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this chart.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

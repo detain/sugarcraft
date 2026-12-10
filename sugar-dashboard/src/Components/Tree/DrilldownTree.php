@@ -9,7 +9,7 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Components\Nav\Breadcrumb;
 use SugarCraft\Dashboard\Layout\StackLayout;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A drill-down tree view component.
@@ -27,7 +27,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors drill-down tree patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class DrilldownTree implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class DrilldownTree implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -74,7 +74,7 @@ final class DrilldownTree implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this drill-down tree.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

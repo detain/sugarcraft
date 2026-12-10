@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A chip component for compact, selectable items.
@@ -21,7 +21,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors chip UI concepts from Material/Primer adapted to PHP
  * with wither-style immutable setters.
  */
-final class Chip implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Chip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -113,7 +113,7 @@ final class Chip implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this chip.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

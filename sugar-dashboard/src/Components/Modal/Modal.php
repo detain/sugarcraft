@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Modal;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A modal dialog overlay component.
@@ -23,13 +23,13 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors modal dialog UI concepts adapted to PHP with wither-style immutable setters.
  */
-final class Modal implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Modal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content,
         private readonly ?string $title = null,
         private readonly ?Color $borderColor = null,
         private readonly ?Color $bgColor = null,
@@ -43,7 +43,7 @@ final class Modal implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * Default: single border style, purple border color, close button visible.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -59,7 +59,7 @@ final class Modal implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a modal with a title.
      */
-    public static function titled(\SugarCraft\Dashboard\Foundation\Item|string $content, string $title): self
+    public static function titled(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $title): self
     {
         return new self(
             content: $content,
@@ -75,7 +75,7 @@ final class Modal implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this modal.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -266,9 +266,9 @@ final class Modal implements \SugarCraft\Dashboard\Foundation\SizedItem
      */
     private function renderContentLines(int $contentWidth): array
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
             $contentToRender = $this->content;
-            if ($contentToRender instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($contentToRender instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $contentToRender = $contentToRender->setSize($contentWidth, 0);
             }
             $rendered = $contentToRender->render();
@@ -365,7 +365,7 @@ final class Modal implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the modal content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         $next = new self(
             content: $content,

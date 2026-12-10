@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Layout\Boxer;
 
-use SugarCraft\Dashboard\Foundation\Item;
-use SugarCraft\Dashboard\Foundation\Sizer;
+use SugarCraft\Charts\Plot\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\Sizer;
 use SugarCraft\Core\Util\Width;
 
 /**

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Components\StatusBar;
 
-use SugarCraft\Dashboard\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\Item;
 
 /**
  * A menu item for use in status bar menus.

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Components\Card;
 
-use SugarCraft\Dashboard\Foundation\Item;
-use SugarCraft\Dashboard\Foundation\Sizer;
-use SugarCraft\Dashboard\Foundation\SizedItem;
+use SugarCraft\Charts\Plot\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\Sizer;
+use SugarCraft\Charts\Plot\Foundation\SizedItem;
 use SugarCraft\Dashboard\Layout\HAlign;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * An accordion component that displays collapsible sections.

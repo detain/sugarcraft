@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A circular gauge component (speedometer style).
@@ -18,7 +18,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors speedometer/gauge-circle concepts adapted to PHP with
  * wither-style immutable setters.
  */
-final class GaugeCircle implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class GaugeCircle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $sizerHeight = null;
@@ -130,7 +130,7 @@ final class GaugeCircle implements \SugarCraft\Dashboard\Foundation\SizedItem
      * Once set, render() and innerSize() fit the dial to the allocation
      * instead of the constructor radius (v5 D2 geometry activation).
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

@@ -11,8 +11,8 @@ use SugarCraft\Style\Layout;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A bordered frame that wraps any Item.
@@ -27,13 +27,13 @@ use SugarCraft\Dashboard\Foundation\Theme;
  * Mirrors the frame concept from bubble-grid but adapted to PHP with
  * wither-style immutable setters.
  */
-final class Frame implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarCraft\Dashboard\Foundation\Measurable
+final class Frame implements \SugarCraft\Charts\Plot\Foundation\SizedItem, \SugarCraft\Dashboard\Foundation\Measurable
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly ?Border $border = null,
         private readonly ?Color $borderColor = null,
         private readonly array $padding = [1, 1, 1, 1],
@@ -44,7 +44,7 @@ final class Frame implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarC
     /**
      * Create a frame with the default rounded border and purple accent.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             $content,
@@ -61,7 +61,7 @@ final class Frame implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarC
      *
      * @return $this
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -185,7 +185,7 @@ final class Frame implements \SugarCraft\Dashboard\Foundation\SizedItem, \SugarC
      */
     private function renderContent(int $innerW, int $innerH): string
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $sized = $this->content->setSize($innerW, $innerH);
             return $sized->render();
         }

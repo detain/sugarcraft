@@ -16,7 +16,7 @@ use SugarCraft\Core\Util\Width;
  *
  * Mirrors Homedash internal_ui_components_gauge.go:36-89
  */
-final class GaugeWithDetail implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class GaugeWithDetail implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -56,7 +56,7 @@ final class GaugeWithDetail implements \SugarCraft\Dashboard\Foundation\SizedIte
     /**
      * Set the allocated dimensions for this gauge.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

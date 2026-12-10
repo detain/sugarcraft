@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Plot\Chart;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * An OHLC (Open-High-Low-Close) chart component for financial data.
@@ -23,7 +23,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors OHLC chart patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class OHLC implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class OHLC implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     use ChartBorderStyle;
     use PriceAxisProjection;
@@ -65,7 +65,7 @@ final class OHLC implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this OHLC chart.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

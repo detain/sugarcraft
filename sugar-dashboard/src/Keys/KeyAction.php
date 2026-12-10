@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Keys;
 /**
  * Represents an action triggered by a key combination.
  *
- * @template T of \SugarCraft\Dashboard\Foundation\Item
+ * @template T of \SugarCraft\Charts\Plot\Foundation\Item
  */
 final class KeyAction
 {
@@ -35,7 +35,7 @@ final class KeyAction
      *
      * @return T
      */
-    public function execute(Key $key): \SugarCraft\Dashboard\Foundation\Item
+    public function execute(Key $key): \SugarCraft\Charts\Plot\Foundation\Item
     {
         return ($this->execute)($key);
     }

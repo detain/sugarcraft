@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Media;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A group of avatars displayed in a row.
@@ -21,7 +21,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors avatar-group UI concepts adapted to PHP with wither-style immutable setters.
  */
-final class AvatarGroup implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -88,7 +88,7 @@ final class AvatarGroup implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this avatar group.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -120,7 +120,7 @@ final class AvatarGroup implements \SugarCraft\Dashboard\Foundation\SizedItem
         $avatarCount = count($displayAvatars);
         for ($i = 0; $i < $avatarCount; $i++) {
             $avatar = $displayAvatars[$i];
-            if ($avatar instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($avatar instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $avatar = $avatar->setSize($avatarSize, 1);
             }
             $result .= $avatar->render();

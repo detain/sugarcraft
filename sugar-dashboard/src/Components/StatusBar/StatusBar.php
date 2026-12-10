@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Bar\StatusBar as StyleStatusBar;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A horizontal status bar with multiple segments.
@@ -25,10 +25,10 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * The three-column layout — segment positioning, gap-fill and (ANSI-aware)
  * truncation, plus the left/right border caps — is delegated to the shared
  * {@see StyleStatusBar} primitive. This class stays a thin themed
- * wrapper that adds fg/bg colours, {@see \SugarCraft\Dashboard\Foundation\Sizer}
+ * wrapper that adds fg/bg colours, {@see \SugarCraft\Charts\Plot\Foundation\Sizer}
  * sizing and the plain-string withers on top.
  */
-final class StatusBar implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -64,7 +64,7 @@ final class StatusBar implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this status bar.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

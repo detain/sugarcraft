@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Modal;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A slide-out drawer panel component.
@@ -23,7 +23,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors drawer/sidebar UI concepts adapted to PHP with wither-style immutable setters.
  */
-final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Drawer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -34,13 +34,13 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     public const POSITION_BOTTOM = 'bottom';
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content,
         private readonly string $position = self::POSITION_LEFT,
         private readonly ?int $size = null,
         private readonly ?string $title = null,
         private readonly ?Color $borderColor = null,
         private readonly string $style = 'single',
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string|null $footer = null,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null,
     ) {}
 
     /**
@@ -48,7 +48,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * Default: left position, single border style, purple border color.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item|string $content, string $position = self::POSITION_LEFT): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $position = self::POSITION_LEFT): self
     {
         return new self(
             content: $content,
@@ -64,7 +64,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a left-positioned drawer.
      */
-    public static function left(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function left(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return self::new($content, self::POSITION_LEFT);
     }
@@ -72,7 +72,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a right-positioned drawer.
      */
-    public static function right(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function right(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return self::new($content, self::POSITION_RIGHT);
     }
@@ -80,7 +80,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a top-positioned drawer.
      */
-    public static function top(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function top(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return self::new($content, self::POSITION_TOP);
     }
@@ -88,7 +88,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a bottom-positioned drawer.
      */
-    public static function bottom(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function bottom(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return self::new($content, self::POSITION_BOTTOM);
     }
@@ -96,7 +96,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this drawer.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -225,11 +225,11 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * @return list<string>
      */
-    private function renderSurfaceLines(\SugarCraft\Dashboard\Foundation\Item|string $surface, int $contentWidth): array
+    private function renderSurfaceLines(\SugarCraft\Charts\Plot\Foundation\Item|string $surface, int $contentWidth): array
     {
-        if ($surface instanceof \SugarCraft\Dashboard\Foundation\Item) {
+        if ($surface instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
             $contentToRender = $surface;
-            if ($contentToRender instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($contentToRender instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $contentToRender = $contentToRender->setSize($contentWidth, 0);
             }
             $rendered = $contentToRender->render();
@@ -333,7 +333,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the drawer content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         $next = new self(
             content: $content,
@@ -451,7 +451,7 @@ final class Drawer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the drawer footer.
      */
-    public function withFooter(\SugarCraft\Dashboard\Foundation\Item|string|null $footer): self
+    public function withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self
     {
         $next = new self(
             content: $this->content,

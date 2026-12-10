@@ -16,13 +16,13 @@ use SugarCraft\Dashboard\Output\Truncate;
  *
  * Mirrors center layout concepts adapted to PHP with wither-style immutable setters.
  */
-final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Center implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly int $minWidth = 0,
         private readonly int $minHeight = 0,
     ) {}
@@ -30,7 +30,7 @@ final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new centered layout with the given content.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -42,7 +42,7 @@ final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new centered layout with minimum dimensions.
      */
-    public static function withMin(\SugarCraft\Dashboard\Foundation\Item $content, int $minWidth, int $minHeight): self
+    public static function withMin(\SugarCraft\Charts\Plot\Foundation\Item $content, int $minWidth, int $minHeight): self
     {
         return new self(
             content: $content,
@@ -54,7 +54,7 @@ final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this center layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -86,7 +86,7 @@ final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Render content at allocated size
         $sizedContent = $this->content;
-        if ($sizedContent instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($sizedContent instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $sizedContent = $sizedContent->setSize($contentWidth, $contentHeight);
         }
         $rendered = $sizedContent->render();
@@ -132,7 +132,7 @@ final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
      */
     private function measureContent(): array
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             [$w, $h] = $this->content->innerSize();
             if ($w > 0 && $h > 0) {
                 return ['width' => $w, 'height' => $h];
@@ -199,7 +199,7 @@ final class Center implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,

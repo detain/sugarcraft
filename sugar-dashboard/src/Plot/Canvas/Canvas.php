@@ -6,9 +6,9 @@ namespace SugarCraft\Dashboard\Plot\Canvas;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\Sizer;
-use SugarCraft\Dashboard\Foundation\SizedItem;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\Sizer;
+use SugarCraft\Charts\Plot\Foundation\SizedItem;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A 2D pixel drawing canvas.

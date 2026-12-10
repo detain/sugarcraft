@@ -32,7 +32,7 @@ use SugarCraft\Toast\ToastType;
  * Adapter: `fromNotification()` / `fromQueue()` bridge Notification DTOs
  * into styled toast output.
  */
-final class Toast implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -222,7 +222,7 @@ final class Toast implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this toast.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

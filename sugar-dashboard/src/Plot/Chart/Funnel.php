@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A funnel chart component.
@@ -18,7 +18,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors funnel chart patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class Funnel implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Funnel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     use ChartBorderStyle;
     use AxisLabelFormatter;
@@ -81,7 +81,7 @@ final class Funnel implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this funnel chart.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

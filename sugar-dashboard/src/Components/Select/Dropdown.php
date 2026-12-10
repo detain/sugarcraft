@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Select;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A dropdown menu component.
@@ -25,7 +25,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors dropdown UI concepts adapted to PHP with
  * wither-style immutable setters.
  */
-final class Dropdown implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Dropdown implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     /** Placeholder painted on the trigger when there is nothing to select. */
     private const NO_SELECTION = '— none —';
@@ -73,7 +73,7 @@ final class Dropdown implements \SugarCraft\Dashboard\Foundation\SizedItem
      * non-positive dimensions mean "natural" (finding sugar-dashboard-050:
      * this used to be a plain `clone $this` that dropped the channel).
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->allocatedWidth = $width > 0 ? $width : null;

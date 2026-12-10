@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Components\Media;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A pictogram chart using icons/symbols to represent values.
@@ -21,7 +21,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors pictogram/icon-chart patterns adapted to PHP with wither-style
  * immutable setters.
  */
-final class Pictogram implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -103,7 +103,7 @@ final class Pictogram implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this pictogram.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

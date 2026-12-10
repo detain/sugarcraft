@@ -7,11 +7,11 @@ namespace SugarCraft\Dashboard\Components\Card;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\Buffer;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Rect;
-use SugarCraft\Dashboard\Foundation\Theme;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\Buffer;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Rect;
+use SugarCraft\Charts\Plot\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A card / container component with optional header and footer.
@@ -27,19 +27,19 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors the card concept from typical UI toolkits but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
+final class Card implements \SugarCraft\Charts\Plot\Foundation\SizedItem, Drawable
 {
     private ?int $width = null;
     private ?int $height = null;
 
     /**
-     * @param \SugarCraft\Dashboard\Foundation\Item|string $content The main card content
-     * @param \SugarCraft\Dashboard\Foundation\Item|string|null $footer The optional footer content
+     * @param \SugarCraft\Charts\Plot\Foundation\Item|string $content The main card content
+     * @param \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer The optional footer content
      */
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content,
         private readonly ?string $title = null,
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string|null $footer = null,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null,
         private readonly ?Color $borderColor = null,
         private readonly ?Color $titleColor = null,
         private readonly string $style = 'single',
@@ -51,7 +51,7 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
      *
      * Default: rounded style, purple border.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -67,7 +67,7 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
     /**
      * Create a card with a title (factory method).
      */
-    public static function titled(\SugarCraft\Dashboard\Foundation\Item|string $content, string $title): self
+    public static function titled(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $title): self
     {
         return new self(
             content: $content,
@@ -83,7 +83,7 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
     /**
      * Set the allocated dimensions for this card.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -178,17 +178,17 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
      *
      * @return list<string>
      */
-    private function renderContent(int $contentWidth, \SugarCraft\Dashboard\Foundation\Item|string|null $content = null): array
+    private function renderContent(int $contentWidth, \SugarCraft\Charts\Plot\Foundation\Item|string|null $content = null): array
     {
         $content ??= $this->content;
         $padding = str_repeat(' ', $this->padding);
 
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\Item) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
             // Get content size and render
             $itemWidth = $contentWidth - (2 * $this->padding);
 
             $contentToRender = $content;
-            if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $contentToRender = $content->setSize($itemWidth, 0);
             }
             $rendered = $contentToRender->render();
@@ -281,8 +281,8 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
             $contentWidth = Width::string($this->title) + 4; // +4 for padding
         }
 
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, ] = $this->content->innerSize();
                 // Add space for borders (2) and padding (2 * padding)
                 $contentWidth = max($contentWidth, $w + 2 + (2 * $this->padding));
@@ -294,7 +294,7 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
 
         // Account for footer width as well
         if ($this->footer !== null) {
-            if ($this->footer instanceof \SugarCraft\Dashboard\Foundation\Item && $this->footer instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($this->footer instanceof \SugarCraft\Charts\Plot\Foundation\Item && $this->footer instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$fw, ] = $this->footer->innerSize();
                 $footerWidth = $fw + 2 + (2 * $this->padding);
             } else {
@@ -325,8 +325,8 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
 
         // Content lines
         $contentHeight = 1;
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $h] = $this->content->innerSize();
                 $contentHeight = max(1, $h);
             }
@@ -340,8 +340,8 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
         if ($this->footer !== null) {
             $rows++; // Footer separator
             $footerHeight = 1;
-            if ($this->footer instanceof \SugarCraft\Dashboard\Foundation\Item) {
-                if ($this->footer instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($this->footer instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+                if ($this->footer instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                     [, $h] = $this->footer->innerSize();
                     $footerHeight = max(1, $h);
                 }
@@ -359,7 +359,7 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
     /**
      * Set the card content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -391,7 +391,7 @@ final class Card implements \SugarCraft\Dashboard\Foundation\SizedItem, Drawable
     /**
      * Set the card footer.
      */
-    public function withFooter(\SugarCraft\Dashboard\Foundation\Item|string|null $footer): self
+    public function withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self
     {
         return new self(
             content: $this->content,

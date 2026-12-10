@@ -9,7 +9,7 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
 use SugarCraft\Dashboard\Layout\HAlign;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A horizontal status bar component.
@@ -23,7 +23,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors the bar concept from bubble-termbox/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Bar implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Bar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -64,7 +64,7 @@ final class Bar implements \SugarCraft\Dashboard\Foundation\SizedItem
      */
     public static function themed(
         string $content,
-        \SugarCraft\Dashboard\Foundation\Theme $theme,
+        \SugarCraft\Charts\Plot\Foundation\Theme $theme,
         ?HAlign $align = null,
     ): self {
         return self::new($content)
@@ -76,7 +76,7 @@ final class Bar implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this bar.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

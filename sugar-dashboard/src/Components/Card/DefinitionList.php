@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Components\Card;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A definition list: aligned `label : value` rows with a placeholder for
@@ -22,7 +22,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Implements Sizer so it composes directly inside a Card: the card sets
  * the available inner width and the value column truncates to fit.
  */
-final class DefinitionList implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class DefinitionList implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -131,7 +131,7 @@ final class DefinitionList implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this list.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

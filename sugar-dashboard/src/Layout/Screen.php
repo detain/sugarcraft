@@ -19,7 +19,7 @@ use SugarCraft\Core\Util\Ansi;
  * Mirrors screen management from bubble-screen but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Screen implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Screen implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -28,7 +28,7 @@ final class Screen implements \SugarCraft\Dashboard\Foundation\SizedItem
     public const DEFAULT_HEIGHT = 24;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly bool $alternateScreen = true,
         private readonly bool $showCursor = false,
         private readonly bool $enableMouse = false,
@@ -37,7 +37,7 @@ final class Screen implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new screen with default settings.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -50,7 +50,7 @@ final class Screen implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this screen.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -78,7 +78,7 @@ final class Screen implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Render content
         $content = $this->content;
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $content = $content->setSize($this->resolvedWidth(), $this->resolvedHeight());
         }
         // The frame prints exactly its rows (finding sugar-dashboard-030):
@@ -256,7 +256,7 @@ final class Screen implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set new content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,

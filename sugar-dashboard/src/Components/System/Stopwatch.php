@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Components\System;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Dashboard\Support\DurationFormat;
 
 /**
@@ -17,7 +17,7 @@ use SugarCraft\Dashboard\Support\DurationFormat;
  *
  * Mirrors stopwatch concepts adapted to PHP with wither-style immutable setters.
  */
-final class Stopwatch implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $sizerHeight = null;
@@ -58,7 +58,7 @@ final class Stopwatch implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this stopwatch.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

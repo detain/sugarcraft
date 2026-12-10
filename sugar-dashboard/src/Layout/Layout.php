@@ -19,7 +19,7 @@ use SugarCraft\Dashboard\Output\Truncate;
  * Mirrors layout from bubble-layout/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Layout implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     /**
      * @param list<LayoutItem> $children
@@ -73,7 +73,7 @@ final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this layout.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         return new self(
             children: $this->children,
@@ -136,7 +136,7 @@ final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
 
             // Set size on child if it's a Sizer
             $content = $child->content;
-            if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $content = $content->setSize($childWidth, $childHeight);
                 $rendered = $content->render();
             } else {
@@ -202,7 +202,7 @@ final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
 
             // Set size on child if it's a Sizer
             $content = $child->content;
-            if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $content = $content->setSize($childWidth, $childHeight);
                 $rendered = $content->render();
             } else {
@@ -276,7 +276,7 @@ final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
         // First pass: calculate fixed sizes and minimums
         $usedWidth = 0;
         foreach ($this->children as $index => $child) {
-            if ($child->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($child->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$childWidth, $childHeight] = $child->content->innerSize();
             } else {
                 // Non-Sizer: render to measure natural size (memoised for
@@ -354,7 +354,7 @@ final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
         // First pass: calculate fixed sizes
         $usedHeight = 0;
         foreach ($this->children as $index => $child) {
-            if ($child->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($child->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$childWidth, $childHeight] = $child->content->innerSize();
             } else {
                 // Non-Sizer: render to measure natural size (memoised for
@@ -599,7 +599,7 @@ final class Layout implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add a child to the layout.
      */
-    public function withChild(\SugarCraft\Dashboard\Foundation\Item $content, int $flex = 0): self
+    public function withChild(\SugarCraft\Charts\Plot\Foundation\Item $content, int $flex = 0): self
     {
         return new self(
             children: [...$this->children, new LayoutItem($content, $flex)],

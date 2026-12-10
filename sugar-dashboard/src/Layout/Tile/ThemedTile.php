@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Layout\Tile;
 
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A tile that knows how to re-theme itself, preserving its own type.

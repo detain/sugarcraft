@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Layout\Boxer;
 
-use SugarCraft\Dashboard\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\Item;
 
 /**
  * Blank stand-in content for a declared leaf that no one has edited yet.

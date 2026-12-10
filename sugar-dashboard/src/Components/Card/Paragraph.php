@@ -19,7 +19,7 @@ use SugarCraft\Dashboard\Layout\VAlign;
  * Mirrors paragraph styling from bubble-tea/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Paragraph implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Paragraph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -63,7 +63,7 @@ final class Paragraph implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this paragraph.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

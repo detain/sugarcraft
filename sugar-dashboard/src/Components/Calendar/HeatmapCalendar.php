@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Components\Calendar;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A calendar heatmap component (GitHub-style contributions).
@@ -18,7 +18,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors GitHub contribution graph concepts adapted to PHP with
  * wither-style immutable setters.
  */
-final class HeatmapCalendar implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class HeatmapCalendar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $sizerHeight = null;
@@ -113,7 +113,7 @@ final class HeatmapCalendar implements \SugarCraft\Dashboard\Foundation\SizedIte
     /**
      * Set the allocated dimensions for this heatmap.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

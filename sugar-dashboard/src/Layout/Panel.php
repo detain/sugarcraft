@@ -8,9 +8,9 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A panel component with header and footer sections.
@@ -25,16 +25,16 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  *
  * Mirrors panel UI concepts adapted to PHP with wither-style immutable setters.
  */
-final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Panel implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string $content,
         private readonly ?string $title = null,
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string|null $header = null,
-        private readonly \SugarCraft\Dashboard\Foundation\Item|string|null $footer = null,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $header = null,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item|string|null $footer = null,
         private readonly ?Color $borderColor = null,
         private readonly ?Color $titleColor = null,
         private readonly string $style = 'single',
@@ -45,7 +45,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * Default: single border style, purple border color.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -61,7 +61,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a panel with a title.
      */
-    public static function titled(\SugarCraft\Dashboard\Foundation\Item|string $content, string $title): self
+    public static function titled(\SugarCraft\Charts\Plot\Foundation\Item|string $content, string $title): self
     {
         return new self(
             content: $content,
@@ -77,7 +77,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this panel.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -149,7 +149,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
             $result .= $borderFg;
             $result .= str_repeat($h, $rightPad);
         } elseif ($this->header !== null) {
-            $headerStr = $this->header instanceof \SugarCraft\Dashboard\Foundation\Item ? $this->header->render() : $this->header;
+            $headerStr = $this->header instanceof \SugarCraft\Charts\Plot\Foundation\Item ? $this->header->render() : $this->header;
             $headerWidth = Width::string($headerStr);
             if ($headerWidth > $useWidth - 2) {
                 $headerStr = Truncate::truncate($headerStr, max(1, $useWidth - 2));
@@ -194,10 +194,10 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
      * own natural extent over a lying zero (finding sugar-dashboard-032;
      * see Stack::sizedFor).
      *
-     * @param \SugarCraft\Dashboard\Foundation\Sizer $item
-     * @return \SugarCraft\Dashboard\Foundation\Sizer
+     * @param \SugarCraft\Charts\Plot\Foundation\Sizer $item
+     * @return \SugarCraft\Charts\Plot\Foundation\Sizer
      */
-    private function sizedFor(\SugarCraft\Dashboard\Foundation\Sizer $item, int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    private function sizedFor(\SugarCraft\Charts\Plot\Foundation\Sizer $item, int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         if ($width > 0 && $height > 0) {
             return $item->setSize($width, $height);
@@ -205,7 +205,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         if ($item instanceof \SugarCraft\Dashboard\Foundation\Measurable) {
             $natural = $item->naturalExtent($width);
-        } elseif ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        } elseif ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             $inner = $item->innerSize();
             $natural = $inner[0] > 0 ? $inner : [0, 0];
         } else {
@@ -223,13 +223,13 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * @return list<string>
      */
-    private function renderContentLines(int $contentWidth, \SugarCraft\Dashboard\Foundation\Item|string|null $content = null): array
+    private function renderContentLines(int $contentWidth, \SugarCraft\Charts\Plot\Foundation\Item|string|null $content = null): array
     {
         $content ??= $this->content;
 
-        if ($content instanceof \SugarCraft\Dashboard\Foundation\Item) {
+        if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
             $contentToRender = $content;
-            if ($content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 // Height was a lying zero here: framed children dropped
                 // their chrome (finding sugar-dashboard-032; see
                 // Stack::sizedFor for the natural-extent rule).
@@ -348,8 +348,8 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
             $contentWidth = Width::string($this->title) + 4;
         }
 
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, ] = $this->content->innerSize();
                 $contentWidth = max($contentWidth, $w + 2);
             }
@@ -358,7 +358,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
         }
 
         if ($this->footer !== null) {
-            if ($this->footer instanceof \SugarCraft\Dashboard\Foundation\Item && $this->footer instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($this->footer instanceof \SugarCraft\Charts\Plot\Foundation\Item && $this->footer instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$fw, ] = $this->footer->innerSize();
                 $contentWidth = max($contentWidth, $fw + 2);
             } else {
@@ -389,8 +389,8 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Content lines
         $contentHeight = 1;
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Item) {
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Item) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $h] = $this->content->innerSize();
                 $contentHeight = max(1, $h);
             }
@@ -403,7 +403,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
         if ($this->footer !== null) {
             $rows++; // Footer separator
             $footerHeight = 1;
-            if ($this->footer instanceof \SugarCraft\Dashboard\Foundation\Item && $this->footer instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($this->footer instanceof \SugarCraft\Charts\Plot\Foundation\Item && $this->footer instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $h] = $this->footer->innerSize();
                 $footerHeight = max(1, $h);
             }
@@ -420,7 +420,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the panel content.
      */
-    public function withContent(\SugarCraft\Dashboard\Foundation\Item|string $content): self
+    public function withContent(\SugarCraft\Charts\Plot\Foundation\Item|string $content): self
     {
         return new self(
             content: $content,
@@ -452,7 +452,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the panel header content.
      */
-    public function withHeader(\SugarCraft\Dashboard\Foundation\Item|string|null $header): self
+    public function withHeader(\SugarCraft\Charts\Plot\Foundation\Item|string|null $header): self
     {
         return new self(
             content: $this->content,
@@ -468,7 +468,7 @@ final class Panel implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the panel footer.
      */
-    public function withFooter(\SugarCraft\Dashboard\Foundation\Item|string|null $footer): self
+    public function withFooter(\SugarCraft\Charts\Plot\Foundation\Item|string|null $footer): self
     {
         return new self(
             content: $this->content,

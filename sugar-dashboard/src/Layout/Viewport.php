@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A scrollable viewport for content.
@@ -22,10 +22,10 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors the viewport concept from bubble-viewport but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Viewport implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Viewport implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly int $scrollX = 0,
         private readonly int $scrollY = 0,
         private readonly ?Color $background = null,
@@ -38,7 +38,7 @@ final class Viewport implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * Default: no background color, scroll position 0,0.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -53,7 +53,7 @@ final class Viewport implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this viewport.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         return new self(
             content: $this->content,
@@ -79,7 +79,7 @@ final class Viewport implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Get content dimensions — content that cannot report an intrinsic
         // size is treated as exactly filling the viewport (nothing to scroll).
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             [$contentWidth, $contentHeight] = $this->content->innerSize();
         } else {
             [$contentWidth, $contentHeight] = [$width, $height];
@@ -93,7 +93,7 @@ final class Viewport implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         // Set size on content and render it
         $sizedContent = $this->content;
-        if ($sizedContent instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($sizedContent instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $sizedContent = $sizedContent->setSize($contentWidth, $contentHeight);
         }
         $fullContent = $sizedContent->render();
@@ -284,7 +284,7 @@ final class Viewport implements \SugarCraft\Dashboard\Foundation\SizedItem
      */
     public function canScroll(): bool
     {
-        if (! $this->content instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        if (! $this->content instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             return false;
         }
         [$contentWidth, $contentHeight] = $this->content->innerSize();

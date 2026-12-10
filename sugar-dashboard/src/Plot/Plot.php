@@ -6,12 +6,12 @@ namespace SugarCraft\Dashboard\Plot;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\Buffer;
-use SugarCraft\Dashboard\Foundation\Rect;
-use SugarCraft\Dashboard\Foundation\Sizer;
-use SugarCraft\Dashboard\Foundation\SizedItem;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Buffer;
+use SugarCraft\Charts\Plot\Foundation\Rect;
+use SugarCraft\Charts\Plot\Foundation\Sizer;
+use SugarCraft\Charts\Plot\Foundation\SizedItem;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Dashboard\Plot\Braille\BrailleCanvas;
 use SugarCraft\Dashboard\Plot\Braille\BrailleMatrix;
 use SugarCraft\Dashboard\Plot\Chart\AxisLabelFormatter;
@@ -190,8 +190,8 @@ final class Plot implements SizedItem, Drawable
 
         $rect = $this->rect();
         $globalStyle = $this->color !== null
-            ? new \SugarCraft\Dashboard\Foundation\Style(foreground: $this->color)
-            : new \SugarCraft\Dashboard\Foundation\Style();
+            ? new \SugarCraft\Charts\Plot\Foundation\Style(foreground: $this->color)
+            : new \SugarCraft\Charts\Plot\Foundation\Style();
 
         // Canvas origin offset within the buffer - the gutter is the label
         // column, however wide the widest label needs it (finding 082: the
@@ -216,7 +216,7 @@ final class Plot implements SizedItem, Drawable
                 ? $globalStyle->withForeground($cellColor)
                 : $globalStyle;
 
-            $buffer->grid[$targetY][$targetX] = new \SugarCraft\Dashboard\Foundation\Cell($rune, $style);
+            $buffer->grid[$targetY][$targetX] = new \SugarCraft\Charts\Plot\Foundation\Cell($rune, $style);
         }
 
         // Axes labels via setString (faster for text than per-cell setCell)
@@ -244,7 +244,7 @@ final class Plot implements SizedItem, Drawable
     /**
      * Write a string directly into the buffer grid (in-place, matching Buffer::draw() pattern).
      */
-    private function writeString(Buffer $buffer, int $x, int $y, string $str, \SugarCraft\Dashboard\Foundation\Style $style, int $bufWidth, int $bufHeight): void
+    private function writeString(Buffer $buffer, int $x, int $y, string $str, \SugarCraft\Charts\Plot\Foundation\Style $style, int $bufWidth, int $bufHeight): void
     {
         if ($x < 0 || $y < 0 || $x >= $bufWidth || $y >= $bufHeight) {
             return;
@@ -255,7 +255,7 @@ final class Plot implements SizedItem, Drawable
             if ($posX >= $bufWidth) {
                 break;
             }
-            $buffer->grid[$y][$posX] = new \SugarCraft\Dashboard\Foundation\Cell($char, $style);
+            $buffer->grid[$y][$posX] = new \SugarCraft\Charts\Plot\Foundation\Cell($char, $style);
         }
     }
 

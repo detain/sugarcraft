@@ -6,9 +6,9 @@ namespace SugarCraft\Dashboard\Layout;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Dashboard\Foundation\ColorMode;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A container that splits the available space between multiple components.
@@ -22,7 +22,7 @@ use SugarCraft\Dashboard\Foundation\Theme;
  * Mirrors split-pane/container patterns adapted to PHP with wither-style
  * immutable setters.
  */
-final class Split implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Split implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -79,7 +79,7 @@ final class Split implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this split.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -118,7 +118,7 @@ final class Split implements \SugarCraft\Dashboard\Foundation\SizedItem
             $pane = $pane->setSize($pW, $pH);
             // A plain Sizer without an intrinsic-size contract keeps the
             // exact box it was just allocated (third-party-safe, E-audit #2).
-            $natural[] = $pane instanceof \SugarCraft\Dashboard\Foundation\SizedItem
+            $natural[] = $pane instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem
                 ? $pane->innerSize()
                 : [$pW, $pH];
         }

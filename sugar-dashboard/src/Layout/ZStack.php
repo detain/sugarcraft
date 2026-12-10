@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Layout;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 
 /**
  * A layered stack layout component.
@@ -17,13 +17,13 @@ use SugarCraft\Dashboard\Foundation\Theme;
  *
  * Mirrors ZStack layout concepts adapted to PHP with wither-style immutable setters.
  */
-final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class ZStack implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
 
     /**
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function __construct(
         private readonly array $items = [],
@@ -34,7 +34,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a new layered stack with default styling.
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -46,7 +46,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a layered stack with all items left-aligned.
      */
-    public static function left(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function left(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -58,7 +58,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a layered stack with all items right-aligned.
      */
-    public static function right(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function right(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -70,7 +70,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a layered stack with all items top-aligned.
      */
-    public static function top(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function top(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -82,7 +82,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Create a layered stack with all items bottom-aligned.
      */
-    public static function bottom(\SugarCraft\Dashboard\Foundation\Item ...$items): self
+    public static function bottom(\SugarCraft\Charts\Plot\Foundation\Item ...$items): self
     {
         return new self(
             items: $items,
@@ -94,7 +94,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this stack.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -107,10 +107,10 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
      * own natural extent over a lying zero (finding sugar-dashboard-032;
      * see Stack::sizedFor).
      *
-     * @param \SugarCraft\Dashboard\Foundation\Sizer $item
-     * @return \SugarCraft\Dashboard\Foundation\Sizer
+     * @param \SugarCraft\Charts\Plot\Foundation\Sizer $item
+     * @return \SugarCraft\Charts\Plot\Foundation\Sizer
      */
-    private function sizedFor(\SugarCraft\Dashboard\Foundation\Sizer $item, int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    private function sizedFor(\SugarCraft\Charts\Plot\Foundation\Sizer $item, int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         if ($width > 0 && $height > 0) {
             return $item->setSize($width, $height);
@@ -118,7 +118,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
 
         if ($item instanceof \SugarCraft\Dashboard\Foundation\Measurable) {
             $natural = $item->naturalExtent($width);
-        } elseif ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+        } elseif ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
             $inner = $item->innerSize();
             $natural = $inner[0] > 0 ? $inner : [0, 0];
         } else {
@@ -146,7 +146,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
         // Render all items at the allocated size
         $renderedItems = [];
         foreach ($this->items as $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 // Both channels may be unbudgeted here; sizedFor sends the
                 // child's natural extent instead of a lying zero (finding
                 // sugar-dashboard-032; see Stack::sizedFor).
@@ -172,7 +172,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
         // Calculate natural width as max of all items
         $maxWidth = 0;
         foreach ($this->items as $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, ] = $item->innerSize();
                 $maxWidth = max($maxWidth, $w);
             } else {
@@ -199,7 +199,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
         // Calculate natural height as max of all items
         $maxHeight = 0;
         foreach ($this->items as $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [, $h] = $item->innerSize();
                 $maxHeight = max($maxHeight, $h);
             } else {
@@ -226,7 +226,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
         $maxHeight = 0;
 
         foreach ($this->items as $item) {
-            if ($item instanceof \SugarCraft\Dashboard\Foundation\SizedItem) {
+            if ($item instanceof \SugarCraft\Charts\Plot\Foundation\SizedItem) {
                 [$w, $h] = $item->innerSize();
                 $maxWidth = max($maxWidth, $w);
                 $maxHeight = max($maxHeight, $h);
@@ -250,7 +250,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the items in this stack.
      *
-     * @param list<\SugarCraft\Dashboard\Foundation\Item> $items
+     * @param list<\SugarCraft\Charts\Plot\Foundation\Item> $items
      */
     public function withItems(array $items): self
     {
@@ -264,7 +264,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add an item to the top of the stack.
      */
-    public function withTop(\SugarCraft\Dashboard\Foundation\Item $item): self
+    public function withTop(\SugarCraft\Charts\Plot\Foundation\Item $item): self
     {
         return new self(
             items: [...$this->items, $item],
@@ -276,7 +276,7 @@ final class ZStack implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Add an item to the bottom of the stack.
      */
-    public function withBottom(\SugarCraft\Dashboard\Foundation\Item $item): self
+    public function withBottom(\SugarCraft\Charts\Plot\Foundation\Item $item): self
     {
         return new self(
             items: [$item, ...$this->items],

@@ -16,7 +16,7 @@ use SugarCraft\Core\Util\Width;
  *
  * Mirrors spacer concepts adapted to PHP with wither-style immutable setters.
  */
-final class Spacer implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Spacer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $allocatedWidth = null;
     private ?int $allocatedHeight = null;
@@ -78,7 +78,7 @@ final class Spacer implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this spacer.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->allocatedWidth = $width;

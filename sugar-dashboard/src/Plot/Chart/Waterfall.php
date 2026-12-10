@@ -20,7 +20,7 @@ use SugarCraft\Core\Util\Color;
  * Mirrors waterfall chart patterns adapted to PHP with
  * wither-style immutable setters.
  */
-final class Waterfall implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     use ChartBorderStyle;
 
@@ -68,7 +68,7 @@ final class Waterfall implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this waterfall chart.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;

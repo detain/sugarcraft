@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Output\Truncate;
-use SugarCraft\Dashboard\Foundation\ColorMode;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
  * A shadow effect that wraps any Item.
@@ -23,7 +23,7 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
  * Mirrors shadow concepts from bubble tea/lipgloss but adapted
  * to PHP with wither-style immutable setters.
  */
-final class Shadow implements \SugarCraft\Dashboard\Foundation\SizedItem
+final class Shadow implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -33,7 +33,7 @@ final class Shadow implements \SugarCraft\Dashboard\Foundation\SizedItem
     public const None = 'none';
 
     public function __construct(
-        private readonly \SugarCraft\Dashboard\Foundation\Item $content,
+        private readonly \SugarCraft\Charts\Plot\Foundation\Item $content,
         private readonly string $style = self::Normal,
         private readonly ?Color $color = null,
         private readonly int $xOffset = 1,
@@ -45,7 +45,7 @@ final class Shadow implements \SugarCraft\Dashboard\Foundation\SizedItem
      *
      * Default: normal style, dark gray shadow, offset (1, 1).
      */
-    public static function new(\SugarCraft\Dashboard\Foundation\Item $content): self
+    public static function new(\SugarCraft\Charts\Plot\Foundation\Item $content): self
     {
         return new self(
             content: $content,
@@ -59,7 +59,7 @@ final class Shadow implements \SugarCraft\Dashboard\Foundation\SizedItem
     /**
      * Set the allocated dimensions for this shadow.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -151,7 +151,7 @@ final class Shadow implements \SugarCraft\Dashboard\Foundation\SizedItem
             $innerW = max(1, $innerW);
             $innerH = max(1, $innerH);
 
-            if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 $sized = $this->content->setSize($innerW, $innerH);
                 return $sized->render();
             }
@@ -201,7 +201,7 @@ final class Shadow implements \SugarCraft\Dashboard\Foundation\SizedItem
      */
     private function renderContent(): string
     {
-        if ($this->content instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($this->content instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             $innerW = $this->width ?? 0;
             $innerH = $this->height ?? 0;
             if ($innerW > 0 && $innerH > 0) {

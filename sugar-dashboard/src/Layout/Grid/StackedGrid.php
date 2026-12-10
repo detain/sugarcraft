@@ -6,8 +6,8 @@ namespace SugarCraft\Dashboard\Layout\Grid;
 
 use SugarCraft\Dashboard\Output\Truncate;
 
-use SugarCraft\Dashboard\Foundation\Drawable;
-use SugarCraft\Dashboard\Foundation\Theme;
+use SugarCraft\Charts\Plot\Foundation\Drawable;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Dashboard\Layout\Breakpoint;
 use SugarCraft\Dashboard\Layout\Support\PersistState;
 use SugarCraft\Dashboard\State\Persistence;
@@ -31,9 +31,9 @@ use SugarCraft\Style\Position;
  * shared between two parents (or two frames) never accumulates a stale
  * in-place size from whichever parent rendered last.
  *
- * @implements \SugarCraft\Dashboard\Foundation\Sizer
+ * @implements \SugarCraft\Charts\Plot\Foundation\Sizer
  */
-final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
+final class StackedGrid implements \SugarCraft\Charts\Plot\Foundation\Sizer
 {
     /** @var ItemWithOptions[] */
     private array $items = [];
@@ -52,7 +52,7 @@ final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
      * (finding sugar-dashboard-028 — the old void addItem() mutated the
      * instance, so `with*` naming plus clone-and-return is the honest shape).
      */
-    public function withItem(\SugarCraft\Dashboard\Foundation\Item $item, ItemOptions $options = new ItemOptions()): self
+    public function withItem(\SugarCraft\Charts\Plot\Foundation\Item $item, ItemOptions $options = new ItemOptions()): self
     {
         $clone = clone $this;
         $clone->items[] = new ItemWithOptions($item, $options);
@@ -62,7 +62,7 @@ final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
     /**
      * Propagate terminal dimensions to the grid, returning a sized clone.
      */
-    public function setSize(int $width, int $height): \SugarCraft\Dashboard\Foundation\Sizer
+    public function setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer
     {
         $clone = clone $this;
         $clone->width = $width;
@@ -174,7 +174,7 @@ final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
         $natural = 0;
         foreach ($items as $itemWithOpts) {
             $item = $itemWithOpts->item;
-            if ($item instanceof self || $item instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+            if ($item instanceof self || $item instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
                 return PHP_INT_MAX;
             }
             foreach (explode("\n", $item->render()) as $line) {
@@ -258,7 +258,7 @@ final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
     /**
      * Render a single item within a column at the allocated width/height.
      */
-    private function renderItem(\SugarCraft\Dashboard\Foundation\Item $item, int $width, int $height): string
+    private function renderItem(\SugarCraft\Charts\Plot\Foundation\Item $item, int $width, int $height): string
     {
         // Sizer (a nested grid, a Frame, any chart) — setSize returns a NEW
         // sized clone for every immutable item in this library, so the clone
@@ -267,7 +267,7 @@ final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
         // setSize in place and discarded the result, so a child attached to
         // two parents — or rendered twice — carried whichever size wrote
         // last). Plain Item falls through to the wrap-and-pad path below.
-        if ($item instanceof \SugarCraft\Dashboard\Foundation\Sizer) {
+        if ($item instanceof \SugarCraft\Charts\Plot\Foundation\Sizer) {
             return $item->setSize($width, $height)->render();
         }
 
@@ -313,7 +313,7 @@ final class StackedGrid implements \SugarCraft\Dashboard\Foundation\Sizer
      * taller children overflowed their column. Every child is now measured
      * by what it truly renders.
      */
-    private function getItemNaturalHeight(\SugarCraft\Dashboard\Foundation\Item $item): int
+    private function getItemNaturalHeight(\SugarCraft\Charts\Plot\Foundation\Item $item): int
     {
         if ($item instanceof self) {
             return $item->naturalColumnHeight();
