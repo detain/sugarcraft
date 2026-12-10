@@ -26,6 +26,7 @@
     },
     "require": {
         "php": "^8.3",
+        "sugarcraft/sugar-codec": "dev-master",
         "sugarcraft/sugar-core": "dev-master",
         "sugarcraft/sugar-fuzzy": "dev-master",
         "ext-mbstring": "*",
