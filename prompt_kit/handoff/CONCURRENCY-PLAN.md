@@ -147,7 +147,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-11 | sugar-charts absorbs the dashboard chart family, `BrailleGrid`, the Sparkline family | lib:sugar-charts | none (C2 done) | L | LANDED 2026-12-09 3194a3533f224dc0aa6259aa96e71af705a3dc08 |
 | P3-11c-dash | dashboard delegates charts | lib:sugar-dashboard | P3-11, C1 | S | OPEN |
 | P3-11c-sql / -top / -codetime | MetricsColumn, candy-top Ipmi/Cpu charts, and codetime sparkline onto sugar-charts (3 steps) | one app lane each | P3-11, plus each app's earlier step | S each | OPEN |
-| P3-12 | sugar-dashboard retire and delegate (tables, markdown, diff, log, toast, modal, tree, palette, charts); façades kept; `JustifyContent` tests move | lib:sugar-dashboard | C1, P3-11c-dash, P3-4, P2-7a | L | LEG1-LANDED 2026-12-11 chain-45 tip=313709ab49a32ac8852dc027dd1346662bd56994 (Foundation fusion 13-shim identity); row OPEN — Leg-2 tables/markdown/diff/toast/modal/tree/palette + JustifyContent tests-move |
+| P3-12 | sugar-dashboard retire and delegate (tables, markdown, diff, log, toast, modal, tree, palette, charts); façades kept; `JustifyContent` tests move | lib:sugar-dashboard | C1, P3-11c-dash, P3-4, P2-7a | L | LEG2-DATED-PARTIAL — palette FUSED + toast CLOSED-BY + JustifyContent CLOSED-IN-PLACE; tables/markdown/diff/modal/tree KEPT-REAL (disk-census true, zero canonical refs) — row stays OPEN for deeper retirement legs |
 | P3-13a | sugar-fuzzy SmithWaterman buffers and traceback | lib:sugar-fuzzy | none | M | Status: DONE on master at 634df8fdf2d52d22ca5ba2c8599a74b06744007d (landed 2026-12-09 by P3-13a lander) |
 | P3-13b | sugar-gallery `PagedPosterGrid`, `SparseWindow`, injected cache, alias families | lib:sugar-gallery | none | M | DONE |
 
