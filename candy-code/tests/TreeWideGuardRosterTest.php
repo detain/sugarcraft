@@ -840,6 +840,11 @@ final class TreeWideGuardRosterTest extends TestCase
         'Media/Voice/TranscriberTest.php' => ['scandir($dir)'],
         'Media/Voice/VoiceSessionTest.php' => ['scandir($dir)'],
         'Support/AtomicFileWriterTest.php' => ['scandir($this->dir)'],
+        // FIX-DRIFT-67 (chain-67): the clipboard-image sweep and its residue asserts
+        // list the sc_clipimg_bin_* / sc_clipimg_* trees under sys_get_temp_dir() that
+        // setUp() made itself (fake pngpaste/wl-paste/xclip bins and the images dir);
+        // the walks never leave the test's own sandbox.
+        'Support/ClipboardImageTest.php' => ['glob($this->bin.\'/*\')', 'glob($this->dir.\'/{,.}*\',GLOB_BRACE)', 'glob($this->dir.\'/*\')'],
         'Support/FixtureLifetimeCensusTest.php' => ['RecursiveDirectoryIterator($root)', "glob(\$dir.'/*.php')"],
         // crush-media W1.9: partialEntries() lists the session directory the test
         // built itself under a temp storeRoot; `scandir($dir)` is that walk.
