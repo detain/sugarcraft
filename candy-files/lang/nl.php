@@ -16,6 +16,7 @@ return [
     'confirm.rename' => '\'{name}\' hernoemen naar: ',
     'prompt.mkdir' => 'map aanmaken: ',
     'prompt.path' => 'Openen: ',
+    'prompt.browse' => 'bladeren door {dir} - Enter kiest een bestand, Esc neemt deze map',
     'prompt.pattern' => 'Selecteren: ',
     'status.path_unreadable' => 'Kan niet lezen: {path}',
     'status.path_opened' => 'Geopend: {path}',

@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'renommer \'{name}\' en : ',
     'prompt.mkdir' => 'créer un répertoire : ',
     'prompt.path' => 'Ouvrir : ',
+    'prompt.browse' => 'navigation dans {dir} - Entrée choisit un fichier, Échap prend ce répertoire',
     'prompt.pattern' => 'Sélectionner : ',
     'status.path_unreadable' => 'Lecture impossible : {path}',
     'status.path_opened' => 'Ouvert : {path}',

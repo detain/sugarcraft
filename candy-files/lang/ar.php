@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'إعادة تسمية \'{name}\' إلى: ',
     'prompt.mkdir' => 'إنشاء مجلد: ',
     'prompt.path' => 'فتح: ',
+    'prompt.browse' => 'تصفح {dir} - Enter يختار ملفا، Esc يأخذ هذا الدليل',
     'prompt.pattern' => 'تحديد: ',
     'status.path_unreadable' => 'تعذّرت القراءة: {path}',
     'status.path_opened' => 'فُتح: {path}',

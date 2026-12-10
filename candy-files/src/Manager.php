@@ -32,6 +32,7 @@ use SugarCraft\Files\Support\ArchiveExtractor;
 use SugarCraft\Files\Support\Bookmarks;
 use SugarCraft\Files\Support\DirectoryWatch;
 use SugarCraft\Files\Support\Home;
+use SugarCraft\Forms\FilePicker\FilePicker;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Widgets\Confirm\Confirm;
 
@@ -197,6 +198,8 @@ final class Manager implements Model
          * {@see self::withDirectoryWatch()}.
          */
         public readonly ?DirectoryWatch $dirWatch = null,
+        /** D27 (UPSTREAM-PLAN ruling A): the embedded sugar-forms FilePicker browse surface — non-null only while {@see ConfirmState::PathBrowse} owns the frame. */
+        public readonly ?FilePicker $picker = null,
     ) {
         // The lister arrives exactly as the seam decided it (start() and
         // ManagerBuilder::build() are the memoized production paths);
@@ -1837,6 +1840,12 @@ final class Manager implements Model
         // the grammar surfaces from drifting. CF-29 adds PathPrompt — a
         // typed directory, committed through performPathOpen instead of
         // a name write; CF-31 adds SelectPattern — a glob-lite commit.)
+        // D27 (UPSTREAM-PLAN ruling A): the Open prompt's browse half rides
+        // the sugar-forms FilePicker widget — keys forward to it while this
+        // state owns the gate, and its selection lands back on the prompt.
+        if ($this->confirm === ConfirmState::PathBrowse) {
+            return $this->resolveBrowse($msg);
+        }
         $isPath = $this->confirm === ConfirmState::PathPrompt;
         $isMkdir = $this->confirm === ConfirmState::MkdirPrompt;
         $isPattern = $this->confirm === ConfirmState::SelectPattern;
@@ -1852,6 +1861,13 @@ final class Manager implements Model
             $restate = static fn(self $m, string $status, ?string $buf): self =>
                 $m->withConfirm($m->confirm, $status, $m->pendingOpDest,
                     $isPattern ? 'pattern' : ($isPath ? 'path' : ($isMkdir ? 'mkdir' : 'rename')), $buf);
+            // D27 ruling A: Tab in the Open prompt converges the browse half
+            // onto sugar-forms' FilePicker instead of hand-rolling a second
+            // browse mode. Tab is pane-swap ONLY on the idle dispatch, so
+            // this chord is free inside the text-entry grammar.
+            if ($isPath && $msg->type === KeyType::Tab) {
+                return [$this->armPathBrowse(), null];
+            }
             // Backspace: drop last character from buffer
             if ($msg->type === KeyType::Backspace) {
                 $buf = $this->inputBuffer ?? '';
@@ -2233,6 +2249,69 @@ final class Manager implements Model
         return $this->transition($pane, $opened)
             ->withConfirm(ConfirmState::None, Lang::t('status.path_opened', ['path' => Entry::sanitizeName($full)]))
             ->withInputBuffer(null);
+    }
+
+    /**
+     * D27 (UPSTREAM-PLAN ruling A): hand the Open prompt's browse leg to the
+     * sugar-forms FilePicker widget. The picker starts at the active pane's
+     * cwd — the typed buffer is deliberately NOT the seed, since a
+     * half-typed path is not a directory the widget should trust. Enter on a
+     * file selects through the widget's own contract (dirAllowed stays off,
+     * so Enter on a directory descends); Escape lands the directory currently
+     * under browse into the prompt.
+     */
+    private function armPathBrowse(): self
+    {
+        $height = $this->termRows > 0 ? max(5, $this->termRows - 6) : 10;
+        [$picker] = FilePicker::new($this->activePane()->cwd, $height)->focus();
+        return $this->mutate([
+            'confirm'     => ConfirmState::PathBrowse,
+            'picker'      => $picker,
+            'inputBuffer' => $this->inputBuffer,
+            'status'      => Lang::t('prompt.browse', ['dir' => Entry::sanitizeName($picker->cwd)]),
+        ]);
+    }
+
+    /**
+     * D27: route one keystroke through the embedded FilePicker. The widget
+     * answers keys on its model (it never emits a Cmd — sync contract
+     * sugar-forms-084), so the manager only watches for the two exits: a
+     * completed selection, or Escape, which takes the directory under browse
+     * into the Open line (browsing to a directory is the point of a cd-style
+     * prompt). The widget's own Backspace/Left ascend, Home/End jump.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function resolveBrowse(KeyMsg $msg): array
+    {
+        $picker = $this->picker;
+        if ($picker === null) {
+            return [$this->withConfirm(ConfirmState::None, Lang::t('status.cancelled'))
+                ->withInputBuffer(null), null];
+        }
+        if ($msg->type === KeyType::Escape) {
+            return [$this->closeBrowseOnto($picker->cwd), null];
+        }
+        $next = $picker->update($msg)[0];
+        if (!$next instanceof FilePicker) {
+            return [$this, null];
+        }
+        $selected = $next->selected();
+        if ($selected !== null) {
+            return [$this->closeBrowseOnto($selected), null];
+        }
+        return [$this->mutate(['picker' => $next]), null];
+    }
+
+    /** D27: shared exit from browse back into the Open prompt with $path typed in. */
+    private function closeBrowseOnto(string $path): self
+    {
+        return $this->mutate([
+            'confirm'     => ConfirmState::PathPrompt,
+            'picker'      => null,
+            'status'      => Lang::t('prompt.path') . Entry::sanitizeName($path) . '_',
+            'inputBuffer' => $path,
+        ]);
     }
 
     /**

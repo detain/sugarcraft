@@ -16,6 +16,7 @@ return [
     'confirm.rename' => '将 \'{name}\' 重命名为：',
     'prompt.mkdir' => '创建目录：',
     'prompt.path' => '打开路径: ',
+    'prompt.browse' => '正在浏览 {dir} - Enter 选择文件，Esc 采用当前目录',
     'prompt.pattern' => '选择: ',
     'status.path_unreadable' => '无法读取：{path}',
     'status.path_opened' => '已打开：{path}',

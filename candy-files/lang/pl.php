@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'zmień nazwę \'{name}\' na: ',
     'prompt.mkdir' => 'utwórz katalog: ',
     'prompt.path' => 'Otwórz: ',
+    'prompt.browse' => 'przeglądanie {dir} - Enter wybiera plik, Esc bierze ten katalog',
     'prompt.pattern' => 'Zaznacz: ',
     'status.path_unreadable' => 'Brak odczytu: {path}',
     'status.path_opened' => 'Otwarto: {path}',

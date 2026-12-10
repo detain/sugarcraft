@@ -16,6 +16,7 @@ return [
     'confirm.rename' => '\'{name}\' 새 이름: ',
     'prompt.mkdir' => '디렉터리 생성: ',
     'prompt.path' => '경로 열기: ',
+    'prompt.browse' => '{dir} 탐색 중 - Enter로 파일 선택, Esc로 이 디렉터리 사용',
     'prompt.pattern' => '선택: ',
     'status.path_unreadable' => '읽을 수 없음: {path}',
     'status.path_opened' => '열림: {path}',

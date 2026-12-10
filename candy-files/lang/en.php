@@ -17,6 +17,7 @@ return [
     'confirm.rename'     => "rename '{name}' to: ",
     'prompt.mkdir'   => 'create directory: ',
     'prompt.path' => 'Open: ',
+    'prompt.browse' => 'browsing {dir} - Enter picks a file, Esc takes this directory',
     'prompt.pattern' => 'Select: ',
     'status.path_unreadable' => 'Cannot read: {path}',
     'status.path_opened' => 'Opened: {path}',

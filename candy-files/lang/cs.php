@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'přejmenovat \'{name}\' na: ',
     'prompt.mkdir' => 'vytvořit adresář: ',
     'prompt.path' => 'Otevřít: ',
+    'prompt.browse' => 'prohlížení {dir} - Enter vybere soubor, Esc použije tuto složku',
     'prompt.pattern' => 'Vybrat: ',
     'status.path_unreadable' => 'Nelze číst: {path}',
     'status.path_opened' => 'Otevřeno: {path}',

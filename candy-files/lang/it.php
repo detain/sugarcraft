@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'rinomina \'{name}\' in: ',
     'prompt.mkdir' => 'crea directory: ',
     'prompt.path' => 'Apri: ',
+    'prompt.browse' => 'Navigazione di {dir} - Invio sceglie un file, Esc usa questa directory',
     'prompt.pattern' => 'Seleziona: ',
     'status.path_unreadable' => 'Impossibile leggere: {path}',
     'status.path_opened' => 'Aperto: {path}',

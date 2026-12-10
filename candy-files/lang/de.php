@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'benenne \'{name}\' um in: ',
     'prompt.mkdir' => 'Verzeichnis anlegen: ',
     'prompt.path' => 'Öffnen: ',
+    'prompt.browse' => 'Durchsuche {dir} - Enter wählt eine Datei, Esc übernimmt dieses Verzeichnis',
     'prompt.pattern' => 'Auswählen: ',
     'status.path_unreadable' => 'Kann nicht gelesen werden: {path}',
     'status.path_opened' => 'Geöffnet: {path}',

@@ -16,6 +16,7 @@ return [
     'confirm.rename' => '\'{name}\' yeni adı: ',
     'prompt.mkdir' => 'dizin oluştur: ',
     'prompt.path' => 'Aç: ',
+    'prompt.browse' => '{dir} içinde geziniyor - Enter bir dosya seçer, Esc bu dizini alır',
     'prompt.pattern' => 'Seç: ',
     'status.path_unreadable' => 'Okunamıyor: {path}',
     'status.path_opened' => 'Açıldı: {path}',

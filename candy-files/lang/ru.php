@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'переименовать \'{name}\' в: ',
     'prompt.mkdir' => 'создать каталог: ',
     'prompt.path' => 'Открыть: ',
+    'prompt.browse' => 'просмотр {dir} - Enter выбирает файл, Esc берёт этот каталог',
     'prompt.pattern' => 'Выбрать: ',
     'status.path_unreadable' => 'Не читается: {path}',
     'status.path_opened' => 'Открыто: {path}',

@@ -87,6 +87,12 @@ final class Renderer
             // entries to the viewport, and the two size belts below are
             // still the last word.
             $frame = self::renderHelp($m, $glyphs, $rtl) . "\n" . self::statusBar($status);
+        } elseif ($m->confirm === ConfirmState::PathBrowse && $m->picker !== null) {
+            // D27 (UPSTREAM-PLAN ruling A): the sugar-forms FilePicker owns
+            // the frame — the same frame-replacement contract as the other
+            // overlays. The status line stays so the focus cue survives; the
+            // widget itself renders sanitized cwd/entry bytes.
+            $frame = $m->picker->view() . "\n" . self::statusBar($status);
         } else {
             $frame = $search . $tabBar . $body . "\n" . self::statusBar($status);
         }

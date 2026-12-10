@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'renomear \'{name}\' para: ',
     'prompt.mkdir' => 'criar diretório: ',
     'prompt.path' => 'Abrir: ',
+    'prompt.browse' => 'a percorrer {dir} - Enter escolhe um ficheiro, Esc usa este diretório',
     'prompt.pattern' => 'Selecionar: ',
     'status.path_unreadable' => 'Não é possível ler: {path}',
     'status.path_opened' => 'Aberto: {path}',

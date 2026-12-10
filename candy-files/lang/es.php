@@ -16,6 +16,7 @@ return [
     'confirm.rename' => 'renombrar \'{name}\' a: ',
     'prompt.mkdir' => 'crear directorio: ',
     'prompt.path' => 'Abrir: ',
+    'prompt.browse' => 'explorando {dir} - Enter elige un archivo, Esc toma este directorio',
     'prompt.pattern' => 'Seleccionar: ',
     'status.path_unreadable' => 'No se puede leer: {path}',
     'status.path_opened' => 'Abierto: {path}',

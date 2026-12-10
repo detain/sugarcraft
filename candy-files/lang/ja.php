@@ -16,6 +16,7 @@ return [
     'confirm.rename' => '\'{name}\' の新しい名前: ',
     'prompt.mkdir' => 'ディレクトリを作成: ',
     'prompt.path' => 'パスを開く: ',
+    'prompt.browse' => '{dir} を閲覧中 - Enter でファイルを選択、Esc でこのディレクトリを使用',
     'prompt.pattern' => '選択: ',
     'status.path_unreadable' => '読み取れません: {path}',
     'status.path_opened' => '開きました: {path}',
