@@ -748,7 +748,8 @@ final class Renderer
 
         // C-TUI-3.d: the message picker takes the band right behind the
         // review it is dialled beside — the idle double-Escape's rewind
-        // list, a keyboard-only box on the same centre-overlay law.
+        // list, on the same centre-overlay law. D23 (plan :203) gave its
+        // rows click ids and the wheel, as the folder picker has.
         if ($a->messagePicker !== null) {
             return self::renderMessagePicker($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
@@ -1537,12 +1538,14 @@ final class Renderer
     }
 
     /**
-     * The message picker (C-TUI-3.d): a keyboard-only centre overlay on the
-     * review's and media form's band law. {@see MessagePicker::view()} paints
-     * the whole box — title, live query line, windowed prompt rows, hint
-     * footer — and the shell centres it over the dimmed band. No zones are
-     * registered (the picker carries no click ids), so the last scanChrome
-     * list is empty exactly as the review's.
+     * The message picker (C-TUI-3.d, mouse rows D23 plan :203): a centre
+     * overlay on the review's and media form's band law.
+     * {@see MessagePicker::view()} paints the whole box — title, live query
+     * line, windowed prompt rows, hint footer — and the shell centres it
+     * over the dimmed band. {@see MessagePicker::zones()} hands the painted
+     * rows over as scratch-zone rows on the same box-local arithmetic the
+     * media form uses, so a completed click on a row lands in the chrome
+     * registry; the rails and the query line carry no ids.
      */
     private static function renderMessagePicker(
         App $a,
@@ -1587,7 +1590,30 @@ final class Renderer
         $a->adoptPaintedDockFrame(null);
         self::$scrollRegions = [];
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
+        // D23 (plan :203): the picker's painted rows join the chrome map as
+        // marked scratch rows only — the same detour the media form documents.
+        [$blockCols, $blockRows] = $picker->naturalSize($cols, $paneRows);
+        $boxLeft = \intdiv($cols - $blockCols, 2);
+        $boxTop = \intdiv($paneRows - $blockRows, 2);
+        $bandTop = self::lineCount($menuBar) + ($notice === '' ? 0 : self::lineCount($notice));
+
+        $zoneRows = [];
+        foreach ($picker->zones($cols, $paneRows) as [$row, $from, $to, $id]) {
+            $absRow = $bandTop + $boxTop + $row;
+            if ($absRow < $bandTop) {
+                continue;  // clipped above the band: this line was never painted
+            }
+
+            $from += $boxLeft;
+            $to = \min($to + $boxLeft, $cols);
+            if ($to <= $from) {
+                continue;
+            }
+
+            $zoneRows[$absRow] = self::scratchRow($cols, [[$from, $to, \SugarCraft\Mouse\Mark::zone($id, \str_repeat(' ', $to - $from))]]);
+        }
+
+        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
         return new View($frame);
     }

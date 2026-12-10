@@ -202,11 +202,19 @@ final class MessagePickerWiringTest extends TestCase
             'the composer under it saw nothing',
         );
 
+        // D23 (plan :203): the wheel now moves the picker's own highlight,
+        // exactly as the folder picker's does; the composer under it still
+        // sees nothing either way.
         [$wheeled] = $opened->update(new MouseWheelMsg(1, 1, MouseButton::WheelDown, MouseAction::Press));
-        $this->assertSame($opened->messagePicker, $wheeled->messagePicker, 'the band is keyboard-only: wheel is inert');
+        $this->assertNotSame($opened->messagePicker, $wheeled->messagePicker, 'the wheel answers the picker now (D23, plan :203)');
+        $this->assertSame(
+            $opened->chat?->history,
+            $wheeled->chat?->history,
+            'the wheel moved the highlight, not the composer under it',
+        );
 
         [$clicked] = $opened->update(new MouseClickMsg(1, 1, MouseButton::Left, MouseAction::Press));
-        $this->assertSame($opened->messagePicker, $clicked->messagePicker, 'clicks are inert too');
+        $this->assertSame($opened->messagePicker, $clicked->messagePicker, 'a click off the picker rows stays inert — only own rows answer');
     }
 
     public function testThePickerPaintsOverTheTranscriptLikeTheOtherSlots(): void

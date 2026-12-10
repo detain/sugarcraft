@@ -68,6 +68,15 @@ final class MessagePicker
     private const CHROME_LINES = 3;
 
     /**
+     * D23 (plan :203): a painted row's click id is this prefix plus the
+     * row's FILTERED ordinal — its index into {@see self::matches()}, the
+     * same space {@see self::zones()} keys its spans by. The ordinal is a
+     * display position, not a rewind step: accepting stays Enter's alone,
+     * exactly as the class docblock's keyboard-owned law says (C-TUI-3.d).
+     */
+    public const ZONE_PREFIX = 'msg-row:';
+
+    /**
      * @param list<array{stepsBack: int, prompt: string}> $rows newest-first, each with its rewind position
      * @param QuickPick $pick the hit-list backing: every row as a
      *   {@see MessageRowItem}, filtered by the current query through
@@ -166,6 +175,83 @@ final class MessagePicker
         $row = $this->selectedRow();
 
         return $row === null ? null : $row['stepsBack'];
+    }
+
+    /**
+     * The painted block's size under the same arithmetic as
+     * {@see self::view()} — the seat centres the box with these numbers, and
+     * sugar-overlay's Veil measures the bytes themselves, so the two must
+     * agree to the cell or every zone lands off its row.
+     *
+     * @return array{0: int, 1: int} [block columns, block rows]
+     */
+    public function naturalSize(int $cols, int $rows, int $shellChromeCols = 0): array
+    {
+        [$width, $height] = self::overlayGeometry($cols, $rows, $shellChromeCols);
+        $hits = $this->matches();
+        [$from, $to] = self::window(count($hits), $this->selected, max(1, $height - self::HEADER_LINES - self::CHROME_LINES));
+
+        $content = $to - $from;
+        if ($hits === []) {
+            $content++;
+        }
+        if ($from > 0) {
+            $content++;
+        }
+        if ($to < count($hits)) {
+            $content++;
+        }
+
+        return [$width + 4, $content + 6];
+    }
+
+    /**
+     * D23 (plan :203): the box's painted rows as block-local click spans,
+     * `[row, from, to, id]` — the same contract the media form hands its
+     * seat. The geometry is view()'s twin, walked in the same order, so a
+     * drift between the two puts a zone on the wrong line; the pins in
+     * tests/Tui/MessagePicker/MessagePickerRowsAnswerClickTest.php check
+     * these spans against the rendered bytes themselves. The "more above"
+     * and "more below" rails are chrome, not rows: they carry no id.
+     *
+     * @return list<array{0: int, 1: int, 2: int, 3: string}>
+     */
+    public function zones(int $cols, int $rows, int $shellChromeCols = 0): array
+    {
+        [$width, $height] = self::overlayGeometry($cols, $rows, $shellChromeCols);
+        $hits = $this->matches();
+        [$from, $to] = self::window(count($hits), $this->selected, max(1, $height - self::HEADER_LINES - self::CHROME_LINES));
+
+        $zones = [];
+        for ($i = $from; $i < $to; $i++) {
+            // 3 header lines, then the box's top border, before content row 0.
+            $zones[] = [4 + ($i - $from), 0, $width, self::ZONE_PREFIX . $i];
+        }
+
+        return $zones;
+    }
+
+    /**
+     * Land a completed click on a row: the highlight moves, nothing else.
+     * A stale frame can age the ordinal out of the hit list between press
+     * and release, and a click on the already-lit row is a no-op — both
+     * answer with the same instance. The accept the row would report is a
+     * rewind, and rewinds belong to Enter alone (C-TUI-3.d); clicks never
+     * wrap either, they land on the painted row exactly, as the session
+     * picker and the history box already do.
+     */
+    public function click(string $zoneId): self
+    {
+        if (preg_match('/\A' . preg_quote(self::ZONE_PREFIX, '/') . '(\d+)\z/', $zoneId, $m) !== 1) {
+            return $this;
+        }
+
+        $row = (int) $m[1];
+        if ($row >= count($this->matches()) || $row === $this->selected) {
+            return $this;
+        }
+
+        return new self($this->rows, $this->query, $row, $this->pick);
     }
 
     /**

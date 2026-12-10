@@ -3798,11 +3798,38 @@ final class App implements Model
             return $key === null ? [$this, null] : $this->driveDiffReview($key);
         }
 
-        // C-TUI-3.d: the picker is a keyboard-only box — the whole rest of
-        // the band, wheel included, is inert over it (its rows answer keys
-        // alone; there is no surface a gesture could move).
+        // C-TUI-3.d held this box keyboard-only; D23 (plan :203) lets its
+        // painted rows answer. The wheel moves the highlight the way the
+        // folder picker's does — translated into the model's own paging
+        // keys, one step down. A click belongs to a row only if the chrome
+        // map says so: on a `msg-row:` zone the gesture rides the shared
+        // press/release leg below; on anything else, including empty cells,
+        // the whole rest of the band stays inert over the box as before.
         if ($this->messagePicker !== null) {
-            return [$this, null];
+            if ($msg instanceof MouseWheelMsg) {
+                $key = match ($msg->button) {
+                    MouseButton::WheelDown => new KeyMsg(KeyType::Down),
+                    MouseButton::WheelUp => new KeyMsg(KeyType::Up),
+                    default => null,
+                };
+
+                return $key === null ? [$this, null] : $this->driveMessagePicker($key);
+            }
+
+            $zone = TuiRenderer::chromeZoneAt($msg->x, $msg->y);
+            if ($zone === null || !str_starts_with($zone->id, MessagePicker::ZONE_PREFIX)) {
+                return [$this, null];
+            }
+
+            if (!$msg instanceof MouseClickMsg && !$msg instanceof MouseReleaseMsg) {
+                return [$this, null];
+            }
+
+            if ($msg->button !== MouseButton::Left) {
+                return [$this, null];
+            }
+
+            // Completed left clicks on own rows fall through to the tracker.
         }
 
         // The player covers the band too (W5.4) — but it has no scrollable
@@ -4338,6 +4365,15 @@ final class App implements Model
         if (str_starts_with($zoneId, MediaForm::ZONE_PREFIX)) {
             return [
                 $this->mediaForm === null ? $this : $this->mutate(['mediaForm' => $this->mediaForm->click($zoneId)]),
+                null,
+            ];
+        }
+
+        if (str_starts_with($zoneId, MessagePicker::ZONE_PREFIX)) {
+            // D23 (plan :203): row clicks only move the highlight; the
+            // widget's click() ignores stale ordinals and never accepts.
+            return [
+                $this->messagePicker === null ? $this : $this->mutate(['messagePicker' => $this->messagePicker->click($zoneId)]),
                 null,
             ];
         }
