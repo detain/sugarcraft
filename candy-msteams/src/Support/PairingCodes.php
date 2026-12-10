@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\Support;
 
+use SugarCraft\Plugins\Support\PairingEngine;
+
 /**
- * DM pairing codes (docs/SPEC.md §7.3 shared law — this bundle re-states it verbatim):
- * the default gate for who may talk to the bot in a personal chat.
+ * DM pairing codes (docs/SPEC.md §7.3 shared law — this bundle re-states it
+ * verbatim): the default gate for who may talk to the bot in a personal chat.
  *
  * A stranger DMs the bot → they get an 8-glyph code valid for one hour; an
  * approver runs /pair approve CODE; approval appends the peer's Teams aad
@@ -24,20 +26,37 @@ namespace CandyCode\Bundles\MsTeams\Support;
  *   code => {userId, createdAt, expiresAt, lastReminderAt}
  * so a restart mid-window loses nothing and the ≤3-pending / ≤1-reminder
  * per hour caps are enforced against disk truth, not memory.
+ *
+ * P4-10C moved the engine itself into sugar-plugins (PairingEngine): the
+ * mint, the caps, the reminder window, the redeem and the expired-row disk
+ * prune. This door keeps Teams's shape — the nullable-string answer its
+ * callers read (the engine's three states map unknown and malformed to
+ * null exactly as this door always did), the named platform, and no
+ * boot-time re-registration hook — and shares the law with the Discord
+ * bundle instead of re-implementing it. The private mintCode delegator
+ * below stays on purpose for the mirror suite's reflection leg.
  */
 final class PairingCodes
 {
-    /** No 0/O/1/I — every glyph is unambiguous when spoken or hand-typed. */
-    public const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    public const CODE_LENGTH = 8;
-    public const TTL_SECONDS = 3600;
-    public const MAX_PENDING = 3;
-    public const REMINDER_SECONDS = 3600;
+    public const ALPHABET = PairingEngine::ALPHABET;
+    public const CODE_LENGTH = PairingEngine::CODE_LENGTH;
+    public const TTL_SECONDS = PairingEngine::TTL_SECONDS;
+    public const MAX_PENDING = PairingEngine::MAX_PENDING;
+    /**
+     * Deliberately equal to TTL_SECONDS (the shared law's own defense, first
+     * written Discord-side and pinned here byte-for-byte): the reminder
+     * window reopens exactly when the code minted beside it expires, and
+     * livePending() prunes dead rows before that window is ever consulted —
+     * so a peer who waits out the hour is handed a freshly minted code,
+     * never a re-announcement of a dead one.
+     */
+    public const REMINDER_SECONDS = PairingEngine::REMINDER_SECONDS;
 
-    public function __construct(
-        private readonly CredentialStore $store,
-        private readonly TextSafety $safety,
-    ) {
+    private readonly PairingEngine $engine;
+
+    public function __construct(CredentialStore $store, TextSafety $safety)
+    {
+        $this->engine = new PairingEngine($store->engine(), $safety, 'msteams');
     }
 
     /**
@@ -53,80 +72,31 @@ final class PairingCodes
      */
     public function request(string $account, string $peerId, ?int $now = null): array
     {
-        $now ??= time();
-        $pending = $this->livePending($account, $now);
-        $allowUsers = $this->store->msteamsAllowUsers($account);
-
-        if (in_array($peerId, $allowUsers, true)) {
-            return ['kind' => 'paired'];
-        }
-
-        foreach ($pending as $code => $entry) {
-            if (($entry['userId'] ?? null) !== $peerId) {
-                continue;
-            }
-
-            $lastReminder = (int) ($entry['lastReminderAt'] ?? 0);
-            if ($now - $lastReminder >= self::REMINDER_SECONDS) {
-                $pending[$code]['lastReminderAt'] = $now;
-                $this->store->writeMsteamsPairing($account, $pending, $allowUsers);
-
-                return ['kind' => 'pending', 'code' => (string) $code];
-            }
-
-            return ['kind' => 'silent', 'code' => (string) $code];
-        }
-
-        if (count($pending) >= self::MAX_PENDING) {
-            return ['kind' => 'full'];
-        }
-
-        $code = $this->mintCode($pending);
-        $pending[$code] = [
-            'userId' => $peerId,
-            'createdAt' => $now,
-            'expiresAt' => $now + self::TTL_SECONDS,
-            'lastReminderAt' => $now,
-        ];
-        $this->store->writeMsteamsPairing($account, $pending, $allowUsers);
-        $this->safety->addSecret($code);
-
-        return ['kind' => 'new', 'code' => $code];
+        return $this->engine->request($account, $peerId, $now);
     }
 
     /**
      * Redeem a code for its peer id: exactly one pending entry matches, it
      * is removed, and its userId joins the allowlist in the same atomic
      * write. Returns the paired user id, or null for no/such/expired code.
+     *
+     * The shared engine answers in three states (granted / unknown /
+     * malformed); this door keeps its old two-value shape — an id-less
+     * (malformed) code is unapprovable AND unburrnable (msteams-21: burning
+     * it punishes a retry when the requester's id eventually shows), so it
+     * maps to null here exactly like an unknown one, and the row stays
+     * pending to expire on its own. The caller owns the distinct notice.
      */
     public function approve(string $account, string $code, ?int $now = null): ?string
     {
-        $now ??= time();
-        $pending = $this->livePending($account, $now);
-        if (!isset($pending[$code])) {
-            return null;
-        }
+        $state = $this->engine->approveState($account, $code, $now);
 
-        $userId = strval($pending[$code]['userId'] ?? '');
-        if ($userId === '') {
-            // msteams-21: an id-less code is unapprovable AND unburrnable —
-            // burning it punishes a retry when the requester's id eventually
-            // shows. Leave it pending; the caller owns the distinct notice.
-            return null;
-        }
-        unset($pending[$code]);
-        $allowUsers = $this->store->msteamsAllowUsers($account);
-        if (!in_array($userId, $allowUsers, true)) {
-            $allowUsers[] = $userId;
-        }
-        $this->store->writeMsteamsPairing($account, $pending, $allowUsers);
-
-        return $userId;
+        return $state['state'] === 'granted' ? (string) $state['userId'] : null;
     }
 
     public function isPaired(string $account, string $peerId): bool
     {
-        return in_array($peerId, $this->store->msteamsAllowUsers($account), true);
+        return $this->engine->isPaired($account, $peerId);
     }
 
     /**
@@ -137,7 +107,7 @@ final class PairingCodes
      */
     public function allowUsers(string $account): array
     {
-        return $this->store->msteamsAllowUsers($account);
+        return $this->engine->allowUsers($account);
     }
 
     /**
@@ -149,68 +119,19 @@ final class PairingCodes
      */
     public function pending(string $account, ?int $now = null): array
     {
-        $now ??= time();
-        $rows = [];
-        foreach ($this->livePending($account, $now) as $code => $entry) {
-            $rows[] = [
-                'code' => strval($code),
-                'userId' => strval($entry['userId'] ?? ''),
-                'expiresAt' => (int) ($entry['expiresAt'] ?? 0),
-            ];
-        }
-
-        return $rows;
-    }
-
-    /**
-     * Pending entries with every expired one dropped — and the drop
-     * persisted, so disk never carries dead codes forward.
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    private function livePending(string $account, int $now): array
-    {
-        $contents = $this->store->read();
-        $row = $this->store->account($contents, 'msteams', $account) ?? [];
-        $raw = $row['pairingPending'] ?? [];
-        if (!is_array($raw)) {
-            return [];
-        }
-
-        $live = [];
-        $pruned = false;
-        foreach ($raw as $code => $entry) {
-            if (!is_array($entry) || !is_string($code) || (int) ($entry['expiresAt'] ?? 0) <= $now) {
-                $pruned = true;
-                continue;
-            }
-
-            $live[$code] = $entry;
-        }
-
-        if ($pruned) {
-            $this->store->writeMsteamsPairing($account, $live, $this->store->msteamsAllowUsers($account));
-        }
-
-        return $live;
+        return $this->engine->pending($account, $now);
     }
 
     /**
      * Length 8 from the unambiguous alphabet, collision-checked against the
      * live pending set. random_int only — no time-seeded mt_rand.
+     * Delegator kept for the mirror suite's reflection leg; the law itself
+     * lives in the engine.
      *
      * @param array<string, mixed> $pending
      */
     private function mintCode(array $pending): string
     {
-        $top = strlen(self::ALPHABET) - 1;
-        do {
-            $code = '';
-            for ($i = 0; $i < self::CODE_LENGTH; $i++) {
-                $code .= self::ALPHABET[random_int(0, $top)];
-            }
-        } while (isset($pending[$code]));
-
-        return $code;
+        return $this->engine->mintCode($pending);
     }
 }
