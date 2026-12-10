@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use React\EventLoop\Loop;
+use React\Promise\PromiseInterface;
 use SugarCraft\Async\ChildResult;
 use SugarCraft\Async\ChildRun;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
+
+use function React\Promise\reject;
+use function React\Promise\resolve;
 
 /**
  * Runs an external command with a wall-clock timeout.
@@ -178,6 +183,58 @@ final class Process
         }
 
         return self::fromChildResult($result);
+    }
+
+    /**
+     * Launches one child over the event loop and resolves the pinned legacy
+     * six-key result shape when it settles (P4-6a, the async refresh lane).
+     *
+     * Mirrors run() exactly in CHILD TUNING — same capture cap, same child
+     * environment, same bounded-shutdown ladder, same deadline semantics —
+     * so a read launched this way observes the same child the synchronous
+     * path would. The difference is only WHERE the waiting happens: on the
+     * loop instead of on this call stack. Launch failures reject with the
+     * same spawn-failure RuntimeException run() throws (identical contract;
+     * no caller maps a spawn failure to a result array on either path).
+     *
+     * POSIX launches through ChildRun::launch(); Windows resolves the
+     * synchronous polled runner inside this call (disclosed: the polled
+     * arms' async twin is a separate seat — Git stays byte-correct either
+     * way because the resolved shape is the same six keys).
+     *
+     * @param list<string>                                   $argv
+     * @param float                                          $timeout  0.0 means no deadline
+     * @param Platform|null                                  $platform OS seam; null = the host (same shape as run())
+     * @return PromiseInterface<array{stdout:string,stderr:string,timedOut:bool,interrupted:bool,truncated:bool,exit:int}>
+     */
+    public static function launchRead(array $argv, float $timeout, ?Platform $platform = null): PromiseInterface
+    {
+        $platform ??= Platform::new();
+        if ($platform->isWindows()) {
+            /** @var array{stdout:string,stderr:string,timedOut:bool,interrupted:bool,truncated:bool,exit:int} $result */
+            $result = self::run($argv, null, $timeout);
+            return resolve($result);
+        }
+
+        try {
+            $pending = ChildRun::new($argv)
+                ->withTimeout($timeout > 0 ? $timeout : self::UNBOUNDED_SECONDS)
+                ->withMaxBytes(self::MAX_CAPTURE)
+                ->withEnv(self::childEnv())
+                ->withKillGrace(self::TERMINATE_GRACE_SECONDS, BoundedShutdown::KILL_GRACE_SECONDS)
+                ->launch(Loop::get());
+        } catch (\RuntimeException $error) {
+            if (!str_starts_with($error->getMessage(), 'ChildRun: could not start ')) {
+                throw $error;
+            }
+
+            return reject(self::spawnFailure());
+        }
+
+        return $pending->then(
+            /** @return array{stdout:string,stderr:string,timedOut:bool,interrupted:bool,truncated:bool,exit:int} */
+            static fn (ChildResult $result): array => self::fromChildResult($result),
+        );
     }
 
     /**

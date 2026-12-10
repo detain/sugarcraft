@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use React\Promise\PromiseInterface;
 use SugarCraft\Diff\Diff;
 use SugarCraft\Diff\DiffOptions;
 use SugarCraft\Diff\Writer\UnifiedFormat;
 use SugarCraft\Git\Lang;
+
+use function React\Promise\resolve;
 
 /**
  * Thin wrapper around `git` invocations. Everything that mutates a
@@ -140,11 +143,34 @@ final class Git implements GitDriver
 
     public function status(): array
     {
+        return self::statusRowsFrom($this->run(self::statusArgs()));
+    }
+
+    /**
+     * Read-lane argv shared by the synchronous and the async status lane
+     * (P4-6a lifted the argv/parse pair out of status() so the async refresh
+     * rides the exact same grammar).
+     *
+     * @return list<string>
+     */
+    private static function statusArgs(): array
+    {
         // candy-git-091: plain `git status` takes the index lock to refresh
         // the stat cache, racing the user's own git operations. The read lane
         // opts out; --no-optional-locks only affects OPTIONAL locks, so
         // operations that genuinely need the lock still wait for it.
-        $out = $this->run(['--no-optional-locks', 'status', '--porcelain=v1', '-b']);
+        return ['--no-optional-locks', 'status', '--porcelain=v1', '-b'];
+    }
+
+    /**
+     * Porcelain v1 parse, shared by both lanes so their rows stay byte-identical
+     * (P4-6a split).
+     *
+     * @param list<string>                 $out
+     * @return list<array<string, string>>
+     */
+    private static function statusRowsFrom(array $out): array
+    {
         $rows = [];
         foreach ($out as $line) {
             if ($line === '') continue;
@@ -218,6 +244,17 @@ final class Git implements GitDriver
 
     public function branches(): array
     {
+        return self::branchesRowsFrom($this->run(self::branchesArgs()));
+    }
+
+    /**
+     * Read-lane argv shared by the synchronous and the async branches lane
+     * (P4-6a lifted the argv/parse pair out of branches()).
+     *
+     * @return list<string>
+     */
+    private static function branchesArgs(): array
+    {
         // Git's for-each-ref format language does NOT expand C-style escapes —
         // a single-quoted '\t' here reached the child as literal backslash-t
         // bytes (git log's pretty-format %x09 style is a different grammar),
@@ -232,10 +269,21 @@ final class Git implements GitDriver
         // parsed into counts so the renderer never ships English words in a
         // badge. Remotes sort after locals by refname, giving the pane its
         // section grouping for free (candy-git-037).
-        $out = $this->run([
+        return [
             'for-each-ref', "--format=%(HEAD) %(refname)\t%(objectname:short)\t%(upstream:track)",
             'refs/heads', 'refs/remotes',
-        ]);
+        ];
+    }
+
+    /**
+     * for-each-ref parse, shared by both lanes so their rows stay byte-identical
+     * (P4-6a split).
+     *
+     * @param list<string>                             $out
+     * @return list<array<string, string|int|bool|null>>
+     */
+    private static function branchesRowsFrom(array $out): array
+    {
         $rows = [];
         foreach ($out as $line) {
             if ($line === '') continue;
@@ -271,13 +319,36 @@ final class Git implements GitDriver
         if (!$this->hasAnyCommits()) {
             return [];
         }
+
+        return self::logRowsFrom($this->run(self::logArgs($limit)));
+    }
+
+    /**
+     * Read-lane argv shared by the synchronous and the async history lane
+     * (P4-6a lifted the argv/parse pair out of log()).
+     *
+     * @return list<string>
+     */
+    private static function logArgs(int $limit): array
+    {
         // Subject is free-form text and may itself contain tabs, so it must
         // be the LAST %x09 field: explode's limit-4 then leaves a tab-bearing
         // subject whole in $subject instead of leaking its tail into author
         // (candy-git-017/026).
-        $out = $this->run([
+        return [
             'log', '--pretty=format:%h%x09%an%x09%ar%x09%s', "-n{$limit}",
-        ]);
+        ];
+    }
+
+    /**
+     * %x09 row parse, shared by both lanes so their rows stay byte-identical
+     * (P4-6a split).
+     *
+     * @param list<string>              $out
+     * @return list<array<string, string>>
+     */
+    private static function logRowsFrom(array $out): array
+    {
         $rows = [];
         foreach ($out as $line) {
             if ($line === '') continue;
@@ -303,6 +374,73 @@ final class Git implements GitDriver
         );
 
         return $r['exit'] === 0;
+    }
+
+    /**
+     * The async twin of hasAnyCommits() — same probe, same timeout, waiting on
+     * the event loop instead of this call stack (P4-6a, refresh on ASYNC-FW).
+     */
+    private function hasAnyCommitsPromise(): PromiseInterface
+    {
+        return Process::launchRead(
+            array_merge(self::gitBase($this->cwd), ['rev-parse', '--verify', '--quiet', 'HEAD']),
+            $this->timeout,
+        )->then(static fn (array $r): bool => $r['exit'] === 0);
+    }
+
+    /**
+     * Async refresh read lanes (P4-6a). Each mirrors its synchronous twin's
+     * argv, budget, and parse EXACTLY — only the waiting moves to the loop.
+     * The GitDriver interface stays untouched on purpose: these form a
+     * candy-git-internal seam the App takes when its driver is a real Git;
+     * test doubles keep answering the synchronous contract unchanged.
+     */
+    public function statusPromise(): PromiseInterface
+    {
+        return $this->runAsync(self::statusArgs())
+            ->then(static fn (array $out): array => self::statusRowsFrom($out));
+    }
+
+    public function branchesPromise(): PromiseInterface
+    {
+        return $this->runAsync(self::branchesArgs())
+            ->then(static fn (array $out): array => self::branchesRowsFrom($out));
+    }
+
+    public function logPromise(int $limit = 25): PromiseInterface
+    {
+        return $this->hasAnyCommitsPromise()->then(
+            fn (bool $any): PromiseInterface => $any === false
+                ? resolve([])
+                : $this->runAsync(self::logArgs($limit))->then(
+                    static fn (array $out): array => self::logRowsFrom($out),
+                ),
+        );
+    }
+
+    /**
+     * Asynchronous form of the run() funnel (P4-6a): same per-verb budget, same
+     * disarms, same timeout/interrupt refusals, same git.error contract — the
+     * child simply rides Process::launchRead instead of the blocking drain.
+     * Every refusal is a RuntimeException, so App's single rejection arm covers
+     * both lanes with one message shape.
+     *
+     * @param list<string> $args
+     */
+    private function runAsync(array $args): PromiseInterface
+    {
+        $budget   = $this->budgetFor($args);
+        $mutating = self::isMutatingVerb(self::verbOf($args));
+
+        return Process::launchRead($this->argvWithDisarms($args), $budget)
+            ->then(function (array $r) use ($budget, $mutating): array {
+                $this->assertNotTimedOut($r, $budget, $mutating);
+                if ($r['exit'] !== 0) {
+                    throw new \RuntimeException(Lang::t('git.error', ['stderr' => self::errorDetail($r)]));
+                }
+
+                return explode("\n", rtrim($r['stdout'], "\n"));
+            });
     }
 
     /**
