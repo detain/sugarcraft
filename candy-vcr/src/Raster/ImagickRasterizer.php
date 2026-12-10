@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vcr\Raster;
 
+use SugarCraft\Vcr\CassetteHeader;
 use SugarCraft\Vterm\Cell;
 use SugarCraft\Vterm\Buffer\Buffer;
 use SugarCraft\Vterm\Cursor;
@@ -38,6 +39,14 @@ final class ImagickRasterizer implements Rasterizer
 {
     private Theme $theme;
 
+    /**
+     * Finding candy-vcr-056 parity (P4-9a): the tile cache sheds its coldest
+     * entry once this many distinct tiles are live, mirroring the bound the GD
+     * backend enforces through {@see Glyphs}. A plain FIFO would evict still-hot
+     * glyphs under churn, so the array order below is a recency order.
+     */
+    private const MAX_TILE_CACHE = 4096;
+
     /** @var array<string, \Imagick> */
     private array $tileCache = [];
 
@@ -46,6 +55,8 @@ final class ImagickRasterizer implements Rasterizer
     private int $hits = 0;
 
     private int $misses = 0;
+
+    private int $evictions = 0;
 
     private bool $cacheDisabled = false;
 
@@ -85,6 +96,7 @@ final class ImagickRasterizer implements Rasterizer
         $clone->tileCacheFingerprint = $this->tileCacheFingerprint;
         $clone->hits = $this->hits;
         $clone->misses = $this->misses;
+        $clone->evictions = $this->evictions;
         // P4-9a: canvas framing carries across derived instances too, so the
         // with* setters commute in any order.
         $clone->marginPx = $this->marginPx;
@@ -111,6 +123,7 @@ final class ImagickRasterizer implements Rasterizer
         $clone->tileCacheFingerprint = $this->tileCacheFingerprint;
         $clone->hits = $this->hits;
         $clone->misses = $this->misses;
+        $clone->evictions = $this->evictions;
         // P4-9a: canvas framing carries across derived instances too, so the
         // with* setters commute in any order.
         $clone->marginPx = $this->marginPx;
@@ -140,6 +153,7 @@ final class ImagickRasterizer implements Rasterizer
         $clone->tileCacheFingerprint = $this->tileCacheFingerprint;
         $clone->hits = $this->hits;
         $clone->misses = $this->misses;
+        $clone->evictions = $this->evictions;
         $clone->marginPx = max(0, $marginPx);
         $clone->paddingPx = max(0, $paddingPx);
         $clone->marginFillRgb = $marginFillRgb;
@@ -158,11 +172,11 @@ final class ImagickRasterizer implements Rasterizer
     }
 
     /**
-     * @return array{hits:int, misses:int}
+     * @return array{hits:int, misses:int, evictions:int}
      */
     public function cacheStats(): array
     {
-        return ['hits' => $this->hits, 'misses' => $this->misses];
+        return ['hits' => $this->hits, 'misses' => $this->misses, 'evictions' => $this->evictions];
     }
 
     public function rasterize(Snapshot $snapshot, int $cellW, int $cellH, ?FontLoader $fonts = null, bool $renderCursor = true): \Imagick
@@ -178,6 +192,15 @@ final class ImagickRasterizer implements Rasterizer
         $inset = $this->marginPx + $this->paddingPx;
         $width = $cols * $cellW + 2 * $inset;
         $height = $rows * $cellH + 2 * $inset;
+
+        // Finding 011 parity (P4-9a): the Imagick backend refuses the same
+        // oversized canvases the GD door turns away, before allocating.
+        $maxPx = CassetteHeader::MAX_COLS_ROWS * 512;
+        if ($width < 1 || $height < 1 || $width > $maxPx || $height > $maxPx) {
+            throw new \RuntimeException(
+                "Raster canvas {$width}x{$height} is outside the supported allocation limits",
+            );
+        }
 
         $this->maybeInvalidateCache($cellW, $cellH);
 
@@ -282,11 +305,20 @@ final class ImagickRasterizer implements Rasterizer
             // bytes stable across repeated no-op composites), so a hit hands
             // out the cached instance itself — the per-cell clone that used to
             // sit here re-copied the pixel cache times the whole grid on every
-            // single frame (finding 015).
-            return $this->tileCache[$key];
+            // single frame (finding 015). The re-append keeps the entry's
+            // recency current for the bounded eviction below.
+            $hot = $this->tileCache[$key];
+            unset($this->tileCache[$key]);
+            $this->tileCache[$key] = $hot;
+            return $hot;
         }
 
         $this->misses++;
+
+        if (!$this->cacheDisabled) {
+            $this->evictToMakeRoom();
+        }
+
         $tile = $this->renderCellTile($cell->char, $fgIdx, $bgIdx, $bold, $italic, $underline, $cellW, $cellH, $fonts, $tileW, $fgRgb, $bgRgb);
 
         if (!$this->cacheDisabled) {
@@ -295,6 +327,32 @@ final class ImagickRasterizer implements Rasterizer
         }
 
         return $tile;
+    }
+
+    /**
+     * Free a slot before inserting past {@see self::MAX_TILE_CACHE} by shedding
+     * the head. The stored instances are released with clear() so a long tape
+     * cannot grow native memory the way the GD backend's LRU never lets it.
+     */
+    private function evictToMakeRoom(): void
+    {
+        while (count($this->tileCache) >= self::MAX_TILE_CACHE) {
+            $oldestKey = array_key_first($this->tileCache);
+            if ($oldestKey === null) {
+                break;
+            }
+
+            $victim = $this->tileCache[$oldestKey];
+            unset($this->tileCache[$oldestKey]);
+
+            try {
+                $victim->clear();
+            } catch (\ImagickException) {
+                // Already released — nothing left to free.
+            }
+
+            $this->evictions++;
+        }
     }
 
     private function cacheKey(
