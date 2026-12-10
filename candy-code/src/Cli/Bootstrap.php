@@ -5675,7 +5675,7 @@ public static function useMaxCost(?string $maxCost): void
     public static function reportSkillSkips(): void
     {
         // Only what has not been reported yet, keyed the same way
-        // {@see LaunchContext::$reportedUntrustedHookFiles} is: a process that builds more
+        // {@see TrustPolicyLedger::$reportedUntrustedHookFiles} is: a process that builds more
         // than one Chat (a test suite, an embedder) must not re-print the
         // same skips, and a second scan that found something NEW still says so.
         $new = array_diff_key(LaunchContext::skillSkips(), LaunchContext::reportedSkillSkips());
@@ -8333,7 +8333,8 @@ public static function useMaxCost(?string $maxCost): void
      * malformed entry reported twice is what the user experiences as noise,
      * whichever line printed it — and because the message already carries the
      * entry's index, so two genuinely different bad entries still both get
-     * said. Static for the reason {@see LaunchContext::$reportedUntrustedHookFiles} is: the
+     * said. Process-scoped for the reason
+     * {@see TrustPolicyLedger::$reportedUntrustedHookFiles} is: the
      * duplication is a property of the launch, not of any instance.
      */
     private static function warnPermissionConfigOnce(string $message): void

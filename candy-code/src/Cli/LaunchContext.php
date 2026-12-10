@@ -93,11 +93,13 @@ final class LaunchContext
     // Family B joined A on an injected holder at step L2 (plan :250): its
     // fifteen service memos ride {@see ServiceMemoShelf} behind ONE static
     // slot — the slot is what keeps the fork-time population equivalence
-    // those stores depend on. Families C and D remain process-global
-    // statics: their memoisation spans objects and must survive a root
-    // re-mint (the wave probe's 2026-12-10 verdict — family A is the one
-    // shelf whose readers all run THROUGH this class, so it could leave
-    // statics without dragging them along).
+    // those stores depend on. Family C remains process-global statics: its
+    // memoisation spans objects and must survive a root re-mint (the wave
+    // probe's 2026-12-10 verdict — family A is the one shelf whose readers
+    // all run THROUGH this class, so it could leave statics without dragging
+    // them along). Family D left the statics at step L3 (plan :250): its
+    // fourteen freezes and the E-latch ride {@see TrustPolicyLedger} behind
+    // ONE static slot — the same fork-safety shape family B proved at L2.
     // -----------------------------------------------------------------
 
     /** The holder family A's fourteen values ride (see the section above). */
@@ -151,6 +153,35 @@ final class LaunchContext
     public static function installServiceMemos(ServiceMemoShelf $memos): void
     {
         self::$serviceMemos = $memos;
+    }
+
+    /** The holder family D's fifteen values ride (see the section above). */
+    private static ?TrustPolicyLedger $trustPolicy = null;
+
+    /**
+     * The trust/policy ledger behind the family-D doors: installed at the
+     * root via {@see installTrustPolicy()} when one runs, lazily minted
+     * otherwise — never a per-test reset. Fork topology: the slot is process
+     * memory, so a child forked AFTER the parent populated the ledger sees
+     * that state at fork instant exactly as it saw the flat statics before
+     * the move, and copy-on-write keeps the child's later writes child-local
+     * — the whole family reaching the ledger through this one accessor is
+     * the migration's visibility-equivalence proof.
+     */
+    public static function trustPolicy(): TrustPolicyLedger
+    {
+        return self::$trustPolicy ??= new TrustPolicyLedger();
+    }
+
+    /**
+     * Replace the ledger for this process (the composition-root mint door).
+     * Every family-D door runs through {@see trustPolicy()}, so an install
+     * before the trust builders populate anything lands every later write on
+     * the fresh ledger atomically.
+     */
+    public static function installTrustPolicy(TrustPolicyLedger $ledger): void
+    {
+        self::$trustPolicy = $ledger;
     }
 
     /**
@@ -1269,235 +1300,143 @@ final class LaunchContext
     // hookFiles() — stay in Bootstrap, census-pinned to the launch-warning
     // pipeline. What lives here is the frozen state itself: the same
     // ledgers under one named home, same clear-what-you-set test contract
-    // as every other family on this shelf.
+    // as every other family on this shelf. Since L3 the ledgers are one
+    // object behind one static slot — same visibility under fork as the
+    // statics they replaced: a child forked after the parent populated trust
+    // state sees that state at fork instant, copy-on-write keeps the child's
+    // later writes child-local. The freeze keys are resolved config PATHS
+    // and project roots, not pids — see {@see Bootstrap::trustedRootsForThisProcess()}
+    // for why one answer per process is the whole point.
     // -----------------------------------------------------------------
-
-    /**
-     * Project hook files this process has already reported as skipped, keyed
-     * by path — see the notice in {@see Bootstrap::hookFiles()} for why it may only fire
-     * once per launch. Static because the duplication comes from ONE launch
-     * building two hook chains, which is a property of the process rather than
-     * of any instance.
-     *
-     * @var array<string, true>
-     */
-    private static array $reportedUntrustedHookFiles = [];
-
-    /**
-     * The trusted project roots this process resolved, keyed by the
-     * `config.json` they came out of — see {@see Bootstrap::trustedRootsForThisProcess()}
-     * for why the answer may not be recomputed mid-session.
-     *
-     * @var array<string, list<string>>
-     */
-    private static array $trustedRoots = [];
-
-    // rv-sec-3 policy-freshness guard state — see Bootstrap::ensurePolicyFreshnessChecked().
-    private static bool $policyFreshnessChecked = false;
-
-    private static bool $policyChanged = false;
-
-    private static array $policyPreviousProjectHooks = [];
-
-    private static array $policyPreviousTrustedRoots = [];
-
-    /**
-     * The same, for {@see Bootstrap::TRUSTED_PROJECT_MCP_CONFIG_KEY} — a SEPARATE map
-     * because it holds a separate key's answer, frozen for the same reason
-     * {@see Bootstrap::trustedRootsForThisProcess()} gives: a session that prompt-injects a
-     * line into the user's config must not be able to make that line take effect
-     * in the session that wrote it.
-     *
-     * @var array<string, list<string>>
-     */
-    private static array $trustedMcpRoots = [];
-
-    /**
-     * The same again, for {@see Bootstrap::TRUSTED_PROJECT_COMMANDS_CONFIG_KEY}, frozen for
-     * the reason {@see Bootstrap::trustedRootsForThisProcess()} gives: a session that gets
-     * a line appended to the user's config must not be able to make that line
-     * take effect in the session that wrote it.
-     *
-     * @var array<string, list<string>>
-     */
-    private static array $trustedCommandRoots = [];
-
-    /**
-     * The same again, for {@see LayeredSettings::PROJECT_SETTINGS_TRUST_KEY},
-     * frozen for {@see Bootstrap::trustedRootsForThisProcess()}'s reason and for that
-     * reason ALONE. The freeze is per resolved config PATH, so a test that
-     * repoints `--config` gets a fresh answer.
-     *
-     * NO EXTRA THREAT OVER ITS THREE SIBLINGS, stated because the first cut of
-     * this doc-block claimed one: that "a project's own `settings.local.json`
-     * is writable by anything running in the checkout, so without the freeze a
-     * turn could append a trust line and have its own later reads honour it".
-     * That is not reachable, and the review that caught it measured why. This
-     * key is not in {@see LayeredSettings::LAYERED_KEYS}, so
-     * `LayeredSettings::only()` drops it from every settings file at every
-     * tier — a project's, and the user's own `settings.json` too — and the list
-     * itself is read from `config.json` through {@see Bootstrap::permissionConfig()},
-     * which the layering does not touch. A write to a settings file therefore
-     * cannot add a trust entry at all, frozen or not. What the freeze actually
-     * buys here is what it buys for hooks, MCP and commands: one answer per
-     * process, so a mid-session edit to the user's OWN `config.json` cannot
-     * widen the grant a launch already decided.
-     *
-     * AND SINCE E74b THAT HOLDS FOR THE REFUSED ANSWER TOO. The one door this
-     * freeze used to leave open was the throw: an unusable `config.json` cached
-     * nothing, so a later call re-read the file and a config repaired
-     * mid-process started contributing the layer its own unparseability had
-     * just cost. A refusal now caches the empty list under the path it
-     * resolved; only a home this process cannot name — no key to answer under —
-     * still reaches the parser twice, and both attempts fail closed.
-     *
-     * @var array<string, list<string>>
-     */
-    private static array $trustedSettingsRoots = [];
-
-    /**
-     * The C-SEC-3.b per-origin opt-ins, frozen per resolved config path exactly
-     * like the four root lists beside them — the difference is only WHAT they
-     * hold: ORIGIN NAMES (a bundle's manifest name; an MCP server key) rather
-     * than canonicalised roots. {@see Bootstrap::trustedBundleCommandNames()}
-     * and {@see Bootstrap::mcpPromptShellServers()} seed these; the freeze is
-     * what makes "restart to grant" true of the opt-ins too, so a prompt that
-     * appends a line to the user's config cannot unlock a stranger's shell
-     * inside the very session that wrote it.
-     *
-     * @var array<string, list<string>>
-     */
-    private static array $trustedBundleNames = [];
-
-    /** @var array<string, list<string>> see {@see self::$trustedBundleNames} */
-    private static array $mcpPromptShellNames = [];
-
-    /** @var array<string, list<string>> see {@see self::$trustedBundleNames} */
-    private static array $trustedChannelNames = [];
-
-    /**
-     * The project root {@see Bootstrap::readUserConfig()}'s project layer is read from, or
-     * null for "no project named yet" — see
-     * {@see Bootstrap::useProjectRootForSettings()}.
-     */
-    private static ?string $projectRootForSettings = null;
-
-    /**
-     * The hook entries this process read, keyed by file path — see
-     * {@see Bootstrap::hookFileEntries()} for why the file is read once per launch.
-     *
-     * @var array<string, array<array{name: string, event: string, matcher: string, command: string, description: string, disabled: bool}>>
-     */
-    private static array $hookFileEntries = [];
-
 
     /** The memoised trusted roots for $path, or an unset sentinel via hasTrustedRootsFor(). */
     public static function trustedRootsFor(string $path): array
     {
-        return self::$trustedRoots[$path];
+
+        return self::trustPolicy()->trustedRootsFor($path);
     }
 
     public static function hasTrustedRootsFor(string $path): bool
     {
-        return \array_key_exists($path, self::$trustedRoots);
+
+        return self::trustPolicy()->hasTrustedRootsFor($path);
     }
 
     public static function rememberTrustedRoots(string $path, array $roots): void
     {
-        self::$trustedRoots[$path] = $roots;
+
+        self::trustPolicy()->rememberTrustedRoots($path, $roots);
     }
 
     public static function trustedMcpRootsFor(string $path): array
     {
-        return self::$trustedMcpRoots[$path];
+
+        return self::trustPolicy()->trustedMcpRootsFor($path);
     }
 
     public static function hasTrustedMcpRootsFor(string $path): bool
     {
-        return \array_key_exists($path, self::$trustedMcpRoots);
+
+        return self::trustPolicy()->hasTrustedMcpRootsFor($path);
     }
 
     public static function rememberTrustedMcpRoots(string $path, array $roots): void
     {
-        self::$trustedMcpRoots[$path] = $roots;
+
+        self::trustPolicy()->rememberTrustedMcpRoots($path, $roots);
     }
 
     public static function trustedCommandRootsFor(string $path): array
     {
-        return self::$trustedCommandRoots[$path];
+
+        return self::trustPolicy()->trustedCommandRootsFor($path);
     }
 
     public static function hasTrustedCommandRootsFor(string $path): bool
     {
-        return \array_key_exists($path, self::$trustedCommandRoots);
+
+        return self::trustPolicy()->hasTrustedCommandRootsFor($path);
     }
 
     public static function rememberTrustedCommandRoots(string $path, array $roots): void
     {
-        self::$trustedCommandRoots[$path] = $roots;
+
+        self::trustPolicy()->rememberTrustedCommandRoots($path, $roots);
     }
 
     /** The frozen C-SEC-3.b bundle opt-ins for $path (see Bootstrap::trustedBundleCommandNames()). */
     public static function trustedBundleNamesFor(string $path): array
     {
-        return self::$trustedBundleNames[$path];
+
+        return self::trustPolicy()->trustedBundleNamesFor($path);
     }
 
     public static function hasTrustedBundleNamesFor(string $path): bool
     {
-        return \array_key_exists($path, self::$trustedBundleNames);
+
+        return self::trustPolicy()->hasTrustedBundleNamesFor($path);
     }
 
     public static function rememberTrustedBundleNames(string $path, array $names): void
     {
-        self::$trustedBundleNames[$path] = $names;
+
+        self::trustPolicy()->rememberTrustedBundleNames($path, $names);
     }
 
     /** The frozen C-SEC-3.b MCP prompt-shell opt-ins for $path (see Bootstrap::mcpPromptShellServers()). */
     public static function mcpPromptShellNamesFor(string $path): array
     {
-        return self::$mcpPromptShellNames[$path];
+
+        return self::trustPolicy()->mcpPromptShellNamesFor($path);
     }
 
     public static function hasMcpPromptShellNamesFor(string $path): bool
     {
-        return \array_key_exists($path, self::$mcpPromptShellNames);
+
+        return self::trustPolicy()->hasMcpPromptShellNamesFor($path);
     }
 
     public static function rememberMcpPromptShellNames(string $path, array $names): void
     {
-        self::$mcpPromptShellNames[$path] = $names;
+
+        self::trustPolicy()->rememberMcpPromptShellNames($path, $names);
     }
 
     public static function trustedChannelNamesFor(string $path): array
     {
-        return self::$trustedChannelNames[$path];
+
+        return self::trustPolicy()->trustedChannelNamesFor($path);
     }
 
     public static function hasTrustedChannelNamesFor(string $path): bool
     {
-        return \array_key_exists($path, self::$trustedChannelNames);
+
+        return self::trustPolicy()->hasTrustedChannelNamesFor($path);
     }
 
     /** The frozen C-SEC-3.b bundle channel opt-ins for $path (see Bootstrap::trustedBundleChannelNames()). */
     public static function rememberTrustedChannelNames(string $path, array $names): void
     {
-        self::$trustedChannelNames[$path] = $names;
+
+        self::trustPolicy()->rememberTrustedChannelNames($path, $names);
     }
 
     public static function trustedSettingsRootsFor(string $path): array
     {
-        return self::$trustedSettingsRoots[$path];
+
+        return self::trustPolicy()->trustedSettingsRootsFor($path);
     }
 
     public static function hasTrustedSettingsRootsFor(string $path): bool
     {
-        return \array_key_exists($path, self::$trustedSettingsRoots);
+
+        return self::trustPolicy()->hasTrustedSettingsRootsFor($path);
     }
 
     public static function rememberTrustedSettingsRoots(string $path, array $roots): void
     {
-        self::$trustedSettingsRoots[$path] = $roots;
+
+        self::trustPolicy()->rememberTrustedSettingsRoots($path, $roots);
     }
 
     /**
@@ -1507,86 +1446,102 @@ final class LaunchContext
      */
     public static function freezeTrustedSettingsRootsWithoutTrust(string $path): void
     {
-        self::$trustedSettingsRoots[$path] ??= [];
+
+        self::trustPolicy()->freezeTrustedSettingsRootsWithoutTrust($path);
     }
 
     public static function projectRootForSettings(): ?string
     {
-        return self::$projectRootForSettings;
+
+        return self::trustPolicy()->projectRootForSettings();
     }
 
     public static function rememberProjectRootForSettings(?string $root): void
     {
-        self::$projectRootForSettings = $root;
+
+        self::trustPolicy()->rememberProjectRootForSettings($root);
     }
 
     public static function policyFreshnessChecked(): bool
     {
-        return self::$policyFreshnessChecked;
+
+        return self::trustPolicy()->policyFreshnessChecked();
     }
 
     public static function markPolicyFreshnessChecked(): void
     {
-        self::$policyFreshnessChecked = true;
+
+        self::trustPolicy()->markPolicyFreshnessChecked();
     }
 
     public static function policyChanged(): bool
     {
-        return self::$policyChanged;
+
+        return self::trustPolicy()->policyChanged();
     }
 
     public static function rememberPolicyChanged(bool $changed): void
     {
-        self::$policyChanged = $changed;
+
+        self::trustPolicy()->rememberPolicyChanged($changed);
     }
 
     /** @return array<string, list<string>> */
     public static function policyPreviousProjectHooks(): array
     {
-        return self::$policyPreviousProjectHooks;
+
+        return self::trustPolicy()->policyPreviousProjectHooks();
     }
 
     /** @param array<string, list<string>> $entries */
     public static function rememberPolicyPreviousProjectHooks(array $entries): void
     {
-        self::$policyPreviousProjectHooks = $entries;
+
+        self::trustPolicy()->rememberPolicyPreviousProjectHooks($entries);
     }
 
     /** @return list<string> */
     public static function policyPreviousTrustedRoots(): array
     {
-        return self::$policyPreviousTrustedRoots;
+
+        return self::trustPolicy()->policyPreviousTrustedRoots();
     }
 
     /** @param list<string> $roots */
     public static function rememberPolicyPreviousTrustedRoots(array $roots): void
     {
-        self::$policyPreviousTrustedRoots = $roots;
+
+        self::trustPolicy()->rememberPolicyPreviousTrustedRoots($roots);
     }
 
     public static function hookFileEntriesFor(string $path): array
     {
-        return self::$hookFileEntries[$path];
+
+        return self::trustPolicy()->hookFileEntriesFor($path);
     }
 
     public static function hasHookFileEntriesFor(string $path): bool
     {
-        return \array_key_exists($path, self::$hookFileEntries);
+
+        return self::trustPolicy()->hasHookFileEntriesFor($path);
     }
 
     public static function rememberHookFileEntries(string $path, array $entries): void
     {
-        self::$hookFileEntries[$path] = $entries;
+
+        self::trustPolicy()->rememberHookFileEntries($path, $entries);
     }
 
     public static function hasReportedUntrustedHookFile(string $file): bool
     {
-        return isset(self::$reportedUntrustedHookFiles[$file]);
+
+        return self::trustPolicy()->hasReportedUntrustedHookFile($file);
     }
 
     public static function markUntrustedHookFileReported(string $file): void
     {
-        self::$reportedUntrustedHookFiles[$file] = true;
+
+        self::trustPolicy()->markUntrustedHookFileReported($file);
     }
 
     // =========================================================================
@@ -2783,17 +2738,6 @@ final class LaunchContext
     }
 
     /**
-     * Roots the launch dialog has already asked about — process memory only,
-     * the same once-per-process discipline the launch notices keep (C-SEC-5.d).
-     * A grant taken from the dialog lands in the FROZEN lists, so it cannot
-     * change this process's census; re-asking the identical question in the
-     * same launch could only annoy.
-     *
-     * @var array<string, true>
-     */
-    private static array $trustDialogAsked = [];
-
-    /**
      * The launch dialog for an interactive TUI start (C-SEC-5.d): the
      * {@see \SugarCraft\Code\Cli\Bootstrap::pendingProjectTrust()} census of
      * `$root` wrapped in a dialog, or null when the root declares nothing
@@ -2805,7 +2749,7 @@ final class LaunchContext
      */
     public static function launchTrustDialog(?string $root): ?\SugarCraft\Code\Tui\TrustDialog
     {
-        if ($root === null || $root === '' || isset(self::$trustDialogAsked[$root])) {
+        if ($root === null || $root === '' || self::trustPolicy()->hasTrustDialogAsked($root)) {
             return null;
         }
 
@@ -2814,7 +2758,7 @@ final class LaunchContext
             return null;
         }
 
-        self::$trustDialogAsked[$root] = true;
+        self::trustPolicy()->markTrustDialogAsked($root);
 
         return \SugarCraft\Code\Tui\TrustDialog::new($root, $targets, self::pendingTrustSettingsKeyCount($root, $targets));
     }
@@ -2855,7 +2799,7 @@ final class LaunchContext
      */
     public static function resetTrustDialogLatchForTesting(): void
     {
-        self::$trustDialogAsked = [];
+        self::trustPolicy()->resetTrustDialogAsked();
     }
 
     /**
