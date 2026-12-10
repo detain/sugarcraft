@@ -17,13 +17,13 @@ use SugarCraft\Code\Workspace\AutoCommitter;
 use SugarCraft\Code\Workspace\CommitMessageWriter;
 
 /**
- * `/commit [message]` (C-AGT-6.a, roadmap GAP-GIT-03) — commit every changed
+ * `/commit [message]` ( roadmap) — commit every changed
  * path in the project, drafting the message on the title model when the user
  * gave none. The built-in `/commit` both Claude Code and OpenClaw ship; the
  * gap this closes is that sugar-crush could only commit as fast as its
  * `autoCommit` setting commits on its own.
  *
- * The work runs OFF-TURN, as a {@see CommandEffect::async()}: staging, the
+ * The work runs OFF-TURN, as a {@see CommandEffect::async}: staging, the
  * title model's call and `git commit` are subprocess-and-network time a UI
  * frame must not wait inside — the answer lands as a later row, like `/btw`'s
  * and `/bg`'s do. While the call is in flight the transcript already holds the
@@ -31,8 +31,8 @@ use SugarCraft\Code\Workspace\CommitMessageWriter;
  * them. Mid-turn the command is refused by the turn controller before it ever
  * dispatches, which also keeps it from staging files an agent is still writing.
  *
- * The commit rides the hardened {@see AutoCommitter::commit()} path through
- * {@see AutoCommitter::commitAll()}: the user's configured `core.hooksPath`
+ * The commit rides the hardened {@see AutoCommitter::commit} path through
+ * {@see AutoCommitter::commitAll}: the user's configured `core.hooksPath`
  * runs, the attribution trailer rides, and the record is written with kind
  * `command` under the session id — the same pairing `/undo` already reads, so
  * the next `/undo` takes this commit back before anything else, under the
@@ -50,7 +50,7 @@ use SugarCraft\Code\Workspace\CommitMessageWriter;
  * {@see AutoCommittedMsg} — the existing DTO whose lander bills the title
  * model's usage on both hosts. The TUI prints that DTO's own notice line (the
  * turn-mode "Auto-committed …" wording); served hosts get the `host.commit.*`
- * row {@see self::settledRow()} describes. One DTO, two landers, no new Msg
+ * row {@see self::settledRow} describes. One DTO, two landers, no new Msg
  * class and no handler-arm edit.
  */
 final class CommitHostCommand implements HostCommand
@@ -87,29 +87,29 @@ final class CommitHostCommand implements HostCommand
     }
 
     /**
-     * The commit itself as a thunk resolving to an {@see AutoCommittedMsg} —
-     * never rejecting: a hook that refuses the commit answers with its own
-     * complaint, the way every off-turn command row does.
-     *
-     * @return \Closure(): PromiseInterface<Msg>
-     */
+ * The commit itself as a thunk resolving to an {@see AutoCommittedMsg} —
+ * never rejecting: a hook that refuses the commit answers with its own
+ * complaint, the way every off-turn command row does.
+ *
+ * @return \Closure: PromiseInterface<Msg>
+ */
     public static function commitThunk(AutoCommitter $committer, string $subject, ?Usage $usage, ?string $sessionId): \Closure
     {
         return static fn (): PromiseInterface => \React\Promise\resolve(self::settle($committer, $subject, $usage, $sessionId));
     }
 
     /**
-     * Draft-then-commit as one thunk: the title model is asked (through the
-     * same request and the same subject-reading the `turn`-mode settle uses,
-     * with the last user prompt as the context line), and whatever comes
-     * back — usable, unparseable, or an exception — the commit still lands,
-     * with the model's subject when there is one and a plain
-     * {@see CommitMessageWriter::fallback()} subject when there is not. A
-     * title model that failed is no reason to leave the tree uncommitted.
-     *
-     * @param list<Message> $history
-     * @return \Closure(): PromiseInterface<Msg>
-     */
+ * Draft-then-commit as one thunk: the title model is asked (through the
+ * same request and the same subject-reading the `turn`-mode settle uses,
+ * with the last user prompt as the context line), and whatever comes
+ * back — usable, unparseable, or an exception — the commit still lands,
+ * with the model's subject when there is one and a plain
+ * {@see CommitMessageWriter::fallback} subject when there is not. A
+ * title model that failed is no reason to leave the tree uncommitted.
+ *
+ * @param list<Message> $history
+ * @return \Closure: PromiseInterface<Msg>
+ */
     public static function draftThunk(AutoCommitter $committer, ?Backend $titleBackend, array $history, ?string $sessionId): \Closure
     {
         $context = '';
@@ -148,11 +148,11 @@ final class CommitHostCommand implements HostCommand
     }
 
     /**
-     * The commit as one settled DTO: the answer both hosts land, never an
-     * exception. A hook that refused the commit (or a rarer throw from the
-     * collector) arrives as the commit's own reason, one line, untrusted
-     * bytes stripped.
-     */
+ * The commit as one settled DTO: the answer both hosts land, never an
+ * exception. A hook that refused the commit (or a rarer throw from the
+ * collector) arrives as the commit's own reason, one line, untrusted
+ * bytes stripped.
+ */
     private static function settle(AutoCommitter $committer, string $subject, ?Usage $usage, ?string $sessionId): AutoCommittedMsg
     {
         try {
@@ -176,11 +176,11 @@ final class CommitHostCommand implements HostCommand
     }
 
     /**
-     * The row a settled commit lands as on a served host (ISS-097 channel:
-     * describe returns the row, not the text). The failure carries its own
-     * verdict; a success is an ordinary local line naming the commit, its
-     * subject and how many files went in.
-     */
+ * The row a settled commit lands as on a served host (ISS-097 channel:
+ * describe returns the row, not the text). The failure carries its own
+ * verdict; a success is an ordinary local line naming the commit, its
+ * subject and how many files went in.
+ */
     public static function settledRow(mixed $msg): ?Message
     {
         if (!$msg instanceof AutoCommittedMsg) {

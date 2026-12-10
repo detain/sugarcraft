@@ -15,15 +15,15 @@ use SugarCraft\Forms\ItemList\ItemList;
 
 /**
  * One row of the session picker as an {@see Item} for the underlying
- * {@see ItemList} selection model (E744 WS5).
+ * {@see ItemList} selection model ( WS5).
  *
- * The picker paints its own chrome ({@see SessionPicker::render()}) so this
+ * The picker paints its own chrome ({@see SessionPicker::render}) so this
  * row object never reaches the screen — it exists to give the widget a stable
  * item identity per session id. Filtering is the picker's own (`/`, ranked by
  * sugar-fuzzy over title, last prompt, agent, id and branch); the widget's
- * filter path stays disabled, so {@see filterValue()} composes nothing. The
+ * filter path stays disabled, so {@see filterValue} composes nothing. The
  * row text arrives sanitized by
- * {@see \SugarCraft\Code\Chat::sanitizeSessionField()} upstream.
+ * {@see \SugarCraft\Code\Chat::sanitizeSessionField} upstream.
  *
  * Not to be confused with {@see \SugarCraft\Code\Session\SessionRow}, the
  * typed store row the host builds the picker's row arrays from.
@@ -37,8 +37,8 @@ final class SessionRow implements Item
     }
 
     /**
-     * @param array{sessionId: string, sessionName: string} $session a picker row; see {@see SessionPicker}'s `Row` shape
-     */
+ * @param array{sessionId: string, sessionName: string} $session a picker row; see {@see SessionPicker}'s `Row` shape
+ */
     public static function fromSession(array $session): self
     {
         return new self($session['sessionId'], $session['sessionName']);

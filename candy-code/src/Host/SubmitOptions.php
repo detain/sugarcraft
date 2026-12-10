@@ -97,11 +97,10 @@ final class SubmitOptions
         return $this->mutate(['attachments' => array_values($attachments)]);
     }
 
-    /**
-     * A copy whose turn runs under at most $ceiling (C-AGT-2.b): the host's
+    /** * A copy whose turn runs under at most $ceiling : the host's
      * session gate answers `stricterOf` against it for the turn this
      * submission starts. Null — the default — names no ceiling.
-     */
+    */
     public function withModeCeiling(?PermissionMode $ceiling): self
     {
         return $this->mutate(['modeCeiling' => $ceiling]);

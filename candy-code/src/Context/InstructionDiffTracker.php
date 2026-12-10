@@ -10,10 +10,10 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Diff\Diff;
 
 /**
- * Fingerprints the root instruction files — and the `@import` children their
- * expansions inlined, stat-only — at session freeze and reports, each turn,
- * what has changed on disk since then (plan_comparison CTX-3; the child
- * census is C-CTX-1.c).
+  * Fingerprints the root instruction files — and the `@import`
+  * children their expansions inlined, stat-only — at session
+  * freeze and reports, each turn, what has changed on disk since
+  * then (plan_comparison CTX-3; the child census is).
  *
  * WHY THIS EXISTS. The standing instruction slab is a PerSession layer of
  * {@see SessionPromptMemo}: CLAUDE.md / AGENTS.md / personal notes are read
@@ -580,10 +580,10 @@ final class InstructionDiffTracker
     }
 
     /**
-     * C-CTX-2.f: say a newly detected change to the human — one row per
-     * fingerprint, checked against this capture's view AND the loader's
-     * session ledger (see {@see self::$announcedUpdates} for what a
-     * fingerprint is, and for how the said-state crosses a fork).
+      * Say a newly detected change to the human — one row per fingerprint,
+      * checked against this capture's view AND the loader's session ledger
+      * (see {@see self::$announcedUpdates} for what a fingerprint is, and
+      * for how the said-state crosses a fork).
      */
     private function announceUpdate(string $path, ?string $sha, string $reason, int $size): void
     {

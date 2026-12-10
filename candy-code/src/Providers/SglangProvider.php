@@ -2718,7 +2718,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
 
     /**
      * Parses this endpoint's `usage` object into the provider-counted token
-     * BUCKETS (prompt_plan.md P4.S2). The single place this provider reads
+     * BUCKETS (the usage-bucket plan step). The single place this provider reads
      * usage fields, so {@see parseResponse()} and any later carrier agree by
      * construction about what the server actually said.
      *

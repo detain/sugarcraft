@@ -8,7 +8,7 @@ use SugarCraft\Code\Skills\SkillSource;
 
 /**
  * The (tier, source) -> {@see ShellProvenance} table answering "whose shell is
- * this?" for one command row (C-SEC-3, plan_comparison §6). One lookup feeds
+ * this?" for one command row (plan_comparison §6). One lookup feeds
  * both {@see \SugarCraft\Code\Host\TurnController::refuseCommandShell()} and
  * {@see \SugarCraft\Code\Host\TurnController::customCommandMustFork()}, so the
  * refusal and the fork decision can never disagree about a row's provenance.
@@ -22,7 +22,7 @@ use SugarCraft\Code\Skills\SkillSource;
  *    the tier alone would read either as native text this machine chose.
  *    A bundle is a package somebody else packed; its shell forms are refused
  *    whichever directory it landed in.
- * 3. Then the tier decides, and the C-SEC-3.b ruling settles that as the
+ * 3. Then the tier decides, and the per-origin ruling settles that as the
  *    foreign rows' permanent answer: a `~/.claude` row is user tier and
  *    judged as the operator's own, a `<root>/.claude` row is project tier and
  *    judged as the repository's, exactly as it does for
@@ -70,7 +70,7 @@ final class CommandShellPosture
     }
 
     /**
-     * C-SEC-3.b per-origin opt-in: has the operator named this row's origin in
+     * The per-origin opt-in: has the operator named this row's origin in
      * the matching user-tier allow-list, so its shell forms may reach the
      * permission gate instead of being refused by provenance?
      *

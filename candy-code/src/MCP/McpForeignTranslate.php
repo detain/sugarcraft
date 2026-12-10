@@ -91,8 +91,8 @@ final class McpForeignTranslate
     public const CANONICAL_KEY_ORDER = ['type', 'command', 'args', 'url', 'headers', 'env', 'startTimeout', 'path'];
 
     /**
-     * E708 — read one entry's FOREIGN spellings into the shape
-     * {@see McpClient::buildServer()} constructs, before any class is named.
+      * Read one entry's FOREIGN spellings into the shape {@see
+      * McpClient::buildServer} constructs, before any class is named.
      *
      * WHY BEFORE THE MATCH AND NOT INSIDE AN ARM: a real opencode `.mcp.json`
      * block pasted unchanged used to lose its env maps in silence —

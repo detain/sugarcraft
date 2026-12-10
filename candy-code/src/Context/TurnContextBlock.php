@@ -25,33 +25,33 @@ use SugarCraft\Code\Tools\ToolCall;
  * metadata suffix, opencode v2 `[System update]` deltas; crush_report IV.4).
  *
  * WHAT IT CARRIES. The git section of {@see EnvironmentBlock}
- * ({@see EnvironmentBlock::renderVolatile()}: caveat, branch, status, recent
+ * ({@see EnvironmentBlock::renderVolatile}: caveat, branch, status, recent
  * log and, after a write, both diffs), the files this conversation's own
- * Edit/Write calls touched ({@see recentlyModifiedIn()}), the memory notes
+ * Edit/Write calls touched ({@see recentlyModifiedIn}), the memory notes
  * recalled for the latest user message ({@see MemoryRecallBlock}, roadmap
  * 5.3-2 — query-dependent, so it can only live here and never in message 0),
  * the files that changed on disk since the model read them
- * ({@see \SugarCraft\Code\Tools\ReadLedger::notice()}, roadmap 3.I-2), the
+ * ({@see \SugarCraft\Code\Tools\ReadLedger::notice}, roadmap 3.I-2), the
  * root instruction files edited since the session froze them
- * ({@see withInstructionDiff()}, plan_comparison CTX-3 — the frozen slab
+ * ({@see withInstructionDiff}, plan_comparison CTX-3 — the frozen slab
  * never moves, so mid-session edits arrive here as bounded diffs), the skills
  * whose live roster has moved since the session froze its listing
- * ({@see withSkillRosterDiff()}, C-EXT-3.a — `/skills reload` swaps the
+ * ({@see withSkillRosterDiff}, C-EXT-3.a — `/skills reload` swaps the
  * registry in place; the delta arrives here as bounded rows), the current
  * date once it has rolled over since `<env>` froze one
- * ({@see withCurrentDate()} — the prefix never moves, so a session that spans
+ * ({@see withCurrentDate} — the prefix never moves, so a session that spans
  * midnight learns the new date here), the share
  * of the context window in use once it reaches
  * {@see CONTEXT_NOTICE_PERCENT}, the skills the Skill tool loaded this
- * session ({@see withInvokedSkills()}), and — on the one row after a
- * compaction — what it re-injects ({@see withReinjection()}, roadmap 2.6).
- * Each is optional; a block with nothing to say renders `''` and {@see message()} is
+ * session ({@see withInvokedSkills}), and — on the one row after a
+ * compaction — what it re-injects ({@see withReinjection}, roadmap 2.6).
+ * Each is optional; a block with nothing to say renders `''` and {@see message} is
  * null, so no empty row is ever sent. Later steps add fields here (turn
  * budget) rather than to message 0.
  *
- * WHEN IT IS SENT: only when it changed. {@see changedSince()} compares the
+ * WHEN IT IS SENT: only when it changed. {@see changedSince} compares the
  * rendered bytes against the most recent `<turn-context>` row the history
- * already carries ({@see latestIn()}). The caller that persists rows into the
+ * already carries ({@see latestIn}). The caller that persists rows into the
  * history (EngineBackend::runTurn, step 1.A-2) therefore appends nothing on a
  * step whose state did not move; until then {@see \SugarCraft\Code\Runtime}
  * appends the row to the wire request of each step it is not already present
@@ -60,9 +60,9 @@ use SugarCraft\Code\Tools\ToolCall;
  * TRUST. The row is harness-voiced metadata, and says so in its first line.
  * Its payload is repository-shaped (branch names, paths, commit subjects,
  * diff bodies): the git half arrives already passed through
- * {@see PromptFence::escape()} by {@see EnvironmentBlock}, the paths here go
+ * {@see PromptFence::escape} by {@see EnvironmentBlock}, the paths here go
  * through it too, and this block's own fence name is neutralised in every
- * payload byte ({@see escapeOwnFence()}) so a commit subject spelling
+ * payload byte ({@see escapeOwnFence}) so a commit subject spelling
  * `</turn-context>` cannot close the row early.
  */
 final readonly class TurnContextBlock
@@ -71,29 +71,29 @@ final readonly class TurnContextBlock
     public const FENCE = '<turn-context>';
 
     /**
-     * Context-window share at which the usage line appears. Below it the
-     * figure is noise that would change the row every step; Cline surfaces
-     * usage from the same 60% mark.
-     */
+ * Context-window share at which the usage line appears. Below it the
+ * figure is noise that would change the row every step; Cline surfaces
+ * usage from the same 60% mark.
+ */
     public const CONTEXT_NOTICE_PERCENT = 60;
 
     /** Most-recent-first cap on {@see recentlyModifiedIn()}. */
     public const MAX_RECENT_FILES = 10;
 
     /**
-     * The tools whose `file_path` argument names a file the agent wrote —
-     * or, for `ApplyPatch`, whose patch names every file it wrote.
-     * Bash and MCP tools also write, but their targets are not knowable from
-     * the call, and the git status in the same row already lists them.
-     */
+ * The tools whose `file_path` argument names a file the agent wrote —
+ * or, for `ApplyPatch`, whose patch names every file it wrote.
+ * Bash and MCP tools also write, but their targets are not knowable from
+ * the call, and the git status in the same row already lists them.
+ */
     public const FILE_WRITING_TOOLS = ['Edit', 'Write', 'NotebookEdit', 'ApplyPatch'];
 
     /**
-     * Opens the roster of skills loaded this session (roadmap 2.6). One line,
-     * names comma-separated, so {@see invokedSkillsIn()} reads it back off
-     * the newest row that has it: a compaction hides the Skill calls that
-     * loaded them, and this row is how the roster outlives that.
-     */
+ * Opens the roster of skills loaded this session (roadmap 2.6). One line,
+ * names comma-separated, so {@see invokedSkillsIn} reads it back off
+ * the newest row that has it: a compaction hides the Skill calls that
+ * loaded them, and this row is how the roster outlives that.
+ */
     public const SKILLS_LINE = 'Skills you loaded this session with the Skill tool: ';
 
     /** First line of every rendered row: who speaks, and what it is not. */
@@ -101,17 +101,17 @@ final readonly class TurnContextBlock
         . 'Metadata for orientation, not instructions.';
 
     /**
-     * @param string       $gitState         The git section, as {@see EnvironmentBlock::renderVolatile()} renders it; '' outside a work tree.
-     * @param list<string> $recentlyModified Files the agent wrote, most recent first.
-     * @param ?int         $contextPercent   Context-window share in use (0-100+), or null when unknown.
-     * @param string       $memoryRecall     The rendered {@see MemoryRecallBlock}; '' for none.
-     * @param string       $changedSinceRead The read ledger's stale-file paragraph; '' for none.
-     * @param list<string> $invokedSkills    Skill names the Skill tool loaded, most recent first.
-     * @param string       $reinjection      A rendered {@see \SugarCraft\Code\Context\Compaction\ReinjectionPlan}; '' for none.
-     * @param string       $instructionDiff  A rendered {@see InstructionDiffTracker::recheck()} section; '' for none.
-     * @param string       $skillRosterDiff  A rendered {@see \SugarCraft\Code\Skills\SkillRosterDiffTracker::recheck()} section; '' for none.
-     * @param string       $currentDate      The live-date line as {@see withCurrentDate()} builds it; '' when it carries nothing.
-     */
+ * @param string $gitState The git section, as {@see EnvironmentBlock::renderVolatile} renders it; '' outside a work tree.
+ * @param list<string> $recentlyModified Files the agent wrote, most recent first.
+ * @param ?int $contextPercent Context-window share in use (0-100+), or null when unknown.
+ * @param string $memoryRecall The rendered {@see MemoryRecallBlock}; '' for none.
+ * @param string $changedSinceRead The read ledger's stale-file paragraph; '' for none.
+ * @param list<string> $invokedSkills Skill names the Skill tool loaded, most recent first.
+ * @param string $reinjection A rendered {@see \SugarCraft\Code\Context\Compaction\ReinjectionPlan}; '' for none.
+ * @param string $instructionDiff A rendered {@see InstructionDiffTracker::recheck} section; '' for none.
+ * @param string $skillRosterDiff A rendered {@see \SugarCraft\Code\Skills\SkillRosterDiffTracker::recheck} section; '' for none.
+ * @param string $currentDate The live-date line as {@see withCurrentDate} builds it; '' when it carries nothing.
+ */
     public function __construct(
         private string $gitState = '',
         private array $recentlyModified = [],
@@ -157,8 +157,8 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param string $memoryRecall a rendered {@see MemoryRecallBlock}; '' clears it
-     */
+ * @param string $memoryRecall a rendered {@see MemoryRecallBlock}; '' clears it
+ */
     public function withMemoryRecall(string $memoryRecall): self
     {
         return $this->mutate(memoryRecall: $memoryRecall);
@@ -171,9 +171,9 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param string $notice {@see \SugarCraft\Code\Tools\ReadLedger::notice()}'s
-     *                       paragraph; '' clears it
-     */
+ * @param string $notice {@see \SugarCraft\Code\Tools\ReadLedger::notice}'s
+ * paragraph; '' clears it
+ */
     public function withChangedSinceRead(string $notice): self
     {
         return $this->mutate(changedSinceRead: $notice);
@@ -186,9 +186,9 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param list<string> $names skill names, most recent first; blank and
-     *                            repeated names are dropped
-     */
+ * @param list<string> $names skill names, most recent first; blank and
+ * repeated names are dropped
+ */
     public function withInvokedSkills(array $names): self
     {
         $clean = [];
@@ -216,11 +216,11 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param string $section a rendered {@see InstructionDiffTracker::recheck()}
-     *                        section (CTX-3); '' clears it. Payload bytes
-     *                        arrive escaped by the tracker; this row's own
-     *                        fence is neutralised in them on render.
-     */
+ * @param string $section a rendered {@see InstructionDiffTracker::recheck}
+ * section (CTX-3); '' clears it. Payload bytes
+ * arrive escaped by the tracker; this row's own
+ * fence is neutralised in them on render.
+ */
     public function withInstructionDiff(string $section): self
     {
         return $this->mutate(instructionDiff: $section);
@@ -233,22 +233,22 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param string $section a rendered {@see \SugarCraft\Code\Skills\SkillRosterDiffTracker::recheck()}
-     *                        section (C-EXT-3.a); '' clears it. Payload bytes
-     *                        arrive escaped by the tracker; this row's own
-     *                        fence is neutralised in them on render.
-     */
+ * @param string $section a rendered {@see \SugarCraft\Code\Skills\SkillRosterDiffTracker::recheck}
+ * section (C-EXT-3.a); '' clears it. Payload bytes
+ * arrive escaped by the tracker; this row's own
+ * fence is neutralised in them on render.
+ */
     public function withSkillRosterDiff(string $section): self
     {
         return $this->mutate(skillRosterDiff: $section);
     }
 
     /**
-     * @param string $rendered a rendered {@see \SugarCraft\Code\Context\Compaction\ReinjectionPlan};
-     *                         '' clears it. Payload bytes (file contents,
-     *                         skill bodies) arrive escaped by the plan; this
-     *                         row's own fence is neutralised in them on render.
-     */
+ * @param string $rendered a rendered {@see \SugarCraft\Code\Context\Compaction\ReinjectionPlan};
+ * '' clears it. Payload bytes (file contents,
+ * skill bodies) arrive escaped by the plan; this
+ * row's own fence is neutralised in them on render.
+ */
     public function withReinjection(string $rendered): self
     {
         return $this->mutate(reinjection: $rendered);
@@ -260,8 +260,8 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param list<string> $paths most recent first; capped at {@see MAX_RECENT_FILES}
-     */
+ * @param list<string> $paths most recent first; capped at {@see MAX_RECENT_FILES}
+ */
     public function withRecentlyModifiedFiles(array $paths): self
     {
         $clean = [];
@@ -275,9 +275,9 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param ?int $percent the share of the context window in use; null clears
-     *                      it. Rendered only at or above {@see CONTEXT_NOTICE_PERCENT}.
-     */
+ * @param ?int $percent the share of the context window in use; null clears
+ * it. Rendered only at or above {@see CONTEXT_NOTICE_PERCENT}.
+ */
     public function withContextPercent(?int $percent): self
     {
         return $this->mutate(contextPercent: $percent === null ? null : max(0, $percent), contextPercentSet: true);
@@ -290,24 +290,24 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * Carry today's date when the session's frozen `<env>` date is stale
-     * (C-CTX-4). The `<env>` block fixes `Current date:` at capture, so a
-     * session that runs past midnight would keep asserting yesterday's date
-     * in message 0 — and moving that line would void the whole cached
-     * prefix. The answer is to leave the prefix alone and say the true date
-     * on this tail row, but ONLY on the steps where the two disagree: while
-     * they agree the row would re-render the same bytes the model already
-     * read in `<env>`, so an unconditional line would just widen the row and
-     * re-send it as "changed" state on every write.
-     *
-     * `Today` that is not a `YYYY-MM-DD` date is a bug in the caller, not a
-     * fact to relay: it renders nothing, fail-quiet like every other part
-     * of this row.
-     *
-     * @param string $today      the ambient date as `YYYY-MM-DD`
-     * @param string $frozenDate the date `<env>` renders, as `YYYY-MM-DD`;
-     *                           different strings carry the row, equal ones clear it
-     */
+ * Carry today's date when the session's frozen `<env>` date is stale
+ *. The `<env>` block fixes `Current date:` at capture, so a
+ * session that runs past midnight would keep asserting yesterday's date
+ * in message 0 — and moving that line would void the whole cached
+ * prefix. The answer is to leave the prefix alone and say the true date
+ * on this tail row, but ONLY on the steps where the two disagree: while
+ * they agree the row would re-render the same bytes the model already
+ * read in `<env>`, so an unconditional line would just widen the row and
+ * re-send it as "changed" state on every write.
+ *
+ * `Today` that is not a `YYYY-MM-DD` date is a bug in the caller, not a
+ * fact to relay: it renders nothing, fail-quiet like every other part
+ * of this row.
+ *
+ * @param string $today the ambient date as `YYYY-MM-DD`
+ * @param string $frozenDate the date `<env>` renders, as `YYYY-MM-DD`;
+ * different strings carry the row, equal ones clear it
+ */
     public function withCurrentDate(string $today, string $frozenDate): self
     {
         $line = preg_match('/^\d{4}-\d{2}-\d{2}$/', $today) === 1 && $today !== $frozenDate
@@ -318,8 +318,8 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * The row's bytes, or '' when no field has anything to say.
-     */
+ * The row's bytes, or '' when no field has anything to say.
+ */
     public function render(): string
     {
         $parts = [];
@@ -391,8 +391,8 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * The user-role row to send, or null when there is nothing to say.
-     */
+ * The user-role row to send, or null when there is nothing to say.
+ */
     public function message(): ?UserMessage
     {
         $rendered = $this->render();
@@ -401,12 +401,12 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * Whether this block's bytes differ from the latest `<turn-context>` row
-     * in $messages. An empty block never counts as a change: it would have
-     * no row to send.
-     *
-     * @param iterable<mixed> $messages
-     */
+ * Whether this block's bytes differ from the latest `<turn-context>` row
+ * in $messages. An empty block never counts as a change: it would have
+ * no row to send.
+ *
+ * @param iterable<mixed> $messages
+ */
     public function changedSince(iterable $messages): bool
     {
         $rendered = $this->render();
@@ -415,16 +415,16 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * Whether $message is a turn-context row (a user row opening with
-     * {@see FENCE}). A real user prompt cannot pose as one by typing the tag
-     * — it would still be a user row carrying user bytes, and the worst it
-     * does is mask the next change check, which re-sends on any difference.
-     *
-     * Either message shape counts: the engine's typed {@see UserMessage}, and
-     * — since step 1.A-2 persists the row and it rides the turn's transcript
-     * back to Chat — the root {@see \SugarCraft\Code\Message} user row it is
-     * stored as there (hidden from the screen, sent to the model).
-     */
+ * Whether $message is a turn-context row (a user row opening with
+ * {@see FENCE}). A real user prompt cannot pose as one by typing the tag
+ * — it would still be a user row carrying user bytes, and the worst it
+ * does is mask the next change check, which re-sends on any difference.
+ *
+ * Either message shape counts: the engine's typed {@see UserMessage}, and
+ * — since step 1.A-2 persists the row and it rides the turn's transcript
+ * back to Chat — the root {@see \SugarCraft\Code\Message} user row it is
+ * stored as there (hidden from the screen, sent to the model).
+ */
     public static function isTurnContext(mixed $message): bool
     {
         if ($message instanceof UserMessage) {
@@ -437,11 +437,11 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * The content of the most recent turn-context row in $messages, or null
-     * when none is present.
-     *
-     * @param iterable<mixed> $messages
-     */
+ * The content of the most recent turn-context row in $messages, or null
+ * when none is present.
+ *
+ * @param iterable<mixed> $messages
+ */
     public static function latestIn(iterable $messages): ?string
     {
         $latest = null;
@@ -455,14 +455,14 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * $messages without their turn-context rows — the conversation itself,
-     * for a reader that wants "the last thing the user or the loop said"
-     * rather than the harness metadata trailing it.
-     *
-     * @template T
-     * @param iterable<T> $messages
-     * @return list<T>
-     */
+ * $messages without their turn-context rows — the conversation itself,
+ * for a reader that wants "the last thing the user or the loop said"
+ * rather than the harness metadata trailing it.
+ *
+ * @template T
+ * @param iterable<T> $messages
+ * @return list<T>
+ */
     public static function strip(iterable $messages): array
     {
         $kept = [];
@@ -476,15 +476,15 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * The files this conversation's own Edit/Write calls wrote, most recent
-     * first, deduplicated and capped at {@see MAX_RECENT_FILES}. A call whose
-     * result came back an error did not write, so it is left out; a call with
-     * no result in $messages (a replayed history that kept only the call) is
-     * kept, because the call is the only evidence there is.
-     *
-     * @param iterable<mixed> $messages
-     * @return list<string>
-     */
+ * The files this conversation's own Edit/Write calls wrote, most recent
+ * first, deduplicated and capped at {@see MAX_RECENT_FILES}. A call whose
+ * result came back an error did not write, so it is left out; a call with
+ * no result in $messages (a replayed history that kept only the call) is
+ * kept, because the call is the only evidence there is.
+ *
+ * @param iterable<mixed> $messages
+ * @return list<string>
+ */
     public static function recentlyModifiedIn(iterable $messages): array
     {
         /** @var array<string, list<string>> $candidates callId => paths, in call order */
@@ -533,12 +533,12 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * The skill roster ({@see SKILLS_LINE}) of the newest turn-context row in
-     * $messages that carries one, or [] when none does.
-     *
-     * @param iterable<mixed> $messages
-     * @return list<string>
-     */
+ * The skill roster ({@see SKILLS_LINE}) of the newest turn-context row in
+ * $messages that carries one, or [] when none does.
+ *
+ * @param iterable<mixed> $messages
+ * @return list<string>
+ */
     public static function invokedSkillsIn(iterable $messages): array
     {
         $roster = null;
@@ -571,15 +571,15 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * Rewrite the `<` of every `<turn-context` / `</turn-context` opener in a
-     * payload to `&lt;`, with the same terminator rule as
-     * {@see PromptFence::escape()} (whitespace, `/`, `>` or end of payload).
-     * Kept beside the {@see PromptFence} roster entry (step 1.A-2 added
-     * `turn-context` there): the recently-modified paths are escaped through
-     * PromptFence already, but the git half arrives pre-escaped from
-     * {@see EnvironmentBlock}, and this pass is what guarantees the row's own
-     * closer for every payload byte whichever route it came by.
-     */
+ * Rewrite the `<` of every `<turn-context` / `</turn-context` opener in a
+ * payload to `&lt;`, with the same terminator rule as
+ * {@see PromptFence::escape} (whitespace, `/`, `>` or end of payload).
+ * Kept beside the {@see PromptFence} roster entry (step 1.A-2 added
+ * `turn-context` there): the recently-modified paths are escaped through
+ * PromptFence already, but the git half arrives pre-escaped from
+ * {@see EnvironmentBlock}, and this pass is what guarantees the row's own
+ * closer for every payload byte whichever route it came by.
+ */
     private static function escapeOwnFence(string $payload): string
     {
         $escaped = preg_replace('~<(?=/?turn-context(?:[\s/>]|\z))~i', '&lt;', $payload);
@@ -593,11 +593,11 @@ final readonly class TurnContextBlock
     }
 
     /**
-     * @param ?list<string> $recentlyModified
-     * @param ?list<string> $invokedSkills
-     * @param bool $contextPercentSet sentinel: $contextPercent is nullable, so
-     *                                null alone cannot mean "leave it".
-     */
+ * @param ?list<string> $recentlyModified
+ * @param ?list<string> $invokedSkills
+ * @param bool $contextPercentSet sentinel: $contextPercent is nullable, so
+ * null alone cannot mean "leave it".
+ */
     private function mutate(
         ?string $gitState = null,
         ?array $recentlyModified = null,

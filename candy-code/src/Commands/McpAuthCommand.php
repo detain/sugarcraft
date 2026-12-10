@@ -420,16 +420,16 @@ final class McpAuthCommand
     }
 
     /**
-     * E701: this class's `login` arm GUIDES and never runs — kept true by
-     * construction. The MCP-5 follow-up moved the DOING one layer up, not
-     * into here: Chat intercepts `login <server>` before the host command
-     * and forks the CLI's own loopback flow as a background child
-     * ({@see \SugarCraft\Code\Support\McpLoginFork}), so the TUI never
-     * blocks on the browser leg and this method is reached only for the
-     * bare `login` guide (no server named). This class still binds no
-     * socket and runs no flow, so the E701 byte-pins hold: a blocking
-     * loop here would freeze the renderer the human needs in order to
-     * copy the URL at all.
+      * This class's `login` arm GUIDES and never runs — kept true by
+      * construction. The MCP-5 follow-up moved the DOING one layer up,
+      * not into here: Chat intercepts `login <server>` before the host
+      * command and forks the CLI's own loopback flow as a background
+      * child ({@see \SugarCraft\Code\Support\McpLoginFork}), so the TUI
+      * never blocks on the browser leg and this method is reached only
+      * for the bare `login` guide (no server named). This class still
+      * binds no socket and runs no flow, so the byte-pins hold: a
+      * blocking loop here would freeze the renderer the human needs in
+      * order to copy the URL at all.
      */
     private function printLoginGuidance(): int
     {
@@ -439,11 +439,11 @@ final class McpAuthCommand
     }
 
     /**
-     * E689 glue: the `/mcp` list arm opens with the live project-inventory
-     * panel (what `.mcp.json` declares and whether launch may run it), then
-     * falls through to the auth-credentials table exactly as before. One
-     * discovery path — {@see \SugarCraft\Code\Cli\Bootstrap::mcpServerInventory()}
-     * — so the panel and `candy-code mcp --json` can never disagree.
+      * Glue: the `/mcp` list arm opens with the live project-inventory panel (what
+      * `.mcp.json` declares and whether launch may run it), then falls through to
+      * the auth-credentials table exactly as before. One discovery path — {@see
+      * \SugarCraft\Code\Cli\Bootstrap::mcpServerInventory} — so the panel and
+      * `candy-code mcp --json` can never disagree.
      */
     private function listWithProjectPanel(Chat|CommandContext $chat, int $paneWidth): int
     {

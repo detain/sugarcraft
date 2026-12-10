@@ -328,14 +328,13 @@ final class ContextCompactor
      */
     private const INTRA_EXCHANGE_MIN_BUDGET_TOKENS = 256;
 
-    /**
-     * Truncate every individual MESSAGE that alone reaches the blocking tier, in
+    /** * Truncate every individual MESSAGE that alone reaches the blocking tier, in
      * place, so a conversation carrying one stops being un-sendable
-     * (prompt_plan.md P4.S4, backlog §12.2 E18). The unit is the message, not
+     * (prompt_plan.md P4.S4, backlog §12.2). The unit is the message, not
      * the exchange: both halves of one oversized exchange are truncated when
      * each alone reaches the tier, and several exchanges can each contribute an
      * oversized message sharing the remaining budget. The METHOD NAME says
-     * "exchange" because the overflow this tier exists for — §12.2 E18's single
+     * "exchange" because the overflow this tier exists for — §12.2 the single
      * un-sendable exchange — usually contributes exactly one; what it counts
      * and trims is messages, and the notice the caller writes says so.
      *
@@ -387,7 +386,7 @@ final class ContextCompactor
      *         keep its head-and-marker promise is refused, not attempted);
      *         otherwise with every oversized message truncated to an equal
      *         share of the space left under it.
-     */
+    */
     public function truncateOversizedExchange(array $messages, int $tokenLimit): array
     {
         if ($tokenLimit <= 0) {
@@ -1498,19 +1497,19 @@ final class ContextCompactor
     private const CONTEXT_REMINDER_PREFIX = 'Heads up: this conversation has grown to ~';
 
     /**
-     * Whether a row about to be written into the compacted history IS the app's
-     * regenerated token-count notice: the same two halves as
-     * {@see \SugarCraft\Code\Chat::isContextReminder()} — role AND prefix, both
-     * required — applied to the wire arrays this class works on, and deliberately
-     * not a wider net, so a user quoting the notice back stays their own text and
-     * rides into a summary like any other row. The decline belongs HERE rather than
-     * in the 120-character clip because the notice is appended afresh on every
-     * dispatch, so any carry of its bytes is an older figure wearing a `[summary] `
-     * label and clipping it harder only shortens the stale number — E38 in one
-     * clause. `Chat` declines the same row at carry time out of the transcript
-     * ({@see \SugarCraft\Code\Chat::priorSummariesFromHistory()}, ruling R-D); that
-     * decline keeps its job for rows transcripts written before this step still
-     * carry, and neither site widens the other's predicate.
+      * Whether a row about to be written into the compacted history IS the app's
+      * regenerated token-count notice: the same two halves as {@see
+      * \SugarCraft\Code\Chat::isContextReminder} — role AND prefix, both required —
+      * applied to the wire arrays this class works on, and deliberately not a wider
+      * net, so a user quoting the notice back stays their own text and rides into a
+      * summary like any other row. The decline belongs HERE rather than in the
+      * 120-character clip because the notice is appended afresh on every dispatch, so
+      * any carry of its bytes is an older figure wearing a `[summary] ` label and
+      * clipping it harder only shortens the stale number — in one clause. `Chat`
+      * declines the same row at carry time out of the transcript ({@see
+      * \SugarCraft\Code\Chat::priorSummariesFromHistory}, ruling R-D); that decline
+      * keeps its job for rows transcripts written before this step still carry, and
+      * neither site widens the other's predicate.
      */
     private static function isRegeneratedReminderRow(string $role, string $content): bool
     {

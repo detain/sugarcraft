@@ -20,31 +20,31 @@ use function React\Promise\resolve;
  * — `off` (the default), `turn` or `edit` — commits what candy-code changed,
  * and `/undo` reverts such a commit under Aider's refusals.
  *
- *  - `turn`: when a turn settles, every file changed since the checkpoint
- *    taken before its prompt is committed in one commit, with a
- *    Conventional-Commits subject from the cheap title model
- *    ({@see CommitMessageWriter}). Driven by {@see \SugarCraft\Code\Chat}.
- *  - `edit`: each `Write`/`Edit` is committed as it lands, with the call's
- *    own `description` as the subject
- *    ({@see \SugarCraft\Code\Hooks\BuiltIn\AutoCommitHook}).
+ * - `turn`: when a turn settles, every file changed since the checkpoint
+ * taken before its prompt is committed in one commit, with a
+ * Conventional-Commits subject from the cheap title model
+ * ({@see CommitMessageWriter}). Driven by {@see \SugarCraft\Code\Chat}.
+ * - `edit`: each `Write`/`Edit` is committed as it lands, with the call's
+ * own `description` as the subject
+ * ({@see \SugarCraft\Code\Hooks\BuiltIn\AutoCommitHook}).
  *
  * WHAT IS NEVER DONE, and why each is a rule here rather than a default:
  *
- *  - NEVER `--no-verify`. Aider skips the user's pre-commit hooks by default;
- *    that is the one part of its loop not copied. Every commit here runs the
- *    repository's own hooks — {@see GitRunner} pins `core.hooksPath` to
- *    `/dev/null` for its private plumbing, so a commit names the hooks
- *    directory the user's own configuration resolves to ({@see hooksPath()}).
- *    A hook that rejects the commit fails it, and the edit stays uncommitted.
- *  - NEVER MIXES THE USER'S WORK WITH THE MODEL'S. A file the user had
- *    already changed before the turn is first committed as it was then, in its
- *    own commit ({@see SNAPSHOT_SUBJECT}), and the model's change goes on top
- *    — Aider's "dirty commit", which is what lets `/undo` take back exactly the
- *    model's part. What the user had is read from the workspace checkpoint
- *    taken before the prompt (step 3.A-1); with no checkpoint to read it from,
- *    a file with changes is NOT committed at all rather than committed mixed.
- *  - NEVER COMMITS WHAT THE USER STAGED ELSEWHERE. Commits are pathspec-limited
- *    to the files candy-code changed; the rest of the index is left as it was.
+ * - NEVER `--no-verify`. Aider skips the user's pre-commit hooks by default;
+ * that is the one part of its loop not copied. Every commit here runs the
+ * repository's own hooks — {@see GitRunner} pins `core.hooksPath` to
+ * `/dev/null` for its private plumbing, so a commit names the hooks
+ * directory the user's own configuration resolves to ({@see hooksPath}).
+ * A hook that rejects the commit fails it, and the edit stays uncommitted.
+ * - NEVER MIXES THE USER'S WORK WITH THE MODEL'S. A file the user had
+ * already changed before the turn is first committed as it was then, in its
+ * own commit ({@see SNAPSHOT_SUBJECT}), and the model's change goes on top
+ * — Aider's "dirty commit", which is what lets `/undo` take back exactly the
+ * model's part. What the user had is read from the workspace checkpoint
+ * taken before the prompt (step 3.A-1); with no checkpoint to read it from,
+ * a file with changes is NOT committed at all rather than committed mixed.
+ * - NEVER COMMITS WHAT THE USER STAGED ELSEWHERE. Commits are pathspec-limited
+ * to the files candy-code changed; the rest of the index is left as it was.
  *
  * Authorship: the commit's author is the user (`user.name`/`user.email`), and
  * the trailer is the `attribution.commit` setting (step 0.3) or, unset,
@@ -114,10 +114,10 @@ final class AutoCommitter
     }
 
     /**
-     * The trailer for the `attribution` setting: its `commit` string when it
-     * names one, none when it is set to the empty string, else
-     * {@see DEFAULT_TRAILER}.
-     */
+ * The trailer for the `attribution` setting: its `commit` string when it
+ * names one, none when it is set to the empty string, else
+ * {@see DEFAULT_TRAILER}.
+ */
     public static function trailerFor(mixed $attribution): string
     {
         if (\is_array($attribution) && \array_key_exists('commit', $attribution) && \is_string($attribution['commit'])) {
@@ -128,27 +128,27 @@ final class AutoCommitter
     }
 
     /**
-     * The after-settle call for `turn` mode (C-CTX-2.b), decided from what any
-     * settle already knows — no Chat state, no terminal — so every host
-     * commits a settled turn by this one rule. It is the scheduling half of
-     * what {@see \SugarCraft\Code\Chat::scheduleAutoCommit()} does today,
-     * returned as a raw factory instead of a `Cmd`: the host wraps it in its
-     * own machinery (`Cmd::promise` for the TUI, a loop task for a server).
-     *
-     * The factory is null unless `autoCommit` is `turn`, the session has a
-     * store and a project root, and the latest checkpoint for the session
-     * carries a captured workspace to tell the turn's changes from what was
-     * there already. Otherwise it prepares the changed files inside the
-     * factory — never here — asks the cheap title model for a subject when
-     * one is reachable under the spend cap, and resolves to an
-     * {@see AutoCommittedMsg} (or to null when the checkpoint's files turn
-     * out unchanged).
-     *
-     * @param array<string, mixed> $userConfig the merged user settings
-     * @param list<Message> $history the transcript the commit follows
-     *
-     * @return (\Closure(): PromiseInterface)|null
-     */
+ * The after-settle call for `turn` mode, decided from what any
+ * settle already knows — no Chat state, no terminal — so every host
+ * commits a settled turn by this one rule. It is the scheduling half of
+ * what {@see \SugarCraft\Code\Chat::scheduleAutoCommit} does today,
+ * returned as a raw factory instead of a `Cmd`: the host wraps it in its
+ * own machinery (`Cmd::promise` for the TUI, a loop task for a server).
+ *
+ * The factory is null unless `autoCommit` is `turn`, the session has a
+ * store and a project root, and the latest checkpoint for the session
+ * carries a captured workspace to tell the turn's changes from what was
+ * there already. Otherwise it prepares the changed files inside the
+ * factory — never here — asks the cheap title model for a subject when
+ * one is reachable under the spend cap, and resolves to an
+ * {@see AutoCommittedMsg} (or to null when the checkpoint's files turn
+ * out unchanged).
+ *
+ * @param array<string, mixed> $userConfig the merged user settings
+ * @param list<Message> $history the transcript the commit follows
+ *
+ * @return (\Closure: PromiseInterface)|null
+ */
     public static function turnCall(
         array $userConfig,
         SessionStore|EnhancedSessionStore|null $sessionStore,
@@ -229,13 +229,13 @@ final class AutoCommitter
     }
 
     /**
-     * The workspace outcome a decoded checkpoint state carries, if any — the
-     * plain reader the store's checkpoint rows use (the same shape
-     * {@see \SugarCraft\Code\Host\Commands\Checkpoints::checkpointWorkspace()}
-     * reads, kept package-local so `Workspace` does not reach into `Host`).
-     *
-     * @return array<string, mixed>|null
-     */
+ * The workspace outcome a decoded checkpoint state carries, if any — the
+ * plain reader the store's checkpoint rows use (the same shape
+ * {@see \SugarCraft\Code\Host\Commands\Checkpoints::checkpointWorkspace}
+ * reads, kept package-local so `Workspace` does not reach into `Host`).
+ *
+ * @return array<string, mixed>|null
+ */
     private static function checkpointWorkspace(mixed $state): ?array
     {
         if (!\is_array($state)) {
@@ -263,9 +263,9 @@ final class AutoCommitter
     }
 
     /**
-     * The repository's top level, or null when $root is not inside a git work
-     * tree (or git is not installed).
-     */
+ * The repository's top level, or null when $root is not inside a git work
+ * tree (or git is not installed).
+ */
     public function topLevel(): ?string
     {
         if (!GitRunner::available()) {
@@ -281,14 +281,14 @@ final class AutoCommitter
     // -------------------------------------------------------------------------
 
     /**
-     * Ready a `turn`-mode commit: the files changed since the checkpoint
-     * $workspace recorded (still differing from HEAD), with the user's own
-     * earlier changes to them already committed first. Null when nothing is
-     * left to commit; a string says why nothing can be.
-     *
-     * @param array<string, mixed> $workspace
-     * @return array{paths: list<string>, diff: string, snapshot: ?string}|string|null
-     */
+ * Ready a `turn`-mode commit: the files changed since the checkpoint
+ * $workspace recorded (still differing from HEAD), with the user's own
+ * earlier changes to them already committed first. Null when nothing is
+ * left to commit; a string says why nothing can be.
+ *
+ * @param array<string, mixed> $workspace
+ * @return array{paths: list<string>, diff: string, snapshot: ?string}|string|null
+ */
     public function prepareTurn(WorkspaceCheckpointer $checkpointer, array $workspace): array|string|null
     {
         if (($workspace['kind'] ?? null) !== 'repo' || !WorkspaceCheckpointer::isCaptured($workspace)) {
@@ -330,20 +330,20 @@ final class AutoCommitter
     // -------------------------------------------------------------------------
 
     /**
-     * Commit the one file an `Edit`/`Write` just changed. Its subject is
-     * $subject applied to the file's path relative to the work tree (see
-     * {@see CommitMessageWriter::fromDescription()}). Null when there is
-     * nothing to commit — not in this work tree (a nested repository's file
-     * included), ignored, or unchanged; otherwise the commit's outcome.
-     *
-     * Which work tree a file belongs to is git's answer, asked from the file's
-     * own directory, not a string compare: a file inside a nested repository
-     * is that repository's, whatever its path looks like.
-     *
-     * @param \Closure(string): string $subject the subject for the file's relative path
-     * @param array<string, mixed>|null $workspace the checkpoint taken before the turn, for the dirty commit
-     * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, snapshot: ?string, reason: string}|null
-     */
+ * Commit the one file an `Edit`/`Write` just changed. Its subject is
+ * $subject applied to the file's path relative to the work tree (see
+ * {@see CommitMessageWriter::fromDescription}). Null when there is
+ * nothing to commit — not in this work tree (a nested repository's file
+ * included), ignored, or unchanged; otherwise the commit's outcome.
+ *
+ * Which work tree a file belongs to is git's answer, asked from the file's
+ * own directory, not a string compare: a file inside a nested repository
+ * is that repository's, whatever its path looks like.
+ *
+ * @param \Closure(string): string $subject the subject for the file's relative path
+ * @param array<string, mixed>|null $workspace the checkpoint taken before the turn, for the dirty commit
+ * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, snapshot: ?string, reason: string}|null
+ */
     public function commitEdit(string $absolutePath, \Closure $subject, ?array $workspace): ?array
     {
         $top = $this->topLevel();
@@ -392,13 +392,13 @@ final class AutoCommitter
     // -------------------------------------------------------------------------
 
     /**
-     * Commit $paths (relative to the top level) as they are in the work tree,
-     * with $subject and the trailer, running the user's hooks. On failure the
-     * paths are unstaged again and the reason is the hook's or git's own words.
-     *
-     * @param list<string> $paths
-     * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, reason: string}
-     */
+ * Commit $paths (relative to the top level) as they are in the work tree,
+ * with $subject and the trailer, running the user's hooks. On failure the
+ * paths are unstaged again and the reason is the hook's or git's own words.
+ *
+ * @param list<string> $paths
+ * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, reason: string}
+ */
     public function commit(array $paths, string $subject, string $kind = 'edit'): array
     {
         $top = $this->topLevel();
@@ -434,16 +434,15 @@ final class AutoCommitter
         return ['ok' => true, 'sha' => $sha, 'subject' => $subject, 'paths' => $paths, 'reason' => ''];
     }
 
-    /**
-     * Every path the work tree changed since HEAD — modified, added, deleted,
-     * renamed (C-AGT-6.a, roadmap GAP-GIT-03, for `/commit`). Unlike
-     * {@see self::dirtyAmong()}, which filters a candidate list, this walks the
-     * whole tree with no pathspec, and it KEEPS a rename's source: `git add -A`
-     * over both sides records the move, while staging only the destination
-     * would split it into an unrelated deletion left behind.
-     *
-     * @return list<string> tree-relative paths, or empty outside a work tree
-     */
+    /** * Every path the work tree changed since HEAD — modified, added, deleted,
+ * renamed ( roadmap, for `/commit`). Unlike
+ * {@see self::dirtyAmong}, which filters a candidate list, this walks the
+ * whole tree with no pathspec, and it KEEPS a rename's source: `git add -A`
+ * over both sides records the move, while staging only the destination
+ * would split it into an unrelated deletion left behind.
+ *
+ * @return list<string> tree-relative paths, or empty outside a work tree
+ */
     public function changedPaths(): array
     {
         $top = $this->topLevel();
@@ -473,12 +472,12 @@ final class AutoCommitter
     }
 
     /**
-     * The bounded diff {@see self::commitAll()} drafts a message from: the same
-     * byte cap the `turn`-mode commit feeds the title model, so a manual
-     * `/commit` asks it with exactly what an automatic one would (C-AGT-6.a).
-     *
-     * @param list<string> $paths
-     */
+ * The bounded diff {@see self::commitAll} drafts a message from: the same
+ * byte cap the `turn`-mode commit feeds the title model, so a manual
+ * `/commit` asks it with exactly what an automatic one would.
+ *
+ * @param list<string> $paths
+ */
     public function draftDiff(array $paths): string
     {
         $top = $this->topLevel();
@@ -487,17 +486,17 @@ final class AutoCommitter
     }
 
     /**
-     * Commit EVERY changed path through the hardened {@see self::commit()}
-     * path, recorded with kind `command` — which is what lets `/undo` revert a
-     * manual `/commit` (C-AGT-6.a, roadmap GAP-GIT-03): `undo()` reverts every
-     * kind but `snapshot`, and the record is session-scoped exactly like the
-     * `turn`-mode commit's, so the session's own `/undo` finds it first.
-     *
-     * The empty tree is refused rather than committed: git would answer with
-     * its own "nothing to commit" exit code; this says it before spawning.
-     *
-     * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, snapshot?: string|null, reason: string}
-     */
+ * Commit EVERY changed path through the hardened {@see self::commit}
+ * path, recorded with kind `command` — which is what lets `/undo` revert a
+ * manual `/commit` ( roadmap): `undo` reverts every
+ * kind but `snapshot`, and the record is session-scoped exactly like the
+ * `turn`-mode commit's, so the session's own `/undo` finds it first.
+ *
+ * The empty tree is refused rather than committed: git would answer with
+ * its own "nothing to commit" exit code; this says it before spawning.
+ *
+ * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, snapshot?: string|null, reason: string}
+ */
     public function commitAll(string $subject): array
     {
         $paths = $this->changedPaths();
@@ -509,16 +508,16 @@ final class AutoCommitter
     }
 
     /**
-     * Aider's dirty commit: of $paths, those the user had changed before the
-     * turn (the checkpoint differs from the HEAD it was taken on) and that no
-     * commit has touched since, committed as the user had them, in a commit of
-     * their own made through a scratch index — the user's real index is not
-     * touched. Null `sha` when there was nothing of the user's to keep apart.
-     *
-     * @param list<string> $paths
-     * @param array<string, mixed> $workspace
-     * @return array{sha: ?string}|string
-     */
+ * Aider's dirty commit: of $paths, those the user had changed before the
+ * turn (the checkpoint differs from the HEAD it was taken on) and that no
+ * commit has touched since, committed as the user had them, in a commit of
+ * their own made through a scratch index — the user's real index is not
+ * touched. Null `sha` when there was nothing of the user's to keep apart.
+ *
+ * @param list<string> $paths
+ * @param array<string, mixed> $workspace
+ * @return array{sha: ?string}|string
+ */
     private function snapshotUserChanges(string $top, array $paths, array $workspace): array|string
     {
         $git = $this->git($top);
@@ -589,18 +588,18 @@ final class AutoCommitter
     }
 
     /**
-     * Revert the last commit if this session made it — Aider's `/undo`:
-     * `git checkout HEAD~1 -- <files>` and `git reset --soft HEAD~1`, so the
-     * files and the index go back and nothing else moves. A snapshot of the
-     * user's own changes is un-committed instead: `reset --soft` then unstage,
-     * so their changes are back where they were — uncommitted, in the files.
-     *
-     * Refused (`refusal` names which) when HEAD is not this session's, is the
-     * root commit or a merge, a file it changed has uncommitted changes now,
-     * a file it changed did not exist before it, or it is already on a remote.
-     *
-     * @return array{ok: bool, refusal: ?string, reason: string, sha: ?string, subject: string, kind: string, files: list<string>}
-     */
+ * Revert the last commit if this session made it — Aider's `/undo`:
+ * `git checkout HEAD~1 -- <files>` and `git reset --soft HEAD~1`, so the
+ * files and the index go back and nothing else moves. A snapshot of the
+ * user's own changes is un-committed instead: `reset --soft` then unstage,
+ * so their changes are back where they were — uncommitted, in the files.
+ *
+ * Refused (`refusal` names which) when HEAD is not this session's, is the
+ * root commit or a merge, a file it changed has uncommitted changes now,
+ * a file it changed did not exist before it, or it is already on a remote.
+ *
+ * @return array{ok: bool, refusal: ?string, reason: string, sha: ?string, subject: string, kind: string, files: list<string>}
+ */
     public function undo(): array
     {
         $top = $this->topLevel();
@@ -682,12 +681,12 @@ final class AutoCommitter
     }
 
     /**
-     * Of $paths, those whose work-tree or index state differs from HEAD, in
-     * $paths' order.
-     *
-     * @param list<string> $paths
-     * @return list<string>
-     */
+ * Of $paths, those whose work-tree or index state differs from HEAD, in
+ * $paths' order.
+ *
+ * @param list<string> $paths
+ * @return list<string>
+ */
     private function dirtyAmong(string $top, array $paths): array
     {
         if ($paths === []) {
@@ -721,11 +720,11 @@ final class AutoCommitter
     }
 
     /**
-     * `mode blob` per path in $treeish, for the $paths it has.
-     *
-     * @param list<string> $paths
-     * @return array<string, string>
-     */
+ * `mode blob` per path in $treeish, for the $paths it has.
+ *
+ * @param list<string> $paths
+ * @return array<string, string>
+ */
     private function entries(GitRunner $git, string $treeish, array $paths): array
     {
         if ($paths === [] || $treeish === '') {
@@ -746,11 +745,11 @@ final class AutoCommitter
     }
 
     /**
-     * The patch of $paths against HEAD for the commit-message model, with the
-     * head of each file git does not track yet (a new file has no patch).
-     *
-     * @param list<string> $paths
-     */
+ * The patch of $paths against HEAD for the commit-message model, with the
+ * head of each file git does not track yet (a new file has no patch).
+ *
+ * @param list<string> $paths
+ */
     private function diff(string $top, array $paths): string
     {
         $git = $this->git($top);
@@ -773,10 +772,10 @@ final class AutoCommitter
     }
 
     /**
-     * The hooks directory the user's own git configuration resolves to — the
-     * last `core.hooksPath` from a config FILE (GitRunner's own command-line
-     * pin is skipped), else `<common git dir>/hooks`.
-     */
+ * The hooks directory the user's own git configuration resolves to — the
+ * last `core.hooksPath` from a config FILE (GitRunner's own command-line
+ * pin is skipped), else `<common git dir>/hooks`.
+ */
     private function hooksPath(GitRunner $git, string $top): string
     {
         $configured = $git->run('config', '--show-origin', '--get-all', 'core.hooksPath');
@@ -801,11 +800,11 @@ final class AutoCommitter
     }
 
     /**
-     * `--author` for the user's configured identity, or nothing when it is
-     * incomplete (git then uses the runner's fixed one).
-     *
-     * @return list<string>
-     */
+ * `--author` for the user's configured identity, or nothing when it is
+ * incomplete (git then uses the runner's fixed one).
+ *
+ * @return list<string>
+ */
     private function authorArgs(GitRunner $git): array
     {
         $name = trim($git->run('config', '--get', 'user.name')['stdout']);
@@ -843,10 +842,10 @@ final class AutoCommitter
     }
 
     /**
-     * This session's commits, sha => record.
-     *
-     * @return array<string, array{kind: string, subject: string}>
-     */
+ * This session's commits, sha => record.
+ *
+ * @return array<string, array{kind: string, subject: string}>
+ */
     private function records(GitRunner $git, string $top): array
     {
         $file = $this->recordFile($git, $top);
@@ -892,26 +891,26 @@ final class AutoCommitter
     }
 
     /**
-     * @param list<string> $paths
-     * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, snapshot: ?string, reason: string}
-     */
+ * @param list<string> $paths
+ * @return array{ok: bool, sha: ?string, subject: string, paths: list<string>, snapshot: ?string, reason: string}
+ */
     private static function failure(array $paths, string $subject, string $reason): array
     {
         return ['ok' => false, 'sha' => null, 'subject' => $subject, 'paths' => $paths, 'snapshot' => null, 'reason' => $reason];
     }
 
     /**
-     * @param list<string> $files
-     * @return array{ok: bool, refusal: ?string, reason: string, sha: ?string, subject: string, kind: string, files: list<string>}
-     */
+ * @param list<string> $files
+ * @return array{ok: bool, refusal: ?string, reason: string, sha: ?string, subject: string, kind: string, files: list<string>}
+ */
     private static function refused(string $refusal, string $reason, ?string $sha = null, string $subject = '', array $files = []): array
     {
         return ['ok' => false, 'refusal' => $refusal, 'reason' => $reason, 'sha' => $sha, 'subject' => $subject, 'kind' => '', 'files' => $files];
     }
 
     /**
-     * @param array<string, mixed> $changes
-     */
+ * @param array<string, mixed> $changes
+ */
     private function mutate(array $changes): self
     {
         return new self(...array_merge(get_object_vars($this), $changes));

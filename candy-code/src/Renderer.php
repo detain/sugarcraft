@@ -904,7 +904,7 @@ final class Renderer
 
     /**
      * Whether a settled tool call's output is shown in full until the user
-     * collapses it: the `expandToolOutput` setting (roadmap N-P4g, default
+     * collapses it: the `expandToolOutput` setting (default
      * off — hide-on-success, §1 E5). {@see Chat::expanded()}
      * then records only the calls that differ from it, so a `false` entry is
      * a call the user closed. Thoughts keep their own collapsed default.
@@ -916,10 +916,10 @@ final class Renderer
 
     /**
      * The expansion default for one row id under the shared fold law
-     * (CC2-CHAT): a thought row is collapsed whatever `expandToolOutput`
-     * says, and so is a memory-recall row (C-CTX-6.e) — the first click on
+     * (the chat-parity rework): a thought row is collapsed whatever `expandToolOutput`
+     * says, and so is a memory-recall row — the first click on
      * one has to close it, like a thought — while a tool call follows the
-     * setting (roadmap N-P4g). Chat's map check answers through this same
+     * setting. Chat's map check answers through this same
      * law ({@see Chat::expandedByDefault()}), so no row kind can drift to a
      * second default.
      */
@@ -2912,12 +2912,12 @@ final class Renderer
     }
 
     /**
-     * C-AGT-4.b: the primary-agent badge, beside the mode badge's slot. A
-     * session switched with `/agent use` or the `chat.agent-cycle` chord
-     * names the preset it is running as — the tools, model and permission
-     * floor that preset narrowed in are otherwise invisible until a refusal
-     * explains them. Absent a choice the row is empty: the plain session
-     * default keeps the bar byte-for-byte what it was.
+      * The primary-agent badge, beside the mode badge's slot. A session
+      * switched with `/agent use` or the `chat.agent-cycle` chord names the
+      * preset it is running as — the tools, model and permission floor that
+      * preset narrowed in are otherwise invisible until a refusal explains
+      * them. Absent a choice the row is empty: the plain session default
+      * keeps the bar byte-for-byte what it was.
      *
      * The forms mirror {@see modeBadge()}'s discipline — the widest of
      * `agent: NAME · ` and the bare `NAME · ` that still leaves the rest of
@@ -5200,8 +5200,8 @@ final class Renderer
     }
 
     /**
-     * The {@see Chat::expanded()} key of a structured memory-recall row
-     * (C-CTX-6.e): derived from the row's sentence and titles, so the same
+     * The {@see Chat::expanded()} key of a structured memory-recall row —
+     * derived from the row's sentence and titles, so the same
      * recall of the same notes keeps its open/closed state across repaints
      * and the row rides the transcript's existing tool-row click
      * affordance — same registry, same key space, no new key binding.
@@ -6482,13 +6482,13 @@ final class Renderer
     }
 
     /**
-     * Paint one diff-body row: the marker column keeps its add/remove/context
-     * colour from {@see styleDiffLine()}, and the text after it is tinted per
-     * token in the file's language (C-TUI-2.c, GAP-UI-04). Token classes map
-     * onto the theme's markdown syntax slots — the same vocabulary code fences
-     * wear — so a diff and the rendered file agree on what a string or a
-     * keyword looks like. With no language (unknown extension, /dev/null, no
-     * file header at all) the row paints exactly as before this feature.
+      * Paint one diff-body row: the marker column keeps its add/remove/context
+      * colour from {@see styleDiffLine}, and the text after it is tinted per token
+      * in the file's language (C-TUI-2.c). Token classes map onto the theme's
+      * markdown syntax slots — the same vocabulary code fences wear — so a diff and
+      * the rendered file agree on what a string or a keyword looks like. With no
+      * language (unknown extension, /dev/null, no file header at all) the row
+      * paints exactly as before this feature.
      */
     private static function renderDiffBody(string $row, Theme $theme, ?string $language, RegexHighlighter $highlighter): string
     {

@@ -292,11 +292,11 @@ final class HookWebhooks
     }
 
     /**
-     * C-AGT-5.d: keep one seen delivery id per hook, freshest last, dropping
-     * the stalest beyond {@see INBOUND_DELIVERY_CAPACITY}. The unset-first is
-     * load-bearing: re-setting an existing key would NOT move its position in
-     * the insertion order, so a replay would freeze an id at the head and the
-     * ring would evict the wrong entry.
+      * Keep one seen delivery id per hook, freshest last, dropping the
+      * stalest beyond {@see INBOUND_DELIVERY_CAPACITY}. The unset-first is
+      * load-bearing: re-setting an existing key would NOT move its position
+      * in the insertion order, so a replay would freeze an id at the head and
+      * the ring would evict the wrong entry.
      */
     private function recordDelivery(string $name, string $id): void
     {

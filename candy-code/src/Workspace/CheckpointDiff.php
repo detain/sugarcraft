@@ -67,10 +67,9 @@ final class CheckpointDiff
         return self::fromTrees(...$trees);
     }
 
-    /**
-     * The diff between TWO snapshots — what changed across the turn that ends
+    /** * The diff between TWO snapshots — what changed across the turn that ends
      * at $newer, the per-turn view the diff review cycles through
-     * (C-TUI-2.d, GAP-GIT-09). Neither side is the work tree, so the answer
+     * (C-TUI-2.d). Neither side is the work tree, so the answer
      * cannot drift while it is being read.
      *
      * Returns the reason there is none to give: a side whose snapshot was
@@ -81,7 +80,7 @@ final class CheckpointDiff
      *
      * @param array<string, mixed> $older the checkpoint on the left
      * @param array<string, mixed> $newer the checkpoint on the right
-     */
+    */
     public static function between(WorkspaceCheckpointer $checkpointer, array $older, array $newer): self|string
     {
         $left = $checkpointer->trees($older);

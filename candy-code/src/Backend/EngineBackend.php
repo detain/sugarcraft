@@ -1594,7 +1594,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-     * The per-dispatch install of E20's mid-turn spend cap: the dollar
+     * The per-dispatch install of the mid-turn spend cap: the dollar
      * ceiling plus the session spend the turn STARTS at, as a pair. Returns a
      * clone; the cap is a launch-again decision, never a mutation of the
      * backend a previous turn is still running.
@@ -3206,7 +3206,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
     /**
      * The next request's system prompt verbatim and the tools riding it
-     * (`/context --raw`, GAP-PRM-15), built the SAME way
+     * (`/context --raw`), built the SAME way
      * {@see promptSectionSizes()} builds its rows — the session App with the
      * turn's tools (ISS-063's lesson: without them the dump would describe a
      * request no turn ever sends) and the resolved hook manager — so the
@@ -3490,13 +3490,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-     * The turn's "still alive" beat for work that waits in the turn's own
-     * process ({@see turnTools()}' delegated runs, the `Stop` chain's hooks):
-     * the bare batch beat (`$onHeartbeat`), else an EMPTY reasoning delta —
-     * the "alive, nothing to show" frame E456 established, so neither channel
-     * paints anything. At most one beat a second, and bound to the current pid
-     * (a forked tool child must not write onto its parent's socket). Null when
-     * the turn has neither channel.
+      * The turn's "still alive" beat for work that waits in the turn's own
+      * process ({@see turnTools}' delegated runs, the `Stop` chain's hooks):
+      * the bare batch beat (`$onHeartbeat`), else an EMPTY reasoning delta —
+      * the "alive, nothing to show" frame established, so neither channel
+      * paints anything. At most one beat a second, and bound to the current
+      * pid (a forked tool child must not write onto its parent's socket). Null
+      * when the turn has neither channel.
      *
      * @return (\Closure(): void)|null
      */
@@ -4130,8 +4130,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-     * The operator's per-request OUTPUT ceiling in tokens, or null when no
-     * usable one was configured - E707 (round 81).
+      * The operator's per-request OUTPUT ceiling in tokens, or null
+      * when no usable one was configured - (round 81).
      *
      * NULL IS A REAL ANSWER, NOT A FALLBACK: it reaches
      * {@see CompleteRequest::$maxTokens} unset, every provider's existing
@@ -4236,7 +4236,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * work off the loop entirely; the parent only watches a non-blocking
      * socket via {@see Loop::addReadStream()} for the result, so rendering
      * and input keep flowing while a turn is in flight - same rationale as
-     * {@see \SugarCraft\Code\Chat::executeToolsParallel()}'s R14b fork fix,
+     * {@see \SugarCraft\Code\Chat::executeToolsParallel()}'s parallel-tool fork fix,
      * extended here to cross the ReactPHP loop boundary rather than just
      * fanning out sibling tool calls.
      *

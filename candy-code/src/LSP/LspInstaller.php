@@ -156,13 +156,12 @@ final class LspInstaller
         return self::installBinary($entry, $installRoot, $http ?? new Client(self::clientOptions()));
     }
 
-    /**
-     * Options shared by every release download: the E646-shaped ceilings
+    /** * Options shared by every release download: the ceilings
      * (connect + per-read, deliberately NO total-request bound) and the
      * stalled-transfer floor.
      *
      * @return array<string, mixed>
-     */
+    */
     public static function clientOptions(): array
     {
         $options = [

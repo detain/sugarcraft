@@ -666,7 +666,7 @@ final class Subcommands
      * refusal naming who actually owns their credential. Tier 3 (extracting
      * MCP-OAuth into a shared store) is explicitly out of scope.
      *
-     * C-SEC-8.f: API-key arms take `--keychain`, which hands the pasted
+     * API-key arms take `--keychain`, which hands the pasted
      * secret to {@see Keychain::store()} (secret on stdin, never argv) and
      * persists only the `${keychain:<provider>}` reference in the config.
      * Subscription and ambient arms refuse the flag — no key passes through
@@ -701,7 +701,7 @@ final class Subcommands
             );
         }
 
-        // C-SEC-8.f: `--keychain` belongs to the paste-and-store arms only.
+        // `--keychain` belongs to the paste-and-store arms only.
         $keychain = \array_key_exists('--keychain', $args->subcommandFlags);
         if ($keychain && !isset(self::LOGIN_KEY_ENVS[$type])) {
             return NonInteractive::failUsage(
@@ -789,7 +789,7 @@ final class Subcommands
      * The read itself goes through {@see self::loginKeyLine()}: echo stays
      * off on a live terminal.
      *
-     * With C-SEC-8.f's `$keychain` the secret is written to the OS backend
+     * With the `$keychain` flag the secret is written to the OS backend
      * FIRST and the config only ever sees the `${keychain:<provider>}`
      * reference: a failed store leaves the config byte-untouched. A config
      * refusal that arrives after a successful store (corrupt file, type
@@ -828,7 +828,7 @@ final class Subcommands
                     'missing' => Lang::t('cli.login.keychain.missing', ['backend' => $backend, 'provider' => $type]),
                     'timeout' => Lang::t('cli.login.keychain.timeout', ['backend' => $backend, 'provider' => $type]),
                     'unsupported' => Lang::t('cli.login.keychain.unsupported', ['os' => $family, 'provider' => $type]),
-                    // C-SEC-8.f review NIT: a refused paste is the size
+                    // Review NIT: a refused paste is the size
                     // bound firing — "try again" cannot help, so the
                     // sentence names the bound instead.
                     'refused' => Lang::t('cli.login.keychain.refused', ['provider' => $type]),
@@ -5168,7 +5168,7 @@ final class Subcommands
 
     /**
      * Materialize one catalog entry into a fresh scratch under the bundle
-     * root. A path row copies through C-SEC-1's hardened walker (the link
+     * root. A path row copies through the hardened walker (the link
      * refusal rides with it; the source itself was already containment-
      * resolved inside the checkout by C-EXT-4.a's parser); a remote row
      * clones through the SAME spawn seam `install` uses — there is no
@@ -5899,13 +5899,13 @@ final class Subcommands
     }
 
     /**
-     * `candy-code mcp list` — what `.mcp.json` declares, and whether this
-     * launch would start it —, since E701, `candy-code mcp auth login`,
-     * the interactive OAuth flow handed off whole to {@see self::mcpAuth()}
-     * at the verb gate below, and, since E710, `candy-code mcp import`,
-     * the foreign-config translator that prints only by default — its sole
-     * exception is the C-MCP-4.d `--write user` door — handed to
-     * {@see self::mcpImport()}.
+      * `candy-code mcp list` — what `.mcp.json` declares, and whether
+      * this launch would start it —, since, `candy-code mcp auth login`,
+      * the interactive OAuth flow handed off whole to {@see
+      * self::mcpAuth} at the verb gate below, and, since, `candy-code mcp
+      * import`, the foreign-config translator that prints only by default
+      * — its sole exception is the C-MCP-4.d `--write user` door — handed
+      * to {@see self::mcpImport}.
      *
      * READ-ONLY BY CONSTRUCTION. It goes through
      * {@see Bootstrap::mcpServerInventory()}, which shares its path,
@@ -6209,8 +6209,8 @@ final class Subcommands
     }
 
     /**
-     * `candy-code mcp auth login <server> [token-url] [authorize-url] [registration-url] [-- --timeout N]`
-     * — E701's interactive authorization-code + PKCE login.
+      * `candy-code mcp auth login <server> [token-url] [authorize-url] [registration-url]
+      * [-- --timeout N]` — the interactive authorization-code + PKCE login.
      *
      * INTERACTIVE BY DESIGN, and the JSON door says so rather than half-
      * answering: a `--output-format json` consumer gets a machine-readable
@@ -6321,9 +6321,9 @@ final class Subcommands
     }
 
     /**
-     * `candy-code mcp import claude|opencode|claude-project <path>` — E710's
-     * foreign-config translator, and since C-MCP-4.d the plan-§6.1 ruling's
-     * single named write door.
+      * `candy-code mcp import claude|opencode|claude-project <path>`
+      * — the foreign-config translator, and since C-MCP-4.d the
+      * plan-§6.1 ruling's single named write door.
      *
      * THE PRINT-ONLY LAW (and the exception). Without `--write`, this verb
      * reads one file and PRINTS the translated block on stdout; it never
@@ -6719,11 +6719,11 @@ final class Subcommands
     }
 
     /**
-     * stdout's half of a successful import: the translated document, bare
-     * (the redirect-exact contract of the print path) or inside the JSON
-     * envelope. `$written` is the `--write user` path's one addition — the
-     * print path passes null and its bytes are exactly the ones E710 pinned,
-     * so one shared emitter cannot fork the two paths apart later.
+      * Stdout's half of a successful import: the translated document, bare (the
+      * redirect-exact contract of the print path) or inside the JSON envelope.
+      * `$written` is the `--write user` path's one addition — the print path
+      * passes null and its bytes are exactly the ones pinned, so one shared
+      * emitter cannot fork the two paths apart later.
      *
      * @param array{servers: array<string, array<string, mixed>>, notes: list<string>} $translated
      */
@@ -6857,7 +6857,7 @@ final class Subcommands
         return NonInteractive::EXIT_OK;
     }
 
-    // ── C-TOOL-5.d: `candy-code lsp install <language> | lsp list` ──────────
+    // ── `candy-code lsp install <language> | lsp list` ──────────
 
     /**
      * Test seam for the installer call: null runs the real

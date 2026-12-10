@@ -12,14 +12,13 @@ use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Core\Util\AtomicTextFile;
 
-/**
- * Gathers the insights report (C-SES-8.c, GAP-OBS-06) and writes it beside
- * the `/export` shelf: the spend grids come from the SAME shared
- * `rollupFacts()` read `/usage` uses (C-SES-9.a) with the window applied, so
- * the two pages cannot disagree about dollars; the session-shaped sections
- * fold from the roster the store can actually answer (`listSessionsWithMeta`,
- * window applied on `created_at`), so an import row, a forked branch and a
- * background child each land on the page as what they are.
+/** * Gathers the insights report (C-SES-8.c) and writes it beside
+     * the `/export` shelf: the spend grids come from the SAME shared
+     * `rollupFacts` read `/usage` uses (C-SES-9.a) with the window applied, so
+     * the two pages cannot disagree about dollars; the session-shaped sections
+     * fold from the roster the store can actually answer (`listSessionsWithMeta`,
+     * window applied on `created_at`), so an import row, a forked branch and a
+     * background child each land on the page as what they are.
  *
  * THE REPLY IS THE PAGE, THE FILE IS ITS MIRROR: every run returns the text
  * report plus the path it wrote; the HTML carries the same fact map through
@@ -31,7 +30,7 @@ use SugarCraft\Core\Util\AtomicTextFile;
  * mistyped `insights 7x` must not silently print thirty days. A host without
  * a durable store says so and writes NOTHING — there is no partial truth to
  * file, and inventing a zero page would be exactly that.
- */
+*/
 final class InsightsHostCommand implements HostCommand
 {
     /** The default window: the last 30 whole UTC days, today included. */

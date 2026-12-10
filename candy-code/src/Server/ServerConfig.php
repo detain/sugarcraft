@@ -679,18 +679,17 @@ final class ServerConfig
         return $this->allowBypass || !self::answersAsksWithoutAHuman($mode);
     }
 
-    /**
-     * Whether this mode answers every permission ask without asking anyone
+    /** * Whether this mode answers every permission ask without asking anyone
      * (AUT-6 MINOR-1 names the pair: `bypass-permissions`, `dont-ask`). One
      * spelling for the question, asked at the launch door
-     * ({@see admitsPermissionMode()}) and at the schedule-row mode refusal
+     * ({@see admitsPermissionMode}) and at the schedule-row mode refusal
      * ({@see \SugarCraft\Code\Background\Schedule}) — two sites that must
      * agree about which two cases they mean. The hook doors ask NARROWER
-     * questions since C-AGT-7.c: {@see hookRefusesMode()} for the configured
-     * row and {@see hookPermissionModeFallback()} for the inherited mode,
+     * questions since : {@see hookRefusesMode} for the configured
+     * row and {@see hookPermissionModeFallback} for the inherited mode,
      * because `dont-ask` answers an ask by REFUSING it — unattended is
      * exactly the posture it is safe in.
-     */
+    */
     public static function answersAsksWithoutAHuman(PermissionMode $mode): bool
     {
         return \in_array($mode, [PermissionMode::BypassPermissions, PermissionMode::DontAsk], true);
@@ -963,11 +962,11 @@ final class ServerConfig
     }
 
     /**
-     * C-AGT-5.d: one signature header name from the config — a lowercase
-     * RFC 7230 token, or the scheme's default when the row omits it. Header
-     * names are compared case-insensitively by the PSR-7 request itself; the
-     * lower-casing here keeps a hand-typed `X-Hub-Signature-256` and the
-     * scheme's own spelling behaving identically.
+      * One signature header name from the config — a lowercase RFC 7230
+      * token, or the scheme's default when the row omits it. Header names
+      * are compared case-insensitively by the PSR-7 request itself; the
+      * lower-casing here keeps a hand-typed `X-Hub-Signature-256` and the
+      * scheme's own spelling behaving identically.
      *
      * @throws ServerConfigException
      */

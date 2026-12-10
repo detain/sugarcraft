@@ -1835,9 +1835,9 @@ final class LaunchContext
     }
 
     /**
-     * C-CTX-4.f: the user's `references` setting as validated, canonical
-     * read-only roots — the shelf {@see \SugarCraft\Code\Tools\Catalog\ToolBuildContext::$readRoots}
-     * carries to Read, Grep, Glob and Ls.
+      * The user's `references` setting as validated, canonical read-only roots
+      * — the shelf {@see
+      * \SugarCraft\Code\Tools\Catalog\ToolBuildContext::$readRoots} carries to Read, Grep, Glob and Ls.
      *
      * USER TIER ONLY, BY READER AND BY SCHEMA. The key carries no
      * `withProjectSettable()`, so it is absent from
@@ -2435,9 +2435,8 @@ final class LaunchContext
             (new HeadlessPermissionPrompt($gate->mode()))->approver(),
         );
     }
-    /**
-     * The governed worker pool for the Task feed (E675), built from the same
-     * {@see agentPoolConfig()} the Chat hands its workflow lanes so a `Task`
+    /** * The governed worker pool for the Task feed, built from the same
+     * {@see agentPoolConfig} the Chat hands its workflow lanes so a `Task`
      * dispatch honours the session's `maxConcurrent` / `stopOnFirstFailure` /
      * worker-provider knobs.
      *
@@ -2457,7 +2456,7 @@ final class LaunchContext
      * @param \SugarCraft\Code\Agents\AgentPoolConfig $config the session's pool config
      *
      * @return \SugarCraft\Code\Agents\AgentWorkerPool the governed, stop-on-first-failure pool
-     */
+    */
     public static function taskWorkerPool(\SugarCraft\Code\Agents\AgentPoolConfig $config): \SugarCraft\Code\Agents\AgentWorkerPool
     {
         $executor = new \SugarCraft\Code\Agents\ProcessExecutor(

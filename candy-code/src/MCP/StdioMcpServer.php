@@ -291,19 +291,18 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
         ];
     }
 
-    /**
-     * Caller-pumped stderr drain (E537: never loop-mounted). Forwards to the
-     * library; dormant-safe before start() and after stop().
-     */
+    /** * Caller-pumped stderr drain (never loop-mounted). Forwards to the
+     * library; dormant-safe before start and after stop.
+    */
     public function pumpStderr(): void
     {
         $this->transport->pumpStderr();
     }
 
     /**
-     * E698 liveness readout for the `/mcp` panel — the library answers the
-     * same proc_get_status question the product did in the process that
-     * started the server, and probes the server pid from a forked one.
+      * Liveness readout for the `/mcp` panel — the library answers the same
+      * proc_get_status question the product did in the process that started the
+      * server, and probes the server pid from a forked one.
      */
     public function isUp(): bool
     {
@@ -460,11 +459,11 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
     public function getPrompt(string $name, array $arguments = []): array { return $this->prompt($name, $arguments); }
 
     /**
-     * One provider exchange's worth of bound, on the library's absolute
-     * hrtime basis: E646 keeps us away from new blanket timeouts, so each leg
-     * simply re-uses the entry's existing per-call ceiling — the same
-     * `toolTimeout`-or-default that bounds callTool. A walk of N pages is N
-     * bounded calls, never one unbounded loop.
+      * One provider exchange's worth of bound, on the library's absolute
+      * hrtime basis: keeps us away from new blanket timeouts, so each leg
+      * simply re-uses the entry's existing per-call ceiling — the same
+      * `toolTimeout`-or-default that bounds callTool. A walk of N pages is
+      * N bounded calls, never one unbounded loop.
      */
     private function providerDeadline(): float
     {

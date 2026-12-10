@@ -7,7 +7,7 @@ namespace SugarCraft\Code;
 /**
  * What one provider call — or a whole turn's worth of them summed — actually
  * cost, in PROVIDER-COUNTED tokens and dollars (Phase 5 item 7).
- * Since prompt_plan.md P4.S1 (backlog E17) it also carries the provider's own
+ * Since the usage-bucket plan step it also carries the provider's own
  * token BUCKETS — input/output, the two cache sides, and (since qwen.md §Q6)
  * the completion-side reasoning side — null until a provider
  * reports each one, and never defaulted to a number a provider did not say.
@@ -405,7 +405,7 @@ final readonly class Usage
     /**
      * The prompt-side total, the identity the cache-bucket split exists to make
      * computable: `promptTokens = cacheRead + cacheCreation + input`
-     * (prompt_plan.md P4.S1, backlog E17; prompt_expand.md §9.14).
+     * (the usage-bucket plan step; prompt_expand.md §9.14).
      *
      * TWO DELIBERATE OMISSIONS, each pinned by a test so the next reader
      * does not "fix" them.

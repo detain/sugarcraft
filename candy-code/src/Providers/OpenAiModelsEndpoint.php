@@ -99,20 +99,20 @@ final class OpenAiModelsEndpoint
     }
 
     /**
-     * The async sibling of {@see fetch()} (C-PRV-5.c): the same single
-     * bounded `GET {base}/models`, dispatched on the event loop instead of
-     * the calling thread, so a palette open starts the read and answers at
-     * once on the tiers already in the memo. The E646 rule is about LLM
-     * calls and holds unchanged — this is still a one-request metadata
-     * read, and it still carries the same total discovery budget: the
-     * bound that made the sync prime merely annoying on a keystroke is
-     * exactly what makes this one safe to leave outstanding. Both bounds
-     * name {@see self::DISCOVERY_TIMEOUT_SECONDS} — the connector's
-     * connect budget and `Browser::withTimeout()`'s total — so this file
-     * keeps naming its one budget (the exemption
-     * `ProviderConnectTimeoutTest` reads), and Browser's default status
-     * refusal is re-applied in the callback so the seam below cannot
-     * smuggle a 4xx/5xx body past the contract.
+      * The async sibling of {@see fetch} (C-PRV-5.c): the same single
+      * bounded `GET {base}/models`, dispatched on the event loop instead of
+      * the calling thread, so a palette open starts the read and answers at
+      * once on the tiers already in the memo. The rule is about LLM calls
+      * and holds unchanged — this is still a one-request metadata read, and
+      * it still carries the same total discovery budget: the bound that
+      * made the sync prime merely annoying on a keystroke is exactly what
+      * makes this one safe to leave outstanding. Both bounds name {@see
+      * self::DISCOVERY_TIMEOUT_SECONDS} — the connector's connect budget
+      * and `Browser::withTimeout`'s total — so this file keeps naming its
+      * one budget (the exemption `ProviderConnectTimeoutTest` reads), and
+      * Browser's default status refusal is re-applied in the callback so
+      * the seam below cannot smuggle a 4xx/5xx body past the contract.
+*
      *
      * SAME NEVER-THROWS CONTRACT as {@see fetch()}: a transport error, a
      * refused status or a junk body all resolve null — the promise never

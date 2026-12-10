@@ -155,8 +155,7 @@ final class CompactionJournal
         return $limit > 0 ? array_slice($entries, -$limit) : $entries;
     }
 
-    /**
-     * The model-facing read view (C-CTX-3.d): at most the newest $maxEntries
+    /** * The model-facing read view : at most the newest $maxEntries
      * compaction entries, and no more than $maxBytes of record/state text in
      * TOTAL, oldest-first. The dream pass reads full-fidelity entries; a
      * recall answer handed to the model must cost a bounded number of prompt
@@ -166,7 +165,7 @@ final class CompactionJournal
      * disk. Entries are already redacted at append; this view only reads.
      *
      * @return list<array{v:int,at:string,tags:list<string>,project:?string,compaction:string,records:list<string>,state:?string}>
-     */
+    */
     public function recentView(int $maxEntries = self::VIEW_MAX_ENTRIES, int $maxBytes = self::VIEW_MAX_BYTES): array
     {
         $budget = max(0, $maxBytes);

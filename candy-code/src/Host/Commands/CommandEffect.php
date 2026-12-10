@@ -21,10 +21,10 @@ use SugarCraft\Core\Cmd;
  * loop. A command that returned a new `Chat` could never run headless, and one
  * that mutated a host could never run in the TUI. So a command decides WHAT
  * changes and each driver applies it in its own terms
- * (`Chat::applyCommandResult()`, `SessionHost::applyCommandResult()`).
+ * (`Chat::applyCommandResult`, `SessionHost::applyCommandResult`).
  *
  * The off-turn kinds carry a thunk rather than a promise: nothing starts until
- * the driver says so — `Chat` hands it to `Cmd::promise()`, a host calls it on
+ * the driver says so — `Chat` hands it to `Cmd::promise`, a host calls it on
  * its loop — so building a result never runs the work.
  */
 final class CommandEffect
@@ -42,13 +42,13 @@ final class CommandEffect
     }
 
     /**
-     * @param list<Message> $messages the checkpoint's transcript
-     * @param string $draft the draft the checkpoint captured
-     * @param int|null $cursor its caret offset, when one was captured
-     * @param array<string, string>|null $pasteChips the chip payloads stored
-     *        beside the draft (ISS-051 review fix); null when the checkpoint
-     *        carried none
-     */
+ * @param list<Message> $messages the checkpoint's transcript
+ * @param string $draft the draft the checkpoint captured
+ * @param int|null $cursor its caret offset, when one was captured
+ * @param array<string, string>|null $pasteChips the chip payloads stored
+ * beside the draft (ISS-051 review fix); null when the checkpoint
+ * carried none
+ */
     public static function restoreCheckpoint(
         array $messages,
         string $draft,
@@ -85,9 +85,9 @@ final class CommandEffect
     }
 
     /**
-     * Open the media form modal (crush-media W3.1), optionally seeded with a
-     * draft request; the TUI turns this into an OpenMediaFormMsg.
-     */
+ * Open the media form modal (crush-media W3.1), optionally seeded with a
+ * draft request; the TUI turns this into an OpenMediaFormMsg.
+ */
     public static function openMediaForm(?\SugarCraft\Code\Media\MediaRequest $request = null): self
     {
         return new self(CommandEffectKind::OpenMediaForm, ['request' => $request]);
@@ -102,9 +102,9 @@ final class CommandEffect
     }
 
     /**
-     * Open the full-screen video player (crush-media W5.4) on a resolved
-     * local path; the TUI turns this into an OpenVideoPlayerMsg.
-     */
+ * Open the full-screen video player (crush-media W5.4) on a resolved
+ * local path; the TUI turns this into an OpenVideoPlayerMsg.
+ */
     public static function openVideoPlayer(string $path): self
     {
         return new self(CommandEffectKind::OpenVideoPlayer, ['path' => $path]);
@@ -119,21 +119,21 @@ final class CommandEffect
     }
 
     /**
-     * Off-turn work. $run starts it and resolves with whatever the TUI routes
-     * (a `Msg`, or null for nothing to show); $describe turns that value into
-     * the row a headless driver appends, or null for none. The row is a
-     * `Message`, not a string, because its verdict travels with it (ISS-097):
-     * a settled command that FAILED lands a flagged row, and the renderer
-     * never sniffs text to find that out.
-     *
-     * $armsBackgroundPoll marks a run that registers a background spawn or stop when
-     * it starts: the supervisor advances that work only from its poll, and nothing
-     * reconciles the poll's subscription after the run, so the host must queue a
-     * tick straight after it ({@see armsBackgroundPoll()}).
-     *
-     * @param \Closure(): PromiseInterface<mixed> $run
-     * @param (\Closure(mixed): ?Message)|null $describe
-     */
+ * Off-turn work. $run starts it and resolves with whatever the TUI routes
+ * (a `Msg`, or null for nothing to show); $describe turns that value into
+ * the row a headless driver appends, or null for none. The row is a
+ * `Message`, not a string, because its verdict travels with it (ISS-097):
+ * a settled command that FAILED lands a flagged row, and the renderer
+ * never sniffs text to find that out.
+ *
+ * $armsBackgroundPoll marks a run that registers a background spawn or stop when
+ * it starts: the supervisor advances that work only from its poll, and nothing
+ * reconciles the poll's subscription after the run, so the host must queue a
+ * tick straight after it ({@see armsBackgroundPoll}).
+ *
+ * @param \Closure: PromiseInterface<mixed> $run
+ * @param (\Closure(mixed): ?Message)|null $describe
+ */
     public static function async(\Closure $run, ?\Closure $describe = null, bool $armsBackgroundPoll = false): self
     {
         return new self(CommandEffectKind::Async, [
@@ -150,16 +150,16 @@ final class CommandEffect
     }
 
     /**
-     * The Cmds an Async effect queues, in order. A run that registers a background
-     * spawn is followed by a tick: the run registers the spawn only when it starts,
-     * and the Msg carrying its promise does not reconcile subscriptions, so nothing
-     * else arms the poll until the next key. The Program runs a batch's members in
-     * order, so the tick lands after the spawn is registered and arms the poll.
-     * The tick is a rewake tick: a stop it registers waits on rungs the poll
-     * advances, and the tick keeps re-queuing itself while one is still due.
-     *
-     * @return list<\Closure>
-     */
+ * The Cmds an Async effect queues, in order. A run that registers a background
+ * spawn is followed by a tick: the run registers the spawn only when it starts,
+ * and the Msg carrying its promise does not reconcile subscriptions, so nothing
+ * else arms the poll until the next key. The Program runs a batch's members in
+ * order, so the tick lands after the spawn is registered and arms the poll.
+ * The tick is a rewake tick: a stop it registers waits on rungs the poll
+ * advances, and the tick keeps re-queuing itself while one is still due.
+ *
+ * @return list<\Closure>
+ */
     public function asyncCmds(): array
     {
         $launch = Cmd::promise($this->run());
@@ -168,16 +168,16 @@ final class CommandEffect
     }
 
     /**
-     * Work that occupies the session until $run resolves with its report —
-     * the text of the UI-only row that settles it, or the row itself when it
-     * carries a verdict (ISS-097: `/workflow` failures resolve, never reject,
-     * so the error flag has to ride in the row). $cancellation is the
-     * turn's own (Esc Esc, `session.cancel`), and $workflow marks the run
-     * whose `/workflow pause|status` may still be typed while it holds the
-     * session.
-     *
-     * @param \Closure(): PromiseInterface<string|Message> $run
-     */
+ * Work that occupies the session until $run resolves with its report —
+ * the text of the UI-only row that settles it, or the row itself when it
+ * carries a verdict (ISS-097: `/workflow` failures resolve, never reject,
+ * so the error flag has to ride in the row). $cancellation is the
+ * turn's own (Esc Esc, `session.cancel`), and $workflow marks the run
+ * whose `/workflow pause|status` may still be typed while it holds the
+ * session.
+ *
+ * @param \Closure: PromiseInterface<string|Message> $run
+ */
     public static function occupyTurn(\Closure $run, CancellationSource $cancellation, bool $workflow = true): self
     {
         return new self(CommandEffectKind::OccupyTurn, [
@@ -200,11 +200,11 @@ final class CommandEffect
     }
 
     /**
-     * Switch the session's backend to $backend ({@see CommandEffectKind::SetModel}).
-     * The body BUILDS it — via the workspace's own provider factory, the same
-     * construction `/model`'s palette route uses — so the driver only stores it.
-     * $provider/$model are the names to report and to remember the choice by.
-     */
+ * Switch the session's backend to $backend ({@see CommandEffectKind::SetModel}).
+ * The body BUILDS it — via the workspace's own provider factory, the same
+ * construction `/model`'s palette route uses — so the driver only stores it.
+ * $provider/$model are the names to report and to remember the choice by.
+ */
     public static function setModel(string $provider, string $model, \SugarCraft\Code\Backend $backend): self
     {
         return new self(CommandEffectKind::SetModel, [
@@ -232,23 +232,23 @@ final class CommandEffect
     }
 
     /**
-     * Make the roster preset named $name the session's primary agent, or —
-     * with null — hand it back to the launch default
-     * ({@see CommandEffectKind::SetPrimaryAgent}). The NAME travels, never an
-     * Agent object: each driver resolves it against its own roster, so a
-     * preset the launch never trusted cannot ride the effect into a session
-     * (C-AGT-4.b). Session-scoped, like the mode switch; never persisted.
-     */
+ * Make the roster preset named $name the session's primary agent, or —
+ * with null — hand it back to the launch default
+ * ({@see CommandEffectKind::SetPrimaryAgent}). The NAME travels, never an
+ * Agent object: each driver resolves it against its own roster, so a
+ * preset the launch never trusted cannot ride the effect into a session
+ *. Session-scoped, like the mode switch; never persisted.
+ */
     public static function setPrimaryAgent(?string $name): self
     {
         return new self(CommandEffectKind::SetPrimaryAgent, ['name' => $name]);
     }
 
     /**
-     * The preset to make primary, or null for "back to the launch default".
-     * Only meaningful on a `SetPrimaryAgent` effect; the kind's presence is
-     * the switch, the name only says which way.
-     */
+ * The preset to make primary, or null for "back to the launch default".
+ * Only meaningful on a `SetPrimaryAgent` effect; the kind's presence is
+ * the switch, the name only says which way.
+ */
     public function primaryAgentName(): ?string
     {
         $name = $this->data['name'] ?? null;
@@ -257,11 +257,11 @@ final class CommandEffect
     }
 
     /**
-     * Fold the transcript now ({@see CommandEffectKind::CompactTranscript}).
-     * $text is the typed draft; the driver hands it to the shared
-     * compaction engine, which writes the command's echo and report rows
-     * inside the folded history, exactly as the TUI's synchronous route does.
-     */
+ * Fold the transcript now ({@see CommandEffectKind::CompactTranscript}).
+ * $text is the typed draft; the driver hands it to the shared
+ * compaction engine, which writes the command's echo and report rows
+ * inside the folded history, exactly as the TUI's synchronous route does.
+ */
     public static function compactTranscript(string $text): self
     {
         return new self(CommandEffectKind::CompactTranscript, ['text' => $text]);
@@ -274,9 +274,9 @@ final class CommandEffect
     }
 
     /**
-     * Submit $text as the session's next prompt once the command's rows have
-     * landed ({@see CommandEffectKind::SubmitPrompt}).
-     */
+ * Submit $text as the session's next prompt once the command's rows have
+ * landed ({@see CommandEffectKind::SubmitPrompt}).
+ */
     public static function submitPrompt(string $text): self
     {
         return new self(CommandEffectKind::SubmitPrompt, ['prompt' => $text]);

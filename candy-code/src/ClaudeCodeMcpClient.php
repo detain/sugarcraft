@@ -1510,7 +1510,7 @@ final class ClaudeCodeMcpClient
     }
 
     /**
-     * E699: connected AND the child still running — the liveness question
+     * Connected AND the child still running — the liveness question
      * {@see childIsRunning()} already answers inside the write loop, exposed
      * once for the `/mcp` panel's snapshot the way
      * {@see \SugarCraft\Code\MCP\StdioMcpServer::isUp()} does for it.
@@ -1521,7 +1521,7 @@ final class ClaudeCodeMcpClient
     }
 
     /**
-     * E699: the bounded stderr drain as an on-demand seam, same contract as
+     * The bounded stderr drain as an on-demand seam, same contract as
      * {@see \SugarCraft\Code\MCP\StdioMcpServer::pumpStderr()} — bounded
      * (16 passes inside {@see drainStderr()}), a no-op before connect() and
      * after disconnect(), never throws on a torn-down server.

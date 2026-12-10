@@ -920,13 +920,13 @@ final readonly class CompactorConfig
     }
 
     /**
-     * A `compaction.idleAuto` value as one of {@see IDLE_AUTO_MODES}, or null
-     * to keep the default. Strings match the mode words case-insensitively and
-     * keep their canonical spelling (`cacheTtl` is what goes on the wire, and
-     * `'CacheTTL'` round-trips to it); the legacy real bool maps to hour/off
-     * exactly as it did before C-CTX-5.c. `"true"`-strings and ints are still
-     * not coerced — see {@see fromSettings()} for why this key in particular
-     * refuses to guess.
+      * A `compaction.idleAuto` value as one of {@see IDLE_AUTO_MODES}, or
+      * null to keep the default. Strings match the mode words
+      * case-insensitively and keep their canonical spelling (`cacheTtl` is
+      * what goes on the wire, and `'CacheTTL'` round-trips to it); the legacy
+      * real bool maps to hour/off exactly as it did before. `"true"`-strings
+      * and ints are still not coerced — see {@see fromSettings} for why this
+      * key in particular refuses to guess.
      */
     private static function idleAutoModeSetting(mixed $value): ?string
     {

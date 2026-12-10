@@ -9,7 +9,7 @@ use React\EventLoop\TimerInterface;
 use Throwable;
 
 /**
- * C-AGT-6.e (R13): the PR + CI read-out behind the web's session chips.
+  * (R13): the PR + CI read-out behind the web's session chips.
  *
  * `gh pr view` is the only truth about a branch's open pull request, and it
  * is a network call — so it must never sit on the summary path: `session.list`

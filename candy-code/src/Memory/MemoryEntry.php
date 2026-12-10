@@ -16,9 +16,9 @@ use SugarCraft\Core\Concerns\Mutable;
  * An `intent` entry also carries a `when:` trigger — the standing condition
  * under which {@see \SugarCraft\Code\Context\RulePathNudge} surfaces it at
  * tool time — normalised to its canonical `path:<glob>` or `keyword:<word>`
- * form by {@see normalizeWhen()} before it is ever written.
+ * form by {@see normalizeWhen} before it is ever written.
  *
- * All values are immutable after construction — use with*() methods
+ * All values are immutable after construction — use with* methods
  * to produce derived instances.
  */
 final readonly class MemoryEntry
@@ -38,15 +38,15 @@ final readonly class MemoryEntry
     private const WHEN_UNWIRED_PREFIXES = ['tool', 'glob', 'regex'];
 
     /**
-     * @param string               $id         Unique identifier (UUID format).
-     * @param string               $type       Entry type: 'pattern', 'convention', 'decision', 'preference', or 'intent'.
-     * @param array<string>        $tags       Categorization tags.
-     * @param string               $scope      Scope: 'user', 'project', or 'agent'.
-     * @param string               $content    The memory content.
-     * @param \DateTimeImmutable   $createdAt  When the entry was first created.
-     * @param \DateTimeImmutable   $modifiedAt When the entry was last modified.
-     * @param string               $when       Normalised `when:` trigger for an intent note ('' for every other type).
-     */
+ * @param string $id Unique identifier (UUID format).
+ * @param string $type Entry type: 'pattern', 'convention', 'decision', 'preference', or 'intent'.
+ * @param array<string> $tags Categorization tags.
+ * @param string $scope Scope: 'user', 'project', or 'agent'.
+ * @param string $content The memory content.
+ * @param \DateTimeImmutable $createdAt When the entry was first created.
+ * @param \DateTimeImmutable $modifiedAt When the entry was last modified.
+ * @param string $when Normalised `when:` trigger for an intent note ('' for every other type).
+ */
     public function __construct(
         private string $id,
         private string $type,
@@ -59,15 +59,15 @@ final readonly class MemoryEntry
     ) {}
 
     /**
-     * Factory creating a MemoryEntry with generated UUID and timestamps set to now.
-     *
-     * @param string         $type    Entry type: 'pattern', 'convention', 'decision', 'preference', or 'intent'.
-     * @param string         $content The memory content.
-     * @param string         $scope   Scope: 'user', 'project', or 'agent'.
-     * @param array<string>  $tags    Categorization tags (default: empty array).
-     * @param string|null    $id      Optional explicit ID; a UUID is generated if not provided.
-     * @param string         $when    Trigger for an intent note, in either raw or canonical form; stored normalised.
-     */
+ * Factory creating a MemoryEntry with generated UUID and timestamps set to now.
+ *
+ * @param string $type Entry type: 'pattern', 'convention', 'decision', 'preference', or 'intent'.
+ * @param string $content The memory content.
+ * @param string $scope Scope: 'user', 'project', or 'agent'.
+ * @param array<string> $tags Categorization tags (default: empty array).
+ * @param string|null $id Optional explicit ID; a UUID is generated if not provided.
+ * @param string $when Trigger for an intent note, in either raw or canonical form; stored normalised.
+ */
     public static function new(
         string $type,
         string $content,
@@ -90,23 +90,23 @@ final readonly class MemoryEntry
     }
 
     /**
-     * Validate and canonicalise a `when:` trigger string (C-CTX-3.f).
-     *
-     * Grammar: `path:<glob>` fires when a touched path matches the glob;
-     * `keyword:<word>[,<word>...]` fires when a touched path contains one of
-     * the words as a whole word. A bare value is auto-classified: containing a
-     * glob metacharacter or starting with `/` makes it a path glob, anything
-     * else a keyword. The stored form is always the canonical prefixed one, so
-     * {@see whenPathGlob()} and {@see whenKeywords()} never re-guess.
-     *
-     * Tool-name triggers are refused on purpose: the rule-nudge seam sees
-     * paths, not the calling tool's name, so a `tool:` form could never fire
-     * honestly (naming a tool is expressible as `keyword:<toolname>` only for
-     * paths that carry the word — the refusal says so rather than lying).
-     *
-     * @throws \InvalidArgumentException when the trigger is blank, malformed,
-     *                                   or a recognised-but-unwired form.
-     */
+ * Validate and canonicalise a `when:` trigger string.
+ *
+ * Grammar: `path:<glob>` fires when a touched path matches the glob;
+ * `keyword:<word>[,<word>...]` fires when a touched path contains one of
+ * the words as a whole word. A bare value is auto-classified: containing a
+ * glob metacharacter or starting with `/` makes it a path glob, anything
+ * else a keyword. The stored form is always the canonical prefixed one, so
+ * {@see whenPathGlob} and {@see whenKeywords} never re-guess.
+ *
+ * Tool-name triggers are refused on purpose: the rule-nudge seam sees
+ * paths, not the calling tool's name, so a `tool:` form could never fire
+ * honestly (naming a tool is expressible as `keyword:<toolname>` only for
+ * paths that carry the word — the refusal says so rather than lying).
+ *
+ * @throws \InvalidArgumentException when the trigger is blank, malformed,
+ * or a recognised-but-unwired form.
+ */
     public static function normalizeWhen(string $when): string
     {
         $trimmed = trim($when);
@@ -149,10 +149,10 @@ final readonly class MemoryEntry
     }
 
     /**
-     * Split a keyword list, refusing blanks and duplicates-after-lowercase.
-     *
-     * @return list<string>
-     */
+ * Split a keyword list, refusing blanks and duplicates-after-lowercase.
+ *
+ * @return list<string>
+ */
     private static function whenWords(string $raw): array
     {
         $parts = array_filter(explode(',', $raw), static fn (string $part): bool => trim($part) !== '');
@@ -181,8 +181,8 @@ final readonly class MemoryEntry
     }
 
     /**
-     * @return array<string>
-     */
+ * @return array<string>
+ */
     public function tags(): array
     {
         return $this->tags;
@@ -223,10 +223,10 @@ final readonly class MemoryEntry
     }
 
     /**
-     * The words of a `keyword:`-form trigger; null for any other form.
-     *
-     * @return list<string>|null
-     */
+ * The words of a `keyword:`-form trigger; null for any other form.
+ *
+ * @return list<string>|null
+ */
     public function whenKeywords(): ?array
     {
         if (!str_starts_with($this->when, self::WHEN_KEYWORD_PREFIX)) {
@@ -236,71 +236,71 @@ final readonly class MemoryEntry
     }
 
     /**
-     * Create a new entry with a different type value.
-     */
+ * Create a new entry with a different type value.
+ */
     public function withType(string $type): self
     {
         return $this->mutate(['type' => $type]);
     }
 
     /**
-     * Create a new entry with a different tags value.
-     */
+ * Create a new entry with a different tags value.
+ */
     public function withTags(array $tags): self
     {
         return $this->mutate(['tags' => $tags]);
     }
 
     /**
-     * Create a new entry with a different scope value.
-     */
+ * Create a new entry with a different scope value.
+ */
     public function withScope(string $scope): self
     {
         return $this->mutate(['scope' => $scope]);
     }
 
     /**
-     * Create a new entry with a different content value.
-     */
+ * Create a new entry with a different content value.
+ */
     public function withContent(string $content): self
     {
         return $this->mutate(['content' => $content]);
     }
 
     /**
-     * Create a new entry with a different createdAt value.
-     */
+ * Create a new entry with a different createdAt value.
+ */
     public function withCreatedAt(\DateTimeImmutable $createdAt): self
     {
         return $this->mutate(['createdAt' => $createdAt]);
     }
 
     /**
-     * Create a new entry with a different modifiedAt value.
-     */
+ * Create a new entry with a different modifiedAt value.
+ */
     public function withModifiedAt(\DateTimeImmutable $modifiedAt): self
     {
         return $this->mutate(['modifiedAt' => $modifiedAt]);
     }
 
     /**
-     * Create a new entry with a different `when:` trigger (C-CTX-3.f).
-     *
-     * Accepts raw or canonical spelling and stores the normalised form; ''
-     * clears the trigger (an intent with no `when:` is just a note body —
-     * the nudge never announces it). A malformed trigger throws like at save
-     * time, so the setter is no weaker a gate than MemoryWriter's.
-     */
+ * Create a new entry with a different `when:` trigger.
+ *
+ * Accepts raw or canonical spelling and stores the normalised form; ''
+ * clears the trigger (an intent with no `when:` is just a note body —
+ * the nudge never announces it). A malformed trigger throws like at save
+ * time, so the setter is no weaker a gate than MemoryWriter's.
+ */
     public function withWhen(string $when): self
     {
         return $this->mutate(['when' => $when === '' ? '' : self::normalizeWhen($when)]);
     }
 
     /**
-     * Return all fields as an array.
-     *
-     * @return array{id: string, type: string, tags: array<string>, scope: string, content: string, createdAt: string, modifiedAt: string, when: string}
-     */
+ * Return all fields as an array.
+ *
+ * @return array{id: string, type: string, tags: array<string>, scope: string, content: string, createdAt: string, modifiedAt: string, when: string}
+ */
     public function toArray(): array
     {
         return [
@@ -316,12 +316,12 @@ final readonly class MemoryEntry
     }
 
     /**
-     * Create a new entry with a different value for the given field.
-     *
-     * @param string $key   Field name: 'type', 'tags', 'scope', 'content', 'createdAt', 'modifiedAt', or 'when'.
-     * @param mixed  $value New value for the field.
-     * @throws \InvalidArgumentException if $key is not a writable field.
-     */
+ * Create a new entry with a different value for the given field.
+ *
+ * @param string $key Field name: 'type', 'tags', 'scope', 'content', 'createdAt', 'modifiedAt', or 'when'.
+ * @param mixed $value New value for the field.
+ * @throws \InvalidArgumentException if $key is not a writable field.
+ */
     public function with(string $key, mixed $value): self
     {
         return match ($key) {
@@ -337,8 +337,8 @@ final readonly class MemoryEntry
     }
 
     /**
-     * Generate a UUID v4 string.
-     */
+ * Generate a UUID v4 string.
+ */
     private static function generateUuid(): string
     {
         $bytes = random_bytes(16);

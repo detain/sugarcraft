@@ -129,8 +129,7 @@ final class ContextSources
         }
     }
 
-    /**
-     * C-CTX-3.a: the one row builder for priced instruction files.
+    /** * : the one row builder for priced instruction files.
      *
      * `context.sources` wire rows and the `/instructions` listing (and the
      * editor arm its `open` answer resolves picks against) all read the SAME
@@ -143,7 +142,7 @@ final class ContextSources
      *
      * @param ?list<array{path: string, bytes: int, personal: bool}> $files
      * @return ?list<array{path: string, bytes: int, tier: string}>
-     */
+    */
     public static function instructionRows(?array $files): ?array
     {
         return $files === null ? null : array_map(

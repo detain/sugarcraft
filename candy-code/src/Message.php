@@ -356,7 +356,7 @@ final class Message implements \JsonSerializable
     }
 
     /**
-     * The structured memory-recall row (C-CTX-6.e): a {@see notice()}
+     * The structured memory-recall row: a {@see notice()}
      * whose {@see $recallTitles} let the transcript expand the count
      * sentence into the recalled notes' titles. $text is the count
      * sentence itself — built by

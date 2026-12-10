@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Events;
 
 /**
- * "The agentic loop stopped between provider calls because the session's
- * spend reached its cap" — emitted by
- * {@see \SugarCraft\Code\Backend\EngineBackend::complete()} when E20's
- * mid-turn check fires, on the SAME frame channel {@see ToolStarted} and
- * {@see ToolFinished} use, because the transcript can only place this fact
- * correctly in the turn's story if it arrives IN that story's order.
+  * "The agentic loop stopped between provider calls because the
+  * session's spend reached its cap" — emitted by {@see
+  * \SugarCraft\Code\Backend\EngineBackend::complete} when the
+  * mid-turn check fires, on the SAME frame channel {@see ToolStarted}
+  * and {@see ToolFinished} use, because the transcript can only place
+  * this fact correctly in the turn's story if it arrives IN that story's order.
  *
  * Exists because the pre-E20 cap could only refuse a turn BEFORE it started
  * ({@see \SugarCraft\Code\Chat::spendCapRefusal()}), while a turn is up to

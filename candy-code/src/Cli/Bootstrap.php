@@ -2134,7 +2134,7 @@ final class Bootstrap
     }
 
     /**
-     * C-AGT-5.f: the `webhooksOut` user-tier map, validated for launch.
+     * The `webhooksOut` user-tier map, validated for launch.
      * Parsing lives in {@see \SugarCraft\Code\Automation\OutboundWebhookConfig::parse()}
      * (https-only except literal loopback, secrets of at least 16 bytes,
      * known event names only); this method only decides *where* the setting
@@ -3517,11 +3517,11 @@ final class Bootstrap
     }
 
     /**
-     * The pool configuration this launch hands {@see \SugarCraft\Code\Chat}
-     * (E652). Everything else on {@see \SugarCraft\Code\Agents\AgentPoolConfig}
+     * The pool configuration this launch hands {@see \SugarCraft\Code\Chat}.
+     * Everything else on {@see \SugarCraft\Code\Agents\AgentPoolConfig}
      * keeps its documented default; this method exists to carry what only the
      * launch can answer: which provider the forked workers inherit, and the
-     * `subagentMaxConcurrent` setting (roadmap N-P4f) — the pool width and the
+     * `subagentMaxConcurrent` setting — the pool width and the
      * engine's per-batch `Task` cap, read from the merged config here.
      *
      * @param ?string $providerName The provider a mid-session switch moved to
@@ -3536,7 +3536,7 @@ final class Bootstrap
 
     /**
      * The serializable provider SPEC (not an instance) forked sub-agent workers
-     * are handed at startup (E652), built from the SAME selection
+     * are handed at startup, built from the SAME selection
      * {@see provider()} uses for the hosted backend: the default config of the
      * selected provider plus the launch's model override. The worker constructs
      * its own provider child-side from this array — {@see ProviderFactory::create()}
@@ -6087,7 +6087,7 @@ public static function useMaxCost(?string $maxCost): void
 
     /**
      * Every `*.md` command file this process's command walks could not read,
-     * keyed by path (E172).
+     * keyed by path.
      *
      * The seam that replaced silence for {@see \SugarCraft\Code\Commands\CommandLoader}'s
      * two per-FILE skips — a symlink leaving its directory and a file that
@@ -8419,9 +8419,9 @@ public static function useMaxCost(?string $maxCost): void
     public const NARROWED_GRANT_PAIR_PATTERN = LaunchNotices::NARROWED_GRANT_PAIR_PATTERN;
 
     /**
-     * Seed the transcript with the narrowed-grant report E653: stderr gets
-     * every warning whole and once (the complete record), the transcript gets
-     * at most two aggregate rows (the token-budgeted summary).
+      * Seed the transcript with the narrowed-grant report stderr gets every
+      * warning whole and once (the complete record), the transcript gets at
+      * most two aggregate rows (the token-budgeted summary).
      *
      * BOTH CHANNELS, never one instead of the other — the collector was
      * pull-only precisely because the naive both-channels drain flooded the
@@ -10255,8 +10255,8 @@ public static function useMaxCost(?string $maxCost): void
      * PROJECT-tier settings file could contribute. User-tier-only today:
      * `instructions` is not in PROJECT_TIER_KEYS, so this is empty on every
      * real launch; it exists so the loader's refusal of absolute and `~`
-     * patterns FROM THE PROJECT TIER is a wired rule rather than dead code
-     * (C-CTX-4.c), and it is the seam {@see
+     * patterns FROM THE PROJECT TIER is a wired rule rather than dead code, and it
+     * is the seam {@see
      * InstructionFileLoader::loadForced()} consumes.
      *
      * @return list<string>
@@ -10537,7 +10537,7 @@ public static function useMaxCost(?string $maxCost): void
     /**
      * How many days an unnamed session survives without being touched, from
      * `CANDY_CODE_SESSION_RETENTION_DAYS`, else the `sessionRetentionDays`
-     * setting (roadmap N-P4g).
+     * setting.
      *
      * THE VARIABLE WINS WHENEVER IT IS SET AT ALL — a non-empty value decides,
      * including a value that reads as `0` — so a wrapper that exports

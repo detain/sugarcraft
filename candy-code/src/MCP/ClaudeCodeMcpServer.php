@@ -9,8 +9,8 @@ use SugarCraft\McpClient\McpMessage;
 use SugarCraft\McpClient\ArgumentShape;
 
 /**
- * E699 — the `claude-mcp` transport: the repository ASKS, the operator's
- * pinned binary ANSWERS.
+  * The `claude-mcp` transport: the repository ASKS,
+  * the operator's pinned binary ANSWERS.
  *
  * This adapter is the ONLY site under `src/` that constructs
  * {@see \SugarCraft\Code\ClaudeCodeMcpClient}, and it reaches that class
@@ -406,7 +406,7 @@ final class ClaudeCodeMcpServer implements McpServer
         return $this->schemaIndex[$toolName] ?? [];
     }
 
-    /** E698 law, same as the stdio sibling: connected AND the child is running. */
+    /** law, same as the stdio sibling: connected AND the child is running.*/
     public function isUp(): bool
     {
         return $this->client->isUp();

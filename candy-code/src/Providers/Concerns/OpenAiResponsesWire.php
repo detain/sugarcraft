@@ -1043,12 +1043,12 @@ trait OpenAiResponsesWire
     }
 
     /**
-     * The HTTP client for the raw arm: the injected test seam when set,
-     * else the house-bounded Guzzle (connect-bound only, stream-bounded;
-     * E646's no-total-timeout law lives in {@see HttpClientDefaults} and
-     * is pinned again here by source scan). Built fresh per call —
-     * the owner class is readonly, and a `Client` is stateless enough to
-     * rebuild where a hung-pool reuse would not be.
+      * The HTTP client for the raw arm: the injected test seam when set,
+      * else the house-bounded Guzzle (connect-bound only, stream-bounded;
+      * the no-total-timeout law lives in {@see HttpClientDefaults} and is
+      * pinned again here by source scan). Built fresh per call — the owner
+      * class is readonly, and a `Client` is stateless enough to rebuild
+      * where a hung-pool reuse would not be.
      */
     private function responsesClient(): \GuzzleHttp\Client
     {

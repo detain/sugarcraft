@@ -10,10 +10,10 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 
 /**
- * E689: the operator-facing `/mcp` panel — what this project's `.mcp.json`
- * DECLARES and whether this launch is allowed to RUN it, rendered from
- * {@see Bootstrap::mcpServerInventory()} with every row derived from the
- * returned array.
+  * The operator-facing `/mcp` panel — what this project's
+  * `.mcp.json` DECLARES and whether this launch is allowed to
+  * RUN it, rendered from {@see Bootstrap::mcpServerInventory}
+  * with every row derived from the returned array.
  *
  * ZERO ROSTERS, because that is the whole E191 contract this panel inherits
  * from `candy-code mcp --json`: the class contains no server name, no command,

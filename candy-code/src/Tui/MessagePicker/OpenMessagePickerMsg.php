@@ -7,8 +7,8 @@ namespace SugarCraft\Code\Tui\MessagePicker;
 use SugarCraft\Code\App\Msg;
 
 /**
- * Open the message picker over the session's conversation checkpoints
- * (plan_comparison C-TUI-3, GAP-UI-15 — Claude Code's Esc Esc picker).
+  * Open the message picker over the session's conversation checkpoints
+  * (plan_comparison C-TUI-3, Claude Code's Esc Esc picker).
  *
  * The rows are read from the session store by whoever holds it when the
  * message is answered, so the message itself carries no payload: it is the

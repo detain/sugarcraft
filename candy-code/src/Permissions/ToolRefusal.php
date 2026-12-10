@@ -6,10 +6,9 @@ namespace SugarCraft\Code\Permissions;
 
 use SugarCraft\Code\Events\ToolFinished;
 
-/**
- * One tool call that was STOPPED, recovered from the lifecycle event stream:
- * which of the three ways it was stopped, what was stopped, and the text the
- * model was handed (E292, E300).
+/** * One tool call that was STOPPED, recovered from the lifecycle event stream:
+     * which of the three ways it was stopped, what was stopped, and the text the
+     * model was handed.
  *
  * WHY THIS EXISTS AT ALL — TWO CLASSIFIERS, ONE ROSTER, AND THE ROSTER MOVED
  * OUT FROM UNDER ONE OF THEM. Two headless surfaces answer the same question
@@ -53,7 +52,7 @@ use SugarCraft\Code\Events\ToolFinished;
  * tool forge a refusal by printing a roster prefix. The kind now travels on
  * the result ({@see \SugarCraft\Code\Tools\ToolResult::denial()}), stamped by
  * the party that refused the call, and {@see fromEvent()} reads only that.
- */
+*/
 final readonly class ToolRefusal
 {
     private function __construct(

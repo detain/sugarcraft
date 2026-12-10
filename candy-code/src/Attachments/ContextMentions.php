@@ -21,48 +21,48 @@ use SugarCraft\Code\Workspace\GitRunner;
  * The keyword `@`-mentions (roadmap 5.8): context that is not a file on disk,
  * attached to a prompt the way `@file` attaches one ({@see FileMentions}).
  *
- *  - `@diff` — the working tree's changes to tracked files against `HEAD`
- *    (staged and unstaged together); `@diff:<ref>` against another commit,
- *    branch or tag; and — since C-AGT-6.b — the two committed-range spellings
- *    `@diff:A..B` (A to B) and `@diff:A...B` (from their common ancestor to B).
- *    Untracked files are not in any of them, and the block says so.
- *  - `@pr:<n>` — a pull request on the user's own GitHub host, read through
- *    their authenticated `gh` (roadmap GAP-GIT-04, plan §6.1 R13): the bounded
- *    `gh pr diff <n> --color never` as FILED, working tree and all. The
- *    number is validated before any spawn; a missing or unauthenticated `gh`
- *    lands as a notice naming what is absent, never a silent nothing — the
- *    review that rides the mention still runs and says what it could not see.
- *  - `@session:<id>` — another session's conversation, by id, name or a
- *    unique id prefix (the `--resume` rule, {@see SessionResolver}).
- *  - `@https://…` / `@http://…` — a web page, fetched through
- *    {@see WebFetch}'s guards (resolve-once SSRF block list, redirect and
- *    status handling, size bound) and refused when a permission rule denies
- *    `WebFetch` for it, then framed as UNTRUSTED content.
- *  - `@mcp:<server>:<uri>` — a resource read from a running MCP server
- *    (roadmap MCP-1), through {@see \SugarCraft\Code\MCP\McpClient}'s
- *    refusal ladder (unknown server, denied server, missing capability
- *    each land as a notice, never as a fetch). The KEYWORD form is
- *    deliberate: a bare `@server:uri` is path-ambiguous — `@docs:read` is
- *    a file in a directory called `docs` far more often than it is an
- *    MCP address — so only the three-part spelling is reserved here and
- *    every other colon survives for {@see FileMentions}. Resource bytes
- *    are THIRD-PARTY SERVER OUTPUT and framed as UNTRUSTED, the same law
- *    the URL leg applies to a fetched page.
- *  - `@agent:<name>` (GAP-AGT-20) — a request to delegate THIS turn to a
- *    roster entry: a known name attaches a directive the model acts on with
- *    the Task tool; an unknown name is a notice, never a guess. The colon
- *    form is deliberate for the same reason `@mcp:`'s is — a bare `@agent`
- *    is a path (`@agent.md`'s stem, a directory called `agent`) far more
- *    often than it is a delegation, so only `agent:<name>` is reserved.
+ * - `@diff` — the working tree's changes to tracked files against `HEAD`
+ * (staged and unstaged together); `@diff:<ref>` against another commit,
+ * branch or tag; and — since C-AGT-6.b — the two committed-range spellings
+ * `@diff:A..B` (A to B) and `@diff:A...B` (from their common ancestor to B).
+ * Untracked files are not in any of them, and the block says so.
+ * - `@pr:<n>` — a pull request on the user's own GitHub host, read through
+ * their authenticated `gh` (roadmap GAP-GIT-04, plan §6.1 R13): the bounded
+ * `gh pr diff <n> --color never` as FILED, working tree and all. The
+ * number is validated before any spawn; a missing or unauthenticated `gh`
+ * lands as a notice naming what is absent, never a silent nothing — the
+ * review that rides the mention still runs and says what it could not see.
+ * - `@session:<id>` — another session's conversation, by id, name or a
+ * unique id prefix (the `--resume` rule, {@see SessionResolver}).
+ * - `@https://…` / `@http://…` — a web page, fetched through
+ * {@see WebFetch}'s guards (resolve-once SSRF block list, redirect and
+ * status handling, size bound) and refused when a permission rule denies
+ * `WebFetch` for it, then framed as UNTRUSTED content.
+ * - `@mcp:<server>:<uri>` — a resource read from a running MCP server
+ * (roadmap MCP-1), through {@see \SugarCraft\Code\MCP\McpClient}'s
+ * refusal ladder (unknown server, denied server, missing capability
+ * each land as a notice, never as a fetch). The KEYWORD form is
+ * deliberate: a bare `@server:uri` is path-ambiguous — `@docs:read` is
+ * a file in a directory called `docs` far more often than it is an
+ * MCP address — so only the three-part spelling is reserved here and
+ * every other colon survives for {@see FileMentions}. Resource bytes
+ * are THIRD-PARTY SERVER OUTPUT and framed as UNTRUSTED, the same law
+ * the URL leg applies to a fetched page.
+ * - `@agent:<name>` (GAP-AGT-20) — a request to delegate THIS turn to a
+ * roster entry: a known name attaches a directive the model acts on with
+ * the Task tool; an unknown name is a notice, never a guess. The colon
+ * form is deliberate for the same reason `@mcp:`'s is — a bare `@agent`
+ * is a path (`@agent.md`'s stem, a directory called `agent`) far more
+ * often than it is a delegation, so only `agent:<name>` is reserved.
  *
  * THE KEYWORDS ARE RESERVED BEFORE ANY PATH LOOKUP. `@diff` is the diff even in
  * a directory holding a file named `diff`; that file is still `@./diff`.
- * {@see FileMentions::resolve()} skips every token {@see isReserved()} claims,
+ * {@see FileMentions::resolve} skips every token {@see isReserved} claims,
  * so a keyword never also earns a "matched no file" notice.
  *
  * ON THE WIRE each becomes a FILE attachment whose path is the mention as
  * typed (`@diff`, `@session:abc`, `@https://…`). That path is what
- * {@see isSourceLabel()} recognises, and {@see \SugarCraft\Code\Messages\UserMessage::wireText()}
+ * {@see isSourceLabel} recognises, and {@see \SugarCraft\Code\Messages\UserMessage::wireText}
  * renders such an attachment as a `<context source="…">` block instead of a
  * `<file path="…">` one. A FILE and not a new {@see AttachmentType} case on
  * purpose: the transcript's reviver keeps only the cases it knows, so a new
@@ -86,11 +86,11 @@ final class ContextMentions
     public const DIFF_TIMEOUT_SECONDS = 5.0;
 
     /**
-     * Wall-clock bound on the `@pr` host read. Wider than the git leg: `gh`
-     * crosses a network, and E646's ban is on blanket request timeouts for
-     * the MODEL, not on a bounded per-call ceiling for a CLI — the sibling
-     * shape {@see GitRunner} documents.
-     */
+ * Wall-clock bound on the `@pr` host read. Wider than the git leg: `gh`
+ * crosses a network, and E646's ban is on blanket request timeouts for
+ * the MODEL, not on a bounded per-call ceiling for a CLI — the sibling
+ * shape {@see GitRunner} documents.
+ */
     public const PR_TIMEOUT_SECONDS = 10.0;
 
     /** A keyword mention, at the start of the prompt or after whitespace. */
@@ -103,42 +103,42 @@ final class ContextMentions
     private const TRAILING_PUNCTUATION = '.,;:!?)]}\'';
 
     /**
-     * A ref `@diff:<ref>` may name: git's revision characters, and never a
-     * leading `-`, so the ref can never be read as an option.
-     */
+ * A ref `@diff:<ref>` may name: git's revision characters, and never a
+ * leading `-`, so the ref can never be read as an option.
+ */
     private const REF_PATTERN = '#\A[A-Za-z0-9_./~^@{}+][A-Za-z0-9_./~^@{}+:-]*\z#';
 
     /**
-     * A pull-request number `@pr:<n>` may carry: digits, no leading zero, at
-     * most nine of them — every host this reads has far fewer than a billion
-     * issues, and the bound keeps the number an int on any PHP build.
-     */
+ * A pull-request number `@pr:<n>` may carry: digits, no leading zero, at
+ * most nine of them — every host this reads has far fewer than a billion
+ * issues, and the bound keeps the number an int on any PHP build.
+ */
     private const PR_NUMBER_PATTERN = '/\A[1-9][0-9]{0,8}\z/';
 
     /**
-     * Whether $number is the whole pull-request number the `@pr` leg reads.
-     * `/review --pr <n>` validates through here before assembling its prompt,
-     * the same door-law {@see isDiffRef()} enforces for `@diff` (C-AGT-2): a
-     * command can never submit a mention the scanner would refuse to attach.
-     */
+ * Whether $number is the whole pull-request number the `@pr` leg reads.
+ * `/review --pr <n>` validates through here before assembling its prompt,
+ * the same door-law {@see isDiffRef} enforces for `@diff`: a
+ * command can never submit a mention the scanner would refuse to attach.
+ */
     public static function isPrNumber(string $number): bool
     {
         return preg_match(self::PR_NUMBER_PATTERN, $number) === 1;
     }
 
     /**
-     * Whether $ref survives the scanner's own round trip (GIT-1, C-AGT-2:
-     * `/review <ref>` validates through here before assembling its prompt, so
-     * a command can never submit a diff mention the scanner would refuse to
-     * attach and the review would silently run against nothing). The check is
-     * the full walk, not just the pattern: a spelling the trailing-punctuation
-     * trim would cut back (`HEAD@{1`, a path that cannot close) is refused.
-     * Since C-AGT-6.b a range survives in exactly its two git shapes — `A..B`
-     * and `A...B`, each side itself surviving this walk — because {@see
-     * diff()} learned to run those against git; a malformed range (`a..`,
-     * `a..b..c`, a side that reads as an option) is refused here, at the
-     * scanner's door, the same way a misspelled single ref always was.
-     */
+ * Whether $ref survives the scanner's own round trip (GIT-1, `/review <ref>`
+ * validates through here before assembling its prompt, so a command can never
+ * submit a diff mention the scanner would refuse to attach and the review
+ * would silently run against nothing). The check is the full walk, not just
+ * the pattern: a spelling the trailing-punctuation trim would cut back
+ * (`HEAD@{1`, a path that cannot close) is refused. Since a range survives in
+ * exactly its two git shapes — `A.B` and `A.B`, each side itself surviving
+ * this walk — because {@see diff} learned to run those against git; a
+ * malformed range (`a.`, `a.b.c`, a side that reads as an option) is refused
+ * here, at the scanner's door, the same way a misspelled single ref always
+ * was.
+ */
     public static function isDiffRef(string $ref): bool
     {
         if ($ref === '' || preg_match(self::REF_PATTERN, $ref) !== 1) {
@@ -163,15 +163,15 @@ final class ContextMentions
     }
 
     /**
-     * The two sides of a `@diff` range, cut the way git cuts them: the
-     * three-dot spelling is looked for first, so `a...b` cuts at its `...` and
-     * a plain `..`-bearing spelling cuts at its first `..`. Returns
-     * [left, right, threeDot] for ANY separator-bearing spelling — including
-     * malformed ones (`a..`, `a..b..c`) whose sides the caller must still run
-     * through {@see isRefSide()} — and null when $ref is no range at all.
-     *
-     * @return ?array{0: string, 1: string, 2: bool}
-     */
+ * The two sides of a `@diff` range, cut the way git cuts them: the
+ * three-dot spelling is looked for first, so `a...b` cuts at its `...` and
+ * a plain `..`-bearing spelling cuts at its first `..`. Returns
+ * [left, right, threeDot] for ANY separator-bearing spelling — including
+ * malformed ones (`a..`, `a..b..c`) whose sides the caller must still run
+ * through {@see isRefSide} — and null when $ref is no range at all.
+ *
+ * @return ?array{0: string, 1: string, 2: bool}
+ */
     public static function diffRangeSides(string $ref): ?array
     {
         $cut = \strpos($ref, '...');
@@ -187,12 +187,12 @@ final class ContextMentions
     }
 
     /**
-     * One side of a `@diff` range: what {@see isDiffRef()} accepts as a whole
-     * single ref, plus the rejections a range spelling makes possible that a
-     * single one never offers — an empty side, a side carrying the separator
-     * again, and a side that could read to git as an option or a hidden path
-     * (leading dash or dot).
-     */
+ * One side of a `@diff` range: what {@see isDiffRef} accepts as a whole
+ * single ref, plus the rejections a range spelling makes possible that a
+ * single one never offers — an empty side, a side carrying the separator
+ * again, and a side that could read to git as an option or a hidden path
+ * (leading dash or dot).
+ */
     private static function isRefSide(string $side): bool
     {
         return $side !== ''
@@ -204,57 +204,57 @@ final class ContextMentions
     }
 
     /**
-     * Flags on the diff read — the environment block's, for its reasons: the
-     * plumbing `diff-index` never rewrites the index, and no external diff
-     * tool or textconv driver can run.
-     */
+ * Flags on the diff read — the environment block's, for its reasons: the
+ * plumbing `diff-index` never rewrites the index, and no external diff
+ * tool or textconv driver can run.
+ */
     private const DIFF_FLAGS = ['-M', '--shortstat', '--patch', '--no-ext-diff', '--no-textconv', '--no-color'];
 
     /**
-     * Flags on the RANGE diff read (C-AGT-6.b) — the same three safety flags
-     * DIFF_FLAGS exists for (no external diff tool, no textconv driver, no
-     * color) plus `-M` and `--patch`, which force readable text even when
-     * repository config would rather not. `--shortstat` is deliberately not
-     * carried: the range head already says what the block is, and the leg
-     * must run on git builds that predate `diff --merge-base`, where the
-     * fallback in {@see diffRange()} is a second spelling, not a failure.
-     */
+ * Flags on the RANGE diff read (C-AGT-6.b) — the same three safety flags
+ * DIFF_FLAGS exists for (no external diff tool, no textconv driver, no
+ * color) plus `-M` and `--patch`, which force readable text even when
+ * repository config would rather not. `--shortstat` is deliberately not
+ * carried: the range head already says what the block is, and the leg
+ * must run on git builds that predate `diff --merge-base`, where the
+ * fallback in {@see diffRange} is a second spelling, not a failure.
+ */
     private const RANGE_DIFF_FLAGS = ['--no-ext-diff', '--no-textconv', '--no-color', '-M', '--patch'];
 
     /**
-     * git's usage-error status. `diff --merge-base` is unknown syntax before
-     * git 2.31 and answers with exactly this, which is how the three-dot leg
-     * tells "old git, fall back" from "bad revision, refuse" (a bad revision
-     * answers 128).
-     */
+ * git's usage-error status. `diff --merge-base` is unknown syntax before
+ * git 2.31 and answers with exactly this, which is how the three-dot leg
+ * tells "old git, fall back" from "bad revision, refuse" (a bad revision
+ * answers 128).
+ */
     private const THREE_DOT_USAGE_FALLBACK = 129;
 
     /**
-     * A raw object id — the only answer from `merge-base` the fallback leg
-     * hands back to git as an argument (the empty-tree check's shape).
-     */
+ * A raw object id — the only answer from `merge-base` the fallback leg
+ * hands back to git as an argument (the empty-tree check's shape).
+ */
     private const OBJECT_ID_PATTERN = '/\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/';
 
     /**
-     * @param \Closure(): (SessionStore|EnhancedSessionStore|null)|null $sessionStore
-     *        asked only when an `@session:` mention appears, so a run that
-     *        never names one never opens the store
-     * @param \Closure(string): ?string|null $urlPolicy the reason a URL may
-     *        not be fetched, or null when it may
-     * @param \Closure(string): ToolResult|null $fetcher the fetch itself; null
-     *        is a {@see WebFetch} with the attachment cap and no spill file
-     * @param \Closure(string, string): array|null $mcpReader reads one resource
-     *        from one MCP server (server name, URI) and returns the raw
-     *        `resources/read` result; null means this run has no MCP client,
-     *        and an `@mcp:` mention is then refused, never guessed at. The
-     *        reader carries the wire layer's refusal ladder — an unknown or
-     *        denied server THROWS and the throw's first line becomes the notice.
-     * @param \Closure(string): bool $agentRoster answers whether one agent
-     *        name is in THIS run's roster (the launch's sub-agent list, not
-     *        the global catalog); null means no roster was handed to this
-     *        scanner, and an `@agent:` mention is then refused with a
-     *        notice, never guessed at.
-     */
+ * @param \Closure: (SessionStore|EnhancedSessionStore|null)|null $sessionStore
+ * asked only when an `@session:` mention appears, so a run that
+ * never names one never opens the store
+ * @param \Closure(string): ?string|null $urlPolicy the reason a URL may
+ * not be fetched, or null when it may
+ * @param \Closure(string): ToolResult|null $fetcher the fetch itself; null
+ * is a {@see WebFetch} with the attachment cap and no spill file
+ * @param \Closure(string, string): array|null $mcpReader reads one resource
+ * from one MCP server (server name, URI) and returns the raw
+ * `resources/read` result; null means this run has no MCP client,
+ * and an `@mcp:` mention is then refused, never guessed at. The
+ * reader carries the wire layer's refusal ladder — an unknown or
+ * denied server THROWS and the throw's first line becomes the notice.
+ * @param \Closure(string): bool $agentRoster answers whether one agent
+ * name is in THIS run's roster (the launch's sub-agent list, not
+ * the global catalog); null means no roster was handed to this
+ * scanner, and an `@agent:` mention is then refused with a
+ * notice, never guessed at.
+ */
     private function __construct(
         private readonly string $root,
         private readonly ?\Closure $sessionStore = null,
@@ -306,28 +306,28 @@ final class ContextMentions
     }
 
     /**
-     * Whether $written — what followed an `@`, trailing sentence punctuation
-     * allowed — is a keyword this class resolves rather than a path.
-     */
+ * Whether $written — what followed an `@`, trailing sentence punctuation
+ * allowed — is a keyword this class resolves rather than a path.
+ */
     public static function isReserved(string $written): bool
     {
         return preg_match(self::KEYWORD_PATTERN, self::trimmed($written)) === 1;
     }
 
     /**
-     * Whether an attachment path is one of this class's source labels — the
-     * `<context>` block's `source`, not a file path.
-     */
+ * Whether an attachment path is one of this class's source labels — the
+ * `<context>` block's `source`, not a file path.
+ */
     public static function isSourceLabel(string $path): bool
     {
         return str_starts_with($path, '@') && preg_match(self::KEYWORD_PATTERN, substr($path, 1)) === 1;
     }
 
     /**
-     * Every keyword mention in $text, resolved and snapshotted.
-     *
-     * @return array{attachments: list<Attachment>, notices: list<string>}
-     */
+ * Every keyword mention in $text, resolved and snapshotted.
+ *
+ * @return array{attachments: list<Attachment>, notices: list<string>}
+ */
     public function resolve(string $text): array
     {
         if (!str_contains($text, '@') || preg_match_all(self::MENTION_PATTERN, $text, $matches) === false) {
@@ -374,14 +374,14 @@ final class ContextMentions
     }
 
     /**
-     * `@diff` / `@diff:<ref>`: the diff against one tree-ish via plumbing
-     * `diff-index`, or — since C-AGT-6.b — a committed range `A..B` / `A...B`
-     * via {@see diffRange()}. Same bounds either way: {@see
-     * DIFF_TIMEOUT_SECONDS} on git, {@see TEXT_MAX_BYTES} on the text,
-     * untracked files out.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@diff` / `@diff:<ref>`: the diff against one tree-ish via
+ * plumbing `diff-index`, or — since — a committed range `A.B` /
+ * `A.B` via {@see diffRange}. Same bounds either way: {@see
+ * DIFF_TIMEOUT_SECONDS} on git, {@see TEXT_MAX_BYTES} on the
+ * text, untracked files out.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function diff(string $keyword): array
     {
         $ref = $keyword === 'diff' ? 'HEAD' : substr($keyword, 5);
@@ -437,20 +437,20 @@ final class ContextMentions
     }
 
     /**
-     * `@pr:<n>`: the pull request as filed on the user's host, via the bounded
-     * read-only `gh pr diff <n> --color never` of {@see GhRunner} (roadmap
-     * GAP-GIT-04, plan §6.1 R13). Same bounds as the git leg: {@see
-     * TEXT_MAX_BYTES} on the text, {@see PR_TIMEOUT_SECONDS} on gh — and one
-     * door the git leg does not need: the number is refused, before any
-     * spawn, unless it is all digits, because a non-numeric argument is
-     * something the user mistyped and `gh` would answer with a usage dump.
-     *
-     * The PR's body is HOST OUTPUT — somebody else's prose about your code —
-     * and rides the same untrusted framing as the diff snapshot, whose
-     * defusal law {@see attachDiff()} states.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@pr:<n>`: the pull request as filed on the user's host, via the bounded
+ * read-only `gh pr diff <n> --color never` of {@see GhRunner} (roadmap, plan
+ * §6.1 R13). Same bounds as the git leg: {@see TEXT_MAX_BYTES} on the text,
+ * {@see PR_TIMEOUT_SECONDS} on gh — and one door the git leg does not need:
+ * the number is refused, before any spawn, unless it is all digits, because
+ * a non-numeric argument is something the user mistyped and `gh` would
+ * answer with a usage dump.
+ *
+ * The PR's body is HOST OUTPUT — somebody else's prose about your code —
+ * and rides the same untrusted framing as the diff snapshot, whose
+ * defusal law {@see attachDiff} states.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function pr(string $keyword): array
     {
         $number = substr($keyword, 3);
@@ -489,26 +489,26 @@ final class ContextMentions
     }
 
     /**
-     * `@diff:A..B` / `@diff:A...B` (C-AGT-6.b): the committed changes between
-     * two revisions, via `git diff A B` — two named commits, so the working
-     * tree can neither enter nor race the snapshot — or, for the three-dot
-     * spelling, from the common ancestor of the two sides to B.
-     *
-     * Porcelain, not plumbing, because plumbing has no two-tree-ish form, and
-     * porcelain answers to repository config — so {@see RANGE_DIFF_FLAGS}
-     * carries the very safety flags DIFF_FLAGS exists for: the hostile
-     * `diff.external` test pins that the config cannot run a script through
-     * this path. Every capture ends in `--`, git's own "everything before me
-     * is a revision" line: without it a side that names a tracked PATH (`HEAD..f.txt`
-     * is a plausible spelling) makes porcelain answer with the working-tree
-     * path-diff under the committed-changes header, and with it that side is
-     * read as the revision it was meant to be — so it fails 128 and the
-     * mention refuses. Unresolvable sides are normally refused upstream (the
-     * scanner's notice, or `/review`'s pre-resolution before the turn); the
-     * exit-code ladder here is the same one the single-ref leg answers with.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@diff:A..B` / `@diff:A...B` (C-AGT-6.b): the committed changes between
+ * two revisions, via `git diff A B` — two named commits, so the working
+ * tree can neither enter nor race the snapshot — or, for the three-dot
+ * spelling, from the common ancestor of the two sides to B.
+ *
+ * Porcelain, not plumbing, because plumbing has no two-tree-ish form, and
+ * porcelain answers to repository config — so {@see RANGE_DIFF_FLAGS}
+ * carries the very safety flags DIFF_FLAGS exists for: the hostile
+ * `diff.external` test pins that the config cannot run a script through
+ * this path. Every capture ends in `--`, git's own "everything before me
+ * is a revision" line: without it a side that names a tracked PATH (`HEAD..f.txt`
+ * is a plausible spelling) makes porcelain answer with the working-tree
+ * path-diff under the committed-changes header, and with it that side is
+ * read as the revision it was meant to be — so it fails 128 and the
+ * mention refuses. Unresolvable sides are normally refused upstream (the
+ * scanner's notice, or `/review`'s pre-resolution before the turn); the
+ * exit-code ladder here is the same one the single-ref leg answers with.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function diffRange(string $keyword, string $ref, string $from, string $to, bool $threeDot): array
     {
         if (!\function_exists('proc_open') || !GitRunner::available()) {
@@ -579,13 +579,13 @@ final class ContextMentions
     }
 
     /**
-     * Frame one captured diff — the shared tail of the single-ref and range
-     * legs: the honest empty answer, the byte-bound truncation, the attachment.
-     *
-     * @param array{stdout: string, stdoutDropped: int} $captured
-     *
-     * @return array{0: Attachment, 1: ?string}
-     */
+ * Frame one captured diff — the shared tail of the single-ref and range
+ * legs: the honest empty answer, the byte-bound truncation, the attachment.
+ *
+ * @param array{stdout: string, stdoutDropped: int} $captured
+ *
+ * @return array{0: Attachment, 1: ?string}
+ */
     private function attachDiff(string $keyword, string $header, array $captured): array
     {
         $body = $captured['stdout'] === '' ? '(no changes)' : rtrim($captured['stdout'], "\n");
@@ -601,10 +601,10 @@ final class ContextMentions
     }
 
     /**
-     * `@session:<id>`: that session's conversation, as the model saw it.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@session:<id>`: that session's conversation, as the model saw it.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function session(string $keyword): array
     {
         $target = substr($keyword, \strlen('session:'));
@@ -658,10 +658,10 @@ final class ContextMentions
     }
 
     /**
-     * `@https://…`: the page, through WebFetch's guards, framed as untrusted.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@https://…`: the page, through WebFetch's guards, framed as untrusted.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function url(string $keyword): array
     {
         try {
@@ -701,15 +701,15 @@ final class ContextMentions
     }
 
     /**
-     * `@mcp:<server>:<uri>`: one resource read from a running MCP server,
-     * framed as untrusted. The wire layer owns every refusal (unknown server,
-     * server outside the agent's gates, missing capability) and each arrives
-     * as a throw whose first line the notice quotes — this method adds only
-     * the run-local answers the wire cannot know: that no client is open, and
-     * that binary contents have no place in a text attachment.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@mcp:<server>:<uri>`: one resource read from a running MCP server,
+ * framed as untrusted. The wire layer owns every refusal (unknown server,
+ * server outside the agent's gates, missing capability) and each arrives
+ * as a throw whose first line the notice quotes — this method adds only
+ * the run-local answers the wire cannot know: that no client is open, and
+ * that binary contents have no place in a text attachment.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function mcp(string $keyword): array
     {
         if ($this->mcpReader === null) {
@@ -776,17 +776,17 @@ final class ContextMentions
     }
 
     /**
-     * `@agent:<name>`: the user's own delegation request for THIS turn. A
-     * name in the run's roster attaches a framed directive — the model
-     * answers it by calling the Task tool with `agent: "<name>"`, the same
-     * gates and narrowing as any delegation judging the eventual call. An
-     * unknown name is a notice, never a guess: no fuzzy match, no global
-     * catalog, no silently-chosen neighbour. The attachment carries no
-     * agent-authored content, so unlike the URL and MCP legs it needs no
-     * untrusted framing — it is the USER's sentence, quoted back.
-     *
-     * @return array{0: ?Attachment, 1: ?string}
-     */
+ * `@agent:<name>`: the user's own delegation request for THIS turn. A
+ * name in the run's roster attaches a framed directive — the model
+ * answers it by calling the Task tool with `agent: "<name>"`, the same
+ * gates and narrowing as any delegation judging the eventual call. An
+ * unknown name is a notice, never a guess: no fuzzy match, no global
+ * catalog, no silently-chosen neighbour. The attachment carries no
+ * agent-authored content, so unlike the URL and MCP legs it needs no
+ * untrusted framing — it is the USER's sentence, quoted back.
+ *
+ * @return array{0: ?Attachment, 1: ?string}
+ */
     private function agent(string $keyword): array
     {
         if ($this->agentRoster === null) {
@@ -840,9 +840,9 @@ final class ContextMentions
     }
 
     /**
-     * The empty tree's id when HEAD is unborn, null otherwise — the
-     * environment block's fallback, for the same reason.
-     */
+ * The empty tree's id when HEAD is unborn, null otherwise — the
+ * environment block's fallback, for the same reason.
+ */
     private static function emptyTreeIfHeadIsUnborn(GitRunner $git): ?string
     {
         if ($git->capture(256, 'rev-parse', '--verify', '--quiet', 'HEAD')['exitCode'] !== 1) {
@@ -855,10 +855,10 @@ final class ContextMentions
     }
 
     /**
-     * The block body with any `<context` / `</context` opener in it defanged,
-     * so a diff, transcript or page that happens to contain the wrapper's own
-     * tag cannot close the block early and pose as the user's text.
-     */
+ * The block body with any `<context` / `</context` opener in it defanged,
+ * so a diff, transcript or page that happens to contain the wrapper's own
+ * tag cannot close the block early and pose as the user's text.
+ */
     private static function framed(string $body): string
     {
         return (string) preg_replace('~<(?=/?context(?:[\s/>]|\z))~i', '&lt;', $body);

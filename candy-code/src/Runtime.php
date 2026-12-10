@@ -2449,13 +2449,13 @@ final class Runtime
     }
 
     /**
-     * The liveness sink for the time this turn spends waiting on a forked tool
-     * group: the request's bare batch beat when the caller armed one, else an
-     * EMPTY progress delta (E456's "alive, nothing to show" frame). Without it
-     * a group that includes a long delegated `Task` is silent on the
-     * completion child's socket for the whole wait, and
-     * {@see \SugarCraft\Code\Backend\EngineBackend::completeAsync()} kills
-     * the turn as hung at its idle ceiling.
+      * The liveness sink for the time this turn spends waiting on a forked
+      * tool group: the request's bare batch beat when the caller armed one,
+      * else an EMPTY progress delta (the "alive, nothing to show" frame).
+      * Without it a group that includes a long delegated `Task` is silent
+      * on the completion child's socket for the whole wait, and {@see
+      * \SugarCraft\Code\Backend\EngineBackend::completeAsync} kills the
+      * turn as hung at its idle ceiling.
      */
     private static function toolWaitHeartbeat(CompleteRequest $request, ?callable $onProgress): ?\Closure
     {
@@ -5052,7 +5052,7 @@ final class Runtime
     /**
      * The system prompt $app would send, as the assembled string itself —
      * the raw half the `Backend\DumpsSystemPrompt` capability hands to
-     * `/context --raw` (GAP-PRM-15). One fold behind the very method a turn
+     * `/context --raw`. One fold behind the very method a turn
      * builds with, so the dumped bytes ARE the sent bytes, and they sum to
      * the {@see promptSectionSizes()} rows exactly — the identity the dump
      * test pins. The transcript never sees this string; it only ever reaches
@@ -6546,7 +6546,7 @@ final class Runtime
      * Fill the instruction-diff slot in the process that OUTLIVES the turn —
      * the parent-side sibling of {@see primeSessionPrompt()}, called by
      * EngineBackend right after that prime, before a turn's fork and before
-     * a summary's (C-CTX-1).
+     * a summary.
      *
      * The tracker is a PerSession layer like the slab it fingerprints, so it
      * must be captured where its bytes survive: a frozen fingerprint taken

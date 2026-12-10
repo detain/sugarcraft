@@ -509,7 +509,7 @@ final class McpDecision
     }
 
     /**
-     * E703-α: has `.mcp.json` changed since the launch that memoised it?
+      * Has `.mcp.json` changed since the launch that memoised it?
      *
      * A DETECTION, NOT A FIX. The change cannot be applied in-session and this
      * method does not pretend otherwise: the trust decision is frozen per
@@ -699,8 +699,8 @@ final class McpDecision
     }
 
     /**
-     * E699: the OPERATOR-TIER grant behind a `claude-mcp` entry, or null when
-     * the operator said nothing at all.
+      * The OPERATOR-TIER grant behind a `claude-mcp` entry, or
+      * null when the operator said nothing at all.
      *
      * RAW SHAPES ONLY — the spawn policy (absolute path, existing file,
      * executable bit, the repository-may-not-name rule) lives entirely in

@@ -8,9 +8,8 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\WindowsShell;
 
-/**
- * The hook log: a bounded JSONL trail of configured hook RUNS
- * (C-EXT-6.b, GAP-HK-08), read back by `/hooks log [n]`.
+/** * The hook log: a bounded JSONL trail of configured hook RUNS
+     * (C-EXT-6.b), read back by `/hooks log [n]`.
  *
  * WHY A FILE. Hooks run inside forked turn and tool children — an in-memory
  * ring in the parent never sees them, which is exactly the audit trail's
@@ -44,7 +43,7 @@ use SugarCraft\Code\Support\WindowsShell;
  * there plants the next symlink this very guard refuses); on the temp-dir
  * fallback arm, which the class creates itself, the full 0700 no-foreign-
  * access rule, same as AuditHook's directory.
- */
+*/
 final class HookLog
 {
     /** Byte ceiling before the current generation moves to `.1`. */

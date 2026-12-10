@@ -13,16 +13,16 @@ use SugarCraft\Code\Lang;
 
 /**
  * `/output-style` — list the output styles on disk, or select one for this
- * session only (C-CTX-4.e).
+ * session only.
  *
  * Usage:
- *   /output-style            — list every style with the state it is in
- *   /output-style <name>     — make that style the one active selection
- *   /output-style off        — clear the selection
+ * /output-style — list every style with the state it is in
+ * /output-style <name> — make that style the one active selection
+ * /output-style off — clear the selection
  *
  * The idiom it copies is {@see RulesHostCommand}: capture the echoed output
- * with `ob_start()` because the listing writes to stdout, and a non-zero exit
- * becomes {@see CommandResult::failure()} so a bad name lands as a system
+ * with `ob_start` because the listing writes to stdout, and a non-zero exit
+ * becomes {@see CommandResult::failure} so a bad name lands as a system
  * notice rather than as an assistant reply the provider would be shown on the
  * next turn.
  *
@@ -34,7 +34,7 @@ use SugarCraft\Code\Lang;
  * live.
  *
  * NO "not configured" degradation: the rules state is one every session has,
- * and the loader is built against {@see CommandContext::projectRoot()} — the
+ * and the loader is built against {@see CommandContext::projectRoot} — the
  * resolution the prompt splice uses, so the listing and the prompt cannot be
  * looking at different style directories. Selection mutates the shared
  * {@see RulesState} in place through its single slot, so the transcript and
@@ -44,27 +44,27 @@ use SugarCraft\Code\Lang;
  *
  * WHAT A STYLE IS. Every markdown file in `~/.candy-code/styles/` or
  * `<repo>/.candy-code/styles/`, named by filename minus the extension — the
- * identity {@see RuleLoader::loadUserStyles()} and its project twin already
+ * identity {@see RuleLoader::loadUserStyles} and its project twin already
  * derive. There is no registry and no index file: the directories ARE the
  * list, which is what makes a style addable by dropping a file and this
  * command unable to offer a style the filesystem does not have.
  *
- * WHY THE LISTING READS THE WALKS, NOT `load()`. {@see RuleLoader::load()}
+ * WHY THE LISTING READS THE WALKS, NOT `load`. {@see RuleLoader::load}
  * emits ENABLED rules only, so an unselected style — disabled by the very
  * selection machinery this command drives — would vanish from the listing, and
  * a command whose whole job is to switch styles ON would list only the one
  * already on. The two style walks return every style file with its parsed
  * frontmatter, and the State column then reports the selection's answer per
- * row, read back through {@see RulesState::effectiveRule()} so the column and
+ * row, read back through {@see RulesState::effectiveRule} so the column and
  * the splice cannot drift apart.
  */
 final class OutputStyleHostCommand implements HostCommand
 {
     /**
-     * Column budgets keyed by the same display names {@see headers()} maps to
-     * locale strings ({@see \SugarCraft\Code\Commands\RulesCommand::COLUMNS} for
-     * the widths law).
-     */
+ * Column budgets keyed by the same display names {@see headers} maps to
+ * locale strings ({@see \SugarCraft\Code\Commands\RulesCommand::COLUMNS} for
+ * the widths law).
+ */
     private const COLUMNS = [
         'Style' => 22,
         'State' => 26,
@@ -92,13 +92,13 @@ final class OutputStyleHostCommand implements HostCommand
     }
 
     /**
-     * Every style file either styles directory holds, in load order: the
-     * operator's own walk first, the project's after — the same ordering the
-     * splice sees, so a shared name lists user-first exactly as it rides
-     * user-first.
-     *
-     * @return list<Rule>
-     */
+ * Every style file either styles directory holds, in load order: the
+ * operator's own walk first, the project's after — the same ordering the
+ * splice sees, so a shared name lists user-first exactly as it rides
+ * user-first.
+ *
+ * @return list<Rule>
+ */
     private function styles(CommandContext $context): array
     {
         $loader = new RuleLoader($context->projectRoot());
@@ -143,11 +143,11 @@ final class OutputStyleHostCommand implements HostCommand
     }
 
     /**
-     * Select one style by key — or clear the slot with the reserved word
-     * `off` — and report which way it went.
-     *
-     * @param list<string> $args
-     */
+ * Select one style by key — or clear the slot with the reserved word
+ * `off` — and report which way it went.
+ *
+ * @param list<string> $args
+ */
     private function select(CommandContext $context, string $name, array $args): int
     {
         // Only the first argument is read. `/output-style terse now` is not a
@@ -221,17 +221,17 @@ final class OutputStyleHostCommand implements HostCommand
     }
 
     /**
-     * The state cell for one style: ACTIVE iff the session's single selection
-     * answers to this key AND the file's own frontmatter agrees; "off
-     * (frontmatter)" names the file's own no; plain "off" names the slot's.
-     *
-     * The two halves are exactly the conjunction
-     * {@see RulesState::effectiveRule()} applies to a style — the walk hands
-     * over the frontmatter bit unpunctured, and the slot is read from the same
-     * state the splice consults — so this column and the prompt cannot drift
-     * apart, which is the law {@see \SugarCraft\Code\Commands\RulesCommand::stateLabel()}
-     * pins for the pack family.
-     */
+ * The state cell for one style: ACTIVE iff the session's single selection
+ * answers to this key AND the file's own frontmatter agrees; "off
+ * (frontmatter)" names the file's own no; plain "off" names the slot's.
+ *
+ * The two halves are exactly the conjunction
+ * {@see RulesState::effectiveRule} applies to a style — the walk hands
+ * over the frontmatter bit unpunctured, and the slot is read from the same
+ * state the splice consults — so this column and the prompt cannot drift
+ * apart, which is the law {@see \SugarCraft\Code\Commands\RulesCommand::stateLabel}
+ * pins for the pack family.
+ */
     private function stateLabel(Rule $rule, ?string $active): string
     {
         if (!$rule->enabled) {
@@ -244,20 +244,20 @@ final class OutputStyleHostCommand implements HostCommand
     }
 
     /**
-     * Which styles directory a file came from — the one fact the name alone
-     * cannot carry, and the reason two files in the two directories are not
-     * one row.
-     */
+ * Which styles directory a file came from — the one fact the name alone
+ * cannot carry, and the reason two files in the two directories are not
+ * one row.
+ */
     private function sourceLabel(Rule $rule): string
     {
         return $rule->tier === 'user' ? 'user' : 'project';
     }
 
     /**
-     * Each {@see COLUMNS} id's header in the active locale.
-     *
-     * @return array<string, string>
-     */
+ * Each {@see COLUMNS} id's header in the active locale.
+ *
+ * @return array<string, string>
+ */
     private static function headers(): array
     {
         return [

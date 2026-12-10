@@ -16,10 +16,10 @@ use SugarCraft\Code\Usage;
 use SugarCraft\Code\Util\TokenEstimate;
 
 /**
- * How full a session's context window is: the token estimate every context
- * tier reads, its E17 calibration against what the provider really counted,
- * the window it is measured against, and the idle-compaction question asked
- * of the pair (roadmap O-2c, Appendix O §4.2 "token estimate calibration").
+  * How full a session's context window is: the token estimate every context
+  * tier reads, its calibration against what the provider really counted, the
+  * window it is measured against, and the idle-compaction question asked of
+  * the pair (roadmap O-2c, Appendix O §4.2 "token estimate calibration").
  *
  * WHY IT LEFT {@see Chat}. The arithmetic never needed a screen — it reads a
  * history, a backend and one float — but it lived as Chat privates, so a host

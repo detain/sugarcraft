@@ -439,13 +439,12 @@ final class RulePathNudge
         $this->intentDigests = [];
     }
 
-    /**
-     * Whether standing intents have been bound on this tracker
-     * (C-CTX-3.f). Introspection only — the launch wiring pin in
+    /** * Whether standing intents have been bound on this tracker
+     * . Introspection only — the launch wiring pin in
      * tests/Context/StandingIntentTest.php names the one place the bind must
      * happen (`MemoryTool::fromCatalog`); a tracker that never got a source
      * silently answers without intents, so "bound" must be observable.
-     */
+    */
     public function intentSourceBound(): bool
     {
         return $this->intentSource !== null;
@@ -848,9 +847,8 @@ final class RulePathNudge
         return self::maxBytes() * self::CALLER_BUDGET_DIVISOR;
     }
 
-    /**
-     * Keys of the announce ledger — rule paths already surfaced this session,
-     * plus `intent:<note-id>` marks (C-CTX-3.f), in announcement order.
+    /** * Keys of the announce ledger — rule paths already surfaced this session,
+     * plus `intent:<note-id>` marks, in announcement order.
      *
      * `strval` over the raw keys because PHP coerces a decimal-integer string
      * key to `int` on insertion, and a path is arbitrary repository text: a
@@ -858,7 +856,7 @@ final class RulePathNudge
      * otherwise come back out of the merge on the far side of a fork as an int.
      *
      * @return list<string>
-     */
+    */
     public function announcedPaths(): array
     {
         return array_map(strval(...), array_keys($this->announced));

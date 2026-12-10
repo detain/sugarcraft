@@ -7,11 +7,10 @@ namespace SugarCraft\Code\Commands;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Lang;
 
-/**
- * Implements the insights report core (C-SES-8.c, GAP-OBS-06) — the spend
- * rollups folded by model AND by day, the sessions/turns-per-day roster, the
- * busiest projects, the kind split, the unpriced share and the imported
- * share, rendered as a text page and a self-contained HTML file.
+/** * Implements the insights report core (C-SES-8.c) — the spend
+     * rollups folded by model AND by day, the sessions/turns-per-day roster, the
+     * busiest projects, the kind split, the unpriced share and the imported
+     * share, rendered as a text page and a self-contained HTML file.
  *
  * THE FACT MAP IS THE CONTRACT. {@see \SugarCraft\Code\Host\Commands\InsightsHostCommand}
  * gathers facts through public store reads and passes them here; this class
@@ -43,7 +42,7 @@ use SugarCraft\Code\Lang;
  * so every dynamic string passes through `ENT_QUOTES | ENT_SUBSTITUTE`
  * (hostile markup lands as text, malformed UTF-8 lands as the replacement
  * character, never as a silently empty cell).
- */
+*/
 final class InsightsCommand
 {
     /**

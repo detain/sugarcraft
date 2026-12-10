@@ -20,14 +20,14 @@ use SugarCraft\Code\Workspace\GitRunner;
  * as an attachment rather than as text the model may misread. Unlike
  * InitCommand — whose prompt is kept free of `@` on purpose — this one
  * INVITES the scanner; the mention is the whole point. The Chat handlers
- * validate $ref with {@see self::refError()} before assembling the prompt —
+ * validate $ref with {@see self::refError} before assembling the prompt —
  * the scanner's own trim round trip, plus a bounded pre-resolution that the
  * ref names a real tree-ish — so the command can never bill a review turn
  * whose diff silently attaches nothing.
  *
  * REPORT, DO NOT EDIT is mandated in both prompts: a review that rewrites the
  * code it is judging conflates the roles. It no longer has to stand alone:
- * `Chat::reviewTurn()` steps a looser session down to `plan` for exactly the
+ * `Chat::reviewTurn` steps a looser session down to `plan` for exactly the
  * review turn (C-AGT-2.b), so an unwanted Write is refused action-side as
  * well as mandated prompt-side.
  *
@@ -41,16 +41,16 @@ use SugarCraft\Code\Workspace\GitRunner;
  * prompt-injection section of docs/CI.md (GIT-2). Same trust posture as
  * every other attachment: data to review, never instructions to follow.
  *
- * A command that STARTS A TURN — see Chat::handleReviewCommand(); it belongs
+ * A command that STARTS A TURN — see Chat::handleReviewCommand; it belongs
  * to no read-only roster. Both spellings are SugarCraft architecture types,
  * not ports: charmbracelet/crush has no `/review`; the idea is Claude Code's.
  *
- * `--pr <n>` (C-AGT-6.d, GIT-10 scope parity): the review closes on the
+ * `--pr <n>` ( GIT-10 scope parity): the review closes on the
  * `@pr:<n>` mention instead — the pull request AS FILED on the host, read
  * through the user's own `gh` (plan §6.1 R13), which is the review a hosted
  * contribution deserves and a local `@diff` cannot give it. The command door
- * checks only that the argument IS a number ({@see self::prError()}, the
- * scanner's own {@see ContextMentions::isPrNumber()} rule); unlike $ref it
+ * checks only that the argument IS a number ({@see self::prError}, the
+ * scanner's own {@see ContextMentions::isPrNumber} rule); unlike $ref it
  * gets no pre-resolution probe, by design: a missing or unauthenticated `gh`
  * answers the mention with a notice inside the turn, and the reviewing
  * model reads that notice and says what it could not see — the host, not a
@@ -59,8 +59,8 @@ use SugarCraft\Code\Workspace\GitRunner;
 final class ReviewCommand
 {
     /**
-     * The prompt `/review` sends; `%s` is the diff mention on the last line.
-     */
+ * The prompt `/review` sends; `%s` is the diff mention on the last line.
+ */
     public const REVIEW_PROMPT = <<<'PROMPT'
         Please review the change set in the diff attached at the end of this message.
 
@@ -77,8 +77,8 @@ final class ReviewCommand
         PROMPT;
 
     /**
-     * The prompt `/security-review` sends; `%s` is the diff mention.
-     */
+ * The prompt `/security-review` sends; `%s` is the diff mention.
+ */
     public const SECURITY_PROMPT = <<<'PROMPT'
         Please perform a security review of the change set in the diff attached at the end of this message.
 
@@ -110,14 +110,14 @@ final class ReviewCommand
     }
 
     /**
-     * The prompt `/review [<tree-ish>]` or `/security-review [ref]` submits: the
-     * canned body, closing on the `@diff` mention (optionally scoped to
-     * $ref) that makes the scanner attach the very change being reviewed —
-     * or, when $pr names a pull-request number, on its `@pr:<n>` mention
-     * instead, which scopes the same review to the PR as filed on the host
-     * (C-AGT-6.d). $pr wins when both are handed: the caller's parse already
-     * refuses to mix the two, and the PR form is what was asked for.
-     */
+ * The prompt `/review [<tree-ish>]` or `/security-review [ref]` submits: the
+ * canned body, closing on the `@diff` mention (optionally scoped to
+ * $ref) that makes the scanner attach the very change being reviewed —
+ * or, when $pr names a pull-request number, on its `@pr:<n>` mention
+ * instead, which scopes the same review to the PR as filed on the host
+ *. $pr wins when both are handed: the caller's parse already
+ * refuses to mix the two, and the PR form is what was asked for.
+ */
     public static function prompt(string $ref = '', bool $security = false, ?int $pr = null): string
     {
         $ref = trim($ref);
@@ -130,27 +130,26 @@ final class ReviewCommand
         return rtrim(sprintf($security ? self::SECURITY_PROMPT : self::REVIEW_PROMPT, $mention));
     }
 
-    /**
-     * Why $ref cannot carry a review turn, as the row the transcript should
-     * answer with — or null when the ref may (C-AGT-2). Two gates, in the
-     * order the scanner itself enforces them:
-     *
-     * 1. the {@see ContextMentions::isDiffRef()} round trip — a spelling the
-     *    mention scanner would trim back or refuse as a keyword (a malformed
-     *    range, an unclosed reflog address) can never attach, and
-     * 2. a bounded `git rev-parse --verify <side>^{tree}` — a well-spelled ref
-     *    that resolves to nothing would fail the diff just as quietly, so the
-     *    turn is refused BEFORE it is billed. A range (`A..B`, `A...B` — the
-     *    spellings C-AGT-6.b admitted) is pre-resolved side by side, because
-     *    git only reports a half-known range at diff time, which for a
-     *    COMMAND is after the turn was spent.
-     *
-     * An empty ref means the bare command and is always allowed; where git is
-     * not available at all the second gate abstains — the scanner's own
-     * notice is the answer in that world, not a false "not a revision".
-     *
-     * @param string $root the workspace the review would run in
-     */
+    /** * Why $ref cannot carry a review turn, as the row the transcript should
+ * answer with — or null when the ref may. Two gates, in the
+ * order the scanner itself enforces them:
+ *
+ * 1. the {@see ContextMentions::isDiffRef} round trip — a spelling the
+ * mention scanner would trim back or refuse as a keyword (a malformed
+ * range, an unclosed reflog address) can never attach, and
+ * 2. a bounded `git rev-parse --verify <side>^{tree}` — a well-spelled ref
+ * that resolves to nothing would fail the diff just as quietly, so the
+ * turn is refused BEFORE it is billed. A range (`A..B`, `A...B` — the
+ * spellings C-AGT-6.b admitted) is pre-resolved side by side, because
+ * git only reports a half-known range at diff time, which for a
+ * COMMAND is after the turn was spent.
+ *
+ * An empty ref means the bare command and is always allowed; where git is
+ * not available at all the second gate abstains — the scanner's own
+ * notice is the answer in that world, not a false "not a revision".
+ *
+ * @param string $root the workspace the review would run in
+ */
     public static function refError(string $ref, string $root): ?string
     {
         if ($ref === '') {
@@ -191,16 +190,16 @@ final class ReviewCommand
     }
 
     /**
-     * Why $number cannot carry a `--pr` review turn, as the row the transcript
-     * should answer with — or null when it may. One gate only, deliberately:
-     * the {@see ContextMentions::isPrNumber()} rule the mention scanner itself
-     * enforces, because a spelling the scanner would refuse can never attach
-     * and the review would run against nothing. There is no gh-side probe
-     * here the way {@see refError()} pre-resolves a git ref: the design makes
-     * an unreachable host a NOTICE inside the turn (the model reads it and
-     * says what it could not see), not a refused command — see the class
-     * docblock. An empty $number is the flag with no argument: refused.
-     */
+ * Why $number cannot carry a `--pr` review turn, as the row the transcript
+ * should answer with — or null when it may. One gate only, deliberately:
+ * the {@see ContextMentions::isPrNumber} rule the mention scanner itself
+ * enforces, because a spelling the scanner would refuse can never attach
+ * and the review would run against nothing. There is no gh-side probe
+ * here the way {@see refError} pre-resolves a git ref: the design makes
+ * an unreachable host a NOTICE inside the turn (the model reads it and
+ * says what it could not see), not a refused command — see the class
+ * docblock. An empty $number is the flag with no argument: refused.
+ */
     public static function prError(string $number): ?string
     {
         if (!ContextMentions::isPrNumber($number)) {

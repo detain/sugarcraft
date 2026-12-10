@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Notebook;
 
-/**
- * A Jupyter notebook — the nbformat v4 document, parsed, edited and written
- * back (roadmap, GAP-TL-15).
+/** * A Jupyter notebook — the nbformat v4 document, parsed, edited and written
+     * back (roadmap).
  *
  * This is the model behind the `NotebookEdit` tool and `Read`'s cell pages.
  * It owns the two properties the whole feature rests on:
@@ -78,7 +77,7 @@ namespace SugarCraft\Code\Notebook;
  * S-X06 (2026-11-13): this class's with*() methods hand-carry their constructor
  * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
  * its guard live in tests/Support/MutateDriftGuardTest.php.
- */
+*/
 final class Notebook
 {
     /** Flags that make PHP's encoder speak nbformat's dialect (see class doc-block). */

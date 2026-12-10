@@ -521,17 +521,16 @@ final class Schedule
         return $this->enabled && $this->nextDue <= $now;
     }
 
-    /**
-     * The next due stamp after $now, skipping every occurrence missed since the
+    /** * The next due stamp after $now, skipping every occurrence missed since the
      * current one. A host that was down for a week fires ONCE when it returns
      * and reschedules for the next live slot — the overrun skip is this
      * arithmetic, not a queue, so missed counts cannot burst (the bound on
      * this path is due-COUNTS; no timer bounds the act of firing itself. The
      * run a fire spawns does carry the ordinary background-session wall-clock
      * bound — default 3600s, per-row raisable, {@see self::$timeoutSeconds} —
-     * which is a daemon ceiling, not a timeout on any model request; E646
+     * which is a daemon ceiling, not a timeout on any model request;
      * untouched).
-     */
+    */
     public function nextDueAfter(int $now): int
     {
         if ($this->nextDue > $now) {

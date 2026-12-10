@@ -9,11 +9,11 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 
 /**
- * The server-side body of `/pr` (roadmap GAP-GIT-04): the host path cannot
- * type into an input buffer, so the canned prompt rides the submit effect
- * instead — the same shape `InitHostCommand` gives `/init`, and for the same
- * reason: the driver applies the effect after the command rows land, so the
- * turn starts exactly the way the TUI's handler starts it.
+  * The server-side body of `/pr` (roadmap): the host path cannot type into
+  * an input buffer, so the canned prompt rides the submit effect instead —
+  * the same shape `InitHostCommand` gives `/init`, and for the same reason:
+  * the driver applies the effect after the command rows land, so the turn
+  * starts exactly the way the TUI's handler starts it.
  *
  * A read-only session refuses: `/pr` pushes and posts, whatever the
  * permission mode inside the turn would say.

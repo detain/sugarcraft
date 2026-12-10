@@ -403,13 +403,13 @@ final class Rule
     }
 
     /**
-     * Reconstruct with selected fields replaced, trusting already-parsed state.
-     * Only the fields that have a `with*()` builder are operands here; every
-     * other field carries through unchanged, and the ones a builder cannot
-     * touch (identity `name` and pack identity `key`, source `path`/`tier`/`origin`,
-     * the read-only `description`/`models`/`disabledBy` parsed once from the file, and the
-     * C-CTX-4.e `style` family bit set by the walking directory) have no parameter to
-     * get out of sync.
+      * Reconstruct with selected fields replaced, trusting already-parsed state.
+      * Only the fields that have a `with*` builder are operands here; every
+      * other field carries through unchanged, and the ones a builder cannot
+      * touch (identity `name` and pack identity `key`, source
+      * `path`/`tier`/`origin`, the read-only `description`/`models`/`disabledBy`
+      * parsed once from the file, and the `style` family bit set by the walking
+      * directory) have no parameter to get out of sync.
      */
     private function mutate(
         ?string $body = null,

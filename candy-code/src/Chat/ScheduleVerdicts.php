@@ -8,15 +8,14 @@ use SugarCraft\Code\Automation\WebhookEvent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 
-/**
- * The transcript line and the outbound webhook a schedule fire verdict earns
- * (AUT-1, C-AGT-5.f), shared by the pump that decided the verdict and the
- * message that delivers one that settled later.
+/** * The transcript line and the outbound webhook a schedule fire verdict earns
+     * (AUT-1), shared by the pump that decided the verdict and the
+     * message that delivers one that settled later.
  *
  * Only the two verdicts the operator hears about are announced — `fired` as a
  * launch and `error` as a refused spawn. A skip stays quiet on both surfaces,
  * because the TUI itself does not notice it either.
- */
+*/
 final class ScheduleVerdicts
 {
     private function __construct()

@@ -244,10 +244,9 @@ final class LspClient
         return array_keys($this->connections);
     }
 
-    /**
-     * E690: forward the between-exchanges stderr drain to every registered
+    /** * forward the between-exchanges stderr drain to every registered
      * connection — the dispatch-entry mirror of
-     * {@see \SugarCraft\Code\MCP\McpClient::pumpStderr()}.
+     * {@see \SugarCraft\Code\MCP\McpClient::pumpStderr}.
      *
      * The `instanceof` gate is that precedent carried over verbatim: only a
      * spawned child owns an fd 2, so the interface must NOT grow
@@ -259,7 +258,7 @@ final class LspClient
      * whose server never connected, or already disconnected, is a no-op for
      * the same reason, which is what makes the blanket fan-out safe to call
      * unconditionally on entry.
-     */
+    */
     public function pumpStderr(): void
     {
         foreach ($this->connections as $connection) {

@@ -202,11 +202,11 @@ final class RulesCommand
     }
 
     /**
-     * Imported packs whose parse-time disable came purely from `alwaysApply: false`
-     * beside no path patterns ({@see Rule::DISABLED_ALWAYS_APPLY}). Native files
-     * are not counted - their own `enabled` key is the explanation the State
-     * column already names - and globbed imports are not off at all under
-     * C-CTX-1.b, so they cannot enter the count.
+      * Imported packs whose parse-time disable came purely from `alwaysApply:
+      * false` beside no path patterns ({@see Rule::DISABLED_ALWAYS_APPLY}).
+      * Native files are not counted - their own `enabled` key is the explanation
+      * the State column already names - and globbed imports are not off at all
+      * under, so they cannot enter the count.
      *
      * @param list<Rule> $packs
      */

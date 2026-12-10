@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Automation;
 
-/**
- * One deliverable automation event: the JSON body an outbound webhook POST
- * carries, plus its type so {@see OutboundWebhookConfig} subscribers can be
- * matched. C-AGT-5.e.
+/** * One deliverable automation event: the JSON body an outbound webhook POST
+     * carries, plus its type so {@see OutboundWebhookConfig} subscribers can be
+     * matched.
  *
  * THE FOUR EVENTS ARE THE WHOLE VOCABULARY. `turn.completed`,
  * `session.ended`, `permission.asked` and `schedule.fired` are the only
@@ -38,7 +37,7 @@ namespace SugarCraft\Code\Automation;
  * timestamp is the event's own unix seconds, independent of the signature
  * header's timestamp (they normally agree, but the receiver validates the
  * header against the bytes, which is the pair {@see WebhookSigner} binds).
- */
+*/
 final class WebhookEvent
 {
     public const TYPE_TURN_COMPLETED = 'turn.completed';

@@ -42,8 +42,7 @@ final class SessionTurnRules
     /** The automatic tier fired: compact before the prompt goes out. */
     public const ROUTE_COMPACT = 'compact';
 
-    /**
-     * Land one runtime notice as its transcript row (C-CTX-6.e).
+    /** * Land one runtime notice as its transcript row.
      *
      * A structured frame becomes its TYPED recall row — the count sentence
      * for content (identical bytes to what the plain notice carried before,
@@ -56,7 +55,7 @@ final class SessionTurnRules
      * The notices themselves carry git stderr and model-authored tool names
      * from parser warnings (audit 15b-03) — they are addressed to the user,
      * which is why the malformed shape is silenced rather than shown.
-     */
+    */
     public static function noticeSlotFor(string $notice): ?Message
     {
         if (!RuntimeNoticeSink::isStructuredFrame($notice)) {
@@ -143,9 +142,8 @@ final class SessionTurnRules
         return $dueForReminder ? CompactionService::contextReminderMessage($preStripTokens) : null;
     }
 
-    /**
-     * May this dispatch MINT an ahead-of-need summarisation request
-     * (roadmap 2.10, request arm of C-CTX-5.b)?
+    /** * May this dispatch MINT an ahead-of-need summarisation request
+     * (roadmap 2.10, request arm of)?
      *
      * The request is decided by OpenCode's skip rules, owned by
      * {@see CompactionService::aheadOfNeedAllowed()} — the 64,000-token floor
@@ -162,7 +160,7 @@ final class SessionTurnRules
      * clear it — which is why dropping is a separate judgement
      * ({@see self::summariesOutOfDate()} and each driver's own model test),
      * not this one inverted.
-     */
+    */
     public static function aheadOfNeedRequestAllowed(
         bool $dueForReminder,
         bool $slotHeld,

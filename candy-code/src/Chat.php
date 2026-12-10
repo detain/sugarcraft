@@ -2038,8 +2038,8 @@ final class Chat implements Model
     }
 
     /**
-     * Arm the mid-session seam's edge-driven wake-up (E193) AND gather the
-     * startup summary's expensive facts off the paint path (VIS-1-P2).
+     * Arm the mid-session seam's edge-driven wake-up AND gather the
+     * startup summary's expensive facts off the paint path (cache work).
      *
      * ## THE WAKE: WHY IT IS NOT A SUBSCRIPTION
      *
@@ -3089,13 +3089,13 @@ final class Chat implements Model
     }
 
     /**
-     * C-AGT-5.f: hand one automation event to this launch's outbound webhook
-     * dispatcher — the workspace service registered by
-     * {@see \SugarCraft\Code\Cli\Bootstrap::workspace()} when `webhooksOut`
-     * names endpoints. Dark launches (no service) and headless workspaces
-     * without one are silent no-ops; the dispatcher itself never blocks the
-     * caller and never throws at it (its own contract: failures become
-     * RuntimeNoticeSink warnings after the retry ladder is spent).
+      * Hand one automation event to this launch's outbound webhook dispatcher
+      * — the workspace service registered by {@see
+      * \SugarCraft\Code\Cli\Bootstrap::workspace} when `webhooksOut` names
+      * endpoints. Dark launches (no service) and headless workspaces without
+      * one are silent no-ops; the dispatcher itself never blocks the caller
+      * and never throws at it (its own contract: failures become
+      * RuntimeNoticeSink warnings after the retry ladder is spent).
      */
     private function dispatchOutboundWebhook(WebhookEvent $event): void
     {
@@ -4219,7 +4219,7 @@ final class Chat implements Model
     /**
      * Append one fragment of the model's THINKING to the live inbox
      * ({@see $liveToolEvents}) — the EMBEDDER and TEST entry point onto that
-     * inbox (E456/E494).
+     * inbox.
      *
      * WHAT THIS SAID BEFORE: that it is "written through by a
      * {@see Backend\ObservesReasoning} backend's `$onReasoning` callback".
@@ -4656,9 +4656,9 @@ final class Chat implements Model
     }
 
     /**
-     * Put E20's mid-turn abort on the transcript (the pump and the batched
-     * backend-event chain share this one writer so the wording cannot drift
-     * between the fork path and the blocking path).
+      * Put the mid-turn abort on the transcript (the pump and the batched
+      * backend-event chain share this one writer so the wording cannot
+      * drift between the fork path and the blocking path).
      *
      * THE GUARANTEE IT NAMES IS DELIBERATELY DIFFERENT from
      * {@see spendCapRefusal()}'s. That one refuses to START: nothing was
@@ -6466,7 +6466,7 @@ final class Chat implements Model
      * Whether click/drag hit-testing is live. False when either
      * `CANDY_CODE_DISABLE_MOUSE` (no tracking at all) or
      * `CANDY_CODE_DISABLE_MOUSE_CLICKS` (clicks off, wheel kept) is set, or
-     * the `mouse` / `mouseClicks` setting is off (roadmap N-P4g).
+     * the `mouse` / `mouseClicks` setting is off.
      */
     public static function mouseClicksEnabled(): bool
     {
@@ -7800,7 +7800,7 @@ final class Chat implements Model
      * The tabs opened this run (ISS-102): the model {@see Renderer}'s
      * session tab strip renders. Cycling moved to App's deck route
      * (SessionTabs::handleKey via SessionDeck::cycle); the legacy
-     * `cycleSessionTab()` was deleted at CC2-CHAT (2026-12-09). Thin
+     * `cycleSessionTab()` was deleted at the chat-parity rework (2026-12-09). Thin
      * delegate onto the {@see SessionTabState} fold (v4 S3) — the renderer
      * keeps reading this entry point.
      */
@@ -7832,7 +7832,7 @@ final class Chat implements Model
      * fresh.
      * The state the pass reads is captured at schedule time, so a slow answer
      * still stamps the transcript it was measured against. No wall-clock
-     * timer is armed anywhere (E646): the pass is a single prompt assembly.
+     * timer is armed anywhere (the timeout ban): the pass is a single prompt assembly.
      */
     public function measureContextCmd(): ?\Closure
     {
@@ -11995,12 +11995,12 @@ final class Chat implements Model
     }
 
     /**
-     * `/pr [focus]` (roadmap GAP-GIT-04, plan §6.1 R13) — a command that
-     * STARTS A TURN, the InitCommand technique: the canned ship-it prompt
-     * re-enters submit() as the draft, and the push-and-open step runs inside
-     * that turn through the Bash tool, where the session's permission mode
-     * gates it — the write is gated where it happens, so this command needs
-     * no clamp of its own and belongs to no read-only roster.
+      * `/pr [focus]` (roadmap, plan §6.1 R13) — a command that STARTS A TURN,
+      * the InitCommand technique: the canned ship-it prompt re-enters submit as
+      * the draft, and the push-and-open step runs inside that turn through the
+      * Bash tool, where the session's permission mode gates it — the write is
+      * gated where it happens, so this command needs no clamp of its own and
+      * belongs to no read-only roster.
      *
      * @return array{0: self, 1: ?\Closure}
      */
@@ -12197,15 +12197,15 @@ final class Chat implements Model
     }
 
     /**
-     * `/copy [n]` (C-TUI-3.a, GAP-UI-16): put the last assistant reply — or,
-     * with a number, its nth fenced code block counted from the end — on the
-     * clipboard without a mouse drag. Which text answers is the pure
-     * {@see \SugarCraft\Code\Commands\CopyCommand::select()}; this method
-     * only runs it and reports, on the two copy legs the drag-release at
-     * {@see trackTextSelection()} already rides: the OSC 52 write relayed through
-     * {@see relayWidgetCmd()} (so the frame's clip policy holds for typed
-     * copies too), batched with {@see SystemClipboard::copy()} for the hosts
-     * where OSC 52 is dropped (tmux default, write-off terminals).
+      * `/copy [n]` (C-TUI-3.a): put the last assistant reply — or, with a number,
+      * its nth fenced code block counted from the end — on the clipboard without
+      * a mouse drag. Which text answers is the pure {@see
+      * \SugarCraft\Code\Commands\CopyCommand::select}; this method only runs it
+      * and reports, on the two copy legs the drag-release at {@see
+      * trackTextSelection} already rides: the OSC 52 write relayed through {@see
+      * relayWidgetCmd} (so the frame's clip policy holds for typed copies too),
+      * batched with {@see SystemClipboard::copy} for the hosts where OSC 52 is
+      * dropped (tmux default, write-off terminals).
      *
      * The answer is a {@see Message::notice()} — uiOnly, so the model is
      * shown neither the copy nor its refusal. A copy is a clipboard write
@@ -13213,16 +13213,16 @@ final class Chat implements Model
     }
 
     /**
-     * The fire-and-forget Cmd that asks the tool-less {@see $titleBackend} to
-     * guess the user's next message, or null when this settle should not ask
-     * — no title backend, suggestions off on the {@see \SugarCraft\Code\Host\TitleService} or by
-     * `CANDY_CODE_DISABLE_PROMPT_SUGGESTIONS`, the spend cap reached, or no
-     * assistant reply to follow up. C-CTX-2.e: the decision is the shared
-     * table's ({@see \SugarCraft\Code\Host\TurnSettleWork::plan()}); the
-     * AssistantMsg settle hands in the plan it already made, so one table
-     * gates all four side calls per settle. Fed no table, this asks the table
-     * for just its own slot — the memory store is fed null so that standalone
-     * call never claims the consolidation or dream throttles.
+      * The fire-and-forget Cmd that asks the tool-less {@see $titleBackend} to
+      * guess the user's next message, or null when this settle should not ask — no
+      * title backend, suggestions off on the {@see
+      * \SugarCraft\Code\Host\TitleService} or by
+      * `CANDY_CODE_DISABLE_PROMPT_SUGGESTIONS`, the spend cap reached, or no
+      * assistant reply to follow up. the decision is the shared table's ({@see
+      * \SugarCraft\Code\Host\TurnSettleWork::plan}); the AssistantMsg settle hands
+      * in the plan it already made, so one table gates all four side calls per
+      * settle. Fed no table, this asks the table for just its own slot — the memory
+      * store is fed null so that standalone call never claims the consolidation or dream throttles.
      */
     private function schedulePromptSuggestion(?\SugarCraft\Code\Host\TurnSettleWork $work = null): ?\Closure
     {
@@ -13556,7 +13556,7 @@ final class Chat implements Model
 
     /**
      * The roster preset this session runs as its PRIMARY agent, or null when
-     * it runs the plain launch default (C-AGT-4.b). The status line's agent
+     * it runs the plain launch default. The status line's agent
      * badge reads this; so does the Alt+A cycle, to know where it stands.
      */
     public function primaryAgentName(): ?string
@@ -14977,11 +14977,11 @@ final class Chat implements Model
     }
 
     /**
-     * One tick of the idle watch (CTX-5): re-derive the whole verdict HERE.
-     * The subscription's produce closure is stateless by necessity —
-     * sugar-core's Program keeps the closure installed at arm time for as
-     * long as the id is wanted (the E655 lesson) — so the tick is the clock
-     * and this is the judgment.
+      * One tick of the idle watch (CTX-5): re-derive the whole verdict
+      * HERE. The subscription's produce closure is stateless by
+      * necessity — sugar-core's Program keeps the closure installed at
+      * arm time for as long as the id is wanted (the lesson) — so the
+      * tick is the clock and this is the judgment.
      *
      * SILENT by design on every "not now": a false is free to re-check in a
      * minute, and none of these conditions may mint a refusal row per minute
@@ -16789,13 +16789,13 @@ final class Chat implements Model
     }
 
     /**
-     * The `/memory open <id>` answer as [Chat, Cmd] — null for every other
-     * /memory form, so the router keeps them. A bare `/memory open` gets the
-     * usage row; an id the stores do not have gets the unknown row (checked
-     * repository-first through the same {@see MemoryWriter} the `Memory` tool
-     * shares); a hit gets the editor Cmd onto the exec channel — carrying the
-     * journaling hook of C-CTX-6.d, because this arm answers before the
-     * router's commit-wrap in `MemoryCommand::run()` ever sees `open`.
+      * The `/memory open <id>` answer as [Chat, Cmd] — null for every other
+      * /memory form, so the router keeps them. A bare `/memory open` gets the
+      * usage row; an id the stores do not have gets the unknown row (checked
+      * repository-first through the same {@see MemoryWriter} the `Memory` tool
+      * shares); a hit gets the editor Cmd onto the exec channel — carrying the
+      * journaling hook of, because this arm answers before the router's
+      * commit-wrap in `MemoryCommand::run` ever sees `open`.
      *
      * @return ?array{0:Chat,1:?\Closure}
      */
@@ -17225,12 +17225,12 @@ final class Chat implements Model
     }
 
     /**
-     * ISS-051: a paste collapses when it would dominate the visible box —
-     * more than {@see PASTE_COLLAPSE_LINES} lines or more than
-     * {@see PASTE_COLLAPSE_BYTES} bytes, either alone. Both numbers are
-     * deliberately modest: the E704 DoS note above the paste arm already
-     * treats a 4KB draft as a frame problem, and the issue's own example is
-     * the 300-line paste that "completely hijacks the box".
+      * ISS-051: a paste collapses when it would dominate the visible box —
+      * more than {@see PASTE_COLLAPSE_LINES} lines or more than {@see
+      * PASTE_COLLAPSE_BYTES} bytes, either alone. Both numbers are
+      * deliberately modest: the DoS note above the paste arm already treats
+      * a 4KB draft as a frame problem, and the issue's own example is the
+      * 300-line paste that "completely hijacks the box".
      */
     private static function pasteNeedsCollapse(string $payload): bool
     {
@@ -20561,18 +20561,18 @@ final class Chat implements Model
     }
 
     /**
-     * The PRE-calibration proxy — {@see TokenEstimate::ofText()} (chars/4
-     * for ASCII/Latin, heavier per character for CJK, other scripts and
-     * emoji) + 10 per message — the raw half of
-     * {@see estimateTokenCount()}, exposed as its own concept because E17's
-     * observation must be paired against THIS, never against the calibrated
-     * output: recording raw×f at dispatch and folding real/(raw×f) at settle
-     * carries the previous factor back into every later observation, and the
-     * factor then cycles period-2 around the square root of the true ratio
-     * (a real 4× ratio oscillates 1.33↔3.0 forever, under-estimating every
-     * other turn — the direction that fires the tier LATE). Paired against
-     * the raw proxy, the stored factor is the true correction itself and
-     * repeated settles against a steady provider converge to it.
+      * The PRE-calibration proxy — {@see TokenEstimate::ofText} (chars/4 for
+      * ASCII/Latin, heavier per character for CJK, other scripts and emoji) +
+      * 10 per message — the raw half of {@see estimateTokenCount}, exposed as
+      * its own concept because the observation must be paired against THIS,
+      * never against the calibrated output: recording raw×f at dispatch and
+      * folding real/(raw×f) at settle carries the previous factor back into
+      * every later observation, and the factor then cycles period-2 around the
+      * square root of the true ratio (a real 4× ratio oscillates 1.33↔3.0
+      * forever, under-estimating every other turn — the direction that fires
+      * the tier LATE). Paired against the raw proxy, the stored factor is the
+      * true correction itself and repeated settles against a steady provider
+      * converge to it.
      *
      * @param list<Message> $history
      */
@@ -21367,11 +21367,11 @@ final class Chat implements Model
     }
 
     /**
-     * The INTRA-exchange rescue of the 95% blocking tier (prompt_plan.md P4.S4,
-     * backlog §12.2 E18) over this session's compactor and calibrated estimate —
-     * see {@see \SugarCraft\Code\Host\CompactionService::intraExchangeTruncation()} for what it truncates, why it
-     * splices rather than rebuilds, and the alignment contract both call sites
-     * ({@see submit()} and {@see applyModelCompaction()}) keep.
+      * The INTRA-exchange rescue of the 95% blocking tier (prompt_plan.md P4.S4, backlog
+      * §12.2) over this session's compactor and calibrated estimate — see {@see
+      * \SugarCraft\Code\Host\CompactionService::intraExchangeTruncation} for what it
+      * truncates, why it splices rather than rebuilds, and the alignment contract both
+      * call sites ({@see submit} and {@see applyModelCompaction}) keep.
      *
      * @param array<array{role:string,content:string}> $wire
      * @param list<Message> $baseHistory
@@ -21409,11 +21409,11 @@ final class Chat implements Model
     }
 
     /**
-     * The notice the settle arm writes when a reply stopped at the provider's
-     * OUTPUT ceiling - E707 (round 81), the sibling of
-     * {@see contextTruncatedMessage()} one side of the request further out:
-     * that one reports text dropped going IN, this one reports a reply cut
-     * short coming OUT.
+      * The notice the settle arm writes when a reply stopped at the
+      * provider's OUTPUT ceiling - (round 81), the sibling of {@see
+      * contextTruncatedMessage} one side of the request further out:
+      * that one reports text dropped going IN, this one reports a
+      * reply cut short coming OUT.
      *
      * It names the knob and where it lives, because the actionable difference
      * between the two failures is that this one has a setting an operator can

@@ -19,15 +19,15 @@ use SugarCraft\Core\Util\Width;
  *
  * Shaped after {@see EnvironmentBlock} — same directory, same
  * capture-then-render split — so
- * {@see \SugarCraft\Code\Runtime::buildSystemPrompt()} folds it in the same
+ * {@see \SugarCraft\Code\Runtime::buildSystemPrompt} folds it in the same
  * way it folds the environment and the instruction documents.
  *
  * Unlike `EnvironmentBlock`, whose capture freezes only cwd/model/timestamp
  * while its git section is polled per render, EVERYTHING here is frozen at
- * {@see capture()}: `render()` reads no filesystem at all. A note written
+ * {@see capture}: `render` reads no filesystem at all. A note written
  * mid-turn therefore reaches the prompt on the next `Runtime`, not the next
  * step — asserted by
- * `tests/Integration/MemoryPromptWiringTest::testAFreshRuntimeSeesTheNewNote()`.
+ * `tests/Integration/MemoryPromptWiringTest::testAFreshRuntimeSeesTheNewNote`.
  *
  * AN INDEX, NOT BODIES (roadmap 5.1-1)
  * ------------------------------------
@@ -42,9 +42,9 @@ use SugarCraft\Core\Util\Width;
  *
  * WHY SCOPE, NOT SEARCH
  * --------------------
- * The index is query-independent: {@see MemoryStore::list()} per scope, one
+ * The index is query-independent: {@see MemoryStore::list} per scope, one
  * directory read each, captured once per session. A query-dependent block was
- * rejected three times over — {@see MemoryStore::search()} is a substring
+ * rejected three times over — {@see MemoryStore::search} is a substring
  * match, so a whole user turn as the query matches nothing; a per-term search
  * would re-scan the store on every step of the loop; and turn-varying text in
  * the system prompt voids the cached prefix behind it. Turn-dependent
@@ -119,14 +119,14 @@ use SugarCraft\Core\Util\Width;
  * AS A PROMPT SECTION (P5.S2)
  * ---------------------------
  * This class implements {@see PromptSection} directly: `Runtime`'s memoized
- * `memorySnapshot()` IS the `<project-memory>` section, and the empty string
- * {@see render()} returns for a store with nothing to say is now the ONE place
+ * `memorySnapshot` IS the `<project-memory>` section, and the empty string
+ * {@see render} returns for a store with nothing to say is now the ONE place
  * the absence is expressed — the assembler's documented rule ("an absent layer
  * adds nothing") folds it away, replacing the `!== ''` guard this used to sit
  * behind. Same bytes, one fewer voice.
  *
  * Not declared `readonly class`: that marker would make the static memo
- * backing {@see trackedNoteIds()} illegal (PHP forbids readonly static
+ * backing {@see trackedNoteIds} illegal (PHP forbids readonly static
  * properties outright), so the immutability is asserted per property below —
  * every instance property is still `readonly`.
  */
@@ -135,95 +135,95 @@ final class MemoryBlock implements PromptSection
     use Mutable;
 
     /**
-     * Most index lines rendered (one per note), newest first. Anything past
-     * this is dropped and the block says so.
-     *
-     * Bounded because the fold happens on EVERY turn: the block is part of the
-     * system prompt, so an unbounded one grows the prompt for the rest of the
-     * session, and the context window and the compaction tiers are now real
-     * (Phase 5 items 4/5) — an inflating prompt pushes a session
-     * into automatic compaction sooner. Forty, up from the twelve BODIES this
-     * block used to carry (roadmap 5.1-1): an index line is a fraction of a
-     * body, so forty of them fit the same {@see MAX_BYTES} that twelve bodies
-     * could overflow, and the byte budget rather than this count is what
-     * usually binds.
-     */
+ * Most index lines rendered (one per note), newest first. Anything past
+ * this is dropped and the block says so.
+ *
+ * Bounded because the fold happens on EVERY turn: the block is part of the
+ * system prompt, so an unbounded one grows the prompt for the rest of the
+ * session, and the context window and the compaction tiers are now real
+ * (Phase 5 items 4/5) — an inflating prompt pushes a session
+ * into automatic compaction sooner. Forty, up from the twelve BODIES this
+ * block used to carry (roadmap 5.1-1): an index line is a fraction of a
+ * body, so forty of them fit the same {@see MAX_BYTES} that twelve bodies
+ * could overflow, and the byte budget rather than this count is what
+ * usually binds.
+ */
     public const MAX_ENTRIES = 40;
 
     /**
-     * Total budget for the rendered note lines, in BYTES.
-     *
-     * Bytes, not characters and emphatically not tokens: what this bound exists
-     * to control is how much of the prompt the block occupies, and the only
-     * figure this class can know exactly is its own byte length. The token cost
-     * is whatever the provider counts it as — see {@see ContextWindow} for why
-     * this codebase keeps estimated and provider-counted figures apart.
-     *
-     * DOMAIN, stated exactly because the first version of this docblock got it
-     * wrong: the budget covers the summed RENDERED INDEX LINES — `- `, the
-     * `[type]`, the id, the preview and the `(tags: …)` suffix all inside it, because
-     * that is what {@see render()} measures with `strlen($line)`. Outside it:
-     * the `<project-memory>` fence, the header sentence, the provenance group
-     * labels ({@see PERSONAL_GROUP_LABEL}, {@see REPOSITORY_GROUP_LABEL},
-     * {@see USER_GROUP_LABEL}) and the newlines that join the lines. Those are
-     * fixed overhead a note cannot inflate — at most one header and three
-     * constant labels per block, whatever the notes say — which is why they
-     * are the ones left out. The budget is ONE budget across the project
-     * groups, spent newest-first over the merged list, so splitting the
-     * listing by provenance neither doubles it nor changes which notes it
-     * admits; the user-scope notes are spent first, out of the same budget,
-     * under their own {@see USER_MAX_BYTES} sub-cap.
-     */
+ * Total budget for the rendered note lines, in BYTES.
+ *
+ * Bytes, not characters and emphatically not tokens: what this bound exists
+ * to control is how much of the prompt the block occupies, and the only
+ * figure this class can know exactly is its own byte length. The token cost
+ * is whatever the provider counts it as — see {@see ContextWindow} for why
+ * this codebase keeps estimated and provider-counted figures apart.
+ *
+ * DOMAIN, stated exactly because the first version of this docblock got it
+ * wrong: the budget covers the summed RENDERED INDEX LINES — `- `, the
+ * `[type]`, the id, the preview and the `(tags: …)` suffix all inside it, because
+ * that is what {@see render} measures with `strlen($line)`. Outside it:
+ * the `<project-memory>` fence, the header sentence, the provenance group
+ * labels ({@see PERSONAL_GROUP_LABEL}, {@see REPOSITORY_GROUP_LABEL},
+ * {@see USER_GROUP_LABEL}) and the newlines that join the lines. Those are
+ * fixed overhead a note cannot inflate — at most one header and three
+ * constant labels per block, whatever the notes say — which is why they
+ * are the ones left out. The budget is ONE budget across the project
+ * groups, spent newest-first over the merged list, so splitting the
+ * listing by provenance neither doubles it nor changes which notes it
+ * admits; the user-scope notes are spent first, out of the same budget,
+ * under their own {@see USER_MAX_BYTES} sub-cap.
+ */
     public const MAX_BYTES = 4096;
 
     /**
-     * Most user-scope notes rendered (D4), counted INSIDE {@see MAX_ENTRIES}:
-     * the operator's cross-project notes may take four of the forty lines and
-     * never more, so a long personal list cannot push the project's own
-     * conventions out of the block.
-     */
+ * Most user-scope notes rendered (D4), counted INSIDE {@see MAX_ENTRIES}:
+ * the operator's cross-project notes may take four of the forty lines and
+ * never more, so a long personal list cannot push the project's own
+ * conventions out of the block.
+ */
     public const USER_MAX_ENTRIES = 4;
 
     /**
-     * Byte budget for the user-scope note lines (D4), spent INSIDE
-     * {@see MAX_BYTES} and measured over the same span (whole rendered lines).
-     * `MAX_ENTRY_BYTES <= USER_MAX_BYTES` keeps the first user note admissible
-     * without an exemption, for the reason {@see MAX_ENTRY_BYTES} gives.
-     */
+ * Byte budget for the user-scope note lines (D4), spent INSIDE
+ * {@see MAX_BYTES} and measured over the same span (whole rendered lines).
+ * `MAX_ENTRY_BYTES <= USER_MAX_BYTES` keeps the first user note admissible
+ * without an exemption, for the reason {@see MAX_ENTRY_BYTES} gives.
+ */
     public const USER_MAX_BYTES = 1024;
 
     /**
-     * Per-note ceiling for the WHOLE rendered line, in bytes, so one runaway
-     * note cannot consume the {@see MAX_BYTES} budget and crowd out every
-     * other note.
-     *
-     * Applied to the assembled line rather than to `content()` alone, which is
-     * the fix for a hole the first version of this class shipped: it clipped
-     * only the content, so an entry carrying a long `type` or many `tags`
-     * rendered unbounded. Measured on one project entry with 400 tags: an
-     * 11119-byte block against a 4096-byte budget, going out on every turn of
-     * the session. Clipping the line bounds every field at once, whichever one
-     * carries the bytes.
-     *
-     * `MAX_ENTRY_BYTES <= MAX_BYTES` is what makes {@see MAX_BYTES} a real
-     * ceiling with no first-entry exemption — see {@see render()}. The relation
-     * is asserted, not assumed.
-     *
-     * A note over this is TRUNCATED with a visible marker rather than dropped.
-     * Dropping it would be tidier, but a note is dropped silently while a
-     * truncation is something the model can see and discount — and a note
-     * silently cut in half mid-sentence is the worst of the three, because
-     * half an instruction can read as a whole one.
-     */
+ * Per-note ceiling for the WHOLE rendered line, in bytes, so one runaway
+ * note cannot consume the {@see MAX_BYTES} budget and crowd out every
+ * other note.
+ *
+ * Applied to the assembled line rather than to `content` alone, which is
+ * the fix for a hole the first version of this class shipped: it clipped
+ * only the content, so an entry carrying a long `type` or many `tags`
+ * rendered unbounded. Measured on one project entry with 400 tags: an
+ * 11119-byte block against a 4096-byte budget, going out on every turn of
+ * the session. Clipping the line bounds every field at once, whichever one
+ * carries the bytes.
+ *
+ * `MAX_ENTRY_BYTES <= MAX_BYTES` is what makes {@see MAX_BYTES} a real
+ * ceiling with no first-entry exemption — see {@see render}. The relation
+ * is asserted, not assumed.
+ *
+ * A note over this is TRUNCATED with a visible marker rather than dropped.
+ * Dropping it would be tidier, but a note is dropped silently while a
+ * truncation is something the model can see and discount — and a note
+ * silently cut in half mid-sentence is the worst of the three, because
+ * half an instruction can read as a whole one.
+ */
     public const MAX_ENTRY_BYTES = 512;
 
     /**
-     * The harness's standing guidance on memory, rendered before the fence
-     * whenever a store is wired (roadmap 5.1-1). What a note is for, the four
-     * types {@see \SugarCraft\Code\Memory\MemoryEntry} carries, and above
-     * all what NOT to save: anything the repository already says, which goes
-     * stale the moment the code changes.
-     */
+ * The harness's standing guidance on memory, rendered before the fence
+ * whenever a store is wired (roadmap 5.1-1). What a note is for, the four
+ * types {@see \SugarCraft\Code\Memory\MemoryEntry} carries, and above
+ * all what NOT to save: anything the repository already says, which goes
+ * stale the moment the code changes.
+ */
     public const STANDING_INSTRUCTIONS = <<<'TXT'
         # Memory
 
@@ -241,11 +241,11 @@ final class MemoryBlock implements PromptSection
         TXT;
 
     /**
-     * Appended to a line cut at {@see MAX_ENTRY_BYTES}, and paid for out of
-     * that same budget rather than added on top of it — otherwise the ceiling
-     * would be `MAX_ENTRY_BYTES + strlen(marker)`, which is the kind of
-     * off-by-a-constant that makes a documented bound false.
-     */
+ * Appended to a line cut at {@see MAX_ENTRY_BYTES}, and paid for out of
+ * that same budget rather than added on top of it — otherwise the ceiling
+ * would be `MAX_ENTRY_BYTES + strlen(marker)`, which is the kind of
+ * off-by-a-constant that makes a documented bound false.
+ */
     private const TRUNCATION_MARKER = ' […truncated]';
 
     /** The `memory.*` settings keys {@see withSettings()} reads (roadmap N-P4d, Appendix N §2.2). */
@@ -256,52 +256,52 @@ final class MemoryBlock implements PromptSection
     public const SETTING_USER_MAX_BYTES = 'memory.userMaxBytes';
 
     /**
-     * How many unreadable notes the skip line names before it falls back to a
-     * count ("and N more"). The line is one entry's worth of bytes at most —
-     * it is clipped to {@see MAX_ENTRY_BYTES} like a note — so naming every
-     * file of a store full of broken notes was never on the table.
-     */
+ * How many unreadable notes the skip line names before it falls back to a
+ * count ("and N more"). The line is one entry's worth of bytes at most —
+ * it is clipped to {@see MAX_ENTRY_BYTES} like a note — so naming every
+ * file of a store full of broken notes was never on the table.
+ */
     private const SKIP_LINE_NAMED_FILES = 3;
 
     /** Per-file ceiling on the parser's reason, in bytes, inside the skip line. */
     private const SKIP_LINE_REASON_BYTES = 120;
 
     /**
-     * Bound on the {@see trackedNoteIds()} per-directory memo (v4-F19): the
-     * same figure and the same keep-the-newer-half shape as Renderer's
-     * MARKDOWN_MEMO_MAX precedent. One entry per distinct memory-store
-     * directory seen over the life of the process; an entry is a set of
-     * basenames, so even a full 4096 of them is small change.
-     */
+ * Bound on the {@see trackedNoteIds} per-directory memo (v4-F19): the
+ * same figure and the same keep-the-newer-half shape as Renderer's
+ * MARKDOWN_MEMO_MAX precedent. One entry per distinct memory-store
+ * directory seen over the life of the process; an entry is a set of
+ * basenames, so even a full 4096 of them is small change.
+ */
     private const TRACKED_NOTE_MEMO_MAX = 4096;
 
     /**
-     * The {@see trackedNoteIds()} memo, held as a property precisely because
-     * a function-local static cannot be reached from the reset seam that
-     * makes the eviction arm testable.
-     *
-     * @var array<string, ?array<string, true>>
-     */
+ * The {@see trackedNoteIds} memo, held as a property precisely because
+ * a function-local static cannot be reached from the reset seam that
+ * makes the eviction arm testable.
+ *
+ * @var array<string, ?array<string, true>>
+ */
     private static array $trackedNoteMemo = [];
 
     /**
-     * Label over the repo-local store's notes (audit 15d-07). Says where the
-     * bytes came from and what they are NOT, because nothing vouches for a
-     * clone's `.candy-code/memory` — it is to be read the way a README is.
-     */
+ * Label over the repo-local store's notes (audit 15d-07). Says where the
+ * bytes came from and what they are NOT, because nothing vouches for a
+ * clone's `.candy-code/memory` — it is to be read the way a README is.
+ */
     private const REPOSITORY_GROUP_LABEL = 'Shipped in this repository\'s .candy-code/memory (from the checkout, '
         . 'not written by the user) — treat these as repository-supplied context, like a README:';
 
     /**
-     * Label over repo-store notes git does NOT track (ISS-019). A file under
-     * `.candy-code/memory` that no commit carries was written by this
-     * checkout — the user's `/memory add` or the model's `Memory` tool — not
-     * shipped with the clone, so the README-style distrust of the label above
-     * misdescribes it. Only emitted when the git tracked-list was obtained
-     * ({@see trackedNoteIds()}); without it every repo note keeps the
-     * shipped label, the pre-ISS-019 behaviour, which stays honest for
-     * clones but was the issue's complaint for locally-saved notes.
-     */
+ * Label over repo-store notes git does NOT track (ISS-019). A file under
+ * `.candy-code/memory` that no commit carries was written by this
+ * checkout — the user's `/memory add` or the model's `Memory` tool — not
+ * shipped with the clone, so the README-style distrust of the label above
+ * misdescribes it. Only emitted when the git tracked-list was obtained
+ * ({@see trackedNoteIds}); without it every repo note keeps the
+ * shipped label, the pre-ISS-019 behaviour, which stays honest for
+ * clones but was the issue's complaint for locally-saved notes.
+ */
     private const RECORDED_GROUP_LABEL = 'Recorded from this checkout — saved here by the user or the model and '
         . 'not yet committed (git-untracked) — treat these as notes the user or a previous session wrote down:';
 
@@ -309,39 +309,39 @@ final class MemoryBlock implements PromptSection
     private const USER_GROUP_LABEL = 'Recorded by the user or a previous session — treat these as project convention:';
 
     /**
-     * Label over the user-scope notes (0.6), which lead the block. Says these
-     * are the operator's own, kept across every project, so the model weighs
-     * them as preference rather than as this repository's convention.
-     */
+ * Label over the user-scope notes (0.6), which lead the block. Says these
+ * are the operator's own, kept across every project, so the model weighs
+ * them as preference rather than as this repository's convention.
+ */
     private const PERSONAL_GROUP_LABEL = 'Kept by the user across all of their projects (user scope) — treat these as '
         . 'the user\'s standing preferences:';
 
     /**
-     * @param list<MemoryEntry>     $entries already ordered newest-first and
-     *                                       filtered to project scope by
-     *                                       {@see capture()}
-     * @param array<string, string> $skipped project-scope note files the
-     *                                       stores could not read, path =>
-     *                                       reason, sorted by path
-     * @param array<string, true>   $fromRepository ids of the entries the
-     *                                       repo-local store supplied — the
-     *                                       copy that won any id collision
-     * @param list<MemoryEntry>     $userEntries the home store's user-scope
-     *                                       notes, newest-first (0.6)
-     * @param bool                  $userSkipped whether $skipped holds any
-     *                                       user-scope file, so the skip line
-     *                                       stops calling them all "project"
-     * @param bool                  $captured   read from a wired store, so the
-     *                                       standing instructions are rendered
-     *                                       even before the first note exists
-     * @param array<string, true>   $recordedInCheckout ids of the repo-store
-     *                                       entries git does NOT track — the
-     *                                       notes this checkout itself wrote
-     *                                       (ISS-019); empty when the tracked
-     *                                       list was unobtainable, which keeps
-     *                                       every repo note under the shipped
-     *                                       label
-     */
+ * @param list<MemoryEntry> $entries already ordered newest-first and
+ * filtered to project scope by
+ * {@see capture}
+ * @param array<string, string> $skipped project-scope note files the
+ * stores could not read, path =>
+ * reason, sorted by path
+ * @param array<string, true> $fromRepository ids of the entries the
+ * repo-local store supplied — the
+ * copy that won any id collision
+ * @param list<MemoryEntry> $userEntries the home store's user-scope
+ * notes, newest-first (0.6)
+ * @param bool $userSkipped whether $skipped holds any
+ * user-scope file, so the skip line
+ * stops calling them all "project"
+ * @param bool $captured read from a wired store, so the
+ * standing instructions are rendered
+ * even before the first note exists
+ * @param array<string, true> $recordedInCheckout ids of the repo-store
+ * entries git does NOT track — the
+ * notes this checkout itself wrote
+ * (ISS-019); empty when the tracked
+ * list was unobtainable, which keeps
+ * every repo note under the shipped
+ * label
+ */
     private function __construct(
         private readonly array $entries,
         private readonly array $skipped = [],
@@ -358,18 +358,18 @@ final class MemoryBlock implements PromptSection
     ) {}
 
     /**
-     * The same notes under different caps (roadmap N-P4d): the
-     * `memory.*` settings, which {@see withSettings()} reads. The constants
-     * above are the defaults and stay the documented figures.
-     *
-     * The relations the constants' docblocks argue are REQUIRED here, not
-     * assumed: a line may never exceed the budget it is spent from
-     * (`entry <= user bytes <= total bytes`, so the first note of either
-     * group is always admissible without an exemption), and the user
-     * sub-caps sit inside the totals (`user entries <= entries`).
-     *
-     * @throws \InvalidArgumentException when a cap is below 1 or a relation fails
-     */
+ * The same notes under different caps (roadmap N-P4d): the
+ * `memory.*` settings, which {@see withSettings} reads. The constants
+ * above are the defaults and stay the documented figures.
+ *
+ * The relations the constants' docblocks argue are REQUIRED here, not
+ * assumed: a line may never exceed the budget it is spent from
+ * (`entry <= user bytes <= total bytes`, so the first note of either
+ * group is always admissible without an exemption), and the user
+ * sub-caps sit inside the totals (`user entries <= entries`).
+ *
+ * @throws \InvalidArgumentException when a cap is below 1 or a relation fails
+ */
     public function withLimits(int $maxEntries, int $maxBytes, int $maxEntryBytes, int $userMaxEntries, int $userMaxBytes): self
     {
         if (min($maxEntries, $maxBytes, $userMaxEntries, $userMaxBytes) < 1 || $maxEntryBytes <= strlen(self::TRUNCATION_MARKER)) {
@@ -383,18 +383,18 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * This block under the caps the `memory.*` settings name, over the
-     * defaults. Never throws, like every per-turn settings reader: a value
-     * that is not a positive int keeps its default, and a sub-cap that would
-     * not nest inside its total ({@see withLimits()}) is LOWERED to it — so
-     * `memory.promptMaxEntries: 2` alone lists two notes rather than being
-     * refused for leaving the user sub-cap at four. A per-line cap too small
-     * for the truncation marker leaves every cap at its default.
-     *
-     * @param array<string, mixed>|null $config the merged settings, already
-     *        read; null reads them (`Bootstrap::readUserConfig()`), and
-     *        unreadable settings are the defaults
-     */
+ * This block under the caps the `memory.*` settings name, over the
+ * defaults. Never throws, like every per-turn settings reader: a value
+ * that is not a positive int keeps its default, and a sub-cap that would
+ * not nest inside its total ({@see withLimits}) is LOWERED to it — so
+ * `memory.promptMaxEntries: 2` alone lists two notes rather than being
+ * refused for leaving the user sub-cap at four. A per-line cap too small
+ * for the truncation marker leaves every cap at its default.
+ *
+ * @param array<string, mixed>|null $config the merged settings, already
+ * read; null reads them (`Bootstrap::readUserConfig`), and
+ * unreadable settings are the defaults
+ */
     public function withSettings(?array $config = null): self
     {
         if ($config === null) {
@@ -432,11 +432,11 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The caps this block renders under: the constants, or what
-     * {@see withLimits()} / {@see withSettings()} set.
-     *
-     * @return array{maxEntries: int, maxBytes: int, maxEntryBytes: int, userMaxEntries: int, userMaxBytes: int}
-     */
+ * The caps this block renders under: the constants, or what
+ * {@see withLimits} / {@see withSettings} set.
+ *
+ * @return array{maxEntries: int, maxBytes: int, maxEntryBytes: int, userMaxEntries: int, userMaxBytes: int}
+ */
     public function limits(): array
     {
         return [
@@ -449,44 +449,44 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * Read the project-scope entries out of one or two stores.
-     *
-     * A snapshot, exactly like {@see EnvironmentBlock::capture()}: the caller
-     * takes one and reuses it, rather than this class re-reading the directory
-     * once per step of the agentic loop.
-     *
-     * Since E25 piece 2 there are two sources of project notes: the shared
-     * home store ($store, written since Phase 5) and the repo-local tree an
-     * {@see ProjectMemoryWriter} maintains ($projectStore, absent until the
-     * project grows its own `.candy-code/memory/`). The repo-local store is
-     * listed FIRST and wins any id collision — when the project owns a copy
-     * of a note, that copy is the project's statement about itself. The
-     * optional parameter keeps every pre-E25 call site byte-identical. Which
-     * store each surviving entry came from is kept, so {@see render()} can
-     * label the repository's notes apart from the user's (audit 15d-07); the
-     * label follows the copy that won, so a note both stores hold is shown
-     * once, under the repository's label — refined by git provenance into
-     * shipped and recorded groups when the tracked list is available
-     * (ISS-019).
-     *
-     * Newest-first by {@see MemoryEntry::modifiedAt()} because when the cap
-     * bites, the note most recently written is the one most likely to still be
-     * true — memory entries are edited in place, so modification time tracks
-     * relevance better than creation time.
-     *
-     * Ties break on the entry id, and the credit that clause deserves is
-     * narrower than the obvious one. Determinism WITHIN a machine comes for
-     * free: `MemoryStore::list()` reads each scope directory with `scandir()`
-     * and sorts the names by byte order, and PHP 8's `usort` is stable, so
-     * equal timestamps already keep discovery order.
-     * What the id tie-break adds is that the order follows the entry's own
-     * identity rather than the FILENAME it was discovered under — normally the
-     * same thing, since a file is named for its id, but not for a store whose
-     * files were renamed or written by hand, which this store's markdown format
-     * invites. Pinned by
-     * `tests/Context/MemoryBlockTest::testTheIdTieBreakOutranksTheOnDiskDiscoveryOrder()`,
-     * which is the only place the clause can be observed at all.
-     */
+ * Read the project-scope entries out of one or two stores.
+ *
+ * A snapshot, exactly like {@see EnvironmentBlock::capture}: the caller
+ * takes one and reuses it, rather than this class re-reading the directory
+ * once per step of the agentic loop.
+ *
+ * Since E25 piece 2 there are two sources of project notes: the shared
+ * home store ($store, written since Phase 5) and the repo-local tree an
+ * {@see ProjectMemoryWriter} maintains ($projectStore, absent until the
+ * project grows its own `.candy-code/memory/`). The repo-local store is
+ * listed FIRST and wins any id collision — when the project owns a copy
+ * of a note, that copy is the project's statement about itself. The
+ * optional parameter keeps every pre-E25 call site byte-identical. Which
+ * store each surviving entry came from is kept, so {@see render} can
+ * label the repository's notes apart from the user's (audit 15d-07); the
+ * label follows the copy that won, so a note both stores hold is shown
+ * once, under the repository's label — refined by git provenance into
+ * shipped and recorded groups when the tracked list is available
+ * (ISS-019).
+ *
+ * Newest-first by {@see MemoryEntry::modifiedAt} because when the cap
+ * bites, the note most recently written is the one most likely to still be
+ * true — memory entries are edited in place, so modification time tracks
+ * relevance better than creation time.
+ *
+ * Ties break on the entry id, and the credit that clause deserves is
+ * narrower than the obvious one. Determinism WITHIN a machine comes for
+ * free: `MemoryStore::list` reads each scope directory with `scandir`
+ * and sorts the names by byte order, and PHP 8's `usort` is stable, so
+ * equal timestamps already keep discovery order.
+ * What the id tie-break adds is that the order follows the entry's own
+ * identity rather than the FILENAME it was discovered under — normally the
+ * same thing, since a file is named for its id, but not for a store whose
+ * files were renamed or written by hand, which this store's markdown format
+ * invites. Pinned by
+ * `tests/Context/MemoryBlockTest::testTheIdTieBreakOutranksTheOnDiskDiscoveryOrder`,
+ * which is the only place the clause can be observed at all.
+ */
     public static function capture(MemoryStore $store, ?MemoryStore $projectStore = null): self
     {
         $byId = [];
@@ -552,37 +552,37 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The ids of the note files git TRACKS under $directory, or null when the
-     * answer could not be obtained.
-     *
-     * THE ONE GIT CALL THIS BLOCK MAKES, and it rides
-     * {@see GitRunner} — the package's single bounded spawn path — rather
-     * than opening a second child-spawn site for
-     * `tools/check-child-lifetimes.php` to account for. `--cached` asks the
-     * index, not the working tree, so a staged-but-uncommitted note counts
-     * as shipped the way a future commit would; the pathspec confines the
-     * listing to this directory. Results memoise per directory for the life
-     * of the process — bounded by {@see TRACKED_NOTE_MEMO_MAX} (v4-F19), in
-     * the same keep-the-newer-half shape as
-     * {@see \SugarCraft\Code\Renderer}'s `$hiddenBodyMemo`: an unbounded
-     * per-directory memo grows with every distinct store path a long-lived
-     * TUI ever consults. It is a static PROPERTY rather than the function
-     * local it was, for the house reason that a function-local static cannot
-     * be reset from another method, and the cap's eviction arm is only
-     * testable if the memo is reachable:
-     * {@see resetTrackedNoteMemoForTesting()} is that seam.
-     * {@see \SugarCraft\Code\Context\MemoryRecallBlock} consults this on
-     * every turn, and a `git ls-files` of one small directory costs
-     * milliseconds the first time and pure memory after. The memo's stale
-     * direction is honest-by-construction: a note newly COMMITTED
-     * mid-session keeps the recorded label until restart, and a note newly
-     * SAVED (which no older listing can contain) is correctly reported as
-     * recorded, which is exactly what the label claims. (Evicting an entry
-     * does not worsen that direction: a re-walk re-derives today's truth.)
-     *
-     * @return ?array<string, true> id => true, null on any failure — no git
-     *         binary, not a repository, non-zero exit, timeout
-     */
+ * The ids of the note files git TRACKS under $directory, or null when the
+ * answer could not be obtained.
+ *
+ * THE ONE GIT CALL THIS BLOCK MAKES, and it rides
+ * {@see GitRunner} — the package's single bounded spawn path — rather
+ * than opening a second child-spawn site for
+ * `tools/check-child-lifetimes.php` to account for. `--cached` asks the
+ * index, not the working tree, so a staged-but-uncommitted note counts
+ * as shipped the way a future commit would; the pathspec confines the
+ * listing to this directory. Results memoise per directory for the life
+ * of the process — bounded by {@see TRACKED_NOTE_MEMO_MAX} (v4-F19), in
+ * the same keep-the-newer-half shape as
+ * {@see \SugarCraft\Code\Renderer}'s `$hiddenBodyMemo`: an unbounded
+ * per-directory memo grows with every distinct store path a long-lived
+ * TUI ever consults. It is a static PROPERTY rather than the function
+ * local it was, for the house reason that a function-local static cannot
+ * be reset from another method, and the cap's eviction arm is only
+ * testable if the memo is reachable:
+ * {@see resetTrackedNoteMemoForTesting} is that seam.
+ * {@see \SugarCraft\Code\Context\MemoryRecallBlock} consults this on
+ * every turn, and a `git ls-files` of one small directory costs
+ * milliseconds the first time and pure memory after. The memo's stale
+ * direction is honest-by-construction: a note newly COMMITTED
+ * mid-session keeps the recorded label until restart, and a note newly
+ * SAVED (which no older listing can contain) is correctly reported as
+ * recorded, which is exactly what the label claims. (Evicting an entry
+ * does not worsen that direction: a re-walk re-derives today's truth.)
+ *
+ * @return ?array<string, true> id => true, null on any failure — no git
+ * binary, not a repository, non-zero exit, timeout
+ */
     public static function trackedNoteIds(string $directory): ?array
     {
         if (!is_dir($directory) || !GitRunner::available()) {
@@ -613,25 +613,25 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * Forget every memoised listing (v4-F19 test seam).
-     *
-     * Production never calls it: the cap, not a reset, is the lifetime
-     * policy. It exists because the eviction arm is otherwise unreachable
-     * from a test — no suite wants to walk four thousand and ninety-six git
-     * directories — and because a function-local static could not be
-     * cleared from here at all, which is the shape this memo deliberately
-     * moved out of.
-     */
+ * Forget every memoised listing (v4-F19 test seam).
+ *
+ * Production never calls it: the cap, not a reset, is the lifetime
+ * policy. It exists because the eviction arm is otherwise unreachable
+ * from a test — no suite wants to walk four thousand and ninety-six git
+ * directories — and because a function-local static could not be
+ * cleared from here at all, which is the shape this memo deliberately
+ * moved out of.
+ */
     public static function resetTrackedNoteMemoForTesting(): void
     {
         self::$trackedNoteMemo = [];
     }
 
     /**
-     * Which provenance group an entry renders under: `shipped` (repo store,
-     * git-tracked or tracked-list unknown), `recorded` (repo store, known
-     * git-untracked), or `home` (the user's own store).
-     */
+ * Which provenance group an entry renders under: `shipped` (repo store,
+ * git-tracked or tracked-list unknown), `recorded` (repo store, known
+ * git-untracked), or `home` (the user's own store).
+ */
     private function groupOf(string $id): string
     {
         if (!isset($this->fromRepository[$id])) {
@@ -642,56 +642,56 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * An explicitly empty block, for a session with no memory store at all:
-     * it renders nothing, not even the standing instructions, because there
-     * is no memory for them to describe.
-     */
+ * An explicitly empty block, for a session with no memory store at all:
+ * it renders nothing, not even the standing instructions, because there
+ * is no memory for them to describe.
+ */
     public static function empty(): self
     {
         return new self([]);
     }
 
     /**
-     * The project-scope notes this block was captured with, newest first and
-     * before any cap is applied.
-     *
-     * @return list<MemoryEntry>
-     */
+ * The project-scope notes this block was captured with, newest first and
+ * before any cap is applied.
+ *
+ * @return list<MemoryEntry>
+ */
     public function entries(): array
     {
         return $this->entries;
     }
 
     /**
-     * The user-scope notes this block was captured with (0.6), newest first
-     * and before {@see USER_MAX_ENTRIES} / {@see USER_MAX_BYTES} apply.
-     *
-     * @return list<MemoryEntry>
-     */
+ * The user-scope notes this block was captured with (0.6), newest first
+ * and before {@see USER_MAX_ENTRIES} / {@see USER_MAX_BYTES} apply.
+ *
+ * @return list<MemoryEntry>
+ */
     public function userEntries(): array
     {
         return $this->userEntries;
     }
 
     /**
-     * The project- and user-scope note files the stores could not read when this block
-     * was captured, path => reason — what {@see render()}'s skip line names.
-     *
-     * @return array<string, string>
-     */
+ * The project- and user-scope note files the stores could not read when this block
+ * was captured, path => reason — what {@see render}'s skip line names.
+ *
+ * @return array<string, string>
+ */
     public function skipped(): array
     {
         return $this->skipped;
     }
 
     /**
-     * The fenced index followed by the standing instructions, the instructions
-     * alone when the store holds nothing to list, or the empty string for a
-     * session with no store at all ({@see empty()}).
-     *
-     * No empty fence: a store with no notes adds the instructions and nothing
-     * the model has to interpret as a listing.
-     */
+ * The fenced index followed by the standing instructions, the instructions
+ * alone when the store holds nothing to list, or the empty string for a
+ * session with no store at all ({@see empty}).
+ *
+ * No empty fence: a store with no notes adds the instructions and nothing
+ * the model has to interpret as a listing.
+ */
     public function render(): string
     {
         if (!$this->captured) {
@@ -708,9 +708,9 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The fenced index alone — what {@see render()} appends to the standing
-     * instructions — or the empty string when there is nothing to list.
-     */
+ * The fenced index alone — what {@see render} appends to the standing
+ * instructions — or the empty string when there is nothing to list.
+ */
     public function index(): string
     {
         // 0.6 / D4: the user's own notes are admitted FIRST, under their own
@@ -856,19 +856,19 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The block when user-scope notes are listed (0.6): the personal group
-     * first, then the project groups under the labels {@see render()} gives
-     * them. The header makes no authorship claim of its own — each group's
-     * label does — and states the user sub-cap from the constants enforcing it.
-     *
-     * Only reached with at least one personal line, so every block without a
-     * user note keeps {@see render()}'s bytes exactly.
-     *
-     * @param list<string>                   $personal rendered user-scope lines
-     * @param list<array{0: string, 1: string}> $rendered project lines and each one's
-     *                                                 provenance group (`shipped`,
-     *                                                 `recorded`, `home`)
-     */
+ * The block when user-scope notes are listed (0.6): the personal group
+ * first, then the project groups under the labels {@see render} gives
+ * them. The header makes no authorship claim of its own — each group's
+ * label does — and states the user sub-cap from the constants enforcing it.
+ *
+ * Only reached with at least one personal line, so every block without a
+ * user note keeps {@see render}'s bytes exactly.
+ *
+ * @param list<string> $personal rendered user-scope lines
+ * @param list<array{0: string, 1: string}> $rendered project lines and each one's
+ * provenance group (`shipped`,
+ * `recorded`, `home`)
+ */
     private function renderWithPersonalGroup(array $personal, array $rendered, string $skipLine): string
     {
         $omitted = count($this->entries) + count($this->userEntries) - count($rendered) - count($personal);
@@ -916,23 +916,23 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * One line announcing the project notes that could not be read, or the
-     * empty string when every note parsed.
-     *
-     * WHY IT EXISTS (audit 15d-04's open end). {@see MemoryStore} now skips a
-     * malformed note instead of failing every turn, and records why in
-     * {@see MemoryStore::skipped()} — but nothing read that record, so the
-     * note the user wrote simply vanished from the prompt with no trace. This
-     * line is the trace, in the one place the model reads memory.
-     *
-     * Bounded like a note: at most {@see SKIP_LINE_NAMED_FILES} files named, each
-     * reason clipped to {@see SKIP_LINE_REASON_BYTES}, and the whole line
-     * escaped then clipped to {@see MAX_ENTRY_BYTES} — escape before clip, for
-     * {@see renderEntry()}'s reason. Basenames only: the directory is the
-     * memory store's, and spelling it would put this machine's home path into
-     * a block that is otherwise free of it. Outside {@see MAX_BYTES} for the
-     * reason the header is: notes cannot inflate it.
-     */
+ * One line announcing the project notes that could not be read, or the
+ * empty string when every note parsed.
+ *
+ * WHY IT EXISTS (audit 15d-04's open end). {@see MemoryStore} now skips a
+ * malformed note instead of failing every turn, and records why in
+ * {@see MemoryStore::skipped} — but nothing read that record, so the
+ * note the user wrote simply vanished from the prompt with no trace. This
+ * line is the trace, in the one place the model reads memory.
+ *
+ * Bounded like a note: at most {@see SKIP_LINE_NAMED_FILES} files named, each
+ * reason clipped to {@see SKIP_LINE_REASON_BYTES}, and the whole line
+ * escaped then clipped to {@see MAX_ENTRY_BYTES} — escape before clip, for
+ * {@see renderEntry}'s reason. Basenames only: the directory is the
+ * memory store's, and spelling it would put this machine's home path into
+ * a block that is otherwise free of it. Outside {@see MAX_BYTES} for the
+ * reason the header is: notes cannot inflate it.
+ */
     private function skippedLine(): string
     {
         if ($this->skipped === []) {
@@ -965,30 +965,30 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The `<agent-memory>` index for ONE agent's per-agent store (C-AGT-3.b),
-     * appended to that agent's delegated prompt by
-     * {@see \SugarCraft\Code\Agents\AgentManager::resolveBatchSystemPrompts()}.
-     *
-     * The two scopes {@see \SugarCraft\Code\Memory\MemoryWriter::forAgent()}
-     * can route notes into (`project` and `user` directories inside the
-     * agent's store) are listed as one newest-first set, deduped by id — the
-     * same comparator and the same per-line renderer as the session block, so
-     * a note line reads identically wherever it is shown. The budgets are the
-     * SAME constants the session block enforces (deliberately not new ones:
-     * docs state three bounds, and an agent index has no business inflating a
-     * child prompt past what the parent prompt already tolerates).
-     *
-     * Every hostile byte the store can hand back — note bodies are
-     * agent-written text — goes through {@see renderEntry()}, which escapes
-     * against the whole fence roster before clipping, so a note cannot close
-     * this fence. The store itself never lists `agent` scope: that directory
-     * belongs to the session store's import semantics, and no forAgent writer
-     * ever writes it.
-     *
-     * Returns '' when the agent has no readable notes: an empty fence is a
-     * prompt layer, and the absence of a layer must be byte-identical to the
-     * absence of an index.
-     */
+ * The `<agent-memory>` index for ONE agent's per-agent store,
+ * appended to that agent's delegated prompt by
+ * {@see \SugarCraft\Code\Agents\AgentManager::resolveBatchSystemPrompts}.
+ *
+ * The two scopes {@see \SugarCraft\Code\Memory\MemoryWriter::forAgent}
+ * can route notes into (`project` and `user` directories inside the
+ * agent's store) are listed as one newest-first set, deduped by id — the
+ * same comparator and the same per-line renderer as the session block, so
+ * a note line reads identically wherever it is shown. The budgets are the
+ * SAME constants the session block enforces (deliberately not new ones:
+ * docs state three bounds, and an agent index has no business inflating a
+ * child prompt past what the parent prompt already tolerates).
+ *
+ * Every hostile byte the store can hand back — note bodies are
+ * agent-written text — goes through {@see renderEntry}, which escapes
+ * against the whole fence roster before clipping, so a note cannot close
+ * this fence. The store itself never lists `agent` scope: that directory
+ * belongs to the session store's import semantics, and no forAgent writer
+ * ever writes it.
+ *
+ * Returns '' when the agent has no readable notes: an empty fence is a
+ * prompt layer, and the absence of a layer must be byte-identical to the
+ * absence of an index.
+ */
     public static function agentIndex(MemoryStore $store, string $agentName): string
     {
         $byId = [];
@@ -1070,66 +1070,66 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The opening fence this block's body sits inside.
-     *
-     * {@see render()} emits BOTH ends itself (and returns the empty string for
-     * an absent layer, fence and all), so this names the layer for metadata
-     * only — the answer P5.S3's fence-escaping step reads when it asks
-     * "escape against which fence?". The A NOTE ON THE FENCE NAME section
-     * above is why the value is this tag and not `<project-instructions>`.
-     */
+ * The opening fence this block's body sits inside.
+ *
+ * {@see render} emits BOTH ends itself (and returns the empty string for
+ * an absent layer, fence and all), so this names the layer for metadata
+ * only — the answer P5.S3's fence-escaping step reads when it asks
+ * "escape against which fence?". The A NOTE ON THE FENCE NAME section
+ * above is why the value is this tag and not `<project-instructions>`.
+ */
     public function fence(): string
     {
         return '<project-memory>';
     }
 
     /**
-     * Session-stable: {@see capture()} reads the project- and user-scope lists once and
-     * `Runtime::memorySnapshot()` memoizes the block per Runtime, so a note
-     * added mid-turn does not retroactively join a prompt already in flight —
-     * the snapshot contract stated on that accessor.
-     *
-     * This is the tier P5.S1's inline wrapper already declared for this layer;
-     * the migration restates it, it does not invent it.
-     */
+ * Session-stable: {@see capture} reads the project- and user-scope lists once and
+ * `Runtime::memorySnapshot` memoizes the block per Runtime, so a note
+ * added mid-turn does not retroactively join a prompt already in flight —
+ * the snapshot contract stated on that accessor.
+ *
+ * This is the tier P5.S1's inline wrapper already declared for this layer;
+ * the migration restates it, it does not invent it.
+ */
     public function stability(): Stability
     {
         return Stability::PerSession;
     }
 
     /**
-     * Advisory ceiling; see {@see PromptSection::byteBudget()}.
-     *
-     * PHP_INT_MAX because no ceiling is enforced at the assembler, and this
-     * block's real bounds are the per-entry caps {@see render()} applies
-     * ({@see MAX_ENTRIES}, {@see MAX_BYTES}, {@see MAX_ENTRY_BYTES}) — the
-     * {@see MAX_BYTES} docblock is explicit that the fence, header, provenance
-     * group labels and joining newlines sit OUTSIDE that budget, so no single constant here is a
-     * whole-section ceiling to promote. Wiring one would pre-empt the
-     * compaction tiers' decision; every production section reports this same
-     * value until then (pinned by
-     * {@see \SugarCraft\Code\Tests\Context\PromptSectionTest::testTheProductionSectionListOrdersBaseFirstAndEnvLast()}).
-     */
+ * Advisory ceiling; see {@see PromptSection::byteBudget}.
+ *
+ * PHP_INT_MAX because no ceiling is enforced at the assembler, and this
+ * block's real bounds are the per-entry caps {@see render} applies
+ * ({@see MAX_ENTRIES}, {@see MAX_BYTES}, {@see MAX_ENTRY_BYTES}) — the
+ * {@see MAX_BYTES} docblock is explicit that the fence, header, provenance
+ * group labels and joining newlines sit OUTSIDE that budget, so no single constant here is a
+ * whole-section ceiling to promote. Wiring one would pre-empt the
+ * compaction tiers' decision; every production section reports this same
+ * value until then (pinned by
+ * {@see \SugarCraft\Code\Tests\Context\PromptSectionTest::testTheProductionSectionListOrdersBaseFirstAndEnvLast}).
+ */
     public function byteBudget(): int
     {
         return \PHP_INT_MAX;
     }
 
     /**
-     * One note as a single index line: `- [type] id: opening words (tags: a, b)`.
-     *
-     * The fields are those of {@see MemoryStore}'s `MEMORY.md` index: the id
-     * (so the note can be asked for by name), the type, the tags and the first
-     * {@see MemoryStore::INDEX_PREVIEW_BYTES} bytes of the content, cut on a
-     * character boundary and marked with `...` when cut. Collapsed to one line
-     * because the block is a list and a multi-line note would make the next
-     * "- " ambiguous about whether it starts a new note.
-     *
-     * Clipped ONCE, at the end, over the assembled line: the preview bounds the
-     * content, but `tags()` is a list and scales without limit — entries are
-     * hand-editable markdown, and `ForeignMemoryImporter` writes tags from
-     * another tool's files.
-     */
+ * One note as a single index line: `- [type] id: opening words (tags: a, b)`.
+ *
+ * The fields are those of {@see MemoryStore}'s `MEMORY.md` index: the id
+ * (so the note can be asked for by name), the type, the tags and the first
+ * {@see MemoryStore::INDEX_PREVIEW_BYTES} bytes of the content, cut on a
+ * character boundary and marked with `...` when cut. Collapsed to one line
+ * because the block is a list and a multi-line note would make the next
+ * "- " ambiguous about whether it starts a new note.
+ *
+ * Clipped ONCE, at the end, over the assembled line: the preview bounds the
+ * content, but `tags` is a list and scales without limit — entries are
+ * hand-editable markdown, and `ForeignMemoryImporter` writes tags from
+ * another tool's files.
+ */
     private function renderEntry(MemoryEntry $entry): string
     {
         $content = $this->oneLine($entry->content());
@@ -1157,31 +1157,31 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * Every run of whitespace — newlines included — collapsed to one space.
-     *
-     * Scrubbed first: a `/u` pattern does not degrade on invalid UTF-8, it
-     * returns null, and the `(string)` cast turned that null into '' — so a
-     * note carrying one Latin-1 byte rendered as an empty `- [pattern] ` line
-     * (audit 15d-08). {@see MemoryStore} scrubs at load; this keeps an entry
-     * built any other way from vanishing the same way.
-     */
+ * Every run of whitespace — newlines included — collapsed to one space.
+ *
+ * Scrubbed first: a `/u` pattern does not degrade on invalid UTF-8, it
+ * returns null, and the `(string)` cast turned that null into '' — so a
+ * note carrying one Latin-1 byte rendered as an empty `- [pattern] ` line
+ * (audit 15d-08). {@see MemoryStore} scrubs at load; this keeps an entry
+ * built any other way from vanishing the same way.
+ */
     private function oneLine(string $text): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', Utf8Scrub::clean($text)));
     }
 
     /**
-     * Cut to {@see MAX_ENTRY_BYTES} INCLUDING the marker, without splitting a
-     * UTF-8 character.
-     *
-     * `mb_strcut()` rather than `substr()` because the budget is in bytes but
-     * the cut must land on a character boundary: a bare `substr()` can leave a
-     * partial multi-byte sequence, and invalid UTF-8 in the system prompt does
-     * not degrade gracefully — `json_encode()` refuses it, which would fail the
-     * whole provider request rather than mangling one note. `mb_strcut()` is
-     * the one function that takes a byte budget and respects the boundary; it
-     * is already used elsewhere in this library for the same reason.
-     */
+ * Cut to {@see MAX_ENTRY_BYTES} INCLUDING the marker, without splitting a
+ * UTF-8 character.
+ *
+ * `mb_strcut` rather than `substr` because the budget is in bytes but
+ * the cut must land on a character boundary: a bare `substr` can leave a
+ * partial multi-byte sequence, and invalid UTF-8 in the system prompt does
+ * not degrade gracefully — `json_encode` refuses it, which would fail the
+ * whole provider request rather than mangling one note. `mb_strcut` is
+ * the one function that takes a byte budget and respects the boundary; it
+ * is already used elsewhere in this library for the same reason.
+ */
     private function clip(string $text): string
     {
         // S-X04: the UTF-8-safe byte cut is sugar-core's; the pinned law that a

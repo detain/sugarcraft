@@ -8,7 +8,7 @@ namespace SugarCraft\Code\Commands;
  * WHOSE shell a command row's `` !`…` `` forms are — the one answer
  * {@see CommandShellPosture::of()} reads off (tier, source) and
  * {@see \SugarCraft\Code\Host\TurnController::refuseCommandShell()} judges by
- * (C-SEC-3, plan_comparison §6 "Third-party `!cmd`").
+ * (plan_comparison §6 "Third-party `!cmd`").
  *
  * WHY A CASE PER PROVENANCE instead of a yes/no flag: the cases differ in WHO
  * can undo a refusal. The operator edits their own file; a repository's author
@@ -16,7 +16,7 @@ namespace SugarCraft\Code\Commands;
  * the author of a fetched MCP prompt body and the author of a bundle's files
  * are reached by NEITHER machine-local root grant — their shell forms are
  * refused outright unless the operator names that exact origin in the
- * C-SEC-3.b per-origin opt-ins ({@see CommandShellPosture::optedIn()}, the
+ * The per-origin opt-ins ({@see CommandShellPosture::optedIn()}, the
  * `trustedBundleCommands` and `mcpPromptShell` user-tier lists), and that
  * distinction is what the refusal sentences tell each author.
  *
@@ -42,7 +42,7 @@ enum ShellProvenance
     /**
      * Whether this provenance's shell forms are refused before the permission
      * gate is even evaluated — the two third-party cases AT THEIR DEFAULT,
-     * with the C-SEC-3.b opt-ins unset. A caller holding the operator's
+     * with the per-origin opt-ins unset. A caller holding the operator's
      * allow-lists consults {@see CommandShellPosture::optedIn()} first; an
      * opted-in origin skips this refusal and goes straight to the gate. A
      * refusal that never reached the gate must not move Auto mode's
