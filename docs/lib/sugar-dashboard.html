@@ -1600,6 +1600,28 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withWidth(int $width): self</code></td><td>Set the input width.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-dashboard-components-form-palettecontainsmatcher"><code>PaletteContainsMatcher</code> <small>final class</small></h4>
+<p>Plain case-insensitive CONTAINS ranker — the dashboard palette&#039;s documented filter semantics (P3-12 Leg-2), expressed as the canonical FuzzyMatcher contract so \SugarCraft\QuickPick\QuickPick can drive the candidate walk.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>match(string $query, string $candidate): ?MatchResult</code></td><td></td></tr>
+<tr><td><code>score(string $query, string $candidate): int</code></td><td></td></tr>
+<tr><td><code>matchAll(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): array</code></td><td></td></tr>
+<tr><td><code>matchAllGenerator(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): \Generator</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-components-form-paletteitem"><code>PaletteItem</code> <small>final class</small></h4>
+<p>Bridges one dashboard palette command onto the sugar-quickpick item contract: value() carries the matchable label, number() the 1-based corpus ordinal, and command() the full command array so the palette can hand its caller back exactly what CommandPalette::withCommands() was given.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $command, int $ordinal): self</code></td><td></td></tr>
+<tr><td><code>number(): int</code></td><td></td></tr>
+<tr><td><code>value(): string</code></td><td></td></tr>
+<tr><td><code>command(): array</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-dashboard-components-form-rating"><code>Rating</code> <small>final class</small></h4>
 <p>A star rating component.</p>
 <table class="api-table">
