@@ -172,6 +172,11 @@ Flags:
   every door — file, directory-resolved README, stdin, fetched URL — and to
   every pager reload, so the metadata stays metadata for the whole life of the
   frame.
+- `--adaptive-watch` — run the pager's file auto-reload on sugar-async's
+  `PollingWatcher` bounded backoff (1 s floor doubling to a 60 s ceiling,
+  reset on change; device+inode+mtime+size fingerprint) instead of the
+  fixed 0.5 s tuple pump. Applies to pager runs on a file argument only;
+  omitted means the documented fixed behavior, byte-identical.
 - `--pager` / `-p` — open in a fullscreen pager. Requires a real terminal:
   when neither stdout is a terminal nor `/dev/tty` can be opened, the run
   refuses with exit code 2 naming stdout rendering as the replacement
@@ -266,6 +271,19 @@ invisible to the tuple; press `r` to force a reload in that case. Refused
 replacements (oversize, device swap, binary) and throwing re-renders never
 blank the screen: the last good frame stays and the header marks `↻!` until
 the next accepted reload.
+
+Passing `--adaptive-watch` hands the sweep to sugar-async's
+`SugarCraft\Async\PollingWatcher` instead: detection consumes the watcher's
+bounded backoff ladder (1 s floor, 60 s ceiling, doubling per quiet
+generation, reset the moment the file changes) and the re-armed tick waits
+exactly the watcher's next-generation delay. The deferred-apply shape, the
+`r` force leg and the `↻!` law are unchanged. The watcher's fingerprint is
+(device, inode, mtime, size), so a rename-onto-target that preserves mtime
+and size is caught even though the fixed (mtime, size) tuple cannot see it.
+Per the Watcher contract the first sweep only baselines — state at baseline
+time is never an event — so edits landing between arming and the first tick
+become the baseline rather than a reload. Without the flag the fixed pump
+above runs byte-identically.
 
 The pager is fully keyboard-driven: the alt screen and mouse tracking are
 armed unconditionally, but every mouse action has a key twin in the table, so
@@ -391,8 +409,12 @@ use that directly; this package ships no local width helpers.
 The pager's Model (init/update/view over sugar-core's Program): `fromContent()`
 builds it from already-rendered text at a given size, `withDocument()` prepends
 the status header row (name · scroll% · reload marker), `withWatch()` arms
-auto-reload from disk via the `FileWatcher` tuple API, and `isWatching()`
-reports whether a watch is armed. Driving it is a few lines — render, wrap
+auto-reload from disk via the `FileWatcher` tuple API, `withPollingWatch()`
+arms it on the adaptive `PollingWatcher` cadence (sugar-async consumption,
+the `--adaptive-watch` CLI door), `isWatching()` reports whether a watch is
+armed, and `isAdaptiveWatch()` / `watchDelaySeconds()` expose which arm is
+live and the watcher's current next-generation delay.
+Driving it is a few lines — render, wrap
 the model in a `Program`, run:
 
 ```php
@@ -434,10 +456,14 @@ if ($watcher->hasChangedSince($lastMtime)) {
 }
 ```
 
-The pager's reload path uses the tuple API directly on the model's fixed
-tick: FileWatcher loops, sleeps and backs off nothing — the old generator
-`watch()` and its unwired idle-backoff ladder were deleted with it, leaving
-one watcher per session (the `ReloadTickMsg` chain in `MdViewModel`).
+The fixed reload arm consumes the tuple API directly on the model's fixed
+tick. The adaptive arm (`withPollingWatch()`, CLI `--adaptive-watch`) hands
+the sweep to `SugarCraft\Async\PollingWatcher` — the fleet-grade bounded
+backoff primitive living in sugar-async, consumed here (D25) rather than
+re-minted. FileWatcher itself loops nothing, sleeps nothing and backs off
+nothing: the old generator `watch()` and its unwired idle-backoff ladder
+were deleted, and no second pump ever shares a session with the one the
+`ReloadTickMsg` chain in `MdViewModel` drives.
 
 ### Glamour style files
 

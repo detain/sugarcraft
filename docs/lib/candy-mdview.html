@@ -267,7 +267,9 @@ candy-mdview -p https://example.com/README.md   # pager on a fetched URL: no aut
     <tr><td><code>MdViewModel::fromContent(string $content, int $width = 80, int $height = 24)</code></td><td>Build the pager Model from already-rendered text. Sole genesis site for the Model.</td></tr>
     <tr><td><code>withDocument(string $name)</code></td><td>Enter document mode: a one-row status header shows the file name, scroll percent and reload marker.</td></tr>
     <tr><td><code>withWatch(string $path, \Closure $reRender)</code></td><td>Arm auto-reload for a local file. The closure turns the new Markdown into rendered text.</td></tr>
+    <tr><td><code>withPollingWatch(string $path, \Closure $reRender, ?PollingWatcher $watcher = null)</code></td><td>Adaptive auto-reload arm: the sweep and its bounded backoff cadence are consumed from sugar-async's <code>PollingWatcher</code> (manual mode; CLI door <code>--adaptive-watch</code>). First tick baselines and is never an event.</td></tr>
     <tr><td><code>isWatching()</code></td><td>Whether a file watch is armed on this model.</td></tr>
+    <tr><td><code>isAdaptiveWatch()</code> / <code>watchDelaySeconds()</code></td><td>Which arm is live, and the watcher's next-generation delay (null on a fixed or un-armed model).</td></tr>
     <tr><td><code>withReflow(\Closure $reflowAt)</code></td><td>Re-wrap the document when the terminal width changes.</td></tr>
     <tr><td><code>withKeymap(array $overrides)</code></td><td>Merge action-to-chord overrides onto the default <code>quit</code>, <code>reload</code> and <code>help</code> map.</td></tr>
     <tr><td><code>init()</code>, <code>update(Msg $msg)</code>, <code>view()</code>, <code>subscriptions()</code></td><td>The Model contract. <code>update()</code> returns <code>[Model, ?Cmd]</code>, and <code>isExited()</code> reports whether a quit key ended the run.</td></tr>
@@ -504,7 +506,7 @@ php examples/theme-json.php</code></pre>
     <h3 id="refuse-before-painting" style="margin-top: 24px;">Refuse before painting</h3>
     <p>A usage error, an oversized document or a binary input stops the run before the alternate screen is armed. A pager that has already painted cannot print a usage message cleanly, so every refusal happens while the terminal is still a plain stream.</p>
     <h3 id="fixed-cadence-reload" style="margin-top: 24px;">Fixed-cadence reload</h3>
-    <p>The reload tick is fixed at 0.5 seconds. Each tick does one non-blocking <code>pollTuple()</code> probe, so the pager never waits on the filesystem and keystrokes keep flowing during a save burst.</p>
+    <p>The fixed reload tick is 0.5 seconds. Each tick does one non-blocking <code>pollTuple()</code> probe, so the pager never waits on the filesystem and keystrokes keep flowing during a save burst. With <code>--adaptive-watch</code> the sweep is consumed from sugar-async's <code>PollingWatcher</code>: the delay starts at one second, doubles per quiet generation up to a sixty-second ceiling, and resets on any change; its device+inode+mtime+size fingerprint also catches a rename-onto-target that keeps (mtime, size) identical to the fixed tuple.</p>
 
     <h2 id="changelog-and-versioning" style="margin-top: 40px;">Changelog and versioning</h2>
     <p>The rolling <code>candy-mdview.phar</code> is the version that tracks master. Its <code>.sha256</code> and <code>.phar.commit</code> sidecars name the exact build. A tagged phar reports its release stamp through <code>--version</code>, and a rolling phar reports <code>dev-</code> followed by its short commit, so <code>--version</code> tells two dev builds apart by commit. A bare checkout or a vendor install reports the fallback <code>0.1.0</code>, and so does a phar stamped only with the <code>dev-build</code> sentinel.</p>
