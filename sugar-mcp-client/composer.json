@@ -34,7 +34,9 @@
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5",
-        "brianium/paratest": "~7.4.9"
+        "brianium/paratest": "~7.4.9",
+        "phpstan/phpstan": "^2.2",
+        "phpstan/phpstan-phpunit": "^2.0"
     },
     "suggest": {
         "ext-posix": "Liveness probing of server children, lock owners and fork successors (signal 0, plus /proc state and start-time checks where procfs exists); without it these probes fail open as alive"
