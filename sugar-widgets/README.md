@@ -160,8 +160,7 @@ set to a NON-EMPTY value; an empty string means unset, per no-color.org)
 and `Probe::isNoColor()` answers that preference directly. Host pattern:
 detect once at startup, then pass the result down — `withColorProfile()`
 on Progress, and palette-chosen shades in any `styleFunc` / `colorFunc`
-closure (the `Progress` precedent is spelled out under
-*Table — per-cell styles* below).
+closure.
 Components deliberately do not read the environment themselves so a
 single detection point keeps every widget consistent.
 
@@ -188,7 +187,7 @@ surface below applies it next to its setter and is pinned by
 | Surface | `0` means |
 | --- | --- |
 | `Tree::withSize()` either axis | unbounded — all rows, no truncation |
-| `Tabs` `width:` / `withWidth()` | no clip — the full bar renders (`::new()` defaults to 0, like Table) |
+| `Tabs` `width:` / `withWidth()` | no clip — the full bar renders (`::new()` defaults to 0) |
 | `Rule::withLength()` | auto — `Rule::AUTO_LENGTH` (40) cells |
 | `TextEdit::view(limit)` | `<= 0` = unlimited cells |
 | `Progress::withWidth()` | bar collapses to its label text only |
