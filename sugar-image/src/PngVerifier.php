@@ -97,10 +97,22 @@ final class PngVerifier
      * it at a time. Each chunk is read once for its CRC and once more for its
      * image data, seeking back to it.
      *
+     * Signal preservation: between image-data slices the process's own
+     * signal handlers are dispatched — no disposition is ever touched, so
+     * whatever the consumer had armed stays armed exactly as it stood — and
+     * the optional $interrupted probe is consulted. Either answering "stop"
+     * tears the attach down ({@see PngScanlineStream::abort()}) and raises
+     * {@see PngVerifyInterrupted} under the preserved
+     * {@see PngScanlineStream::VERIFY_MESSAGE} reason, so a Ctrl+C landing
+     * mid-decode ends the verify at the next slice instead of the pump
+     * running the whole stream to its end in silence.
+     *
      * @param resource $handle a seekable stream
+     * @param \Closure|null $interrupted consulted between slices; true refuses the verify
      * @throws \InvalidArgumentException naming the first defect found
+     * @throws PngVerifyInterrupted when a signal stopped the attach
      */
-    public static function verifyStream($handle, int $maxPixels): void
+    public static function verifyStream($handle, int $maxPixels, ?\Closure $interrupted = null): void
     {
         if (@fseek($handle, 0) !== 0 || self::readUpTo($handle, 8) !== self::SIGNATURE) {
             throw new \InvalidArgumentException(Lang::t('apng.no_signature'));
@@ -108,11 +120,15 @@ final class PngVerifier
 
         self::walk(
             self::streamChunks($handle),
-            static function (PngScanlineStream $stream, int $start, int $length) use ($handle): void {
+            static function (PngScanlineStream $stream, int $start, int $length) use ($handle, $interrupted): void {
                 if (fseek($handle, $start) !== 0) {
                     throw new \InvalidArgumentException(Lang::t('apng.truncated'));
                 }
                 for ($left = $length; $left > 0 && !$stream->exhausted(); $left -= strlen($slice)) {
+                    if (self::interruptArrived($interrupted)) {
+                        $stream->abort();
+                        throw new PngVerifyInterrupted(Lang::t(PngScanlineStream::VERIFY_MESSAGE));
+                    }
                     $slice = self::readUpTo($handle, min(self::STREAM_SLICE_BYTES, $left));
                     if ($slice === '') {
                         throw new \InvalidArgumentException(Lang::t('apng.truncated'));
@@ -125,6 +141,25 @@ final class PngVerifier
             },
             $maxPixels,
         );
+    }
+
+    /**
+     * Whether a signal should stop the pump right here. The dispatch runs
+     * whichever handlers the process already has — this lib never installs,
+     * replaces or restores a disposition, which is the preservation the
+     * interrupt leg is named for: a consumer's graceful-shutdown handler
+     * survives the whole attach untouched and still gets its turn to flip
+     * its flag mid-decode. Without the dispatch, a signal delivered to a
+     * handler-based disposition would only be noticed after the pump read
+     * the stream to its end, making the refusal below unreachable in time.
+     */
+    private static function interruptArrived(?\Closure $interrupted): bool
+    {
+        if (\function_exists('pcntl_signal_dispatch')) {
+            \pcntl_signal_dispatch();
+        }
+
+        return $interrupted !== null && (bool) $interrupted();
     }
 
     /**

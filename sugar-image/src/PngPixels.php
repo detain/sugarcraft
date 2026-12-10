@@ -268,16 +268,22 @@ final class PngPixels
      * the same checks, ceilings and exceptions. Only one slice of the file is
      * held at a time, so a file too large to read into memory is still
      * checked; each chunk is read twice, once for its CRC and once for its
-     * image data.
+     * image data. With $interrupted given, the probe and the process's own
+     * signal handlers are consulted between image-data slices, and a signal
+     * that arrives mid-attach refuses the verify at the next slice boundary
+     * ({@see PngVerifyInterrupted}) instead of letting the decode run to the
+     * end of the stream in silence.
      *
      * @param resource $handle a seekable stream; left at an unspecified position
      * @param int $maxPixels as {@see verify()}
+     * @param \Closure|null $interrupted consulted between slices; true refuses the verify
      * @throws ImageTooLargeException as {@see verify()}
      * @throws \InvalidArgumentException naming the first defect found
+     * @throws PngVerifyInterrupted when a signal stopped the attach
      */
-    public static function verifyStream($handle, int $maxPixels = self::MAX_PIXELS): void
+    public static function verifyStream($handle, int $maxPixels = self::MAX_PIXELS, ?\Closure $interrupted = null): void
     {
-        PngVerifier::verifyStream($handle, $maxPixels);
+        PngVerifier::verifyStream($handle, $maxPixels, $interrupted);
     }
 
     // ─── Shared primitives (also driven by ApngDecoder and PngVerifier) ─────

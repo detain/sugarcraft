@@ -37,6 +37,14 @@ final class PngScanlineStream
      */
     private const SLICE_BYTES = 1024;
 
+    /**
+     * The lang key naming a signal-interrupted attach. One key for both the
+     * throw sites ({@see abort()} teardown and the {@see PngVerifier} pump)
+     * and for any consumer that matches the refusal by message, so the
+     * interrupt reason survives the teardown whole.
+     */
+    public const VERIFY_MESSAGE = 'png.verify_interrupted';
+
     /** Adam7 passes: x start, y start, x step, y step (ISO 15948 §8.2). */
     private const ADAM7 = [
         [0, 0, 8, 8],
@@ -61,6 +69,14 @@ final class PngScanlineStream
     private bool $ended = false;
 
     private bool $fed = false;
+
+    /**
+     * Whether the attach was torn down mid-stream (see {@see abort()}). A
+     * torn-down stream takes no more input and finishes only under the
+     * interrupt message, so late bytes from a half-read response can never
+     * resurrect a refused verify.
+     */
+    private bool $aborted = false;
 
     /** Sample bytes of the current scanline still to skip (no-lines mode). */
     private int $rowLeft = 0;
@@ -150,6 +166,26 @@ final class PngScanlineStream
     }
 
     /**
+     * Tear the attach down: the bytes still coming in no longer matter,
+     * because a signal asked for this decode to stop. The refusal the caller
+     * raises (and any later {@see finish()}) carries the preserved
+     * {@see VERIFY_MESSAGE} reason, never a laundered generic stream error,
+     * and {@see feed()} / {@see feedRange()} after an abort hand over
+     * nothing — a half-read stream cannot resume under a dead reason.
+     */
+    public function abort(): void
+    {
+        $this->aborted = true;
+        $this->pending = '';
+    }
+
+    /** Whether {@see abort()} has torn this attach down. */
+    public function aborted(): bool
+    {
+        return $this->aborted;
+    }
+
+    /**
      * Inflate one more piece of the compressed stream, handing every scanline
      * it completes to the row callback.
      *
@@ -171,7 +207,10 @@ final class PngScanlineStream
      */
     public function feedRange(string $source, int $offset, int $length): void
     {
-        if ($length <= 0) {
+        // A torn-down attach swallows input: the decision to stop already
+        // happened, and re-accepting bytes would let a late slice flip the
+        // interrupt refusal into some other verdict.
+        if ($this->aborted || $length <= 0) {
             return;
         }
         $this->fed = true;
@@ -238,6 +277,13 @@ final class PngScanlineStream
      */
     public function finish(): void
     {
+        // The interrupt verdict is preserved here even when every byte
+        // landed: a caller that saw the signal and tore the attach down
+        // must still hear "interrupted", not a post-hoc success-shaped walk
+        // of whatever managed to inflate.
+        if ($this->aborted) {
+            throw new PngVerifyInterrupted(Lang::t(self::VERIFY_MESSAGE));
+        }
         if (!$this->fed) {
             throw new \InvalidArgumentException(Lang::t('apng.no_frame_data'));
         }

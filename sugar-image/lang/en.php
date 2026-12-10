@@ -156,6 +156,7 @@ return [
     'png.idat_not_consecutive' => 'PNG image data (IDAT) is split by another chunk',
     'png.no_idat'            => 'PNG carries no image data (IDAT)',
     'png.bad_idat_length'    => 'PNG image data inflated to {actual} bytes, expected exactly {expected}',
+    'png.verify_interrupted' => 'PNG verify was interrupted by a signal before its image data was fully read',
     'png.missing_iend'       => 'PNG stream ends without an IEND chunk',
     'png.unknown_critical'   => 'PNG carries an unknown critical chunk {type}',
     'png.no_plte'            => 'PNG uses the palette color type but has no PLTE chunk before its image data',
