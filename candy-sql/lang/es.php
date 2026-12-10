@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'El almacén del historial no es utilizable: {error} — elimina el archivo del historial o corrige sus permisos para recuperarlo.',
     'query.cancelled' => 'Consulta asíncrona cancelada',
     'tx.unknown' => 'Comando desconocido — :tx inicia, confirma o revierte una transacción',
-    'tx.async_refusal' => ':tx cubre la sesión sincrónica; el transporte asincrónico aún no tiene una rama de transacción coordinada — ejecute BEGIN/COMMIT explícitos o use la ruta sincrónica',
+    'tx.async_refusal' => ':tx está fijado a una conexión asíncrona; una sentencia con marcadores de posición no puede viajar en ella. Confirme o revierta la transacción primero, o ejecute la sentencia vinculada sin un :tx asíncrono abierto.',
     'tx.already_open' => 'Ya hay una transacción abierta — :tx commit o :tx rollback',
     'tx.no_tx' => 'No hay transacción abierta — :tx inicia una',
     'tx.opened' => 'Transacción iniciada — las sentencias se agrupan hasta :tx commit o :tx rollback',

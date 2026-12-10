@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'History store is unusable: {error} — delete the history file or fix its permissions to recover.',
     'query.cancelled' => 'Async query cancelled',
     'tx.unknown' => 'Unknown command — :tx starts, commits or rolls back a transaction',
-    'tx.async_refusal' => ':tx covers the synchronous session; the async transport has no coordinated transaction leg yet — run explicit BEGIN/COMMIT or use the sync path',
+    'tx.async_refusal' => ':tx is pinned to an async connection — a placeholder-bound statement cannot ride it. Commit or roll back the transaction first, or run the bound statement while no async :tx is open.',
     'tx.already_open' => 'A transaction is already open — :tx commit or :tx rollback',
     'tx.no_tx' => 'No transaction is open — :tx starts one',
     'tx.opened' => 'Transaction started — statements ride it until :tx commit or :tx rollback',

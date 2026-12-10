@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'Le stockage de l’historique est inutilisable : {error} — supprimez le fichier d’historique ou corrigez ses permissions.',
     'query.cancelled' => 'Requête asynchrone annulée',
     'tx.unknown' => 'Commande inconnue — :tx démarre, valide ou annule une transaction',
-    'tx.async_refusal' => ':tx couvre la session synchrone ; le transport asynchrone n’a pas encore de branche transaction coordonnée — exécutez BEGIN/COMMIT explicitement ou utilisez le chemin synchrone',
+    'tx.async_refusal' => ':tx est épinglé à une connexion asynchrone ; une instruction avec des espaces réservés ne peut pas l\'emprunter. Validez ou annulez d\'abord la transaction, ou exécutez l\'instruction liée sans :tx asynchrone ouvert.',
     'tx.already_open' => 'Une transaction est déjà ouverte — :tx commit ou :tx rollback',
     'tx.no_tx' => 'Aucune transaction ouverte — :tx en démarre une',
     'tx.opened' => 'Transaction démarrée — les instructions y sont groupées jusqu’à :tx commit ou :tx rollback',

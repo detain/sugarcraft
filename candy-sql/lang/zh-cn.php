@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => '历史存储不可用：{error} — 请删除历史文件或修复其权限以恢复。',
     'query.cancelled' => '异步查询已取消',
     'tx.unknown' => '未知命令——:tx 用于开始、提交或回滚事务',
-    'tx.async_refusal' => ':tx 仅覆盖同步会话；异步传输尚无协调事务通路——请显式执行 BEGIN/COMMIT 或使用同步路径',
+    'tx.async_refusal' => ':tx 已固定到异步连接——带占位符绑定的语句不能搭乘它。请先提交或回滚该事务，或在没有打开异步 :tx 时执行该绑定语句',
     'tx.already_open' => '已有打开的事务——:tx commit 或 :tx rollback',
     'tx.no_tx' => '没有打开的事务——:tx 将开始一个',
     'tx.opened' => '事务已开始——语句将并入直至 :tx commit 或 :tx rollback',

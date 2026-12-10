@@ -6,6 +6,7 @@ namespace SugarCraft\Sql\App;
 
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Core\Concerns\Mutable;
+use SugarCraft\Sql\Admin\AsyncConnection;
 use SugarCraft\Sql\Pane;
 
 /**
@@ -35,9 +36,12 @@ final class UiState
          */
         public readonly ?CancellationSource $inFlight = null,
         /**
-         * SQL-O12: the synchronous session's transaction is open (a `:tx`
-         * BEGIN succeeded and no COMMIT/ROLLBACK closed it). The [TX] status
-         * badge rides this flag and the commit/rollback legs gate on it.
+         * SQL-O12 / D26: a transaction is open (a `:tx` BEGIN succeeded and
+         * no COMMIT/ROLLBACK closed it). On the sync path the transaction
+         * lives on the synchronous session; on the async path it lives on
+         * the pinned connection {@see txConnection} carries. The [TX]
+         * status badge rides this flag and the commit/rollback legs gate
+         * on it.
          */
         public readonly bool $txOpen = false,
         /**
@@ -45,6 +49,16 @@ final class UiState
          * {@see KeyMap} for the focused pane; the next key closes it.
          */
         public readonly bool $helpOverlay = false,
+        /**
+         * D26 (option A): the async transaction's pinned connection — a
+         * dedicated dial, never the pooled admin wrapper (the one-second
+         * admin tick shares the pool; isolation comes from dedication).
+         * Non-null exactly while {@see $txOpen} names an ASYNC transaction;
+         * a sync-session `:tx` keeps it null. Like {@see $inFlight} this is
+         * a live session mechanism parked on an otherwise-value object —
+         * only the reference is the value.
+         */
+        public readonly ?AsyncConnection $txConnection = null,
     ) {}
 
     public static function new(): self
@@ -86,5 +100,11 @@ final class UiState
     public function withHelpOverlay(bool $open): self
     {
         return $this->mutate(['helpOverlay' => $open]);
+    }
+
+    /** D26: pin (or unpin) the async transaction's dedicated connection. */
+    public function withTxConnection(?AsyncConnection $connection): self
+    {
+        return $this->mutate(['txConnection' => $connection]);
     }
 }

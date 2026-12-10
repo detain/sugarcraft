@@ -24,7 +24,9 @@ use SugarCraft\Sql\Tests\Admin\FakeDatabase;
  * plain SQL was uncoordinated even though the session was one connection.
  * These legs pin the grammar (open/commit/two-press rollback), the badge,
  * the honest failure postures (nested BEGIN surfaces; failed COMMIT keeps
- * the badge standing), the async refusal BY NAME before any dial, and the
+ * the badge standing), that an async begin DISPATCHES a pinned leg without
+ * touching the sync session (D26 option A — the full pin law rides
+ * AsyncTxPinTest), and the
  * law that a leading ':' never reaches history, the D-M27 gate or the
  * server. The persistence legs probe a file-backed database from a SECOND
  * connection: rolled-back rows must be absent, committed rows present.
@@ -212,8 +214,12 @@ final class TxWorkflowTest extends TestCase
         $this->assertStringContainsString('commit exploded', (string) $next->ui->error);
     }
 
-    public function testAsyncTransportIsRefusedByNameBeforeAnyDial(): void
+    public function testAsyncTransportDispatchesAPinnedBeginWithoutTouchingTheSyncSession(): void
     {
+        // D26 (option A) flipped this pin in-step: the blanket Option-B
+        // refusal is gone — an async begin is now a DISPATCH whose dial is
+        // fresh (AsyncTxPinTest holds the full law). What stays sacred here
+        // is that nothing on the async path ever reaches the sync session.
         $db = new FakeDatabase();
         $app = App::builder()
             ->withDb($db)
@@ -223,11 +229,11 @@ final class TxWorkflowTest extends TestCase
             ->build();
 
         [$next, $cmd] = $this->pressRun($app);
-        $this->assertNull($cmd, 'the refusal is a fold, not a dispatch');
+        $this->assertNotNull($cmd, 'the async begin is a dispatch, not a refusal');
         $this->assertInstanceOf(App::class, $next);
-        $this->assertSame(Lang::t('tx.async_refusal'), $next->ui->status);
-        $this->assertFalse($next->ui->txOpen);
-        $this->assertSame([], $db->execLog());
+        $this->assertFalse($next->ui->txOpen, 'the badge waits for the fold');
+        $this->assertNotSame(Lang::t('tx.async_refusal'), $next->ui->status);
+        $this->assertSame([], $db->execLog(), 'the async legs never touch the sync session');
     }
 
     public function testUnknownColonCommandNeverReachesHistoryOrServer(): void

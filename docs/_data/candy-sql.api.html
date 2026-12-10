@@ -1835,11 +1835,12 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly DatabaseInterface $db, public readonly Flavor $flavor = Flavor::Sqlite, public readonly ?ServerContextInterface $serverContext = null, public readonly string $sslMode = &#039;&#039;, public readonly bool $readOnly = false)</code></td><td></td></tr>
-<tr><td><code>static new(DatabaseInterface $db, Flavor $flavor = Flavor::Sqlite, ?ServerContextInterface $serverContext = null, string $sslMode = &#039;&#039;, bool $readOnly = false): self</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly DatabaseInterface $db, public readonly Flavor $flavor = Flavor::Sqlite, public readonly ?ServerContextInterface $serverContext = null, public readonly string $sslMode = &#039;&#039;, public readonly bool $readOnly = false, public readonly ?\Closure $asyncConnectionDial = null)</code></td><td></td></tr>
+<tr><td><code>static new(DatabaseInterface $db, Flavor $flavor = Flavor::Sqlite, ?ServerContextInterface $serverContext = null, string $sslMode = &#039;&#039;, bool $readOnly = false, ?\Closure $asyncConnectionDial = null): self</code></td><td></td></tr>
 <tr><td><code>withReadOnly(bool $readOnly): self</code></td><td></td></tr>
 <tr><td><code>withServerContext(?ServerContextInterface $serverContext): self</code></td><td></td></tr>
 <tr><td><code>withSslMode(string $sslMode): self</code></td><td></td></tr>
+<tr><td><code>withAsyncConnectionDial(?\Closure $dial = null): self</code></td><td>D26: install (or clear) the async transaction dial seam.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-sql-app-editplanner"><code>EditPlanner</code> <small>final class</small></h4>
@@ -1941,7 +1942,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly Pane $pane = Pane::Tables, public readonly ?string $error = null, public readonly ?string $status = null, public readonly ?string $armedDestructive = null, public readonly ?CancellationSource $inFlight = null, public readonly bool $txOpen = false, public readonly bool $helpOverlay = false)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly Pane $pane = Pane::Tables, public readonly ?string $error = null, public readonly ?string $status = null, public readonly ?string $armedDestructive = null, public readonly ?CancellationSource $inFlight = null, public readonly bool $txOpen = false, public readonly bool $helpOverlay = false, public readonly ?AsyncConnection $txConnection = null)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td></td></tr>
 <tr><td><code>withPane(Pane $pane): self</code></td><td></td></tr>
 <tr><td><code>withError(?string $error): self</code></td><td></td></tr>
@@ -1950,6 +1951,7 @@
 <tr><td><code>withInFlight(?CancellationSource $source): self</code></td><td></td></tr>
 <tr><td><code>withTxOpen(bool $open): self</code></td><td></td></tr>
 <tr><td><code>withHelpOverlay(bool $open): self</code></td><td>SQL-O21: open/close the <code>?</code> key-help overlay.</td></tr>
+<tr><td><code>withTxConnection(?AsyncConnection $connection): self</code></td><td>D26: pin (or unpin) the async transaction&#039;s dedicated connection.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Sql\Core\Msg</h3>
@@ -1983,6 +1985,14 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public string $table, public array $rows, public ?string $error, public int $loadGen)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-sql-core-msg-txstatemsg"><code>TxStateMsg</code> <small>final readonly class</small></h4>
+<p>D26 (option A): the settle of an async <code>:tx</code> leg — BEGIN/COMMIT/ROLLBACK executed on the transaction&#039;s pinned connection.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public ?AsyncConnection $connection, public string $leg, public bool $succeeded, public ?string $errorMessage = null)</code></td><td></td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Sql\Db</h3>
@@ -2196,6 +2206,16 @@
 <tr><td><code>static classify(Flavor $flavor, array $rows): array</code></td><td>Normalise raw introspection rows into a column list with an elide flag.</td></tr>
 <tr><td><code>static build(Flavor $flavor, string $table, array $columns, int $limit = self::DEFAULT_LIMIT, int $offset = 0): string</code></td><td>Assemble the blob-safe preview SELECT. Falls back to <code>SELECT *</code> when the column list is empty (introspection failed / table not visible) so a preview still renders.</td></tr>
 <tr><td><code>static elides(Flavor $flavor, string $type): bool</code></td><td>Whether the browse preview shows a column of this declared type as a size placeholder instead of its bytes. Public because the cell editor (SQL-O03) must not treat a placeholder as the cell&#039;s real value — it would write <code>[blob 12 bytes]</code> over the data it stands in for.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-sql-db-queryresult"><code>QueryResult</code> <small>final class</small></h4>
+<p>Typed ingestion record for one statement&#039;s answer (P4-5).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromAnswer(array $rows): self</code></td><td>Parse the driver answer shape into the typed record.</td></tr>
+<tr><td><code>columns(): array</code></td><td>Column names of the SELECT answer, in wire order; empty for DML.</td></tr>
+<tr><td><code>summary(): string</code></td><td>The count-aware status copy for the result pane (D-M25 wording rules: one row reads &quot;1 row&quot;, not &quot;1 rows&quot;; DML reads as affected rows).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-sql-db-reconnectexception"><code>ReconnectException</code> <small>final class</small></h4>

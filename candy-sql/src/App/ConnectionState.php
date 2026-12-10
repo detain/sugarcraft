@@ -25,6 +25,14 @@ final class ConnectionState
         public readonly string $sslMode = '',
         /** SQL-O03: browse-only session — the in-grid edit chords refuse. */
         public readonly bool $readOnly = false,
+        /**
+         * D26: seam for the async transaction's dedicated dial —
+         * `fn(ServerContextInterface): AsyncConnection`. Null (production)
+         * builds the real React client for the context's driver; a closure
+         * is the test seam, mirroring how AdminQueryCache wrappers are
+         * pre-seeded by the async fold tests.
+         */
+        public readonly ?\Closure $asyncConnectionDial = null,
     ) {}
 
     public static function new(
@@ -33,8 +41,9 @@ final class ConnectionState
         ?ServerContextInterface $serverContext = null,
         string $sslMode = '',
         bool $readOnly = false,
+        ?\Closure $asyncConnectionDial = null,
     ): self {
-        return new self($db, $flavor, $serverContext, $sslMode, $readOnly);
+        return new self($db, $flavor, $serverContext, $sslMode, $readOnly, $asyncConnectionDial);
     }
 
     public function withReadOnly(bool $readOnly): self
@@ -50,5 +59,11 @@ final class ConnectionState
     public function withSslMode(string $sslMode): self
     {
         return $this->mutate(['sslMode' => $sslMode]);
+    }
+
+    /** D26: install (or clear) the async transaction dial seam. */
+    public function withAsyncConnectionDial(?\Closure $dial = null): self
+    {
+        return $this->mutate(['asyncConnectionDial' => $dial]);
     }
 }

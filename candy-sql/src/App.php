@@ -22,6 +22,7 @@ use SugarCraft\Core\Subscriptions;
 use SugarCraft\Forms\TextArea\TextArea;
 use SugarCraft\Sql\Admin\AdminPane;
 use SugarCraft\Sql\Admin\AdminQueryCache;
+use SugarCraft\Sql\Admin\AsyncConnection;
 use SugarCraft\Sql\Admin\CacheTtl;
 use SugarCraft\Sql\Admin\AsyncCachingServerContext;
 use SugarCraft\Sql\Admin\EmptyServerContext;
@@ -78,6 +79,7 @@ use SugarCraft\Sql\Core\Msg\AdminFetchStartedMsg;
 use SugarCraft\Sql\Core\Msg\AdminTickMsg;
 use SugarCraft\Sql\Core\Msg\QueryRowsLoadedMsg;
 use SugarCraft\Sql\Core\Msg\ReloadReportMsg;
+use SugarCraft\Sql\Core\Msg\TxStateMsg;
 use SugarCraft\Sql\Core\Msg\TableRowsLoadedMsg;
 
 /**
@@ -265,6 +267,10 @@ final class App implements Model
         if ($msg instanceof QueryRowsLoadedMsg) {
             // An async query finished — fold its rows (or error) into the result table.
             return [$this->applyQueryRows($msg), null];
+        }
+        if ($msg instanceof TxStateMsg) {
+            // D26: an async :tx leg settled — badge, pin and editor fold here.
+            return [$this->applyTxState($msg), null];
         }
         if ($msg instanceof AdminTickMsg) {
             return $this->handleAdminTick();
@@ -1753,18 +1759,24 @@ final class App implements Model
     }
 
     /**
-     * SQL-O12: the transaction workflow on the synchronous session. Every
-     * statement used to autocommit while the session was already one shared
-     * connection — BEGIN…COMMIT typed as plain SQL was uncoordinated. `:tx`
-     * (or `:tx begin`) opens the transaction behind a [TX] status badge,
-     * `:tx commit` closes it, and `:tx rollback` discards it behind the same
-     * two-press exact-text confirm D-M27 gives destructive SQL (the arm
-     * stages the pseudo-text ':tx rollback' in the same slot — one arm, one
-     * law). The async transport is refused BY NAME before any dial: the
-     * pooled React connection is shared with the one-second admin tick, so a
-     * transaction opened there would either swallow the tick's statements or
-     * be swallowed by them — the honest answer is the sync path (or explicit
-     * BEGIN/COMMIT if the user still wants to roll the dice server-side).
+     * SQL-O12 / D26: the transaction workflow. Every statement used to
+     * autocommit while the session was already one shared connection —
+     * BEGIN…COMMIT typed as plain SQL was uncoordinated. `:tx` (or `:tx
+     * begin`) opens the transaction behind a [TX] status badge, `:tx commit`
+     * closes it, and `:tx rollback` discards it behind the same two-press
+     * exact-text confirm D-M27 gives destructive SQL (the arm stages the
+     * pseudo-text ':tx rollback' in the same slot — one arm, one law).
+     *
+     * D26 resolved to option A: when the async transport is available the
+     * transaction rides a DEDICATED pinned connection (see
+     * {@see asyncTxCommand()}), never the pooled admin wrapper — the
+     * one-second admin tick shares the pool, and the earlier SQL-O12 answer
+     * was to refuse async `:tx` outright (option B). Dedication is what makes
+     * the pin honest: only query-pane statements issued while the badge is
+     * open ride it, so no admin or browse leg can interleave into the
+     * transaction. A bound-parameter statement cannot ride the pin (React
+     * transports have no bound leg — SQL-O23) and is refused BY NAME while a
+     * pin is live rather than silently escaping onto the sync session.
      *
      * @return array{self, ?Cmd}
      */
@@ -1773,11 +1785,18 @@ final class App implements Model
         if (preg_match('/^:tx(?:\s+(begin|commit|rollback))?$/i', $trimmed, $m) !== 1) {
             return [$this->consumeColonCommand(Lang::t('tx.unknown')), null];
         }
-        if ($this->asyncTransportAvailable()) {
-            return [$this->consumeColonCommand(Lang::t('tx.async_refusal')), null];
-        }
 
         $command = strtolower($m[1] ?? 'begin');
+        // D26: once a pin is live EVERY verb rides it — commit and rollback
+        // must close the pinned session, not the sync one (dispatching the
+        // closers on pin presence, not the door, keeps a sync-opened
+        // transaction's legs byte-identical even if flavor settings changed).
+        if ($this->ui->txConnection !== null) {
+            return $this->asyncTxCommand($command);
+        }
+        if ($command === 'begin' && $this->asyncTransportAvailable()) {
+            return $this->asyncTxCommand($command);
+        }
         if ($command === 'begin') {
             return $this->txBegin();
         }
@@ -1903,6 +1922,173 @@ final class App implements Model
     }
 
     /**
+     * D26 (option A): the async leg of the `:tx` grammar. The closers are
+     * NOT cancellable (killing a COMMIT mid-flight invites an undefined
+     * server state, and a rolled-back arm would silently un-fire D-M27),
+     * so no cancellation token is threaded and no in-flight slot is armed —
+     * Escape stays free while the transaction itself simply waits. The two
+     * guards before dispatch (already_open / no_tx) and the rollback ARM are
+     * synchronous folds, identical text and slot to the sync legs; only the
+     * dispatched statement rides the promise. The pin's connection dials
+     * FRESH per transaction ({@see createAsyncTxPromise()}) and closes on the
+     * first leg that succeeds — a failed closer leaves BOTH badge and pin
+     * standing, because the session is demonstrably still inside the
+     * transaction (or its state is unknown), and claiming closure would lie.
+     *
+     * @return array{self, ?Cmd}
+     */
+    private function asyncTxCommand(string $command): array
+    {
+        if ($command === 'begin') {
+            if ($this->ui->txOpen) {
+                return [$this->consumeColonCommand(Lang::t('tx.already_open')), null];
+            }
+            return [$this, Cmd::promise(fn () => $this->createAsyncTxPromise('begin'))];
+        }
+        if (!$this->ui->txOpen) {
+            return [$this->consumeColonCommand(Lang::t('tx.no_tx')), null];
+        }
+        if ($command === 'commit') {
+            return [$this, Cmd::promise(fn () => $this->createAsyncTxPromise('commit'))];
+        }
+        if ($this->ui->armedDestructive !== ':tx rollback') {
+            // First press warns and arms; the editor keeps the command text
+            // so the confirming second press matches it exactly (D-M27 law).
+            return [$this->mutate(['ui' => $this->ui
+                ->withError(null)
+                ->withStatus(Lang::t('tx.arm_rollback'))
+                ->withArmedDestructive(':tx rollback')]), null];
+        }
+        return [$this, Cmd::promise(fn () => $this->createAsyncTxPromise('rollback'))];
+    }
+
+    /**
+     * D26: build the promise for one async `:tx` leg. Always resolves (never
+     * rejects) — the same fold-safe contract as {@see createQueryPromise()}:
+     * a construction door (A07 fail-fast), a missing context, or a driver
+     * error arrives as `succeeded: false` carrying the message, so the loop
+     * can never see an unhandled rejection from a keystroke.
+     *
+     * @return \React\Promise\PromiseInterface<TxStateMsg>
+     */
+    private function createAsyncTxPromise(string $leg): \React\Promise\PromiseInterface
+    {
+        if ($leg === 'begin') {
+            try {
+                $context = $this->connection->serverContext ?? $this->createContext();
+            } catch (\Throwable $e) {
+                return \React\Promise\resolve(new TxStateMsg(null, 'begin', false, $e->getMessage()));
+            }
+            if ($context === null) {
+                return \React\Promise\resolve(
+                    new TxStateMsg(null, 'begin', false, Lang::t('err.async_query_unsupported')),
+                );
+            }
+            try {
+                $dial = $this->connection->asyncConnectionDial;
+                $connection = $dial !== null ? $dial($context) : self::defaultAsyncConnectionDial($context);
+            } catch (\Throwable $e) {
+                // A07 fail-fast doors throw at construction; the badge never
+                // opens and nothing is pinned — the refusal is the fold.
+                return \React\Promise\resolve(new TxStateMsg(null, 'begin', false, $e->getMessage()));
+            }
+            return $connection->query('BEGIN')
+                ->then(
+                    static fn (array $rows): TxStateMsg => new TxStateMsg($connection, 'begin', true),
+                )
+                ->otherwise(
+                    static function (\Throwable $e) use ($connection): TxStateMsg {
+                        // BEGIN answered an error: the dial is dead — close it
+                        // here so the model never stores a broken handle.
+                        $connection->close();
+                        return new TxStateMsg(null, 'begin', false, $e->getMessage());
+                    },
+                );
+        }
+
+        $pinned = $this->ui->txConnection;
+        if ($pinned === null) {
+            // Unreachable from the dispatch arm (pin presence routes here);
+            // the guard keeps the method total and folds honestly anyway.
+            return \React\Promise\resolve(new TxStateMsg(null, $leg, false, Lang::t('tx.no_tx')));
+        }
+        $closer = $leg === 'commit' ? 'COMMIT' : 'ROLLBACK';
+        return $pinned->query($closer)
+            ->then(
+                static fn (array $rows): TxStateMsg => new TxStateMsg($pinned, $leg, true),
+            )
+            ->otherwise(
+                static fn (\Throwable $e): TxStateMsg => new TxStateMsg($pinned, $leg, false, $e->getMessage()),
+            );
+    }
+
+    /** D26: the real dial — a dedicated React client per async transaction. */
+    private static function defaultAsyncConnectionDial(ServerContextInterface $context): AsyncConnection
+    {
+        $dsn = $context->connection()->dsn();
+        $username = $context->connection()->username();
+        $password = $context->password();
+        return $context instanceof PostgresServerContext
+            ? new ReactPostgresConnection($dsn, $username, $password)
+            : new ReactMysqlConnection($dsn, $username, $password);
+    }
+
+    /**
+     * D26: fold a settled async `:tx` leg. The badge/pin law mirrors the
+     * sync legs exactly: BEGIN failure leaves the badge closed (this leg
+     * opened nothing); a successful closer closes the connection LAST —
+     * only once the server answered — and a failed closer leaves BOTH the
+     * badge and the pin standing so the verb can be retried. A reply whose
+     * connection is not the live pin is superseded and dropped.
+     */
+    private function applyTxState(TxStateMsg $msg): self
+    {
+        if ($msg->leg === 'begin') {
+            if (!$msg->succeeded) {
+                return $this->mutate(['ui' => $this->txFailed($msg->errorMessage ?? '')]);
+            }
+            $connection = $msg->connection;
+            if ($connection === null) {
+                return $this;
+            }
+            if ($this->ui->txConnection !== null && $this->ui->txConnection !== $connection) {
+                // A second in-flight BEGIN lost the race for the badge; its
+                // dial is dead weight — close it, keep the winner pinned.
+                $connection->close();
+                return $this;
+            }
+            return $this->mutate([
+                'query' => $this->query->withEditor($this->editor()->reset()),
+                'ui' => $this->ui
+                    ->withError(null)
+                    ->withStatus(Lang::t('tx.opened'))
+                    ->withArmedDestructive(null)
+                    ->withTxOpen(true)
+                    ->withTxConnection($connection),
+            ]);
+        }
+
+        if ($this->ui->txConnection !== $msg->connection) {
+            // Staleness: the pin this reply answered is not the live one.
+            return $this;
+        }
+        if (!$msg->succeeded) {
+            return $this->mutate(['ui' => $this->txFailed($msg->errorMessage ?? '')]);
+        }
+        $connection = $msg->connection;
+        $connection?->close();
+        return $this->mutate([
+            'query' => $this->query->withEditor($this->editor()->reset()),
+            'ui' => $this->ui
+                ->withError(null)
+                ->withStatus(Lang::t($msg->leg === 'commit' ? 'tx.committed' : 'tx.rolled_back'))
+                ->withArmedDestructive(null)
+                ->withTxOpen(false)
+                ->withTxConnection(null),
+        ]);
+    }
+
+    /**
      * The actual run dispatch, split out of beginRunQuery() so the D-M27
      * confirm arm can be consumed on a fresh model (PHP forbids rebinding
      * $this inside a method).
@@ -1945,6 +2131,15 @@ final class App implements Model
         // React transports have no bound-parameter leg yet, and shipping a
         // silently-unbound statement would be worse than a slower honest one.
         if (!$this->asyncTransportAvailable() || $this->query->paramValues !== null) {
+            // D26: a placeholder-bound statement cannot ride the pinned async
+            // connection (the React transports have no bound-parameter leg)
+            // and running it on the sync session while an async :tx is open
+            // would silently execute OUTSIDE the transaction. Refuse it by
+            // name; a bound statement with no pin live still runs sync.
+            if ($this->query->paramValues !== null && $this->ui->txConnection !== null) {
+                return [$this->mutate(['ui' => $this->ui->withError(Lang::t('tx.async_refusal'))->withStatus(null)]), null];
+            }
+
             // Run synchronously and return without a pending command.
             // runQuery() handles null-safety, error state and its own
             // history recording — beginRunQuery() already refused the
@@ -2030,14 +2225,32 @@ final class App implements Model
     /**
      * Build the async query execution promise for MySQL/Postgres.
      *
-     * Runs the query on the React loop via the same pooled async connection
-     * used by createRowsPromise/admin (same DSN → same connection key).
-     * Always resolves (never rejects) to prevent unhandled promise rejections.
+     * Pin-or-pool (D26, decided: Option A): while an async :tx holds a
+     * pinned connection, the statement rides THAT connection — it belongs
+     * to the transaction's server session, and answering it from the pool
+     * (a different session) would run it outside the transaction the user
+     * opened. With no pin live, the statement runs on the React loop via
+     * the same pooled async connection used by createRowsPromise/admin
+     * (same DSN → same connection key). Always resolves (never rejects)
+     * to prevent unhandled promise rejections.
      *
      * @return \React\Promise\PromiseInterface<QueryRowsLoadedMsg>
      */
     private function createQueryPromise(string $sql, int $queryGen, ?CancellationToken $cancellation = null): \React\Promise\PromiseInterface
     {
+        // D26: the pinned transaction session answers statements issued
+        // while the async :tx is open; the pool is never consulted.
+        $pinned = $this->ui->txConnection;
+        if ($pinned !== null) {
+            return $pinned->query($sql, $cancellation)
+                ->then(
+                    static fn (array $rows): QueryRowsLoadedMsg => new QueryRowsLoadedMsg($sql, $rows, null, $queryGen),
+                )
+                ->otherwise(
+                    static fn (\Throwable $e): QueryRowsLoadedMsg => new QueryRowsLoadedMsg($sql, [], $e->getMessage(), $queryGen),
+                );
+        }
+
         try {
             $context = $this->connection->serverContext ?? $this->createContext();
         } catch (\Throwable $e) {
@@ -2346,6 +2559,12 @@ final class App implements Model
      * fetch the blob-safe preview, BOTH on the React loop, so neither the (tiny)
      * metadata query nor the row fetch blocks the UI. Reuses the same pooled
      * async connection as the admin pane (same DSN → same connection key).
+     * D26 scope law: browse rides the POOL even while an async :tx pins a
+     * dedicated connection — the preview shows the pool session's committed
+     * view, never the pinned transaction's uncommitted writes. That is the
+     * honest server semantics (a second client session would see exactly
+     * this), and it keeps the one-second admin tick and the table preview
+     * off the transaction the pin reserves.
      */
     private function createRowsPromise(string $name, int $loadGen, int $pageOffset = 0, ?CancellationToken $cancellation = null): \React\Promise\PromiseInterface
     {

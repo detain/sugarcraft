@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'Úložiště historie je nepoužitelné: {error} — smažte soubor historie nebo opravte jeho oprávnění.',
     'query.cancelled' => 'Asynchronní dotaz zrušen',
     'tx.unknown' => 'Neznámý příkaz — :tx zahajuje, potvrzuje nebo ruší transakci',
-    'tx.async_refusal' => ':tx pokrývá synchronní relaci; asynchronní transport zatím nemá koordinovanou transakční větev — proveďte explicitní BEGIN/COMMIT nebo použijte synchronní cestu',
+    'tx.async_refusal' => ':tx je připnut k asynchronnímu spojní; příkaz se zástupnými symboly na nim nemůž jet. Transakci nejprve potvrďte nebo vraůte, nebo spusťte vázaný příkaz bez otevřeného asynchronního :tx.',
     'tx.already_open' => 'Transakce je již otevřena — :tx commit nebo :tx rollback',
     'tx.no_tx' => 'Není otevřena žádná transakce — :tx jednu zahájí',
     'tx.opened' => 'Transakce zahájena — příkazy v ní běží do :tx commit nebo :tx rollback',

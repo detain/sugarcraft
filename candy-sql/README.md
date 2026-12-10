@@ -187,7 +187,7 @@ than spraying unreadable bytes.
 | `Backspace`        | Delete last character (query pane)              |
 | `x` / `i` (Tables or Rows pane) | Open the export / import file line — `x` needs rows on screen, `Ctrl+S` aliases its export half; while open, `Enter` submits and `Esc` closes (SQL-O07) |
 | `H` (Tables, Rows or Admin pane) | Read the recorded status history — last-window counter trend folded into the Rows pane (SQL-O13) |
-| `:tx …` (query pane, run with the run keys) | Transaction control on the sync session: `:tx` or `:tx begin` opens, `:tx commit` closes, `:tx rollback` closes discarding the work (two-press, like the destructive-statement gate); the status bar carries a `[TX]` badge while open (SQL-O12) |
+| `:tx …` (query pane, run with the run keys) | Transaction control on either transport: `:tx` or `:tx begin` opens, `:tx commit` closes, `:tx rollback` closes discarding the work (two-press, like the destructive-statement gate); the status bar carries a `[TX]` badge while open (SQL-O12; D26 option A, 2026-12-10: on the async transport `:tx` pins one dedicated connection for the transaction's lifetime — query-pane statements ride it, the shared pool never does, and placeholder-bound statements are refused while the pin is live) |
 | run with `?` / `:name` placeholders in the statement (query pane) | Opens a per-parameter prompt line instead of running: `Enter` binds the typed value (an empty submit binds NULL), `Esc` or `Ctrl+C` cancels the whole prepared run without quitting, the last answer re-enters the run path — the destructive gate still arms on the placeholder text first. The statement reaches the server through `prepare`/`execute` bound, never concatenated; `?` and `:name` may not be mixed; bound runs execute synchronously (SQL-O23) |
 | `?` (Tables, Rows or Admin pane) | Toggle the key-help overlay — the per-pane binding roster generated from the same routing table the legends and this page describe; ANY key closes it (`Ctrl+C` included, so help cannot quit the app). In the Query pane `?` stays a typeable rune (and the SQL-O23 placeholder mark) (SQL-O21) |
 | `q` / `Esc`        | `Esc` cancels a running query first whenever one is in flight (any pane, SQL-O08, unless an open parameter prompt, `/` filter, file or edit line, an open admin page on the Admin pane or the `?` overlay holds the keyboard); otherwise `q`/`Esc` quit from the Tables and Rows panes only — inside Admin, `q` returns to Tables and `Esc` cancels an open modal dialog; inside the query pane `q` types |
@@ -1009,15 +1009,21 @@ Pre-1.0 gaps to be aware of, mostly on the async (ReactPHP) query path:
   cached and reused (`AdminQueryCache::connection()`); concurrent admin
   queries are serialized onto that single connection rather than spread
   across a pool.
-- **No transaction support on async connections.** `ReactMysqlConnection` /
-  `ReactPostgresConnection` execute single statements only —
-  `BEGIN`/`COMMIT` spanning multiple `query()` calls is not coordinated, and
-  `:tx` refuses that transport by name rather than opening a transaction the
-  shared one-second admin tick would interleave into. The synchronous PDO
-  path (SQLite, and the TLS-refused MySQL-family sessions that fall back to
-  it) does carry transactions: `:tx` / `:tx begin` open the session behind a
-  `[TX]` status badge, `:tx commit` closes it, and `:tx rollback` discards it
-  behind the same two-press confirm destructive SQL gets.
+- **Async transactions ride a pinned connection, not the pool.** D26
+  (option A, 2026-12-10): `:tx` on the async transport dials a **dedicated**
+  `ReactMysqlConnection` / `ReactPostgresConnection` for the transaction's
+  lifetime — `BEGIN`, every query-pane statement issued while the `[TX]`
+  badge is open, and the closing `COMMIT`/`:tx rollback` all run on that one
+  pinned session, isolated from the shared one-second admin tick, which keeps
+  riding the pooled wrapper and sees only committed state. Placeholder-bound
+  statements (SQL-O23 runs them synchronously) are **refused by name** while
+  the pin is live rather than silently executing outside the transaction.
+  A failed begin closes its dead dial and keeps the badge shut; a failed
+  commit or rollback leaves both badge and pin standing for a retry. The
+  synchronous PDO path (SQLite, and the TLS-refused MySQL-family sessions
+  that fall back to it) is unchanged: `:tx` / `:tx begin` open the session
+  behind the `[TX]` status badge, `:tx commit` closes it, and `:tx rollback`
+  discards it behind the same two-press confirm destructive SQL gets.
 - **No prepared-statement cache.** Every query is sent as raw SQL text;
   repeated statements are re-parsed by the server each time.
 - **Async cancellation is cooperative and driver-dependent.**

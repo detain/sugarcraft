@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'Geschiedenisopslag is onbruikbaar: {error} — verwijder het geschiedenisbestand of herstel de rechten.',
     'query.cancelled' => 'Asynchrone query geannuleerd',
     'tx.unknown' => 'Onbekend commando — :tx start, bevestigt of rolt een transactie terug',
-    'tx.async_refusal' => ':tx dekt de synchrone sessie; de asynchrone transport heeft nog geen gecoördineerde transactietak — voer expliciet BEGIN/COMMIT uit of gebruik het synchrone pad',
+    'tx.async_refusal' => ':tx is vastgemaakt aan een asynchrone verbinding; een verklaring met plaatshouders kan er niet op meeliften. Bevestig of rol de transactie eerst terug, of voer de gebonden verklaring uit zonder een geopende asynchrone :tx.',
     'tx.already_open' => 'Er is al een transactie open — :tx commit of :tx rollback',
     'tx.no_tx' => 'Geen transactie open — :tx opent er een',
     'tx.opened' => 'Transactie gestart — opdrachten rijden mee tot :tx commit of :tx rollback',

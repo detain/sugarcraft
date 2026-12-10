@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'Geçmiş deposu kullanılamıyor: {error} — kurtarmak için geçmiş dosyasını silin veya izinlerini düzeltin.',
     'query.cancelled' => 'Eşzamansız sorgu iptal edildi',
     'tx.unknown' => 'Bilinmeyen komut — :tx bir işlemi başlatır, onaylar veya geri alır',
-    'tx.async_refusal' => ':tx yinel oturumu kapsar; eş zamansız taşıyıcının henüz koordineli bir işlem kolu yok — açık BEGIN/COMMIT çalıştırın veya yinel yolu kullanın',
+    'tx.async_refusal' => ':tx eş zamanlı bir bağlantıya sabitlenmiştir; yer tutuculu bir deyim onunla çalıştırılamaz. Önce işlemi onaylayın ya da geri alın, ya da bağlı deyim açık bir eş zamanlı :tx olmadan çalıştırın.',
     'tx.already_open' => 'Zaten açık bir işlem var — :tx commit veya :tx rollback',
     'tx.no_tx' => 'Açık işlem yok — :tx bir tane başlatır',
     'tx.opened' => 'İşlem başlatıldı — ifadeler :tx commit veya :tx rollback kadar onunla gider',

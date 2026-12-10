@@ -253,7 +253,7 @@ return [
     'history.err_unusable' => 'Verlaufsspeicher ist unbrauchbar: {error} — Verlaufsdatei löschen oder Berechtigungen korrigieren.',
     'query.cancelled' => 'Asynchrone Abfrage abgebrochen',
     'tx.unknown' => 'Unbekannter Befehl — :tx startet, bestätigt oder verwirft eine Transaktion',
-    'tx.async_refusal' => ':tx deckt die synchrone Sitzung ab; der asynchrone Transport hat noch keinen koordinierten Transaktionszweig — führen Sie BEGIN/COMMIT explizit aus oder nutzen Sie den synchronen Pfad',
+    'tx.async_refusal' => ':tx ist an eine asynchrone Verbindung gebunden; eine Anweisung mit Platzhaltern kann nicht auf ihr mitlaufen. Schließen Sie die Transaktion zuerst ab oder rollen Sie sie zurück, oder führen Sie die gebundene Anweisung ohne offenen asynchronen :tx aus.',
     'tx.already_open' => 'Es ist bereits eine Transaktion offen — :tx commit oder :tx rollback',
     'tx.no_tx' => 'Keine Transaktion offen — :tx startet eine',
     'tx.opened' => 'Transaktion begonnen — Anweisungen laufen bis :tx commit oder :tx rollback mit',
