@@ -83,7 +83,11 @@ final class FrameStreamExecTest extends TestCase
             /** @var Snapshot $snapshot */
             foreach ($stream as $snapshot) {
                 foreach ($this->frameLines($snapshot) as $line) {
-                    $lines[$line] = true;
+                    // Values, never keys: an all-digits frame line would
+                    // become an int array key, and strict_types str_contains()
+                    // rejects ints (G2 audit — see the numeric-first comment
+                    // in the tape fixture).
+                    $lines[] = $line;
                 }
             }
         } finally {
@@ -93,7 +97,7 @@ final class FrameStreamExecTest extends TestCase
                 putenv("HOME={$home}");
             }
         }
-        $seen = array_keys($lines);
+        $seen = array_values(array_unique($lines));
         $dump = implode("\n", $seen);
 
         // The shell EXECUTED the command: only a shell that ran it evaluates the
@@ -106,6 +110,16 @@ final class FrameStreamExecTest extends TestCase
         self::assertTrue(
             $this->anyLineContains($seen, 'vcr-ran-42'),
             "expected the shell's OUTPUT `vcr-ran-42` (evaluated \$((6*7))); saw:\n{$dump}",
+        );
+
+        // The numeric guard: the bare `42` line must arrive as a STRING
+        // element. The collector's key-typing defect only bites when a line
+        // of nothing but digits reaches the assertion walk, so the pin lives
+        // on the element itself — a collector that re-types or drops it
+        // fails loudly here even if the needle walk never touches it.
+        self::assertTrue(
+            in_array('42', $seen, true),
+            "expected a line of nothing but digits (`42` from \$((40 + 2))) as a string element; saw:\n{$dump}",
         );
     }
 
