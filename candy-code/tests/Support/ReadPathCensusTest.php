@@ -1766,6 +1766,12 @@ final class ReadPathCensusTest extends TestCase
             'CONTAINED_EXTERNAL:sugar-plugins/src/Provenance/SourceRecord.php — read() returns null unless '
                 . 'PathJail::below() admits the record path against its boundary in this same file, and only then reads it',
         ],
+        'sugar-plugins/src/Support/ChannelsStore.php|file_get_contents' => [
+            'CALLER_SUPPLIED — read() reads $this->path, chosen by the host that constructs the store (pathIn() '
+                . 'builds it under a caller-provided config directory); lstat() first refuses a symlink or non-regular '
+                . 'leaf, requires the file to be owned by the current user and no group/world access, and the bytes '
+                . 'are only ever decoded as a JSON object, never executed',
+        ],
         'sugar-serve-protocol/src/Auth/TokenFile.php|file_get_contents' => [
             'CALLER_SUPPLIED — read($dir) reads $dir/token for a state directory the host verifies before calling '
                 . '(the class docblock says so); lstat refuses a link at the leaf, and the bytes are only ever matched '
