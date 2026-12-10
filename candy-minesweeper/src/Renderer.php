@@ -261,13 +261,13 @@ final class Renderer
             }
             return $indent . implode("\n" . $indent, array_map(
                 static fn(string $l): string => $style->render($l),
-                self::wrapPlain($plain, $budget),
+                Width::wrapWords($plain, $budget),
             ));
         };
 
         $helpLines = [];
         foreach ($helpPlain as $line) {
-            foreach (self::wrapPlain($line, $budget) as $piece) {
+            foreach (Width::wrapWords($line, $budget) as $piece) {
                 $helpLines[] = $piece;
             }
         }
@@ -323,7 +323,7 @@ final class Renderer
 
         $out = '';
         foreach ($lines as [$plain, $style]) {
-            foreach (self::wrapPlain($plain, $budget) as $piece) {
+            foreach (Width::wrapWords($plain, $budget) as $piece) {
                 $out .= $style->render($piece) . "\n";
             }
         }
@@ -384,7 +384,7 @@ final class Renderer
 
         $out = '';
         foreach ($lines as [$plain, $style]) {
-            foreach (self::wrapPlain($plain, $budget) as $piece) {
+            foreach (Width::wrapWords($plain, $budget) as $piece) {
                 $out .= $style->render($piece) . "\n";
             }
         }
@@ -419,64 +419,7 @@ final class Renderer
             'need' => $g->requiredRows(),
             'have' => $g->frameRows,
         ]);
-        return implode("\n", self::wrapPlain($text, max(20, $g->frameCols))) . "\n";
-    }
-
-    /**
-     * Greedy word wrap of plain text honouring existing newlines.
-     *
-     * @return list<string>
-     */
-    private static function wrapPlain(string $text, int $width): array
-    {
-        $out = [];
-        foreach (explode("\n", $text) as $paragraph) {
-            $line = '';
-            foreach (preg_split('/ +/', $paragraph) ?: [] as $word) {
-                if ($word === '') {
-                    continue;
-                }
-                // msw-35 (finding -087 surfacing a latent defect): this was
-                // a word-wrapper only, and a word with no break point — the
-                // ja save-refusal toast is 49 cells of spaceless CJK — blew
-                // straight through the budget. Words wider than $width are
-                // hard-broken on codepoints now (measure-then-keep, the same
-                // discipline cliVisible uses), so every line this returns
-                // honours $width by construction.
-                while (Width::of($word) > $width) {
-                    if ($line !== '') {
-                        $out[] = $line;
-                        $line = '';
-                    }
-                    $chunk = '';
-                    $rest  = '';
-                    foreach (preg_split('//u', $word, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $char) {
-                        // The first char always joins the chunk ($chunk ===
-                        // '') even in the pathological width-below-one-glyph
-                        // case — without it the outer while could never
-                        // shrink the word. Budgets here are >= 20 cells, so
-                        // the branch is termination insurance, not policy.
-                        if ($rest === '' && ($chunk === '' || Width::of($chunk . $char) <= $width)) {
-                            $chunk .= $char;
-                        } else {
-                            $rest .= $char;
-                        }
-                    }
-                    $out[] = $chunk;
-                    $word  = $rest;
-                }
-                $candidate = $line === '' ? $word : $line . ' ' . $word;
-                if (Width::of($candidate) > $width && $line !== '') {
-                    $out[] = $line;
-                    $line = $word;
-                } else {
-                    $line = $candidate;
-                }
-            }
-            $out[] = $line;
-        }
-
-        return $out;
+        return implode("\n", Width::wrapWords($text, max(20, $g->frameCols))) . "\n";
     }
 
     /**

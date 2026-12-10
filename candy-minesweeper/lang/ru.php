@@ -52,4 +52,5 @@ return [
     'ui.form_mines' => 'мины',
     'ui.form_hint' => 'введите цифры · enter далее · enter на минах — старт · esc назад',
     'ui.fit_notice' => 'candy-minesweeper требует терминал высотой {need} строк; этот содержит {have}. Увеличьте окно — игра продолжится, как только всё поместится. q — выход.',
+    'config.problem' => '{detail} in {path}',
 ];

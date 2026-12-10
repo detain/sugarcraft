@@ -52,4 +52,5 @@ return [
     'ui.form_mines' => 'mijnen',
     'ui.form_hint' => 'typ cijfers · enter volgende · enter bij mijnen start · esc terug',
     'ui.fit_notice' => 'candy-minesweeper heeft een terminal van {need} regels nodig; deze heeft {have}. Vergroot het venster — het spel hervat zodra het past. Druk op q om te stoppen.',
+    'config.problem' => '{detail} in {path}',
 ];

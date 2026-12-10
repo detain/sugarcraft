@@ -52,4 +52,5 @@ return [
     'ui.form_mines' => 'mine',
     'ui.form_hint' => 'digita cifre · invio al prossimo · invio su mine inizia · esc indietro',
     'ui.fit_notice' => 'candy-minesweeper richiede un terminale alto {need} righe; questo ne ha {have}. Ingrandisci la finestra: il gioco riprende appena lo spazio basta. q per uscire.',
+    'config.problem' => '{detail} in {path}',
 ];
