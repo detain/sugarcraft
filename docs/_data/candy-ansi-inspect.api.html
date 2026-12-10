@@ -21,15 +21,6 @@
 <tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-ansiinspect-c0c1"><code>C0C1</code> <small>final class</small></h4>
-<p>Lookup tables for C0 (0x00–0x1F) and C1 (0x80–0x9F) control codes. Descriptions follow ANSI/ISO standards and common terminal conventions.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static c0Name(int $byte): string</code></td><td></td></tr>
-<tr><td><code>static c1Name(int $byte): string</code></td><td></td></tr>
-</tbody>
-</table>
 <h4 id="api-sugarcraft-ansiinspect-inspector"><code>Inspector</code> <small>final class</small></h4>
 <p>Walk a string of mixed text + ANSI escape sequences and split it into Segments. The decoder labels SGR codes (foreground, background, attributes), CSI cursor moves, CSI erase/mode toggles, OSC titles, and bracketed-paste / focus / mouse mode sequences. Anything it doesn&#039;t recognise still gets a Segment with a generic <code>&quot;CSI&quot;</code> / <code>&quot;OSC&quot;</code> / <code>&quot;SS3&quot;</code> label, so no sequence that reaches the segmenter is dropped without a report. Bytes can still vanish further upstream, inside sugar-ansi-parser, before this code ever sees a dispatch — <code>README.md</code> keeps the closed list of every known case and <code>ByteFidelityTest</code> pins each one.</p>
 <table class="api-table">

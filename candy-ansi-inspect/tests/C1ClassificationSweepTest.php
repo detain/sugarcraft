@@ -27,7 +27,8 @@ use PHPUnit\Framework\TestCase;
 final class C1ClassificationSweepTest extends TestCase
 {
     /**
-     * Every executed C1 byte with the mnemonic C0C1 names it.
+     * Every executed C1 byte with the mnemonic its shared control-name
+     * entry carries.
      *
      * @return array<int, array{int, string}>
      */

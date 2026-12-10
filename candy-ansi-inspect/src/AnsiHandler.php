@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\AnsiInspect;
 
+use SugarCraft\AnsiParser\Codec\ControlNames;
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\Parser;
 use SugarCraft\AnsiParser\Parser\State;
@@ -450,7 +451,7 @@ final class AnsiHandler implements Handler
         if ($byte >= 0x00 && $byte <= 0x1F && $byte !== 0x1B) {
             $this->segments[] = new SequenceSegment(
                 chr($byte),
-                'C0 ' . C0C1::c0Name($byte),
+                'C0 ' . ControlNames::c0Name($byte),
                 $this->streamPos - 1,
             );
             // CAN/SUB keep README deviation 7's documented floor: the parser
@@ -500,7 +501,7 @@ final class AnsiHandler implements Handler
             }
             $this->segments[] = new SequenceSegment(
                 chr($byte),
-                'C1 ' . C0C1::c1Name($byte),
+                'C1 ' . ControlNames::c1Name($byte),
                 $this->streamPos - 1,
             );
             $this->inFlightBytes = '';

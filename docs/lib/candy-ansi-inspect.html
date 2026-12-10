@@ -275,7 +275,6 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <tr><td>Inspector</td><td><code>formatSegment(Segment $seg, bool $showOffsets = false)</code></td><td>Format one segment as a single report line.</td></tr>
     <tr><td>Inspector</td><td><code>describeCsi(string $params, string $final)</code>, <code>describeOsc(string $payload)</code>, <code>describeDcs(string $payload, int $final = 0)</code>, <code>describeSs3(string $final)</code>, <code>describeEsc(string $byte, string $intermediate = '')</code></td><td>Label one sequence family. Each returns the human description for that payload.</td></tr>
     <tr><td>Inspector</td><td><code>sanitizeLabelBytes(string $s)</code></td><td>Tokenize control bytes so a label can be shown without replaying them.</td></tr>
-    <tr><td>C0C1</td><td><code>c0Name(int $byte)</code>, <code>c1Name(int $byte)</code></td><td>The name of a C0 or C1 control byte, such as <code>BEL</code> or <code>LF</code>.</td></tr>
     </table>
 
     <h3 id="segments" style="margin-top: 24px;">Segments</h3>
@@ -316,15 +315,6 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
 <tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-ansiinspect-c0c1"><code>C0C1</code> <small>final class</small></h4>
-<p>Lookup tables for C0 (0x00–0x1F) and C1 (0x80–0x9F) control codes. Descriptions follow ANSI/ISO standards and common terminal conventions.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static c0Name(int $byte): string</code></td><td></td></tr>
-<tr><td><code>static c1Name(int $byte): string</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiinspect-inspector"><code>Inspector</code> <small>final class</small></h4>

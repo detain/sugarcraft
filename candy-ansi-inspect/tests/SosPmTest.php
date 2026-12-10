@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\AnsiInspect\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\AnsiInspect\C0C1;
+use SugarCraft\AnsiParser\Codec\ControlNames;
 use SugarCraft\AnsiInspect\Inspector;
 use SugarCraft\AnsiInspect\SequenceSegment;
 use SugarCraft\AnsiInspect\TextSegment;
@@ -36,14 +36,14 @@ use SugarCraft\AnsiInspect\TextSegment;
  */
 final class SosPmTest extends TestCase
 {
-    public function testC0C1TableSosEntry(): void
+    public function testControlNamesTableSosEntry(): void
     {
-        $this->assertSame('SOS (start of string)', C0C1::c1Name(0x98));
+        $this->assertSame('SOS (start of string)', ControlNames::c1Name(0x98));
     }
 
-    public function testC0C1TablePmEntry(): void
+    public function testControlNamesTablePmEntry(): void
     {
-        $this->assertSame('PM (privacy message)', C0C1::c1Name(0x9E));
+        $this->assertSame('PM (privacy message)', ControlNames::c1Name(0x9E));
     }
 
     // --- 7-bit spellings ---------------------------------------------------
@@ -103,7 +103,7 @@ final class SosPmTest extends TestCase
     public function testRawC1ExecuteBytesAreNamed(): void
     {
         // One byte each; the anywhere table routes them to execute(), where
-        // the C1 branch names them from the shared C0C1 table.
+        // the C1 branch names them from the shared control-name table.
         $codes = [
             0x84 => 'C1 IND (index)',
             0x85 => 'C1 NEL (next line)',

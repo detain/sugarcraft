@@ -292,8 +292,9 @@ final class StreamingInspectorTest extends TestCase
 
     /**
      * A C1 byte mid-text is isolated as its own segment — 0x86 is SSA (start
-     * of selected area) in this library's own C0C1 roster (NEL is 0x85; the
-     * former docblock here mislabelled it, and C0C1Test pins the names) —
+     * of selected area) in the shared control-name roster (NEL is 0x85; the
+     * former docblock here mislabelled it, and the sugar-ansi-parser
+     * ControlNames pins the names) —
      * and the streamed result is BYTE-IDENTICAL to the one-shot parse,
      * segment [1] included.
      *

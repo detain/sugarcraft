@@ -71,7 +71,6 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <tr><td>Inspector</td><td><code>formatSegment(Segment $seg, bool $showOffsets = false)</code></td><td>Format one segment as a single report line.</td></tr>
     <tr><td>Inspector</td><td><code>describeCsi(string $params, string $final)</code>, <code>describeOsc(string $payload)</code>, <code>describeDcs(string $payload, int $final = 0)</code>, <code>describeSs3(string $final)</code>, <code>describeEsc(string $byte, string $intermediate = '')</code></td><td>Label one sequence family. Each returns the human description for that payload.</td></tr>
     <tr><td>Inspector</td><td><code>sanitizeLabelBytes(string $s)</code></td><td>Tokenize control bytes so a label can be shown without replaying them.</td></tr>
-    <tr><td>C0C1</td><td><code>c0Name(int $byte)</code>, <code>c1Name(int $byte)</code></td><td>The name of a C0 or C1 control byte, such as <code>BEL</code> or <code>LF</code>.</td></tr>
     </table>
 
     <h3 style="margin-top: 24px;">Segments</h3>
