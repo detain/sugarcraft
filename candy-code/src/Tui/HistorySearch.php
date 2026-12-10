@@ -11,7 +11,10 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
+use SugarCraft\QuickPick\Item;
+use SugarCraft\QuickPick\QuickPick;
 
+use function array_map;
 use function array_reverse;
 use function count;
 use function mb_stripos;
@@ -43,6 +46,13 @@ use function str_repeat;
  * user was typing is not fuel for the search) intact through a cancelled
  * search — Enter, in contrast, accepts the highlighted entry into the draft
  * WITHOUT submitting it, so the user can edit before sending.
+ *
+ * The filter machinery is sugar-quickpick since the CC2-PICKERS row (:202):
+ * the entries ride a {@see QuickPick} item list walked by a predicate over
+ * the current query, while the overlay keeps the rules its users can see —
+ * unbounded queries, late-half hits, and a wrapping highlight — pinned in
+ * tests/Tui/PickerParityPinsTest.php. The public surface is the same
+ * contract `Chat` was written against.
  */
 final class HistorySearch
 {
@@ -54,7 +64,9 @@ final class HistorySearch
 
     /**
      * @param list<string> $entries newest-first recalled prompts
-     * @param list<string> $matches last derived hit list (render/window only)
+     * @param QuickPick $pick the hit-list backing: every entry as an item,
+     *   filtered by the current query through sugar-quickpick's engine. The
+     *   lib's own filter text is deliberately never used — see engine().
      */
     private function __construct(
         private readonly array $entries,
@@ -62,7 +74,7 @@ final class HistorySearch
         private readonly int $selected,
         private readonly string $seedDraft,
         private readonly int $seedCursor,
-        private readonly array $matches,
+        private readonly QuickPick $pick,
     ) {
     }
 
@@ -72,7 +84,31 @@ final class HistorySearch
      */
     public static function open(array $entriesOldestFirst, string $seedDraft, int $seedCursor): self
     {
-        return new self(array_values(array_reverse(array_values($entriesOldestFirst))), '', 0, $seedDraft, $seedCursor, []);
+        $entries = array_values(array_reverse(array_values($entriesOldestFirst)));
+
+        return new self($entries, '', 0, $seedDraft, $seedCursor, self::engine($entries, ''));
+    }
+
+    /**
+     * The CC2-PICKERS (plan :202) engine behind the hit list: the entries as
+     * quickpick items, walked by a filter predicate over the CURRENT query.
+     *
+     * The lib's own filter text stays empty on purpose. Typing into
+     * QuickPick would route the query through its substring walk, which
+     * anchors matches to the first half of a row and truncates input at
+     * MAX_FILTER_LENGTH; this overlay's pinned parity (tests/Tui/
+     * PickerParityPinsTest.php) keeps late-half hits and unbounded queries,
+     * so the query rides the predicate instead — and with empty text the
+     * walk is the pass-all loop, preserving newest-first order. The wrap
+     * highlight stays owned by this class for the same reason: quickpick's
+     * cursor clamps at both ends.
+     *
+     * @param list<string> $entries
+     */
+    private static function engine(array $entries, string $query): QuickPick
+    {
+        return QuickPick::new($entries)
+            ->withFilterFn(static fn (Item $item): bool => $query === '' || mb_stripos($item->value(), $query) !== false);
     }
 
     public function query(): string
@@ -94,11 +130,7 @@ final class HistorySearch
     /** @return list<string> the filter result, newest-first */
     public function matches(): array
     {
-        if ($this->matches !== []) {
-            return $this->matches;
-        }
-
-        return $this->computeMatches();
+        return array_map(static fn (Item $item): string => $item->value(), $this->pick->items());
     }
 
     /**
@@ -206,27 +238,10 @@ final class HistorySearch
             . $footer;
     }
 
-    /** @return list<string> */
-    private function computeMatches(): array
-    {
-        if ($this->query === '') {
-            return $this->entries;
-        }
-
-        $hits = [];
-        foreach ($this->entries as $entry) {
-            if (mb_stripos($entry, $this->query) !== false) {
-                $hits[] = $entry;
-            }
-        }
-
-        return $hits;
-    }
-
-    /** Re-derive matches for a new query: the highlight restarts at the top. */
+    /** Re-derive the engine for a new query: the highlight restarts at the top. */
     private function with(string $query): self
     {
-        $next = new self($this->entries, $query, 0, $this->seedDraft, $this->seedCursor, []);
+        $next = new self($this->entries, $query, 0, $this->seedDraft, $this->seedCursor, self::engine($this->entries, $query));
 
         return $next;
     }
@@ -239,7 +254,7 @@ final class HistorySearch
             return $this;
         }
 
-        return new self($this->entries, $this->query, (($index % $count) + $count) % $count, $this->seedDraft, $this->seedCursor, $this->matches());
+        return new self($this->entries, $this->query, (($index % $count) + $count) % $count, $this->seedDraft, $this->seedCursor, $this->pick);
     }
 
     /**
