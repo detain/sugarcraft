@@ -44,7 +44,8 @@
         "sugarcraft/sugar-cellbuffer": "dev-master",
         "sugarcraft/sugar-colorprofile": "dev-master",
         "sugarcraft/sugar-image": "dev-master",
-        "sugarcraft/sugar-animation": "dev-master"
+        "sugarcraft/sugar-animation": "dev-master",
+        "sugarcraft/sugar-async": "dev-master"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5",
