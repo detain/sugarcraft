@@ -549,6 +549,103 @@ final class Renderer
         return [$start, $body, $above, $below];
     }
 
+    /**
+     * Maps a pointer press to the pane (and row) under it (P4-6a, the row's
+     * mouse D23 click-to-select seat). The geometry is recomputed from the
+     * SAME budgets and windowing the paint path uses — statusBodyRows(),
+     * branchesBodyRows(), logBodyRows() and rowWindow() — so the hit test
+     * agrees with what the user actually sees. It runs once per click, never
+     * during painting.
+     *
+     * Coordinates are the decoder's: SGR mouse reports are 1-based, wire row
+     * 1 is the app header, and the left frame's top border is wire row 2. A
+     * frame spans top border, title row, its painted list rows, and bottom
+     * border; its outer box is paneWidth() plus four columns of border and
+     * padding. The left column owns wire columns 1..paneWidth+4; the
+     * two-column gutter swallows the next two; the stacked right column
+     * follows at paneWidth+7. A click that lands on a border, the title row,
+     * or a scroll indicator focuses the pane without moving its cursor
+     * (row null); anything outside the frames returns null.
+     *
+     * @return array{0: Pane, 1: int|null}|null
+     */
+    public static function hitTest(App $a, int $x, int $y): ?array
+    {
+        if ($a->overlayOpen() || $y < 2) {
+            return null; // overlay owns the screen; row 1 is the header
+        }
+
+        $pw = $a->paneWidth();
+
+        /** @var (callable(int,int,int): array{0:int,1:int,2:int,3:int}|null) $shape */
+        $shape = static function (int $count, int $cursor, int $budget): ?array {
+            if ($budget <= 0) {
+                return null;
+            }
+            [$start, $shown, $above, $below] = self::rowWindow($count, $cursor, $budget);
+            $painted = ($above > 0 ? 1 : 0) + $shown
+                + ($count === 0 ? 1 : 0)
+                + ($below > 0 ? 1 : 0);
+            return [$start, $shown, $above, $painted];
+        };
+
+        $status = $shape(count($a->status), $a->statusCursor, $a->statusBodyRows());
+        $branches = $shape(count($a->branches), $a->branchesCursor, $a->branchesBodyRows());
+        $logs = $shape(count($a->log), $a->logCursor, $a->logBodyRows());
+
+        $leftOuter = $pw + 4;                 // status frame's last wire column
+        $rightX = $status !== null ? $leftOuter + 3 : 1; // past the two-cell gutter
+        $inLeft = $status !== null && $x >= 1 && $x <= $leftOuter;
+        $inRight = !$inLeft && ($branches !== null || $logs !== null)
+            && $x >= $rightX && $x <= $rightX + $leftOuter - 1;
+
+        if ($inLeft) {
+            return self::hitPane(Pane::Status, $status, $y, 2);
+        }
+        if (!$inRight) {
+            return null; // gutter, dead margin, strip: a click answers nothing
+        }
+
+        if ($branches !== null) {
+            $logTop = 2 + $branches[3] + 3; // border, title, painted rows, border stack
+            if ($y < $logTop) {
+                return self::hitPane(Pane::Branches, $branches, $y, 2);
+            }
+            if ($logs !== null) {
+                return self::hitPane(Pane::Log, $logs, $y, $logTop);
+            }
+            return null;
+        }
+
+        return $logs !== null ? self::hitPane(Pane::Log, $logs, $y, 2) : null;
+    }
+
+    /**
+     * Row arithmetic inside one pane: wire top is the pane's top border row,
+     * the title row follows it, and the painted list rows begin below that.
+     *
+     * @param array{0:int,1:int,2:int,3:int}|null $win [start, shown, above, painted]
+     * @return array{0: Pane, 1: int|null}|null
+     */
+    private static function hitPane(Pane $pane, ?array $win, int $y, int $top): ?array
+    {
+        if ($win === null) {
+            return null;
+        }
+        [$start, $shown, $above, $painted] = $win;
+        if ($y < $top || $y > $top + $painted + 2) {
+            return null; // above/below this frame: another region of the screen
+        }
+        if ($y <= $top + 1 || $y === $top + $painted + 2) {
+            return [$pane, null]; // border or title row: focus only
+        }
+        $listIndex = $y - $top - 2 - ($above > 0 ? 1 : 0);
+        if ($listIndex >= 0 && $listIndex < $shown) {
+            return [$pane, $start + $listIndex];
+        }
+        return [$pane, null]; // indicator or empty-state filler: focus only
+    }
+
     /** Dim scroll indicator ("+12 below") for windowed lists. */
     private static function scrollHint(string $text): string
     {

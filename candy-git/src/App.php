@@ -13,6 +13,9 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\ColorProfileMsg;
 use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Util\Clamp;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
@@ -194,6 +197,44 @@ final class App implements Model
             Style::setDefaultProfile($msg->profile);
 
             return [$this, null];
+        }
+        if ($msg instanceof MouseClickMsg) {
+            // P4-6a (D23): a left press focuses the pane under the pointer
+            // and, when it lands on a painted list row, moves that pane's
+            // cursor onto it — the sibling of the keyboard cursor. This is
+            // navigation, not an action: the banners persist and the armed
+            // confirm stays armed exactly as the j/k arms keep them
+            // (candy-git-047/098).
+            if ($msg->button !== MouseButton::Left || $msg->action !== MouseAction::Press) {
+                return [$this, null];
+            }
+
+            $hit = Renderer::hitTest($this, $msg->x, $msg->y);
+            if ($hit === null) {
+                return [$this, null];
+            }
+
+            [$pane, $row] = $hit;
+
+            $statusCursor = $pane === Pane::Status && $row !== null
+                ? min($row, max(0, count($this->status) - 1)) : $this->statusCursor;
+            $branchesCursor = $pane === Pane::Branches && $row !== null
+                ? min($row, max(0, count($this->branches) - 1)) : $this->branchesCursor;
+            $logCursor = $pane === Pane::Log && $row !== null
+                ? min($row, max(0, count($this->log) - 1)) : $this->logCursor;
+
+            return [$this->withAll(
+                pane: $pane,
+                statusCursor: $statusCursor,
+                branchesCursor: $branchesCursor,
+                logCursor: $logCursor,
+                error: $this->error,
+                successMessage: $this->successMessage,
+                pendingConfirm: $this->pendingConfirm,
+                pendingConfirmSet: true,
+                confirmWidget: $this->confirmWidget,
+                notice: $this->notice,
+            ), null];
         }
         // Async refresh arrivals (P4-6a). Each lane answers for its own pane;
         // the banner clears only when all three lanes of the current

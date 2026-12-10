@@ -34,6 +34,7 @@ declare(strict_types=1);
 })();
 
 use SugarCraft\Core\I18n\T;
+use SugarCraft\Core\MouseMode;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\ColorProfile;
@@ -154,4 +155,4 @@ $gateStreams = $gate['streams'] ?? [STDIN, STDOUT];
 // the UI) and hand Program the already-detected profile so detection runs
 // once, here, not a second time inside the loop.
 $profile = ColorProfile::detect(stdout: $gateStreams[1]);
-(new Program(App::start(new Git($cwd)), new ProgramOptions(useAltScreen: $profile !== ColorProfile::NoTty, bracketedPaste: true, colorProfile: $profile, input: $gateStreams[0], output: $gateStreams[1])))->run();
+(new Program(App::start(new Git($cwd)), new ProgramOptions(useAltScreen: $profile !== ColorProfile::NoTty, bracketedPaste: true, mouseMode: MouseMode::CellMotion, colorProfile: $profile, input: $gateStreams[0], output: $gateStreams[1])))->run();
