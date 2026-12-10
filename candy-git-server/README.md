@@ -16,8 +16,9 @@
 
 candy-git-server — a self-hostable Git server, for PHP 8.3+. The
 smart-HTTP transport (clone, fetch, push, LFS) runs as a real service via
-`serve --http`; the SSH and git-daemon transports are libraries awaiting
-host wiring.
+`serve --http`, and git-over-SSH is served by `serve --ssh`, a
+`ForceCommand` dispatcher that rides the host sshd; the git-daemon transport
+remains a library awaiting host wiring.
 
 ## Overview
 
@@ -29,8 +30,9 @@ against, with LFS batch and object routes alongside — and the e2e suite
 drives the launched `bin/candy-git-server` process itself over a live
 socket (`tests/HttpSmartProtocol/BinServeLiveE2ETest.php`), covering
 anonymous clone, authenticated push, fail-closed refusal, and graceful
-SIGTERM shutdown. Every other
-transport stays assembly-less: the default `serve` still refuses, and so
+SIGTERM shutdown. The SSH transport ships as `serve --ssh`: a
+`ForceCommand` dispatcher that binds no socket and rides the host sshd's
+already-authenticated connection. The default `serve` still refuses, and so
 do `--daemon`/`--pid-file`:
 
 ```console
@@ -86,16 +88,19 @@ at startup. Every served request spawns bounded, reaped `git` children.
   same access-control gates
 - `HttpSmartProtocol\HttpListener` — the HTTP/1.1 socket server that
   hosts that router, started only by `serve --http`
-- `SSH\SSHServer` — a `ForceCommand`-style git-shell gate for host sshd
-  (parses one `git-upload-pack`/`git-receive-pack` request and dispatches;
-  does **not** implement the SSH wire protocol)
+- `SSH\SSHServer` — the `ForceCommand` git-shell gate for host sshd, wired
+  to the shipped `serve --ssh` entrypoint (parses one
+  `git-upload-pack`/`git-receive-pack` request and dispatches; does **not**
+  implement the SSH wire protocol)
 - `LFS\LFSHandler` + `LocalStorageBackend` — LFS batch API + object store
 - `Jobs\Schedule`, `Jobs\MirrorPuller` — `@every`/alias schedules and
   mirror-pull job logic
 - `Stats`, `StatsServer` — counters + JSON/Prometheus stats endpoint class
 - `Support\Version` — phar build-stamp resolver
 - `bin/candy-git-server` — CLI: `serve` (refuses), `serve --http
-  --repo-root DIR` (starts the smart-HTTP listener), `init [data-path]`
+  --repo-root DIR` (starts the smart-HTTP listener), `serve --ssh
+  [--config path]` (serves one `ForceCommand`'d git command over the host
+  sshd's already-authenticated connection), `init [data-path]`
   (writes a config skeleton; `--admin NAME` also mints the first admin),
   `repo create|list|info|collaborator|mirror|push-access` (`--public` marks a
   repo public via an on-disk visibility marker — anonymous serving

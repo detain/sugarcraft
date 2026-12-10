@@ -48,6 +48,10 @@ Decision: DOCUMENT the overlap, do not re-architect (deferred). candy-git-server
 Rationale for deferring a rewrite: (a) the null/empty/whitespace-key auth-bypass was already fixed in `SSHServer::authenticate()` with regression coverage; (b) neither lib has a real SSH transport — both need host sshd; (c) `SSHServer` is not wired into a shipped entrypoint (superseded 2026-11-13: bare `serve` refuses; the assembled listener is `serve --http`; `GitDaemon` is the library-level daemon class, not SSH), so rewriting it would be churn on unused code. Cross-linked both READMEs instead.
 Future consideration: unify onto a single sugar-ssh-server-middleware SSH convention IF the monorepo commits to it.
 
+### 2026-12-10 — D15 flipped to finish: `serve --ssh` ships the dispatcher, unification stays a seam (P4-6b section 1)
+Supersedes the W10 deferral above in one direction: the ENTRYPOINT gap (rationale (c)) is now closed. `bin/candy-git-server serve --ssh` is a shipped `ForceCommand` dispatcher — it binds nothing, forks nothing, loops nowhere: host sshd authenticates, routes one forced command into a PHP child, and the child hands the already-verified identity (`SSH_USER`, `SSH_ORIGINAL_COMMAND`, `SSH_AUTH_INFO_0` via `ExposeAuthInfo`) to `SSHServer::handleConnection()` over inherited stdio. The README's SSH Access section carries the sshd wiring recipe.
+The consolidation itself is deliberately NOT taken: sugar-ssh-server middleware would only add a second way to reach the same `handleConnection`, and its payoff (the interactive TUI session path from the step-02 plan) has no TUI to host it — no terminal UI exists anywhere in the app. The §9.2 seam stays open for exactly that case: when the TUI ships, the dispatcher gains a shell branch, and THAT is when to unify on the sugar-ssh-server middleware convention. The distinct-auth-models reasoning from W10 survives unchanged. ext-ssh2 remains suggest-only (keypair minting convenience, never part of authentication).
+
 ## Implemented (was deferred pre-1.0)
 
 - **6.1** ✅ 2026-07-04 — ReactPHP accept loop for GitDaemon, dual-mode via `serveAsync()` (blocking `socket_select()` loop unchanged as default).

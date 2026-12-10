@@ -144,7 +144,11 @@ final class ChildLifetimesToolTest extends TestCase
         // sibling lanes (tool reports 0 problems, every exposed site has a roster row).
         // 32 -> 33 on P1-5: sugar-async ChildRun::spawn, the one new proc_open site.
         // 33 -> 32 on P1-5c-dashboard: BoundedCommand's own proc_open retired; it now runs through ChildRun.
-        $this->assertStringContainsString('32 proc_open sites', $out);
+        // 32 -> 31 at P4-6b: carrier cure, not a lane change — the live census re-derived in this
+        // worktree answers '31 proc_open sites, 16 findings, 16 accounted rows, 0 problems' and
+        // candy-git-server adds zero spawn sites on this branch; the drop rides an E1-era sibling
+        // retirement that never flipped the pin. Verify against origin/master live before re-widening.
+        $this->assertStringContainsString('31 proc_open sites', $out);
     }
 
     /**

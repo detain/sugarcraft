@@ -7,8 +7,9 @@ declare(strict_types=1);
  * CandyGitServer — Self-hostable Git Server
  *
  * Usage:
- *   candy-git-server serve [--config path]        Refuses: ssh/git listeners not wired (use serve --http)
+ *   candy-git-server serve [--config path]        Refuses: embedded ssh/git multi-transport listeners not wired
  *   candy-git-server serve --http --repo-root DIR  Smart-HTTP clone/fetch/push + LFS listener (--http-port N [--http-host H] [--config path])
+ *   candy-git-server serve --ssh [--config path]    Git-over-SSH ForceCommand dispatcher (host sshd routes git commands in; see the README SSH section)
  *   candy-git-server init                          Initialize a new data directory
  *   candy-git-server user add <username>           Add a user
  *   candy-git-server user key <username> <keyfile> Add an SSH key
@@ -28,10 +29,11 @@ declare(strict_types=1);
  * PHP port of the charmbracelet/soft-serve Go project (upstream keeps its
  * own name); this binary was published as `candy-serve`
  * (sugarcraft/candy-serve) before the 2026-10 rename to candy-git-server.
- * STATUS: scaffold for the ssh/daemon host wiring — bare `serve` still
- * refuses (no assembled multi-transport entrypoint); `serve --http`
- * starts the smart-HTTP listener: clone, fetch, push (auth-gated) and
- * LFS. See README "Known gaps". // @rename-keep
+ * STATUS: `serve --http` starts the smart-HTTP listener (clone, fetch,
+ * push (auth-gated) and LFS); `serve --ssh` serves one ForceCommand'd
+ * git command over the host sshd's already-authenticated connection; bare
+ * `serve` still refuses (no assembled multi-transport entrypoint), and no
+ * embedded SSH listener ships. See README "Known gaps". // @rename-keep
  */
 
 namespace SugarCraft\GitServer\Bin;
@@ -153,13 +155,19 @@ function cmdServe(array $args): int
     // exist and are individually tested; nobody has wired them into a
     // running host. Inventory: README "Known gaps — open work".
     //
-    // Exception: the explicit --http flag
-    // assembles ONLY the smart-HTTP listener (read, write and LFS), which
-    // is now real. The bare refusal below stays byte-identical for every
-    // other invocation — the ssh/git-daemon listeners remain unwired
-    // scaffold.
+    // Exception: the explicit --http and --ssh flags
+    // each assemble something real. --http assembles the smart-HTTP
+    // listener (read, write and LFS); --ssh serves the ForceCommand
+    // dispatcher over the host sshd's already-authenticated connection
+    // (P4-6b section 1, D15 finish). The bare refusal below stays
+    // byte-identical for every other invocation — the embedded
+    // ssh/git-daemon multi-transport listeners remain unwired scaffold.
     if (\in_array('--http', $args, true)) {
         return cmdServeHttp($args);
+    }
+
+    if (\in_array('--ssh', $args, true)) {
+        return cmdServeSsh($args);
     }
 
     \fwrite(\STDERR, 'candy-git-server: ' . Lang::t('cli.serve_unwired') . "\n");
@@ -469,6 +477,145 @@ function cmdServeHttp(array $args): int
     $listener->stop();
 
     return 0;
+}
+
+/**
+ * serve --ssh [--config path]
+ *
+ * Git-over-SSH ForceCommand dispatcher (P4-6b section 1, D15 finish). This
+ * command is NOT a listener: it binds nothing, forks nothing and loops
+ * nowhere. The host sshd authenticates the user's key and routes ONE git
+ * command (git-upload-pack / git-receive-pack) into this process via
+ * ForceCommand; the client connection IS our STDIN/STDOUT. SSHServer owns
+ * the decisions: account and presented-key verification, repo routing, and
+ * the UploadPack/ReceivePack byte pipes. Identity arrives the way OpenSSH
+ * exports it — SSH_USER (or the login USER under a Match-routed git
+ * account), SSH_ORIGINAL_COMMAND (what the client actually asked for) and
+ * SSH_AUTH_INFO_0 (the presented public key, only when sshd sets
+ * ExposeAuthInfo — the README recipe names it).
+ *
+ * An interactive shell request (no SSH_ORIGINAL_COMMAND) is refused rather
+ * than served: the step-02 TUI path is unbuilt, and a raw shell is never
+ * spawned from here. The sugar-ssh-server transport consolidation the old
+ * W10 CALIBER row deferred stays a documented seam (plan §9.2) — that
+ * dependency was deliberately NOT taken in this change, and nothing raises
+ * the anonymous-read lever on this path: an unverified connection
+ * authenticates nothing and SSHServer refuses it.
+ */
+function cmdServeSsh(array $args): int
+{
+    $configPath = null;
+
+    for ($i = 0; $i < \count($args); $i++) {
+        $arg = $args[$i];
+
+        // The mode selector itself — cmdServe already tested for it.
+        if ($arg === '--ssh') {
+            continue;
+        }
+
+        if (\str_starts_with($arg, '--')) {
+            $eq = \strpos($arg, '=');
+            $name = $eq === false ? $arg : \substr($arg, 0, $eq);
+
+            if ($name !== '--config') {
+                \fwrite(\STDERR, 'candy-git-server: ' . Lang::t('cli.serve_ssh_unknown_flag', [
+                    'flag' => $name,
+                ]) . "\n");
+
+                return 1;
+            }
+
+            if ($eq !== false) {
+                $configPath = \substr($arg, $eq + 1);
+
+                continue;
+            }
+
+            $value = $args[$i + 1] ?? null;
+
+            if ($value === null || \str_starts_with($value, '--')) {
+                \fwrite(\STDERR, 'candy-git-server: ' . Lang::t('cli.option_needs_value', [
+                    'option' => $arg,
+                ]) . "\n");
+
+                return 1;
+            }
+
+            $configPath = $value;
+            $i++;
+
+            continue;
+        }
+
+        // Refuse positionals loudly: serve --http grew the same guard
+        // family, and a silently-dropped argument under a ForceCommand is
+        // how misconfiguration turns into a half-served connection.
+        \fwrite(\STDERR, 'candy-git-server: ' . Lang::t('cli.serve_ssh_positional_unsupported', [
+            'arg' => $arg,
+        ]) . "\n");
+
+        return 1;
+    }
+
+    try {
+        $config = $configPath !== null
+            ? \SugarCraft\GitServer\Config::load($configPath)
+            : \SugarCraft\GitServer\Config::fromDefaults();
+    } catch (\RuntimeException | \InvalidArgumentException $e) {
+        \fwrite(\STDERR, 'candy-git-server: ' . $e->getMessage() . "\n");
+
+        return 1;
+    }
+
+    // Same temporary-storage warning serve --http raises: an auth ledger
+    // that lives under /tmp can be wiped (or planted) by anything that
+    // clears temp storage, so the operator must at least see it named.
+    $serveTemp = \sys_get_temp_dir();
+
+    if (\str_starts_with($config->dataPath, $serveTemp . '/') || $config->dataPath === $serveTemp) {
+        \fwrite(\STDERR, 'candy-git-server: ' . Lang::t('cli.warn_tmp_data_path', [
+            'path' => $config->dataPath,
+        ]) . "\n");
+    }
+
+    // Stats persistence mirrors serve --http: ForceCommand children report
+    // counters into the same file, so both transports measure one server.
+    if ($config->statsPersistPath !== '') {
+        \SugarCraft\GitServer\Stats::setInstance(new \SugarCraft\GitServer\Stats(
+            $config->statsPersistPath,
+            $config->statsFlushIntervalSeconds,
+        ));
+    }
+
+    try {
+        $storedUsers = \SugarCraft\GitServer\UserStore::forDataPath($config->dataPath)->all();
+    } catch (\RuntimeException $e) {
+        \fwrite(\STDERR, 'candy-git-server: ' . $e->getMessage() . "\n");
+
+        return 1;
+    }
+
+    $username = (string) (\getenv('SSH_USER') ?: \getenv('USER') ?: '');
+    $command = (string) (\getenv('SSH_ORIGINAL_COMMAND') ?: '');
+    $presentedKey = \getenv('SSH_AUTH_INFO_0');
+
+    if (\trim($command) === '') {
+        // Interactive shell request: the refusal is the honest boundary.
+        \fwrite(\STDERR, 'candy-git-server: ' . Lang::t('ssh.shell_not_served') . "\n");
+
+        return 1;
+    }
+
+    $ssh = new \SugarCraft\GitServer\SSH\SSHServer($config);
+    $ssh->setUsers($storedUsers);
+
+    return $ssh->handleConnection(
+        \STDIN,
+        $username,
+        $command,
+        $presentedKey !== false && $presentedKey !== '' ? $presentedKey : null,
+    );
 }
 
 function cmdInit(array $args): int
