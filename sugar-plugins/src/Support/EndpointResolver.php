@@ -4,69 +4,80 @@ declare(strict_types=1);
 
 namespace SugarCraft\Plugins\Support;
 
+use RuntimeException;
+
 /**
- * Shared endpoint-resolution law for channel bundles.
+ * The shared override-or-default URL law for channel bundles (docs/SPEC.md §7.1, §8.1).
  *
- * Both channel bundles resolve transport endpoints the same way: an operator
- * override is accepted only when it is an absolute https/wss URL, or a plain
- * http/ws URL pointing at a loopback proxy the operator explicitly opted into
- * (the settings key is always spelled out in the refusal). Empty overrides
- * fall back to the platform default verbatim. Only the copy differs per
- * bundle — hosts translate transport failures for their own locale, so the
- * message text is injected rather than baked in: the caller supplies a
- * $failure provider that receives (reason, override, scheme) and returns the
- * localized string, and this resolver throws RuntimeException with it.
+ * Both channel bundles front their platform with an operator-settable
+ * override so a local test proxy can stand in. That same knob is a
+ * secret-leak shape: credentials ride the resolved URL, so a plain-HTTP
+ * override must never silently point at a remote host. The law is
+ * identical everywhere — https/wss always pass; http/ws pass ONLY for a
+ * loopback host AND only when the operator explicitly opted in via the
+ * transport's insecureLoopbackProxy setting (the proxy-on-localhost case,
+ * where the operator controls the last hop); anything else refuses loudly
+ * at start, naming the exact setting that would authorize it.
  *
- * Reasons are exactly 'not_absolute' (no parseable scheme+host),
- * 'loopback_opt_in' (plain loopback URL without the opt-in), and
- * 'must_be_secure' (anything else rejected; the scheme tells the provider
- * whether a platform distinguishes plain-URL wording from generic wording).
+ * The rejection WORDING is deliberately not here. Each bundle owns its own
+ * copy — one translates through its lang channel, the other quotes the
+ * raw protocol name — so the caller injects a failure provider and this
+ * engine only decides the reason. Copy is a product surface; the decision
+ * table is machinery.
  */
 final class EndpointResolver
 {
     /**
-     * @param \Closure(string,string,string):string $failure reason, override, scheme -> message
+     * Resolve an override against a default under the loopback law.
+     *
+     * @param callable(string,string,string):string $failure builds the
+     *        rejection message from (reason, override, scheme); reasons are
+     *        'not_absolute', 'loopback_opt_in' and 'must_be_secure'; the
+     *        scheme is reported as '' for 'not_absolute' because a value
+     *        with no scheme (or no host) never reaches a scheme verdict.
+     *
+     * @throws RuntimeException when the override is not an allowed endpoint
      */
-    public static function resolve(string $override, bool $insecureLoopbackProxy, string $default, \Closure $failure): string
+    public static function resolve(string $override, bool $insecureLoopbackProxy, string $default, callable $failure): string
     {
-        $override = \trim($override);
+        $override = trim($override);
         if ($override === '') {
             return $default;
         }
 
-        $parts = \parse_url($override);
-        $scheme = isset($parts['scheme']) ? \strtolower((string) $parts['scheme']) : '';
-        $host = isset($parts['host']) ? (string) $parts['host'] : '';
+        $parts = parse_url($override);
+        $scheme = $parts['scheme'] ?? '';
+        $host = $parts['host'] ?? '';
         if ($scheme === '' || $host === '') {
-            throw new \RuntimeException($failure('not_absolute', $override, ''));
+            throw new RuntimeException($failure('not_absolute', $override, ''));
         }
 
+        $scheme = strtolower($scheme);
         if ($scheme === 'https' || $scheme === 'wss') {
             return $override;
         }
 
-        if ($scheme === 'http' || $scheme === 'ws') {
-            if (self::isLoopback($host)) {
-                if ($insecureLoopbackProxy) {
-                    return $override;
-                }
-
-                throw new \RuntimeException($failure('loopback_opt_in', $override, $scheme));
-            }
-
-            throw new \RuntimeException($failure('must_be_secure', $override, $scheme));
+        if (($scheme === 'http' || $scheme === 'ws') && self::isLoopback($host) && $insecureLoopbackProxy) {
+            return $override;
         }
 
-        throw new \RuntimeException($failure('must_be_secure', $override, $scheme));
+        if (($scheme === 'http' || $scheme === 'ws') && self::isLoopback($host)) {
+            throw new RuntimeException($failure('loopback_opt_in', $override, $scheme));
+        }
+
+        throw new RuntimeException($failure('must_be_secure', $override, $scheme));
     }
 
-    /** Loopback hosts only — the entire surface the insecure opt-in may open. */
+    /**
+     * True for localhost, ::1 and any 127.x.y.z address (IPv6 brackets stripped).
+     */
     public static function isLoopback(string $host): bool
     {
-        $host = \strtolower(\trim($host, " \t\n\r\0\x0B[]"));
+        $host = strtolower(trim($host, " \t\n\r\0\x0B[]"));
+        if ($host === 'localhost' || $host === '::1') {
+            return true;
+        }
 
-        return $host === 'localhost'
-            || $host === '::1'
-            || \preg_match('/^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/', $host) === 1;
+        return preg_match('/^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/', $host) === 1;
     }
 }

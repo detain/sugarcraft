@@ -5,55 +5,54 @@ declare(strict_types=1);
 namespace SugarCraft\Plugins\Support;
 
 /**
- * Model output → platform messages, as one engine for every channel bundle.
+ * The shared outbound chunking engine for channel bundles (docs/SPEC.md §9.4).
  *
- * Composition is shared; the caps are per-platform and passed in by the
- * bundle: a $measure callable says what a string costs the platform (a
- * client counting UTF-16 code units pays 2 for one astral emoji — counting
- * codepoints instead under-budgets astral-heavy replies by up to half and
- * invites the API's 400-reject; a client counting codepoints pays 1), and
- * $singlePassMin (in that same currency) is where the single-pass cut starts
- * earning its decode — measured crossovers sit near 32k units / 300k
- * codepoints, so each platform keeps its own tuned number. Chunking happens
- * here, never in the model loop.
+ * Composition is shared; the LIMITS and the COUNTING CURRENCY are per
+ * platform: one platform's client validates its own content.length in
+ * UTF-16 code units (astral glyphs cost 2), the other counts codepoints.
+ * Every size decision therefore flows through an injected $measure
+ * callable(string):int, and the single-pass cutoff ($singlePassMin) is
+ * passed in the same currency. Nothing here knows which platform it is
+ * serving: the bundle doors supply limits, currency and cutoff.
  *
- * Fences, by construction: pass one records the fence state before and
- * after every source line; pass two fills chunks and, wherever a chunk
- * starts with a fence open or ends with one still open, closes it and
- * reopens it with the same info string as a synthetic line — counted
- * against the character limit, never against the line budget. The bookkeeping
- * is the fixed shape: $chunkStart holds the line index of the chunk's first
- * line, never a first-key lookup whose semantics break when a chunk opens
- * mid-fence. Fences tolerate up to 3 leading spaces exactly like CommonMark
- * does (a 4th is indented code, NOT a block edge) — an indented open read as
- * prose used to let a chunk boundary split the block and re-add a synthetic
- * fence on top of real ones.
- *
- * Pure: same text + same limits + same measure, same chunks.
+ * Chunking happens here, never in the model loop. Pure: same text, same
+ * limits, same measure, same chunks. Fence law (CommonMark, adopted from
+ * the stricter door): a ``` line with up to three leading spaces toggles
+ * the block state; a fourth space makes it indented code, never an edge.
+ * A chunk that begins or ends mid-block reopens/closes it with synthetic
+ * fence lines, and the synthetic lines' cost rides the character budget.
  */
 final class MessageChunker
 {
-    /** The bytes PHP's ltrim/rtrim strip by default. All are ASCII, so each is one byte, one codepoint and one UTF-16 unit. */
+    /**
+     * Whitespace that must survive as a single unit under either currency
+     * (all ASCII: one byte and one unit per character in both measures).
+     */
     private const TRIM_BYTES = " \t\n\r\0\x0B";
 
     /**
-     * UTF-16 little-endian code units — pure bytes: no BOM, fixed order,
-     * never a guess. Same text in, same count out.
+     * Discord's currency: UTF-16 code units, the count its own client
+     * validates. Astral glyphs cost 2 — a raw strlen or mb_strlen here
+     * UNDER-counts and the platform then refuses the payload at send.
      */
     public static function utf16Units(string $text): int
     {
-        return \strlen(\mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')) >> 1;
+        return \strlen((string) \mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')) >> 1;
     }
 
-    /** Unicode codepoints — the currency for platforms that budget per character. */
+    /**
+     * The codepoint currency: astral glyphs cost 1.
+     */
     public static function codepoints(string $text): int
     {
         return \mb_strlen($text, 'UTF-8');
     }
 
     /**
-     * @param callable(string):int $measure    the platform's cost of a string
-     * @param int                  $singlePassMin lines at least this expensive (in $measure's currency) take the single-pass cut
+     * Split into chunks of at most $limit units (per $measure) and
+     * $maxLines real lines each, fenced blocks balanced across boundaries.
+     *
+     * @param callable(string):int $measure
      *
      * @return list<string>
      */
@@ -71,6 +70,10 @@ final class MessageChunker
 
         // Pass 1: fence state before/after every line. A ``` line toggles:
         // the first opens (info string, possibly ""), the next closes.
+        // CommonMark fences tolerate up to 3 leading spaces (a 4th is
+        // indented code, NOT a fence) — an indented open read as prose
+        // would let a chunk boundary split the block and re-add a synthetic
+        // fence on top of real ones.
         $fence = null;
         $before = $after = [];
         foreach ($lines as $i => $line) {
@@ -96,7 +99,9 @@ final class MessageChunker
         // Pass 2: greedy fill.
         $out = [];
         $chunk = [];          // real source lines of the chunk being filled
-        $chunkStart = 0;      // line index of $chunk's first line (fence bookkeeping)
+        $chunkStart = 0;      // line index of $chunk's first line (fence bookkeeping —
+                               // never a first-key lookup, whose semantics break when a
+                               // chunk opens mid-fence and carries a synthetic head)
         $chunkChars = 0;
         $i = 0;
         $n = \count($lines);
@@ -146,7 +151,8 @@ final class MessageChunker
      * Chunks that are empty, or nothing but fence decoration, carry no text
      * and are never sent — the law holds for the fast path too. The noise
      * law must see indented fence lines exactly like pass 1 does (same
-     * CommonMark tolerance), or a fence-only chunk survives here but not there.
+     * CommonMark tolerance), or a fence-only chunk survives here but not
+     * there.
      *
      * @param list<string> $chunks
      *
@@ -163,16 +169,16 @@ final class MessageChunker
     }
 
     /**
-     * Cuts a line that cannot fit alone into pieces of at most $room units
-     * (in $measure's currency): each piece ends after the last space inside
-     * its window, or at the window's edge when there is no space. Leading
-     * whitespace of the remainder is dropped, the first piece keeps the line's
-     * own left edge.
+     * Cut a line that cannot fit alone into pieces of at most $room units:
+     * each piece ends after the last space inside its window, or at the
+     * window's edge when there is no space. Leading whitespace of the
+     * remainder is dropped; the first piece keeps the line's own left edge.
      *
-     * Invalid UTF-8 and short lines take the original cut, byte for byte. The
-     * single pass reads stray bytes differently (the old mb_substr / mb_strlen /
-     * mb_str_split mix disagreed on them), so it is only used on valid UTF-8,
-     * where it cuts identically to the original (the oracle test pins this).
+     * Valid input at least $singlePassMin units long takes the single pass;
+     * shorter lines and invalid UTF-8 keep the original cut, byte for byte
+     * (the single pass reads stray bytes differently — the old mb_substr /
+     * mb_strlen mix disagreed on them — so it runs only where the two cut
+     * identically, which the differential pins).
      *
      * @param callable(string):int $measure
      *
@@ -189,13 +195,8 @@ final class MessageChunker
 
     /**
      * The original greedy cut: quadratic, since each piece re-measures and
-     * re-slices the remaining body. The window walks codepoints whose widths
-     * still fit $room, so slicing stays in codepoint space (mb_substr's
-     * currency) while the budget rides $measure — a hard-cut piece never
-     * straddles its ceiling and a surrogate pair is never split in half. For a
-     * codepoint-currency measure every width is 1 and the walk degenerates to
-     * exactly $room characters, which is what a codepoints-currency platform
-     * slices directly.
+     * re-slices the remaining body. The window is a per-character width
+     * walk, which degenerates to $room directly under a codepoint measure.
      *
      * @param callable(string):int $measure
      *
@@ -222,11 +223,10 @@ final class MessageChunker
 
     /**
      * The same cut as wordSplitOriginal on valid UTF-8, in one scan with no
-     * per-codepoint array. Positions are byte offsets. $win counts the
-     * $measure units in [$start, $end), kept incrementally. The lead byte
-     * gives each codepoint's byte length, and one probe of a sample astral
-     * glyph gives its width in the platform's currency (2 for a UTF-16
-     * client, 1 for a codepoint client), so a long line costs O(n).
+     * per-codepoint array. Positions are byte offsets. $win counts units in
+     * [$start, $end), so the window never rescans; a piece's units come from
+     * the measure and its trim run from strspn (TRIM_BYTES is ASCII: one
+     * unit per byte in either currency), so a long line costs O(n).
      *
      * @param callable(string):int $measure
      *
@@ -237,13 +237,15 @@ final class MessageChunker
         $room = \max(16, $limit - 16); // headroom for the fence decoration
         $bytes = \strlen($line);
         $total = $measure($line);
+        // The astral width, in this currency, probed once: 2 for a client
+        // that counts UTF-16 code units, 1 where every codepoint is one.
         $astralWidth = $measure("\u{1F600}") === 2 ? 2 : 1;
 
         $pieces = [];
-        $consumed = 0; // measure units before $start
+        $consumed = 0; // units before $start
         $start = 0;    // byte offset of the piece being cut
-        $end = 0;      // byte offset of the window end, exclusive: first codepoint that no longer fits
-        $win = 0;      // measure units of [$start, $end)
+        $end = 0;      // byte offset of the window end, exclusive
+        $win = 0;      // units in [$start, $end)
         $space = -1;   // byte offset of the last ' ' below $end; $end only grows, so this never rescans
         while ($total - $consumed > $room) {
             while ($end < $bytes) {
@@ -268,7 +270,7 @@ final class MessageChunker
 
             $start = $cut;
             $skip = $start < $bytes ? \strspn($line, self::TRIM_BYTES, $start) : 0;
-            $consumed += $skip; // TRIM is ASCII: one unit per byte in every currency
+            $consumed += $skip;
             if ($start < $end) {
                 $win -= \min($skip, $end - $start);
             }
@@ -282,13 +284,17 @@ final class MessageChunker
         return $pieces;
     }
 
-    /** How many leading codepoints of $text fit within $room $measure units. */
-    private static function unitsWindow(string $text, int $room, callable $measure): int
+    /**
+     * How many characters at the head of $body fit into $room units.
+     *
+     * @param callable(string):int $measure
+     */
+    private static function unitsWindow(string $body, int $room, callable $measure): int
     {
-        $fit = 0;
         $units = 0;
-        foreach (\mb_str_split($text, 1, 'UTF-8') as $ch) {
-            $width = $measure($ch);
+        $fit = 0;
+        foreach (\mb_str_split($body, 1, 'UTF-8') as $character) {
+            $width = $measure($character);
             if ($units + $width > $room) {
                 break;
             }
