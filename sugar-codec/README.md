@@ -1,6 +1,6 @@
 # SugarCodec
 
-YAML codec for SugarCraft. This package is a skeleton: its namespace and wiring exist, and the parser and emitter arrive in later changes.
+YAML codec for SugarCraft: the flat `key: value` dialect and the block-list config subset that SugarCraft tools read and write, in one tested home instead of per-tool copies.
 
 > Original work. There is no upstream port, so no `Mirrors charmbracelet/...` citation applies.
 
@@ -8,8 +8,11 @@ YAML codec for SugarCraft. This package is a skeleton: its namespace and wiring 
 composer require sugarcraft/sugar-codec
 ```
 
-Requires PHP ≥ 8.3. The package has no runtime dependencies beyond PHP, and it does not depend on any other SugarCraft package.
+Requires PHP ≥ 8.3 with ext-mbstring, plus `sugarcraft/sugar-core` (for `Sanitize::untrusted` in the block-list reader's diagnostics). `symfony/yaml` is optional: when it is installed, `FlatYaml::build()` and `FlatYaml::parse()` route through the full YAML engine and `FlatYaml::buildFallback()` / `FlatYaml::parseFallback()` remain the engine-free dialect.
 
-The role of this library is to read and write the YAML subset that SugarCraft tools use for configuration and data files. Two copies exist today: the hand-written YAML subset in the `candy-ssh-launcher` config reader, and the `YamlDialect` engine in `candy-kv`, which carries two parsing engines. Those copies move here in a later step, leaving one tested codec that every tool shares.
+Two classes, extracted verbatim from the shipped copies so a fold step can re-point callers without changing a byte of behavior:
 
-Namespace: `SugarCraft\Codec\`. Source lives in `src/`, and tests in `tests/`.
+- `SugarCraft\Codec\FlatYaml` — the flat one-pair-per-line dialect from `candy-kv`'s `YamlDialect`: emitter and reader with strict dialect laws (single document, no merge keys, no structure indicators in plain scalars, exact-position `Syntax error on line N` messages), the full double-quote escape corpus, and `!!binary` decoding.
+- `SugarCraft\Codec\BlockListYaml` — the block-list config subset from `candy-ssh-launcher`'s config reader: `- name: …` entries with indented continuations, nested `- item` lists under a cap, quote-aware comment stripping, leading-tab expansion, and sanitized line-numbered refusals.
+
+Namespace: `SugarCraft\Codec\`. Source lives in `src/`, and tests in `tests/`. The original tools keep their own copies until the fold steps (P4-8, P4-11) re-point them at this library.

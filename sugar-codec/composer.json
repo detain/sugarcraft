@@ -25,10 +25,16 @@
         "docs": "https://sugarcraft.github.io/lib/sugar-codec.html"
     },
     "require": {
-        "php": "^8.3"
+        "php": "^8.3",
+        "sugarcraft/sugar-core": "dev-master",
+        "ext-mbstring": "*"
     },
     "require-dev": {
-        "phpunit/phpunit": "^10.5"
+        "phpunit/phpunit": "^10.5",
+        "symfony/yaml": "^6.0||^7.0"
+    },
+    "suggest": {
+        "symfony/yaml": "Enables the full-YAML engine route on FlatYaml::build() and FlatYaml::parse() — without it the flat dialect fallback is used."
     },
     "autoload": {
         "psr-4": {
