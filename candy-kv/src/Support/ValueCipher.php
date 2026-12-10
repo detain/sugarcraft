@@ -34,22 +34,25 @@ namespace SugarCraft\Kv\Support;
  * not transplant between databases by raw SQL (the migration verb re-seals
  * in place precisely because it rewrites through the codec, not around it).
  *
- * Value-domain law: the sealed form ALWAYS lives in a binary-flagged row
- * (seal() flips the flag; open() restores the flag carried inside the
- * envelope). The stored bytes are strict base64 (alphabet + '=' only —
- * never contains ':' or NUL), while the plaintext the flag protects is
- * raw bytes that MAY contain both. That asymmetry makes the detection
- * direction structurally unambiguous for every store-written row:
+ * Value-domain law: seal() wraps the STORED form — raw text for a text row,
+ * the base64 form for a binary row — and the envelope's first payload byte
+ * carries which one it was. The row's binary COLUMN stays the caller's
+ * flag (Database::set seals the value, never the flag), and the read side
+ * cross-checks column against envelope flag, refusing any row whose column
+ * disagrees with the flag its envelope carries. Detection is structurally
+ * unambiguous: the envelope is `KVENC1:` + strict base64 (alphabet + '='
+ * only, never ':' or NUL), and ordinary binary rows store strict base64
+ * that can never accidentally contain the marker. Hence:
  *
- *  - binary-flagged rows are never scanned (their base64 alphabet cannot
- *    carry the ':' of the marker anyway);
- *  - text rows carry a non-strict base64 plaintext verbatim, so an exact
- *    match on `KVENC1:` + strict-base64 — the full envelope shape — is
- *    treated as a sealed row even in mode 'off': the codec then fails
- *    LOUD (missing key / tamper) rather than echo back envelope bytes as
- *    "content". This is the one admitted ambiguity (a hand-authored text
- *    value shaped exactly like an envelope); fail-loud, never
- *    silently-mis-decrypt, is the house doctrine for it.
+ *  - plain binary rows pass through unsealed (their base64 payload is
+ *    protected the same way text is once sealed — the envelope wraps the
+ *    base64 form, and open() hands it back for the usual decode);
+ *  - an exact match on `KVENC1:` + strict-base64 — the full envelope shape
+ *    — is treated as a sealed row even in mode 'off': the read then fails
+ *    LOUD (no cipher, missing key, tampered bytes) rather than echo back
+ *    envelope bytes as "content". This is the one admitted ambiguity (a
+ *    hand-authored text value shaped exactly like an envelope); fail-loud,
+ *    never silently-mis-decrypt, is the house doctrine for it.
  */
 final class ValueCipher
 {
