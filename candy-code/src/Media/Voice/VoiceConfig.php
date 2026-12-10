@@ -8,7 +8,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Support\Log;
 
 /**
-  * The voice family's settings snapshot (C-TUI-6.l).
+ * The voice family's settings snapshot (C-TUI-6.l).
  *
  * ONE READ of the layered settings at the moment the recorder arms or a take
  * is transcribed — never a launch-time cache: the ruling answered 2026-10-28

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Commands;
 
 /**
-  * The `/pr` command (roadmap, plan §6.1 R13): ask the
-  * agent to push the current branch and open a pull
-  * request for it with the user's own `gh`.
+ * The `/pr` command (plan §6.1 R13): ask the agent to
+ * push the current branch and open a pull request for it with the user's own
+ * `gh`.
  *
  * A CANNED PROMPT, NOT A HANDLER. Opening a pull request is a judgement
  * call about the change — what the title should say, what the body owes the

@@ -59,7 +59,7 @@ final class LspInstaller
 
     /**
      * Child-process wall bound for the npm install, seconds. NOT an HTTP
-     * request timeout — E646's ban is on blanket total-request ceilings for
+     * request timeout — the ban is on blanket total-request ceilings for
      * provider traffic, and this bounds a local process the same way every
      * other captured command in the tool set is bounded.
      */
@@ -156,12 +156,13 @@ final class LspInstaller
         return self::installBinary($entry, $installRoot, $http ?? new Client(self::clientOptions()));
     }
 
-    /** * Options shared by every release download: the ceilings
+    /**
+     * Options shared by every release download: the ceilings
      * (connect + per-read, deliberately NO total-request bound) and the
      * stalled-transfer floor.
      *
      * @return array<string, mixed>
-    */
+     */
     public static function clientOptions(): array
     {
         $options = [

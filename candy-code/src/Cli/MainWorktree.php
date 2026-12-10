@@ -14,34 +14,34 @@ use SugarCraft\Code\Workspace\GitRunner;
  * worktree rather than the checkout it was launched from.
  *
  * WHY HERE AND NOT IN Bootstrap. The swap is a ROOT swap decided before any
- * model, store or hook of the launch exists: `Bootstrap::app` reads project
+ * model, store or hook of the launch exists: `Bootstrap::app()` reads project
  * trust, `.mcp.json` and the instruction tree off its root argument, and
  * `NonInteractive` takes it from `$args->root` on the one-shot path. Building
  * the tree inside either door would mean two callers re-deciding it; `bin/
- * candy-code` calls {@see enter} once, before both, and hands the returned
+ * candy-code` calls {@see enter()} once, before both, and hands the returned
  * path back as the launch's root. Bootstrap stays untouched on purpose.
  *
  * THE TREE IS AN ORDINARY WorktreeManager ENTRY (`main-<name>` on branch
  * `candy-code/<name>`), not a parallel mechanism — the registry, the ignore
- * file under the base, and `hasWork` are the ones sub-agent runs already
+ * file under the base, and `hasWork()` are the ones sub-agent runs already
  * rely on, and the two id families cannot collide (`main-` prefix, named in
- * {@see WorktreeManager::mainAgentId}).
+ * {@see WorktreeManager::mainAgentId()}).
  *
  * THE RELEASE LAW, which is the design: a `--worktree` session that produced
  * NOTHING (no commit, no uncommitted change — {@see WorktreeManager::
- * releaseIfUnused}'s own test) must not litter the base directory, so exit
+ * releaseIfUnused()}'s own test) must not litter the base directory, so exit
  * releases it; a session that produced work KEEPS both tree and branch and
  * SAYS SO on stderr, because quietly deleting an agent's output would be the
  * worse bug (roadmap 4.9's release law, inherited whole). The announce rides
  * a shutdown function — the one place that fires on every exit shape, `exit`
- * from -p, a `quit` Cmd, an exception unwinding past `Program::run`.
+ * from -p, a `quit` Cmd, an exception unwinding past `Program::run()`.
  *
  * WHY THE SHUTDOWN HOOK CARRIES A PID GUARD. AgentWorkerPool fork children
- * inherit registered shutdown closures and `exit` through them on every
+ * inherit registered shutdown closures and `exit()` through them on every
  * completed stage; without the guard each child's exit would fire the parent
  * session's release — deleting the live tree out from under the still-running
  * parent. Same reason bin/candy-code's terminal-restore hook checks
- * `getmypid` (1021 NEW-1); the by-ref/$released flag is the double-fire
+ * `getmypid()` (1021 NEW-1); the by-ref/$released flag is the double-fire
  * half: normal completion and a fatal both reach shutdown in the parent.
  *
  * A REUSED tree (a second `candy-code --worktree same-name`) arms no hook:
@@ -50,40 +50,40 @@ use SugarCraft\Code\Workspace\GitRunner;
 final class MainWorktree
 {
     /**
- * A worktree name is a directory component AND a branch component, so it
- * is held to the union of what both allow: a letter or digit first (git
- * refs and our base paths both refuse a leading "-" or "."), then
- * letters, digits, ".", "-" and "_". `..` can never form under a
- * first-alnum rule with no slashes, but it is checked explicitly anyway
- * because {@see WorktreeManager::createWorktree} refuses it as its own
- * contract and a name reaching that throw would print a git-flavoured
- * message for the user's typo.
- */
+     * A worktree name is a directory component AND a branch component, so it
+     * is held to the union of what both allow: a letter or digit first (git
+     * refs and our base paths both refuse a leading "-" or "."), then
+     * letters, digits, ".", "-" and "_". `..` can never form under a
+     * first-alnum rule with no slashes, but it is checked explicitly anyway
+     * because {@see WorktreeManager::createWorktree()} refuses it as its own
+     * contract and a name reaching that throw would print a git-flavoured
+     * message for the user's typo.
+     */
     public const NAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._-]*$/';
 
     /**
- * The launch's entered tree, or null when `--worktree` never ran (or
- * only reused an existing one). Holds a WorktreeManager instance so
- * release judges the SAME registry state the entry wrote.
- *
- * @var array{manager: WorktreeManager, agentId: string, name: string, path: string, branch: string}|null
- */
+     * The launch's entered tree, or null when `--worktree` never ran (or
+     * only reused an existing one). Holds a WorktreeManager instance so
+     * release() judges the SAME registry state the entry wrote.
+     *
+     * @var array{manager: WorktreeManager, agentId: string, name: string, path: string, branch: string}|null
+     */
     private static ?array $entered = null;
 
     private static bool $released = false;
 
     /**
- * Enter (creating if needed) the main-session worktree $name names,
- * answering the path the launch should run at.
- *
- * @param string|null $root the launch's project root, null for the cwd
- * @param string|null $name the flag's raw value, null for a bare flag
- * (auto-named from the clock plus entropy)
- *
- * @throws \RuntimeException outside a git work tree, or on a name the
- * ref/path rules refuse — bin/candy-code turns
- * this into the exit-2 usage path
- */
+     * Enter (creating if needed) the main-session worktree $name names,
+     * answering the path the launch should run at.
+     *
+     * @param string|null $root the launch's project root, null for the cwd
+     * @param string|null $name the flag's raw value, null for a bare flag
+     *                          (auto-named from the clock plus entropy)
+     *
+     * @throws \RuntimeException outside a git work tree, or on a name the
+     *                           ref/path rules refuse — bin/candy-code turns
+     *                           this into the exit-2 usage path
+     */
     public static function enter(?string $root, ?string $name): string
     {
         $cwd = ($root !== null && $root !== '') ? $root : (getcwd() ?: '.');
@@ -147,11 +147,11 @@ final class MainWorktree
     }
 
     /**
- * The release step the shutdown hook performs, split out so a test can
- * drive it WITHOUT spawning a child to trigger shutdown: answer null when
- * the tree is gone (removed as unused, or never entered, or already
- * released), answer the announce line when it was kept.
- */
+     * The release step the shutdown hook performs, split out so a test can
+     * drive it WITHOUT spawning a child to trigger shutdown: answer null when
+     * the tree is gone (removed as unused, or never entered, or already
+     * released), answer the announce line when it was kept.
+     */
     public static function release(): ?string
     {
         $entered = self::$entered;
@@ -177,17 +177,17 @@ final class MainWorktree
     }
 
     /**
- * The bare-flag name: sortable, collision-resistant, and unmistakably
- * machine-made — clock to the second plus six hex of entropy.
- */
+     * The bare-flag name: sortable, collision-resistant, and unmistakably
+     * machine-made — clock to the second plus six hex of entropy.
+     */
     public static function autoName(): string
     {
         return date('ymd-His') . '-' . bin2hex(random_bytes(3));
     }
 
     /**
- * @throws \RuntimeException on a name the path and ref rules refuse
- */
+     * @throws \RuntimeException on a name the path and ref rules refuse
+     */
     private static function resolveName(?string $name): string
     {
         if ($name === null) {
@@ -202,11 +202,11 @@ final class MainWorktree
     }
 
     /**
- * Test seam ONLY: forget this process's entry so one test's tree cannot
- * decide another's release. Production code never calls it.
- *
- * @internal
- */
+     * Test seam ONLY: forget this process's entry so one test's tree cannot
+     * decide another's release. Production code never calls it.
+     *
+     * @internal
+     */
     public static function resetForTesting(): void
     {
         self::$entered = null;

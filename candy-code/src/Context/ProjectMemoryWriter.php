@@ -8,7 +8,8 @@ use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Support\ProjectRoot;
 
-/** * The repo-local home of project-scope memory notes — piece 2.
+/**
+ * The repo-local home of project-scope memory notes — piece 2.
  *
  * Before this class there was exactly one writer that could reach the
  * `<project-memory>` prompt fold: the human's `/memory add --scope project`,
@@ -40,7 +41,7 @@ use SugarCraft\Code\Support\ProjectRoot;
  * at render time, but the cap here keeps a pathological write from filling
  * the tree with megabytes of never-displayed bytes; the number is the store
  * format's headroom, not the prompt's.
-*/
+ */
 final class ProjectMemoryWriter
 {
     /**

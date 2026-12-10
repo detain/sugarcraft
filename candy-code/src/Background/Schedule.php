@@ -112,7 +112,7 @@ final class Schedule
     public const MAX_EVERY_SECONDS = 366 * 86_400;
 
     /**
-     * Smallest run bound a row may name (C-AGT-7.a). Below a minute the
+     * Smallest run bound a row may name. Below a minute the
      * "bound" would be a race against scheduling latency and would kill the
      * very runs it means to cap; 60 is the same floor {@see MIN_EVERY_SECONDS}
      * draws for cadence, borrowed here for the same "whole-minute world" reason.
@@ -133,7 +133,7 @@ final class Schedule
     public const CREATED_BY_MODEL = 'model';
 
     /**
-     * Row kinds (C-AGT-5.c). A `task` row announces every settled run. A
+     * Row kinds. A `task` row announces every settled run. A
      * `heartbeat` row is a check-on-things cron: the daemon is instructed to
      * answer exactly {@see self::HEARTBEAT_OK} when nothing needs attention,
      * and that answer is silenced — anything else it says is announced and
@@ -149,7 +149,7 @@ final class Schedule
 
     /**
      * The token a heartbeat daemon replies with when it found nothing to
-     * report (C-AGT-5.c). A protocol word between {@see ScheduleSpawner}'s
+     * report. A protocol word between {@see ScheduleSpawner}'s
      * instruction and Chat's pump — never user-facing prose, never translated,
      * and compared trimmed and exact: no other reply is silenced.
      */
@@ -521,16 +521,17 @@ final class Schedule
         return $this->enabled && $this->nextDue <= $now;
     }
 
-    /** * The next due stamp after $now, skipping every occurrence missed since the
+    /**
+     * The next due stamp after $now, skipping every occurrence missed since the
      * current one. A host that was down for a week fires ONCE when it returns
      * and reschedules for the next live slot — the overrun skip is this
      * arithmetic, not a queue, so missed counts cannot burst (the bound on
      * this path is due-COUNTS; no timer bounds the act of firing itself. The
      * run a fire spawns does carry the ordinary background-session wall-clock
      * bound — default 3600s, per-row raisable, {@see self::$timeoutSeconds} —
-     * which is a daemon ceiling, not a timeout on any model request;
+     * which is a daemon ceiling, not a timeout on any model request; 
      * untouched).
-    */
+     */
     public function nextDueAfter(int $now): int
     {
         if ($this->nextDue > $now) {

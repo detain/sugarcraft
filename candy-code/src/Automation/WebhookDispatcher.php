@@ -12,10 +12,11 @@ use React\Socket\Connector;
 use SugarCraft\Async\Backoff;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 
-/** * The delivery leg of outbound webhooks : POST one signed event
-     * body at every subscribed endpoint on the process's {@see Loop::get},
-     * retry the failures that deserve it, and never let any of that touch the
-     * caller's stack.
+/**
+ * The delivery leg of outbound webhooks: POST one signed event
+ * body at every subscribed endpoint on the process's {@see Loop::get()},
+ * retry the failures that deserve it, and never let any of that touch the
+ * caller's stack.
  *
  * NEVER BLOCKS — THE WHOLE POINT. `dispatch()` writes nothing to a socket:
  * it renders the body once per endpoint, hands it to `Browser::request()`
@@ -63,10 +64,10 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
  * path as a rejection — an automation event is fire-and-forget by contract;
  * the operator learns of real trouble through notices, not through a crash
  * in the middle of a completed turn.
-*/
+ */
 final class WebhookDispatcher
 {
-    /** Whole-POST network cap; legal per E646 because a webhook is not an LLM call. */
+    /** Whole-POST network cap; legal per because a webhook is not an LLM call.  */
     public const POST_TIMEOUT_SECONDS = 10.0;
 
     /** TCP connect bound, armed through react/socket's TimeoutConnector. */

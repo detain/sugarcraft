@@ -101,7 +101,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
 
     /**
      * Seconds a stalled socket read may wait — the default of the
-     * `webFetchTimeoutSeconds` setting (roadmap N-P4c,
+     * `webFetchTimeoutSeconds` setting (
      * {@see withFetchLimits()}).
      */
     public const READ_TIMEOUT_SECONDS = 30;
@@ -111,7 +111,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
      * How much of a body is ever held in memory. This is a MEMORY bound, not
      * the result bound: it is kept well above the output cap so the marker
      * can usually report a body's real size instead of "at least the cap".
-     * The default of the `webFetchMaxBytes` setting (roadmap N-P4c,
+     * The default of the `webFetchMaxBytes` setting (
      * {@see withFetchLimits()}).
      */
     public const MAX_WIRE_BYTES = 2 * 1024 * 1024;
@@ -127,7 +127,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     private \Closure $isBlockedAddress;
 
     /**
-     * The user's configured rules' veto on a REDIRECT target.
+ * The user's configured rules' veto on a REDIRECT target (SEC-3).
      *
      * @var \Closure(string): ?string
      */
@@ -146,7 +146,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
      * @param int                                   $timeoutSeconds   per-read socket timeout ({@see READ_TIMEOUT_SECONDS})
      * @param int                                   $maxWireBytes     the memory bound on a body ({@see MAX_WIRE_BYTES})
      * @param (callable(string): ?string)|null      $redirectRulePolicy the veto consulted on every REDIRECT
-     *                                                               target: a refusal message, or null
+ * target (SEC-3): a refusal message, or null
      *                                                               to follow the hop; defaults to
      *                                                               {@see configuredRedirectRefusal()}
      */
@@ -183,7 +183,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
 
     /**
      * This tool with its socket timeout and its memory bound replaced, every
-     * other field kept — how the `webFetch*` settings (roadmap N-P4c)
+     * other field kept — how the `webFetch*` settings
      * reach the WebFetch built once at launch:
      * {@see \SugarCraft\Code\Tools\ToolLimits::applyTo()} rebinds the turn's
      * copy. A null leaves that bound as it is. The result cap is
@@ -343,7 +343,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
             }
 
             if ($redirected) {
-                // The redirect-refusal rule: the user's rules must judge every
+ //: the user's rules must judge every
                 // hop, not only the URL the model typed. An
                 // `Allow WebFetch(domain:a.example)` used to be an Allow for
                 // whatever host a.example's 302 chose; only the SSRF address
@@ -746,7 +746,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     }
 
     /**
-     * The user's own configured rules' veto on a redirect target,
+ * The user's own configured rules' veto on a redirect target (SEC-3),
      * read live through the same launch-time config layers every other
      * surface consults ({@see Bootstrap::readUserConfig()},
      * {@see Bootstrap::permissionRules()}).

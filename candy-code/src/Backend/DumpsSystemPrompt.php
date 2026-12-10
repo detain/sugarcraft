@@ -30,15 +30,15 @@ use SugarCraft\Code\Backend;
 interface DumpsSystemPrompt
 {
     /**
- * The next request's prompt and tools, built the way a turn builds them.
- * `prompt` is the assembled system prompt string, byte-for-byte what the
- * wire would carry; its length equals the sum of the
- * {@see ReportsPromptSections::promptSectionSizes} rows this backend
- * reports (the one fold behind both is what keeps them equal). `tools`
- * is the turn's tool list in wire order, each entry its name, one-line
- * description and JSON-schema array.
- *
- * @return array{prompt: string, tools: list<array{name: string, description: string, input_schema: array<mixed>}>}
- */
+     * The next request's prompt and tools, built the way a turn builds them.
+     * `prompt` is the assembled system prompt string, byte-for-byte what the
+     * wire would carry; its length equals the sum of the
+     * {@see ReportsPromptSections::promptSectionSizes()} rows this backend
+     * reports (the one fold behind both is what keeps them equal). `tools`
+     * is the turn's tool list in wire order, each entry its name, one-line
+     * description and JSON-schema array.
+     *
+     * @return array{prompt: string, tools: list<array{name: string, description: string, input_schema: array<mixed>}>}
+     */
     public function dumpSystemPrompt(): array;
 }

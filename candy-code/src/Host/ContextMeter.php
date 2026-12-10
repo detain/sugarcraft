@@ -16,10 +16,10 @@ use SugarCraft\Code\Usage;
 use SugarCraft\Code\Util\TokenEstimate;
 
 /**
-  * How full a session's context window is: the token estimate every context
-  * tier reads, its calibration against what the provider really counted, the
-  * window it is measured against, and the idle-compaction question asked of
-  * the pair (roadmap O-2c, Appendix O §4.2 "token estimate calibration").
+ * How full a session's context window is: the token estimate every context
+ * tier reads, its calibration against what the provider really counted,
+ * the window it is measured against, and the idle-compaction question asked
+ * of the pair (roadmap O-2c, Appendix O §4.2 "token estimate calibration").
  *
  * WHY IT LEFT {@see Chat}. The arithmetic never needed a screen — it reads a
  * history, a backend and one float — but it lived as Chat privates, so a host
@@ -39,7 +39,7 @@ use SugarCraft\Code\Util\TokenEstimate;
 final class ContextMeter
 {
     /**
-     * Floor of the E17 calibration factor — 1.0, ON PURPOSE: an observation
+     * Floor of the calibration factor — 1.0, ON PURPOSE: an observation
      * implying the provider counts FEWER tokens than the raw proxy (possible:
      * the +10-per-message overhead dominates a history of short messages,
      * and an unreported-usage streak paired wrongly could produce anything)
@@ -49,7 +49,7 @@ final class ContextMeter
     public const CALIBRATION_MIN = 1.0;
 
     /**
-     * Ceiling of the E17 calibration factor. The raw proxy runs LOW ("code
+     * Ceiling of the calibration factor. The raw proxy runs LOW ("code
      * and CJK tokenize worse than chars/4"), so the legitimate span above 1.0
      * is real but bounded; the observation meanwhile carries the whole turn's
      * BILLED TOTAL against a PROMPT-only estimate whenever the provider has

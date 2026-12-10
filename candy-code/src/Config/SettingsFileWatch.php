@@ -8,9 +8,10 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\PermissionConfigException;
 
-/** * Process-global fingerprint of the settings files the session reads, so a
-     * hand edit on disk reaches the running session at the next turn boundary
-     * instead of waiting for the next launch (C-TUI-5.c, sources:).
+/**
+ * Process-global fingerprint of the settings files the session reads, so a
+ * hand edit on disk reaches the running session at the next turn boundary
+ * instead of waiting for the next launch (C-TUI-5.c, sources).
  *
  * The keys that are re-read every turn needed nothing; the live keys only
  * moved through {@see \SugarCraft\Code\Chat::applySettings()}, which the
@@ -73,7 +74,7 @@ use SugarCraft\Code\Cli\PermissionConfigException;
  * the summary shows once more. A fingerprint cannot tell its own writer from
  * a hand — only that the bytes moved after it last looked — and pretending
  * otherwise would mean every self-save path here reaching INTO this class.
-*/
+ */
 final class SettingsFileWatch
 {
     /**

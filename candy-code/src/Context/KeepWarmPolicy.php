@@ -25,7 +25,7 @@ use SugarCraft\Code\Backend;
  * mid-turn, never past the per-stretch cap.
  *
  * WHY THE PING IS NOT LITERAL `max_tokens: 1`: the request that reuses the
- * cached prefix is exactly `SummarisesWithCache::summariseAsync` — the
+ * cached prefix is exactly `SummarisesWithCache::summariseAsync()` — the
  * conversation as a turn would send it, plus one instruction row, tools
  * advertised but never dispatched. EngineBackend carries no per-call output
  * ceiling (the ceiling is a user-config value resolved at runtime build), so
@@ -47,20 +47,20 @@ final class KeepWarmPolicy
     public const SETTING = 'promptCache.keepWarm';
 
     /**
- * Ceiling on a configured cap: a typo'd `1000000` must not turn one
- * idle evening into an unbounded bill. The clamp only lowers; nonsense
- * clamps to 0, which is OFF — failing closed is the only safe direction
- * for a key that spends money unattended.
- */
+     * Ceiling on a configured cap: a typo'd `1000000` must not turn one
+     * idle evening into an unbounded bill. The clamp only lowers; nonsense
+     * clamps to 0, which is OFF — failing closed is the only safe direction
+     * for a key that spends money unattended.
+     */
     public const MAX_PINGS = 24;
 
     /**
- * The single appended instruction row of a warm ping. Byte-stable on
- * purpose: everything before it is the prefix the cache already holds,
- * and a row that changed per ping would still work (the prefix ends at
- * it) — but a constant row keeps every ping's wire shape identical to
- * its siblings', which is the property the cached-read economics rely on.
- */
+     * The single appended instruction row of a warm ping. Byte-stable on
+     * purpose: everything before it is the prefix the cache already holds,
+     * and a row that changed per ping would still work (the prefix ends at
+     * it) — but a constant row keeps every ping's wire shape identical to
+     * its siblings', which is the property the cached-read economics rely on.
+     */
     public const PING_INSTRUCTION = 'Prompt-cache keep-warm probe. Reply with exactly one period and nothing else.';
 
     private function __construct()
@@ -68,15 +68,15 @@ final class KeepWarmPolicy
     }
 
     /**
- * The configured cap, clamped. Both hosts read it from their layered
- * `userConfig` snapshot on every decision — a snapshot taken at launch,
- * because neither keeps a writable copy (§7 closeout truth-flip: the key
- * first shipped badged `live`, which promises an apply arm this state
- * shape cannot have; the honest mode is `restart`, so a save joins the
- * next launch).
- *
- * @param array<string, mixed> $userConfig
- */
+     * The configured cap, clamped. Both hosts read it from their layered
+     * `userConfig` snapshot on every decision — a snapshot taken at launch,
+     * because neither keeps a writable copy (§7 closeout truth-flip: the key
+     * first shipped badged `live`, which promises an apply arm this state
+     * shape cannot have; the honest mode is `restart`, so a save joins the
+     * next launch).
+     *
+     * @param array<string, mixed> $userConfig
+     */
     public static function limitFrom(array $userConfig): int
     {
         $raw = $userConfig[self::SETTING] ?? null;
@@ -99,31 +99,31 @@ final class KeepWarmPolicy
     }
 
     /**
- * Whether THIS silent moment earns a warm ping, and nothing else: the
- * caller owns sending it and {@see CacheHealthWatch} owns counting it.
- *
- * The gates, in the order cheap safety answers first:
- * - off unless the cap is at least 1 ({@see limitFrom});
- * - never while a turn is in flight — a running turn writes the cache
- * itself; the ping exists only for the silence that will not;
- * - never while the session's previous ping still hangs (one request
- * per cycle, the dispatch mirror's own rule);
- * - never for an engine without a cache clock ({@see
- * IdleCompactionPolicy::cacheTtlSecondsOf} returning null — the
- * provider reports it caches nothing, so there is nothing to warm);
- * - never when the fold took the tick — warming what is already being
- * compacted would pay for a prefix the fold is about to shorten;
- * - never below the reuse tracker's own minimum prefix
- * ({@see CacheHealthWatch::BREAK_MIN_TOKENS}) — a conversation under
- * 1024 tokens is below what providers cache at all, so the ping
- * would be billed at full prefill, the exact harm it exists to avoid;
- * - never past the cap counted against THIS idle stretch;
- * - and on the cache clock: idle (from the later of the activity
- * anchor and the stretch's last ping) past the same margin the fold
- * uses, so a ping lands before the entry lapses, not after.
- *
- * @param array<string, mixed> $userConfig
- */
+     * Whether THIS silent moment earns a warm ping, and nothing else: the
+     * caller owns sending it and {@see CacheHealthWatch} owns counting it.
+     *
+     * The gates, in the order cheap safety answers first:
+     *  - off unless the cap is at least 1 ({@see limitFrom()});
+     *  - never while a turn is in flight — a running turn writes the cache
+     *    itself; the ping exists only for the silence that will not;
+     *  - never while the session's previous ping still hangs (one request
+     *    per cycle, the dispatch mirror's own rule);
+     *  - never for an engine without a cache clock ({@see
+     *    IdleCompactionPolicy::cacheTtlSecondsOf()} returning null — the
+     *    provider reports it caches nothing, so there is nothing to warm);
+     *  - never when the fold took the tick — warming what is already being
+     *    compacted would pay for a prefix the fold is about to shorten;
+     *  - never below the reuse tracker's own minimum prefix
+     *    ({@see CacheHealthWatch::BREAK_MIN_TOKENS}) — a conversation under
+     *    1024 tokens is below what providers cache at all, so the ping
+     *    would be billed at full prefill, the exact harm it exists to avoid;
+     *  - never past the cap counted against THIS idle stretch;
+     *  - and on the cache clock: idle (from the later of the activity
+     *    anchor and the stretch's last ping) past the same margin the fold
+     *    uses, so a ping lands before the entry lapses, not after.
+     *
+     * @param array<string, mixed> $userConfig
+     */
     public static function shouldPing(
         array $userConfig,
         string $sessionKey,

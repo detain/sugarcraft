@@ -99,9 +99,9 @@ final class Log
     }
 
     /**
-      * Log a sub-channel of the app: writes `"<self::APP>:
-      * <subchannel>: <message>"` — the two-stage shape the
-      * lineage spelled inline at its call sites.
+     * Log a sub-channel of the app: writes
+     * `"<self::APP>: <subchannel>: <message>"` — the two-stage shape the
+     * Lineage spelled inline at its call sites.
      */
     public static function sub(string $subchannel, string $message): void
     {

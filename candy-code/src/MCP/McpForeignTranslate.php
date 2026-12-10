@@ -28,7 +28,7 @@ namespace SugarCraft\Code\MCP;
 final class McpForeignTranslate
 {
     /**
-     * E708 — foreign `type` spellings, renamed to this port's names BEFORE
+     * — foreign `type` spellings, renamed to this port's names BEFORE
      * {@see McpClient::startServer()} dispatch so the factory's match stays exactly the
      * five-transport census the docs page records (an alias arm inside the
      * `match` would make the page's "the types ARE the constructs" claim
@@ -91,8 +91,8 @@ final class McpForeignTranslate
     public const CANONICAL_KEY_ORDER = ['type', 'command', 'args', 'url', 'headers', 'env', 'startTimeout', 'path'];
 
     /**
-      * Read one entry's FOREIGN spellings into the shape {@see
-      * McpClient::buildServer} constructs, before any class is named.
+     * — read one entry's FOREIGN spellings into the shape
+     * {@see McpClient::buildServer()} constructs, before any class is named.
      *
      * WHY BEFORE THE MATCH AND NOT INSIDE AN ARM: a real opencode `.mcp.json`
      * block pasted unchanged used to lose its env maps in silence —

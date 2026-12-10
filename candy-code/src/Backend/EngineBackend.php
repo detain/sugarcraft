@@ -371,7 +371,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 
     /**
-     * C-CTX-6.b: the base64 document payload one request may carry, in bytes.
+     * The base64 document payload one request may carry, in bytes.
      * Every still-visible document re-encodes on every request, so it is the
      * session's whole document set that must fit under Anthropic's 32 MiB
      * per-request ceiling — a 15 MiB PDF paired with a 10 MiB one put every
@@ -3490,13 +3490,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-      * The turn's "still alive" beat for work that waits in the turn's own
-      * process ({@see turnTools}' delegated runs, the `Stop` chain's hooks):
-      * the bare batch beat (`$onHeartbeat`), else an EMPTY reasoning delta —
-      * the "alive, nothing to show" frame established, so neither channel
-      * paints anything. At most one beat a second, and bound to the current
-      * pid (a forked tool child must not write onto its parent's socket). Null
-      * when the turn has neither channel.
+     * The turn's "still alive" beat for work that waits in the turn's own
+     * process ({@see turnTools()}' delegated runs, the `Stop` chain's hooks):
+     * the bare batch beat (`$onHeartbeat`), else an EMPTY reasoning delta —
+     * the "alive, nothing to show" frame established, so neither channel
+     * paints anything. At most one beat a second, and bound to the current pid
+     * (a forked tool child must not write onto its parent's socket). Null when
+     * the turn has neither channel.
      *
      * @return (\Closure(): void)|null
      */
@@ -3994,7 +3994,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
     /**
      * The turn's idle ceiling in whole seconds: the `turnIdleTimeoutSeconds`
-     * setting, else {@see COMPLETE_TIMEOUT_SECONDS} - roadmap N-P4a.
+     * setting, else {@see COMPLETE_TIMEOUT_SECONDS} -.
      *
      * Read by the PARENT, once per turn, before the fork
      * ({@see completeAsync()}, {@see summariseAsync()}), which is what makes
@@ -4130,8 +4130,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-      * The operator's per-request OUTPUT ceiling in tokens, or null
-      * when no usable one was configured - (round 81).
+     * The operator's per-request OUTPUT ceiling in tokens, or null when no
+     * usable one was configured - (round 81).
      *
      * NULL IS A REAL ANSWER, NOT A FALLBACK: it reaches
      * {@see CompleteRequest::$maxTokens} unset, every provider's existing
@@ -4236,7 +4236,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * work off the loop entirely; the parent only watches a non-blocking
      * socket via {@see Loop::addReadStream()} for the result, so rendering
      * and input keep flowing while a turn is in flight - same rationale as
-     * {@see \SugarCraft\Code\Chat::executeToolsParallel()}'s parallel-tool fork fix,
+     * {@see \SugarCraft\Code\Chat::executeToolsParallel()}'s fork fix,
      * extended here to cross the ReactPHP loop boundary rather than just
      * fanning out sibling tool calls.
      *
@@ -6778,7 +6778,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     /**
      * One user row as a {@see UserMessage}, its attachments carried - see
      * {@see toTypedMessages()}. `$overBudget` names the offsets in this row's
-     * attachments that the request-wide document budget (C-CTX-6.b) could not
+     * attachments that the request-wide document budget could not
      * fit; they ride withheld, and withheld for a different reason than the
      * incapable-wire ones, so it says so differently.
      */

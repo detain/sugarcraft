@@ -12,11 +12,11 @@ use SugarCraft\Code\Lang;
  * row each — tier and bytes, the same rows the `context.sources` wire and
  * the `/context` panel answer from.
  *
- * The rows arrive as {@see \SugarCraft\Code\Host\ContextSources::instructionRows}
+ * The rows arrive as {@see \SugarCraft\Code\Host\ContextSources::instructionRows()}
  * output, and the display vocabulary is `/context`'s own (its header, its
  * `none`, its `(personal)` badge, its refused row) — one listing of one list,
  * so `/instructions 2` and the panel's second file are the same file by
- * construction. The numbers ARE the row order: {@see report} prints them
+ * construction. The numbers ARE the row order: {@see report()} prints them
  * 1-based and the editor arm resolves `open <n>` against the same list.
  *
  * Pure renderer: it reads no files and prices nothing. A null $rows is the
@@ -27,9 +27,9 @@ use SugarCraft\Code\Lang;
 final class InstructionsCommand
 {
     /**
- * @param ?list<array{path: string, bytes: int, tier: string}> $rows the priced instruction files, loader order, null when not measured
- * @param list<array{path: string, reason: string}> $refused what the loader refused and why (empty when unmeasured)
- */
+     * @param ?list<array{path: string, bytes: int, tier: string}> $rows the priced instruction files, loader order, null when not measured
+     * @param list<array{path: string, reason: string}> $refused what the loader refused and why (empty when unmeasured)
+     */
     public function __construct(
         private readonly ?array $rows,
         private readonly array $refused = [],
@@ -43,8 +43,8 @@ final class InstructionsCommand
     }
 
     /**
- * @return list<string>
- */
+     * @return list<string>
+     */
     public function lines(): array
     {
         if ($this->rows === null) {

@@ -10,10 +10,10 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 
 /**
-  * The operator-facing `/mcp` panel — what this project's
-  * `.mcp.json` DECLARES and whether this launch is allowed to
-  * RUN it, rendered from {@see Bootstrap::mcpServerInventory}
-  * with every row derived from the returned array.
+ * The operator-facing `/mcp` panel — what this project's `.mcp.json`
+ * DECLARES and whether this launch is allowed to RUN it, rendered from
+ * {@see Bootstrap::mcpServerInventory()} with every row derived from the
+ * returned array.
  *
  * ZERO ROSTERS, because that is the whole E191 contract this panel inherits
  * from `candy-code mcp --json`: the class contains no server name, no command,
@@ -41,14 +41,14 @@ final class McpPanel
     public const DEFAULT_WIDTH = 80;
 
     /**
-     * E709: the docs/MCP.md subsection carrying the worked recipe. One const
+     * The docs/MCP.md subsection carrying the worked recipe. One const
      * so the panel hint, the auth-table hint, and the DocFigure arm that
      * proves the heading exists cannot drift apart from each other.
      */
     public const GUIDANCE_SECTION = 'Adding servers';
 
     /**
-     * E709: first half of the empty-state hint — WHERE servers come from.
+     * First half of the empty-state hint — WHERE servers come from.
      * The operator pain this answers is real: a cold panel used to name only
      * the OAuth verb, which reads as "MCP means registering credentials",
      * while in fact a declared http remote with no auth starts on its own.
@@ -57,7 +57,7 @@ final class McpPanel
     public const GUIDANCE_ADD = 'tui.mcp.guidance_add';
 
     /**
-     * E709: second half — the zero-auth truth and where the recipe lives. A
+     * Second half — the zero-auth truth and where the recipe lives. A
      * Lang key ({@see guidanceRecipe()} renders it); the section name stays
      * the English heading of the English page it points at.
      */
@@ -226,7 +226,7 @@ final class McpPanel
     }
 
     /**
-     * The per-server liveness suffix (E698), plain text — no SGR, so the
+     * The per-server liveness suffix, plain text — no SGR, so the
      * panel keeps its NoRawAnsi-in-transcript standing; the middle dot is
      * U+00B7, a character, not a colour.
      *

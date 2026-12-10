@@ -196,10 +196,10 @@ final class SpendLedger
     }
 
     /**
-      * The notice the mid-turn abort puts on the transcript. A
-      * DIFFERENT promise from {@see refusalNotice}'s: that one refused
-      * to start and nothing was billed; this one says a call already
-      * happened and the loop stopped before the next.
+     * The notice the mid-turn abort puts on the transcript. A DIFFERENT
+     * promise from {@see refusalNotice()}'s: that one refused to start and
+     * nothing was billed; this one says a call already happened and the loop
+     * stopped before the next.
      */
     public function midTurnNotice(SpendCapBreached $event): string
     {

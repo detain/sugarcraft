@@ -13,8 +13,8 @@ use SugarCraft\Core\Util\Width;
 use Throwable;
 
 /**
-  * Uploads one take to an OpenAI-compatible `/audio/transcriptions`
-  * endpoint and returns the trimmed text (C-TUI-6.l).
+ * Uploads one take to an OpenAI-compatible `/audio/transcriptions` endpoint
+ * and returns the trimmed text (C-TUI-6.l).
  *
  * THE URL IS COMPOSED, NOT RESOLVED. `rtrim($base,'/') . '/audio/transcriptions'`
  * — deliberately NOT Guzzle's `base_uri` plus a leading-slash path, which

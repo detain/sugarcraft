@@ -14,7 +14,8 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\Scope;
 
-/** * MCP surface rows over the wire (C-MCP-2.b).
+/**
+ * MCP surface rows over the wire (C-MCP-2.b).
  *
  * `mcp.resources` answers the per-server resource rows the launch-time
  * surface pass remembered — the same bounded snapshot the `/mcp` panel
@@ -31,7 +32,7 @@ use SugarCraft\Code\Protocol\Scope;
  * {@see \SugarCraft\McpClient\McpResourceProvider}: transports hand rows up
  * verbatim, and each answerable field is flattened and clipped before it
  * reaches a client.
-*/
+ */
 final class McpMethods
 {
     /** Byte caps per wire field — bounds, not truncation policy for humans. */

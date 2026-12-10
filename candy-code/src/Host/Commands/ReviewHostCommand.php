@@ -9,10 +9,10 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 
 /**
-  * The server-side body of `/review [<tree-ish>]` and `/security-review
-  * [<ref>]` (C-WEB-2): one class for both spellings, read apart by the
-  * command word of the draft — the two spec rows in `builtin-commands/`
-  * name the same body and nothing else tells them apart.
+ * The server-side body of `/review [<tree-ish>]` and `/security-review [<ref>]`
+ * (C-WEB-2): one class for both spellings, read apart by the
+ * command word of the draft — the two spec rows in `builtin-commands/` name
+ * the same body and nothing else tells them apart.
  *
  * The shape is {@see InitHostCommand}'s, and for the same reason: a headless
  * driver cannot type into an input buffer, so the canned prompt rides a

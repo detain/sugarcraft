@@ -1934,13 +1934,13 @@ final class App implements Model
     }
 
     /**
-     * Raise the full-screen video player (the crush-media video wave) on a resolved
+     * Raise the full-screen video player on a resolved
      * local path. Pure state plus one promise Cmd: the probe-and-spawn runs
      * inside {@see \SugarCraft\Core\Cmd::promise()} AFTER the "Preparing…"
      * placeholder is the painted frame, so a slow ffmpeg degrades to a
      * visible wait rather than a frozen UI. The build itself is the
      * synchronous, one-time cost the plan accepted; there is no wall-clock
-     * deadline anywhere on it (the timeout ban — the wait is bounded by the spawn, not
+     * deadline anywhere on it (the wait is bounded by the spawn, not
      * by a timer this shell invented).
      *
      * Replace-if-open law: opening a second clip stops the first Player

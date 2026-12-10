@@ -264,7 +264,8 @@ final class SessionSearchIndex
         return self::foldRanked($rows, self::SESSION_CAP);
     }
 
-    /** * Open the index over a session database for READING only (
+    /**
+     * Open the index over a session database for READING only (
      * the model-facing `Memory` recall). Null means there is nothing to ask:
      * the database file does not exist, or the connect itself failed — the
      * caller answers "no session index is available", never a throw.
@@ -277,7 +278,7 @@ final class SessionSearchIndex
      * comes from the persisted marker: a database the sweep has not vouched
      * for answers {@see needsRebuild()} true, and the reader is expected to
      * say "not built yet" rather than serve a partial table as an answer.
-    */
+     */
     public static function openForReadOnly(string $dbPath): ?self
     {
         if (!is_file($dbPath)) {
@@ -297,10 +298,11 @@ final class SessionSearchIndex
         return self::new($pdo);
     }
 
-    /** * Ranked body search scoped to ONE project root, excluding one session
+    /**
+     * Ranked body search scoped to ONE project root, excluding one session
      * : the model-facing recall leg. $cwd is the launch's root in
-     * the same raw form {@see EnhancedSessionStore::createSession} stores
-     * (`getcwd ?: null`), matched with `=` against the sessions table — the
+     * the same raw form {@see EnhancedSessionStore::createSession()} stores
+     * (`getcwd() ?: null`), matched with `=` against the sessions table — the
      * law the picker's own `latestResumableSessionScoped` already keeps;
      * null answers across every root. $excludeSessionId drops that session's
      * rows from the results entirely; the current session must never surface
@@ -311,7 +313,7 @@ final class SessionSearchIndex
      * stops at $limit — the read leg wants a handful of lines, not 200.
      *
      * @return list<array{session_id: string, snippet: string}>|null
-    */
+     */
     public function searchScoped(string $query, ?string $cwd, ?string $excludeSessionId, int $limit): ?array
     {
         if ($this->latched) {

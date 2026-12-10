@@ -11,7 +11,7 @@ use SugarCraft\Code\Lang;
 /**
  * `/instructions`: list the instruction files this session reads
  * — tier and bytes per row, from the one row builder the `context.sources`
- * wire reads ({@see ContextSources::instructionRows}), so the served answer
+ * wire reads ({@see ContextSources::instructionRows()}), so the served answer
  * and the TUI listing are the same list by construction.
  *
  * `open` is a TUI command: the Chat dispatch arms the editor before this

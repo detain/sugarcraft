@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Automation;
 
 /**
-  * The parser for the user-tier `webhooksOut` map — the ONLY thing that
-  * decides whether an outbound webhook endpoint exists.
+ * The parser for the user-tier `webhooksOut` map — the ONLY thing that
+ * decides whether an outbound webhook endpoint exists..
  *
  * The shape is a map of name to settings, mirroring the inbound
  * `webhooks` doctrine in {@see \SugarCraft\Code\Server\ServerConfig::webhooksValue()}

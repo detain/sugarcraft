@@ -26,11 +26,12 @@ use function min;
 use function str_repeat;
 use function str_pad;
 
-/** * The message picker (plan_comparison C-TUI-3): a pure overlay
-     * state machine in the {@see \SugarCraft\Code\Tui\HistorySearch} shape — the
-     * widget decides, the host applies — whose rows are the session's
-     * conversation checkpoints, each labelled with the prompt that checkpoint
-     * restores.
+/**
+ * The message picker (plan_comparison C-TUI-3): a pure overlay
+ * state machine in the {@see \SugarCraft\Code\Tui\HistorySearch} shape — the
+ * widget decides, the host applies — whose rows are the session's
+ * conversation checkpoints, each labelled with the prompt that checkpoint
+ * restores.
  *
  * The host opens it with the checkpoint prompts in the order the store
  * reports them ({@see \SugarCraft\Code\Session\EnhancedSessionStore::listCheckpoints()}
@@ -57,7 +58,7 @@ use function str_pad;
  * this class keeps the visible rules (unanchored containment, newest-first
  * rank, wrapping highlight) pinned in tests/Tui/PickerParityPinsTest.php.
  * The reported row shapes are the same contract the host reads.
-*/
+ */
 final class MessagePicker
 {
     /** Title and query lines above the box. */

@@ -202,18 +202,19 @@ final class RulesState
         return $this->activeStyle;
     }
 
-    /** * Select one output style by key for this session. Calling
+    /**
+     * Select one output style by key for this session. Calling
      * this again REPLACES the previous selection - the one-of-one law is a
      * property of the field shape, not of any check: there is a single slot, so
      * no second style can ride alongside the first, and clearing is
-     * {@see clearStyle} rather than a magic name.
+     * {@see clearStyle()} rather than a magic name.
      *
      * The command layer only ever selects a key it found on disk; this
      * validation is the boundary the headless callers share - parse-don't-validate,
      * same discipline as {@see disable()}.
      *
      * @throws InvalidArgumentException on a blank or non-string name
-    */
+     */
     public function setStyle(string $style): void
     {
         $this->activeStyle = self::parseStyle($style, 'RulesState::setStyle()');

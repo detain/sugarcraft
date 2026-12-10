@@ -202,11 +202,12 @@ final class NoticeSink
         }
     }
 
-    /** * Record a STRUCTURED notice frame : $kind names a reader
+    /**
+     * Record a STRUCTURED notice frame: $kind names a reader
      * contract and $payload carries its fields, framed as
      * {@see RuntimeNoticeSink::STRUCTURED_PREFIX} + a JSON object. The
      * prefix head is 0x01, a byte no plain runtime row can begin with —
-     * chosen deliberately because the default {@see record} trim eats
+     * chosen deliberately because the default {@see record()} trim eats
      * NUL (its charlist contains "\0"), so a \x00-head frame would arrive
      * mangled. Only {@see RuntimeNoticeSink::KIND_MEMORY_RECALL} is
      * defined; an unknown kind is refused, because a producer inventing
@@ -221,7 +222,7 @@ final class NoticeSink
      * on its own (an absurd count's digits) is refused.
      *
      * @param array<string, mixed> $payload
-    */
+     */
     public function recordStructured(string $kind, array $payload): bool
     {
         if ($kind !== RuntimeNoticeSink::KIND_MEMORY_RECALL) {
@@ -566,7 +567,7 @@ final class NoticeSink
 
     /**
      * Take everything still waiting and throw it away; return how many rows
-     * went (E199). Reads the transport dry so hasPending() goes false.
+     * went. Reads the transport dry so hasPending() goes false.
      */
     private function discardPendingNotices(): int
     {

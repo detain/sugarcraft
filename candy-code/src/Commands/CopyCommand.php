@@ -8,8 +8,8 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 
 /**
-  * The `/copy [n]` selection core (C-TUI-3.a): WHICH text the command puts
-  * on the clipboard, decided without touching one terminal.
+ * The `/copy [n]` selection core (C-TUI-3.a): WHICH text the
+ * command puts on the clipboard, decided without touching one terminal.
  *
  * A bare `/copy` selects the last assistant reply — the same text the user
  * can already sweep with the mouse, reachable by a keystroke when the reply

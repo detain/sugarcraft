@@ -916,7 +916,7 @@ final class Renderer
 
     /**
      * The expansion default for one row id under the shared fold law
-     * (the chat-parity rework): a thought row is collapsed whatever `expandToolOutput`
+     * : a thought row is collapsed whatever `expandToolOutput`
      * says, and so is a memory-recall row — the first click on
      * one has to close it, like a thought — while a tool call follows the
      * setting. Chat's map check answers through this same
@@ -1062,7 +1062,7 @@ final class Renderer
     public const PALETTE_ITEM_ZONE_PREFIX = 'picker-item:';
 
     /**
-     * Session picker rows (E744 WS4). The suffix is the ABSOLUTE filtered row
+     * Session picker rows (WS4). The suffix is the ABSOLUTE filtered row
      * index the line is painted at — {@see \SugarCraft\Code\Tui\SessionPicker::rowZoneLines()}
      * keys its map by it — so a click names exactly the row the picker would
      * select, and the whitelist in {@see Chat::sessionRowIndex()} re-checks
@@ -2912,12 +2912,12 @@ final class Renderer
     }
 
     /**
-      * The primary-agent badge, beside the mode badge's slot. A session
-      * switched with `/agent use` or the `chat.agent-cycle` chord names the
-      * preset it is running as — the tools, model and permission floor that
-      * preset narrowed in are otherwise invisible until a refusal explains
-      * them. Absent a choice the row is empty: the plain session default
-      * keeps the bar byte-for-byte what it was.
+     * The primary-agent badge, beside the mode badge's slot. A
+     * session switched with `/agent use` or the `chat.agent-cycle` chord
+     * names the preset it is running as — the tools, model and permission
+     * floor that preset narrowed in are otherwise invisible until a refusal
+     * explains them. Absent a choice the row is empty: the plain session
+     * default keeps the bar byte-for-byte what it was.
      *
      * The forms mirror {@see modeBadge()}'s discipline — the widest of
      * `agent: NAME · ` and the bare `NAME · ` that still leaves the rest of
@@ -4386,7 +4386,7 @@ final class Renderer
     /**
      * Hold every row of a post-choke-point block to $cols display cells by
      * CUTTING. Named for the work it does, not for its first caller: the
-     * Veil overlays (E47) and the appended agent strip (E54) are BOTH blocks
+     * Veil overlays and the appended agent strip are BOTH blocks
      * assembled after {@see fitToPane()} had its pass, and the standalone
      * frame has no hosted clipWidth() underneath either.
      *
@@ -5200,8 +5200,8 @@ final class Renderer
     }
 
     /**
-     * The {@see Chat::expanded()} key of a structured memory-recall row —
-     * derived from the row's sentence and titles, so the same
+     * The {@see Chat::expanded()} key of a structured memory-recall row
+     * : derived from the row's sentence and titles, so the same
      * recall of the same notes keeps its open/closed state across repaints
      * and the row rides the transcript's existing tool-row click
      * affordance — same registry, same key space, no new key binding.
@@ -5264,7 +5264,7 @@ final class Renderer
     }
 
     /**
-     * A structured memory-recall row (C-CTX-6.e): the count sentence —
+     * A structured memory-recall row: the count sentence —
      * today's `💭 Recalled 3 notes for this turn`, byte-identical to the
      * plain notice every reader saw before — drawn as ONE collapsible
      * row. Collapsed it is that sentence with a `▸`; the user opens it
@@ -6482,13 +6482,13 @@ final class Renderer
     }
 
     /**
-      * Paint one diff-body row: the marker column keeps its add/remove/context
-      * colour from {@see styleDiffLine}, and the text after it is tinted per token
-      * in the file's language (C-TUI-2.c). Token classes map onto the theme's
-      * markdown syntax slots — the same vocabulary code fences wear — so a diff and
-      * the rendered file agree on what a string or a keyword looks like. With no
-      * language (unknown extension, /dev/null, no file header at all) the row
-      * paints exactly as before this feature.
+     * Paint one diff-body row: the marker column keeps its add/remove/context
+     * colour from {@see styleDiffLine()}, and the text after it is tinted per
+     * token in the file's language (C-TUI-2.c). Token classes map
+     * onto the theme's markdown syntax slots — the same vocabulary code fences
+     * wear — so a diff and the rendered file agree on what a string or a
+     * keyword looks like. With no language (unknown extension, /dev/null, no
+     * file header at all) the row paints exactly as before this feature.
      */
     private static function renderDiffBody(string $row, Theme $theme, ?string $language, RegexHighlighter $highlighter): string
     {
@@ -7916,7 +7916,7 @@ final class Renderer
 
     /**
      * Remember which lines of the rendered picker overlay are clickable rows
-     * (E744 WS4), for {@see markSessionRows()} to wrap once the box has been
+     * (WS4), for {@see markSessionRows()} to wrap once the box has been
      * composited — the palette recorder's twin, kept separate because the
      * two overlays never share a frame and the registries reset together.
      *
@@ -7992,7 +7992,7 @@ final class Renderer
     /**
      * Turn each picker overlay line recorded by {@see recordSessionRowZones()}
      * into a `session-row:<index>` click zone on the ALREADY-composited frame
-     * (E744 WS4) — see RenderFrame::$sessionRowZones for why the mark cannot happen
+     * (WS4) — see RenderFrame::$sessionRowZones for why the mark cannot happen
      * before the composite, and {@see markPaletteItems()} for the identical
      * cell-exactness and clipped-row rules.
      */

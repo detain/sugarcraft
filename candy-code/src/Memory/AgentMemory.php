@@ -14,20 +14,20 @@ use SugarCraft\Code\Support\ProjectRoot;
  * A preset that declares `memory:` gives its delegated runs a store of their
  * OWN, separate from the session's home and checkout stores: the index of the
  * agent's notes rides the child's system prompt (via
- * {@see \SugarCraft\Code\Agents\AgentManager::resolveBatchSystemPrompts}),
+ * {@see \SugarCraft\Code\Agents\AgentManager::resolveBatchSystemPrompts()}),
  * and the `Memory` tool in a delegation writes this store (via
- * {@see MemoryWriter::forAgent}). An agent named in two projects keeps two
+ * {@see MemoryWriter::forAgent()}). An agent named in two projects keeps two
  * project-tier stores; the user tier follows the home directory instead.
  *
  * THE THREE TIERS, mirroring {@see MemoryScope}:
  *
- * - `user` → `~/.candy-code/agent-memory/<name>/`
+ * - `user`  → `~/.candy-code/agent-memory/<name>/`
  * - `project` → `<root>/.candy-code/agent-memory/<name>/`
- * - `local` → `<root>/.candy-code/agent-memory-local/<name>/`, with a
- * `*` `.gitignore` planted in `agent-memory-local/` so private per-agent
- * notes never ride a commit — the deliberate opposite of
- * {@see \SugarCraft\Code\Context\ProjectMemoryWriter}'s repo store, which
- * is shared-by-design and tracked.
+ * - `local`   → `<root>/.candy-code/agent-memory-local/<name>/`, with a
+ *   `*` `.gitignore` planted in `agent-memory-local/` so private per-agent
+ *   notes never ride a commit — the deliberate opposite of
+ *   {@see \SugarCraft\Code\Context\ProjectMemoryWriter}'s repo store, which
+ *   is shared-by-design and tracked.
  *
  * Both `user` and `project` live under a directory named `agent-memory`
  * because they can never collide: one hangs off the home directory, the other
@@ -43,13 +43,13 @@ use SugarCraft\Code\Support\ProjectRoot;
  * WHY THE NAME IS SANITISED rather than rejected: a preset's file name is its
  * agent's identity, and a hostile or sloppy frontmatter `name:` (spaces,
  * slashes, dots) must not become a path traversal or an unwritable file name.
- * {@see safeName} maps every name into the note-id grammar the store itself
+ * {@see safeName()} maps every name into the note-id grammar the store itself
  * enforces, so whatever directory results is one `MemoryStore` can lawfully
  * use. The one collision the grammar cannot carry is the index stem — see the
  * `memory` special case there.
  *
- * OLD BACKGROUND FRAMES: {@see \SugarCraft\Code\Agents\Agent::fromArray}
- * decodes a missing or unknown `memory` as null from on, but frames
+ * OLD BACKGROUND FRAMES: {@see \SugarCraft\Code\Agents\Agent::fromArray()}
+ * decodes a missing or unknown `memory` as null from C-AGT-3.b on, but frames
  * written by earlier builds carry `'memory' => 'user'` explicitly, so a
  * suspended run resumed after this change restores the USER tier rather than
  * silence. That is benign and disclosed here rather than rewritten: the tier
@@ -76,11 +76,11 @@ final class AgentMemory
     }
 
     /**
- * Map an agent's declared name into {@see MemoryStore}'s note-id grammar:
- * letters, digits, `.`, `_` and `-`, at most 64, not starting with `.`,
- * and — because the id becomes `<scope>/<id>.md` inside the store — never
- * the index stem in any case, which the store itself refuses.
- */
+     * Map an agent's declared name into {@see MemoryStore}'s note-id grammar:
+     * letters, digits, `.`, `_` and `-`, at most 64, not starting with `.`,
+     * and — because the id becomes `<scope>/<id>.md` inside the store — never
+     * the index stem in any case, which the store itself refuses.
+     */
     public static function safeName(string $agentName): string
     {
         $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $agentName) ?? '';
@@ -97,12 +97,12 @@ final class AgentMemory
     }
 
     /**
- * Resolve (and, for a write, create) the store for one agent's tier.
- *
- * @param bool $create true on the write path (the directory is laid down
- * with the post-mkdir containment gate), false on the
- * read path (an absent directory answers null)
- */
+     * Resolve (and, for a write, create) the store for one agent's tier.
+     *
+     * @param bool $create true on the write path (the directory is laid down
+     *                     with the post-mkdir containment gate), false on the
+     *                     read path (an absent directory answers null)
+     */
     public static function storeFor(?MemoryScope $scope, string $agentName, string $projectRoot, bool $create): ?MemoryStore
     {
         if ($scope === null) {
@@ -154,30 +154,30 @@ final class AgentMemory
     }
 
     /**
- * The read-side answer used when folding a child prompt: never creates,
- * never throws, null for "this agent has no store bytes yet" as much as
- * for "the tier cannot be resolved here".
- */
+     * The read-side answer used when folding a child prompt: never creates,
+     * never throws, null for "this agent has no store bytes yet" as much as
+     * for "the tier cannot be resolved here".
+     */
     public static function readStore(?MemoryScope $scope, string $agentName, string $projectRoot): ?MemoryStore
     {
         return self::storeFor($scope, $agentName, $projectRoot, create: false);
     }
 
     /**
- * The write-side answer used when a delegated `Memory` tool binds: lays
- * down the store's directory (0700, contained) on first use.
- */
+     * The write-side answer used when a delegated `Memory` tool binds: lays
+     * down the store's directory (0700, contained) on first use.
+     */
     public static function createStore(?MemoryScope $scope, string $agentName, string $projectRoot): ?MemoryStore
     {
         return self::storeFor($scope, $agentName, $projectRoot, create: true);
     }
 
     /**
- * Plant the `*` ignore file one level above the local-tier stores, once.
- * Best-effort by design: a store whose ignore cannot be written is still
- * a working store, and failing a note save over a hygiene file the user
- * can write by hand would punish the wrong side.
- */
+     * Plant the `*` ignore file one level above the local-tier stores, once.
+     * Best-effort by design: a store whose ignore cannot be written is still
+     * a working store, and failing a note save over a hygiene file the user
+     * can write by hand would punish the wrong side.
+     */
     private static function plantLocalIgnore(string $localRoot): void
     {
         if (!is_dir($localRoot) && !@mkdir($localRoot, 0o700, true) && !is_dir($localRoot)) {

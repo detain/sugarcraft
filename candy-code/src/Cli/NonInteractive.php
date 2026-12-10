@@ -38,13 +38,13 @@ use SugarCraft\Core\Util\Ansi;
  * synchronous backend, print the result, and exit with a Unix-style status
  * code — no TUI, no alt-screen, no render loop.
  *
- * `EngineBackend::complete` already
+ * `EngineBackend::complete()` already
  * runs the full bounded agentic loop synchronously and returns a finished
  * `Message` with no `Program`/`Chat` involved — this class is purely the
  * argv/stdin/stdout/exit-code plumbing wrapped around that existing
  * capability. See section 2 ("CLI commands, parameters, help
  * screens & non-interactive mode"), Recommendations 2 ("Add candy-code -p
- *... one-shot mode built directly on EngineBackend::complete"), 3
+ * ... one-shot mode built directly on EngineBackend::complete()"), 3
  * ("--output-format text|json on the one-shot path"), and 4 ("Exit codes
  * matching the Unix convention already implied by other bins in the repo").
  *
@@ -54,20 +54,20 @@ use SugarCraft\Core\Util\Ansi;
  * the `run "<prompt>"` form appeared at all — including with no value, so the
  * "no prompt given" branch below is the single owner of that error rather
  * than the binary silently opening the TUI), ahead of ever constructing
- * `Bootstrap::chat`/`Program` — so a real `candy-code -p "..." \
+ * `Bootstrap::chat()`/`Program` — so a real `candy-code -p "..." \
  * --output-format json` invocation reaches this class directly, with
  * `$args->outputFormat` (parsed from `--output-format`/`--output-format=`,
  * defaulting to `ParsedArgs::DEFAULT_OUTPUT_FORMAT`) flowing straight into
- * {@see self::format}, and no TUI or alt-screen ever entered.
+ * {@see self::format()}, and no TUI or alt-screen ever entered.
  *
  * Provider selection here is deliberately STRICTER than the TUI's. Both paths
  * agree on WHICH provider a run selected — {@see
- * Bootstrap::selectedProviderName} is the single definition — but they
+ * Bootstrap::selectedProviderName()} is the single definition — but they
  * disagree on what to do when that provider cannot be built:
- * {@see Bootstrap::backend} warns and degrades to the offline
+ * {@see Bootstrap::backend()} warns and degrades to the offline
  * {@see \SugarCraft\Code\Providers\EchoProvider}, which is right for a
  * developer opening an editor, while this class calls
- * {@see Bootstrap::backendFor} and hard-fails, which is right for a caller
+ * {@see Bootstrap::backendFor()} and hard-fails, which is right for a caller
  * whose entire view of the run is stdout plus an exit code (
  * Phase 0 item 10 / §5). The Echo provider is still reachable from here — it
  * is simply never *substituted* for something else.
@@ -78,187 +78,187 @@ final class NonInteractive
     public const FORMAT_JSON = 'json';
 
     /**
- * AUT-3: NDJSON — the typed turn events as protocol-vocabulary lines,
- * then the `json` success document as the FINAL line (or as the only
- * line when the turn never produced events). Parsing: read lines while
- * the exit code lets you; the last line is always a schema-1 document.
- */
+     * AUT-3: NDJSON — the typed turn events as protocol-vocabulary lines,
+     * then the `json` success document as the FINAL line (or as the only
+     * line when the turn never produced events). Parsing: read lines while
+     * the exit code lets you; the last line is always a schema-1 document.
+     */
     public const FORMAT_STREAM_JSON = 'stream-json';
 
     /**
- * Top-level version of every `--output-format json` envelope (rv-tui-5).
- *
- * THE GAP THIS CLOSES: the envelope carried `result`, `error` and
- * `refusals` but no way for a machine consumer to tell which contract it is
- * reading, so the first future reshape (a `usage` block, a streamed answer)
- * lands on `jq` pipelines with no signal to branch on. Every document this
- * package puts on stdout — one-shot success, one-shot error, subcommand,
- * and the autoload-guard twin in `bin/candy-code` — now opens with
- * `"schema": 1`; a reader treats a document without the key as schema 0.
- *
- * FIRST KEY on every side, deliberately: `array_keys` order is pinned
- * pair-wise between NonInteractive's real documents and the hand-rolled
- * guard literal (BinCandyCodeAutoloadGuardTest), and putting the version
- * before the payload means a streaming parser sees it before any bytes it
- * might need to interpret differently.
- */
+     * Top-level version of every `--output-format json` envelope (rv-tui-5).
+     *
+     * THE GAP THIS CLOSES: the envelope carried `result`, `error` and
+     * `refusals` but no way for a machine consumer to tell which contract it is
+     * reading, so the first future reshape (a `usage` block, a streamed answer)
+     * lands on `jq` pipelines with no signal to branch on. Every document this
+     * package puts on stdout — one-shot success, one-shot error, subcommand,
+     * and the autoload-guard twin in `bin/candy-code` — now opens with
+     * `"schema": 1`; a reader treats a document without the key as schema 0.
+     *
+     * FIRST KEY on every side, deliberately: `array_keys()` order is pinned
+     * pair-wise between NonInteractive's real documents and the hand-rolled
+     * guard literal (BinCandyCodeAutoloadGuardTest), and putting the version
+     * before the payload means a streaming parser sees it before any bytes it
+     * might need to interpret differently.
+     */
     public const SCHEMA = 1;
 
     /** The prompt ran and produced an answer. */
     public const EXIT_OK = 0;
 
     /**
- * "Ran and failed": the backend was usable and threw anyway — an
- * unreachable host, a rejected key, a rate limit, a model error. Also the
- * code for an answer that arrived but could not be rendered in the
- * requested output format ({@see self::format}'s `encoding` type).
- *
- * Everything under this code has the same operational meaning: something
- * was attempted, and attempting it again might produce a different result.
- *
- * Since Phase 5 item 8 that is a weaker statement than it
- * used to be FOR ONE OF THE BACKENDS, and both halves of that matter to
- * whoever wires a CI gate on this code.
- *
- * When the run's backend is the engine — which is every provider-selected
- * run and the offline default — the transient shapes
- * ({@see \SugarCraft\Code\Providers\TransientFailure}) have already been
- * attempted `TransientFailure::MAX_ATTEMPTS` times inside the provider call
- * before this code is returned. That is TOTAL attempts, not retries: at the
- * current value, one call and up to two retries. So a 1 from the engine
- * means "every attempt this run was willing to make failed", an outer retry
- * is still worth having for an outage longer than the seconds of backoff
- * that policy spends, and a gate that retries instantly is duplicating work
- * that just happened.
- *
- * When `$CANDY_CODE_BACKEND_CMD` selects {@see \SugarCraft\Code\Backend\CommandBackend}
- * or `$CANDY_CODE_BACKEND_CMD_STREAM` selects
- * {@see \SugarCraft\Code\Backend\StreamingCommandBackend}
- * — or an embedder injects its own {@see \SugarCraft\Code\Backend} — nothing
- * has been retried at all: `grep -rn TransientFailure src/` reaches only
- * `Runtime`, `AgentManager` and the providers, so a delegating backend's
- * failure arrives here on its first attempt. For those runs a 1 still means
- * "one attempt failed", exactly as it did before item 8. And since 1021
- * F-5 that sentence is finally true of the command tier's NONZERO EXITS
- * too: when the shell-out answers with an error-marked message instead of
- * throwing, `run` maps `$message->error` to this code, where the same
- * answer used to print and exit 0.
- */
+     * "Ran and failed": the backend was usable and threw anyway — an
+     * unreachable host, a rejected key, a rate limit, a model error. Also the
+     * code for an answer that arrived but could not be rendered in the
+     * requested output format ({@see self::format()}'s `encoding` type).
+     *
+     * Everything under this code has the same operational meaning: something
+     * was attempted, and attempting it again might produce a different result.
+     *
+     * Since Phase 5 item 8 that is a weaker statement than it
+     * used to be FOR ONE OF THE BACKENDS, and both halves of that matter to
+     * whoever wires a CI gate on this code.
+     *
+     * When the run's backend is the engine — which is every provider-selected
+     * run and the offline default — the transient shapes
+     * ({@see \SugarCraft\Code\Providers\TransientFailure}) have already been
+     * attempted `TransientFailure::MAX_ATTEMPTS` times inside the provider call
+     * before this code is returned. That is TOTAL attempts, not retries: at the
+     * current value, one call and up to two retries. So a 1 from the engine
+     * means "every attempt this run was willing to make failed", an outer retry
+     * is still worth having for an outage longer than the seconds of backoff
+     * that policy spends, and a gate that retries instantly is duplicating work
+     * that just happened.
+     *
+     * When `$CANDY_CODE_BACKEND_CMD` selects {@see \SugarCraft\Code\Backend\CommandBackend}
+     * or `$CANDY_CODE_BACKEND_CMD_STREAM` selects
+     * {@see \SugarCraft\Code\Backend\StreamingCommandBackend}
+     * — or an embedder injects its own {@see \SugarCraft\Code\Backend} — nothing
+     * has been retried at all: `grep -rn TransientFailure src/` reaches only
+     * `Runtime`, `AgentManager` and the providers, so a delegating backend's
+     * failure arrives here on its first attempt. For those runs a 1 still means
+     * "one attempt failed", exactly as it did before item 8. And since 1021
+     * F-5 that sentence is finally true of the command tier's NONZERO EXITS
+     * too: when the shell-out answers with an error-marked message instead of
+     * throwing, `run()` maps `$message->error` to this code, where the same
+     * answer used to print and exit 0.
+     */
     public const EXIT_FAILURE = 1;
 
     /**
- * "Never ran": the invocation or the configuration is wrong, so nothing
- * was attempted and a retry cannot help. Three shapes reach it —
- *
- * - the provider this run explicitly selected could not even be
- * CONSTRUCTED: an unknown name, or a required credential/field missing
- * ({@see \SugarCraft\Code\Providers\ProviderFactory::validateRequiredKeys});
- * - a usage error `bin/candy-code` catches pre-flight: an unrecognised
- * flag, a `--root` naming no directory (both via {@see
- * self::failUsage});
- * - a one-shot invocation with no prompt VALUE (`candy-code -p`,
- * `candy-code run`), which is the same class: the invocation is
- * malformed and nothing ran.
- *
- * That last one exited 1 in the first cut of this class and was moved here
- * deliberately. "No prompt given" is not "ran and failed" by any reading —
- * the backend is never even selected — and a CI gate that retries on 1
- * would have retried it forever. The 1 is preserved for the case it
- * describes (see {@see self::EXIT_FAILURE}); the one-shot path is
- * unreleased (pre-1.0, no tagged version of this binary exists), so the
- * back-compat cost of correcting it now is limited to this repo's own
- * tests, and correcting it later would not be.
- *
- * 2 rather than 1 deliberately, and it is the whole point of
- * Phase 0 item 10: no provider constructor in this codebase
- * performs any I/O (the OpenAI/Anthropic/SGLang factories only build a
- * Guzzle client, Bedrock only an AWS SDK client, Vertex only stores
- * strings), so a throw from construction is *always* a configuration
- * error and *never* a network one. Network failures surface later, from
- * `Backend::complete`, and keep {@see self::EXIT_FAILURE}. A CI gate
- * can therefore tell "my config is wrong, retrying will not help" from
- * "the model was unreachable, retry might" — a distinction that did not
- * exist while both shapes silently became a canned Echo reply at exit 0.
- *
- * The value matches `bin/candy-code`'s existing usage-error exit (an
- * unrecognised flag, a `--root` naming no directory): same class of
- * problem — the invocation is wrong, nothing was attempted.
- */
+     * "Never ran": the invocation or the configuration is wrong, so nothing
+     * was attempted and a retry cannot help. Three shapes reach it —
+     *
+     *   - the provider this run explicitly selected could not even be
+     *     CONSTRUCTED: an unknown name, or a required credential/field missing
+     *     ({@see \SugarCraft\Code\Providers\ProviderFactory::validateRequiredKeys()});
+     *   - a usage error `bin/candy-code` catches pre-flight: an unrecognised
+     *     flag, a `--root` naming no directory (both via {@see
+     *     self::failUsage()});
+     *   - a one-shot invocation with no prompt VALUE (`candy-code -p`,
+     *     `candy-code run`), which is the same class: the invocation is
+     *     malformed and nothing ran.
+     *
+     * That last one exited 1 in the first cut of this class and was moved here
+     * deliberately. "No prompt given" is not "ran and failed" by any reading —
+     * the backend is never even selected — and a CI gate that retries on 1
+     * would have retried it forever. The 1 is preserved for the case it
+     * describes (see {@see self::EXIT_FAILURE}); the one-shot path is
+     * unreleased (pre-1.0, no tagged version of this binary exists), so the
+     * back-compat cost of correcting it now is limited to this repo's own
+     * tests, and correcting it later would not be.
+     *
+     * 2 rather than 1 deliberately, and it is the whole point of
+     * Phase 0 item 10: no provider constructor in this codebase
+     * performs any I/O (the OpenAI/Anthropic/SGLang factories only build a
+     * Guzzle client, Bedrock only an AWS SDK client, Vertex only stores
+     * strings), so a throw from construction is *always* a configuration
+     * error and *never* a network one. Network failures surface later, from
+     * `Backend::complete()`, and keep {@see self::EXIT_FAILURE}. A CI gate
+     * can therefore tell "my config is wrong, retrying will not help" from
+     * "the model was unreachable, retry might" — a distinction that did not
+     * exist while both shapes silently became a canned Echo reply at exit 0.
+     *
+     * The value matches `bin/candy-code`'s existing usage-error exit (an
+     * unrecognised flag, a `--root` naming no directory): same class of
+     * problem — the invocation is wrong, nothing was attempted.
+     */
     public const EXIT_CONFIG = 2;
 
     /**
- * Matches Claude Code's documented 10MB piped-stdin cap
- * (code.claude.com/docs/en/headless) so a runaway pipe can't exhaust
- * memory before the prompt is even sent to a backend.
- */
+     * Matches Claude Code's documented 10MB piped-stdin cap
+     * (code.claude.com/docs/en/headless) so a runaway pipe can't exhaust
+     * memory before the prompt is even sent to a backend.
+     */
     private const MAX_STDIN_BYTES = 10 * 1024 * 1024;
 
     /**
- * The unit label for {@see MAX_STDIN_BYTES}: 10 * 1024 * 1024 is 10 MiB,
- * and the help text and the truncation notice both quote this one spelling.
- */
+     * The unit label for {@see MAX_STDIN_BYTES}: 10 * 1024 * 1024 is 10 MiB,
+     * and the help text and the truncation notice both quote this one spelling.
+     */
     public const STDIN_CAP_LABEL = '10 MiB';
 
     /**
- * Why a `-p` run puts no question to anyone (roadmap 5.7-2): what the
- * model reads when it calls `AskUser` or `PlanExit` here.
- */
+     * Why a `-p` run puts no question to anyone (roadmap 5.7-2): what the
+     * model reads when it calls `AskUser` or `PlanExit` here.
+     */
     public const NO_INTERACTIVE_USER = 'this is a non-interactive `-p` run, which asks nobody anything';
 
     /**
- * How long a piped stdin gets to produce its FIRST byte before the one-shot
- * treats it as "no piped context" (ISS-080).
- *
- * `sleep 30 | candy-code -p hi` used to sit inside `stream_get_contents`
- * with no bound above it — the whole process was as dead as the pipe was
- * silent, which is the ordinary shape when a wrapper spawns the binary with
- * `stdio: 'pipe'` and forgets to close fd 0. The grace is the middle ground
- * between that hang and the other failure the issue names (a producer that
- * IS writing, just slowly): a real pipe reports readiness as soon as bytes
- * arrive, so only silence costs anything here, and 2 s is the midpoint of
- * the issue's 1–3 s guidance. Once the first byte lands, the read still runs
- * to EOF — truncating a mid-stream producer would invent a prompt boundary.
- */
+     * How long a piped stdin gets to produce its FIRST byte before the one-shot
+     * treats it as "no piped context" (ISS-080).
+     *
+     * `sleep 30 | candy-code -p hi` used to sit inside `stream_get_contents()`
+     * with no bound above it — the whole process was as dead as the pipe was
+     * silent, which is the ordinary shape when a wrapper spawns the binary with
+     * `stdio: 'pipe'` and forgets to close fd 0. The grace is the middle ground
+     * between that hang and the other failure the issue names (a producer that
+     * IS writing, just slowly): a real pipe reports readiness as soon as bytes
+     * arrive, so only silence costs anything here, and 2 s is the midpoint of
+     * the issue's 1–3 s guidance. Once the first byte lands, the read still runs
+     * to EOF — truncating a mid-stream producer would invent a prompt boundary.
+     */
     private const STDIN_FIRST_BYTE_GRACE_SECONDS = 2;
 
     /**
- * The `kind` token a breached spend cap carries on its refusal row
- * (ISS-006), and the `tool` slot it names.
- *
- * Deliberately NOT a fourth {@see \SugarCraft\Code\Permissions\DenialKind}
- * case: the enum's three cases classify WHO refused a TOOL CALL, its
- * prefixes are a published wire vocabulary, and a cap breach refuses no
- * call — it declines to make the next one, which is the distinction the
- * event's own docblock demands renderings keep apart. A machine consumer
- * that has to tell the two apart gets one new token, `budget`, on a row
- * whose shape is otherwise the established three keys; the `turn` tool
- * slot says what the breach stopped — the turn's next provider call, not
- * any named tool — and stays stable whatever the model asked for when the
- * loop broke.
- */
+     * The `kind` token a breached spend cap carries on its refusal row
+     * (ISS-006), and the `tool` slot it names.
+     *
+     * Deliberately NOT a fourth {@see \SugarCraft\Code\Permissions\DenialKind}
+     * case: the enum's three cases classify WHO refused a TOOL CALL, its
+     * prefixes are a published wire vocabulary, and a cap breach refuses no
+     * call — it declines to make the next one, which is the distinction the
+     * event's own docblock demands renderings keep apart. A machine consumer
+     * that has to tell the two apart gets one new token, `budget`, on a row
+     * whose shape is otherwise the established three keys; the `turn` tool
+     * slot says what the breach stopped — the turn's next provider call, not
+     * any named tool — and stays stable whatever the model asked for when the
+     * loop broke.
+     */
     public const SPEND_CAP_ROW_KIND = 'budget';
     public const SPEND_CAP_ROW_TOOL = 'turn';
 
     /**
- * Run one prompt to completion and print the result.
- *
- * $backend can be supplied directly — used by tests to avoid depending on
- * `CANDY_CODE_*` environment state, and available to a future headless
- * server mode that already holds a constructed `Backend`. When it is
- * null, one is built here — and that is where this path deliberately
- * stops matching the TUI's leniency, see {@see
- * self::failUnusableProvider}.
- *
- * @return int Unix exit code: {@see self::EXIT_OK} on success,
- * {@see self::EXIT_CONFIG} when no prompt was given or an explicitly
- * selected provider is unusable, {@see self::EXIT_FAILURE} when the
- * backend threw, a turn hook denied the prompt (ISS-041), or the backend
- * answered with an error-marked message — a command-tier nonzero exit
- * (`CANDY_CODE_BACKEND_CMD`/`_STREAM`) now reaches the caller as exit 1
- * instead of a printed failure at exit 0 (1021 F-5) — extending the existing `candy-mail`/`candy-ssh-launcher`
- * bins' 0/1 convention (Recommendation 4) with
- * `bin/candy-code`'s own 2-means-usage-error.
- */
+     * Run one prompt to completion and print the result.
+     *
+     * $backend can be supplied directly — used by tests to avoid depending on
+     * `CANDY_CODE_*` environment state, and available to a future headless
+     * server mode that already holds a constructed `Backend`. When it is
+     * null, one is built here — and that is where this path deliberately
+     * stops matching the TUI's leniency, see {@see
+     * self::failUnusableProvider()}.
+     *
+     * @return int Unix exit code: {@see self::EXIT_OK} on success,
+     *   {@see self::EXIT_CONFIG} when no prompt was given or an explicitly
+     *   selected provider is unusable, {@see self::EXIT_FAILURE} when the
+     *   backend threw, a turn hook denied the prompt (ISS-041), or the backend
+     *   answered with an error-marked message — a command-tier nonzero exit
+     *   (`CANDY_CODE_BACKEND_CMD`/`_STREAM`) now reaches the caller as exit 1
+     *   instead of a printed failure at exit 0 (1021 F-5) — extending the existing `candy-mail`/`candy-ssh-launcher`
+     *   bins' 0/1 convention (Recommendation 4) with
+     *   `bin/candy-code`'s own 2-means-usage-error.
+     */
     public static function run(ParsedArgs $args, ?Backend $backend = null, string $outputFormat = self::FORMAT_TEXT): int
     {
         if (($args->prompt === null || \trim($args->prompt) === '') && !$args->batch) {
@@ -1069,21 +1069,21 @@ final class NonInteractive
     }
 
     /**
- * $backend with the model's own questions closed (roadmap 5.7-2): every
- * `AskUser` fails closed with a "no interactive user" result, every
- * `PlanExit` is refused, so plan mode is never left in a `-p` run, and —
- * since C-MCP-3.b — every MCP `elicitation/create` a stdio server puts
- * mid-call answers `cancel`: an {@see \SugarCraft\Code\Tools\McpToolBridge}
- * or {@see \SugarCraft\Code\Tools\BuiltIn\McpCallTool} copy installed here
- * ignores any approver bound later, the same sticky law `AskUser` obeys.
- *
- * Applied whatever approver the run carries. At a terminal
- * {@see HeadlessPermissionPrompt} can take a `y`/`n` for a permission
- * question, but an `AskUser` answer is words and a plan approval needs
- * the plan in front of someone, so neither is put to stderr: the model is
- * told nobody can answer and decides for itself, saying what it assumed.
- * A backend that is not an engine has no tools to close.
- */
+     * $backend with the model's own questions closed (roadmap 5.7-2): every
+     * `AskUser` fails closed with a "no interactive user" result, every
+     * `PlanExit` is refused, so plan mode is never left in a `-p` run, and —
+     * since C-MCP-3.b — every MCP `elicitation/create` a stdio server puts
+     * mid-call answers `cancel`: an {@see \SugarCraft\Code\Tools\McpToolBridge}
+     * or {@see \SugarCraft\Code\Tools\BuiltIn\McpCallTool} copy installed here
+     * ignores any approver bound later, the same sticky law `AskUser` obeys.
+     *
+     * Applied whatever approver the run carries. At a terminal
+     * {@see HeadlessPermissionPrompt} can take a `y`/`n` for a permission
+     * question, but an `AskUser` answer is words and a plan approval needs
+     * the plan in front of someone, so neither is put to stderr: the model is
+     * told nobody can answer and decides for itself, saying what it assumed.
+     * A backend that is not an engine has no tools to close.
+     */
     public static function withoutInteractiveUser(Backend $backend): Backend
     {
         if (!$backend instanceof \SugarCraft\Code\Backend\EngineBackend) {
@@ -1109,20 +1109,20 @@ final class NonInteractive
     }
 
     /**
- * $backend with the mid-turn spend cap installed (ISS-006).
- *
- * The same {@see \SugarCraft\Code\Backend\EngineBackend::withSpendCap}
- * the host `TurnRunner` installs, with `0.0` for the session spend at
- * start: a one-shot run begins its ledger at zero, so the cap is measured
- * against this process's own calls and nothing inherited. Null cap and
- * non-engine backends pass through untouched — a cap can only bind a loop
- * that bills. The breach is reported, never silent: the settled
- * {@see SpendCapBreached} frame lands in the refusal observer installed
- * by {@see self::run} and reaches both channels like any other refusal
- * row, under the distinct `budget` kind ({@see self::SPEND_CAP_ROW_KIND}).
- * {@see \SugarCraft\Code\Backend\EngineBackend::complete} is the only
- * `-p` loop that bills at all.
- */
+     * $backend with the mid-turn spend cap installed (ISS-006).
+     *
+     * The same {@see \SugarCraft\Code\Backend\EngineBackend::withSpendCap()}
+     * the host `TurnRunner` installs, with `0.0` for the session spend at
+     * start: a one-shot run begins its ledger at zero, so the cap is measured
+     * against this process's own calls and nothing inherited. Null cap and
+     * non-engine backends pass through untouched — a cap can only bind a loop
+     * that bills. The breach is reported, never silent: the settled
+     * {@see SpendCapBreached} frame lands in the refusal observer installed
+     * by {@see self::run()} and reaches both channels like any other refusal
+     * row, under the distinct `budget` kind ({@see self::SPEND_CAP_ROW_KIND}).
+     * {@see \SugarCraft\Code\Backend\EngineBackend::complete()} is the only
+     * `-p` loop that bills at all.
+     */
     public static function withHeadlessSpendCap(Backend $backend, ?float $capUsd): Backend
     {
         if ($capUsd === null || !$backend instanceof \SugarCraft\Code\Backend\EngineBackend) {
@@ -1133,19 +1133,19 @@ final class NonInteractive
     }
 
     /**
- * Run the `SessionEnd` chain (step 3.D-2) as the process is about to
- * exit: after a `-p` run's answer ({@see run}), and after the TUI's
- * program loop returns (`bin/candy-code`, with the hosted Chat's own
- * chain). Once per process, never from the TUI's `Cmd::quit` sites,
- * which are ways OUT of the loop rather than the end of the session.
- *
- * $reason is Claude Code's vocabulary: `prompt_input_exit` when the
- * person left the interactive prompt, `other` otherwise. Observe-only —
- * nothing is left to stop — so a refusal, a timeout or a hook that threw
- * is one line on stderr (by now the terminal is the operator's again),
- * and an unhooked session does nothing at all. Returns that line, or
- * null when nothing was written.
- */
+     * Run the `SessionEnd` chain (step 3.D-2) as the process is about to
+     * exit: after a `-p` run's answer ({@see run()}), and after the TUI's
+     * program loop returns (`bin/candy-code`, with the hosted Chat's own
+     * chain). Once per process, never from the TUI's `Cmd::quit()` sites,
+     * which are ways OUT of the loop rather than the end of the session.
+     *
+     * $reason is Claude Code's vocabulary: `prompt_input_exit` when the
+     * person left the interactive prompt, `other` otherwise. Observe-only —
+     * nothing is left to stop — so a refusal, a timeout or a hook that threw
+     * is one line on stderr (by now the terminal is the operator's again),
+     * and an unhooked session does nothing at all. Returns that line, or
+     * null when nothing was written.
+     */
     public static function fireSessionEnd(?HookManager $hooks, string $sessionId, string $root, string $reason): ?string
     {
         $event = HookEvent::SessionEnd;
@@ -1170,28 +1170,28 @@ final class NonInteractive
     }
 
     /**
- * Run the same {@see fireSessionEnd} chain without making the operator
- * wait for it (x1102). The TUI calls this from `bin/candy-code` after the
- * terminal is already the operator's again, so the only thing a chain can
- * accomplish by running here is holding the shell hostage: a `SessionEnd`
- * entry asks for {@see ScriptHook::DEFAULT_TIMEOUT_SECONDS} at a time, and
- * a chain of them is bounded by their SUM — a minute of `caliber` on the
- * prompt looked like a hang.
- *
- * The whole chain goes to a detached daemon, because every slow kind of
- * hook is under one roof here (a script, an HTTP call, an LLM prompt) and
- * a per-kind decision would have to know which. The daemon outlives this
- * process and runs to the deadlines the hooks themselves asked for, so
- * the configured behavior is kept, not cancelled: it is the WAITING that
- * goes away. With nothing registered for `SessionEnd` there is no fork at
- * all, so an unhooked exit costs what it always did.
- *
- * Where the handover cannot happen — no log to send the output to, this
- * build cannot daemonize, or the fork itself fails ({@see Daemonize::detach}
- * throws on a transient resource story) — the chain runs here instead: a
- * hook that fires late beats one that never fires, and an uncaught trace
- * across a terminal the operator is already using is the worst of both.
- */
+     * Run the same {@see fireSessionEnd()} chain without making the operator
+     * wait for it (x1102). The TUI calls this from `bin/candy-code` after the
+     * terminal is already the operator's again, so the only thing a chain can
+     * accomplish by running here is holding the shell hostage: a `SessionEnd`
+     * entry asks for {@see ScriptHook::DEFAULT_TIMEOUT_SECONDS} at a time, and
+     * a chain of them is bounded by their SUM — a minute of `caliber` on the
+     * prompt looked like a hang.
+     *
+     * The whole chain goes to a detached daemon, because every slow kind of
+     * hook is under one roof here (a script, an HTTP call, an LLM prompt) and
+     * a per-kind decision would have to know which. The daemon outlives this
+     * process and runs to the deadlines the hooks themselves asked for, so
+     * the configured behavior is kept, not cancelled: it is the WAITING that
+     * goes away. With nothing registered for `SessionEnd` there is no fork at
+     * all, so an unhooked exit costs what it always did.
+     *
+     * Where the handover cannot happen — no log to send the output to, this
+     * build cannot daemonize, or the fork itself fails ({@see Daemonize::detach()}
+     * throws on a transient resource story) — the chain runs here instead: a
+     * hook that fires late beats one that never fires, and an uncaught trace
+     * across a terminal the operator is already using is the worst of both.
+     */
     public static function fireSessionEndDetached(
         ?HookManager $hooks,
         string $sessionId,
@@ -1212,10 +1212,10 @@ final class NonInteractive
     }
 
     /**
- * Try to give the `SessionEnd` chain to a detached daemon, reporting
- * whether it was taken (x1102). False means the caller still owes the
- * chain a run — never "the hooks are dropped".
- */
+     * Try to give the `SessionEnd` chain to a detached daemon, reporting
+     * whether it was taken (x1102). False means the caller still owes the
+     * chain a run — never "the hooks are dropped".
+     */
     private static function sessionEndHandedToDaemon(
         HookManager $hooks,
         string $sessionId,
@@ -1250,27 +1250,27 @@ final class NonInteractive
     }
 
     /**
- * Run `UserPromptSubmit` and `SessionStart` for one `-p` submission
- * (ISS-041) and either splice the permitted notes into $history ahead of
- * the user's line, or refuse to send it.
- *
- * Delegates the whole verdict vocabulary to the single dispatch body —
- * {@see \SugarCraft\Code\Host\TurnController::runTurnHooks} and its
- * two readers — so `-p`, the TUI and the host share one definition of
- * what a hook answer means; the WHY of gate-first ordering, of ASK
- * failing closed, and of note order lives in those methods' docblocks
- * and is not restated here. A chain that cannot be built lets the run
- * proceed unhooked — the same polarity {@see self::fireSessionEnd}
- * applies on the way out: failing OPEN is consistent in both directions,
- * and a broken config file is a launch problem, not a prompt problem.
- *
- * @param list<Message> $history by reference: notes prepend
- * @param list<array{tool: string, kind: string, reason: string}> $refusals by reference: the deny row lands here
- *
- * @return ?int null when the prompt may proceed, otherwise the exit code
- * this run must take ({@see self::EXIT_FAILURE}) after emitting its
- * document.
- */
+     * Run `UserPromptSubmit` and `SessionStart` for one `-p` submission
+     * (ISS-041) and either splice the permitted notes into $history ahead of
+     * the user's line, or refuse to send it.
+     *
+     * Delegates the whole verdict vocabulary to the single dispatch body —
+     * {@see \SugarCraft\Code\Host\TurnController::runTurnHooks()} and its
+     * two readers — so `-p`, the TUI and the host share one definition of
+     * what a hook answer means; the WHY of gate-first ordering, of ASK
+     * failing closed, and of note order lives in those methods' docblocks
+     * and is not restated here. A chain that cannot be built lets the run
+     * proceed unhooked — the same polarity {@see self::fireSessionEnd()}
+     * applies on the way out: failing OPEN is consistent in both directions,
+     * and a broken config file is a launch problem, not a prompt problem.
+     *
+     * @param list<Message> $history       by reference: notes prepend
+     * @param list<array{tool: string, kind: string, reason: string}> $refusals by reference: the deny row lands here
+     *
+     * @return ?int null when the prompt may proceed, otherwise the exit code
+     *   this run must take ({@see self::EXIT_FAILURE}) after emitting its
+     *   document.
+     */
     private static function fireTurnHooks(
         ParsedArgs $args,
         Backend $backend,
@@ -1329,40 +1329,40 @@ final class NonInteractive
     }
 
     /**
- * Report a usage error — the invocation itself is malformed, so nothing
- * ran — and return {@see self::EXIT_CONFIG}.
- *
- * Public because `bin/candy-code` detects two of these BEFORE this class
- * is reached (an unrecognised flag, a `--root` naming no directory) and
- * used to `exit(2)` straight from the binary with an empty stdout — which
- * broke the "`--output-format json` always puts exactly one JSON object on
- * stdout" contract on two of the three exit-2 causes the README lists.
- * Routing them through here rather than hand-rolling a second document in
- * the binary is what keeps the two from drifting: there is one definition
- * of the failure shape, in {@see self::emitErrorDocument}.
- *
- * THAT ARGUMENT USED TO BE STATED WITHOUT AN EXCEPTION, and there is one.
- * WHAT IS TRUE NOW: `bin/candy-code`'s autoload guard DOES hand-roll a
- * second document (E84), because it runs before `vendor/autoload.php` has
- * been found and cannot call this method at all. WHY THE RULE STILL EARNS
- * ITS PLACE: that is the only site in the project where this class is
- * unreachable, so it is the only site where the choice is between a
- * duplicate and an empty pipe. Every OTHER pre-flight check in the binary
- * can reach here and therefore must — a second hand-rolled document
- * anywhere the autoloader is available would be drift with no reason
- * behind it.
- *
- * @param string $message One line, and also the JSON document's
- * `error.message` — WITHOUT the app label. A leading {@see
- * self::ERROR_LABEL} is accepted and stripped here, so callers that
- * still bake it (external usage errors, the pre-F-7 spelling) neither
- * double it on stderr nor leak it into the document: 1021 F-7 made the
- * emitter the label's only owner.
- * @param string|null $hint An extra stderr-only line (e.g. "Try
- * `candy-code --help`…"). Deliberately not part of the document: a
- * machine consumer branches on `error.type`, and the hint is prose
- * aimed at whoever is reading the terminal.
- */
+     * Report a usage error — the invocation itself is malformed, so nothing
+     * ran — and return {@see self::EXIT_CONFIG}.
+     *
+     * Public because `bin/candy-code` detects two of these BEFORE this class
+     * is reached (an unrecognised flag, a `--root` naming no directory) and
+     * used to `exit(2)` straight from the binary with an empty stdout — which
+     * broke the "`--output-format json` always puts exactly one JSON object on
+     * stdout" contract on two of the three exit-2 causes the README lists.
+     * Routing them through here rather than hand-rolling a second document in
+     * the binary is what keeps the two from drifting: there is one definition
+     * of the failure shape, in {@see self::emitErrorDocument()}.
+     *
+     * THAT ARGUMENT USED TO BE STATED WITHOUT AN EXCEPTION, and there is one.
+     * WHAT IS TRUE NOW: `bin/candy-code`'s autoload guard DOES hand-roll a
+     * second document (E84), because it runs before `vendor/autoload.php` has
+     * been found and cannot call this method at all. WHY THE RULE STILL EARNS
+     * ITS PLACE: that is the only site in the project where this class is
+     * unreachable, so it is the only site where the choice is between a
+     * duplicate and an empty pipe. Every OTHER pre-flight check in the binary
+     * can reach here and therefore must — a second hand-rolled document
+     * anywhere the autoloader is available would be drift with no reason
+     * behind it.
+     *
+     * @param string $message One line, and also the JSON document's
+     *   `error.message` — WITHOUT the app label. A leading {@see
+     *   self::ERROR_LABEL} is accepted and stripped here, so callers that
+     *   still bake it (external usage errors, the pre-F-7 spelling) neither
+     *   double it on stderr nor leak it into the document: 1021 F-7 made the
+     *   emitter the label's only owner.
+     * @param string|null $hint An extra stderr-only line (e.g. "Try
+     *   `candy-code --help`…"). Deliberately not part of the document: a
+     *   machine consumer branches on `error.type`, and the hint is prose
+     *   aimed at whoever is reading the terminal.
+     */
     public static function failUsage(string $message, string $outputFormat, ?string $hint = null): int
     {
         $raw = self::unlabel($message);
@@ -1373,21 +1373,21 @@ final class NonInteractive
     }
 
     /**
- * 1021 F-7: the single label every stderr emitter of this class prepends.
- * JSON documents carry NO label — the choke points (failUsage,
- * failJsonSchemaUnsupported, failUnusableProvider) apply it to stderr
- * only, so `error.message` holds one sentence regardless of who composed
- * it.
- */
+     * 1021 F-7: the single label every stderr emitter of this class prepends.
+     * JSON documents carry NO label — the choke points (failUsage,
+     * failJsonSchemaUnsupported, failUnusableProvider) apply it to stderr
+     * only, so `error.message` holds one sentence regardless of who composed
+     * it.
+     */
     private const ERROR_LABEL = 'candy-code: ';
 
     /**
- * Remove a leading {@see self::ERROR_LABEL} if present; leave everything
- * else byte-identical. Tolerates both caller spellings (labeled legacy
- * strings from `bin` and Bootstrap, raw sentences from this file's
- * post-F-7 callers) without double-labeling stderr or shipping the label
- * inside a machine-consumed document.
- */
+     * Remove a leading {@see self::ERROR_LABEL} if present; leave everything
+     * else byte-identical. Tolerates both caller spellings (labeled legacy
+     * strings from `bin` and Bootstrap, raw sentences from this file's
+     * post-F-7 callers) without double-labeling stderr or shipping the label
+     * inside a machine-consumed document.
+     */
     private static function unlabel(string $message): string
     {
         return \str_starts_with($message, self::ERROR_LABEL)
@@ -1396,23 +1396,23 @@ final class NonInteractive
     }
 
     /**
- * Round 2: did the CARRIED history (the rows a resume prepends to this run's
- * $history) end on a tool result the next request has to answer? This is the
- * resume-half of the same position rule the observer above covers live: {@see
- * Runtime::jsonSchemaFor} withholds the schema once a tool-result row is at
- * or after the last tool-call row, so the FIRST request of a resumed run
- * whose transcript ended after a tool result already goes out unconstrained —
- * while this run itself fires no ToolFinished until the answer, so the
- * observer alone would report the schema as silently applied. The rule is
- * read off the engine's own Message DTO rows (toolCalls/toolResults), scanned
- * for the LAST row carrying each; a toolResults row must exist, and the
- * result sitting on the same row as its calls counts as carried (>=),
- * mirroring that the answer to it is still owed. No tool rows at all keeps
- * the answer false. The engine itself is untouched — this only reports its
- * decision.
- *
- * @param list<Message> $history
- */
+     * Round 2: did the CARRIED history (the rows a resume prepends
+     * to this run's $history) end on a tool result the next request has to
+     * answer? This is the resume-half of the same position rule the observer
+     * above covers live: {@see Runtime::jsonSchemaFor()} withholds the schema
+     * once a tool-result row is at or after the last tool-call row, so the
+     * FIRST request of a resumed run whose transcript ended after a tool
+     * result already goes out unconstrained — while this run itself fires no
+     * ToolFinished until the answer, so the observer alone would report the
+     * schema as silently applied. The rule is read off the engine's own
+     * Message DTO rows (toolCalls/toolResults), scanned for the LAST row
+     * carrying each; a toolResults row must exist, and the result sitting on
+     * the same row as its calls counts as carried (>=), mirroring that the
+     * answer to it is still owed. No tool rows at all keeps the answer false.
+     * The engine itself is untouched — this only reports its decision.
+     *
+     * @param list<Message> $history
+     */
     private static function historyCarriesUnansweredToolResult(array $history): bool
     {
         $lastCall = -1;
@@ -1430,50 +1430,50 @@ final class NonInteractive
     }
 
     /**
- * Whether one dispatched request answered WITHOUT its JSON schema riding: either
- * the run just watched a tool result land (the observer the $onEvent closure
- * mutates by reference — see historyCarriesUnansweredToolResult for why that is
- * unseeable once a scope re-seeds the flag), or the request history already ends
- * on a consumed tool round-trip the engine refused the schema for. Both arms say
- * the same thing about the answer: the schema did not constrain it. Named so the
- * batch loop and the single-pass arm state the predicate identically.
- */
+     * Whether one dispatched request answered WITHOUT its JSON schema riding: either
+     * the run just watched a tool result land (the observer the $onEvent closure
+     * mutates by reference — see historyCarriesUnansweredToolResult for why that is
+     * unseeable once a scope re-seeds the flag), or the request history already ends
+     * on a consumed tool round-trip the engine refused the schema for. Both arms say
+     * the same thing about the answer: the schema did not constrain it. Named so the
+     * batch loop and the single-pass arm state the predicate identically.
+     */
     private static function schemaUnappliedFor(bool $observedToolResult, array $requestHistory): bool
     {
         return $observedToolResult || self::historyCarriesUnansweredToolResult($requestHistory);
     }
 
     /**
- * AUT-4: parse `--json-schema`'s raw token at the boundary — inline
- * object if it opens with `{`, otherwise a file to read — and refuse
- * anything that is not a JSON object with a usage error BEFORE a call
- * is billed. G3 (wf-g2g3): the parse now lives in ONE copy at
- * {@see JsonSchemaArgument::decode}, shared with the workflow stage's
- * `outputSchema:` so the same token means the same schema on both
- * surfaces; see that class for the list-refusal and unreadable-file
- * law.
- *
- * @return array<string, mixed>|null
- */
+     * AUT-4: parse `--json-schema`'s raw token at the boundary — inline
+     * object if it opens with `{`, otherwise a file to read — and refuse
+     * anything that is not a JSON object with a usage error BEFORE a call
+     * is billed. G3 (wf-g2g3): the parse now lives in ONE copy at
+     * {@see JsonSchemaArgument::decode()}, shared with the workflow stage's
+     * `outputSchema:` so the same token means the same schema on both
+     * surfaces; see that class for the list-refusal and unreadable-file
+     * law.
+     *
+     * @return array<string, mixed>|null
+     */
     private static function decodeJsonSchema(?string $raw): ?array
     {
         return JsonSchemaArgument::decode($raw);
     }
 
     /**
- * Resolve the RAW `--append-system-prompt` token into the rules text to
- * splice, or null when the flag never appeared. A leading `@` is the file
- * sign. The unreadable-miss check is the law {@see decodeJsonSchema}'s
- * path arm already spells: file_get_contents raises a PHP WARNING on a
- * miss (the suite fails on warnings), so is_file/is_readable lead and a
- * TOCTOU loss still lands on the same honest refusal via the false arm.
- * The bound is {@see
- * \SugarCraft\Code\Context\InstructionFileLoader::MAX_DOCUMENT_BYTES} —
- * the ceiling one instruction document already carries, because this
- * section IS one (the MAX_IMPORT_BYTES borrowing precedent). Nothing is
- * truncated into the prompt and nothing is silently dropped: an unusable
- * value throws, and run turns the throw into its usage refusal.
- */
+     * Resolve the RAW `--append-system-prompt` token into the rules
+     * text to splice, or null when the flag never appeared. A leading `@` is
+     * the file sign. The unreadable-miss check is the law {@see
+     * decodeJsonSchema()}'s path arm already spells: file_get_contents()
+     * raises a PHP WARNING on a miss (the suite fails on warnings), so
+     * is_file()/is_readable() lead and a TOCTOU loss still lands on the same
+     * honest refusal via the false arm. The bound is
+     * {@see \SugarCraft\Code\Context\InstructionFileLoader::MAX_DOCUMENT_BYTES}
+     * — the ceiling one instruction document already carries, because this
+     * section IS one (the MAX_IMPORT_BYTES borrowing precedent). Nothing is
+     * truncated into the prompt and nothing is silently dropped: an unusable
+     * value throws, and run() turns the throw into its usage refusal.
+     */
     private static function decodeAppendSystemPrompt(?string $raw): ?string
     {
         if ($raw === null) {
@@ -1514,15 +1514,15 @@ final class NonInteractive
     }
 
     /**
- * AUT-4 refusal: the operator asked for a JSON-Schema-constrained answer
- * the selected provider provably cannot produce. Refused BEFORE the
- * first billed call, on the `failUsage` shape — one stderr line, the
- * typed document on stdout when the format prints documents, exit 2.
- *
- * @param string|null $provider The provider's name, or null when the
- * injected backend is no engine at all
- * (a host wiring its own Backend).
- */
+     * AUT-4 refusal: the operator asked for a JSON-Schema-constrained answer
+     * the selected provider provably cannot produce. Refused BEFORE the
+     * first billed call, on the `failUsage()` shape — one stderr line, the
+     * typed document on stdout when the format prints documents, exit 2.
+     *
+     * @param string|null $provider The provider's name, or null when the
+     *                              injected backend is no engine at all
+     *                              (a host wiring its own Backend).
+     */
     private static function failJsonSchemaUnsupported(?string $provider, string $outputFormat): int
     {
         $message = Lang::t(
@@ -1538,38 +1538,38 @@ final class NonInteractive
     }
 
     /**
- * Report an explicitly selected provider that could not be constructed,
- * and refuse to answer (Phase 0 item 10).
- *
- * This is the asymmetry the item exists to create. {@see
- * Bootstrap::backend} — which the interactive TUI still reaches through
- * {@see Bootstrap::app} — catches this same throw, warns, and hands back
- * a working offline backend, because refusing to open the editor over a
- * missing API key would be a worse experience than an offline session a
- * developer can still browse files and run `/help` in. A one-shot run has
- * no such consolation: its entire observable output is one string on
- * stdout and one exit code, and a canned Echo sentence at exit 0 is
- * indistinguishable from a real answer to the CI job consuming it.
- *
- * The provider name is named in the message because the whole failure is
- * "you asked for X and X is unusable" — and the remediation line names the
- * SOURCE, because {@see Bootstrap::selectedProviderName} has two of them
- * and they are fixed in completely different places. Telling an operator
- * to "unset CANDY_CODE_PROVIDER" when the name actually came from a
- * persisted Ctrl+P "Switch model" choice sends them looking for a variable
- * nothing ever set; the config file is named instead, since that is the
- * file they have to edit. The branch mirrors
- * {@see Bootstrap::selectedProviderName}'s own precedence: a non-empty
- * `$CANDY_CODE_PROVIDER` wins, so if it is set it IS the source.
- *
- * Note this also refuses the `$CANDY_CODE_BACKEND_CMD` /
- * `$CANDY_CODE_BACKEND_CMD_STREAM` tiers that {@see
- * Bootstrap::backend} would drop to next when BOTH are set. Substituting
- * a shell-out for a requested provider is a smaller lie than substituting
- * Echo, but it is the same lie: the caller reads one string and cannot see
- * which backend produced it. Clearing the selection selects the command
- * backend deliberately, which is what the message says.
- */
+     * Report an explicitly selected provider that could not be constructed,
+     * and refuse to answer (Phase 0 item 10).
+     *
+     * This is the asymmetry the item exists to create. {@see
+     * Bootstrap::backend()} — which the interactive TUI still reaches through
+     * {@see Bootstrap::app()} — catches this same throw, warns, and hands back
+     * a working offline backend, because refusing to open the editor over a
+     * missing API key would be a worse experience than an offline session a
+     * developer can still browse files and run `/help` in. A one-shot run has
+     * no such consolation: its entire observable output is one string on
+     * stdout and one exit code, and a canned Echo sentence at exit 0 is
+     * indistinguishable from a real answer to the CI job consuming it.
+     *
+     * The provider name is named in the message because the whole failure is
+     * "you asked for X and X is unusable" — and the remediation line names the
+     * SOURCE, because {@see Bootstrap::selectedProviderName()} has two of them
+     * and they are fixed in completely different places. Telling an operator
+     * to "unset CANDY_CODE_PROVIDER" when the name actually came from a
+     * persisted Ctrl+P "Switch model" choice sends them looking for a variable
+     * nothing ever set; the config file is named instead, since that is the
+     * file they have to edit. The branch mirrors
+     * {@see Bootstrap::selectedProviderName()}'s own precedence: a non-empty
+     * `$CANDY_CODE_PROVIDER` wins, so if it is set it IS the source.
+     *
+     * Note this also refuses the `$CANDY_CODE_BACKEND_CMD` /
+     * `$CANDY_CODE_BACKEND_CMD_STREAM` tiers that {@see
+     * Bootstrap::backend()} would drop to next when BOTH are set. Substituting
+     * a shell-out for a requested provider is a smaller lie than substituting
+     * Echo, but it is the same lie: the caller reads one string and cannot see
+     * which backend produced it. Clearing the selection selects the command
+     * backend deliberately, which is what the message says.
+     */
     private static function failUnusableProvider(string $providerName, \Throwable $e, string $outputFormat): int
     {
         $fromEnv = \getenv('CANDY_CODE_PROVIDER');
@@ -1599,37 +1599,37 @@ final class NonInteractive
     }
 
     /**
- * Say on stderr that this run has no provider at all and the reply below
- * came from the offline {@see \SugarCraft\Code\Providers\EchoProvider}.
- *
- * Not an error, and deliberately not fatal: with nothing configured
- * nothing was substituted for anything, `candy-code -p "hi"` with zero
- * config is the documented zero-network smoke test, and turning "no
- * config" into a crash would make the offline provider unreachable from
- * the one-shot path entirely rather than merely un-substitutable. But the
- * CI caller who simply forgot to export `$CANDY_CODE_PROVIDER` hits the
- * same "plausible canned sentence" trap as the misconfigured one, so the
- * run says so out loud on the stream that is not the result.
- *
- * Silent when either shell-out tier is what got selected
- * (`$CANDY_CODE_BACKEND_CMD` or `$CANDY_CODE_BACKEND_CMD_STREAM`): that IS
- * an explicit backend choice, and it really did run. The condition asks
- * {@see Bootstrap::selectedProviderLabel} rather than reading env vars
- * here, so a tier added to {@see Bootstrap::backend} cannot leave this
- * notice claiming nothing was configured on a run that configured
- * something — which is what a second copy of the list would have done.
- *
- * DECISION STAMP (E78c, round 62): the raw `fwrite(STDERR, …)` is the
- * INTENTIONAL route, not an unmigrated one. The launch-notice seam cannot
- * reach this path by design — `Bootstrap::launchNotices` is read only by
- * `Bootstrap::chat`/`app`, which are TUI entries; a one-shot run has no
- * alt-screen, no transcript for a row to survive into, and no later paint
- * that could swallow the line, so stderr IS the user-facing channel and it is
- * still the stream that is not the result under `--output-format json`.
- * Plumbing the notice into the model's prompt for symmetry with the TUI was
- * considered and declined: nothing is dropped where the user sees neither,
- * and the process exits after the answer. Recorded on the NO-FIX ledger.
- */
+     * Say on stderr that this run has no provider at all and the reply below
+     * came from the offline {@see \SugarCraft\Code\Providers\EchoProvider}.
+     *
+     * Not an error, and deliberately not fatal: with nothing configured
+     * nothing was substituted for anything, `candy-code -p "hi"` with zero
+     * config is the documented zero-network smoke test, and turning "no
+     * config" into a crash would make the offline provider unreachable from
+     * the one-shot path entirely rather than merely un-substitutable. But the
+     * CI caller who simply forgot to export `$CANDY_CODE_PROVIDER` hits the
+     * same "plausible canned sentence" trap as the misconfigured one, so the
+     * run says so out loud on the stream that is not the result.
+     *
+     * Silent when either shell-out tier is what got selected
+     * (`$CANDY_CODE_BACKEND_CMD` or `$CANDY_CODE_BACKEND_CMD_STREAM`): that IS
+     * an explicit backend choice, and it really did run. The condition asks
+     * {@see Bootstrap::selectedProviderLabel()} rather than reading env vars
+     * here, so a tier added to {@see Bootstrap::backend()} cannot leave this
+     * notice claiming nothing was configured on a run that configured
+     * something — which is what a second copy of the list would have done.
+     *
+     * DECISION STAMP (E78c, round 62): the raw `fwrite(STDERR, …)` is the
+     * INTENTIONAL route, not an unmigrated one. The launch-notice seam cannot
+     * reach this path by design — `Bootstrap::launchNotices()` is read only by
+     * `Bootstrap::chat()`/`app()`, which are TUI entries; a one-shot run has no
+     * alt-screen, no transcript for a row to survive into, and no later paint
+     * that could swallow the line, so stderr IS the user-facing channel and it is
+     * still the stream that is not the result under `--output-format json`.
+     * Plumbing the notice into the model's prompt for symmetry with the TUI was
+     * considered and declined: nothing is dropped where the user sees neither,
+     * and the process exits after the answer. Recorded on the NO-FIX ledger.
+     */
     private static function noticeOfflineDefault(): void
     {
         if (Bootstrap::selectedProviderLabel()[0] !== 'echo') {
@@ -1640,166 +1640,166 @@ final class NonInteractive
     }
 
     /**
- * Write the machine-readable failure document, for `--output-format json`
- * only.
- *
- * Every failure branch above already writes a human line to stderr, which
- * is the whole story for `--output-format text`. It is NOT the whole story
- * for JSON: a caller running `candy-code -p... --output-format json | jq
- * -r.result` reads stdout and nothing else, and on every failure path
- * stdout used to be completely empty — so `jq` failed on an unexpected EOF
- * and the caller learned nothing beyond "something went wrong somewhere in
- * the pipeline". Emitting a document keeps the contract "if you asked for
- * JSON, stdout is always one JSON object" true on both outcomes.
- *
- * `result` is present and null rather than omitted so a consumer reading
- * only `.result` keeps working; `error.type` is the field to branch on.
- *
- * `error.type` is NOT the exit code by another name — the earlier claim
- * that it "mirrors" it was wrong, because `usage` reaches this method from
- * two different places. Each type does determine exactly one exit code,
- * but the mapping is many-to-one:
- *
- * `usage` -> {@see self::EXIT_CONFIG} (2), from the
- * no-prompt branch here and from
- * `bin/candy-code`'s pre-flight checks via
- * {@see self::failUsage}
- * `provider_configuration`-> {@see self::EXIT_CONFIG} (2)
- * `backend` -> {@see self::EXIT_FAILURE} (1)
- * `encoding` -> {@see self::EXIT_FAILURE} (1)
- * `hook` -> {@see self::EXIT_FAILURE} (1) — a turn
- * hook denied (or unansuably asked about)
- * the prompt, so it was never sent (ISS-041)
- *
- * A consumer that kept the exit code and wants to know WHICH kind of 2 it
- * got is exactly who `type` is for.
- *
- * ## `refusals`, and why it is OPTIONAL ON THIS DOCUMENT (E173)
- *
- * Every other key in THIS document is unconditional. `refusals` is
- * emitted here only when the run actually blocked a tool call, and that
- * asymmetry is a decision with two measurements behind it rather than a
- * shortcut. The SUCCESS document no longer shares the asymmetry: since
- * the ruling recorded further down this section, `format` carries the
- * key on every run. This method's conditionality stands on the FIRST
- * measurement, and that measurement reaches this method alone.
- *
- * FIRST — AND THIS REASON REACHES THIS METHOD'S DOCUMENT ONLY, which the
- * paragraph did not say when it landed and which is the whole of what
- * makes it a measurement rather than an appeal. THE ERROR DOCUMENT WITH NO
- * REFUSALS HAS TO STAY BYTE-IDENTICAL TO THE ONE THIS PACKAGE ALREADY
- * SHIPS, because a second party is compared against it key-for-key.
- * {@see \SugarCraft\Code\Tests\Integration\BinCandyCodeAutoloadGuardTest::testTheGuardsDocumentHasTheSameShapeAsNonInteractives}
- * asserts `array_keys` equality between this method's document and the
- * one `bin/candy-code`'s autoload guard hand-rolls — and that guard runs
- * BEFORE `vendor/autoload.php` has been found, in a process where no tool
- * could ever have run, so it can never grow the key. An unconditional
- * `refusals` would therefore have to be added to a hand-rolled literal in
- * the binary purely to satisfy a comparison, which is the drift that
- * comparison exists to prevent.
- *
- * WHAT THAT TEST DOES NOT CONSTRAIN, stated because {@see self::format}
- * used to redirect a reader here for the SUCCESS document's shape too, and
- * this paragraph does not answer for it: that test drives
- * {@see self::failUsage}, so it compares this method's ERROR document and
- * never `format`'s. MEASURED on PHP 8.3.6 at round 47 by making the key
- * unconditional in each place separately, full-suite scope both times —
- * unconditional here reds that test, and unconditional in `format` reds
- * exactly one test, {@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest::testATurnThatRefusesNothingEmitsTheStableKeySet}
- * (the same test, under the name it has held since the reversal below),
- * with the autoload guard staying green. The success document's shape was
- * held by that one test and by nothing external. It was held for the SAME
- * reason — a consumer of `{"result": …}` should not have to learn a new
- * key to keep working — but that was this package's own promise, not a
- * constraint imposed from outside it, and conflating the two is how a
- * justification stops being checkable.
- *
- * THE SELF-IMPOSED HALF WAS REVERSED ON 2026-11-06 (owner ruling, lane
- * wf-s5, phlix-eval S5): a machine consumer branches on data, not on
- * presence, so the STABLE shape won — `format` now writes the key on
- * every success document, `[]` when the turn refused nothing. The test
- * named above pins the new promise: the zero-refusal success document
- * carries exactly `schema`, `result`, `refusals`, the last an empty
- * array. What the ruling did NOT touch is THIS method's conditionality:
- * the external FIRST measurement reaches the error document and it
- * alone, so a run that threw without refusing still emits the
- * byte-identical guard-legacy shape.
- *
- * SECOND, IT RIDES ON THE ERROR DOCUMENT AS WELL AS THE ANSWER, because a
- * turn can refuse a tool call and then throw. Attaching it only to
- * {@see self::format}'s success document would lose the refusals of
- * exactly the runs whose consumer has least other information — which is
- * the shape of the gap E173 recorded in the first place.
- *
- * WHAT IT IS NOT: it is not a list of tool calls that FAILED. A tool that
- * ran and returned an error is a result, and it is the model's business —
- * it saw the error and answered around it. A refusal is a call the run
- * stopped, which the model also saw, and which the OPERATOR could not
- * see at all from stdout. {@see self::refusalFrom} draws that line, and
- * draws it with the roster the TUI renderer already uses.
- *
- * FIVE MORE TYPES EXIST THAT THIS METHOD NEVER EMITS, and this table used
- * to name one of them and call it the only one.
- *
- * WHAT IT SAID. That `installation` was "the one type this method never
- * emits". WHAT IS TRUE NOW. It is one of five. WHY THE ENTRY STILL EARNS
- * ITS PLACE. `installation` is the only one that is a DUPLICATE of this
- * shape rather than another caller of it, which is why it is the one with
- * a justification below; the other four are ordinary callers that happen
- * not to route through this method. The count was the wrong thing to
- * lean on, not the distinction.
- *
- * `installation` -> {@see self::EXIT_CONFIG} (2), hand-rolled by
- * `bin/candy-code`'s autoload guard — see below
- * `not-found` -> {@see self::EXIT_FAILURE} (1), from
- * `candy-code session delete <id>` on an id the
- * store does not hold
- * `mcp-config` -> {@see self::EXIT_FAILURE} (1), from
- * `candy-code mcp list` on a trusted
- * `.mcp.json` that could not be read or decoded
- * `import-refused` -> {@see self::EXIT_FAILURE} (1), from
- * `candy-code session import` when the
- * {@see \SugarCraft\Code\Session\SessionImporter}
- * refuses the transcript (unreadable bytes, an
- * unparsable shape, a source shrinking under
- * its own ledger)
- * `lsp-install` -> {@see self::EXIT_FAILURE} (1), from
- * `candy-code lsp install` when the probe
- * produces no server
- *
- * The last four are {@see Subcommands}', built through its own
- * `emitDocument` over {@see self::encodeDocument} — the same shape and
- * the same flags, a different caller. They are listed here because this
- * doc-block is the closest thing the source has to an index of the contract,
- * and an index that lists six of eleven sends a reader looking in the wrong
- * file. {@see \SugarCraft\Code\Tests\Config\ReadmeJsonErrorContractDriftTest}
- * derives the full set from `src/` and `bin/` and reds if this list or
- * README.md falls behind it again.
- *
- * `installation` IS EMITTED BY `bin/candy-code`'s AUTOLOAD GUARD, hand-rolled
- * there rather than routed here, and the duplication is deliberate: that
- * branch fires when `vendor/autoload.php` was not found, so THIS CLASS
- * CANNOT BE LOADED at that point in the boot. `json_encode` is core and
- * needs no autoloader, which is why the guard can still honour the contract
- * (E84) — the shape's OWNER is unreachable there, the shape is not. The two
- * are kept from drifting by
- * {@see \SugarCraft\Code\Tests\Integration\BinCandyCodeAutoloadGuardTest},
- * which asserts them key-for-key against each other; change the keys here
- * and that test reds until the guard is changed to match.
- *
- * THE KEY COMPARISON CANNOT SEE AN ENCODE FLAG, and this doc-block used to
- * claim it could ("change the keys OR THE FLAGS here"). It cannot: that test
- * `json_decode`s both documents, so the flags are gone by the time it
- * looks, and the guard's only payload is an ASCII literal with no slash and
- * no non-ASCII byte, so its flag set has no observable effect on any output
- * in the suite. Round 43's review dropped
- * `JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE` from the guard, and
- * separately from {@see self::encodeDocument}, and the suite stayed green
- * both times. The flags are pinned by SOURCE instead — that test compares
- * the two `json_encode` flag expressions token-for-token, with
- * `JSON_THROW_ON_ERROR` expected on this side only (the guard has no
- * exception handler and tests the `string|false` return directly).
- */
+     * Write the machine-readable failure document, for `--output-format json`
+     * only.
+     *
+     * Every failure branch above already writes a human line to stderr, which
+     * is the whole story for `--output-format text`. It is NOT the whole story
+     * for JSON: a caller running `candy-code -p ... --output-format json | jq
+     * -r .result` reads stdout and nothing else, and on every failure path
+     * stdout used to be completely empty — so `jq` failed on an unexpected EOF
+     * and the caller learned nothing beyond "something went wrong somewhere in
+     * the pipeline". Emitting a document keeps the contract "if you asked for
+     * JSON, stdout is always one JSON object" true on both outcomes.
+     *
+     * `result` is present and null rather than omitted so a consumer reading
+     * only `.result` keeps working; `error.type` is the field to branch on.
+     *
+     * `error.type` is NOT the exit code by another name — the earlier claim
+     * that it "mirrors" it was wrong, because `usage` reaches this method from
+     * two different places. Each type does determine exactly one exit code,
+     * but the mapping is many-to-one:
+     *
+     *   `usage`                 -> {@see self::EXIT_CONFIG} (2), from the
+     *                              no-prompt branch here and from
+     *                              `bin/candy-code`'s pre-flight checks via
+     *                              {@see self::failUsage()}
+     *   `provider_configuration`-> {@see self::EXIT_CONFIG} (2)
+     *   `backend`               -> {@see self::EXIT_FAILURE} (1)
+     *   `encoding`              -> {@see self::EXIT_FAILURE} (1)
+     *   `hook`                  -> {@see self::EXIT_FAILURE} (1) — a turn
+     *                              hook denied (or unansuably asked about)
+     *                              the prompt, so it was never sent (ISS-041)
+     *
+     * A consumer that kept the exit code and wants to know WHICH kind of 2 it
+     * got is exactly who `type` is for.
+     *
+     * ## `refusals`, and why it is OPTIONAL ON THIS DOCUMENT (E173)
+     *
+     * Every other key in THIS document is unconditional. `refusals` is
+     * emitted here only when the run actually blocked a tool call, and that
+     * asymmetry is a decision with two measurements behind it rather than a
+     * shortcut. The SUCCESS document no longer shares the asymmetry: since
+     * the ruling recorded further down this section, `format()` carries the
+     * key on every run. This method's conditionality stands on the FIRST
+     * measurement, and that measurement reaches this method alone.
+     *
+     * FIRST — AND THIS REASON REACHES THIS METHOD'S DOCUMENT ONLY, which the
+     * paragraph did not say when it landed and which is the whole of what
+     * makes it a measurement rather than an appeal. THE ERROR DOCUMENT WITH NO
+     * REFUSALS HAS TO STAY BYTE-IDENTICAL TO THE ONE THIS PACKAGE ALREADY
+     * SHIPS, because a second party is compared against it key-for-key.
+     * {@see \SugarCraft\Code\Tests\Integration\BinCandyCodeAutoloadGuardTest::testTheGuardsDocumentHasTheSameShapeAsNonInteractives()}
+     * asserts `array_keys()` equality between this method's document and the
+     * one `bin/candy-code`'s autoload guard hand-rolls — and that guard runs
+     * BEFORE `vendor/autoload.php` has been found, in a process where no tool
+     * could ever have run, so it can never grow the key. An unconditional
+     * `refusals` would therefore have to be added to a hand-rolled literal in
+     * the binary purely to satisfy a comparison, which is the drift that
+     * comparison exists to prevent.
+     *
+     * WHAT THAT TEST DOES NOT CONSTRAIN, stated because {@see self::format()}
+     * used to redirect a reader here for the SUCCESS document's shape too, and
+     * this paragraph does not answer for it: that test drives
+     * {@see self::failUsage()}, so it compares this method's ERROR document and
+     * never `format()`'s. MEASURED on PHP 8.3.6 at round 47 by making the key
+     * unconditional in each place separately, full-suite scope both times —
+     * unconditional here reds that test, and unconditional in `format()` reds
+     * exactly one test, {@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest::testATurnThatRefusesNothingEmitsTheStableKeySet()}
+     * (the same test, under the name it has held since the reversal below),
+     * with the autoload guard staying green. The success document's shape was
+     * held by that one test and by nothing external. It was held for the SAME
+     * reason — a consumer of `{"result": …}` should not have to learn a new
+     * key to keep working — but that was this package's own promise, not a
+     * constraint imposed from outside it, and conflating the two is how a
+     * justification stops being checkable.
+     *
+     * THE SELF-IMPOSED HALF WAS REVERSED ON 2026-11-06 (owner ruling, lane
+     * wf-s5, phlix-eval S5): a machine consumer branches on data, not on
+     * presence, so the STABLE shape won — `format()` now writes the key on
+     * every success document, `[]` when the turn refused nothing. The test
+     * named above pins the new promise: the zero-refusal success document
+     * carries exactly `schema`, `result`, `refusals`, the last an empty
+     * array. What the ruling did NOT touch is THIS method's conditionality:
+     * the external FIRST measurement reaches the error document and it
+     * alone, so a run that threw without refusing still emits the
+     * byte-identical guard-legacy shape.
+     *
+     * SECOND, IT RIDES ON THE ERROR DOCUMENT AS WELL AS THE ANSWER, because a
+     * turn can refuse a tool call and then throw. Attaching it only to
+     * {@see self::format()}'s success document would lose the refusals of
+     * exactly the runs whose consumer has least other information — which is
+     * the shape of the gap E173 recorded in the first place.
+     *
+     * WHAT IT IS NOT: it is not a list of tool calls that FAILED. A tool that
+     * ran and returned an error is a result, and it is the model's business —
+     * it saw the error and answered around it. A refusal is a call the run
+     * stopped, which the model also saw, and which the OPERATOR could not
+     * see at all from stdout. {@see self::refusalFrom()} draws that line, and
+     * draws it with the roster the TUI renderer already uses.
+     *
+     * FIVE MORE TYPES EXIST THAT THIS METHOD NEVER EMITS, and this table used
+     * to name one of them and call it the only one.
+     *
+     *   WHAT IT SAID. That `installation` was "the one type this method never
+     *   emits". WHAT IS TRUE NOW. It is one of five. WHY THE ENTRY STILL EARNS
+     *   ITS PLACE. `installation` is the only one that is a DUPLICATE of this
+     *   shape rather than another caller of it, which is why it is the one with
+     *   a justification below; the other four are ordinary callers that happen
+     *   not to route through this method. The count was the wrong thing to
+     *   lean on, not the distinction.
+     *
+     *   `installation`          -> {@see self::EXIT_CONFIG} (2), hand-rolled by
+     *                              `bin/candy-code`'s autoload guard — see below
+     *   `not-found`             -> {@see self::EXIT_FAILURE} (1), from
+     *                              `candy-code session delete <id>` on an id the
+     *                              store does not hold
+     *   `mcp-config`            -> {@see self::EXIT_FAILURE} (1), from
+     *                              `candy-code mcp list` on a trusted
+     *                              `.mcp.json` that could not be read or decoded
+     *   `import-refused`        -> {@see self::EXIT_FAILURE} (1), from
+     *                              `candy-code session import` when the
+     *                              {@see \SugarCraft\Code\Session\SessionImporter}
+     *                              refuses the transcript (unreadable bytes, an
+     *                              unparsable shape, a source shrinking under
+     *                              its own ledger)
+     *   `lsp-install`           -> {@see self::EXIT_FAILURE} (1), from
+     *                              `candy-code lsp install` when the probe
+     *                              produces no server
+     *
+     * The last four are {@see Subcommands}', built through its own
+     * `emitDocument()` over {@see self::encodeDocument()} — the same shape and
+     * the same flags, a different caller. They are listed here because this
+     * doc-block is the closest thing the source has to an index of the contract,
+     * and an index that lists six of eleven sends a reader looking in the wrong
+     * file. {@see \SugarCraft\Code\Tests\Config\ReadmeJsonErrorContractDriftTest}
+     * derives the full set from `src/` and `bin/` and reds if this list or
+     * README.md falls behind it again.
+     *
+     * `installation` IS EMITTED BY `bin/candy-code`'s AUTOLOAD GUARD, hand-rolled
+     * there rather than routed here, and the duplication is deliberate: that
+     * branch fires when `vendor/autoload.php` was not found, so THIS CLASS
+     * CANNOT BE LOADED at that point in the boot. `json_encode()` is core and
+     * needs no autoloader, which is why the guard can still honour the contract
+     * (E84) — the shape's OWNER is unreachable there, the shape is not. The two
+     * are kept from drifting by
+     * {@see \SugarCraft\Code\Tests\Integration\BinCandyCodeAutoloadGuardTest},
+     * which asserts them key-for-key against each other; change the keys here
+     * and that test reds until the guard is changed to match.
+     *
+     * THE KEY COMPARISON CANNOT SEE AN ENCODE FLAG, and this doc-block used to
+     * claim it could ("change the keys OR THE FLAGS here"). It cannot: that test
+     * `json_decode()`s both documents, so the flags are gone by the time it
+     * looks, and the guard's only payload is an ASCII literal with no slash and
+     * no non-ASCII byte, so its flag set has no observable effect on any output
+     * in the suite. Round 43's review dropped
+     * `JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE` from the guard, and
+     * separately from {@see self::encodeDocument()}, and the suite stayed green
+     * both times. The flags are pinned by SOURCE instead — that test compares
+     * the two `json_encode()` flag expressions token-for-token, with
+     * `JSON_THROW_ON_ERROR` expected on this side only (the guard has no
+     * exception handler and tests the `string|false` return directly).
+     */
     private static function emitErrorDocument(
         string $outputFormat,
         string $type,
@@ -1862,49 +1862,49 @@ final class NonInteractive
     }
 
     /**
- * Encode one contract document.
- *
- * WHY the flags, and why this is not an inline `json_encode` any more:
- * `json_encode` returns `false` — not a partial string — on a single
- * invalid UTF-8 byte, and `(string) false` is `''`, so the JSON contract
- * broke in precisely the case it exists to cover. A provider exception
- * quoting a response body (Guzzle embeds body excerpts, and a 500 from a
- * proxy is routinely not UTF-8) put a bare newline on stdout at exit 1 and
- * `jq` died on a syntax error — the empty pipe, from the code written to
- * prevent it. `JSON_INVALID_UTF8_SUBSTITUTE` replaces those bytes with
- * U+FFFD so a document is always produced, and `JSON_THROW_ON_ERROR` makes
- * any other failure loud at the call site rather than silently empty.
- *
- * PUBLIC because {@see Subcommands} emits contract documents of its own
- * (`candy-code models --output-format json`, `doctor`, `session list`) and
- * has to produce the SAME shape with the SAME flags. A second
- * `json_encode` over there would be a second definition of the document —
- * exactly the drift {@see failUsage} routes through
- * {@see emitErrorDocument} to avoid — and it would re-open the
- * invalid-UTF-8 hole described above for every session name and MCP command
- * string, which are bytes this package does not control.
- *
- * THE INVISIBILITY POST-PASS. `JSON_UNESCAPED_UNICODE` is
- * what keeps CJK and emoji grep-able on the consumer side; it is also what
- * lets DEL (U+007F), the whole C1 range (U+0080-U+009F — `json_encode`
- * escapes C0 only) and every Unicode Cf format character — the bidi
- * overrides U+202A-U+202E and U+2066-U+2069, the zero-widths
- * U+200B-U+200F, soft hyphen U+00AD, Arabic letter mark U+061C, the BOM
- * U+FEFF, the astral tag characters — reach a consumer's terminal raw,
- * carried by provider answers, file paths and session names: bytes this
- * package does not control. After encoding they are rewritten as
- * `\uXXXX` (astral code points as their surrogate pair). The sweep is safe
- * over the whole encoded string because `json_encode` emits those code
- * points only inside strings, never as structure, and
- * `JSON_INVALID_UTF8_SUBSTITUTE` has already made every byte valid UTF-8;
- * decoding the swept document is identical to decoding the unswept one.
- * The TUI half of this line has been drawn since ISS-100 by
- * `Message::escapeInvisible`; this is the machine-readable half.
- *
- * @param array<string, mixed> $document
- *
- * @throws \JsonException
- */
+     * Encode one contract document.
+     *
+     * WHY the flags, and why this is not an inline `json_encode()` any more:
+     * `json_encode()` returns `false` — not a partial string — on a single
+     * invalid UTF-8 byte, and `(string) false` is `''`, so the JSON contract
+     * broke in precisely the case it exists to cover. A provider exception
+     * quoting a response body (Guzzle embeds body excerpts, and a 500 from a
+     * proxy is routinely not UTF-8) put a bare newline on stdout at exit 1 and
+     * `jq` died on a syntax error — the empty pipe, from the code written to
+     * prevent it. `JSON_INVALID_UTF8_SUBSTITUTE` replaces those bytes with
+     * U+FFFD so a document is always produced, and `JSON_THROW_ON_ERROR` makes
+     * any other failure loud at the call site rather than silently empty.
+     *
+     * PUBLIC because {@see Subcommands} emits contract documents of its own
+     * (`candy-code models --output-format json`, `doctor`, `session list`) and
+     * has to produce the SAME shape with the SAME flags. A second
+     * `json_encode()` over there would be a second definition of the document —
+     * exactly the drift {@see failUsage()} routes through
+     * {@see emitErrorDocument()} to avoid — and it would re-open the
+     * invalid-UTF-8 hole described above for every session name and MCP command
+     * string, which are bytes this package does not control.
+     *
+     * THE INVISIBILITY POST-PASS. `JSON_UNESCAPED_UNICODE` is
+     * what keeps CJK and emoji grep-able on the consumer side; it is also what
+     * lets DEL (U+007F), the whole C1 range (U+0080-U+009F — `json_encode()`
+     * escapes C0 only) and every Unicode Cf format character — the bidi
+     * overrides U+202A-U+202E and U+2066-U+2069, the zero-widths
+     * U+200B-U+200F, soft hyphen U+00AD, Arabic letter mark U+061C, the BOM
+     * U+FEFF, the astral tag characters — reach a consumer's terminal raw,
+     * carried by provider answers, file paths and session names: bytes this
+     * package does not control. After encoding they are rewritten as
+     * `\uXXXX` (astral code points as their surrogate pair). The sweep is safe
+     * over the whole encoded string because `json_encode()` emits those code
+     * points only inside strings, never as structure, and
+     * `JSON_INVALID_UTF8_SUBSTITUTE` has already made every byte valid UTF-8;
+     * decoding the swept document is identical to decoding the unswept one.
+     * The TUI half of this line has been drawn since ISS-100 by
+     * `Message::escapeInvisible()`; this is the machine-readable half.
+     *
+     * @param array<string, mixed> $document
+     *
+     * @throws \JsonException
+     */
     public static function encodeDocument(array $document): string
     {
         $json = \json_encode(
@@ -1946,32 +1946,32 @@ final class NonInteractive
     }
 
     /**
- * Build the one-shot conversation history: piped stdin context (if
- * any) followed by the CLI prompt, collapsed into a single user turn —
- * mirrors Claude Code's `cat file | claude -p '...'` contract, where
- * stdin is context prepended to the prompt rather than a separate
- * message.
- *
- * @param string|null $mentionRoot Where the prompt's `@` mentions
- * resolve; null resolves none.
- * @param list<string>|null $mentionNotices Set to the mention notices
- * ({@see FileMentions::resolve}, {@see ContextMentions::resolve})
- * for the caller to show.
- * @param ContextMentions|null $contextMentions The keyword resolver
- * (`@diff`, `@session:<id>`, `@https://…`, roadmap 5.8); null builds a
- * bare one over $mentionRoot, which has no session store and applies no
- * permission rule to a URL.
- * @param SkillRegistry|null $skillRegistry The registry the launch's
- * backend was built with (C-WEB-2.c). With one, a typed
- * `/skill-name args` prompt is rewritten to the `$skill-name args`
- * mention spelling — the TUI's {@see
- * \SugarCraft\Code\Skills\SkillSlashInvocation} rule — and every `$name`
- * mention in the typed prompt attaches that skill for this turn only,
- * exactly as {@see \SugarCraft\Code\Host\TurnController::userTurnMessage}
- * does for an interactive turn. Null keeps the pre-C-WEB-2.c behaviour
- * byte-identical: no rewrite, no `$` scan.
- * @return list<Message>
- */
+     * Build the one-shot conversation history: piped stdin context (if
+     * any) followed by the CLI prompt, collapsed into a single user turn —
+     * mirrors Claude Code's `cat file | claude -p '...'` contract, where
+     * stdin is context prepended to the prompt rather than a separate
+     * message.
+     *
+     * @param string|null $mentionRoot Where the prompt's `@` mentions
+     *   resolve; null resolves none.
+     * @param list<string>|null $mentionNotices Set to the mention notices
+     *   ({@see FileMentions::resolve()}, {@see ContextMentions::resolve()})
+     *   for the caller to show.
+     * @param ContextMentions|null $contextMentions The keyword resolver
+     *   (`@diff`, `@session:<id>`, `@https://…`, roadmap 5.8); null builds a
+     *   bare one over $mentionRoot, which has no session store and applies no
+     *   permission rule to a URL.
+     * @param SkillRegistry|null $skillRegistry The registry the launch's
+     *   backend was built with (C-WEB-2.c). With one, a typed
+     *   `/skill-name args` prompt is rewritten to the `$skill-name args`
+     *   mention spelling — the TUI's {@see
+     *   \SugarCraft\Code\Skills\SkillSlashInvocation} rule — and every `$name`
+     *   mention in the typed prompt attaches that skill for this turn only,
+     *   exactly as {@see \SugarCraft\Code\Host\TurnController::userTurnMessage()}
+     *   does for an interactive turn. Null keeps the pre-C-WEB-2.c behaviour
+     *   byte-identical: no rewrite, no `$` scan.
+     * @return list<Message>
+     */
     public static function historyFrom(
         string $prompt,
         ?string $stdinContext,
@@ -2028,17 +2028,17 @@ final class NonInteractive
     }
 
     /**
- * The `@agent:<name>` answerer for the headless route (GAP-AGT-20): the
- * launch's roster, built by the same {@see Bootstrap::agentManager}
- * the TUI and the worker pools build from. Lazy — a prompt without an
- * `@agent:` mention never pays for it — and memoized per construction,
- * so five named agents still build it once. A root that cannot build a
- * manager at all throws inside the answerer and {@see
- * \SugarCraft\Code\Attachments\ContextMentions}'s agent leg treats it as
- * "not in the roster": the notice, never a crash.
- *
- * @return \Closure(string): bool
- */
+     * The `@agent:<name>` answerer for the headless route: the
+     * launch's roster, built by the same {@see Bootstrap::agentManager()}
+     * the TUI and the worker pools build from. Lazy — a prompt without an
+     * `@agent:` mention never pays for it — and memoized per construction,
+     * so five named agents still build it once. A root that cannot build a
+     * manager at all throws inside the answerer and {@see
+     * \SugarCraft\Code\Attachments\ContextMentions}'s agent leg treats it as
+     * "not in the roster": the notice, never a crash.
+     *
+     * @return \Closure(string): bool
+     */
     private static function launchAgentRoster(string $root): \Closure
     {
         $roster = null;
@@ -2051,43 +2051,43 @@ final class NonInteractive
     }
 
     /**
- * One attachment notice on stderr (audit 15b-15 residual): a mention that
- * matched nothing, a refused file, or an image the model could not see.
- * The TUI posts these as UI-only transcript rows; headless, the one
- * channel that is not the answer is fd 2, and stdout stays the answer
- * alone. The text comes from {@see FileMentions} and
- * {@see \SugarCraft\Code\Backend\EngineBackend}, which already
- * flatten the user's path to one line.
- */
+     * One attachment notice on stderr (audit 15b-15 residual): a mention that
+     * matched nothing, a refused file, or an image the model could not see.
+     * The TUI posts these as UI-only transcript rows; headless, the one
+     * channel that is not the answer is fd 2, and stdout stays the answer
+     * alone. The text comes from {@see FileMentions} and
+     * {@see \SugarCraft\Code\Backend\EngineBackend}, which already
+     * flatten the user's path to one line.
+     */
     private static function noticeAttachment(string $notice): void
     {
         \fwrite(\STDERR, 'candy-code: ' . $notice . "\n");
     }
 
     /**
- * D1-fix (plan_comparison audit 2026-10-21): the stop conditions the
- * engine folded onto a settled {@see Message}, read the one time per run
- * and carried to {@see self::format} as an already-decided map.
- *
- * THE GAP THIS CLOSES: `candy-code -p` dropped every one of them. A turn
- * capped by the step ceiling, stopped at the provider's output limit, or
- * ended by the repeat-call loop guard printed its partial answer with no
- * mark at all and exited 0 — the TUI announces the SAME facts through
- * Chat.php's settle-arm system notices (`chat.turn.*`), and the one-shot
- * path had no equivalent, which is exactly what an unattended CI run
- * cannot tolerate: nobody is watching a transcript scroll by.
- *
- * WHY THE FLAGS ARE NOT RECOMPUTED HERE: EngineBackend folds all three
- * onto the Message before returning
- * ({@see \SugarCraft\Code\Backend\EngineBackend::complete}); this method
- * only READS the fold, so both output formats announce precisely what the
- * engine decided and neither can invent a stop the other does not carry.
- * `attachmentNotice` and the spend-cap refusal row keep their own pre-
- * existing surfaces; nothing in this map duplicates them.
- *
- * @return array{steps_truncated?: bool, length_stopped?: bool, loop_guard_stopped_by?: string}
- * A true flag rides; a false or null one is absent (presence = happened).
- */
+     * D1-fix (plan_comparison audit 2026-10-21): the stop conditions the
+     * engine folded onto a settled {@see Message}, read the one time per run
+     * and carried to {@see self::format()} as an already-decided map.
+     *
+     * THE GAP THIS CLOSES: `candy-code -p` dropped every one of them. A turn
+     * capped by the step ceiling, stopped at the provider's output limit, or
+     * ended by the repeat-call loop guard printed its partial answer with no
+     * mark at all and exited 0 — the TUI announces the SAME facts through
+     * Chat.php's settle-arm system notices (`chat.turn.*`), and the one-shot
+     * path had no equivalent, which is exactly what an unattended CI run
+     * cannot tolerate: nobody is watching a transcript scroll by.
+     *
+     * WHY THE FLAGS ARE NOT RECOMPUTED HERE: EngineBackend folds all three
+     * onto the Message before returning
+     * ({@see \SugarCraft\Code\Backend\EngineBackend::complete()}); this method
+     * only READS the fold, so both output formats announce precisely what the
+     * engine decided and neither can invent a stop the other does not carry.
+     * `attachmentNotice` and the spend-cap refusal row keep their own pre-
+     * existing surfaces; nothing in this map duplicates them.
+     *
+     * @return array{steps_truncated?: bool, length_stopped?: bool, loop_guard_stopped_by?: string}
+     *   A true flag rides; a false or null one is absent (presence = happened).
+     */
     private static function stopFlags(Message $message): array
     {
         $flags = [];
@@ -2105,18 +2105,18 @@ final class NonInteractive
     }
 
     /**
- * The plain-text lines {@see self::format} appends after a stopped
- * answer, in the TUI settle arm's order (length, steps, loop guard).
- *
- * The wording is new keys, `cli.truncate.*`, not a reuse of the TUI
- * strings: `chat.turn.steps_exhausted` tells a terminal user to "say
- * `continue`" and `chat.turn.output_limit` to "ask for the remainder in
- * your next message" — instructions that mean nothing to a process, and a
- * trailer a human still reads (piping to a pager) deserves a fix that
- * does: raise the ceiling for the NEXT launch. The loop-guard line keeps
- * the TUI's {tool}/{count} placeholders because its facts — which tool,
- * how many repeats — are the whole notice.
- */
+     * The plain-text lines {@see self::format()} appends after a stopped
+     * answer, in the TUI settle arm's order (length, steps, loop guard).
+     *
+     * The wording is new keys, `cli.truncate.*`, not a reuse of the TUI
+     * strings: `chat.turn.steps_exhausted` tells a terminal user to "say
+     * `continue`" and `chat.turn.output_limit` to "ask for the remainder in
+     * your next message" — instructions that mean nothing to a process, and a
+     * trailer a human still reads (piping to a pager) deserves a fix that
+     * does: raise the ceiling for the NEXT launch. The loop-guard line keeps
+     * the TUI's {tool}/{count} placeholders because its facts — which tool,
+     * how many repeats — are the whole notice.
+     */
     private static function stopTrailers(array $stopFlags): array
     {
         $lines = [];
@@ -2137,13 +2137,13 @@ final class NonInteractive
     }
 
     /**
- * The one stop-condition fact that gets NO stdout/document field: the
- * model this run billed has no rate on file, so `usage` carries $0.00 as
- * a lower bound (see `chat.turn.unpriced_model`, the TUI's notice, whose
- * wording fits a process verbatim — it names a config file, not a reply).
- * Stderr, ERROR_LABEL choke, once per run; the JSON contract on stdout
- * stays exactly one document whatever this line does.
- */
+     * The one stop-condition fact that gets NO stdout/document field: the
+     * model this run billed has no rate on file, so `usage` carries $0.00 as
+     * a lower bound (see `chat.turn.unpriced_model`, the TUI's notice, whose
+     * wording fits a process verbatim — it names a config file, not a reply).
+     * Stderr, ERROR_LABEL choke, once per run; the JSON contract on stdout
+     * stays exactly one document whatever this line does.
+     */
     private static function noticeUnpricedModel(Message $message): void
     {
         $unpriced = $message->usage?->unpricedModel;
@@ -2154,87 +2154,87 @@ final class NonInteractive
     }
 
     /**
- * The stream this class's `-p` console family reads when no caller names
- * one, and the seam a test process uses to keep the suite off its own
- * descriptor 0. Two readers: {@see readStdinIfPiped} and
- * {@see HeadlessPermissionPrompt::__construct} — see
- * {@see stdinDefault} for why the second one shares this pin rather than
- * declaring its own.
- *
- * Null means "the real STDIN", which is what every production entry point
- * gets: nothing in `src/` or `bin/` ever assigns this.
- *
- * @var resource|null
- */
+     * The stream this class's `-p` console family reads when no caller names
+     * one, and the seam a test process uses to keep the suite off its own
+     * descriptor 0. Two readers: {@see readStdinIfPiped()} and
+     * {@see HeadlessPermissionPrompt::__construct()} — see
+     * {@see stdinDefault()} for why the second one shares this pin rather than
+     * declaring its own.
+     *
+     * Null means "the real STDIN", which is what every production entry point
+     * gets: nothing in `src/` or `bin/` ever assigns this.
+     *
+     * @var resource|null
+     */
     private static $stdinDefault = null;
 
     /**
- * The E375 arm-qualifier carrier: set by
- * {@see HeadlessPermissionPrompt::__invoke}'s no-terminal arm when it
- * auto-refuses an ASK, read-and-cleared by {@see self::refusalFrom} when
- * it assembles a `refused`-kind row, and cleared at the top of every
- * {@see self::run} so the note cannot outlive the invocation that wrote
- * it.
- *
- * WHY A CARRIER IS THE ONLY CARRIER. The approver answers
- * `Runtime::settleAsk`'s `\Closure(ToolCall, HookResult): bool` — one
- * bit — and the refusal's `reason` renders in `Runtime.php` behind the
- * `Permission denied:` prefix whose byte-identity across the two arms the
- * test cited above pins, so neither the verdict nor the text can carry
- * WHICH arm ran. The decision (round 69) is a qualifier on the row, not a
- * fourth {@see DenialKind} case; the only code that knows the arm is the
- * arm itself, and the only surface that survives to the JSON consumer is
- * this row. {@see HeadlessPermissionPrompt}'s class doc-block carries the
- * full decision record.
- */
+     * The E375 arm-qualifier carrier: set by
+     * {@see HeadlessPermissionPrompt::__invoke()}'s no-terminal arm when it
+     * auto-refuses an ASK, read-and-cleared by {@see self::refusalFrom()} when
+     * it assembles a `refused`-kind row, and cleared at the top of every
+     * {@see self::run()} so the note cannot outlive the invocation that wrote
+     * it.
+     *
+     * WHY A CARRIER IS THE ONLY CARRIER. The approver answers
+     * `Runtime::settleAsk()`'s `\Closure(ToolCall, HookResult): bool` — one
+     * bit — and the refusal's `reason` renders in `Runtime.php` behind the
+     * `Permission denied:` prefix whose byte-identity across the two arms the
+     * test cited above pins, so neither the verdict nor the text can carry
+     * WHICH arm ran. The decision (round 69) is a qualifier on the row, not a
+     * fourth {@see DenialKind} case; the only code that knows the arm is the
+     * arm itself, and the only surface that survives to the JSON consumer is
+     * this row. {@see HeadlessPermissionPrompt}'s class doc-block carries the
+     * full decision record.
+     */
     private static bool $askWasUnattended = false;
 
     /**
- * Point {@see readStdinIfPiped}'s DEFAULT at $stream instead of the
- * process's real STDIN.
- *
- * THIS IS A HAZARD FIX, NOT TIDINESS. Every direct
- * {@see run} call in the suite reached
- * `readStdinIfPiped(\STDIN)`, so what a `-p` test did depended on the
- * descriptor 0 the runner happened to inherit. Three outcomes, all real on
- * PHP 8.3.6: a terminal (`stream_isatty` true) returns null and the test
- * passes; `/dev/null` or a closed pipe returns `''` and the test passes;
- * and a pipe that is OPEN AND NEVER WRITTEN blocks in
- * `stream_get_contents` forever — the whole suite, not one test, with no
- * verdict and no output. A CI runner, a supervising agent, or a plain
- * `cat | vendor/bin/phpunit` all produce the third. The other two are not
- * safety either: an ambient pipe carrying bytes prepends them to the prompt
- * of every `-p` test as stdin context.
- *
- * PRODUCTION IS DELIBERATELY UNTOUCHED. The parameter of
- * {@see readStdinIfPiped} still wins over this, and this still defers to
- * `\STDIN` when it was never set, so a real `candy-code -p "…" < file`
- * reads exactly the stream it always did. `tests/bootstrap.php` is the only
- * caller, which is why the pin covers test files that do not exist yet
- * rather than each `run` call site one at a time.
- *
- * @param resource|null $stream a stream to read instead of `\STDIN`, or
- * null to go back to `\STDIN`
- */
+     * Point {@see readStdinIfPiped()}'s DEFAULT at $stream instead of the
+     * process's real STDIN.
+     *
+     * THIS IS A HAZARD FIX, NOT TIDINESS. Every direct
+     * {@see run()} call in the suite reached
+     * `readStdinIfPiped(\STDIN)`, so what a `-p` test did depended on the
+     * descriptor 0 the runner happened to inherit. Three outcomes, all real on
+     * PHP 8.3.6: a terminal (`stream_isatty()` true) returns null and the test
+     * passes; `/dev/null` or a closed pipe returns `''` and the test passes;
+     * and a pipe that is OPEN AND NEVER WRITTEN blocks in
+     * `stream_get_contents()` forever — the whole suite, not one test, with no
+     * verdict and no output. A CI runner, a supervising agent, or a plain
+     * `cat | vendor/bin/phpunit` all produce the third. The other two are not
+     * safety either: an ambient pipe carrying bytes prepends them to the prompt
+     * of every `-p` test as stdin context.
+     *
+     * PRODUCTION IS DELIBERATELY UNTOUCHED. The parameter of
+     * {@see readStdinIfPiped()} still wins over this, and this still defers to
+     * `\STDIN` when it was never set, so a real `candy-code -p "…" < file`
+     * reads exactly the stream it always did. `tests/bootstrap.php` is the only
+     * caller, which is why the pin covers test files that do not exist yet
+     * rather than each `run()` call site one at a time.
+     *
+     * @param resource|null $stream a stream to read instead of `\STDIN`, or
+     *   null to go back to `\STDIN`
+     */
     public static function pinStdinDefault($stream): void
     {
         self::$stdinDefault = $stream;
     }
 
     /**
- * A pinned chain (ISS-041 test seam, same convention as
- * {@see self::pinStdinDefault}): when set, {@see self::fireTurnHooks}
- * runs THIS {@see HookManager} instead of the launch-built one, and the
- * $ownsSession gate opens for injected backends.
- *
- * WHY A SEAM AND NOT A HOOKS.YAML FIXTURE: the gate that keeps a
- * caller-supplied backend off the session-lifecycle chains — the SessionEnd
- * rule this lane mirrored — is exactly what makes a file-built chain
- * unobservable to a backend-double test, and loosening the gate for YAML
- * fixtures would let every ambient dev HOME's guard scripts into every
- * `-p` test. The pin keeps production shape (real chain, real gate) and
- * test shape (explicit chain, explicit backend) each honest.
- */
+     * A pinned chain (ISS-041 test seam, same convention as
+     * {@see self::pinStdinDefault()}): when set, {@see self::fireTurnHooks()}
+     * runs THIS {@see HookManager} instead of the launch-built one, and the
+     * $ownsSession gate opens for injected backends.
+     *
+     * WHY A SEAM AND NOT A HOOKS.YAML FIXTURE: the gate that keeps a
+     * caller-supplied backend off the session-lifecycle chains — the SessionEnd
+     * rule this lane mirrored — is exactly what makes a file-built chain
+     * unobservable to a backend-double test, and loosening the gate for YAML
+     * fixtures would let every ambient dev HOME's guard scripts into every
+     * `-p` test. The pin keeps production shape (real chain, real gate) and
+     * test shape (explicit chain, explicit backend) each honest.
+     */
     public static function pinTurnHooksForTesting(?HookManager $hooks): void
     {
         self::$turnHooksForTesting = $hooks;
@@ -2243,75 +2243,75 @@ final class NonInteractive
     private static ?HookManager $turnHooksForTesting = null;
 
     /**
- * The stream `--output-format stream-json` writes its NDJSON to — the
- * same pin shape as {@see pinStdinDefault}, because writes to the
- * `\STDOUT` constant bypass output buffering and an e2e pin of line
- * ORDER (events first, schema-1 document last) has to see the bytes.
- * Null in every real run.
- *
- * @var resource|null
- */
+     * The stream `--output-format stream-json` writes its NDJSON to — the
+     * same pin shape as {@see pinStdinDefault()}, because writes to the
+     * `\STDOUT` constant bypass output buffering and an e2e pin of line
+     * ORDER (events first, schema-1 document last) has to see the bytes.
+     * Null in every real run.
+     *
+     * @var resource|null
+     */
     private static $streamOutForTesting = null;
 
     /**
- * @param resource|null $stream
- */
+     * @param resource|null $stream
+     */
     public static function pinStreamOutputForTesting($stream): void
     {
         self::$streamOutForTesting = $stream;
     }
 
     /**
- * The stream this `-p` console family reads when its caller names none —
- * the pin from {@see pinStdinDefault}, or the real `\STDIN`.
- *
- * Public because the pin is worth ASSERTING rather than trusting: a
- * `tests/bootstrap.php` that quietly stopped installing it would put the
- * suite back on the runner's descriptor 0 with every test still green, and
- * the failure that shape produces is a hang rather than a red.
- *
- * TWO READERS NOW, NOT ONE (E243). WHAT THIS SAID: "the stream
- * {@see readStdinIfPiped} reads when its caller names none". WHAT IS
- * TRUE NOW: {@see HeadlessPermissionPrompt::__construct} resolves its
- * own `$in` default through here as well, because it had the same
- * `?? \STDIN` and the same hazard — an approver built by
- * {@see Bootstrap::withConsolePermissionPrompt} takes no `$in` at all.
- * WHY THE SENTENCE STILL EARNS ITS PLACE: `readStdinIfPiped` is the
- * reader this seam was BUILT for and the one whose failure mode is a hang
- * rather than a prompt, so it is still the reason the seam is worth
- * having; the prompt is a second beneficiary of one pin rather than a
- * second pin.
- *
- * IT ANSWERS `null` FOR A DEAD DESCRIPTOR, WHICH IS NEW (E338), and the
- * reason is that the `?? \STDIN` fallback stopped being a live handle.
- * `tests/bootstrap.php` closes descriptor 0 on every non-tty run (E296's
- * option (a)), so inside the suite this method used to hand its callers a
- * CLOSED resource, and — MEASURED, PHP 8.3.6 — `stream_isatty`,
- * `stream_get_contents` and `fgets` all throw
- * `TypeError: supplied resource is not a valid stream resource` on one.
- * `is_resource` is the only member of that family that answers rather
- * than throwing, so it is the one this method uses.
- *
- * WHAT `@` DOES NOT DO, recorded because it is the trap this fix exists
- * to avoid re-opening: `@\stream_get_contents` throws exactly the same
- * `TypeError` as the unsuppressed call. `@` suppresses DIAGNOSTICS, not
- * exceptions (measured alongside the above). A fix that guarded only the
- * `stream_isatty` in {@see readStdinIfPiped} — the shape a reader
- * spots first — would have RELOCATED the throw two lines down rather than
- * removed it.
- *
- * THE RETURN TYPE WIDENED AND BOTH CONSUMERS WERE CHECKED, not assumed.
- * {@see readStdinIfPiped} takes the guard below, which covers a null
- * from here AND an explicitly-passed dead handle in one place.
- * {@see HeadlessPermissionPrompt::__construct} needs no change: its
- * `$in` is only ever read behind `HeadlessPermissionPrompt::isInteractive`,
- * which already opens with `\is_resource($this->in)`, so a null makes it
- * answer "not interactive" — which is the truth about a process with no
- * descriptor 0 — instead of throwing on the `\fgets` below it.
- *
- * @return resource|null the stream, or null when there is no live
- * descriptor 0 to hand back
- */
+     * The stream this `-p` console family reads when its caller names none —
+     * the pin from {@see pinStdinDefault()}, or the real `\STDIN`.
+     *
+     * Public because the pin is worth ASSERTING rather than trusting: a
+     * `tests/bootstrap.php` that quietly stopped installing it would put the
+     * suite back on the runner's descriptor 0 with every test still green, and
+     * the failure that shape produces is a hang rather than a red.
+     *
+     * TWO READERS NOW, NOT ONE (E243). WHAT THIS SAID: "the stream
+     * {@see readStdinIfPiped()} reads when its caller names none". WHAT IS
+     * TRUE NOW: {@see HeadlessPermissionPrompt::__construct()} resolves its
+     * own `$in` default through here as well, because it had the same
+     * `?? \STDIN` and the same hazard — an approver built by
+     * {@see Bootstrap::withConsolePermissionPrompt()} takes no `$in` at all.
+     * WHY THE SENTENCE STILL EARNS ITS PLACE: `readStdinIfPiped()` is the
+     * reader this seam was BUILT for and the one whose failure mode is a hang
+     * rather than a prompt, so it is still the reason the seam is worth
+     * having; the prompt is a second beneficiary of one pin rather than a
+     * second pin.
+     *
+     * IT ANSWERS `null` FOR A DEAD DESCRIPTOR, WHICH IS NEW (E338), and the
+     * reason is that the `?? \STDIN` fallback stopped being a live handle.
+     * `tests/bootstrap.php` closes descriptor 0 on every non-tty run (E296's
+     * option (a)), so inside the suite this method used to hand its callers a
+     * CLOSED resource, and — MEASURED, PHP 8.3.6 — `stream_isatty()`,
+     * `stream_get_contents()` and `fgets()` all throw
+     * `TypeError: supplied resource is not a valid stream resource` on one.
+     * `is_resource()` is the only member of that family that answers rather
+     * than throwing, so it is the one this method uses.
+     *
+     * WHAT `@` DOES NOT DO, recorded because it is the trap this fix exists
+     * to avoid re-opening: `@\stream_get_contents()` throws exactly the same
+     * `TypeError` as the unsuppressed call. `@` suppresses DIAGNOSTICS, not
+     * exceptions (measured alongside the above). A fix that guarded only the
+     * `stream_isatty()` in {@see readStdinIfPiped()} — the shape a reader
+     * spots first — would have RELOCATED the throw two lines down rather than
+     * removed it.
+     *
+     * THE RETURN TYPE WIDENED AND BOTH CONSUMERS WERE CHECKED, not assumed.
+     * {@see readStdinIfPiped()} takes the guard below, which covers a null
+     * from here AND an explicitly-passed dead handle in one place.
+     * {@see HeadlessPermissionPrompt::__construct()} needs no change: its
+     * `$in` is only ever read behind `HeadlessPermissionPrompt::isInteractive()`,
+     * which already opens with `\is_resource($this->in)`, so a null makes it
+     * answer "not interactive" — which is the truth about a process with no
+     * descriptor 0 — instead of throwing on the `\fgets()` below it.
+     *
+     * @return resource|null the stream, or null when there is no live
+     *   descriptor 0 to hand back
+     */
     public static function stdinDefault()
     {
         $stream = self::$stdinDefault ?? \STDIN;
@@ -2320,47 +2320,47 @@ final class NonInteractive
     }
 
     /**
- * Read piped stdin, capped at {@see self::MAX_STDIN_BYTES}. Returns
- * null when $stream is a TTY (nothing was piped, mirrors
- * `candy-mail/bin/candy-mail`'s `!stream_isatty(STDIN)` guard) or when the
- * pipe was empty.
- *
- * THE DEFAULT USED TO BE THE `\STDIN` CONSTANT ITSELF, spelled in this
- * signature. WHAT THAT SAID: "$stream defaults to the real STDIN; tests
- * pass a `php://memory` stream instead so the suite never blocks on, or
- * depends on, the PHPUnit process's actual stdin." WHAT IS TRUE NOW: the
- * second half described only the three tests that call this method
- * DIRECTLY. Every test that goes through {@see run} — which is where the
- * production call lives — passed nothing and got `\STDIN`, so the suite
- * both depended on and could block on the runner's descriptor 0. The
- * default is now {@see stdinDefault}, which `tests/bootstrap.php` pins
- * once for the whole process. WHY THE SENTENCE STILL EARNS ITS PLACE: it
- * states the property the suite is supposed to have, and that property is
- * now enforced in one place instead of asserted per call site.
- *
- * ONE `is_resource` GUARD COVERS BOTH READS, and that is deliberate
- * rather than tidy (E338). Two stream functions are called below and BOTH
- * throw `TypeError` on a closed resource — `@` in front of the second one
- * suppresses diagnostics, not exceptions — so a guard placed at either
- * call alone moves the throw to the other. Placing it on the resolved
- * `$stream` also covers the third route in, which neither call-site guard
- * would: a caller passing its own handle that has since been closed.
- * `null` is the answer because it is already this method's no-answer
- * value for every caller.
- *
- * DECISION STAMP (E78c, round 62): the truncation notice is a raw
- * `fwrite(\STDERR, …)` INTENTIONALLY, for the route reasons stamped at
- * {@see noticeOfflineDefault} — one-shot has no alt-screen and no
- * transcript; stderr reaches the caller, and under `--output-format json`
- * stdout stays machine-clean. What the write does NOT do is tell the MODEL it
- * is answering half a question. That gap is recorded, not news: closing it
- * means appending a note onto the outgoing one-shot prompt — a different
- * mechanism with a different blast radius, which E78c itself declined to
- * assume. Left on the NO-FIX ledger pending that prompt-level decision.
- *
- * @param resource|null $stream the stream to read, or null for
- * {@see stdinDefault}
- */
+     * Read piped stdin, capped at {@see self::MAX_STDIN_BYTES}. Returns
+     * null when $stream is a TTY (nothing was piped, mirrors
+     * `candy-mail/bin/candy-mail`'s `!stream_isatty(STDIN)` guard) or when the
+     * pipe was empty.
+     *
+     * THE DEFAULT USED TO BE THE `\STDIN` CONSTANT ITSELF, spelled in this
+     * signature. WHAT THAT SAID: "$stream defaults to the real STDIN; tests
+     * pass a `php://memory` stream instead so the suite never blocks on, or
+     * depends on, the PHPUnit process's actual stdin." WHAT IS TRUE NOW: the
+     * second half described only the three tests that call this method
+     * DIRECTLY. Every test that goes through {@see run()} — which is where the
+     * production call lives — passed nothing and got `\STDIN`, so the suite
+     * both depended on and could block on the runner's descriptor 0. The
+     * default is now {@see stdinDefault()}, which `tests/bootstrap.php` pins
+     * once for the whole process. WHY THE SENTENCE STILL EARNS ITS PLACE: it
+     * states the property the suite is supposed to have, and that property is
+     * now enforced in one place instead of asserted per call site.
+     *
+     * ONE `is_resource()` GUARD COVERS BOTH READS, and that is deliberate
+     * rather than tidy (E338). Two stream functions are called below and BOTH
+     * throw `TypeError` on a closed resource — `@` in front of the second one
+     * suppresses diagnostics, not exceptions — so a guard placed at either
+     * call alone moves the throw to the other. Placing it on the resolved
+     * `$stream` also covers the third route in, which neither call-site guard
+     * would: a caller passing its own handle that has since been closed.
+     * `null` is the answer because it is already this method's no-answer
+     * value for every caller.
+     *
+     * DECISION STAMP (E78c, round 62): the truncation notice is a raw
+     * `fwrite(\STDERR, …)` INTENTIONALLY, for the route reasons stamped at
+     * {@see noticeOfflineDefault()} — one-shot has no alt-screen and no
+     * transcript; stderr reaches the caller, and under `--output-format json`
+     * stdout stays machine-clean. What the write does NOT do is tell the MODEL it
+     * is answering half a question. That gap is recorded, not news: closing it
+     * means appending a note onto the outgoing one-shot prompt — a different
+     * mechanism with a different blast radius, which E78c itself declined to
+     * assume. Left on the NO-FIX ledger pending that prompt-level decision.
+     *
+     * @param resource|null $stream the stream to read, or null for
+     *   {@see stdinDefault()}
+     */
     public static function readStdinIfPiped($stream = null): ?string
     {
         $stream ??= self::stdinDefault();
@@ -2401,38 +2401,38 @@ final class NonInteractive
     }
 
     /**
- * D2 (RS-DRIVER b): decode a `--input-format stream-json` stdin document
- * into the user turns it names.
- *
- * The line grammar is the READING direction of the NDJSON event stream
- * {@see StreamJsonEmitter} writes out: one JSON object per line, and only
- * `{"type":"user"}` events carry input.
- *
- * Accepted text shapes: `content` as a string (the emitter's own
- * spelling — it wins when a line carries both), then a nested `message`
- * that is itself a string or carries a string `content` (the
- * transcript-row spelling a driver round-tripping stored history
- * produces). Anything without usable text, plus every non-user event,
- * counts as IGNORED and is reported once by the caller with a count and
- * the first offending shape — the packet's loud-once law for machine
- * traffic, where a silently dropped line would be a lost turn.
- *
- * A line that is not JSON AT ALL is different in kind: it is a broken
- * protocol frame, not an unusable event, and it raises
- * {@see \InvalidArgumentException} naming the line number — the usage
- * error (exit 2) every other machine-facing spelling mistake gets,
- * judged before a single billed token is spent. The truncated tail of a
- * document over {@see MAX_STDIN_BYTES} lands in exactly this class
- * rather than posing as input.
- *
- * Pure — no streams, no output, no state — and public static like
- * {@see readStdinIfPiped} and {@see historyFrom} so the decoder is
- * pinned in-process while the run plumbing is pinned by child witnesses.
- *
- * @return array{0: list<string>, 1: int, 2: ?string}
- *
- * @throws \InvalidArgumentException when a line is not valid JSON
- */
+     * D2 (RS-DRIVER b): decode a `--input-format stream-json` stdin document
+     * into the user turns it names.
+     *
+     * The line grammar is the READING direction of the NDJSON event stream
+     * {@see StreamJsonEmitter} writes out: one JSON object per line, and only
+     * `{"type":"user"}` events carry input.
+     *
+     * Accepted text shapes: `content` as a string (the emitter's own
+     * spelling — it wins when a line carries both), then a nested `message`
+     * that is itself a string or carries a string `content` (the
+     * transcript-row spelling a driver round-tripping stored history
+     * produces). Anything without usable text, plus every non-user event,
+     * counts as IGNORED and is reported once by the caller with a count and
+     * the first offending shape — the packet's loud-once law for machine
+     * traffic, where a silently dropped line would be a lost turn.
+     *
+     * A line that is not JSON AT ALL is different in kind: it is a broken
+     * protocol frame, not an unusable event, and it raises
+     * {@see \InvalidArgumentException} naming the line number — the usage
+     * error (exit 2) every other machine-facing spelling mistake gets,
+     * judged before a single billed token is spent. The truncated tail of a
+     * document over {@see MAX_STDIN_BYTES} lands in exactly this class
+     * rather than posing as input.
+     *
+     * Pure — no streams, no output, no state — and public static like
+     * {@see readStdinIfPiped()} and {@see historyFrom()} so the decoder is
+     * pinned in-process while the run plumbing is pinned by child witnesses.
+     *
+     * @return array{0: list<string>, 1: int, 2: ?string}
+     *
+     * @throws \InvalidArgumentException when a line is not valid JSON
+     */
     public static function parseStreamJsonInput(string $raw): array
     {
         $turns = [];
@@ -2483,13 +2483,13 @@ final class NonInteractive
     }
 
     /**
- * D2: the text a `{"type":"user"}` input event carries — see {@see
- * parseStreamJsonInput} for the accepted spellings and their precedence.
- * Null when the event has no usable text; the caller counts that as an
- * ignored line rather than shipping an empty turn nobody asked for.
- *
- * @param array<array-key, mixed> $event
- */
+     * D2: the text a `{"type":"user"}` input event carries — see {@see
+     * parseStreamJsonInput()} for the accepted spellings and their precedence.
+     * Null when the event has no usable text; the caller counts that as an
+     * ignored line rather than shipping an empty turn nobody asked for.
+     *
+     * @param array<array-key, mixed> $event
+     */
     private static function streamJsonUserText(array $event): ?string
     {
         $content = $event['content'] ?? null;
@@ -2513,25 +2513,25 @@ final class NonInteractive
     }
 
     /**
- * Whether $stream became readable within {@see STDIN_FIRST_BYTE_GRACE_SECONDS}.
- *
- * `true` a first byte arrived (or the stream type cannot participate in
- * select and the caller should proceed to the ordinary read), `false`
- * genuine silence past the grace.
- *
- * THE THREE ANSWERS COME FROM THE MEASUREMENTS, not from the signature.
- * `php://memory` — the shape `tests/bootstrap.php` pins the default to, and
- * any test's in-memory fixture — makes `stream_select` emit a warning and
- * then throw `ValueError: No stream arrays were passed` (measured, PHP
- * 8.3.6): an exception here therefore means "I could not watch this
- * stream", never "this stream is silent", and the fall-through keeps the
- * pre-ISS-080 behaviour for exactly the non-selectable shapes that were
- * never the hanging one. Regular files report ready instantly (measured
- * `int(1)`), so a redirected stdin costs nothing. Only a real pipe/socket
- * can answer `int(0)`, and only `int(0)` returns false. The `false` return
- * (signal-interrupted select) likewise falls through rather than refusing
- * context nobody proved absent.
- */
+     * Whether $stream became readable within {@see STDIN_FIRST_BYTE_GRACE_SECONDS}.
+     *
+     * `true` a first byte arrived (or the stream type cannot participate in
+     * select and the caller should proceed to the ordinary read), `false`
+     * genuine silence past the grace.
+     *
+     * THE THREE ANSWERS COME FROM THE MEASUREMENTS, not from the signature.
+     * `php://memory` — the shape `tests/bootstrap.php` pins the default to, and
+     * any test's in-memory fixture — makes `stream_select()` emit a warning and
+     * then throw `ValueError: No stream arrays were passed` (measured, PHP
+     * 8.3.6): an exception here therefore means "I could not watch this
+     * stream", never "this stream is silent", and the fall-through keeps the
+     * pre-ISS-080 behaviour for exactly the non-selectable shapes that were
+     * never the hanging one. Regular files report ready instantly (measured
+     * `int(1)`), so a redirected stdin costs nothing. Only a real pipe/socket
+     * can answer `int(0)`, and only `int(0)` returns false. The `false` return
+     * (signal-interrupted select) likewise falls through rather than refusing
+     * context nobody proved absent.
+     */
     private static function stdinFirstByteArrived($stream): bool
     {
         if (\SugarCraft\Code\Support\WindowsPipes::runtimeNeedsIt()) {
@@ -2556,13 +2556,13 @@ final class NonInteractive
     }
 
     /**
- * Windows twin of {@see stdinFirstByteArrived}: select cannot watch
- * Windows stdio. A console waits on its handle, a pipe is polled with
- * fstat for the grace, and anything else (a redirected file, an in-memory
- * fixture) proceeds to the ordinary read.
- *
- * @param resource $stream
- */
+     * Windows twin of {@see stdinFirstByteArrived()}: select() cannot watch
+     * Windows stdio. A console waits on its handle, a pipe is polled with
+     * fstat for the grace, and anything else (a redirected file, an in-memory
+     * fixture) proceeds to the ordinary read.
+     *
+     * @param resource $stream
+     */
     private static function stdinFirstByteArrivedWindows($stream): bool
     {
         $graceMs = (int) (self::STDIN_FIRST_BYTE_GRACE_SECONDS * 1000);
@@ -2596,42 +2596,42 @@ final class NonInteractive
     }
 
     /**
- * The backend a one-shot run executes on — the ONLY route `run` has to
- * one when the caller did not supply it.
- *
- * Three things happen here rather than at the two call sites. The first is
- * the existing strictness split: a run that named no provider gets
- * {@see Bootstrap::backend}, which may degrade to the offline engine,
- * and a run that named one gets {@see Bootstrap::backendFor}, which
- * throws instead (see the class docblock).
- *
- * The second is new, and is the reason this is a method: BOTH branches
- * pass `$consolePermissionPrompt: true`, attaching
- * {@see HeadlessPermissionPrompt} as the engine's approver. That closes the
- * hole where a `-p` run under `default`/`accept-edits`/`auto` had every
- * ASK settled as "permission required and no approver is attached to this
- * run" — {@see \SugarCraft\Code\Runtime::settleAsk}'s fail-closed arm —
- * because nothing in `src/` or `bin/` called
- * {@see \SugarCraft\Code\Backend\EngineBackend::withPermissionApprover}
- * at all. This path is the right owner: it holds stdin, it is synchronous
- * all the way down to `complete`, and it never enters an alt-screen.
- *
- * Flag passed at BOTH branches, never one: an approver attached on only
- * one of them is an ASK answered when the run happens to reach that
- * branch and refused when it reaches the other, which is worse than
- * either behaviour applied consistently.
- *
- * The third is: this path names the HEADLESS console surface to
- * {@see Bootstrap::permissionGate}, so a `-p` run that names no mode
- * starts in the asking `default` (its approver is the one attached above),
- * while a locally spawned daemon — which never routes here — keeps the
- * permissive background default. Resolving the gate HERE rather than
- * letting the builders' no-gate fallback answer is what carries the
- * surface; the flag/env/config precedence runs unchanged either way.
- *
- * @throws \SugarCraft\Code\Permissions\PermissionConfigException
- * @throws \Throwable when $providerName names a provider that cannot be built
- */
+     * The backend a one-shot run executes on — the ONLY route `run()` has to
+     * one when the caller did not supply it.
+     *
+     * Three things happen here rather than at the two call sites. The first is
+     * the existing strictness split: a run that named no provider gets
+     * {@see Bootstrap::backend()}, which may degrade to the offline engine,
+     * and a run that named one gets {@see Bootstrap::backendFor()}, which
+     * throws instead (see the class docblock).
+     *
+     * The second is new, and is the reason this is a method: BOTH branches
+     * pass `$consolePermissionPrompt: true`, attaching
+     * {@see HeadlessPermissionPrompt} as the engine's approver. That closes the
+     * hole where a `-p` run under `default`/`accept-edits`/`auto` had every
+     * ASK settled as "permission required and no approver is attached to this
+     * run" — {@see \SugarCraft\Code\Runtime::settleAsk()}'s fail-closed arm —
+     * because nothing in `src/` or `bin/` called
+     * {@see \SugarCraft\Code\Backend\EngineBackend::withPermissionApprover()}
+     * at all. This path is the right owner: it holds stdin, it is synchronous
+     * all the way down to `complete()`, and it never enters an alt-screen.
+     *
+     * Flag passed at BOTH branches, never one: an approver attached on only
+     * one of them is an ASK answered when the run happens to reach that
+     * branch and refused when it reaches the other, which is worse than
+     * either behaviour applied consistently.
+     *
+     * The third is: this path names the HEADLESS console surface to
+     * {@see Bootstrap::permissionGate()}, so a `-p` run that names no mode
+     * starts in the asking `default` (its approver is the one attached above),
+     * while a locally spawned daemon — which never routes here — keeps the
+     * permissive background default. Resolving the gate HERE rather than
+     * letting the builders' no-gate fallback answer is what carries the
+     * surface; the flag/env/config precedence runs unchanged either way.
+     *
+     * @throws \SugarCraft\Code\Permissions\PermissionConfigException
+     * @throws \Throwable when $providerName names a provider that cannot be built
+     */
     public static function consoleBackend(?string $root, ?string $providerName): Backend
     {
         $gate = Bootstrap::permissionGate(consoleSurface: Bootstrap::PERMISSION_SURFACE_HEADLESS);
@@ -2642,104 +2642,104 @@ final class NonInteractive
     }
 
     /**
- * Render the finished Message per --output-format.
- *
- * `text` (default): the assistant's raw content, matching the plain
- * stdout contract of every tool surveyed in section 2.
- * `json`: `{"schema": 1, "result": "<content>", "refusals": [...]}`, plus
- * SIX conditional keys. `refusals` is the third key and a STABLE one
- * (owner ruling 2026-11-06, lane wf-s5): every success document carries
- * it, the empty array being the zero polarity, so `jq '.refusals'`
- * answers `[]` or rows and never null-for-absent. See
- * {@see self::emitErrorDocument} for why the ERROR document keeps the
- * key conditional, and {@see self::refusalFrom} for what counts as one
- * and for the optional per-row `unattended` qualifier an auto-refusal
- * carries (E375). `session_id` names the row this run persisted its
- * answer to —
- * under `json` and `stream-json` the save runs BEFORE this document is
- * built (C-AGT-7.b), so the id names a row whose save SUCCEEDED; a store
- * that refuses the write costs the key, never the answer —
- * and `usage` carries the run's summed token/cost report (AUT-2); both are
- * ABSENT - not null - when the run owns no session (an injected backend)
- * or the provider reported nothing billable. `jq '.usage'` answering null
- * then means "nothing was measured", which is the truth rather than a
- * forgotten field. Inside `usage` the buckets are
- * {@see \SugarCraft\Code\Usage::toArray}'s camelCase keys verbatim;
- * the top-level envelope keys stay snake_case like `session_id`.
- * The stop-flag trio (D1-fix, plan_comparison audit 2026-10-21) is
- * likewise ABSENT-until-set: `steps_truncated` and `length_stopped` appear
- * as booleans only once the engine folds one true (a false row carries
- * neither — the keys report what happened, not what did not), and
- * `loop_guard_stopped_by` names the repeated tool exactly when the
- * repeat-call guard ended the turn. They are the machine half of the same
- * facts the `text` trailer spells for a human. The sixth key,
- * `json_schema_applied: false` (C-AGT-7.b), appears exactly when a
- * `--json-schema` launch settled its answer AFTER a tool result: the
- * engine constrains only the turn's FIRST request
- * ({@see \SugarCraft\Code\Runtime::jsonSchemaFor}), so on a tool-using
- * turn the answering request rode no schema. Absent — never `true` — in
- * every other case; one stderr line accompanies it on all three formats.
- *
- * `text` CARRIES NO REFUSALS ON STDOUT, AND THE REASON GIVEN FOR THAT HAS
- * BEEN WRONG TWICE.
- *
- * WHAT IT SAID FIRST: that the format does not need them, because "on that
- * format the operator is reading the terminal, where
- * {@see HeadlessPermissionPrompt} has already written every one of them to
- * stderr". Round 47 measured that false — that class is reached only for a
- * hook verdict of ASK, so it covers the prompt-shaped refusals and, on the
- * pre-ask build, not the commonest one. On the pre-ask build a {@see \SugarCraft\Code\Hooks\BuiltIn\ConfirmRemoveHook}
- * match was a plain hook DENY, and a plain hook DENY returned out of
- * {@see \SugarCraft\Code\Runtime::gate} before `settleAsk`. A match is an
- * ASK now, so it goes through `settleAsk` like the other prompt-shaped
- * refusals; a plain DENY from some other hook still returns early.
- *
- * WHAT IT SAID SECOND: that the gap was real and "its fix belongs on the
- * DENY path in `Runtime`, not here". The diagnosis was right and the owner
- * was not — {@see self::noticeRefusal} carries the measurement, in short
- * that the TUI forks into the same `Runtime` with descriptor 2 pointing at
- * a terminal in the alternate screen.
- *
- * WHAT IS TRUE NOW: every refusal reaches the operator on stderr, from
- * {@see self::noticeRefusal}, on both formats. THE DECISION HERE IS
- * UNCHANGED AND ITS ORIGINAL REASON IS THE ONE THAT SURVIVED: stdout under
- * `text` is the answer and no refusal list, and a second list there would
- * break the one contract this format has for the one caller — a shell
- * pipeline — that cannot tolerate it. That is why the line went to stderr
- * rather than here.
- * {@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest}
- * pins both halves: the answer alone on stdout, the refusal alone on
- * stderr, asserted in one child process because splitting them would pass
- * with the two channels merged.
- * ONE QUALIFIER, D1-fix (plan_comparison audit 2026-10-21): a clean turn
- * still ends at the answer alone, but a turn the engine STOPPED EARLY —
- * step ceiling, provider output limit, repeat-call guard — now carries
- * plain-text trailer lines after the answer ({@see self::stopTrailers}).
- * That is not a second list: it is part of the honest answer, and the
- * defect it cures was the one the audit named — an unattended run exiting
- * 0 with an unmarked truncated reply. The TUI already announced all three
- * stop conditions as system notices in its settle arm (Chat.php); this is
- * the one-shot path's same-fact vocabulary.
- *
- * Recommendation 3 sketched this envelope;
- * the first cut shipped `result` alone and left its `session_id`/`usage`
- * fields a promise. AUT-2 keeps the promise: both fields land when the
- * run has a session and a billing report to fill them. Any value other
- * than `self::FORMAT_JSON` falls back to plain text.
- *
- * The success path had the same invalid-UTF-8 hole the failure path did
- * (see {@see self::encodeDocument}): a model that returns a byte
- * sequence PHP will not accept as UTF-8 — a hexdump, a file excerpt read
- * by the Read tool, a mojibake'd paste — used to produce a bare newline at
- * exit 0, which is the worst shape of all: an empty pipe that claims
- * success. Those bytes are now substituted, and the residual impossible
- * failure throws instead of returning `''`.
- *
- * @throws \JsonException When `--output-format json` was asked for and the
- * answer cannot be encoded even with invalid bytes substituted.
- * {@see self::run} turns this into an `encoding`-typed document at
- * {@see self::EXIT_FAILURE}; never into an empty stdout.
- */
+     * Render the finished Message per --output-format.
+     *
+     * `text` (default): the assistant's raw content, matching the plain
+     * stdout contract of every tool surveyed in section 2.
+     * `json`: `{"schema": 1, "result": "<content>", "refusals": [...]}`, plus
+     * SIX conditional keys. `refusals` is the third key and a STABLE one
+     * (owner ruling 2026-11-06, lane wf-s5): every success document carries
+     * it, the empty array being the zero polarity, so `jq '.refusals'`
+     * answers `[]` or rows and never null-for-absent. See
+     * {@see self::emitErrorDocument()} for why the ERROR document keeps the
+     * key conditional, and {@see self::refusalFrom()} for what counts as one
+     * and for the optional per-row `unattended` qualifier an auto-refusal
+     * carries (E375). `session_id` names the row this run persisted its
+     * answer to —
+     * under `json` and `stream-json` the save runs BEFORE this document is
+     * built (C-AGT-7.b), so the id names a row whose save SUCCEEDED; a store
+     * that refuses the write costs the key, never the answer —
+     * and `usage` carries the run's summed token/cost report (AUT-2); both are
+     * ABSENT - not null - when the run owns no session (an injected backend)
+     * or the provider reported nothing billable. `jq '.usage'` answering null
+     * then means "nothing was measured", which is the truth rather than a
+     * forgotten field. Inside `usage` the buckets are
+     * {@see \SugarCraft\Code\Usage::toArray()}'s camelCase keys verbatim;
+     * the top-level envelope keys stay snake_case like `session_id`.
+     * The stop-flag trio (D1-fix, plan_comparison audit 2026-10-21) is
+     * likewise ABSENT-until-set: `steps_truncated` and `length_stopped` appear
+     * as booleans only once the engine folds one true (a false row carries
+     * neither — the keys report what happened, not what did not), and
+     * `loop_guard_stopped_by` names the repeated tool exactly when the
+     * repeat-call guard ended the turn. They are the machine half of the same
+     * facts the `text` trailer spells for a human. The sixth key,
+     * `json_schema_applied: false` (C-AGT-7.b), appears exactly when a
+     * `--json-schema` launch settled its answer AFTER a tool result: the
+     * engine constrains only the turn's FIRST request
+     * ({@see \SugarCraft\Code\Runtime::jsonSchemaFor()}), so on a tool-using
+     * turn the answering request rode no schema. Absent — never `true` — in
+     * every other case; one stderr line accompanies it on all three formats.
+     *
+     * `text` CARRIES NO REFUSALS ON STDOUT, AND THE REASON GIVEN FOR THAT HAS
+     * BEEN WRONG TWICE.
+     *
+     * WHAT IT SAID FIRST: that the format does not need them, because "on that
+     * format the operator is reading the terminal, where
+     * {@see HeadlessPermissionPrompt} has already written every one of them to
+     * stderr". Round 47 measured that false — that class is reached only for a
+     * hook verdict of ASK, so it covers the prompt-shaped refusals and, on the
+     * pre-ask build, not the commonest one. On the pre-ask build a {@see \SugarCraft\Code\Hooks\BuiltIn\ConfirmRemoveHook}
+     * match was a plain hook DENY, and a plain hook DENY returned out of
+     * {@see \SugarCraft\Code\Runtime::gate()} before `settleAsk()`. A match is an
+     * ASK now, so it goes through `settleAsk()` like the other prompt-shaped
+     * refusals; a plain DENY from some other hook still returns early.
+     *
+     * WHAT IT SAID SECOND: that the gap was real and "its fix belongs on the
+     * DENY path in `Runtime`, not here". The diagnosis was right and the owner
+     * was not — {@see self::noticeRefusal()} carries the measurement, in short
+     * that the TUI forks into the same `Runtime` with descriptor 2 pointing at
+     * a terminal in the alternate screen.
+     *
+     * WHAT IS TRUE NOW: every refusal reaches the operator on stderr, from
+     * {@see self::noticeRefusal()}, on both formats. THE DECISION HERE IS
+     * UNCHANGED AND ITS ORIGINAL REASON IS THE ONE THAT SURVIVED: stdout under
+     * `text` is the answer and no refusal list, and a second list there would
+     * break the one contract this format has for the one caller — a shell
+     * pipeline — that cannot tolerate it. That is why the line went to stderr
+     * rather than here.
+     * {@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest}
+     * pins both halves: the answer alone on stdout, the refusal alone on
+     * stderr, asserted in one child process because splitting them would pass
+     * with the two channels merged.
+     * ONE QUALIFIER, D1-fix (plan_comparison audit 2026-10-21): a clean turn
+     * still ends at the answer alone, but a turn the engine STOPPED EARLY —
+     * step ceiling, provider output limit, repeat-call guard — now carries
+     * plain-text trailer lines after the answer ({@see self::stopTrailers()}).
+     * That is not a second list: it is part of the honest answer, and the
+     * defect it cures was the one the audit named — an unattended run exiting
+     * 0 with an unmarked truncated reply. The TUI already announced all three
+     * stop conditions as system notices in its settle arm (Chat.php); this is
+     * the one-shot path's same-fact vocabulary.
+     *
+     * Recommendation 3 sketched this envelope;
+     * the first cut shipped `result` alone and left its `session_id`/`usage`
+     * fields a promise. AUT-2 keeps the promise: both fields land when the
+     * run has a session and a billing report to fill them. Any value other
+     * than `self::FORMAT_JSON` falls back to plain text.
+     *
+     * The success path had the same invalid-UTF-8 hole the failure path did
+     * (see {@see self::encodeDocument()}): a model that returns a byte
+     * sequence PHP will not accept as UTF-8 — a hexdump, a file excerpt read
+     * by the Read tool, a mojibake'd paste — used to produce a bare newline at
+     * exit 0, which is the worst shape of all: an empty pipe that claims
+     * success. Those bytes are now substituted, and the residual impossible
+     * failure throws instead of returning `''`.
+     *
+     * @throws \JsonException When `--output-format json` was asked for and the
+     *   answer cannot be encoded even with invalid bytes substituted.
+     *   {@see self::run()} turns this into an `encoding`-typed document at
+     *   {@see self::EXIT_FAILURE}; never into an empty stdout.
+     */
     public static function format(Message $message, string $outputFormat, array $refusals = [], ?string $sessionId = null, ?array $usage = null, array $stopFlags = [], bool $schemaUnapplied = false): string
     {
         if ($outputFormat === self::FORMAT_JSON) {
@@ -2799,283 +2799,283 @@ final class NonInteractive
     }
 
     /**
- * Reduce an answer body to bytes that are safe to write to a text
- * terminal: every escape sequence goes (CSI/OSC/DCS/SOS/PM/APC, two-byte
- * Fe, stray 8-bit C1 and lone ESC — sugar-core's Ansi::strip owns that
- * alphabet), then a sweep drops the C0/DEL leftovers strip keeps for
- * other consumers while sparing the three layout bytes \t \n \r that a
- * multi-line answer legitimately carries.
- */
+     * Reduce an answer body to bytes that are safe to write to a text
+     * terminal: every escape sequence goes (CSI/OSC/DCS/SOS/PM/APC, two-byte
+     * Fe, stray 8-bit C1 and lone ESC — sugar-core's Ansi::strip owns that
+     * alphabet), then a sweep drops the C0/DEL leftovers strip keeps for
+     * other consumers while sparing the three layout bytes \t \n \r that a
+     * multi-line answer legitimately carries.
+     */
     private static function sanitizeTextAnswer(string $content): string
     {
         return (string) preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', '', Ansi::strip($content));
     }
 
     /**
- * Tell the operator, on stderr, that a tool call was stopped (E219).
- *
- * THE GAP THIS CLOSES. Before it, a blocked call reached the operator on
- * exactly one surface and only in one format: the `refusals` array of an
- * `--output-format json` document. On the default `text` format a hook
- * refusal produced the answer on stdout, no tool execution, and NOTHING
- * anywhere saying so. On the pre-ask build the commonest such refusal was a
- * ConfirmRemoveHook match, a plain DENY; today the one a headless run hits
- * is an unanswered ConfirmRemoveHook ask. A tool
- * silently not running is the failure a headless caller has the least
- * chance of noticing: the model sees the refusal and answers around it, so
- * the reply reads as a completed piece of work.
- *
- * WHY THIS IS NOT ON `Runtime`'s DENY PATH, WHICH IS WHERE FIVE PLACES IN
- * THIS TREE SAID THE FIX BELONGED. That prescription does not survive
- * contact with the other caller. {@see \SugarCraft\Code\Runtime} is the
- * ENGINE, and the TUI reaches it too:
- * {@see \SugarCraft\Code\Backend\EngineBackend::completeAsync}
- * `pcntl_fork`s and runs the same `Runtime` in the child, and that child
- * inherits the parent's descriptor 2 — VERIFIED at the fork site and in
- * `runCompleteInChild`, which between them close and re-block the socket
- * pair and touch no standard stream. VERIFIED at the other end too, rather
- * than assumed from "it is a TUI": `bin/candy-code` constructs its
- * `Program` with {@see \SugarCraft\Code\Chat::programOptions}, which
- * passes `useAltScreen: true` — the parameter's own default is FALSE — and
- * `sugar-core`'s `Program::setupTerminal` writes `Ansi::altScreenEnter`
- * on exactly that flag. An `fwrite(STDERR, …)` in `Runtime::gate` would
- * therefore paint a refusal line straight onto a live TUI frame on every
- * denied call — the hazard
- * {@see Bootstrap::warnPermissionConfigInTranscript} exists to avoid for
- * launch-time writes. `Runtime` writing to stderr nowhere is a PROPERTY,
- * not an omission, and
- * {@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest}
- * now pins it as one.
- *
- * The right owner is a class that knows it owns the console, and there are
- * exactly two such paths in `src/` — this one and
- * {@see \SugarCraft\Code\Background\BackgroundSessionRunner}, whose fd 2
- * is the session log. Neither opens an alternate screen. The TUI is not
- * silent about these either; it draws a refusal struck through
- * ({@see \SugarCraft\Code\Chat::isDeniedResult}), which is why the gap
- * was headless-only in the first place.
- *
- * STDERR, NEVER STDOUT, and unconditionally on both formats. Under `text`
- * stdout is the answer and nothing else — a shell pipeline's whole
- * contract. Under `json` it is exactly one document, which is why
- * {@see HeadlessPermissionPrompt} puts its question here too.
- *
- * A DELIBERATE DOUBLE, ON EVERY ASK AND NOT ONLY AT A TERMINAL, stated
- * because it is visible and looks like a bug. WHAT THIS SAID: that an ASK
- * refused "at a real terminal" already writes the terse
- * `candy-code: refused <tool>.` from
- * {@see HeadlessPermissionPrompt::__invoke}, "so that one case produces
- * two lines". WHAT IS TRUE NOW, MEASURED on PHP 8.3.6 at round 49 in a
- * child process with fd 2 on a plain file: the NO-TTY arm doubles too —
- * that class's nine-line refusal block plus this line. Both arms, not one.
- * WHY THE PARAGRAPH STILL EARNS ITS PLACE: the reason neither is
- * suppressed is unchanged and is the half a reader needs. The approver's
- * text records WHICH ARM — a person answering no, versus nobody being
- * there — and this line records the OUTCOME with the reason the MODEL was
- * handed. The second cannot substitute for the first: BOTH arms produce a
- * reason opening
- * {@see \SugarCraft\Code\Permissions\DenialKind::Refused}, so this
- * line alone cannot say which happened. Suppressing it would additionally
- * need this closure to know which refusals some approver had already
- * announced — and the approver is constructed four frames away inside
- * {@see Bootstrap::backend}, so that coupling does not exist and should
- * not be invented.
- * {@see \SugarCraft\Code\Tests\Cli\RefusalStderrSurfaceTest} pins it.
- *
- * IT ALSO WRITES INTO THE TEST SUITE'S OWN CONSOLE, and that is a
- * decision rather than an accident. Several suites drive `self::run`
- * IN-PROCESS rather than through a child, and `\STDERR` is bound to
- * descriptor 2 at startup with no `dup2` in PHP to redirect it, so those
- * turns put their refusal lines in PHPUnit's output. The alternative was
- * a settable stream on this class — a second piece of global state, on the
- * path whose whole point is that it has none — bought for tidier logs. The
- * lines are the same class as the `candy-code: ignoring …` notices already
- * in that output; the tests that must ASSERT on the bytes pay for a child
- * process instead ({@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest}),
- * which is where the claim is made and where it is safe to make it.
- * Deliberately no count is written down: it is a property of how many
- * suites happen to drive a refusal, and a cardinality in prose is stale
- * the next time one is added.
- *
- * IT NOW CARRIES THE KIND AS A TOKEN, AND THE REASON IS NOT THE ONE E306
- * GAVE (E306). WHAT THAT ENTRY SAID: that "the terse arm-distinguishing
- * line is not machine-readable", and that naming the kind here would let
- * stderr tell "a person typed n" from "there was nobody at the keyboard".
- * WHAT IS TRUE, and it is checked rather than argued —
- * {@see \SugarCraft\Code\Tests\Cli\RefusalStderrSurfaceTest::testBothArmsDoubleAndTheseAreTheBytesTheyWrite}
- * asserts the two arms' observer lines are BYTE-IDENTICAL: both arms
- * produce a {@see DenialKind::Refused}, so their token is the same word
- * and this line still cannot say which arm ran. Adding it did not close
- * that gap and was never going to.
- *
- * THAT CITATION WAS OVERSTATED WHEN IT LANDED, and is named here because
- * the sentence is load-bearing — it is the whole of why E306's premise was
- * refuted rather than implemented. The test asserted equality of the two
- * arms' `observerBytes`, i.e. of two INTS: equal LENGTH, which two
- * different reasons of the same size satisfy. It now compares the strings
- * themselves and keeps the length figures beside them, so "byte-identical"
- * is what is measured and not merely what was concluded. The conclusion
- * did not move — the strings are in fact identical — but a reader checking
- * the claim would have found an assertion that could not support it.
- *
- * WHY IT EARNS ITS PLACE ANYWAY: the gap it DOES close is the first of
- * E306's two, which is the one with a consumer. Under
- * `--output-format json` a refusal reaches a machine as the `kind` field
- * of a `refusals` entry; under `--output-format text` stdout carries
- * nothing about refusals at all by design, so stderr is the whole surface
- * — and it offered the classification only as a PREFIX inside the reason,
- * i.e. as the exact `str_starts_with` against published prose that
- * {@see DenialKind::token} exists so a consumer never has to write. The
- * two formats now hand out the same three words.
- *
- * @param string $tool The runtime tool name, as the model called it.
- * @param string $kind {@see DenialKind::token} — `hook`, `refused` or
- * `unanswered` — or {@see self::SPEND_CAP_ROW_KIND}, the one non-DenialKind
- * row this class writes (ISS-006). The stable machine key, deliberately
- * not the prefix.
- * @param string $reason The finished result text, which opens with one of
- * {@see DenialKind}'s three prefixes — so the line says WHICH of the
- * three twice over, once for a person and once for a script.
- */
+     * Tell the operator, on stderr, that a tool call was stopped.
+     *
+     * THE GAP THIS CLOSES. Before it, a blocked call reached the operator on
+     * exactly one surface and only in one format: the `refusals` array of an
+     * `--output-format json` document. On the default `text` format a hook
+     * refusal produced the answer on stdout, no tool execution, and NOTHING
+     * anywhere saying so. On the pre-ask build the commonest such refusal was a
+     * ConfirmRemoveHook match, a plain DENY; today the one a headless run hits
+     * is an unanswered ConfirmRemoveHook ask. A tool
+     * silently not running is the failure a headless caller has the least
+     * chance of noticing: the model sees the refusal and answers around it, so
+     * the reply reads as a completed piece of work.
+     *
+     * WHY THIS IS NOT ON `Runtime`'s DENY PATH, WHICH IS WHERE FIVE PLACES IN
+     * THIS TREE SAID THE FIX BELONGED. That prescription does not survive
+     * contact with the other caller. {@see \SugarCraft\Code\Runtime} is the
+     * ENGINE, and the TUI reaches it too:
+     * {@see \SugarCraft\Code\Backend\EngineBackend::completeAsync()}
+     * `pcntl_fork()`s and runs the same `Runtime` in the child, and that child
+     * inherits the parent's descriptor 2 — VERIFIED at the fork site and in
+     * `runCompleteInChild()`, which between them close and re-block the socket
+     * pair and touch no standard stream. VERIFIED at the other end too, rather
+     * than assumed from "it is a TUI": `bin/candy-code` constructs its
+     * `Program` with {@see \SugarCraft\Code\Chat::programOptions()}, which
+     * passes `useAltScreen: true` — the parameter's own default is FALSE — and
+     * `sugar-core`'s `Program::setupTerminal()` writes `Ansi::altScreenEnter()`
+     * on exactly that flag. An `fwrite(STDERR, …)` in `Runtime::gate()` would
+     * therefore paint a refusal line straight onto a live TUI frame on every
+     * denied call — the hazard
+     * {@see Bootstrap::warnPermissionConfigInTranscript()} exists to avoid for
+     * launch-time writes. `Runtime` writing to stderr nowhere is a PROPERTY,
+     * not an omission, and
+     * {@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest}
+     * now pins it as one.
+     *
+     * The right owner is a class that knows it owns the console, and there are
+     * exactly two such paths in `src/` — this one and
+     * {@see \SugarCraft\Code\Background\BackgroundSessionRunner}, whose fd 2
+     * is the session log. Neither opens an alternate screen. The TUI is not
+     * silent about these either; it draws a refusal struck through
+     * ({@see \SugarCraft\Code\Chat::isDeniedResult()}), which is why the gap
+     * was headless-only in the first place.
+     *
+     * STDERR, NEVER STDOUT, and unconditionally on both formats. Under `text`
+     * stdout is the answer and nothing else — a shell pipeline's whole
+     * contract. Under `json` it is exactly one document, which is why
+     * {@see HeadlessPermissionPrompt} puts its question here too.
+     *
+     * A DELIBERATE DOUBLE, ON EVERY ASK AND NOT ONLY AT A TERMINAL, stated
+     * because it is visible and looks like a bug. WHAT THIS SAID: that an ASK
+     * refused "at a real terminal" already writes the terse
+     * `candy-code: refused <tool>.` from
+     * {@see HeadlessPermissionPrompt::__invoke()}, "so that one case produces
+     * two lines". WHAT IS TRUE NOW, MEASURED on PHP 8.3.6 at round 49 in a
+     * child process with fd 2 on a plain file: the NO-TTY arm doubles too —
+     * that class's nine-line refusal block plus this line. Both arms, not one.
+     * WHY THE PARAGRAPH STILL EARNS ITS PLACE: the reason neither is
+     * suppressed is unchanged and is the half a reader needs. The approver's
+     * text records WHICH ARM — a person answering no, versus nobody being
+     * there — and this line records the OUTCOME with the reason the MODEL was
+     * handed. The second cannot substitute for the first: BOTH arms produce a
+     * reason opening
+     * {@see \SugarCraft\Code\Permissions\DenialKind::Refused}, so this
+     * line alone cannot say which happened. Suppressing it would additionally
+     * need this closure to know which refusals some approver had already
+     * announced — and the approver is constructed four frames away inside
+     * {@see Bootstrap::backend()}, so that coupling does not exist and should
+     * not be invented.
+     * {@see \SugarCraft\Code\Tests\Cli\RefusalStderrSurfaceTest} pins it.
+     *
+     * IT ALSO WRITES INTO THE TEST SUITE'S OWN CONSOLE, and that is a
+     * decision rather than an accident. Several suites drive `self::run()`
+     * IN-PROCESS rather than through a child, and `\STDERR` is bound to
+     * descriptor 2 at startup with no `dup2` in PHP to redirect it, so those
+     * turns put their refusal lines in PHPUnit's output. The alternative was
+     * a settable stream on this class — a second piece of global state, on the
+     * path whose whole point is that it has none — bought for tidier logs. The
+     * lines are the same class as the `candy-code: ignoring …` notices already
+     * in that output; the tests that must ASSERT on the bytes pay for a child
+     * process instead ({@see \SugarCraft\Code\Tests\Cli\NonInteractiveRefusalDocumentTest}),
+     * which is where the claim is made and where it is safe to make it.
+     * Deliberately no count is written down: it is a property of how many
+     * suites happen to drive a refusal, and a cardinality in prose is stale
+     * the next time one is added.
+     *
+     * IT NOW CARRIES THE KIND AS A TOKEN, AND THE REASON IS NOT THE ONE E306
+     * GAVE (E306). WHAT THAT ENTRY SAID: that "the terse arm-distinguishing
+     * line is not machine-readable", and that naming the kind here would let
+     * stderr tell "a person typed n" from "there was nobody at the keyboard".
+     * WHAT IS TRUE, and it is checked rather than argued —
+     * {@see \SugarCraft\Code\Tests\Cli\RefusalStderrSurfaceTest::testBothArmsDoubleAndTheseAreTheBytesTheyWrite()}
+     * asserts the two arms' observer lines are BYTE-IDENTICAL: both arms
+     * produce a {@see DenialKind::Refused}, so their token is the same word
+     * and this line still cannot say which arm ran. Adding it did not close
+     * that gap and was never going to.
+     *
+     * THAT CITATION WAS OVERSTATED WHEN IT LANDED, and is named here because
+     * the sentence is load-bearing — it is the whole of why E306's premise was
+     * refuted rather than implemented. The test asserted equality of the two
+     * arms' `observerBytes`, i.e. of two INTS: equal LENGTH, which two
+     * different reasons of the same size satisfy. It now compares the strings
+     * themselves and keeps the length figures beside them, so "byte-identical"
+     * is what is measured and not merely what was concluded. The conclusion
+     * did not move — the strings are in fact identical — but a reader checking
+     * the claim would have found an assertion that could not support it.
+     *
+     * WHY IT EARNS ITS PLACE ANYWAY: the gap it DOES close is the first of
+     * E306's two, which is the one with a consumer. Under
+     * `--output-format json` a refusal reaches a machine as the `kind` field
+     * of a `refusals` entry; under `--output-format text` stdout carries
+     * nothing about refusals at all by design, so stderr is the whole surface
+     * — and it offered the classification only as a PREFIX inside the reason,
+     * i.e. as the exact `str_starts_with` against published prose that
+     * {@see DenialKind::token()} exists so a consumer never has to write. The
+     * two formats now hand out the same three words.
+     *
+     * @param string $tool The runtime tool name, as the model called it.
+     * @param string $kind {@see DenialKind::token()} — `hook`, `refused` or
+     *   `unanswered` — or {@see self::SPEND_CAP_ROW_KIND}, the one non-DenialKind
+     *   row this class writes (ISS-006). The stable machine key, deliberately
+     *   not the prefix.
+     * @param string $reason The finished result text, which opens with one of
+     *   {@see DenialKind}'s three prefixes — so the line says WHICH of the
+     *   three twice over, once for a person and once for a script.
+     */
     private static function noticeRefusal(string $tool, string $kind, string $reason): void
     {
         \fwrite(\STDERR, self::refusalNotice($tool, $kind, $reason));
     }
 
     /**
- * The exact bytes {@see noticeRefusal} puts on stderr for one refusal.
- *
- * SPLIT OUT SO THE LINE CAN BE MEASURED WITHOUT BEING RE-SPELLED (E256).
- * E240 recorded that a refused ASK writes two things to stderr and put
- * byte and line totals for both arms in two doc-blocks; neither had a
- * runnable generator, so nobody could re-derive them and nothing would
- * notice when they stopped being true.
- * {@see \SugarCraft\Code\Tests\Cli\RefusalStderrSurfaceTest} is the
- * generator now, and it needs this half of the pair. It cannot capture
- * the write itself — `\STDERR` is bound to descriptor 2 at startup and
- * PHP has no `dup2` — and reconstructing the format in the test would
- * make the measurement agree with a second copy of the thing it is
- * measuring rather than with the code that runs.
- *
- * STILL ONE `fwrite` AT ONE CALL SITE. This is a rendering, not a second
- * emitter: {@see \SugarCraft\Code\Tests\Cli\StderrEmitterCensusTest}
- * counts writes to fd 2 per file and this change does not move that count.
- */
+     * The exact bytes {@see noticeRefusal()} puts on stderr for one refusal.
+     *
+     * SPLIT OUT SO THE LINE CAN BE MEASURED WITHOUT BEING RE-SPELLED (E256).
+     * E240 recorded that a refused ASK writes two things to stderr and put
+     * byte and line totals for both arms in two doc-blocks; neither had a
+     * runnable generator, so nobody could re-derive them and nothing would
+     * notice when they stopped being true.
+     * {@see \SugarCraft\Code\Tests\Cli\RefusalStderrSurfaceTest} is the
+     * generator now, and it needs this half of the pair. It cannot capture
+     * the write itself — `\STDERR` is bound to descriptor 2 at startup and
+     * PHP has no `dup2` — and reconstructing the format in the test would
+     * make the measurement agree with a second copy of the thing it is
+     * measuring rather than with the code that runs.
+     *
+     * STILL ONE `fwrite` AT ONE CALL SITE. This is a rendering, not a second
+     * emitter: {@see \SugarCraft\Code\Tests\Cli\StderrEmitterCensusTest}
+     * counts writes to fd 2 per file and this change does not move that count.
+     */
     private static function refusalNotice(string $tool, string $kind, string $reason): string
     {
         return 'candy-code: ' . Lang::t('cli.noninteractive.refusal', ['kind' => $kind, 'tool' => $tool, 'reason' => $reason]) . "\n";
     }
 
     /**
- * `$event` as one `refusals` entry, or null when it is not a refusal.
- *
- * THE CLASSIFICATION IS NOT THIS CLASS'S TO INVENT, and that is the whole
- * design of the method. The party that refused a call stamps a
- * {@see DenialKind} on its result — "this call never ran" rather than
- * "this call ran and failed" — and that field is what
- * {@see \SugarCraft\Code\Chat::isDeniedResult} reads to draw a
- * refusal as its own struck-through state in the TUI. Reusing it
- * makes the headless document and the interactive frame agree on
- * what a refusal IS by construction; a second list here would be two
- * parties disagreeing about the same tool call depending on which surface
- * the operator happened to be looking at.
- *
- * THE LAZINESS ARGUMENT THAT USED TO LIVE HERE IS OBSOLETE, AND IT IS
- * REWRITTEN RATHER THAN DROPPED, because it is the reason the roster was
- * moved. WHAT IT SAID, across two paragraphs: that
- * `Chat::DENIED_ERROR_PREFIXES` was "TOUCHED LAZILY, ON PURPOSE" since the
- * `-p` path exists partly so a run can avoid building a `Chat` at all and
- * a class constant is still a class load; and, correcting its own earlier
- * claim, that the guard below is `!isError` rather than "is a refusal",
- * so a turn whose tool RAN AND FAILED — a `Read` on a missing path, a
- * `Bash` exiting non-zero — reached the roster and loaded `Chat` while
- * refusing nothing at all. That correction carried the measurement
- * {@see \SugarCraft\Code\Runtime}'s `DENIAL_HOOK` doc-block cites by
- * name: `class_exists(Chat::class, false)` after a full {@see self::run}
- * on PHP 8.3.6 — FALSE for a turn with no tool events and for one whose
- * tool succeeded, TRUE for an errored non-refusal and TRUE for a refusal.
- *
- * WHAT IS TRUE NOW: the roster is {@see DenialKind}, a leaf enum in
- * `src/Permissions/` with no `use` statements at all, so this method
- * classifies without naming `Chat` and the load does not happen on ANY
- * turn. RE-MEASURED on PHP 8.3.6 by driving this method through reflection
- * with one errored {@see ToolFinished} carrying `Hook denied: nope`:
- * `class_exists(Chat::class, false)` is FALSE before AND after, where
- * against the previous line it was false before and TRUE after. WHY THE
- * PARAGRAPH STILL EARNS ITS PLACE: "do not make the headless path pay for
- * the TUI model" is the constraint that chose where the roster went, and
- * without it a future reader sees only a shorter `foreach` and puts the
- * list back on the nearest convenient class.
- *
- * THE KNOWN LIMIT RECORDED HERE IS CLOSED (E210). WHAT IT SAID: "a
- * permission refusal and a plain hook DENY are indistinguishable here, and
- * the reason is upstream of this class rather than a shortcut taken in it…
- * recovering it needs a distinguishable verdict from `Runtime`". WHAT IS
- * TRUE NOW: `Runtime` gives one. {@see \SugarCraft\Code\Runtime::gate}
- * picks its {@see DenialKind} BEFORE `settleAsk` flattens the verdict,
- * so a `reason` now opens with one of three roster entries —
- * {@see DenialKind::Hook} for a hook objecting,
- * {@see DenialKind::Refused} for an approver answering no,
- * {@see DenialKind::Unanswered} for an ASK that reached a run with no
- * approver attached.
- *
- * AND THE CONSUMER NO LONGER RE-DERIVES IT (E250). WHAT THIS PARAGRAPH
- * ENDED WITH: "a consumer reading the `refusals` array can tell the three
- * apart with the same `str_starts_with` this method uses". WHAT IS TRUE
- * NOW: it does not have to. Each entry carries a `kind` field —
- * {@see DenialKind::token}, one of `hook`, `refused`, `unanswered` —
- * so the classification crosses the process boundary as a stable token
- * instead of as a prefix a `jq` script would have to re-match. WHY THE
- * SENTENCE STILL EARNS ITS PLACE: it is the reason the field is ADDITIVE
- * rather than a replacement. `reason` still opens with the prefix, so the
- * `str_starts_with` a consumer wrote against the old document keeps
- * working; the field is the supported way to stop.
- *
- * WHY THE PARAGRAPH STILL EARNS ITS PLACE: the diagnosis in it is the
- * reason the fix went where it did. The collapse happened in `Runtime`, not
- * here, so no amount of work in this method could have recovered the
- * distinction — and the same is true of the next one. This method
- * classifies; it does not author. {@see \SugarCraft\Code\Tests\DenialPrefixRosterTest}
- * pins the three, and pins that every one of them is on the roster.
- *
- * THE CLASSIFICATION IS NO LONGER SPELLED HERE EITHER (E292). WHAT THIS
- * METHOD USED TO BE: an `instanceof ToolFinished`, an `isError` guard
- * and a {@see DenialKind::classify} call —
- * {@see \SugarCraft\Code\Background\BackgroundSessionRunner::noticeRefusal}
- * asked the same three questions in another file. Not the same LINES,
- * which is the part that mattered: its copy walked
- * `Chat::DENIED_ERROR_PREFIXES` with a `foreach` and a `str_starts_with`,
- * so the two decisions were spelled differently AND reached the roster
- * through different classes — and when E239 moved the roster off `Chat`,
- * only one of them was re-pointed. WHAT IS TRUE NOW:
- * {@see ToolRefusal::fromEvent} owns the shape and both callers ask it.
- * This method is the `refusals`-entry projection of the answer and nothing
- * else.
- *
- * AND THE ANSWER IS NO LONGER READ OFF THE TEXT (audit F-P8). Every
- * paragraph above that speaks of a reason "opening with" a roster entry
- * describes how refusals are WRITTEN; until F-P8 it was also how they were
- * RECOGNISED, and that let any tool forge one — a Bash
- * `printf 'Permission denied: …'; exit 1` or an MCP server's error text
- * landed in this array as a call the policy blocked, though it ran.
- * {@see ToolRefusal::fromEvent} now reads the result's structural
- * {@see \SugarCraft\Code\Tools\ToolResult::denial}, which only the
- * refusing party sets, so such a call is an ordinary failed call here.
- *
- * THE OPTIONAL FOURTH KEY (E375). A `refused`-kind row additionally
- * carries `unattended: true` when — and only when — the note left by
- * {@see HeadlessPermissionPrompt::__invoke}'s no-terminal arm is
- * standing, which is the one fact the shared `Permission denied:` reason
- * cannot spell: nobody was asked, as opposed to somebody was and said no.
- * The key is CONSUMED by this read, so exactly the row for the call the
- * arm refused carries it; hook denies and unanswered ASKs never consume
- * and never qualify, because their `kind` already names what happened.
- * Human answers (a typed `n`, an EOF at a live prompt) leave the note
- * unset, so their rows keep the byte-identical three-key shape the
- * existing pins assert.
- *
- * @return array{tool: string, kind: string, reason: string, unattended?: bool}|null
- */
+     * `$event` as one `refusals` entry, or null when it is not a refusal.
+     *
+     * THE CLASSIFICATION IS NOT THIS CLASS'S TO INVENT, and that is the whole
+     * design of the method. The party that refused a call stamps a
+     * {@see DenialKind} on its result — "this call never ran" rather than
+     * "this call ran and failed" — and that field is what
+     * {@see \SugarCraft\Code\Chat::isDeniedResult()} reads to draw a
+     * refusal as its own struck-through state in the TUI. Reusing it
+     * makes the headless document and the interactive frame agree on
+     * what a refusal IS by construction; a second list here would be two
+     * parties disagreeing about the same tool call depending on which surface
+     * the operator happened to be looking at.
+     *
+     * THE LAZINESS ARGUMENT THAT USED TO LIVE HERE IS OBSOLETE, AND IT IS
+     * REWRITTEN RATHER THAN DROPPED, because it is the reason the roster was
+     * moved. WHAT IT SAID, across two paragraphs: that
+     * `Chat::DENIED_ERROR_PREFIXES` was "TOUCHED LAZILY, ON PURPOSE" since the
+     * `-p` path exists partly so a run can avoid building a `Chat` at all and
+     * a class constant is still a class load; and, correcting its own earlier
+     * claim, that the guard below is `!isError()` rather than "is a refusal",
+     * so a turn whose tool RAN AND FAILED — a `Read` on a missing path, a
+     * `Bash` exiting non-zero — reached the roster and loaded `Chat` while
+     * refusing nothing at all. That correction carried the measurement
+     * {@see \SugarCraft\Code\Runtime}'s `DENIAL_HOOK` doc-block cites by
+     * name: `class_exists(Chat::class, false)` after a full {@see self::run()}
+     * on PHP 8.3.6 — FALSE for a turn with no tool events and for one whose
+     * tool succeeded, TRUE for an errored non-refusal and TRUE for a refusal.
+     *
+     * WHAT IS TRUE NOW: the roster is {@see DenialKind}, a leaf enum in
+     * `src/Permissions/` with no `use` statements at all, so this method
+     * classifies without naming `Chat` and the load does not happen on ANY
+     * turn. RE-MEASURED on PHP 8.3.6 by driving this method through reflection
+     * with one errored {@see ToolFinished} carrying `Hook denied: nope`:
+     * `class_exists(Chat::class, false)` is FALSE before AND after, where
+     * against the previous line it was false before and TRUE after. WHY THE
+     * PARAGRAPH STILL EARNS ITS PLACE: "do not make the headless path pay for
+     * the TUI model" is the constraint that chose where the roster went, and
+     * without it a future reader sees only a shorter `foreach` and puts the
+     * list back on the nearest convenient class.
+     *
+     * THE KNOWN LIMIT RECORDED HERE IS CLOSED (E210). WHAT IT SAID: "a
+     * permission refusal and a plain hook DENY are indistinguishable here, and
+     * the reason is upstream of this class rather than a shortcut taken in it…
+     * recovering it needs a distinguishable verdict from `Runtime`". WHAT IS
+     * TRUE NOW: `Runtime` gives one. {@see \SugarCraft\Code\Runtime::gate()}
+     * picks its {@see DenialKind} BEFORE `settleAsk()` flattens the verdict,
+     * so a `reason` now opens with one of three roster entries —
+     * {@see DenialKind::Hook} for a hook objecting,
+     * {@see DenialKind::Refused} for an approver answering no,
+     * {@see DenialKind::Unanswered} for an ASK that reached a run with no
+     * approver attached.
+     *
+     * AND THE CONSUMER NO LONGER RE-DERIVES IT (E250). WHAT THIS PARAGRAPH
+     * ENDED WITH: "a consumer reading the `refusals` array can tell the three
+     * apart with the same `str_starts_with` this method uses". WHAT IS TRUE
+     * NOW: it does not have to. Each entry carries a `kind` field —
+     * {@see DenialKind::token()}, one of `hook`, `refused`, `unanswered` —
+     * so the classification crosses the process boundary as a stable token
+     * instead of as a prefix a `jq` script would have to re-match. WHY THE
+     * SENTENCE STILL EARNS ITS PLACE: it is the reason the field is ADDITIVE
+     * rather than a replacement. `reason` still opens with the prefix, so the
+     * `str_starts_with` a consumer wrote against the old document keeps
+     * working; the field is the supported way to stop.
+     *
+     * WHY THE PARAGRAPH STILL EARNS ITS PLACE: the diagnosis in it is the
+     * reason the fix went where it did. The collapse happened in `Runtime`, not
+     * here, so no amount of work in this method could have recovered the
+     * distinction — and the same is true of the next one. This method
+     * classifies; it does not author. {@see \SugarCraft\Code\Tests\DenialPrefixRosterTest}
+     * pins the three, and pins that every one of them is on the roster.
+     *
+     * THE CLASSIFICATION IS NO LONGER SPELLED HERE EITHER (E292). WHAT THIS
+     * METHOD USED TO BE: an `instanceof ToolFinished`, an `isError()` guard
+     * and a {@see DenialKind::classify()} call —
+     * {@see \SugarCraft\Code\Background\BackgroundSessionRunner::noticeRefusal()}
+     * asked the same three questions in another file. Not the same LINES,
+     * which is the part that mattered: its copy walked
+     * `Chat::DENIED_ERROR_PREFIXES` with a `foreach` and a `str_starts_with`,
+     * so the two decisions were spelled differently AND reached the roster
+     * through different classes — and when E239 moved the roster off `Chat`,
+     * only one of them was re-pointed. WHAT IS TRUE NOW:
+     * {@see ToolRefusal::fromEvent()} owns the shape and both callers ask it.
+     * This method is the `refusals`-entry projection of the answer and nothing
+     * else.
+     *
+     * AND THE ANSWER IS NO LONGER READ OFF THE TEXT (audit F-P8). Every
+     * paragraph above that speaks of a reason "opening with" a roster entry
+     * describes how refusals are WRITTEN; until F-P8 it was also how they were
+     * RECOGNISED, and that let any tool forge one — a Bash
+     * `printf 'Permission denied: …'; exit 1` or an MCP server's error text
+     * landed in this array as a call the policy blocked, though it ran.
+     * {@see ToolRefusal::fromEvent()} now reads the result's structural
+     * {@see \SugarCraft\Code\Tools\ToolResult::denial()}, which only the
+     * refusing party sets, so such a call is an ordinary failed call here.
+     *
+     * THE OPTIONAL FOURTH KEY (E375). A `refused`-kind row additionally
+     * carries `unattended: true` when — and only when — the note left by
+     * {@see HeadlessPermissionPrompt::__invoke()}'s no-terminal arm is
+     * standing, which is the one fact the shared `Permission denied:` reason
+     * cannot spell: nobody was asked, as opposed to somebody was and said no.
+     * The key is CONSUMED by this read, so exactly the row for the call the
+     * arm refused carries it; hook denies and unanswered ASKs never consume
+     * and never qualify, because their `kind` already names what happened.
+     * Human answers (a typed `n`, an EOF at a live prompt) leave the note
+     * unset, so their rows keep the byte-identical three-key shape the
+     * existing pins assert.
+     *
+     * @return array{tool: string, kind: string, reason: string, unattended?: bool}|null
+     */
     private static function refusalFrom(object $event): ?array
     {
         $refusal = ToolRefusal::fromEvent($event);
@@ -3097,28 +3097,28 @@ final class NonInteractive
     }
 
     /**
- * The refusal row {@see self::run}'s observer files for a breached
- * spend cap (ISS-006).
- *
- * The reason reuses the host ledger's own mid-turn sentence —
- * {@see \SugarCraft\Code\Host\SpendLedger::midTurnNotice} — under the
- * same key and the same bound-money shape ({@see SpendLedger::boundUsd},
- * SES-1: an unpriced breach sum prints `≥$` here exactly as the TUI
- * prints it), because "refused to start"
- * and "aborted mid-turn" are different promises about money and the
- * wording that keeps them apart exists once. A re-spelling here would be
- * the drift this method's whole `host.spend.mid_turn` choice refuses.
- *
- * The lookup runs pinned to English (RS-DRIVER c, machine-stability law):
- * the refusal envelope is a driver protocol surface, so its entries must
- * answer identically whatever locale the operator's `LANG` selected —
- * the same contract the frozen denial prefixes and `DenialKind` tokens
- * already keep. The TUI ledger sentence this row mirrors stays
- * locale-following; both render the identical bytes under `en`, which is
- * where the shared-wording ruling above is observed.
- *
- * @return array{tool: string, kind: string, reason: string}
- */
+     * The refusal row {@see self::run()}'s observer files for a breached
+     * spend cap (ISS-006).
+     *
+     * The reason reuses the host ledger's own mid-turn sentence —
+     * {@see \SugarCraft\Code\Host\SpendLedger::midTurnNotice()} — under the
+     * same key and the same bound-money shape ({@see SpendLedger::boundUsd()},
+     * SES-1: an unpriced breach sum prints `≥$` here exactly as the TUI
+     * prints it), because "refused to start"
+     * and "aborted mid-turn" are different promises about money and the
+     * wording that keeps them apart exists once. A re-spelling here would be
+     * the drift this method's whole `host.spend.mid_turn` choice refuses.
+     *
+     * The lookup runs pinned to English (RS-DRIVER c, machine-stability law):
+     * the refusal envelope is a driver protocol surface, so its entries must
+     * answer identically whatever locale the operator's `LANG` selected —
+     * the same contract the frozen denial prefixes and `DenialKind` tokens
+     * already keep. The TUI ledger sentence this row mirrors stays
+     * locale-following; both render the identical bytes under `en`, which is
+     * where the shared-wording ruling above is observed.
+     *
+     * @return array{tool: string, kind: string, reason: string}
+     */
     private static function spendCapRow(SpendCapBreached $event): array
     {
         return [
@@ -3132,26 +3132,27 @@ final class NonInteractive
         ];
     }
 
-    /** * Record that the console approver refused an ASK because there was no
- * terminal to ask at.
- *
- * The ONE write site in `src/` is
- * {@see HeadlessPermissionPrompt::__invoke}'s no-tty arm; the only
- * reader is {@see self::refusalFrom}, and {@see self::run} clears the
- * note before it installs the observer that reads it. This is deliberately
- * not a constructor argument or a return value: the approver's `bool` is
- * the grant contract `Runtime::settleAsk` settles on, and the refusal's
- * text is rendered by `Runtime` behind a prefix two arms share byte for
- * byte — the carrier is the only additive route that touches neither.
- */
+    /**
+     * Record that the console approver refused an ASK because there was no
+     * terminal to ask at.
+     *
+     * The ONE write site in `src/` is
+     * {@see HeadlessPermissionPrompt::__invoke()}'s no-tty arm; the only
+     * reader is {@see self::refusalFrom()}, and {@see self::run()} clears the
+     * note before it installs the observer that reads it. This is deliberately
+     * not a constructor argument or a return value: the approver's `bool` is
+     * the grant contract `Runtime::settleAsk()` settles on, and the refusal's
+     * text is rendered by `Runtime` behind a prefix two arms share byte for
+     * byte — the carrier is the only additive route that touches neither.
+     */
     public static function noteUnattendedAsk(): void
     {
         self::$askWasUnattended = true;
     }
 
     /**
- * Read-and-clear the arm note (see {@see self::$askWasUnattended}).
- */
+     * Read-and-clear the arm note (see {@see self::$askWasUnattended}).
+     */
     private static function takeUnattendedAsk(): bool
     {
         $noted = self::$askWasUnattended;

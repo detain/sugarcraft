@@ -138,7 +138,7 @@ final readonly class CompactorConfig
     public const IDLE_AUTO_HOUR = 'hour';
 
     /**
-     * `compaction.idleAuto` (C-CTX-5.c): fold a session idle just short of its
+     * `compaction.idleAuto`: fold a session idle just short of its
      * provider's prompt-cache lifetime, so the next prompt does not prefill the
      * whole conversation uncached — {@see IdleCompactionPolicy::shouldAutoCompactAtCacheTtl()}.
      */
@@ -391,7 +391,7 @@ final readonly class CompactorConfig
 
     /**
      * The config the `compaction.*` and `contextPruning.*` settings describe,
-     * over {@see new()}'s defaults (roadmap N-P4b, Appendix N §2.2).
+     * over {@see new()}'s defaults (Appendix N §2.2).
      *
      * NEVER THROWS, like every per-turn settings reader: a value of the wrong
      * shape or out of range is ignored and that field keeps its default. The
@@ -920,13 +920,13 @@ final readonly class CompactorConfig
     }
 
     /**
-      * A `compaction.idleAuto` value as one of {@see IDLE_AUTO_MODES}, or
-      * null to keep the default. Strings match the mode words
-      * case-insensitively and keep their canonical spelling (`cacheTtl` is
-      * what goes on the wire, and `'CacheTTL'` round-trips to it); the legacy
-      * real bool maps to hour/off exactly as it did before. `"true"`-strings
-      * and ints are still not coerced — see {@see fromSettings} for why this
-      * key in particular refuses to guess.
+     * A `compaction.idleAuto` value as one of {@see IDLE_AUTO_MODES}, or null
+     * to keep the default. Strings match the mode words case-insensitively and
+     * keep their canonical spelling (`cacheTtl` is what goes on the wire, and
+     * `'CacheTTL'` round-trips to it); the legacy real bool maps to hour/off
+     * exactly as it did before. `"true"`-strings and ints are still
+     * not coerced — see {@see fromSettings()} for why this key in particular
+     * refuses to guess.
      */
     private static function idleAutoModeSetting(mixed $value): ?string
     {

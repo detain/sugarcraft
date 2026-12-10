@@ -100,29 +100,29 @@ use SugarCraft\Core\Util\Sanitize;
  * everything that only exists because a person is looking: a draft, a cursor,
  * overlays, the live repaint.
  *
- * WHAT {@see submit} DOES, in the TUI's order:
- * - mid-turn ({@see isBusy}): {@see TurnController::midTurnRoute} — a
- * command is refused, a `!cmd` queued, anything else steered into the
- * running turn (roadmap 1.C-3, and also held as a follow-up so it is never
- * lost), queued, or — a host's own delivery — sent after cancelling the
- * running turn;
+ * WHAT {@see submit()} DOES, in the TUI's order:
+ * - mid-turn ({@see isBusy()}): {@see TurnController::midTurnRoute()} — a
+ *   command is refused, a `!cmd` queued, anything else steered into the
+ *   running turn (roadmap 1.C-3, and also held as a follow-up so it is never
+ *   lost), queued, or — a host's own delivery — sent after cancelling the
+ *   running turn;
  * - idle: a `!cmd` runs off this thread and holds the session until its
- * row lands, as in the TUI; a command FILE is expanded exactly as the TUI
- * expands it, off this thread when its body runs a shell (audit 15b-20); a
- * built-in slash command runs through the same `Host\Commands` body the TUI
- * runs (roadmap O-2h, {@see runCommand}) — a screen-only one is answered
- * with `CommandResult::clientOnly`;
- * the spend cap refuses; the automatic compaction tier compacts the
- * history with the synchronous heuristic (roadmap 2.5) — the TUI's
- * model-written route is not wired here yet — or refuses at the blocking
- * tier; the two turn-lifecycle hooks fire gate-first, off this thread when
- * a hook leaves the process (audit 15b-04); the prompt's mentions are
- * attached; and the turn is dispatched with its `/rewind` checkpoint, the
- * picker's turn count, its `message.created` and its 70% reminder.
+ *   row lands, as in the TUI; a command FILE is expanded exactly as the TUI
+ *   expands it, off this thread when its body runs a shell (audit 15b-20); a
+ *   built-in slash command runs through the same `Host\Commands` body the TUI
+ *   runs (roadmap O-2h, {@see runCommand()}) — a screen-only one is answered
+ *   with `CommandResult::clientOnly()`;
+ *   the spend cap refuses; the automatic compaction tier compacts the
+ *   history with the synchronous heuristic (roadmap 2.5) — the TUI's
+ *   model-written route is not wired here yet — or refuses at the blocking
+ *   tier; the two turn-lifecycle hooks fire gate-first, off this thread when
+ *   a hook leaves the process (audit 15b-04); the prompt's mentions are
+ *   attached; and the turn is dispatched with its `/rewind` checkpoint, the
+ *   picker's turn count, its `message.created` and its 70% reminder.
  *
  * THE LOOP OWNS NOTHING HERE THAT IS NOT ON IT. A turn settles through its
  * backend's promise, so a host on a ReactPHP loop never blocks; the turn's
- * live events sit on this host's inbox until {@see pump} folds them (a
+ * live events sit on this host's inbox until {@see pump()} folds them (a
  * server calls it on its own tick) and whatever is left folds when the turn
  * settles. A queued prompt goes out as soon as the turn before it settles.
  *
@@ -130,10 +130,10 @@ use SugarCraft\Core\Util\Sanitize;
  * §6.7). A turn's {@see PermissionAsked} carries the {@see PendingAsk} the
  * child is blocked on; this host keeps it, by `askId`, until it is settled,
  * so any client — the first to answer — can reach the child through
- * {@see answer}, and a client that reconnects is handed the questions still
- * open ({@see pendingAsks}). An `always` becomes this session's grant for
+ * {@see answer()}, and a client that reconnects is handed the questions still
+ * open ({@see pendingAsks()}). An `always` becomes this session's grant for
  * every later turn, as the TUI's does, and a session may run in a permission
- * mode of its own ({@see setPermissionMode}) without touching the
+ * mode of its own ({@see setPermissionMode()}) without touching the
  * workspace's gate.
  *
  * MUTABLE ON PURPOSE, like {@see TurnRunner}: a host is the live state of one
@@ -163,69 +163,69 @@ final class SessionHost
     private bool $workflowTurn = false;
 
     /**
- * Whether {@see self::release} has run (C-CTX-2.c): a settle work item
- * that answers AFTER the session closed is still billed — the provider
- * call was really made and the spend belongs to the ledger — but its
- * transcript row has no session left to land in, so it is dropped.
- */
+     * Whether {@see self::release()} has run (C-CTX-2.c): a settle work item
+     * that answers AFTER the session closed is still billed — the provider
+     * call was really made and the spend belongs to the ledger — but its
+     * transcript row has no session left to land in, so it is dropped.
+     */
     private bool $released = false;
 
     /** Thrash breaker's run of refilled compactions (roadmap 2.10 / §4.23). */
     private int $consecutiveRefills = 0;
 
     /**
- * The transcript generation (P4-12 CC-1): a `/clear` moves it on, so a
- * shell-send answer that settles after the clear drops instead of landing
- * in the emptied transcript. The TUI's Chat keeps the same counter.
- */
+     * The transcript generation (P4-12 CC-1): a `/clear` moves it on, so a
+     * shell-send answer that settles after the clear drops instead of landing
+     * in the emptied transcript. The TUI's Chat keeps the same counter.
+     */
     private int $transcriptEpoch = 0;
 
     /**
- * When the last prompt was accepted (ISS-064): the anchor for the idle
- * compaction advisory in {@see submit}. Null until this process's first
- * prompt, so a cold session never advises.
- */
+     * When the last prompt was accepted (ISS-064): the anchor for the idle
+     * compaction advisory in {@see submit()}. Null until this process's first
+     * prompt, so a cold session never advises.
+     */
     private ?\DateTimeImmutable $lastPromptAt = null;
 
     /**
- * When the last turn settled (C-CTX-6.a): the second clock of the idle
- * watch. A session whose turn just ended has NOT been idle since the
- * prompt that started it — the fold verdict measures from whichever of
- * the two stamps is later, the served mirror of the TUI tick re-deriving
- * idleness from its activity clock at every check.
- */
+     * When the last turn settled (C-CTX-6.a): the second clock of the idle
+     * watch. A session whose turn just ended has NOT been idle since the
+     * prompt that started it — the fold verdict measures from whichever of
+     * the two stamps is later, the served mirror of the TUI tick re-deriving
+     * idleness from its activity clock at every check.
+     */
     private ?\DateTimeImmutable $lastSettledAt = null;
 
     /**
- * The ahead-of-need summary of roadmap 2.10, host edition (ISS-064): the
- * mirrors the TUI's `$backgroundSummary` — requested beside the turn at
- * the 70% reminder tier so the 85% tier can splice model-written records
- * instead of waiting on a round-trip. `summaries` is null while the call
- * is out and `[]` when it came back unusable — held as a failure so one
- * cycle does not re-ask a failing summarizer every turn, dropped as soon
- * as the reminder tier stops firing or the fingerprint moves.
- * `safeguardHold` carries a CTX-4 HOLD verdict's detail so the tier that
- * lands the heuristic fold can say why; the held summaries themselves are
- * discarded by the settle below and never spliced.
- *
- * @var null|array{id:string,fingerprint:HistoryFingerprint,summaries:?array<string,string>,safeguardHold:?string,model?:string}
- */
+     * The ahead-of-need summary of roadmap 2.10, host edition (ISS-064): the
+     * mirrors the TUI's `$backgroundSummary` — requested beside the turn at
+     * the 70% reminder tier so the 85% tier can splice model-written records
+     * instead of waiting on a round-trip. `summaries` is null while the call
+     * is out and `[]` when it came back unusable — held as a failure so one
+     * cycle does not re-ask a failing summarizer every turn, dropped as soon
+     * as the reminder tier stops firing or the fingerprint moves.
+     * `safeguardHold` carries a CTX-4 HOLD verdict's detail so the tier that
+     * lands the heuristic fold can say why; the held summaries themselves are
+     * discarded by the settle below and never spliced.
+     *
+     * @var null|array{id:string,fingerprint:HistoryFingerprint,summaries:?array<string,string>,safeguardHold:?string,model?:string}
+     */
     private ?array $aheadOfNeed = null;
 
     /**
- * The CTX-5 idle auto-compaction watch, served-host edition. The TUI
- * re-derives its verdict from a periodic tick because it has a keystroke
- * stream to notice; this host has two clocks that matter — the instant
- * the last prompt was accepted and the instant the last turn settled
- * (C-CTX-6.a) — so the whole watch is one alarm, re-armed from whichever
- * stamp is later: on every accepted prompt, on every settle, and on an
- * alarm that fires into a running turn instead of being lost with it.
- * Every condition lives in
- * the callback ({@see onIdleAutoCompaction}), which fires a pure state
- * check and never aborts work in flight — the E646 law, unchanged: the
- * fold is a money decision, and a timer is allowed to re-ask whether
- * the money is worth spending, not to kill a request already made.
- */
+     * The CTX-5 idle auto-compaction watch, served-host edition. The TUI
+     * re-derives its verdict from a periodic tick because it has a keystroke
+     * stream to notice; this host has two clocks that matter — the instant
+     * the last prompt was accepted and the instant the last turn settled
+     * (C-CTX-6.a) — so the whole watch is one alarm, re-armed from whichever
+     * stamp is later: on every accepted prompt, on every settle, and on an
+     * alarm that fires into a running turn instead of being lost with it.
+     * Every condition lives in
+     * the callback ({@see onIdleAutoCompaction()}), which fires a pure state
+     * check and never aborts work in flight — the E646 law, unchanged: the
+     * fold is a money decision, and a timer is allowed to re-ask whether
+     * the money is worth spending, not to kill a request already made.
+     */
     private ?TimerInterface $idleAutoTimer = null;
 
     /** E17 calibration of the token estimate, and the raw proxy it pairs with. */
@@ -241,136 +241,136 @@ final class SessionHost
     private readonly ContextCompactor $compactor;
 
     /**
- * WEB-2: this session's `/model` override, built by
- * {@see \SugarCraft\Code\Host\Commands\ModelHostCommand} from the
- * workspace's own provider factory. Null until a served switch happens;
- * never written to settings, so the NEXT launch is unaffected — the same
- * session-scoped life {@see self::$permissionMode} gives a mode change.
- */
+     * WEB-2: this session's `/model` override, built by
+     * {@see \SugarCraft\Code\Host\Commands\ModelHostCommand} from the
+     * workspace's own provider factory. Null until a served switch happens;
+     * never written to settings, so the NEXT launch is unaffected — the same
+     * session-scoped life {@see self::$permissionMode} gives a mode change.
+     */
     private ?Backend $sessionBackend = null;
 
     /**
- * C-WEB-1.a: the `{provider, model}` pair a served `/model` switched to,
- * recorded beside the {@see self::$sessionBackend} it built. Null while
- * the session still runs the launch row's pair. The store row is never
- * rewritten by a served switch — W7a-2's law keeps the provider axis
- * unpersisted on both surfaces — so a summary read from the row alone
- * would keep naming the pair the web's picker already replaced.
- *
- * @var null|array{provider: string, model: string}
- */
+     * C-WEB-1.a: the `{provider, model}` pair a served `/model` switched to,
+     * recorded beside the {@see self::$sessionBackend} it built. Null while
+     * the session still runs the launch row's pair. The store row is never
+     * rewritten by a served switch — W7a-2's law keeps the provider axis
+     * unpersisted on both surfaces — so a summary read from the row alone
+     * would keep naming the pair the web's picker already replaced.
+     *
+     * @var null|array{provider: string, model: string}
+     */
     private ?array $modelOverride = null;
 
     /**
- * C-AGT-4.b: the primary agent this session was switched to by
- * `/agent use` through a host surface. The NAME lives here, not a
- * narrowed backend — {@see backend} resolves it against the roster
- * and applies the narrowing afresh on every read (MAJOR-2: the switch
- * is honoured, not just recorded, on the serve path). Like
- * {@see self::$modelOverride} it dies with the host: the choice is
- * session-scoped and never written to config. A name that stops
- * resolving (the roster was rebuilt without it) runs un-narrowed.
- */
+     * C-AGT-4.b: the primary agent this session was switched to by
+     * `/agent use` through a host surface. The NAME lives here, not a
+     * narrowed backend — {@see backend()} resolves it against the roster
+     * and applies the narrowing afresh on every read (MAJOR-2: the switch
+     * is honoured, not just recorded, on the serve path). Like
+     * {@see self::$modelOverride} it dies with the host: the choice is
+     * session-scoped and never written to config. A name that stops
+     * resolving (the roster was rebuilt without it) runs un-narrowed.
+     */
     private ?string $primaryAgentOverride = null;
 
     /**
- * C-WEB-1.a: hears "this session's summary just changed" from the lanes
- * that change it without a status transition — a served `/model` or
- * `/rename`. The server's feed binds it while a session is followed and
- * clears it with the feed; where nothing binds it (the terminal) nothing
- * extra is announced, exactly as before.
- *
- * @var (\Closure: void)|null
- */
+     * C-WEB-1.a: hears "this session's summary just changed" from the lanes
+     * that change it without a status transition — a served `/model` or
+     * `/rename`. The server's feed binds it while a session is followed and
+     * clears it with the feed; where nothing binds it (the terminal) nothing
+     * extra is announced, exactly as before.
+     *
+     * @var (\Closure(): void)|null
+     */
     private ?\Closure $onSummaryChanged = null;
 
     /** @var array<string, CommandSpec> */
     private readonly array $customCommands;
 
     /**
- * This host's MCP client as a lazy provider (C-MCP-2.a), shaped exactly
- * like Chat's — resolved when a mention or a prompt command actually
- * needs it, never when this closure is merely built. A null answer is
- * the honest state of a launch that trusted no MCP config; every
- * consumer turns it into its own refusal.
- *
- * @var \Closure: ?McpClient
- */
+     * This host's MCP client as a lazy provider (C-MCP-2.a), shaped exactly
+     * like Chat's — resolved when a mention or a prompt command actually
+     * needs it, never when this closure is merely built. A null answer is
+     * the honest state of a launch that trusted no MCP config; every
+     * consumer turns it into its own refusal.
+     *
+     * @var \Closure(): ?McpClient
+     */
     private readonly \Closure $mcpProvider;
 
     /** @var array<string, PendingAsk> the turn's open questions, by askId */
     private array $pendingAsks = [];
 
     /**
- * The tools clients have hosted for THIS session, one
- * registry per host — the same lifetime law as the transcript lease.
- * A connection's registrations die with it ({@see
- * forgetClientTools}); the roster a turn dispatches with is fixed at
- * turn start, so a registration reaches the NEXT turn's tools, never
- * the one in flight. Whether any client may register at all is the
- * `server.clientTools` door — that setting belongs to the protocol
- * step (6.i), not to this substrate.
- */
+     * The tools clients have hosted for THIS session, one
+     * registry per host — the same lifetime law as the transcript lease.
+     * A connection's registrations die with it ({@see
+     * forgetClientTools()}); the roster a turn dispatches with is fixed at
+     * turn start, so a registration reaches the NEXT turn's tools, never
+     * the one in flight. Whether any client may register at all is the
+     * `server.clientTools` door — that setting belongs to the protocol
+     * step (6.i), not to this substrate.
+     */
     private readonly ClientToolRegistry $clientTools;
 
     /**
- * This session's open client-hosted calls, by callId, each
- * paired with the registration that carried it — the handle
- * {@see resolveClientCall} needs to answer a call and to refuse an
- * answer from a stale registration with the same reading as a stale id.
- * Settled-but-unpruned entries (a deadline that fired, a turn that
- * ended) are dropped lazily at the next call.
- *
- * @var array<string, array{pending: PendingClientCall, clientKey: string, registrationId: string}>
- */
+     * This session's open client-hosted calls, by callId, each
+     * paired with the registration that carried it — the handle
+     * {@see resolveClientCall()} needs to answer a call and to refuse an
+     * answer from a stale registration with the same reading as a stale id.
+     * Settled-but-unpruned entries (a deadline that fired, a turn that
+     * ended) are dropped lazily at the next call.
+     *
+     * @var array<string, array{pending: PendingClientCall, clientKey: string, registrationId: string}>
+     */
     private array $pendingClientCalls = [];
 
     /**
- * The serve-side listener for a freshly opened client call
- * ({@see onClientCall}); null until 6.i wires it.
- *
- * @var (\Closure(PendingClientCall, string, string): void)|null
- */
+     * The serve-side listener for a freshly opened client call
+     * ({@see onClientCall()}); null until 6.i wires it.
+     *
+     * @var (\Closure(PendingClientCall, string, string): void)|null
+     */
     private ?\Closure $clientCallListener = null;
 
     /**
- * How recent questions were settled, by askId — what a late second
- * answer is told it lost to. Bounded: only the newest are kept.
- *
- * @var array<string, PermissionResolved>
- */
+     * How recent questions were settled, by askId — what a late second
+     * answer is told it lost to. Bounded: only the newest are kept.
+     *
+     * @var array<string, PermissionResolved>
+     */
     private array $resolutions = [];
 
     /** The session's "always" answers, handed to every later turn's gate. */
     private SessionPermissionMemo $grants;
 
     /**
- * C-CTX-2.a: the session's own runtime-notice inbox.
- *
- * serve arms the process-wide sink in `Bootstrap::workspace` and only
- * ever drains it through {@see Chat} — which a served session has no
- * instance of — so a row recorded inside a turn's forked child used to
- * vanish. The host keeps a sink per session instead, armed exactly when
- * the workspace's was (a test or embedder that never armed one keeps
- * dropping, byte-identically), and every fork the host starts runs under
- * {@see RuntimeNoticeSink::using} so the child's records land HERE. The
- * drain is wake-driven — the sink's one-shot loop watcher — plus a fold
- * at every {@see pump} and at settle; no timer is minted anywhere
- * (E646). {@see release} closes the pair of socket fds with the host.
- */
+     * C-CTX-2.a: the session's own runtime-notice inbox.
+     *
+     * serve arms the process-wide sink in `Bootstrap::workspace()` and only
+     * ever drains it through {@see Chat} — which a served session has no
+     * instance of — so a row recorded inside a turn's forked child used to
+     * vanish. The host keeps a sink per session instead, armed exactly when
+     * the workspace's was (a test or embedder that never armed one keeps
+     * dropping, byte-identically), and every fork the host starts runs under
+     * {@see RuntimeNoticeSink::using()} so the child's records land HERE. The
+     * drain is wake-driven — the sink's one-shot loop watcher — plus a fold
+     * at every {@see pump()} and at settle; no timer is minted anywhere
+     * (E646). {@see release()} closes the pair of socket fds with the host.
+     */
     private readonly NoticeSink $notices;
 
     /**
- * C-SES-4.d: this session's OTLP export sink — built lazily from the
- * workspace's {@see EventSinkFactory} when serve has the endpoint lit,
- * a {@see NullEventSink} otherwise. One per host, never shared: the
- * encoder keys open turn spans by step number, and the sessions hosted
- * in one process march over identical numbers. {@see fold} is the
- * single choke that feeds it; {@see release} flushes it best-effort
- * beside the transcript, and the factory's one PID-guarded shutdown
- * hook covers whatever a crash skipped. The serve loop never blocks
- * on a POST (C-SES-4.b law) — consume only ever batches.
- */
+     * C-SES-4.d: this session's OTLP export sink — built lazily from the
+     * workspace's {@see EventSinkFactory} when serve has the endpoint lit,
+     * a {@see NullEventSink} otherwise. One per host, never shared: the
+     * encoder keys open turn spans by step number, and the sessions hosted
+     * in one process march over identical numbers. {@see fold()} is the
+     * single choke that feeds it; {@see release()} flushes it best-effort
+     * beside the transcript, and the factory's one PID-guarded shutdown
+     * hook covers whatever a crash skipped. The serve loop never blocks
+     * on a POST (C-SES-4.b law) — consume() only ever batches.
+     */
     private ?EventSink $otelSink = null;
 
     /** The mode this session's turns run in; null is the workspace gate's. */
@@ -380,19 +380,19 @@ final class SessionHost
     private const RESOLUTIONS_KEPT = 64;
 
     /**
- * The built-ins whose accepted answer rewrites what the prompt is built
- * from, so their result earns a `context.changed` announce (C-CTX-2.d):
- * `/rules` toggles a rule pack in the shared RulesState, `/memory` writes
- * a note to a memory store, `/init` sets an instruction file in motion.
- * Keyed on the dispatched name because these three answer with plain
- * reply rows no effect kind marks.
- */
+     * The built-ins whose accepted answer rewrites what the prompt is built
+     * from, so their result earns a `context.changed` announce (C-CTX-2.d):
+     * `/rules` toggles a rule pack in the shared RulesState, `/memory` writes
+     * a note to a memory store, `/init` sets an instruction file in motion.
+     * Keyed on the dispatched name because these three answer with plain
+     * reply rows no effect kind marks.
+     */
     private const CONTEXT_CHANGING_COMMANDS = ['rules', 'memory', 'init'];
 
     /**
- * @param list<Message> $history
- * @param array<string, CommandSpec>|null $customCommands
- */
+     * @param list<Message> $history
+     * @param array<string, CommandSpec>|null $customCommands
+     */
     private function __construct(
         private readonly string $sessionId,
         private readonly WorkspaceContext $workspace,
@@ -461,27 +461,27 @@ final class SessionHost
     }
 
     /**
- * A host for $sessionId over $workspace.
- *
- * @param list<Message> $history the session's transcript as loaded
- * @param TranscriptStore|null $transcripts where it is saved; null takes the
- * workspace's registered one when it stores into the workspace's
- * session store, else one over that store
- * @param SessionLock|null $lease the lock this host holds on the session,
- * released by {@see release}
- * @param array<string, CommandSpec>|null $customCommands the session's
- * command files; null loads them from the workspace's loader
- * @param (\Closure: ?McpClient)|null $mcpProvider this host's MCP client
- * as a lazy provider (C-MCP-2.a); null takes the workspace root's
- * launch-memoised client over {@see Bootstrap::mcpClient}, the
- * same shape Chat's mcpClientProvider carries
- * @param bool $ephemeral C-SES-7.e: an incognito host — it reads the
- * store like any other but writes nothing: transcript saves, the
- * usage-record sink, permission-grant persistence and every
- * post-turn settle pass are skipped
- * @param string|null $ephemeralName the name given at create, carried on
- * the host itself because an ephemeral session has no store row
- */
+     * A host for $sessionId over $workspace.
+     *
+     * @param list<Message> $history the session's transcript as loaded
+     * @param TranscriptStore|null $transcripts where it is saved; null takes the
+     *        workspace's registered one when it stores into the workspace's
+     *        session store, else one over that store
+     * @param SessionLock|null $lease the lock this host holds on the session,
+     *        released by {@see release()}
+     * @param array<string, CommandSpec>|null $customCommands the session's
+     *        command files; null loads them from the workspace's loader
+     * @param (\Closure(): ?McpClient)|null $mcpProvider this host's MCP client
+     *        as a lazy provider (C-MCP-2.a); null takes the workspace root's
+     *        launch-memoised client over {@see Bootstrap::mcpClient()}, the
+     *        same shape Chat's mcpClientProvider() carries
+     * @param bool $ephemeral C-SES-7.e: an incognito host — it reads the
+     *        store like any other but writes nothing: transcript saves, the
+     *        usage-record sink, permission-grant persistence and every
+     *        post-turn settle pass are skipped
+     * @param string|null $ephemeralName the name given at create, carried on
+     *        the host itself because an ephemeral session has no store row
+     */
     public static function new(
         string $sessionId,
         WorkspaceContext $workspace,
@@ -529,33 +529,33 @@ final class SessionHost
     }
 
     /**
- * C-SES-7.e: true for an incognito host — created with
- * `session.create {ephemeral:true}`, never written to the store.
- */
+     * C-SES-7.e: true for an incognito host — created with
+     * `session.create {ephemeral:true}`, never written to the store.
+     */
     public function isEphemeral(): bool
     {
         return $this->ephemeral;
     }
 
     /**
- * C-SES-7.e: the name carried by an ephemeral host, which has no store
- * row to read it from. Null for a persisted host (its name lives in the
- * sessions table); for an ephemeral host it is the `name` given at
- * create, and the summary falls back to it.
- */
+     * C-SES-7.e: the name carried by an ephemeral host, which has no store
+     * row to read it from. Null for a persisted host (its name lives in the
+     * sessions table); for an ephemeral host it is the `name` given at
+     * create, and the summary falls back to it.
+     */
     public function ephemeralName(): ?string
     {
         return $this->ephemeralName;
     }
 
     /**
- * The session's command map — the workspace's file rows merged under the
- * launch-frozen MCP prompt rows (C-MCP-2.b: `command.list` and
- * `command.exec` answer from exactly this map, the same table submit
- * resolves, so a listing can never promise a row exec will refuse).
- *
- * @return array<string, CommandSpec>
- */
+     * The session's command map — the workspace's file rows merged under the
+     * launch-frozen MCP prompt rows (C-MCP-2.b: `command.list` and
+     * `command.exec` answer from exactly this map, the same table submit()
+     * resolves, so a listing can never promise a row exec will refuse).
+     *
+     * @return array<string, CommandSpec>
+     */
     public function customCommands(): array
     {
         return $this->customCommands;
@@ -627,13 +627,13 @@ final class SessionHost
     }
 
     /**
- * Hear this session's events — durable ones once the log numbered them,
- * ephemeral ones live ({@see TurnRunner::listen}). Returns the closure
- * that detaches the listener.
- *
- * @param \Closure(SessionEvent): void $listener
- * @return \Closure: void
- */
+     * Hear this session's events — durable ones once the log numbered them,
+     * ephemeral ones live ({@see TurnRunner::listen()}). Returns the closure
+     * that detaches the listener.
+     *
+     * @param \Closure(SessionEvent): void $listener
+     * @return \Closure(): void
+     */
     public function onEvent(\Closure $listener): \Closure
     {
         $sessionId = $this->sessionId;
@@ -646,40 +646,40 @@ final class SessionHost
     }
 
     /**
- * C-WEB-1.a: the `{provider, model}` pair this session's served `/model`
- * switched to, or null while it still runs the launch row's pair. Lives
- * for exactly as long as {@see self::$sessionBackend} does — the host
- * dies, the override dies with it, and the next open resolves the saved
- * choice through the launch's own layers.
- *
- * @return null|array{provider: string, model: string}
- */
+     * C-WEB-1.a: the `{provider, model}` pair this session's served `/model`
+     * switched to, or null while it still runs the launch row's pair. Lives
+     * for exactly as long as {@see self::$sessionBackend} does — the host
+     * dies, the override dies with it, and the next open resolves the saved
+     * choice through the launch's own layers.
+     *
+     * @return null|array{provider: string, model: string}
+     */
     public function modelOverride(): ?array
     {
         return $this->modelOverride;
     }
 
     /**
- * The preset name this session's `/agent use` switched the primary
- * agent to, or null while it runs the plain session default (`use
- * default` stores null exactly like the terminal's revert). The serve
- * path honours the name: each turn dispatch resolves it against the
- * roster and narrows through {@see PrimaryAgent::apply}, so the badge
- * and the wire agree while the host lives. The same host-lifetime law
- * as {@see self::$modelOverride}: a restart resolves the launch roster
- * afresh and finds no override.
- */
+     * The preset name this session's `/agent use` switched the
+     * primary agent to, or null while it runs the plain session default
+     * (`use default` stores null exactly like the terminal's revert). The
+     * serve path honours the name: each turn dispatch resolves it against
+     * the roster and narrows through {@see PrimaryAgent::apply()}, so the
+     * badge and the wire agree while the host lives. The same host-lifetime
+     * law as {@see self::$modelOverride}: a restart resolves the launch
+     * roster afresh and finds no override.
+     */
     public function primaryAgentOverride(): ?string
     {
         return $this->primaryAgentOverride;
     }
 
     /**
- * C-WEB-1.a: bind (or pass null to clear) the hook that hears a summary
- * change with no status transition behind it — {@see self::$onSummaryChanged}.
- *
- * @param (\Closure: void)|null $hook
- */
+     * C-WEB-1.a: bind (or pass null to clear) the hook that hears a summary
+     * change with no status transition behind it — {@see self::$onSummaryChanged}.
+     *
+     * @param (\Closure(): void)|null $hook
+     */
     public function onSummaryChanged(?\Closure $hook): void
     {
         $this->onSummaryChanged = $hook;
@@ -692,46 +692,46 @@ final class SessionHost
     }
 
     /**
- * Record $event for this session through the path a turn's own events
- * take — logged first when durable, then heard by every listener — for
- * the facts only a driver knows (a prompt queued, the session's status).
- * Returns the event as heard, or null when a durable write failed.
- */
+     * Record $event for this session through the path a turn's own events
+     * take — logged first when durable, then heard by every listener — for
+     * the facts only a driver knows (a prompt queued, the session's status).
+     * Returns the event as heard, or null when a durable write failed.
+     */
     public function announce(SessionEvent $event): ?SessionEvent
     {
         return $this->runner()->announce($event, $this->transcripts, $this->sessionId);
     }
 
     /**
- * The permission mode this session's turns run in: the one set by
- * {@see setPermissionMode}, else the workspace gate's, else null when
- * the backend has no gate at all.
- */
+     * The permission mode this session's turns run in: the one set by
+     * {@see setPermissionMode()}, else the workspace gate's, else null when
+     * the backend has no gate at all.
+     */
     public function permissionMode(): ?PermissionMode
     {
         return $this->permissionGate()?->mode();
     }
 
     /**
- * Run this session's NEXT turns in $mode (null: the workspace gate's).
- * The turn in flight keeps the gate it was forked with. Whether a client
- * may choose $mode is the caller's question (`ServerConfig::admitsPermissionMode`).
- */
+     * Run this session's NEXT turns in $mode (null: the workspace gate's).
+     * The turn in flight keeps the gate it was forked with. Whether a client
+     * may choose $mode is the caller's question (`ServerConfig::admitsPermissionMode()`).
+     */
     public function setPermissionMode(?PermissionMode $mode): void
     {
         $this->permissionMode = $mode;
     }
 
     /**
- * The gate this session is consented by — the session resolution: the
- * session's own mode over the base rules when it names one, else the
- * base gate itself. {@see backend} recomputes this per dispatch and
- * then folds the primary agent's own mode on top, so an agent hat
- * narrows turns only — it never widens out-of-turn consent. Out-of-turn
- * side-effect surfaces (`generate.submit`) must consult this, not the
- * bare workspace gate, or a bypass-admitted session would run tools
- * freely in-turn yet be refused at the RPC door (R15 MAJOR-1).
- */
+     * The gate this session is consented by — the session resolution: the
+     * session's own mode over the base rules when it names one, else the
+     * base gate itself. {@see backend()} recomputes this per dispatch and
+     * then folds the primary agent's own mode on top, so an agent hat
+     * narrows turns only — it never widens out-of-turn consent. Out-of-turn
+     * side-effect surfaces (`generate.submit`) must consult this, not the
+     * bare workspace gate, or a bypass-admitted session would run tools
+     * freely in-turn yet be refused at the RPC door (R15 MAJOR-1).
+     */
     public function permissionGate(): ?PermissionGate
     {
         return $this->sessionGate($this->basePermissionGate());
@@ -744,22 +744,22 @@ final class SessionHost
     }
 
     /**
- * The questions the running turn is blocked on, oldest first.
- *
- * @return list<PendingAsk>
- */
+     * The questions the running turn is blocked on, oldest first.
+     *
+     * @return list<PendingAsk>
+     */
     public function pendingAsks(): array
     {
         return array_values($this->pendingAsks);
     }
 
     /**
- * Answer the open question $askId, first answer wins (Appendix O §6.7).
- * An `always` the question offers is remembered as this session's grant
- * for every later turn. Returns how the question was settled, or null
- * when no open question has that id — it was answered already (see
- * {@see resolution}), cancelled with its turn, or never asked here.
- */
+     * Answer the open question $askId, first answer wins (Appendix O §6.7).
+     * An `always` the question offers is remembered as this session's grant
+     * for every later turn. Returns how the question was settled, or null
+     * when no open question has that id — it was answered already (see
+     * {@see resolution()}), cancelled with its turn, or never asked here.
+     */
     public function answer(string $askId, PermissionReply $reply, ?string $note = null): ?PermissionResolved
     {
         $ask = $this->pendingAsks[$askId] ?? null;
@@ -793,12 +793,12 @@ final class SessionHost
     }
 
     /**
- * Ask the running turn to stop at its next step boundary, letting the tool
- * in flight finish (`cancel_soft`, Appendix O §5.1). The turn settles on
- * its own; nothing is healed here.
- *
- * @return bool whether a turn was asked
- */
+     * Ask the running turn to stop at its next step boundary, letting the tool
+     * in flight finish (`cancel_soft`, Appendix O §5.1). The turn settles on
+     * its own; nothing is healed here.
+     *
+     * @return bool whether a turn was asked
+     */
     public function cancelSoft(): bool
     {
         if ($this->turn === null || $this->turn->isCancelled()) {
@@ -810,10 +810,10 @@ final class SessionHost
     }
 
     /**
- * Drop the queued prompt at $index (0 is the next to go out).
- *
- * @return string|null the prompt dropped, or null when there was none there
- */
+     * Drop the queued prompt at $index (0 is the next to go out).
+     *
+     * @return string|null the prompt dropped, or null when there was none there
+     */
     public function removeQueued(int $index): ?string
     {
         if (!isset($this->queue[$index])) {
@@ -827,9 +827,9 @@ final class SessionHost
     }
 
     /**
- * Submit $text to the session (see the class docblock for the order it is
- * judged in) and say how it was admitted.
- */
+     * Submit $text to the session (see the class docblock for the order it is
+     * judged in) and say how it was admitted.
+     */
     public function submit(string $text, ?SubmitOptions $options = null): TurnTicket
     {
         $options ??= SubmitOptions::new();
@@ -904,15 +904,15 @@ final class SessionHost
     }
 
     /**
- * Cancel the turn in flight — or a submission parked behind off-thread
- * work — when $turnId is null or names it. Its running tool rows are
- * healed into the same "interrupted" rows the TUI writes, so the next
- * request's wire has no `tool_use` left unanswered. Queued prompts stay
- * queued and go out with the next submission's settle; a caller that
- * wants them gone clears them ({@see clearQueue}).
- *
- * @return bool whether anything was cancelled
- */
+     * Cancel the turn in flight — or a submission parked behind off-thread
+     * work — when $turnId is null or names it. Its running tool rows are
+     * healed into the same "interrupted" rows the TUI writes, so the next
+     * request's wire has no `tool_use` left unanswered. Queued prompts stay
+     * queued and go out with the next submission's settle; a caller that
+     * wants them gone clears them ({@see clearQueue()}).
+     *
+     * @return bool whether anything was cancelled
+     */
     public function cancel(?string $turnId = null): bool
     {
         if ($this->turn === null || ($turnId !== null && $turnId !== $this->turnId())) {
@@ -953,15 +953,15 @@ final class SessionHost
     }
 
     /**
- * Fold whatever the running turn has reported since the last fold into
- * the transcript — running placeholders and finished tool rows, through
- * the {@see TranscriptProjector} the TUI's live pump uses — and hand
- * every event to the runner's listeners and log. A server calls this on
- * its own tick; what is still on the inbox when the turn settles folds
- * then.
- *
- * @return int how many events were folded
- */
+     * Fold whatever the running turn has reported since the last fold into
+     * the transcript — running placeholders and finished tool rows, through
+     * the {@see TranscriptProjector} the TUI's live pump uses — and hand
+     * every event to the runner's listeners and log. A server calls this on
+     * its own tick; what is still on the inbox when the turn settles folds
+     * then.
+     *
+     * @return int how many events were folded
+     */
     public function pump(): int
     {
         // C-CTX-2.a: the server's own tick is a drain point too — a session
@@ -991,17 +991,17 @@ final class SessionHost
     }
 
     /**
- * Land every pending runtime notice as its own transcript row — the
- * served mirror of {@see Chat::pumpRuntimeNotices}.
- *
- * Each row goes through {@see appendMessageRow}: saved with the
- * session and announced as the durable `message.created` whose kind is
- * `notice`, the shape the web reducer already paints. The one-shot wake
- * is renewed on EVERY path, the drain that found nothing included — the
- * read that empties the transport is precisely the moment the watcher
- * must be listening again (the same cadence Chat pins in
- * RuntimeNoticeSinkDeliveryTest).
- */
+     * Land every pending runtime notice as its own transcript
+     * row — the served mirror of {@see Chat::pumpRuntimeNotices()}.
+     *
+     * Each row goes through {@see appendMessageRow()}: saved with the
+     * session and announced as the durable `message.created` whose kind is
+     * `notice`, the shape the web reducer already paints. The one-shot wake
+     * is renewed on EVERY path, the drain that found nothing included — the
+     * read that empties the transport is precisely the moment the watcher
+     * must be listening again (the same cadence Chat pins in
+     * RuntimeNoticeSinkDeliveryTest).
+     */
     private function pumpRuntimeNotices(): void
     {
         foreach ($this->notices->drain() as $notice) {
@@ -1018,11 +1018,11 @@ final class SessionHost
     }
 
     /**
- * Re-arm the sink's one-shot loop wake. Without a transport there is no
- * stream to read — an array-queue sink (socketpair refused, e.g. an
- * embedder out of fds) drains on pump and settle alone, which is the
- * same shape Chat's own wake gate keeps ({@see Chat::runtimeNoticeWake}).
- */
+     * Re-arm the sink's one-shot loop wake. Without a transport there is no
+     * stream to read — an array-queue sink (socketpair refused, e.g. an
+     * embedder out of fds) drains on pump and settle alone, which is the
+     * same shape Chat's own wake gate keeps ({@see Chat::runtimeNoticeWake()}).
+     */
     private function armNoticeWake(): void
     {
         if (!$this->notices->hasTransport()) {
@@ -1035,23 +1035,23 @@ final class SessionHost
     }
 
     /**
- * Advance this session's due `/loop` rows — the generic
- * per-session clock a server calls on its own tick ( reuses it).
- *
- * Rate lives with the caller, never here: {@see
- * \SugarCraft\Code\Protocol\ServerContext::pump} calls this at most
- * once per second riding ITS clock; minting a wall-clock timer per loop
- * row would be an E646-shaped request-side ceiling in disguise. For each
- * due row this host owns — only rows stamped with its own id, which is
- * {@see ScheduleRegistry::dueEphemeralFor}'s keying; another session's
- * row (or an un-stamped TUI row) is never fired here — it re-arms the
- * row's next due in memory, appends a notice row exactly as the TUI pump
- * does, and hands the prompt to {@see submit} as a
- * {@see QueueMode::Followup}: it becomes the next turn when the session
- * is idle and waits behind the running turn when it is not.
- *
- * @return int how many loop prompts and cross-session messages fired
- */
+     * Advance this session's due `/loop` rows — the generic
+     * per-session clock a server calls on its own tick (reuses it).
+     *
+     * Rate lives with the caller, never here: {@see
+     * \SugarCraft\Code\Protocol\ServerContext::pump()} calls this at most
+     * once per second riding ITS clock; minting a wall-clock timer per loop
+     * row would be an E646-shaped request-side ceiling in disguise. For each
+     * due row this host owns — only rows stamped with its own id, which is
+     * {@see ScheduleRegistry::dueEphemeralFor()}'s keying; another session's
+     * row (or an un-stamped TUI row) is never fired here — it re-arms the
+     * row's next due in memory, appends a notice row exactly as the TUI pump
+     * does, and hands the prompt to {@see submit()} as a
+     * {@see QueueMode::Followup}: it becomes the next turn when the session
+     * is idle and waits behind the running turn when it is not.
+     *
+     * @return int how many loop prompts and cross-session messages fired (C-AGT-4.e)
+     */
     public function tick(int $now): int
     {
         $fired = 0;
@@ -1091,18 +1091,18 @@ final class SessionHost
     }
 
     /**
- * Read this session's cross-session mail. The mailbox is the
- * same on-disk AgentInbox-signature store a sending session writes into;
- * consuming is what releases it. Each taken message returns as
- * `[sender label, framed prompt]` — the frame is SessionMailbox's own
- * `<session-message>` shape, which states in the model's own words that
- * the mail carries no authority. A host whose home is not writable (no
- * default root), or whose mailbox raises anything at all, drains to
- * nothing: a mail fault must never take the loop beat (and thus the
- * schedules) down with it.
- *
- * @return list<array{string, string}>
- */
+     * Read this session's cross-session mail. The mailbox is the
+     * same on-disk AgentInbox-signature store a sending session writes into;
+     * consuming is what releases it.  Each taken message returns as
+     * `[sender label, framed prompt]` — the frame is SessionMailbox's own
+     * `<session-message>` shape, which states in the model's own words that
+     * the mail carries no authority.  A host whose home is not writable (no
+     * default root), or whose mailbox raises anything at all, drains to
+     * nothing: a mail fault must never take the loop beat (and thus the
+     * schedules) down with it.
+     *
+     * @return list<array{string, string}>
+     */
     private function drainSessionMail(): array
     {
         $drained = [];
@@ -1125,11 +1125,11 @@ final class SessionHost
     }
 
     /**
- * Let go of the session's lock and its `/loop` rows; the host must not be
- * used after. Dropping the ephemeral rows keyed to this session is what
- * makes a served loop die with its session — a row nobody
- * fires is a row nobody promised to fire, so close must clear the promise.
- */
+     * Let go of the session's lock and its `/loop` rows; the host must not be
+     * used after. Dropping the ephemeral rows keyed to this session is what
+     * makes a served loop die with its session — a row nobody
+     * fires is a row nobody promised to fire, so close must clear the promise.
+     */
     public function release(): void
     {
         // C-CTX-2.c: stamp the close FIRST — a settle work item answering
@@ -1157,22 +1157,22 @@ final class SessionHost
     }
 
     /**
- * C-MCP-4.c: one UI-only notice row from a later-landing process event —
- * today the served `mcp auth login` beats that {@see \SugarCraft\Code\Host\ServedMcpLogins}
- * collects and {@see \SugarCraft\Code\Protocol\ServerContext::pump}
- * routes. The row enters history, save and the `message.created`
- * announcement exactly like a command's own row, carrying the `notice`
- * kind Role::System rows paint with.
- */
+     * C-MCP-4.c: one UI-only notice row from a later-landing process event —
+     * today the served `mcp auth login` beats that {@see \SugarCraft\Code\Host\ServedMcpLogins}
+     * collects and {@see \SugarCraft\Code\Protocol\ServerContext::pump()}
+     * routes. The row enters history, save and the `message.created`
+     * announcement exactly like a command's own row, carrying the `notice`
+     * kind Role::System rows paint with.
+     */
     public function appendNotice(string $text): void
     {
         $this->appendMessageRow(Message::notice($text));
     }
 
     /**
- * The one place a later-landing row enters history: the row is built,
- * verdict and all, by its producer (ISS-097) — this writes and saves it.
- */
+     * The one place a later-landing row enters history: the row is built,
+     * verdict and all, by its producer (ISS-097) — this writes and saves it.
+     */
     private function appendMessageRow(Message $row): void
     {
         $this->history[] = $row;
@@ -1181,13 +1181,13 @@ final class SessionHost
     }
 
     /**
- * `!$bang` (roadmap 5.14g), as the TUI runs it: a Deny rule or plan mode's
- * read-only rule refuses it ({@see BangShell::refusal}); otherwise it
- * runs off this thread, holding the session under its own token so a
- * prompt typed meanwhile queues behind it and {@see cancel} kills its
- * process tree, and its result lands as the user-role row the model reads
- * on the next turn.
- */
+     * `!$bang` (roadmap 5.14g), as the TUI runs it: a Deny rule or plan mode's
+     * read-only rule refuses it ({@see BangShell::refusal()}); otherwise it
+     * runs off this thread, holding the session under its own token so a
+     * prompt typed meanwhile queues behind it and {@see cancel()} kills its
+     * process tree, and its result lands as the user-role row the model reads
+     * on the next turn.
+     */
     private function runBang(string $bang): TurnTicket
     {
         $turns = $this->turns();
@@ -1232,13 +1232,13 @@ final class SessionHost
     }
 
     /**
- * Announce one command or bang transcript row as the `message.created`
- * event a driver renders it from (ISS-056). The rows were saved and read
- * back on the next turn, but no event carried them, so a web client
- * watched a refused command answer with silence. Same shape (and same
- * fail-soft) as {@see TurnController::recordMessagesCreated}, widened
- * to every role — a command row is system or assistant, never user.
- */
+     * Announce one command or bang transcript row as the `message.created`
+     * event a driver renders it from (ISS-056). The rows were saved and read
+     * back on the next turn, but no event carried them, so a web client
+     * watched a refused command answer with silence. Same shape (and same
+     * fail-soft) as {@see TurnController::recordMessagesCreated()}, widened
+     * to every role — a command row is system or assistant, never user.
+     */
     private function announceTranscriptRow(Message $row): void
     {
         if ($this->transcripts->events() === null || $this->transcripts->persists() !== true) {
@@ -1270,10 +1270,10 @@ final class SessionHost
     }
 
     /**
- * Announce the session's status word (ISS-056): a `!bang` holds the
- * session without a turn, so no `turn.started`/`turn.completed` marks the
- * busy window for a driver that watches status instead of guessing.
- */
+     * Announce the session's status word (ISS-056): a `!bang` holds the
+     * session without a turn, so no `turn.started`/`turn.completed` marks the
+     * busy window for a driver that watches status instead of guessing.
+     */
     private function announceSessionStatus(string $status): void
     {
         $this->announce(SessionEvent::new(SessionEvent::SESSION_STATUS, [
@@ -1282,16 +1282,16 @@ final class SessionHost
     }
 
     /**
- * WEB-3a: this session's structured context sources for `context.sources`
- * ({@see \SugarCraft\Code\Protocol\Methods\ContextMethods}). Built through
- * the same {@see commandContext} `/context` runs with and measured by
- * the same {@see \SugarCraft\Code\Host\ContextSources} provider — with the
- * history figure taken from this host's own calibrated estimate, exactly
- * as the status bar shows it. No `Chat` state is reached: the session IS
- * the provider (the seam WEB-3a's brief anticipated).
- *
- * @return array<string, mixed>
- */
+     * WEB-3a: this session's structured context sources for `context.sources`
+     * ({@see \SugarCraft\Code\Protocol\Methods\ContextMethods}). Built through
+     * the same {@see commandContext()} `/context` runs with and measured by
+     * the same {@see \SugarCraft\Code\Host\ContextSources} provider — with the
+     * history figure taken from this host's own calibrated estimate, exactly
+     * as the status bar shows it. No `Chat` state is reached: the session IS
+     * the provider (the seam WEB-3a's brief anticipated).
+     *
+     * @return array<string, mixed>
+     */
     public function contextSources(): array
     {
         $context = $this->commandContext();
@@ -1307,20 +1307,20 @@ final class SessionHost
     // ── dispatch ───────────────────────────────────────────────────────
 
     /**
- * Start the turn: commit the prompt with its reports and notes, take the
- * `/rewind` checkpoint of the state BEFORE it (audit SES-1), count it for
- * the picker, announce its row (`message.created`), and run it.
- *
- * @param list<Message> $baseHistory the history the turn is sent against
- * @param list<Message> $reports the rewrite reports that precede the prompt
- * @param list<Message> $notes the hook notes that ride beside it
- * @param bool|null $refilled the breaker's measurement when the tier's
- * rewrite goes out with this turn, else null
- * @param list<\SugarCraft\Code\Attachment> $attachments pasted images
- * riding this prompt (WEB-5b)
- * @param ?PermissionMode $modeCeiling the submission's gate ceiling for
- * this turn only (C-AGT-2.b); null names none
- */
+     * Start the turn: commit the prompt with its reports and notes, take the
+     * `/rewind` checkpoint of the state BEFORE it (audit SES-1), count it for
+     * the picker, announce its row (`message.created`), and run it.
+     *
+     * @param list<Message> $baseHistory the history the turn is sent against
+     * @param list<Message> $reports the rewrite reports that precede the prompt
+     * @param list<Message> $notes the hook notes that ride beside it
+     * @param bool|null $refilled the breaker's measurement when the tier's
+     *        rewrite goes out with this turn, else null
+     * @param list<\SugarCraft\Code\Attachment> $attachments pasted images
+     *        riding this prompt (WEB-5b)
+     * @param ?PermissionMode $modeCeiling the submission's gate ceiling for
+     *        this turn only (C-AGT-2.b); null names none
+     */
     private function dispatch(
         string $text,
         bool $resolveMentions,
@@ -1505,8 +1505,8 @@ final class SessionHost
     }
 
     /**
- * @param PromiseInterface<\SugarCraft\Core\Msg> $promise
- */
+     * @param PromiseInterface<\SugarCraft\Core\Msg> $promise
+     */
     private function settleWith(PromiseInterface $promise, int $generation, CancellationSource $turn): void
     {
         $promise->then(function (mixed $msg) use ($generation, $turn): void {
@@ -1585,18 +1585,18 @@ final class SessionHost
     }
 
     /**
- * Ask the shared decision table what the settled turn earns and run it
- * (C-CTX-2.c — the served mirror of {@see \SugarCraft\Code\Chat\Handlers\HandlesTurnCompletion}'s
- * settle arms): auto-memory consolidation, the `turn`-mode auto-commit
- * and the dream pass, each under THIS session's notice sink so the
- * auxiliary call's runtime records land where C-CTX-2.a drains them, and
- * each landed through its own bill-then-show lander.
- *
- * The suggestion slot runs here too (C-CTX-2.d): a served session has a
- * composer — the web client's input box — and the answer rides it as the
- * ephemeral `prompt.suggested` event through
- * {@see self::landPromptSuggestion}, never as a transcript row.
- */
+     * Ask the shared decision table what the settled turn earns and run it
+     * (the served mirror of {@see \SugarCraft\Code\Chat\Handlers\HandlesTurnCompletion}'s
+     * settle arms): auto-memory consolidation, the `turn`-mode auto-commit
+     * and the dream pass, each under THIS session's notice sink so the
+     * auxiliary call's runtime records land where drains them, and
+     * each landed through its own bill-then-show lander.
+     *
+     * The suggestion slot runs here too (C-CTX-2.d): a served session has a
+     * composer — the web client's input box — and the answer rides it as the
+     * ephemeral `prompt.suggested` event through
+     * {@see self::landPromptSuggestion()}, never as a transcript row.
+     */
     private function runSettleWork(bool $carriedOn, bool $goalActive): void
     {
         // C-SES-7.e: an incognito session runs no post-turn passes at all —
@@ -1655,10 +1655,10 @@ final class SessionHost
     }
 
     /**
- * Send what is queued, the TUI's release rule: a steer the settled turn
- * delivered is done; the rest go out one at a time until one starts a turn
- * (or parks); a spend cap that would refuse them leaves them queued.
- */
+     * Send what is queued, the TUI's release rule: a steer the settled turn
+     * delivered is done; the rest go out one at a time until one starts a turn
+     * (or parks); a spend cap that would refuse them leaves them queued.
+     */
     private function releaseQueue(): void
     {
         $this->queue = TurnController::withoutDeliveredSteers($this->queue, $this->history);
@@ -1671,12 +1671,12 @@ final class SessionHost
     }
 
     /**
- * This session's sink, built once per host. A dark serve process
- * registers no factory on the workspace, so the answer is the null
- * sink: one no-op call per folded event and nothing else. A host
- * opened for an id a previous host closed gets a fresh live sink
- * from the factory, never the predecessor's flushed-and-deaf one.
- */
+     * This session's sink, built once per host. A dark serve process
+     * registers no factory on the workspace, so the answer is the null
+     * sink: one no-op call per folded event and nothing else. A host
+     * opened for an id a previous host closed gets a fresh live sink
+     * from the factory, never the predecessor's flushed-and-deaf one.
+     */
     private function otelSink(): EventSink
     {
         if ($this->otelSink instanceof EventSink) {
@@ -1691,11 +1691,11 @@ final class SessionHost
     }
 
     /**
- * One reported event, folded as the TUI's live pump folds it: a tool's
- * start becomes its running placeholder and its finish replaces that row
- * (newest first, by call id); every event is reported to the runner, which
- * logs the durable ones and tells the listeners.
- */
+     * One reported event, folded as the TUI's live pump folds it: a tool's
+     * start becomes its running placeholder and its finish replaces that row
+     * (newest first, by call id); every event is reported to the runner, which
+     * logs the durable ones and tells the listeners.
+     */
     private function fold(?CancellationSource $turn, object $event): void
     {
         // C-SES-4.d: the observation feed comes FIRST — every event this
@@ -1748,11 +1748,11 @@ final class SessionHost
     }
 
     /**
- * The settlements a turn reported after its last fold — a question its
- * end cancelled — logged without the turn, which has already closed: the
- * runner's turn state is gone by the time the reply lands, so they are
- * announced directly, never left for a client to wait on.
- */
+     * The settlements a turn reported after its last fold — a question its
+     * end cancelled — logged without the turn, which has already closed: the
+     * runner's turn state is gone by the time the reply lands, so they are
+     * announced directly, never left for a client to wait on.
+     */
     private function foldLeftoverAnswers(int $generation): void
     {
         foreach ($this->inbox->getArrayCopy() as [$entryGeneration, $event]) {
@@ -1765,10 +1765,10 @@ final class SessionHost
     }
 
     /**
- * Settle every question still open as cancelled — its turn is gone — and
- * say so in the log, so no client keeps a card up for a child that will
- * never read the answer.
- */
+     * Settle every question still open as cancelled — its turn is gone — and
+     * say so in the log, so no client keeps a card up for a child that will
+     * never read the answer.
+     */
     private function settleOpenAsks(string $reason): void
     {
         $open = $this->pendingAsks;
@@ -1780,12 +1780,12 @@ final class SessionHost
     }
 
     /**
- * `compaction.completed` for the automatic tier's rewrite, when it made
- * one (Appendix O §6.5): which route ran and what it bought, so a client
- * can say why the transcript just got shorter.
- *
- * @param array<string, mixed> $tier {@see TurnController::inlineTier}'s answer
- */
+     * `compaction.completed` for the automatic tier's rewrite, when it made
+     * one (Appendix O §6.5): which route ran and what it bought, so a client
+     * can say why the transcript just got shorter.
+     *
+     * @param array<string, mixed> $tier {@see TurnController::inlineTier()}'s answer
+     */
     private function announceCompaction(array $tier, int $before): void
     {
         $kind = match (true) {
@@ -1849,22 +1849,22 @@ final class SessionHost
     }
 
     /**
- * The backend this session runs on: its own `/model` override when one
- * was chosen (WEB-2), else the workspace's — judged by this session's own
- * permission mode when it has one: a gate in that mode over the same
- * rules, so a client choosing `accept-edits` for one session changes
- * nothing for another. A recorded primary agent (C-AGT-4.b, MAJOR-2)
- * narrows the result through {@see PrimaryAgent::apply} exactly as the
- * terminal does — recomputed on every read, so the switch lands on each
- * subsequent served turn and clearing it lands the plain base on the
- * next one, with nothing stored to revert.
- *
- * @param ?PermissionMode $ceiling when given (C-AGT-2.b, from
- * {@see SubmitOptions::withModeCeiling}), this ONE turn's gate
- * is additionally held at or below it; the next independent
- * submission, and every out-of-turn surface
- * ({@see permissionGate}), read the session mode alone.
- */
+     * The backend this session runs on: its own `/model` override when one
+     * was chosen (WEB-2), else the workspace's — judged by this session's own
+     * permission mode when it has one: a gate in that mode over the same
+     * rules, so a client choosing `accept-edits` for one session changes
+     * nothing for another. A recorded primary agent (MAJOR-2)
+     * narrows the result through {@see PrimaryAgent::apply()} exactly as the
+     * terminal does — recomputed on every read, so the switch lands on each
+     * subsequent served turn and clearing it lands the plain base on the
+     * next one, with nothing stored to revert.
+     *
+     * @param ?PermissionMode $ceiling when given (C-AGT-2.b, from
+     *        {@see SubmitOptions::withModeCeiling()}), this ONE turn's gate
+     *        is additionally held at or below it; the next independent
+     *        submission, and every out-of-turn surface
+     *        ({@see permissionGate()}), read the session mode alone.
+     */
     private function backend(?PermissionMode $ceiling = null): Backend
     {
         $backend = ($this->sessionBackend ?? $this->workspace->backend) ?? throw new \LogicException('This session has no backend.');
@@ -1895,9 +1895,9 @@ final class SessionHost
     }
 
     /**
- * The gate the session's backend carries: the EngineBackend's own, or —
- * for a backend without gates — the workspace's.
- */
+     * The gate the session's backend carries: the EngineBackend's own, or —
+     * for a backend without gates — the workspace's.
+     */
     private function basePermissionGate(): ?PermissionGate
     {
         $backend = $this->workspace->backend;
@@ -1906,13 +1906,13 @@ final class SessionHost
     }
 
     /**
- * $base itself unless this session names its own mode or $ceiling caps
- * this turn below the mode it has (C-AGT-2.b), in which case a gate in
- * the stricter of the two over the same rules — the single construction
- * site for session-cloned gates ({@see permissionGate},
- * {@see backend}). A ceiling never manufactures a gate where none is
- * wired, and a null $ceiling answers exactly as before.
- */
+     * $base itself unless this session names its own mode or $ceiling caps
+     * this turn below the mode it has, in which case a gate in
+     * the stricter of the two over the same rules — the single construction
+     * site for session-cloned gates ({@see permissionGate()},
+     * {@see backend()}). A ceiling never manufactures a gate where none is
+     * wired, and a null $ceiling answers exactly as before.
+     */
     private function sessionGate(?PermissionGate $base, ?PermissionMode $ceiling = null): ?PermissionGate
     {
         $mode = $this->permissionMode ?? $base?->mode();
@@ -1935,16 +1935,16 @@ final class SessionHost
     }
 
     /**
- * The code-chat D6 admission door: when the workspace carries a
- * {@see ChannelToolPolicyService} — every Bootstrap workspace build does,
- * the local chat launch included — the session's name is parsed for the
- * §2.3 channel grammar and the live channel tool policy is attached to
- * the gate about to run — RESOLVED AT ADMISSION, fresh every dispatch,
- * exactly the way the memo grants ride {@see TurnRunner::backendForTurn}.
- * An unscoped session, a workspace hand-built without the service, or an
- * unnamed session returns the gate untouched, object for object, so every
- * other surface is byte-identical.
- */
+     * The code-chat D6 admission door: when the workspace carries a
+     * {@see ChannelToolPolicyService} — every Bootstrap workspace build does,
+     * the local chat launch included — the session's name is parsed for the
+     * §2.3 channel grammar and the live channel tool policy is attached to
+     * the gate about to run — RESOLVED AT ADMISSION, fresh every dispatch,
+     * exactly the way the memo grants ride {@see TurnRunner::backendForTurn()}.
+     * An unscoped session, a workspace hand-built without the service, or an
+     * unnamed session returns the gate untouched, object for object, so every
+     * other surface is byte-identical.
+     */
     private function channelScoped(?PermissionGate $gate): ?PermissionGate
     {
         if ($gate === null) {
@@ -2017,28 +2017,28 @@ final class SessionHost
     }
 
     /**
- * The durable ledger sink SES-1 hands the host's accounting sites: one
- * `usage_records` row per accounted call, appended through the same
- * single guard the in-process tracker rides at {@see SpendLedger::account}.
- * This is the serve path's mirror of {@see Chat::usageRecordSink} —
- * SessionHost is NOT a Chat (its own class docblock says so) and settles
- * its turns through its own two accounting sites, so a sink handed only
- * to Chat would persist nothing for `serve --continue`. Null when the
- * workspace holds only the base store; accounting then stays exactly as
- * durable as it was before the table.
- *
- * The store's kind is judged at build time and the session id and model
- * are read at CALL time — not because a host can late-mint (its id is
- * `readonly`, named before the first turn), but because one shape for
- * both sinks is one shape to keep correct.
- *
- * W7a-1: the threaded model wins, exactly as Chat's sink prefers it, and
- * the fallback reads {@see backend} — the SESSION's live backend — not
- * the workspace's. After a served `/model` the workspace backend is the
- * launch provider while turns run on the override; reading the workspace
- * here billed every auxiliary call against the model that no longer
- * answers.
- */
+     * The durable ledger sink SES-1 hands the host's accounting sites: one
+     * `usage_records` row per accounted call, appended through the same
+     * single guard the in-process tracker rides at {@see SpendLedger::account()}.
+     * This is the serve path's mirror of {@see Chat::usageRecordSink()} —
+     * SessionHost is NOT a Chat (its own class docblock says so) and settles
+     * its turns through its own two accounting sites, so a sink handed only
+     * to Chat would persist nothing for `serve --continue`. Null when the
+     * workspace holds only the base store; accounting then stays exactly as
+     * durable as it was before the table.
+     *
+     * The store's kind is judged at build time and the session id and model
+     * are read at CALL time — not because a host can late-mint (its id is
+     * `readonly`, named before the first turn), but because one shape for
+     * both sinks is one shape to keep correct.
+     *
+     * W7a-1: the threaded model wins, exactly as Chat's sink prefers it, and
+     * the fallback reads {@see backend()} — the SESSION's live backend — not
+     * the workspace's. After a served `/model` the workspace backend is the
+     * launch provider while turns run on the override; reading the workspace
+     * here billed every auxiliary call against the model that no longer
+     * answers.
+     */
     private function usageRecordSink(): ?\Closure
     {
         // C-SES-7.e: the usage sink is the only durable usage ledger an open

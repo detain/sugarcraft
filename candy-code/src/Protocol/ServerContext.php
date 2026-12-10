@@ -443,11 +443,11 @@ final class ServerContext
     }
 
     /**
-      * Mirror one served session event onto the launch's outbound webhook
-      * dispatcher (dark without `webhooksOut`). Bookkeeping is deliberately
-      * minimal — a start stamp and a tool counter per session — because the
-      * dispatcher's own queue, retries and signing are the delivery story; this
-      * method only decides WHAT happened, WHEN.
+     * Mirror one served session event onto the launch's outbound
+     * webhook dispatcher (dark without `webhooksOut`). Bookkeeping is
+     * deliberately minimal — a start stamp and a tool counter per session —
+     * because the dispatcher's own queue, retries and signing are the
+     * delivery story; this method only decides WHAT happened, WHEN.
      */
     private function announceOutbound(string $sessionId, SessionEvent $event): void
     {

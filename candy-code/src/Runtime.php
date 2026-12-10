@@ -342,7 +342,7 @@ final class Runtime
 
     /**
      * The three ways a tool call can be stopped before it runs, as the prefix
-     * each one's reason string opens with (E210, E211).
+     * each one's reason string opens with.
      *
      * DEPRECATED ALIASES OF {@see \SugarCraft\Code\Permissions\DenialKind},
      * NOT A FOURTH COPY OF THE ROSTER (E246). Each is declared as that enum's
@@ -2449,13 +2449,13 @@ final class Runtime
     }
 
     /**
-      * The liveness sink for the time this turn spends waiting on a forked
-      * tool group: the request's bare batch beat when the caller armed one,
-      * else an EMPTY progress delta (the "alive, nothing to show" frame).
-      * Without it a group that includes a long delegated `Task` is silent
-      * on the completion child's socket for the whole wait, and {@see
-      * \SugarCraft\Code\Backend\EngineBackend::completeAsync} kills the
-      * turn as hung at its idle ceiling.
+     * The liveness sink for the time this turn spends waiting on a forked tool
+     * group: the request's bare batch beat when the caller armed one, else an
+     * EMPTY progress delta (the "alive, nothing to show" frame). Without it
+     * a group that includes a long delegated `Task` is silent on the
+     * completion child's socket for the whole wait, and
+     * {@see \SugarCraft\Code\Backend\EngineBackend::completeAsync()} kills
+     * the turn as hung at its idle ceiling.
      */
     private static function toolWaitHeartbeat(CompleteRequest $request, ?callable $onProgress): ?\Closure
     {
@@ -6546,7 +6546,7 @@ final class Runtime
      * Fill the instruction-diff slot in the process that OUTLIVES the turn —
      * the parent-side sibling of {@see primeSessionPrompt()}, called by
      * EngineBackend right after that prime, before a turn's fork and before
-     * a summary.
+     * a summary's.
      *
      * The tracker is a PerSession layer like the slab it fingerprints, so it
      * must be captured where its bytes survive: a frozen fingerprint taken

@@ -78,13 +78,13 @@ final class HookWebhooks
     /** Distinct `hook|address` and `hook` (overall) keys tracked; the stalest are dropped beyond this. */
     private const CAPACITY = 4096;
 
-    /** C-AGT-5.d: the prefix a signature header value carries before the hex digest (GitHub's spelling). */
+    /** The prefix a signature header value carries before the hex digest (GitHub's spelling).  */
     public const SIGNATURE_PREFIX = 'sha256=';
 
-    /** C-AGT-5.d: the HMAC algorithm the inbound signature schemes use. */
+    /** The HMAC algorithm the inbound signature schemes use.  */
     public const SIGNATURE_ALGORITHM = 'sha256';
 
-    /** C-AGT-5.d: per-hook LRU size for seen delivery ids; the freshest survive. */
+    /** Per-hook LRU size for seen delivery ids; the freshest survive.  */
     public const INBOUND_DELIVERY_CAPACITY = 1024;
 
     /** @var array<string, list<float>> accepted-delivery times per window key */
@@ -292,11 +292,11 @@ final class HookWebhooks
     }
 
     /**
-      * Keep one seen delivery id per hook, freshest last, dropping the
-      * stalest beyond {@see INBOUND_DELIVERY_CAPACITY}. The unset-first is
-      * load-bearing: re-setting an existing key would NOT move its position
-      * in the insertion order, so a replay would freeze an id at the head and
-      * the ring would evict the wrong entry.
+     * Keep one seen delivery id per hook, freshest last, dropping
+     * the stalest beyond {@see INBOUND_DELIVERY_CAPACITY}. The unset-first is
+     * load-bearing: re-setting an existing key would NOT move its position in
+     * the insertion order, so a replay would freeze an id at the head and the
+     * ring would evict the wrong entry.
      */
     private function recordDelivery(string $name, string $id): void
     {

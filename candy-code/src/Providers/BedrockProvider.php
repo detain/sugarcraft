@@ -923,14 +923,14 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
         return $turns;
     }
     /**
-      * Converse has no per-message `system` role: system text only exists in the
-      * request-level `system` block list, and `messages` must alternate
-      * user/assistant turns. formatMessages keeps its total contract over Message
-      * types (a SystemMessage maps to user, and tests pin that), so a history
-      * SystemMessage would sit on the wire as a same-role neighbour of a real
-      * user turn - the consecutive-user shape backlog measured. Production
-      * therefore filters SystemMessages out of the message list here and hoists
-      * their text into the `system` array instead.
+     * Converse has no per-message `system` role: system text only exists in
+     * the request-level `system` block list, and `messages` must alternate
+     * user/assistant turns. formatMessages() keeps its total contract over
+     * Message types (a SystemMessage maps to user, and tests pin that), so a
+     * history SystemMessage would sit on the wire as a same-role neighbour
+     * of a real user turn - the consecutive-user shape backlog measured.
+     * Production therefore filters SystemMessages out of the message list
+     * here and hoists their text into the `system` array instead.
      *
      * @param array<Message> $messages
      * @return array<Message>
@@ -1021,7 +1021,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
 
     /**
      * Parses a Converse `TokenUsage` object into the provider-counted token
-     * BUCKETS (prompt_plan.md P4.S2).
+     * BUCKETS.
      *
      * CACHE-FIELD FINDING, from the API definition THIS REPO VENDORS: the
      * `bedrock-runtime` 2023-09-30 model defines shape `TokenUsage` with

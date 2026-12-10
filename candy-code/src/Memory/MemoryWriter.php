@@ -13,17 +13,17 @@ use SugarCraft\Code\Context\ProjectMemoryWriter;
  * where a note lands or which copy an id names.
  *
  * Writes: a `project` note goes to the repository's `.candy-code/memory/`
- * through {@see ProjectMemoryWriter::createForRoot} whenever the tree can
+ * through {@see ProjectMemoryWriter::createForRoot()} whenever the tree can
  * host one, and falls back to the home store otherwise — the fallback is
  * reported in {@see MemorySaveResult}, never silent (15d-05). `user` and
  * `agent` notes go to the home store.
  *
  * Lookups: an id resolves in the repository store FIRST, the same precedence
- * {@see \SugarCraft\Code\Context\MemoryBlock::capture} gives the repo copy
+ * {@see \SugarCraft\Code\Context\MemoryBlock::capture()} gives the repo copy
  * of a shared id, so the note the prompt's index shows is the note an edit or
  * delete reaches.
  *
- * Secrets: `save` and `replace` pass the text through {@see SecretRedactor}
+ * Secrets: `save()` and `replace()` pass the text through {@see SecretRedactor}
  * before it reaches any store, so a credential typed into `/memory add` or
  * the `Memory` tool never lands on disk or in a later prompt.
  *
@@ -43,35 +43,35 @@ final class MemoryWriter
     private bool $homeResolved = false;
 
     /**
- * @param \Closure: ?MemoryStore $home
- */
+     * @param \Closure(): ?MemoryStore $home
+     */
     private function __construct(\Closure $home, private readonly string $root)
     {
         $this->homeResolver = $home;
     }
 
     /**
- * @param MemoryStore|\Closure: ?MemoryStore $home the home store, or a
- * resolver called on first use (null when it cannot be opened)
- * @param string $root the project root; '' means no repository store
- */
+     * @param MemoryStore|\Closure(): ?MemoryStore $home the home store, or a
+     *        resolver called on first use (null when it cannot be opened)
+     * @param string $root the project root; '' means no repository store
+     */
     public static function new(MemoryStore|\Closure $home, string $root): self
     {
         return new self($home instanceof MemoryStore ? static fn (): MemoryStore => $home : $home, $root);
     }
 
     /**
- * A writer bound to ONE agent's per-agent store, used by
- * {@see \SugarCraft\Code\Tools\BuiltIn\MemoryTool} inside a delegation
- * whose preset declares `memory:`.
- *
- * The project root is deliberately '': there is no repository store here,
- * so every scope a note carries — including `project`, the tool's default
- * — routes to the agent's own store (its `<scope>` directory inside it).
- * A delegated run cannot reach the session's home store or the checkout's
- * repo store through this writer, and the agent's notes cannot leak into
- * either; the index the child prompt shows is the index of this store.
- */
+     * A writer bound to ONE agent's per-agent store, used by
+     * {@see \SugarCraft\Code\Tools\BuiltIn\MemoryTool} inside a delegation
+     * whose preset declares `memory:`.
+     *
+     * The project root is deliberately '': there is no repository store here,
+     * so every scope a note carries — including `project`, the tool's default
+     * — routes to the agent's own store (its `<scope>` directory inside it).
+     * A delegated run cannot reach the session's home store or the checkout's
+     * repo store through this writer, and the agent's notes cannot leak into
+     * either; the index the child prompt shows is the index of this store.
+     */
     public static function forAgent(string $agentName, MemoryScope $scope, string $projectRoot): self
     {
         return new self(
@@ -102,22 +102,22 @@ final class MemoryWriter
     }
 
     /**
- * Save a new note.
- *
- * An `intent` note (C-CTX-3.f) additionally carries a `when:` trigger —
- * `path:<glob>` or `keyword:<word>` (or a bare value classified by
- * {@see MemoryEntry::normalizeWhen}) — that {@see \SugarCraft\Code\Context\RulePathNudge}
- * consults at tool time. The trigger is refused LOUD at save: an intent
- * without one, a malformed one, and a `when:` on any other type all throw
- * rather than persist a note whose promise its trigger cannot keep.
- *
- * @param list<string> $tags
- *
- * @throws \InvalidArgumentException on an empty note, an unknown scope or type,
- * a missing/malformed intent trigger, or a
- * trigger on a non-intent type
- * @throws \RuntimeException when no store can take the note
- */
+     * Save a new note.
+     *
+     * An `intent` note (C-CTX-3.f) additionally carries a `when:` trigger —
+     * `path:<glob>` or `keyword:<word>` (or a bare value classified by
+     * {@see MemoryEntry::normalizeWhen()}) — that {@see \SugarCraft\Code\Context\RulePathNudge}
+     * consults at tool time. The trigger is refused LOUD at save: an intent
+     * without one, a malformed one, and a `when:` on any other type all throw
+     * rather than persist a note whose promise its trigger cannot keep.
+     *
+     * @param list<string> $tags
+     *
+     * @throws \InvalidArgumentException on an empty note, an unknown scope or type,
+     *                                   a missing/malformed intent trigger, or a
+     *                                   trigger on a non-intent type
+     * @throws \RuntimeException when no store can take the note
+     */
     public function save(string $content, string $scope = 'project', string $type = 'pattern', array $tags = [], ?string $when = null): MemorySaveResult
     {
         if (trim($content) === '') {
@@ -163,18 +163,18 @@ final class MemoryWriter
     }
 
     /**
- * Make the repo-local memory tree ignore itself, once, so a first project
- * save does not leave raw notes sitting untracked in `git status` one
- * `git add.` from shared history (audit context-002; the precedent is
- * `AgentMemory::plantLocalIgnore`).
- *
- * A `.gitignore` already there is never touched: its absence is the only
- * signal that the user has not yet chosen, so deleting the planted file (or
- * hand-writing another) is how a team opts into committing its notes.
- * Best-effort — a hygiene file must not fail the save.
- *
- * @return bool True only when THIS call planted the file (the reply says so once).
- */
+     * Make the repo-local memory tree ignore itself, once, so a first project
+     * save does not leave raw notes sitting untracked in `git status` one
+     * `git add .` from shared history (audit context-002; the precedent is
+     * `AgentMemory::plantLocalIgnore()`).
+     *
+     * A `.gitignore` already there is never touched: its absence is the only
+     * signal that the user has not yet chosen, so deleting the planted file (or
+     * hand-writing another) is how a team opts into committing its notes.
+     * Best-effort — a hygiene file must not fail the save.
+     *
+     * @return bool True only when THIS call planted the file (the reply says so once).
+     */
     private static function plantRepoIgnore(string $directory): bool
     {
         $ignore = $directory . '/.gitignore';
@@ -186,10 +186,10 @@ final class MemoryWriter
     }
 
     /**
- * The note an id names and the store that owns it, repository first.
- *
- * @return array{0: MemoryEntry, 1: MemoryStore}|null
- */
+     * The note an id names and the store that owns it, repository first.
+     *
+     * @return array{0: MemoryEntry, 1: MemoryStore}|null
+     */
     public function locate(string $id): ?array
     {
         $repo = $this->repository();
@@ -205,10 +205,10 @@ final class MemoryWriter
     }
 
     /**
- * Replace the one occurrence of $old in a note's content.
- *
- * @throws \InvalidArgumentException when the note is missing or $old does not occur exactly once
- */
+     * Replace the one occurrence of $old in a note's content.
+     *
+     * @throws \InvalidArgumentException when the note is missing or $old does not occur exactly once
+     */
     public function replace(string $id, string $old, string $new): MemoryEntry
     {
         [$entry, $store] = $this->locate($id) ?? throw new \InvalidArgumentException("no memory note '{$id}'");
@@ -250,11 +250,11 @@ final class MemoryWriter
     }
 
     /**
- * Notes matching $query in the repository store and then the home store,
- * a note both hold listed once (the repository copy).
- *
- * @return list<MemoryEntry>
- */
+     * Notes matching $query in the repository store and then the home store,
+     * a note both hold listed once (the repository copy).
+     *
+     * @return list<MemoryEntry>
+     */
     public function recall(string $query): array
     {
         $found = [];
@@ -268,18 +268,18 @@ final class MemoryWriter
     }
 
     /**
- * Intent notes carrying a live `when:` trigger, repository store first.
- *
- * The one reader {@see \SugarCraft\Code\Context\RulePathNudge} binds for
- * intent lookup (C-CTX-3.f): both stores, `project` then `user` scope,
- * deduped by id the same way {@see recall} dedupes — the repository
- * copy of a shared id wins, matching the precedence an edit or delete
- * reaches. Notes whose trigger never round-tripped (or were cleared) are
- * excluded, so the nudge can never announce an intent that lost its
- * promise: an intent with no trigger is just a note body.
- *
- * @return list<MemoryEntry>
- */
+     * Intent notes carrying a live `when:` trigger, repository store first.
+     *
+     * The one reader {@see \SugarCraft\Code\Context\RulePathNudge} binds for
+     * intent lookup (C-CTX-3.f): both stores, `project` then `user` scope,
+     * deduped by id the same way {@see recall()} dedupes — the repository
+     * copy of a shared id wins, matching the precedence an edit or delete
+     * reaches. Notes whose trigger never round-tripped (or were cleared) are
+     * excluded, so the nudge can never announce an intent that lost its
+     * promise: an intent with no trigger is just a note body.
+     *
+     * @return list<MemoryEntry>
+     */
     public function intentNotes(): array
     {
         $found = [];
@@ -307,9 +307,9 @@ final class MemoryWriter
     }
 
     /**
- * Apply the type (and, for an intent, the normalised trigger) a store's
- * default constructor could not know, in one read-modify-write.
- */
+     * Apply the type (and, for an intent, the normalised trigger) a store's
+     * default constructor could not know, in one read-modify-write.
+     */
     private static function restyle(MemoryStore $store, string $id, string $type, ?string $when): void
     {
         if ($type === 'pattern' && $when === null) {

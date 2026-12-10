@@ -1052,12 +1052,13 @@ final class SessionPicker
     // Mouse
     // ------------------------------------------------------------------
 
-    /** * Select the row painted at filtered index $row by a click (WS4) —
-     * forwarded as a one-based list line into `ItemList::handleMouse`,
+    /**
+     * Select the row painted at filtered index $row by a click (WS4) —
+     * forwarded as a one-based list line into `ItemList::handleMouse()`,
      * which is exact because the model's pan offset never leaves zero.
      *
      * @return array{0: self, 1: ?\Closure}
-    */
+     */
     public function updateClick(int $row): array
     {
         if ($row < 0 || $row >= count($this->visible)) {
@@ -1073,11 +1074,12 @@ final class SessionPicker
         return [$this->withList($next)->mutate(['armedDeleteId' => null, 'preview' => null]), $cmd];
     }
 
-    /** * Wheel the selection by one row (WS4), through the widget's own
+    /**
+     * Wheel the selection by one row (WS4), through the widget's own
      * wheel arm and its load-more edge.
      *
      * @return array{0: self, 1: ?\Closure}
-    */
+     */
     public function updateWheel(MouseButton $direction): array
     {
         [$next, $cmd] = $this->list->update(new MouseWheelMsg(1, 1, $direction, MouseAction::Press));
@@ -1111,13 +1113,14 @@ final class SessionPicker
         return [max(20, min($inner - 4, 76)), max(8, $rows - 4)];
     }
 
-    /** * The body lines the CURRENT paint shows, keyed by absolute filtered row,
+    /**
+     * The body lines the CURRENT paint shows, keyed by absolute filtered row,
      * for the click-zone registry (WS4). Derived from the same
-     * {@see window} the overlay is painted from; group headings and the
+     * {@see window()} the overlay is painted from; group headings and the
      * `(no sessions)` line are not rows, so they are never keyed.
      *
      * @return array<int, string>
-    */
+     */
     public function rowZoneLines(int $width, int $height, Theme $theme): array
     {
         $lines = [];

@@ -7,7 +7,8 @@ namespace SugarCraft\Code\Background;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Server\ServerConfig;
 
-/** * The single creation path for persisted schedule rows.
+/**
+ * The single creation path for persisted schedule rows.
  *
  * WHY A FACTORY AT ALL. Two surfaces create rows: the Schedule tool
  * (C-AGT-5.a) and the `/schedules add` verb (C-AGT-5.b). The bounds that
@@ -72,7 +73,7 @@ use SugarCraft\Code\Server\ServerConfig;
  * in front of the human verbatim. The human surface (`/schedules delete`) is
  * deliberately NOT behind this guard: a person typing a name owns every row in
  * their own home file, which is why the refusal sentences point there.
-*/
+ */
 final class ScheduleFactory
 {
     /** Model-created rows per project root; see the cap note in the class doc-block. */
@@ -98,13 +99,14 @@ final class ScheduleFactory
         return $count;
     }
 
-    /** * The guard on a tool-side delete: the refusal sentence, or null when this
+    /**
+     * The guard on a tool-side delete: the refusal sentence, or null when this
      * row may go. Arms in order of breadth — the human-spelled door opens
      * everything, then the creation tag, then the root. The operator-row
      * sentence is byte-frozen from (it is pinned there); the
      * cross-root sentence is new in and names the fact it refuses on
      * so the model can tell "wrong project" from "not mine to touch".
-    */
+     */
     public static function deleteRefusal(Schedule $row, ?string $hostRoot, bool $includeOperatorRows): ?string
     {
         if ($includeOperatorRows) {

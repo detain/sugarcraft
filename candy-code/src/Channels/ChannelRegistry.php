@@ -322,11 +322,12 @@ final class ChannelRegistry
         };
     }
 
-    /** * The GAP-3 event seam (spec §10.3 subscribers row): feed one served
+    /**
+     * The GAP-3 event seam (spec §10.3 subscribers row): feed one served
      * session event, with its message text and deltas, to every started
      * subscriber. Called from the ServerContext feed closure — NOT from
-     * `heard`, which switches only on protocol-relevant types — mirroring
-     * exactly how webhooksOut reads the same stream ('s precedent).
+     * `heard()`, which switches only on protocol-relevant types — mirroring
+     * exactly how webhooksOut reads the same stream (the precedent).
      *
      * The payload law is ENFORCED here: an envelope that does not survive a
      * JSON round-trip is refused at the door (logged), because delivering a
@@ -335,7 +336,7 @@ final class ChannelRegistry
      * the feed's listener must outlive any one consumer. (This method cannot
      * break the feed; it throws nothing — every failure path ends in a log
      * line and a return.)
-    */
+     */
     public function handleEvent(string $sessionId, SessionEvent $event, ?\Closure $log = null): void
     {
         if ($this->disposed || $this->subscribers === []) {

@@ -211,7 +211,7 @@ final class InstructionFileLoader
     public const PERSONAL_FILENAME = 'AGENTS.md';
 
     /**
-     * The personal-tier persona files (C-CTX-4.b, OpenClaw names), relative to
+     * The personal-tier persona files (OpenClaw names), relative to
      * {@see personalDir()}: `SOUL.md` carries the operator's voice/standing
      * behavior directives and `USER.md` carries facts about the operator and
      * their preferences. They ride {@see loadPersonal()} — the SAME anchors,
@@ -225,7 +225,7 @@ final class InstructionFileLoader
     public const PERSONA_FILENAMES = ['SOUL.md', 'USER.md'];
 
     /**
-     * C-CTX-2.f round 1 (lead-accepted in-step carry): the fifth key of the
+     * Round 1 (lead-accepted in-step carry): the fifth key of the
      * Read/Grep/Glob session-state envelope — the tracker's
      * already-announced "Instructions updated" ledger (path => fingerprint),
      * exported as a list of JSON-encoded `[path, fingerprint]` pair strings.
@@ -615,22 +615,22 @@ final class InstructionFileLoader
     }
 
     /**
-      * The operator's personal instruction documents under `~/.candy-code`
-      * (roadmap 5.14j; the persona files join per) — the instruction files that
-      * follow the PERSON across every checkout rather than arriving with one. The
-      * head is {@see PERSONAL_FILENAME}, `AGENTS.md`; behind it ride {@see
-      * PERSONA_FILENAMES} — `SOUL.md`, the operator's voice and standing
-      * behavior, and `USER.md`, facts about the operator. Zero to four entries,
-      * head first and personas in const order, in the path-keyed shape {@see
-      * loadDocuments} returns. When the head does not exist, Claude Code's
-      * personal memory file `~/.claude/CLAUDE.md` stands in FOR THE HEAD (roadmap
-      * 6.4): operators who have invested in that convention get their context
-      * without being asked to duplicate it, and the two are never both read — the
-      * head wins whenever it is a file the containment gate ADOPTS; a
-      * containment-refused head records its refusal and hands the stand-in role
-      * to the fallback (INT-M2, round r10 fix-lane). The stand-in answers for the
-      * head slot only: a persona has no `~/.claude` spelling and no candidate
-      * other than itself.
+     * The operator's personal instruction documents under `~/.candy-code`
+     * (roadmap 5.14j; the persona files join per ) — the instruction
+     * files that follow the PERSON across every checkout rather than arriving
+     * with one. The head is {@see PERSONAL_FILENAME}, `AGENTS.md`; behind it
+     * ride {@see PERSONA_FILENAMES} — `SOUL.md`, the operator's voice and
+     * standing behavior, and `USER.md`, facts about the operator. Zero to four
+     * entries, head first and personas in const order, in the path-keyed shape
+     * {@see loadDocuments()} returns. When the head does not exist, Claude
+     * Code's personal memory file `~/.claude/CLAUDE.md` stands in FOR THE HEAD
+     * (roadmap 6.4): operators who have invested in that convention get their
+     * context without being asked to duplicate it, and the two are never both
+     * read — the head wins whenever it is a file the containment gate ADOPTS; a
+     * containment-refused head records its refusal and hands the stand-in role
+     * to the fallback (INT-M2, round r10 fix-lane). The stand-in answers for
+     * the head slot only: a persona has no `~/.claude` spelling and no
+     * candidate other than itself.
      *
      * KEPT OUT OF {@see loadDocuments()} ON PURPOSE, because provenance picks the
      * framing: every document that list returns is repository-shipped and is
@@ -735,7 +735,7 @@ final class InstructionFileLoader
     }
 
     /**
-     * The shared tail of every personal-tier read (C-CTX-4.b): the dedup
+     * The shared tail of every personal-tier read: the dedup
      * through the one shared "already emitted" set — marked BEFORE the read,
      * so a document importing itself costs one entry — then the size ceiling,
      * UTF-8 scrub and `@import` expansion bounded by the candidate's own

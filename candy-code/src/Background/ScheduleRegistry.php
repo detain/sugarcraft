@@ -259,13 +259,14 @@ final class ScheduleRegistry
         return false;
     }
 
-    /** * Whether a hand-edit on disk could ARRIVE later — the slow watch's door
+    /**
+     * Whether a hand-edit on disk could ARRIVE later — the slow watch's door
      * . True for exactly the file-backed registries: an in-memory
      * roster has no external writer, so nothing on disk can ever change it and
      * a watch would only burn a timer. The reload itself is the registry's
-     * own {@see reloadIfChanged} digest latch; this method only answers
+     * own {@see reloadIfChanged()} digest latch; this method only answers
      * "is there a file to latch against".
-    */
+     */
     public function isWatchable(): bool
     {
         return $this->path !== null;
@@ -688,7 +689,7 @@ final class ScheduleRegistry
         return $row !== null && $row->root === $this->hostRoot;
     }
 
-    /** Remember $result as its row's last fireDue decision (C-AGT-5.b). */
+    /** Remember $result as its row's last fireDue decision.  */
     private function noteOutcome(array $result, int $now): void
     {
         $outcome = ['action' => $result['action'], 'at' => $now];

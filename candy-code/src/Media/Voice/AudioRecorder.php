@@ -19,7 +19,8 @@ use Throwable;
 
 use function React\Promise\resolve;
 
-/** * Captures one microphone take to a WAV file (C-TUI-6.l).
+/**
+ * Captures one microphone take to a WAV file (C-TUI-6.l).
  *
  * THE BACKEND LADDER IS EXISTENCE, NOT HOPE. `arecord` (ALSA) first, then
  * `sox`, located through {@see ProcessContainment::locateOnPath()} so the
@@ -64,7 +65,7 @@ use function React\Promise\resolve;
  * writes it, {@see Transcriber::transcribe()} uploads it once and unlinks
  * it, and stdout/stderr of the child are pinned to /dev/null so a chatty
  * recorder cannot leak a path or level into the transcript.
-*/
+ */
 final class AudioRecorder
 {
     public const BACKEND_ALSA = 'arecord';

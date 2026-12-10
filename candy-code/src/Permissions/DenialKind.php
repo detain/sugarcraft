@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Permissions;
 
-/** * The three ways a tool call is stopped BEFORE it runs, as a type rather than
-     * as a string prefix.
+/**
+ * The three ways a tool call is stopped BEFORE it runs, as a type rather than
+ * as a string prefix.
  *
  * WHY THIS IS NOT ON `Chat`, WHICH IS WHERE IT LIVED. The roster of
  * "error texts that mean the call never ran" was
@@ -93,7 +94,7 @@ namespace SugarCraft\Code\Permissions;
  * the kind tokens, the README roster) all name three, so a fourth case added
  * without re-opening the ruling goes red in the places that make the
  * publication visible rather than drifting silently past it.
-*/
+ */
 enum DenialKind: string
 {
     /**

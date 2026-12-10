@@ -142,7 +142,7 @@ final class Rule
      * The machine-readable {@see $disabledBy} reason recorded when a rule's own
      * `alwaysApply: false` — and nothing else — is what switched it off at the
      * parse boundary, i.e. the key arrived with no path patterns to make it
-     * Cursor's apply-on-match declaration (C-CTX-1.b). A rule disabled by its
+     * Cursor's apply-on-match declaration. A rule disabled by its
      * native `enabled: false` carries no reason: that key is its own explanation.
      */
     public const DISABLED_ALWAYS_APPLY = 'alwaysApply';
@@ -403,13 +403,13 @@ final class Rule
     }
 
     /**
-      * Reconstruct with selected fields replaced, trusting already-parsed state.
-      * Only the fields that have a `with*` builder are operands here; every
-      * other field carries through unchanged, and the ones a builder cannot
-      * touch (identity `name` and pack identity `key`, source
-      * `path`/`tier`/`origin`, the read-only `description`/`models`/`disabledBy`
-      * parsed once from the file, and the `style` family bit set by the walking
-      * directory) have no parameter to get out of sync.
+     * Reconstruct with selected fields replaced, trusting already-parsed state.
+     * Only the fields that have a `with*()` builder are operands here; every
+     * other field carries through unchanged, and the ones a builder cannot
+     * touch (identity `name` and pack identity `key`, source `path`/`tier`/`origin`,
+     * the read-only `description`/`models`/`disabledBy` parsed once from the file, and the
+     * `style` family bit set by the walking directory) have no parameter to
+     * get out of sync.
      */
     private function mutate(
         ?string $body = null,

@@ -8,8 +8,9 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Usage;
 
-/** * Landing Msg for one prompt-cache keep-warm ping (
-     * `promptCache.keepWarm`).
+/**
+ * Landing Msg for one prompt-cache keep-warm ping (
+ * `promptCache.keepWarm`).
  *
  * {@see Chat} dispatches the ping on the session engine through the same
  * frozen-prefix route the automatic fold uses, and the settled call lands
@@ -23,7 +24,7 @@ use SugarCraft\Code\Usage;
  * be the one that sent the ping, mirroring how the fold's landing identifies
  * its transcript: a reply that arrives after a session switch must not be
  * booked onto the wrong ledger.
-*/
+ */
 final class KeepWarmPingedMsg implements Msg
 {
     public function __construct(

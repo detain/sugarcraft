@@ -23,13 +23,13 @@ use SugarCraft\ServeProtocol\Protocol;
  * not: it is a handle onto a single settle-once fact, in the same family as
  * React's `Deferred`. The question's description is public `readonly`; the
  * settlement is private and moves exactly once, from open to replied or to
- * cancelled. Every later {@see reply} or {@see cancel} is a no-op that
+ * cancelled. Every later {@see reply()} or {@see cancel()} is a no-op that
  * answers false, which is what makes "the turn was torn down while the modal
  * was open, then the user pressed y" harmless — no frame is written to a
  * socket that is already closed, and nothing throws into the UI.
  *
  * WHO SETTLES IT. The `$settle` closure belongs to whoever raised the ask:
- * {@see EngineBackend::completeInteractive}'s parent writes the
+ * {@see EngineBackend::completeInteractive()}'s parent writes the
  * `ask_reply` frame and re-arms the idle ceiling, the pcntl-less fallback
  * just records the answer for the in-process approver to read. This class
  * only guarantees the closure is called once, with the clipped note.
@@ -43,43 +43,43 @@ final class PendingAsk
     public const QUESTION_TOOLS = [AskUserTool::NAME, PlanExitTool::NAME];
 
     /**
- * How long a question stays answerable, in seconds, measured at CONSUME
- * time by {@see hasExpired} — no timer watches the clock. This is the
- * authoritative floor code-chat §11.6 and §2.5 promise ("expires at 30
- * min; a late approval cannot restart the cancelled turn"); the serve
- * feed's `askTimeoutSeconds` ceiling is the best-effort surface of the
- * same posture (loop-bound, default 0 = never, gone on restart), while
- * this stamp travels with the ask and survives every restart. The
- * candy-discord bridge's `approvals.ttlMinutes` default (30) is the
- * co-TTL on the card side: the card retires its UI at the same horizon
- * this refuses the answer; change one and the other must move with it.
- * Both bridge bundles now READ this constant when arming their card
- * timers and self-clamp a longer configured ttlMinutes to it (a loud
- * `approval_ttl_clamped` log names both numbers), so the pair cannot
- * silently diverge upward; this sentence still pins the default. The
- * shape mirrors candy-discord's
- * PairingCodes: lazy stamp-compare, expiry AT equality, and a row with
- * no stamp ages closed ({@see hasExpired}). An aged question is never
- * honored silently: {@see \SugarCraft\Code\Protocol\Methods\PermissionMethods::respond}
- * refuses it loudly, and `permission.pending` never presents it.
- */
+     * How long a question stays answerable, in seconds, measured at CONSUME
+     * time by {@see hasExpired()} — no timer watches the clock. This is the
+     * authoritative floor code-chat §11.6 and §2.5 promise ("expires at 30
+     * min; a late approval cannot restart the cancelled turn"); the serve
+     * feed's `askTimeoutSeconds` ceiling is the best-effort surface of the
+     * same posture (loop-bound, default 0 = never, gone on restart), while
+     * this stamp travels with the ask and survives every restart. The
+     * candy-discord bridge's `approvals.ttlMinutes` default (30) is the
+     * co-TTL on the card side: the card retires its UI at the same horizon
+     * this refuses the answer; change one and the other must move with it.
+     * Both bridge bundles now READ this constant when arming their card
+     * timers and self-clamp a longer configured ttlMinutes to it (a loud
+     * `approval_ttl_clamped` log names both numbers), so the pair cannot
+     * silently diverge upward; this sentence still pins the default. The
+     * shape mirrors candy-discord's
+     * PairingCodes: lazy stamp-compare, expiry AT equality, and a row with
+     * no stamp ages closed ({@see hasExpired()}). An aged question is never
+     * honored silently: {@see \SugarCraft\Code\Protocol\Methods\PermissionMethods::respond()}
+     * refuses it loudly, and `permission.pending` never presents it.
+     */
     public const EXPIRY_SECONDS = Protocol::ASK_EXPIRY_SECONDS;
 
     private ?PermissionResolved $resolution = null;
 
     /**
- * @param array<string, mixed> $arguments the call's arguments AFTER any
- * hook rewrite — what will run
- * @param list<string> $suggestions the {@see PermissionReply} values on offer
- * @param array<string, string> $alwaysScope what an `always` would cover
- * (e.g. `['tool' => 'Bash']`);
- * empty when `always` is not on offer
- * @param \Closure(PermissionResolved): void $settle
- * @param ?\SugarCraft\Code\Permissions\AskOrigin $origin the delegated run that asked
- * (roadmap P-E2), when the
- * process that put the question
- * knew it; display only
- */
+     * @param array<string, mixed>                  $arguments   the call's arguments AFTER any
+     *                                                           hook rewrite — what will run
+     * @param list<string>                          $suggestions the {@see PermissionReply} values on offer
+     * @param array<string, string>                 $alwaysScope what an `always` would cover
+     *                                                           (e.g. `['tool' => 'Bash']`);
+     *                                                           empty when `always` is not on offer
+     * @param \Closure(PermissionResolved): void     $settle
+     * @param ?\SugarCraft\Code\Permissions\AskOrigin $origin the delegated run that asked
+     *                                                           (roadmap P-E2), when the
+     *                                                           process that put the question
+     *                                                           knew it; display only
+     */
     public function __construct(
         public readonly string $askId,
         public readonly string $toolCallId,
@@ -93,61 +93,61 @@ final class PendingAsk
         private readonly \Closure $settle,
         public readonly ?\SugarCraft\Code\Permissions\AskOrigin $origin = null,
         /**
- * Why this question is put every time and `always` cannot remember it
- * (a hook asked, or the gate flagged a security finding), for the
- * modal's "this always asks (…)" line; '' when `always` is offered,
- * or for the model's own questions ({@see question}).
- */
+         * Why this question is put every time and `always` cannot remember it
+         * (a hook asked, or the gate flagged a security finding), for the
+         * modal's "this always asks (…)" line; '' when `always` is offered,
+         * or for the model's own questions ({@see question()}).
+         */
         public readonly string $alwaysAsks = '',
         /**
- * The server-computed unified diff of the proposed call
- * ({@see \SugarCraft\Code\Permissions\AskDiffPreview}) — confined to the
- * session root, capped, and ABSENT (null) when the call has no
- * previewable outcome or the root cannot be established. Unlike the
- * client's snippet-minted preview, its `@@` headers carry real file
- * line numbers. Display only — replying never consults it.
- */
+         * The server-computed unified diff of the proposed call
+         * ({@see \SugarCraft\Code\Permissions\AskDiffPreview}) — confined to the
+         * session root, capped, and ABSENT (null) when the call has no
+         * previewable outcome or the root cannot be established. Unlike the
+         * client's snippet-minted preview, its `@@` headers carry real file
+         * line numbers. Display only — replying never consults it.
+         */
         public readonly ?string $diff = null,
         /**
- * Second-resolution mint stamp written by {@see describe} and
- * carried through {@see fromFrame}; null only on a hand-built
- * handle (test twins) or a frame with no valid stamp — and a
- * missing stamp is treated as ALREADY AGED (fail-closed toward
- * refusal, the PairingCodes `expiresAt ?? 0` law), never as fresh.
- */
+         * Second-resolution mint stamp written by {@see describe()} and
+         * carried through {@see fromFrame()}; null only on a hand-built
+         * handle (test twins) or a frame with no valid stamp — and a
+         * missing stamp is treated as ALREADY AGED (fail-closed toward
+         * refusal, the PairingCodes `expiresAt ?? 0` law), never as fresh.
+         */
         public readonly ?int $askedAt = null,
     ) {
     }
 
     /**
- * The D1 ask id: the first 16 hex digits of a hash over the call's id,
- * tool and (rewritten) arguments.
- *
- * Content-derived rather than a counter so that both ends — and, later, a
- * server client replaying the event log — name the same question the same
- * way without sharing any state. The arguments are part of it because the
- * id has to change when a hook rewrite changes what is being asked about.
- *
- * @param array<string, mixed> $arguments
- */
+     * The D1 ask id: the first 16 hex digits of a hash over the call's id,
+     * tool and (rewritten) arguments.
+     *
+     * Content-derived rather than a counter so that both ends — and, later, a
+     * server client replaying the event log — name the same question the same
+     * way without sharing any state. The arguments are part of it because the
+     * id has to change when a hook rewrite changes what is being asked about.
+     *
+     * @param array<string, mixed> $arguments
+     */
     public static function askId(string $toolCallId, string $tool, array $arguments): string
     {
         return substr(hash('sha256', serialize([$toolCallId, $tool, $arguments])), 0, 16);
     }
 
     /**
- * The `ask` frame for $call, which {@see \SugarCraft\Code\Runtime::settleAsk}
- * has ALREADY rebuilt with the question's rewrite applied — so the
- * arguments here are what will execute, never the model's proposal.
- *
- * `always` is offered only for a question the permission gate asked
- * alone: that is the one question that is the same question for the same
- * call ({@see HookResult::askedOnlyBy} on why a user hook's "confirm
- * before touching prod" must be put every time), and exactly the rule
- * {@see PermissionReply::Always} already documents.
- *
- * @return array<string, mixed>
- */
+     * The `ask` frame for $call, which {@see \SugarCraft\Code\Runtime::settleAsk()}
+     * has ALREADY rebuilt with the question's rewrite applied — so the
+     * arguments here are what will execute, never the model's proposal.
+     *
+     * `always` is offered only for a question the permission gate asked
+     * alone: that is the one question that is the same question for the same
+     * call ({@see HookResult::askedOnlyBy()} on why a user hook's "confirm
+     * before touching prod" must be put every time), and exactly the rule
+     * {@see PermissionReply::Always} already documents.
+     *
+     * @return array<string, mixed>
+     */
     public static function describe(ToolCall $call, HookResult $ask, string $mode, ?string $projectRoot = null): array
     {
         $gateOnly = $ask->isRememberable();
@@ -192,10 +192,10 @@ final class PendingAsk
     }
 
     /**
- * Why a question `always` cannot remember is put every time, in words
- * for the modal — '' for the model's own questions, which say what they
- * are themselves.
- */
+     * Why a question `always` cannot remember is put every time, in words
+     * for the modal — '' for the model's own questions, which say what they
+     * are themselves.
+     */
     public static function alwaysAsksReason(string $tool, HookResult $ask): string
     {
         if ($ask->askEveryTime !== null) {
@@ -210,13 +210,13 @@ final class PendingAsk
     }
 
     /**
- * Who put the question: `gate` for the permission gate alone,
- * `hook:<names>` when hooks asked, and `tool:<name>` for an ask no hook
- * raised — the call's own question, which is what `AskUser` and `PlanExit`
- * put through {@see \SugarCraft\Code\Tools\RelaysPermissionAsks}
- * (roadmap 5.7-2). That last one used to read `hook:unknown`, naming a
- * hook that did not exist.
- */
+     * Who put the question: `gate` for the permission gate alone,
+     * `hook:<names>` when hooks asked, and `tool:<name>` for an ask no hook
+     * raised — the call's own question, which is what `AskUser` and `PlanExit`
+     * put through {@see \SugarCraft\Code\Tools\RelaysPermissionAsks}
+     * (roadmap 5.7-2). That last one used to read `hook:unknown`, naming a
+     * hook that did not exist.
+     */
     public static function source(ToolCall $call, HookResult $ask): string
     {
         if ($ask->askedOnlyBy(PermissionGateHook::NAME)) {
@@ -229,11 +229,11 @@ final class PendingAsk
     }
 
     /**
- * The question tool whose own question this is — `AskUser` or `PlanExit`
- * — or null for a permission question about a call. Read off the
- * {@see source} the asking process wrote, so a hook's ask about an
- * `AskUser` call stays a permission question.
- */
+     * The question tool whose own question this is — `AskUser` or `PlanExit`
+     * — or null for a permission question about a call. Read off the
+     * {@see source()} the asking process wrote, so a hook's ask about an
+     * `AskUser` call stays a permission question.
+     */
     public function question(): ?string
     {
         return \in_array($this->tool, self::QUESTION_TOOLS, true) && $this->source === self::TOOL_SOURCE_PREFIX . $this->tool
@@ -242,12 +242,12 @@ final class PendingAsk
     }
 
     /**
- * The choices an `AskUser` question offers, in order (option 1 is the
- * recommended one) — what the modal's number keys pick. Empty for any
- * other ask, or one whose arguments carry none.
- *
- * @return list<string>
- */
+     * The choices an `AskUser` question offers, in order (option 1 is the
+     * recommended one) — what the modal's number keys pick. Empty for any
+     * other ask, or one whose arguments carry none.
+     *
+     * @return list<string>
+     */
     public function choices(): array
     {
         if ($this->question() !== AskUserTool::NAME || !\is_array($this->arguments['options'] ?? null)) {
@@ -265,16 +265,16 @@ final class PendingAsk
     }
 
     /**
- * Rebuild the handle from an `ask` frame, or null when the frame is not a
- * shape {@see describe} writes. The frame was unserialized with
- * `allowed_classes => false`, so every field is checked rather than
- * trusted; an out-of-shape `suggestions` entry is dropped, and a list
- * that ends up without `reject` gets it back — refusing must always be on
- * offer.
- *
- * @param array<string, mixed> $frame
- * @param \Closure(PermissionResolved): void $settle
- */
+     * Rebuild the handle from an `ask` frame, or null when the frame is not a
+     * shape {@see describe()} writes. The frame was unserialized with
+     * `allowed_classes => false`, so every field is checked rather than
+     * trusted; an out-of-shape `suggestions` entry is dropped, and a list
+     * that ends up without `reject` gets it back — refusing must always be on
+     * offer.
+     *
+     * @param array<string, mixed>               $frame
+     * @param \Closure(PermissionResolved): void $settle
+     */
     public static function fromFrame(array $frame, \Closure $settle): ?self
     {
         $askId = $frame['askId'] ?? null;
@@ -341,26 +341,26 @@ final class PendingAsk
     }
 
     /**
- * Whether $reply is one of the answers this question offers.
- */
+     * Whether $reply is one of the answers this question offers.
+     */
     public function offers(PermissionReply $reply): bool
     {
         return in_array($reply->value, $this->suggestions, true);
     }
 
     /**
- * Answer the question. An `always` on a question that does not offer it
- * settles as `once`: the caller gets the call it approved, and nothing
- * is remembered for a question that must be put every time.
- *
- * @param ?string $note on a reject, feedback for the model; on a
- * permitting reply to a {@see question}, the
- * user's answer (a choice's number picks it);
- * clipped to {@see ChildChannel::MAX_NOTE_BYTES}
- *
- * @return bool false when the question was already settled — answered
- * before, or cancelled with the turn — and nothing was sent
- */
+     * Answer the question. An `always` on a question that does not offer it
+     * settles as `once`: the caller gets the call it approved, and nothing
+     * is remembered for a question that must be put every time.
+     *
+     * @param ?string $note on a reject, feedback for the model; on a
+     *                      permitting reply to a {@see question()}, the
+     *                      user's answer (a choice's number picks it);
+     *                      clipped to {@see ChildChannel::MAX_NOTE_BYTES}
+     *
+     * @return bool false when the question was already settled — answered
+     *              before, or cancelled with the turn — and nothing was sent
+     */
     public function reply(PermissionReply $reply, ?string $note = null): bool
     {
         if ($reply === PermissionReply::Always && !$this->offers($reply)) {
@@ -371,10 +371,10 @@ final class PendingAsk
     }
 
     /**
- * Settle the question as unanswered: the turn is going away under it.
- *
- * @return bool false when it was already settled
- */
+     * Settle the question as unanswered: the turn is going away under it.
+     *
+     * @return bool false when it was already settled
+     */
     public function cancel(string $reason = ''): bool
     {
         return $this->settleWith(PermissionResolved::cancelled($this->askId, ChildChannel::clipNote($reason)));
@@ -386,28 +386,28 @@ final class PendingAsk
     }
 
     /**
- * How the question was settled, or null while it is still open.
- */
+     * How the question was settled, or null while it is still open.
+     */
     public function resolution(): ?PermissionResolved
     {
         return $this->resolution;
     }
 
     /**
- * The mint stamp, or null when the handle never got one (which
- * {@see hasExpired} treats as aged).
- */
+     * The mint stamp, or null when the handle never got one (which
+     * {@see hasExpired()} treats as aged).
+     */
     public function askedAt(): ?int
     {
         return $this->askedAt;
     }
 
     /**
- * Whether the question has aged out of {@see EXPIRY_SECONDS}, decided
- * here at consume time against an injected clock — no timer anywhere
- *. Expiry lands AT equality (the PairingCodes law), and an
- * un-stamped handle is already aged: fail-closed toward refusal.
- */
+     * Whether the question has aged out of {@see EXPIRY_SECONDS}, decided
+     * here at consume time against an injected clock — no timer anywhere
+     * . Expiry lands AT equality (the PairingCodes law), and an
+     * un-stamped handle is already aged: fail-closed toward refusal.
+     */
     public function hasExpired(?int $now = null): bool
     {
         $now ??= \time();

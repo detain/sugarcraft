@@ -3517,8 +3517,8 @@ final class Bootstrap
     }
 
     /**
-     * The pool configuration this launch hands {@see \SugarCraft\Code\Chat}.
-     * Everything else on {@see \SugarCraft\Code\Agents\AgentPoolConfig}
+     * The pool configuration this launch hands {@see \SugarCraft\Code\Chat}
+     * . Everything else on {@see \SugarCraft\Code\Agents\AgentPoolConfig}
      * keeps its documented default; this method exists to carry what only the
      * launch can answer: which provider the forked workers inherit, and the
      * `subagentMaxConcurrent` setting — the pool width and the
@@ -8419,9 +8419,9 @@ public static function useMaxCost(?string $maxCost): void
     public const NARROWED_GRANT_PAIR_PATTERN = LaunchNotices::NARROWED_GRANT_PAIR_PATTERN;
 
     /**
-      * Seed the transcript with the narrowed-grant report stderr gets every
-      * warning whole and once (the complete record), the transcript gets at
-      * most two aggregate rows (the token-budgeted summary).
+     * Seed the transcript with the narrowed-grant report stderr gets
+     * every warning whole and once (the complete record), the transcript gets
+     * at most two aggregate rows (the token-budgeted summary).
      *
      * BOTH CHANNELS, never one instead of the other — the collector was
      * pull-only precisely because the naive both-channels drain flooded the
@@ -8526,7 +8526,7 @@ public static function useMaxCost(?string $maxCost): void
     public const MCP_DISABLED = 'disabled';
 
     /**
-     * E737 — the opt-out hatch. Env var that forces the MCP decision to
+     * — the opt-out hatch. Env var that forces the MCP decision to
      * `MCP_DISABLED` regardless of what the project root holds.
      *
      * WHY AN ENV VAR AND NOT A SETTING: the consumers that need it most are
@@ -8559,7 +8559,7 @@ public static function useMaxCost(?string $maxCost): void
      */
     public const MCP_USER_CONFIG_FILENAME = 'mcp.json';
 
-    /** The settings key {@see mcpDisabled()} reads (roadmap N-P4g). */
+    /** The settings key {@see mcpDisabled()} reads.  */
     public const MCP_ENABLED_SETTING = 'mcp.enabled';
 
     /**
@@ -10255,8 +10255,8 @@ public static function useMaxCost(?string $maxCost): void
      * PROJECT-tier settings file could contribute. User-tier-only today:
      * `instructions` is not in PROJECT_TIER_KEYS, so this is empty on every
      * real launch; it exists so the loader's refusal of absolute and `~`
-     * patterns FROM THE PROJECT TIER is a wired rule rather than dead code, and it
-     * is the seam {@see
+     * patterns FROM THE PROJECT TIER is a wired rule rather than dead code
+     * , and it is the seam {@see
      * InstructionFileLoader::loadForced()} consumes.
      *
      * @return list<string>
@@ -11002,7 +11002,7 @@ public static function useMaxCost(?string $maxCost): void
         return $value;
     }
 
-    /** The settings key {@see maxCostUsd()} falls back to (roadmap N-P4g). */
+    /** The settings key {@see maxCostUsd()} falls back to.  */
     public const MAX_COST_SETTING = 'maxCostUsd';
 
     /**
@@ -11549,7 +11549,7 @@ public static function useMaxCost(?string $maxCost): void
      * absent key and an empty map from reading as a change, and it needs no
      * file watcher or mtime: the reload compares this against the freshly
      * parsed setting, exactly the applied-vs-desired half of the MCP
-     * `mcpConfigChangedSinceLaunch()` shape (E703-α).
+     * `mcpConfigChangedSinceLaunch()` shape.
      */
     private static function noteKeybindingsApplied(): void
     {

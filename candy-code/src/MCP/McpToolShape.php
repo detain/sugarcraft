@@ -170,10 +170,10 @@ final class McpToolShape
     }
 
     /**
-      * This shape narrowed to one preset's `mcpServers` allowlist — the scoped
-      * copy {@see AgentManager::resolveGrantedTools} hands a sub-agent in place
-      * of the launch dispatcher, so `mcpServers` restricts `mcp_list`/`mcp_call`
-      * exactly as it already restricts the bridges.
+     * This shape narrowed to one preset's `mcpServers` allowlist —
+     * the scoped copy {@see AgentManager::resolveGrantedTools()} hands a
+     * sub-agent in place of the launch dispatcher, so `mcpServers` restricts
+     * `mcp_list`/`mcp_call` exactly as it already restricts the bridges.
      *
      * Two halves move together and neither mutates the launch shape:
      *
