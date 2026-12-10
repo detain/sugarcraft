@@ -50,9 +50,14 @@ composer require sugarcraft/sugar-quickpick
   if you must — while the separator, caret and marker live in the lang
   catalogue (`Lang::t('filter_caret')`, `'showing_range'`, …), measured
   with `Width::of()` cell maths, and are not re-flowed for narrower
-  locales by the frame arithmetic. The shipped `en` catalogue is the
-  default chrome text: adding a locale file changes the chrome rows only,
-  never the geometry.
+  locales by the frame arithmetic. The catalogue ships for the full
+  sixteen-locale family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr
+  zh-cn`); `T::setLocale()`/`T::detect()` choose the chrome rows and an
+  unresolved locale falls back through the base language to `en`.
+  Translated rows keep the leading two-space indent and the
+  `{placeholder}` tokens, and the glyph keys `filter_caret` and
+  `filter_overflow` are byte-frozen in every locale — so a locale changes
+  the chrome text only, never the geometry.
 
 ## Quick Start — string items
 
@@ -177,7 +182,7 @@ A custom `withFilterFn()` predicate still applies on top of the ranker.
 ```
 SugarCraft\QuickPick
 ├── QuickPick           — Fuzzy finder overlay (main class)
-├── Lang                — chrome text catalogue (lang/en.php via the core i18n registry)
+├── Lang                — chrome text catalogue (lang/*.php — the 16-locale family catalogue via the core i18n registry)
 ├── Item                — Interface for filterable items
 ├── FilteredItem        — Numbered item implementation of Item
 ├── HelpBar             — Keyboard shortcut summary line
