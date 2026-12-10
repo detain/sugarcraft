@@ -138,19 +138,6 @@ final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Set the elapsed time in milliseconds.
-     *
-     * @deprecated The unit-less name hid a 1000x mismatch with
-     *     {@see Timer::withElapsedSeconds()}; kept only as a BC
-     *     forwarder. Use {@see self::withElapsedMillis()} instead.
-     *     REMOVED-IN: 2.0.0.
-     */
-    public function withElapsed(int $milliseconds): self
-    {
-        return $this->withElapsedMillis($milliseconds);
-    }
-
-    /**
      * Set the running state.
      */
     public function withRunning(bool $isRunning): self

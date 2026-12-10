@@ -310,14 +310,6 @@ final class TimerTest extends TestCase
         $this->assertSame('00:01', (new Timer(1000, 0, false, null, null))->withElapsedSeconds(999)->render());
     }
 
-    public function testDeprecatedWithElapsedForwardsToSecondsName(): void
-    {
-        $this->assertSame(
-            (new Timer(60, 0, false, null, null))->withElapsedSeconds(25)->render(),
-            (new Timer(60, 0, false, null, null))->withElapsed(25)->render(),
-        );
-    }
-
     public function testRenderDelegatesToSharedDurationFormat(): void
     {
         // Dedup pin: no hand-rolled face literals survive in the

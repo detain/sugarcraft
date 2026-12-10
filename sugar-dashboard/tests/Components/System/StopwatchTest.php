@@ -280,14 +280,6 @@ final class StopwatchTest extends TestCase
         $this->assertSame('1:01:01.00', $sw->withElapsedMillis(3661 * 1000)->render());
     }
 
-    public function testDeprecatedWithElapsedForwardsToMillisName(): void
-    {
-        $this->assertSame(
-            (new Stopwatch(0, true, false, null))->withElapsedMillis(5000)->render(),
-            (new Stopwatch(0, true, false, null))->withElapsed(5000)->render(),
-        );
-    }
-
     public function testRenderDelegatesToSharedDurationFormat(): void
     {
         $source = (string) file_get_contents(

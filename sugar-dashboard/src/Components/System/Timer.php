@@ -135,9 +135,10 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * Set the elapsed time in SECONDS (for ticking).
      *
      * The unit is in the name because finding sugar-dashboard-180 caught
-     * a 1000x trap: `Stopwatch::withElapsed()` takes MILLISECONDS under
-     * the same bare name. Use {@see self::withElapsedMillis()} wording
-     * there; this setter only ever counts seconds.
+     * a 1000x trap between the two widgets' unit-less `withElapsed()`
+     * spellings — both bare forwarders are gone as of this pass, so each
+     * setter now carries its own unit: SECONDS here, milliseconds on
+     * {@see Stopwatch::withElapsedMillis()}.
      */
     public function withElapsedSeconds(int $seconds): self
     {
@@ -149,19 +150,6 @@ final class Timer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             warningColor: $this->warningColor,
             warningThreshold: $this->warningThreshold,
         );
-    }
-
-    /**
-     * Set the elapsed time in seconds.
-     *
-     * @deprecated The unit-less name hid a 1000x mismatch with
-     *     {@see Stopwatch::withElapsedMillis()}; kept only as a BC
-     *     forwarder. Use {@see self::withElapsedSeconds()} instead.
-     *     REMOVED-IN: 2.0.0.
-     */
-    public function withElapsed(int $seconds): self
-    {
-        return $this->withElapsedSeconds($seconds);
     }
 
     /**
