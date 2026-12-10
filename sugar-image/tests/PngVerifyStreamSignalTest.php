@@ -216,4 +216,58 @@ final class PngVerifyStreamSignalTest extends TestCase
             \pcntl_signal(\SIGINT, $previous);
         }
     }
+
+    /**
+     * The other half of the preservation claim: the dispatch runs between
+     * slices even when no probe is attached at all — the shape a consumer
+     * like FileMentions::isDamagedOversizePng() uses. Were the dispatch
+     * gated behind a non-null probe, a Ctrl+C during that walk would go
+     * unnoticed until the (damaged or intact) verdict, and the handler's
+     * own throw would never reach the caller; here the handler throws its
+     * marker class from inside the walk's own pcntl_signal_dispatch(), mid
+     * payload, proving both that the pump consults with a null probe and
+     * that the consumer's answer travels out byte-for-byte.
+     */
+    public function testThePumpDispatchesEvenWhenNoProbeIsAttached(): void
+    {
+        if (!\function_exists('pcntl_signal') || !\function_exists('pcntl_signal_dispatch')
+            || !\function_exists('pcntl_signal_get_handler') || !\function_exists('posix_kill')
+            || !\defined('SIGINT')
+        ) {
+            $this->markTestSkipped('ext-pcntl/posix are not loaded');
+        }
+
+        $previous = \pcntl_signal_get_handler(\SIGINT);
+        $dispatched = 0;
+        $marker = new PngVerifyInterrupted('rider: null-probe dispatch');
+        // The ONLY delivery channel being tested is the pump's own per-slice
+        // pcntl_signal_dispatch(). This suite's bootstrap pins the shared
+        // loop, and StreamSelectLoop's constructor turns async delivery on
+        // process-wide — under async the handler would fire at any opcode and
+        // the pin would pass without the pump ever consulting it (exactly how
+        // a probe-gated dispatch mutation survived the first cut of this
+        // test). Force dispatch-only for the duration, hand the mode back.
+        $wasAsync = \pcntl_async_signals(false);
+
+        try {
+            \pcntl_signal(\SIGINT, static function () use (&$dispatched, $marker): void {
+                $dispatched++;
+                throw $marker;
+            });
+            \posix_kill(\getmypid(), \SIGINT);
+
+            try {
+                PngPixels::verifyStream(self::stream(self::wideIdatPng()));
+                self::fail('the pump never consulted the process handler without a probe');
+            } catch (PngVerifyInterrupted $e) {
+                self::assertSame($marker, $e, 'the handler threw from inside the walk dispatch, exactly once');
+            }
+
+            self::assertSame(1, $dispatched);
+            self::assertIsCallable(\pcntl_signal_get_handler(\SIGINT));
+        } finally {
+            \pcntl_signal(\SIGINT, $previous);
+            \pcntl_async_signals($wasAsync);
+        }
+    }
 }
