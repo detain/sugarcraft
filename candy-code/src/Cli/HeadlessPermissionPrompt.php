@@ -26,7 +26,7 @@ use SugarCraft\Code\Tools\ToolCall;
  * every ASK closed — which is why a headless run under any mode that asks
  * (`default`, `accept-edits`, `auto`) refused writes instead of prompting for
  * them, and why the daemon's shipped default mode is `bypass-permissions`
- * (since C-SEC-7.a `-p` starts in the asking `default` instead, and its
+ * ( `-p` starts in the asking `default` instead, and its
  * unattended refusals carry a hint naming the one-flag fix).
  *
  * THE SHAPE IS BLOCKING BECAUSE THE PATH IS SYNCHRONOUS. `NonInteractive::run()`

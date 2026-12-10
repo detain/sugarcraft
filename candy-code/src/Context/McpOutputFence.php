@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Context;
 
 /**
  * Frames an MCP server's tool result before it re-enters the conversation
- * (step C-SEC-8.a).
+ * (step).
  *
  * WHY. A `tools/call` answer is bytes written by a process outside this
  * program's authority — its text is no more a harness instruction than a repo

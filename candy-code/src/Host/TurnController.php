@@ -642,7 +642,7 @@ final class TurnController
      *    installed under — are REFUSED before trust is even asked: the
      *    project-trust list vouches for this checkout's own files, and a
      * stranger's text is not one of them (plan_comparison §6).
-     * The C-SEC-3.b per-origin opt-in is the ONE unlock for these rows:
+     * The per-origin opt-in is the ONE unlock for these rows:
      *    {@see CommandShellPosture::optedIn()} matches the row's stamped
      *    origin name against $trustedBundleCommands / $mcpPromptShell — both
      *    user-tier-only, both empty by default, so the refusal is still the
@@ -685,8 +685,8 @@ final class TurnController
         $posture = CommandShellPosture::of($spec);
         $optedIn = CommandShellPosture::optedIn($spec, $trustedBundleCommands, $mcpPromptShell);
 
-        // C-SEC-3 (plan_comparison §6): the two third-party postures are
-        // refused before trust and before the gate — unless C-SEC-3.b's
+        // (plan_comparison §6): the two third-party postures are
+        // refused before trust and before the gate — unless 's
         // per-origin opt-in names this exact bundle or server. Each keeps its
         // own sentence so the author who can fix it — the server's, or the
         // bundle's — can see which posture closed, and neither sentence names

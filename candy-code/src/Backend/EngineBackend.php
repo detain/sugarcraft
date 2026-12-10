@@ -1464,7 +1464,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
     /**
      * Bind the child-side caller onto this engine's
-     * {@see \SugarCraft\Code\Tools\RelaysClientToolCalls} tools (C-TOOL-6.h).
+     * {@see \SugarCraft\Code\Tools\RelaysClientToolCalls} tools.
      * Set by the forked child from its {@see ChildChannel::clientCaller()};
      * never set from outside the child, which is why an unforked turn has
      * none and its proxies refuse.

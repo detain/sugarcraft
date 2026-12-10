@@ -24,7 +24,7 @@ use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
  * Each key is the LSP language identifier sent in `didOpen`. Per server:
  * `command` (required), `args`, `extensions` (default: the key itself), `env`,
  * `initializationOptions`, `timeout` (seconds per request, default
- * {@see DEFAULT_TIMEOUT_SECONDS}), `disabled` and `sandbox` (C-TOOL-4.e:
+ * {@see DEFAULT_TIMEOUT_SECONDS}), `disabled` and `sandbox` (:
  * literal `false` exempts THIS server from the `lsp` sandboxScope jail — the
  * map is user tier only, so that exemption is the user's own statement; any
  * other value jails, strictest).
@@ -34,7 +34,7 @@ use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
  * binary is installed for. Detection reads; launching is the execution, so
  * the table runs ONLY on that opt-in AND on the project-trust input
  * {@see \SugarCraft\Code\Cli\Bootstrap::lspClient()} feeds it — the same
- * grant that already means "this repository's code may run here" (C-TOOL-7.c:
+ * grant that already means "this repository's code may run here" (:
  * the fingerprints live in a CLONE's files, and rust-analyzer runs
  * `build.rs` before first paint). Explicit entries never consult trust: they
  * are the user's own words. Explicit entries win per language, the
@@ -104,7 +104,7 @@ final class LspLauncher
      * execution {@see self::$root}'s docblock above reserves to the user — so
      * the table may only run where the user has said "yes, launch what you
      * find" AND, per root, where the project itself carries the hooks-trust
-     * grant (C-TOOL-7.c; {@see self::fromConfig()}'s `$projectTrusted`). With
+     * grant (; {@see self::fromConfig}'s `$projectTrusted`). With
      * the key off nothing here consults the table at all, which is
      * what keeps every parse below byte-identical to the manual-only launcher
      * it grew out of.
@@ -179,7 +179,7 @@ final class LspLauncher
     }
 
     /**
-     * Install the `lsp` scope jail (C-TOOL-4.e), before {@see launch()} — the
+     * Install the `lsp` scope jail, before {@see launch} — the
      * same install-before-use posture as 4.d's
      * {@see \SugarCraft\Code\Hooks\HookManager::setScriptSandbox()}. A null
      * jail (the default, or no scope) leaves every server exactly as it was
@@ -215,7 +215,7 @@ final class LspLauncher
      * when a candidate binary resolves. `$binaryPresent` is a seam so tests
      * never read the real PATH nor the install tree: injecting it keeps the
      * bare-name contract byte-identical, and the install dir is never
-     * consulted. Production leaves it null and gets the C-TOOL-5.c ladder —
+     * consulted. Production leaves it null and gets the ladder —
      * `$installRoot` (default {@see LspInstaller::installRoot()}) bin/ and
      * node_modules/.bin/ checked first, an install-dir hit stores the
      * ABSOLUTE path so launch() execs the installed copy, then the shared

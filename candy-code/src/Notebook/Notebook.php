@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Notebook;
 
 /**
  * A Jupyter notebook — the nbformat v4 document, parsed, edited and written
- * back (roadmap C-TOOL-6.b, GAP-TL-15).
+ * back (roadmap, GAP-TL-15).
  *
  * This is the model behind the `NotebookEdit` tool and `Read`'s cell pages.
  * It owns the two properties the whole feature rests on:

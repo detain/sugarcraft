@@ -104,7 +104,7 @@ final class ToolSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.bashSandbox.help'))
                 ->withReaderSymbol(Bash::class . '::fromCatalog')
                 ->withReadBy('`Bash::fromCatalog()` / `PtyRun::fromCatalog()` → `SandboxFactory::fromSetting()`'),
-            // C-TOOL-4.c. User tier only, for the same reason as the key above
+            // User tier only, for the same reason as the key above
             // and pointing the same way: `true` here REMOVES a jail bound (it
             // lets a sandboxed command create the user namespace bwrap's
             // `--disable-userns` exists to block), so a checked-out repository
@@ -117,11 +117,11 @@ final class ToolSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.bashSandboxNestedUserns.help'))
                 ->withReaderSymbol(SandboxFactory::class . '::fromSetting')
                 ->withReadBy('`SandboxFactory::fromSetting()` → `Bubblewrap::withNestedUserns()`'),
-            // C-TOOL-4.d. User tier only, same direction as the two above:
+            // User tier only, same direction as the two above:
             // the list decides WHO SHARES the jail `bashSandbox` builds, and a
             // checked-out repository must not be able to move the launch's own
             // hooks, lint, format or test run back outside it (nor widen what
-            // is confined without the operator asking). C-TOOL-4.e grew the
+            // is confined without the operator asking). grew the
             // readers: the `lsp` and `mcp` scopes route the launch's long-lived
             // servers through the same jail.
             SettingDefinition::new(SandboxScope::SETTINGS_KEY, SettingType::StringList, [])
@@ -133,7 +133,7 @@ final class ToolSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.sandboxScope.help'))
                 ->withReaderSymbol(SandboxFactory::class . '::forScope')
                 ->withReadBy('`Bootstrap::hooks()` → `SandboxFactory::forScope()` → `ScriptHook`/`LintRunner`/`FormatRunner`/`TestRunner`; `Bootstrap::lspClient()` / `Bootstrap::mcpClient()` → `SandboxFactory::forScope()` → `LspLauncher`/`LspConnection` + `McpClient`/`StdioMcpServer`'),
-            // C-TOOL-4.g. User tier only, same direction as the three above:
+            // User tier only, same direction as the three above:
             // this list opens holes in the jail `bashSandbox: allowlist`
             // builds, and a checked-out repository must never be able to
             // widen the egress of the launch it arrived in. Enforced twice
@@ -333,7 +333,7 @@ final class ToolSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.webSearchEndpoint.help'))
                 ->withReaderSymbol(WebSearch::class . '::__construct')
                 ->withReadBy('`WebSearch::__construct()`, at launch and for `/websearch`'),
-            // Roadmap C-TOOL-2.b. Egress, so user tier only: the choice decides
+            // Roadmap item. Egress, so user tier only: the choice decides
             // WHICH host receives every model-composed query, and the hosted
             // arms read their API key from the environment — a project file
             // must never be able to send the user's searches (or a live key to
@@ -422,7 +422,7 @@ final class ToolSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.grepTimeoutSeconds.help'))
                 ->withReaderSymbol(Grep::class . '::searchTimeoutSeconds')
                 ->withReadBy('`Grep::searchTimeoutSeconds()` → `ToolLimits::current()`, as each search starts'),
-            // Roadmap C-TOOL-5: an OPT-IN narrowing — it refuses Edit, Write
+            // Roadmap: an OPT-IN narrowing — it refuses Edit, Write
             // and ApplyPatch touches of existing files the session never
             // read. Off by default (a scripted flow that writes from a
             // template without a Read would otherwise stop dead), user-tier

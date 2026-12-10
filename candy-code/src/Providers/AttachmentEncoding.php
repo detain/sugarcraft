@@ -34,7 +34,7 @@ use SugarCraft\Code\Messages\UserMessage;
  *
  * CTX-2 adds the Anthropic family's `document` block for PDF attachments;
  * capability is decided the same upstream way by
- * {@see ProviderInterface::supportsDocuments()}. C-TOOL-2.e opens the three
+ * {@see ProviderInterface::supportsDocuments}. opens the three
  * native user-attachment wires: Bedrock Converse carries a well-formed PDF as
  * a `document` block (format `pdf`, RAW bytes like the image leg, and a name
  * shaved to the Converse charset), Gemini — and Vertex's Gemini arm through
@@ -43,7 +43,7 @@ use SugarCraft\Code\Messages\UserMessage;
  * `data:application/pdf` URL (opt-in by caller, so the SGLang/Custom-compatible
  * servers that share these encoders, and the Responses arm's USER rows, keep
  * declining — the Responses tool-row leg carries a native `input_file` part
- * since C-TOOL-2.g, through {@see responsesInputFile()}).
+ * since, through {@see responsesInputFile}).
  * On the native legs a document is carried only when its bytes are a real
  * `%PDF-` head within the inbound capture ceiling; what the wire cannot carry
  * — a forged or oversized PDF, and every document on a still-declining
@@ -56,7 +56,7 @@ final class AttachmentEncoding
      * `data:` URL. SGLang's OpenAI-compatible server and Anthropic's OpenAI
      * compatibility endpoint read the same shape.
      *
-     * C-TOOL-2.e: `documentsAsBlocks` opts the caller's wire into the
+     * `documentsAsBlocks` opts the caller's wire into the
      * chat/completions `file` part (`file_data` rides a `data:application/pdf`
      * URL, the documented pasting form). The flag names the CALLER's wire, not
      * the model — only {@see \SugarCraft\Code\Providers\OpenAIProvider}'s
@@ -115,7 +115,7 @@ final class AttachmentEncoding
      * bytes into a URL string: the chat image and chat `file` legs of
      * {@see openAiContent()} above, and both media parts of the Responses
      * tool row in {@see \SugarCraft\Code\Providers\Concerns\OpenAiResponsesWire}
-     * (C-PRV-2.b folded the image return through it, C-TOOL-2.g the file
+     * (C-PRV-2.b folded the image return through it, the file
      * part) — one format for pasted bytes no matter which wire emits them.
      */
     public static function dataUrl(string $mediaType, string $bytes): string

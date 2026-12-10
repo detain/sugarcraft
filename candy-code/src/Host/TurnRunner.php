@@ -294,7 +294,7 @@ final class TurnRunner
      *   this turn's gate as Allow rules, read per dispatch so a grant given
      *   mid-turn covers every later turn. They answer an Ask, never lift a
      *   Deny ({@see \SugarCraft\Code\Permissions\PermissionGate::withSessionRules()}).
-     * - C-TOOL-6.h: the client-hosted proxies are appended HERE, at turn
+     * -: the client-hosted proxies are appended HERE, at turn
      *   start, from the live registry — the roster a turn dispatches with is
      *   fixed then, which is what "a registration takes effect at the next
      *   turn" means. The append runs through {@see Bootstrap::filterToolSet()}

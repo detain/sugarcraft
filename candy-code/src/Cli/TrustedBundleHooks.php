@@ -30,7 +30,7 @@ trait TrustedBundleHooks
 
     /**
      * The ONE setting that says which named bundles may have their declared
-     * `entrypoints.channel` PHP files loaded IN-PROCESS. C-SEC-3.b laws apply
+     * `entrypoints.channel` PHP files loaded IN-PROCESS. laws apply
      * unchanged — user tier only, no layering, entries are bundle NAMES from
      * the manifests of bundles already discovered from the roots the operator
      * picked. {@see Bootstrap::TRUSTED_BUNDLE_COMMANDS_CONFIG_KEY} (which only ever
@@ -50,7 +50,7 @@ trait TrustedBundleHooks
      * door, and the only one a bundle can never touch, since the list is read
      * exclusively from the user's own configuration file.
      *
-     * The same C-SEC-3.b laws as {@see Bootstrap::trustedBundleCommandNames()} answer
+     * The same laws as {@see Bootstrap::trustedBundleCommandNames} answer
      * this call, through the same shared parser. They matter MORE here: the
      * command list ends up in front of an external binary, while a named
      * bundle's entrypoint file is require_once'd into this very process.

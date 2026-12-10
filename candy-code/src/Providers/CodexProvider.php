@@ -31,7 +31,7 @@ use SugarCraft\Code\Usage;
  * - NOT a function-calling relay. `supportsFunctionCalling()` answers false
  *   because candy-code's tool set is never bridged into the child: codex runs
  *   its OWN sandboxed agent upstream and we relay its text. Advertising the
- * capability would repeat the exact lie round-65 caught in claude-code.
+ * capability would repeat the exact lie caught in claude-code.
  * - NOT an ADVERTISED schema channel, even though C-PRV-4.b wired the
  *   `--output-schema` path ({@see options()} carries the temp-file spill):
  *   the flag exists in `codex exec --help` at PROBED_CODEX_VERSION, but
@@ -159,7 +159,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
      * constrained decoding THROUGH an authenticated run (no login on the
      * probing hosts), and advertising the capability before that record —
      * with Runtime then billing the turn against a shape nobody verified —
-     * is the round-65 claude-code lie this class exists to not repeat. The
+     * is the claude-code lie this class exists to not repeat. The
      * flip to true is the probe record (and a PROBED_CODEX_VERSION bump if
      * the CLI has moved since); callers keep refusing schema asks on the
      * way here, so the channel stays dormant-but-honest in the meantime.

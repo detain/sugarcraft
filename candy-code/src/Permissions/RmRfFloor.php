@@ -135,7 +135,7 @@ final class RmRfFloor
     /**
      * One shell-bound text through the breaker: the quote-aware `ShellWords`
      * command walks first, and a `preg_split` segment fallback catches what
-     * the parse cannot read (folded into the shared helper at C-TOOL-6.k so
+     * the parse cannot read (folded into the shared helper so
      * the ShellSend line-judgement and the shell-subject text-judgement run
      * the SAME word floor — byte-identical semantics for Bash and PtyRun).
      */

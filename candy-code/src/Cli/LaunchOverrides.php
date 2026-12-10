@@ -327,13 +327,13 @@ final class LaunchOverrides
         return $this->incognito;
     }
 
-    /** Whether the launch runs restricted (C-SEC-7.b). */
+    /** Whether the launch runs restricted. */
     public function restricted(): bool
     {
         return $this->restricted;
     }
 
-    /** Whether the launch runs in safe mode (C-SEC-7.b). */
+    /** Whether the launch runs in safe mode. */
     public function safeMode(): bool
     {
         return $this->safeMode;

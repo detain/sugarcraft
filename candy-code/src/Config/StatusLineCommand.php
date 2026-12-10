@@ -809,7 +809,7 @@ final class StatusLineCommand
      * defensible reading and is what Claude Code does. Both produce one row;
      * the difference is what happens to line two. Cutting hides it, and a
      * mechanism that silently discards part of a command's output is the shape
-     * a forgery hides behind — the round-35 report-line forgery worked because
+     * a forgery hides behind — the report-line forgery worked because
      * a newline meant something structural. Collapsing means every byte the
      * command emitted is either on the row or visibly past the clip's ellipsis,
      * and a two-line script reads as obviously two-lines-jammed-together rather

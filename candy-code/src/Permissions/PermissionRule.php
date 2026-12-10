@@ -198,7 +198,7 @@ final class PermissionRule
         'Read' => 'file_path',
         'Edit' => 'file_path',
         'Write' => 'file_path',
-        // C-TOOL-6.b, in-step: NotebookEdit edits one cell of a notebook file —
+        // In-step: NotebookEdit edits one cell of a notebook file —
         // the mapped argument IS the path, exactly as for Edit and Write, so a
         // path-scoped rule names it the same way.
         'NotebookEdit' => 'file_path',

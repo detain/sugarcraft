@@ -469,7 +469,7 @@ final class ServiceMemoShelf
         $this->egressShutdownRegistered = true;
     }
 
-    /** The egress-proxy shelf read (C-TOOL-4.g); null means not started. */
+    /** The egress-proxy shelf read; null means not started. */
     public function egressProxy(): ?EgressProxyProcess
     {
         return $this->egressProxy;

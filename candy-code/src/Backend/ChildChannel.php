@@ -45,7 +45,7 @@ use function React\Promise\resolve;
  * | parent→child | `client_result` | `callId`, `content`, `isError` |
  *
  * 1.C-1 built the channel and the ask round trip; the other kinds ride the
- * same seam. C-TOOL-6.h adds the OTHER round trip on this same socket: a
+ * same seam. adds the OTHER round trip on this same socket: a
  * `client__*` proxy's call leaves the turn child as a `client_call`, the
  * parent hands it to the registered client, and the answer comes back as a
  * `client_result`. It is not an approver's verdict wearing another hat — a
@@ -465,7 +465,7 @@ final class ChildChannel
 
     /**
      * Put one client-hosted call to the parent and return its answer as a
-     * promise (C-TOOL-6.h). The same two shapes as {@see ask()}: pending on
+     * promise. The same two shapes as {@see ask}: pending on
      * the turn's own fiber, settled on a nested fiber's blocking wait, and a
      * call the parent never answers rejects with {@see ChildRequestCancelled}.
      *

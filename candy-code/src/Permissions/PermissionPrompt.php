@@ -243,7 +243,7 @@ final class PermissionPrompt
     /**
      * Append $patterns to the user's `permissionRules` in `config.json`,
      * through the workspace's {@see SettingsWriter} — the write itself lives
-     * in {@see SavedRules} since C-SEC-6.a gave the same list its reader and
+     * in {@see SavedRules} gave the same list its reader and
      * its remover; this method only opens the door the prompt has and hands
      * the patterns through. The notices (where it landed, or why it did not
      * — a failed save is REPORTED, never fatal, because the session grant

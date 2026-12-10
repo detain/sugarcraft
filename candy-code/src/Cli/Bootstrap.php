@@ -135,7 +135,7 @@ final class Bootstrap
      * The per-invocation override and the persisted key for the launch's
      * permission mode, plus the mode used when neither says anything. See
      * {@see permissionGate()} for why the default depends on the surface —
-     * `-p` asks since C-SEC-7.a; only the spawned daemon is permissive.
+     * `-p` asks; only the spawned daemon is permissive.
      */
     private const PERMISSION_MODE_ENV = 'CANDY_CODE_PERMISSION_MODE';
 
@@ -231,7 +231,7 @@ final class Bootstrap
      * The console surface named by {@see permissionGate()}'s `$consoleSurface`
      * for `-p`: an approver that CAN ask (on stderr at a terminal) while the
      * process is attached to one, so this surface starts in the asking
-     * {@see HEADLESS_DEFAULT_PERMISSION_MODE}. C-SEC-7.a reversed the old
+     * {@see HEADLESS_DEFAULT_PERMISSION_MODE}. reversed the old
      * permissive `-p` default (rv-sec-1).
      */
     public const PERMISSION_SURFACE_HEADLESS = 'headless';
@@ -296,8 +296,8 @@ final class Bootstrap
      * (registerTrustedBundleHooks, one row whatever the fan-out) joined the
      * roster on top of the §7-closeout user-tool skip aggregate
      * (userScriptTools, one row whatever the directory) joined the roster
-     * on top of the C-SEC-7.b launch-switch pair
-     * (useRestricted, useSafeMode) joined the roster on top of the C-SEC-6.b
+     * on top of the launch-switch pair
+     * (useRestricted, useSafeMode) joined the roster on top of the
      * project-narrowing row joined the roster on top of the C-EXT-4.d launch-recommendation
      * aggregate row, which joined on top of the C-PRV-1.b unshaped-launch-tier row, itself on top of the v1:F-1
      * Claude-settings skip drain, the v1:m-1 home stand-in row and the
@@ -1010,7 +1010,7 @@ final class Bootstrap
     private static array $reportedProjectTierRefusals = [];
 
     /**
-     * C-SEC-6.b: the deny/ask rules {@see projectNarrowingRules()} loaded
+     * The deny/ask rules {@see projectNarrowingRules()} loaded
      * this process, keyed by `action pattern` so the tier column of
      * `/permissions` can tell a project row from a user row, and so a
      * repeated gate build adds nothing new.
@@ -2066,7 +2066,7 @@ final class Bootstrap
             // so a row fires only where its own `root` says it belongs and not
             // in whichever host happened to claim the shared file first.
             ->withService(\SugarCraft\Code\Background\ScheduleRegistry::class, \SugarCraft\Code\Background\ScheduleRegistry::loadDefault($root))
-            // C-TOOL-3.d: `/shells` reads the launch's shell table through
+            // `/shells` reads the launch's shell table through
             // the SAME memoized registry `self::backgroundShells()` hands the
             // Shell tool spawns onto, so the command lists what this process
             // actually started — never a second table, never a second reaper.
@@ -2525,7 +2525,7 @@ final class Bootstrap
      */
     public static function bundles(?string $root): array
     {
-        // C-SEC-7.b: `--safe-mode` answers "no bundles" BEFORE the memo is
+        // `--safe-mode` answers "no bundles" BEFORE the memo is
         // consulted, so the answer cannot be frozen by an earlier
         // non-safe-mode read in the same process and cannot seed a memo a
         // later safe-mode launch would reuse. Bundles can carry hooks, MCP
@@ -6302,7 +6302,7 @@ public static function useMaxCost(?string $maxCost): void
         // spend never settles into the chat's /budget accounting.
         $hooks->setPromptBackend(self::titleBackend());
 
-        // C-TOOL-4.d: `sandboxScope` pairs each supporting run with the
+        // `sandboxScope` pairs each supporting run with the
         // `bashSandbox` jail — the laws live at the one door below. Script-
         // Hook needs the host verdict CARRIED (its spawn path has no captured-
         // run door to probe through) and installs before the entries build.
@@ -6322,7 +6322,7 @@ public static function useMaxCost(?string $maxCost): void
         // linter then sees the bytes that actually stand on disk. Same
         // user-tier, ahead-of-files reasoning as the lint; unlike the lint it
         // registers ONLY when there is something to run: a command the map
-        // names, or — C-TOOL-5.b — the armed `formatAuto` table. The trust
+        // names, or — — the armed `formatAuto` table. The trust
         // fold mirrors lspClient's lspAutoDetect read: the AUTO_TABLE rewrites
         // files with binaries a CLONE's extension picks, so it runs only where
         // the hooks-trust grant already says this root's code may run here.
@@ -7012,7 +7012,7 @@ public static function useMaxCost(?string $maxCost): void
 
     /**
      * The bundle names the operator opted in under
-     * {@see TRUSTED_BUNDLE_COMMANDS_CONFIG_KEY} (C-SEC-3.b) — the ANSWER list
+     * {@see TRUSTED_BUNDLE_COMMANDS_CONFIG_KEY}  — the ANSWER list
      * {@see chat()} hands Chat, which forwards it to
      * {@see \SugarCraft\Code\Commands\CommandShellPosture::optedIn()}. Empty by
      * default: the blanket refusal of a bundle's shell forms is the shipped
@@ -7040,7 +7040,7 @@ public static function useMaxCost(?string $maxCost): void
 
     /**
      * The MCP server keys the operator opted in under
-     * {@see MCP_PROMPT_SHELL_CONFIG_KEY} (C-SEC-3.b), same shape and same
+     * {@see MCP_PROMPT_SHELL_CONFIG_KEY}, same shape and same
      * freeze as {@see trustedBundleCommandNames()}.
      *
      * @return list<string>
@@ -7063,7 +7063,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * ONE PARSER for the C-SEC-3.b origin-name lists, the sibling of
+     * ONE PARSER for the origin-name lists, the sibling of
      * {@see trustedProjectRoots()} distinguished only by WHAT its entries
      * are: ORIGIN NAMES, not paths. That difference deletes the entire path
      * half of the roots funnel — no `~` expansion, no realpath, and above all
@@ -7156,7 +7156,7 @@ public static function useMaxCost(?string $maxCost): void
      */
     private static function trustedProjectRoots(array $config, string $key, string $nothingTrusted): array
     {
-        // C-SEC-7.b: `--safe-mode` makes every trust list answer "nothing
+        // `--safe-mode` makes every trust list answer "nothing
         // trusted". This is the funnel all four ROOT-LIST readers walk
         // through (hooks, MCP, command shells and settings roots all call
         // here), so refusing at the source is the single switch the design
@@ -7165,7 +7165,7 @@ public static function useMaxCost(?string $maxCost): void
         // projectCommandShellIsTrusted()}) each find their root absent and
         // answer untrusted on their own, and {@see
         // trustedRootsForThisProcess()} — which reads the same lists — sees
-        // none. The C-SEC-3.b origin-name readers ({@see
+        // none. The frozen origin-name readers ({@see
         // trustedOriginNames()}) carry the same refusal at their own source,
         // for the same reason. No memo is consulted or seeded, so the refusal
         // cannot be frozen out by an earlier non-safe-mode read.
@@ -7313,7 +7313,7 @@ public static function useMaxCost(?string $maxCost): void
      *   {@see NonInteractive::consoleBackend()}). Its approver is
      *   {@see HeadlessPermissionPrompt}, which asks on stderr at a terminal
      *   and REFUSES without one — the refusal names `--permission-mode`, so a
-     * scripted run that must not stop has a one-flag fix. C-SEC-7.a
+     * scripted run that must not stop has a one-flag fix.
      *   reversed the earlier permissive `-p` default (rv-sec-1); asking
      *   unattended runs fail closed, loudly, instead of running unprompted.
      * - THE BACKGROUND DAEMON keeps {@see BACKGROUND_DEFAULT_PERMISSION_MODE},
@@ -7439,7 +7439,7 @@ public static function useMaxCost(?string $maxCost): void
             default => self::BACKGROUND_DEFAULT_PERMISSION_MODE,
         };
 
-        // rv-sec-1 (reversed for `-p` by C-SEC-7.a, kept for every other path
+        // rv-sec-1 (reversed for `-p`, kept for every other path
         // onto the mode): bypass-permissions is the mode at which NO tool call
         // is ever asked about, and a launch that resolved to it — by an
         // explicit `permissionMode` in config, an env override, or the built-in
@@ -7454,7 +7454,7 @@ public static function useMaxCost(?string $maxCost): void
             self::warnPermissionConfigInTranscript(Lang::t('appLaunch.notice.bypass_mode'));
         }
 
-        // C-SEC-7.a: `-p` with no named mode now resolves to the ASKING
+        // `-p` with no named mode now resolves to the ASKING
         // default, which means every unattended scripted run silently starts
         // refusing — so the same launch says so out loud, once, and names the
         // one-flag fix. Only the built-in resolution announces; a source that
@@ -7484,7 +7484,7 @@ public static function useMaxCost(?string $maxCost): void
         // the reviewer OFF: a review costs real money on somebody's
         // credentials, so a half-understood override must not silently pick
         // a different one to burn.
-        // C-SEC-7.e (owner ruling t212, option 3): the ABSENCE of the key now
+        // (owner ruling t212, option 3): the ABSENCE of the key now
         // engages this arm exactly as an explicit true does — whenever a title
         // backend (or a usable `autoReviewModel`) exists, autoReview is ON.
         // The first time the implicit default engages, the launch says so out
@@ -7564,7 +7564,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * The trusted project's OWN deny/ask rules, C-SEC-6.b — the rules-axis
+     * The trusted project's OWN deny/ask rules, — the rules-axis
      * half of the self-grant floor.
      *
      * Under {@see projectSettingsTrusted()} the project's shared settings
@@ -9570,7 +9570,7 @@ public static function useMaxCost(?string $maxCost): void
      * starting a server is code execution. The key is not project-settable
      * (`LspSettings`), so {@see readUserConfig()} never takes it from a
      * project file, trusted or not. And the auto-detect half of the key is
-     * gated per root on {@see projectHooksAreTrusted()} (C-TOOL-7.c): that
+     * gated per root on {@see projectHooksAreTrusted}: that
      * table starts servers a CLONE's fingerprints name, which is the clone
      * choosing to run code here — the same grant that admits its
      * `hooks.yaml`.
@@ -9688,8 +9688,8 @@ public static function useMaxCost(?string $maxCost): void
      * advertised `allowlist` and lost its proxy would otherwise hand the
      * user a jail whose describe() promises egress through a socket that is
      * not there; refusing to build the toolset is the honest direction (and
-     * matches {@see EgressProxyProcess::start()}'s own loud-spawn law since
-     * C-TOOL-4.f). The pid-keyed shutdown hook is registered BEFORE the
+     * matches {@see EgressProxyProcess::start()}'s own loud-spawn law
+     * ). The pid-keyed shutdown hook is registered BEFORE the
      * spawn, so a half-built launch still reaps what the shelf may later
      * hold.
      *
@@ -9842,7 +9842,7 @@ public static function useMaxCost(?string $maxCost): void
      * subject cannot join one roster and miss the other), plus `Task` and
      * `Workflow` (each spawns sub-agents that hold their own tool sets —
      * dropping only the outer shell would leave the code path running
-     * through delegation), plus `Script` (the C-TOOL-6 bridge runs
+     * through delegation), plus `Script` (the bridge runs
      * arbitrary PHP the operator never read through `ScriptBridge` —
      * exactly the class of surface `--restricted` exists to close, and a
      * launch that kept it could rebuild the shell it just dropped), plus
@@ -9923,7 +9923,7 @@ public static function useMaxCost(?string $maxCost): void
 
         self::reportProjectTierToolRemovals($tools, $kept);
 
-        // C-SEC-7.b, AFTER the project-tier report on purpose: that report
+        // AFTER the project-tier report on purpose: that report
         // attributes removals to the PROJECT's file, and a --restricted drop
         // is the OPERATOR's verdict, already announced by the launch notice
         // `useRestricted()` raised. Diffing it inside the report would print

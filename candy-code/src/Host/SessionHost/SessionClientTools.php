@@ -173,7 +173,7 @@ trait SessionClientTools
     }
 
     /**
-     * C-TOOL-6.h: the sink {@see \SugarCraft\Code\Backend\EngineBackend::withClientCallSink()}
+     * The sink {@see \SugarCraft\Code\Backend\EngineBackend::withClientCallSink()}
      * takes — called in the parent when a turn child puts a client-hosted
      * call on the channel. It opens the call in {@see $pendingClientCalls}
      * under the registration that owns the name, tells the 6.i relay, and

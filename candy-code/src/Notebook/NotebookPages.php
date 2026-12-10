@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Notebook;
 
 /**
- * Cell pages — how `Read` answers a notebook (roadmap C-TOOL-6.b).
+ * Cell pages — how `Read` answers a notebook (roadmap).
  *
  * The JSON of an `.ipynb` is a transport, not content: paging it as text
  * hands the model escaped source lines inside base64 haystacks. This

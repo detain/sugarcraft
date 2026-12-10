@@ -536,7 +536,7 @@ final class SettingsWriter
      * The trust lists the confirmed action may edit: the schema's Frozen
      * permission lists that canonicalize DIRECTORY roots — today exactly the
      * `trustedProject*` grants, each defined with an AbsolutePathValidator.
-     * The C-SEC-3.b per-origin opt-ins are Frozen permission string lists
+     * The per-origin opt-ins are Frozen permission string lists
      * too, but they hold ORIGIN NAMES, not paths, and grantProjectTrust()
      * appends realpath'd directories; the validator's presence is what tells
      * the two shapes apart, so name lists stay out of this roster (pinned by

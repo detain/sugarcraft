@@ -84,7 +84,7 @@ final readonly class CapabilityDiscoverer
         $kinds = [];
         foreach ($kindsRaw as $entry) {
             $kind = is_string($entry) ? MediaKind::tryFrom($entry) : null;
-            // C-TOOL-6.g: `isGenerative()` — not just `tryFrom` — is the door.
+            // `isGenerative()` — not just `tryFrom` — is the door.
             // `Html` is a real enum case (the MEDIA_REF.kind projection
             // vocabulary widened with the web Canvas card), but no provider is
             // asked to dial one out, so declaring it as a capability would

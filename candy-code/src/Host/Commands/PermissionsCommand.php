@@ -37,7 +37,7 @@ use SugarCraft\Code\ToolCall;
  * switches the mode for the session's next turns — any mode except
  * `dont-ask`, which stays launch-only (see {@see switchableModes()} for the
  * ruling on both), `/permissions saved` lists the SAVED rules `p` writes to
- * the user config (numbered as {@see forgetRule()} takes them; C-SEC-6.a
+ * the user config (numbered as {@see forgetRule} takes them;
  * moved that list into {@see SavedRules} and gave it a reader and a remover),
  * and `/permissions forget <n>|<pattern>` takes saved rules out — which
  * lands on the NEXT launch, because the live gate reads its rules once at

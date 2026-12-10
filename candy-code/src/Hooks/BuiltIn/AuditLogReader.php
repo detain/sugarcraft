@@ -10,7 +10,7 @@ use SugarCraft\Log\LogReader;
 use SugarCraft\Log\LogRecord;
 
 /**
- * Reads the tail of the audit log {@see AuditHook} writes (C-SEC-6.d).
+ * Reads the tail of the audit log {@see AuditHook} writes.
  *
  * The log has lived unwritten-to by anyone; this is the read half. The shape
  * it parses is the header of {@see AuditHook}: one record per line,

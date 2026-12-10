@@ -362,7 +362,7 @@ final class LspConnection implements LspConnectionInterface
         $this->notesSeen = 0;
 
         // E672/E674: choke-point spec + env; a language server is configured
-        // third-party code and its own env keys ride last. C-TOOL-4.e: the
+        // third-party code and its own env keys ride last.: the
         // sandboxScope prefix (empty unless the `lsp` scope jails this server)
         // prepends here — the E672 pre-check above still names $command itself,
         // and the prefix only rides the spawn argv.

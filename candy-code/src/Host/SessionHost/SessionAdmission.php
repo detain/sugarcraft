@@ -308,7 +308,7 @@ trait SessionAdmission
             // threads never block on a server. A refused fetch reports the
             // empty string, which rides the parent's existing empty-
             // expansion refusal; a fetched body replaces the marker before
-            // the directive scan, so C-SEC-3 judges shell forms on what the
+            // the directive scan, so judges shell forms on what the
             // model will actually see.
             if (McpPromptCommands::isMcpPrompt($spec)) {
                 $materialized = McpPromptCommands::materialize($spec, $arguments, $provider);

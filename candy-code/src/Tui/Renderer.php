@@ -2371,7 +2371,7 @@ final class Renderer
      * UNTOUCHED {@see App::defaultDock()} the side keeps the legacy
      * `max(20, floor(bandCols/4))` measure the shipped frame has always
      * used, because byte-identity of the default frame is a hard
-     * requirement (the round-89 goldens constraint). The moment the user's
+     * requirement (the goldens constraint). The moment the user's
      * first dock mutation hands the shares real pixels
      * ({@see App::seedSharesFromFrame()}), the side width comes from
      * {@see DockLayout::resolve()} instead — so resizing scales the panes

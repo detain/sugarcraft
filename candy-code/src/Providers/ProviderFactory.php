@@ -478,7 +478,7 @@ final readonly class ProviderFactory
             return null;
         }
 
-        // C-SEC-8.e: ${keychain:<name>} reads one entry from the OS secret
+        // The ${keychain:<name>} form reads one entry from the OS secret
         // store. The pass runs first and misses to '' — the same degradation
         // an unset ${VAR} takes below — so a bad entry costs a launch notice
         // naming it, never the launch. The env pass cannot lexically

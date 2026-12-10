@@ -1024,7 +1024,7 @@ final class PermissionGate
         }
 
         // A call that types keystrokes into a live terminal (PtyRun steps,
-        // and every ShellSend — C-TOOL-6.k) is a question every time in
+        // and every ShellSend —) is a question every time in
         // every non-bypass mode: typed input can open a shell the spawned
         // `command` never mentions, so no session answer — minted from the
         // command alone — can cover it. Mark it forced so the session
@@ -1557,7 +1557,7 @@ final class PermissionGate
 
     /**
      * Whether a call the pattern list passed still goes to the reviewer
-     * (ISS-013, scoped by C-SEC-7.d): a reviewer must be configured, the
+     * (ISS-013, scoped): a reviewer must be configured, the
      * {@see autoReviewScope} setting must name this call, and a read-only
      * shell line the auto-allow already covers stays the fast path. Under
      * the default `shell` scope this is the original law verbatim: `Bash`

@@ -272,7 +272,7 @@ final class CommandSpec
          */
         public readonly ?SkillSource $source = null,
         /**
-         * WHO PUBLISHED this third-party row — C-SEC-3.b's origin stamp: the
+         * WHO PUBLISHED this third-party row — 's origin stamp: the
          * raw bundle manifest name for a `SkillSource::Bundle` row, the raw
          * MCP server key for an `mcp`-tier row, null for every native row.
          *

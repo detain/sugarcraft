@@ -56,7 +56,7 @@ final class SessionRelaunch
      * {@see KEPT_FLAGS} in either `--flag value` or `--flag=value` form, a
      * relative `--config` made absolute against $launchCwd (the restart runs
      * in another directory), and every {@see KEPT_SWITCHES} token carried
-     * whole (C-SEC-7.b — a launch-narrowing switch that stopped at the first
+     * whole ( — a launch-narrowing switch that stopped at the first
      * relaunch would leave the operator believing in a safety that ended with
      * the old process). Dropped: `--resume`, `--continue`/`-c`, `--root`,
      * positional operands (a directory or an initial prompt), `-p`/`--prompt`,

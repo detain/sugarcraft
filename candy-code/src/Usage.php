@@ -633,7 +633,7 @@ final readonly class Usage
             return null;
         }
 
-        // The C-TOOL-2.c twin of the rule above: absent decodes to 0 (a
+        // The twin of the rule above: absent decodes to 0 (a
         // frame from before the count existed ran no searches as far as it
         // knew), and anything that is not an int is a frame this method did
         // not write.

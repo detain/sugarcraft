@@ -489,7 +489,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      * @param null|string $sandboxRefusal the launch's ONE probe answer for
      *        that jail, from {@see \SugarCraft\Code\Tools\BuiltIn\Bash::sandboxRefusal()}
      *        — non-null with a non-null sandbox means the jail cannot start on
-     * this host, and the fail-closed law of C-TOOL-4.d refuses the hook
+     * this host, and the fail-closed law refuses the hook
      *        rather than running it unconfined. It is CARRIED rather than
      *        re-probed because this class spawns through ChildRun directly
      *        and has no captured-run door to probe through.

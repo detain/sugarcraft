@@ -396,7 +396,7 @@ final class PermissionMethods
     }
 
     /**
-     * The recent decisions, newest last (C-SEC-6.d — the web panel's data
+     * The recent decisions, newest last ( — the web panel's data
      * arm). Deliberately NOT tied to a hosted session: the audit log is
      * this process's own per-user trail, and a server may be asked about it
      * before (or without) any session. `unreadable` answers only when the

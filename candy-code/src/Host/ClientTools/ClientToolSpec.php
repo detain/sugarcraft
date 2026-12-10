@@ -32,7 +32,7 @@ namespace SugarCraft\Code\Host\ClientTools;
  *   outright, and one bloated announcement would bill every later turn of
  *   the session for the same JSON.
  * - `timeoutSeconds` is 1..600. This is the SAME per-operation ceiling
- * `user__*` scripts declared in C-TOOL-6.e and for the same reason: it
+ * `user__*` scripts declared and for the same reason: it
  *   bounds ONE client's answer, chosen by the registration itself. It is not
  *   a blanket request timeout — the standing E646 law (no whole-LLM-call
  *   deadline) is untouched by it, because nothing here puts a timer on a

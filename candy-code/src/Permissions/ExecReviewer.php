@@ -30,8 +30,8 @@ use SugarCraft\Code\ToolCall;
  * finding ({@see PermissionGate::SECURITY_CATEGORIES} always ask the person,
  * whatever a reviewer would say — the most restrictive verdict wins).
  * What it does see: every flagged non-security call — where it can turn a
- * block into an allow or a question — and, since ISS-013 as scoped by
- * C-SEC-7.d, every call the classifier PASSED that the user's
+ * block into an allow or a question — and (scoped by ISS-013),
+ * every call the classifier PASSED that the user's
  * `autoReviewScope` names — the default `shell` keeps that to the
  * non-read-only shell commands (the pattern list misses download-and-
  * execute spellings it never flag), and the widened spellings add the
@@ -48,7 +48,7 @@ use SugarCraft\Code\ToolCall;
  *
  * ONLY EVER A TOOL-LESS BACKEND (audit 15b-12's rule for every side call): a
  * reviewer that could act would be a second agent. The backend is the title
- * backend by default, and since C-SEC-7.d the user's `autoReviewModel` can
+ * backend by default, and the user's `autoReviewModel` can
  * name another `provider/model` for it — the override picks the model, never
  * the tools: whatever provider it resolves to, the reviewer is built with
  * hooks disabled and no tool list, the same shape {@see
@@ -128,7 +128,7 @@ final readonly class ExecReviewer
      * The review request: the rules as the system turn, then the flagged call,
      * why it was flagged and the conversation in one user turn.
      *
-     * The optional tail is C-SEC-7.d: a call judged under a widened
+     * The optional tail is: a call judged under a widened
      * `autoReviewScope` can be a `Write`, an `Edit`, an `ApplyPatch` or a
      * `WebFetch` — and a reviewer asked about a `Write` with only the JSON in
      * front of it is asked to guess. With a project root supplied, the same

@@ -366,7 +366,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      * `data:application/pdf` `file_data`), which the official API accepts on
      * its vision models. The flag stays chat-only — the Responses arm's USER
      * rows keep declining the block (its tool rows carry a native
-     * `input_file` part since C-TOOL-2.g; an earlier note here calling that
+     * `input_file` part; an earlier note here calling that
      * part a file-ID-only construct was corrected by the same step) — and the
      * model gate is the vision TABLE answer, deliberately not the provider
      * block's `supportsVision` override: an override buys images (an
@@ -429,7 +429,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-TOOL-2.g ({@see OpenAiResponsesWire}): the tool-document ceiling is
+     * ({@see OpenAiResponsesWire}): the tool-document ceiling is
      * ANTHROPIC's constant for the same trait-constant reason as
      * {@see responsesToolResultImageBudget()} — one budget, both wires.
      */
@@ -439,11 +439,11 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-TOOL-2.g ({@see OpenAiResponsesWire}): the tool-row document gate is
+     * ({@see OpenAiResponsesWire}): the tool-row document gate is
      * the vision TABLE answer, exactly the leg {@see supportsDocuments()}
      * applies on the chat arm — the provider block's `supportsVision`
      * override buys images, it does not teach a non-vision deployment to
-     * read PDFs (the C-TOOL-2.e law, restated for the Responses wire).
+     * read PDFs (the law, restated for the Responses wire).
      */
     protected function responsesDocumentModelGate(): bool
     {

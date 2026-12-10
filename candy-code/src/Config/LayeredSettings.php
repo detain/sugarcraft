@@ -117,7 +117,7 @@ use SugarCraft\Code\Lang;
  * NOT mean they are unreadable from `~/.candy-code/settings.json`: they are, as
  * of Phase 6 item 4. It means they do not come through THIS class, whose reader
  * is deliberately tolerant. {@see LAYERED_KEYS} carries the full argument.
- * Since C-SEC-6.b the SAME is true one layer down: the trusted project's
+ * Since the SAME is true one layer down: the trusted project's
  * shared settings file contributes its `permissionRules` — deny/ask entries
  * only, allow entries dropped, prepended so they can narrow and never widen —
  * through `Bootstrap::projectNarrowingRules()`, again never through this
@@ -1509,7 +1509,7 @@ final class LayeredSettings
      * {@see readFile()} argues that chmod'd-away invisibility is deliberate,
      * and v1 F-4 is about announcing corruption in files we can see.
      *
-     * PUBLIC since C-SEC-6.b: `Bootstrap::projectNarrowingRules()` uses it to
+     * PUBLIC: `Bootstrap::projectNarrowingRules` uses it to
      * tell an absent shared file (contributes nothing, silent) from a corrupt
      * one (refuses the launch) without re-implementing the byte-read judgment.
      */

@@ -21,7 +21,7 @@ use SugarCraft\Code\Tools\BuiltIn\PtyRun;
  * the TUI's `/shells` command ({@see \SugarCraft\Code\Host\Commands\ShellsCommand}),
  * so the web's Processes section and the terminal see exactly the same rows.
  *
- * OWNERSHIP rides the C-TOOL-3.c tags: every call names its `sessionId` and
+ * OWNERSHIP rides the tags: every call names its `sessionId` and
  * that id is the owner the registry filters by — a session lists its own
  * shells plus the untagged ones, and a foreign shell id answers exactly as an
  * unknown one does (the registry's own missing-id shape, in both cases), so

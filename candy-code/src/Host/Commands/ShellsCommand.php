@@ -25,7 +25,7 @@ use SugarCraft\Code\Tools\BuiltIn\ShellSend;
  * it runs the kill ladder on a live child, and SEND is not, because typing
  * into a live terminal is exactly the mutation the read-only door exists to
  * keep out — `isReadOnlyVerb()` leaving `send` out of the roster IS the
- * judgement, and the Chat arm C-TOOL-3.d wired consults nothing else.
+ * judgement, and the Chat arm wired consults nothing else.
  * Spawning is deliberately absent: the Shell tool with `background: true` is
  * the one spawn door, so this command never grows a second one (the plan's
  * no-new-spawn-sites law) — `send` only feeds a shell some Bash call already
@@ -40,7 +40,7 @@ use SugarCraft\Code\Tools\BuiltIn\ShellSend;
  * answer simply presses again. The wait runs on a loop timer, so the interface
  * loop keeps rendering and reading input while it waits (P4-12 CC-1).
  *
- * OWNERSHIP rides the rows C-TOOL-3.c tags: every read passes
+ * OWNERSHIP rides the rows tags: every read passes
  * `$context->currentSessionId()` as the owner, so the table a session lists
  * is its own shells plus the untagged ones, never another session's. A
  * foreign id answers exactly as an unknown one does — the registry's own

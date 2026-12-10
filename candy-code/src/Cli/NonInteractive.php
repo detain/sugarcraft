@@ -2621,7 +2621,7 @@ final class NonInteractive
      * branch and refused when it reaches the other, which is worse than
      * either behaviour applied consistently.
      *
-     * The third is C-SEC-7.a: this path names the HEADLESS console surface to
+     * The third is: this path names the HEADLESS console surface to
      * {@see Bootstrap::permissionGate()}, so a `-p` run that names no mode
      * starts in the asking `default` (its approver is the one attached above),
      * while a locally spawned daemon — which never routes here — keeps the

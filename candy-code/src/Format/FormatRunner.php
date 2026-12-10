@@ -52,7 +52,7 @@ use SugarCraft\Core\Concerns\Mutable;
  * AND they overwrite files — a project file naming a formatter would let a
  * clone rewrite the operator's sources with no tool call and no gate.
  *
- * THE AUTO ARM (C-TOOL-5.b). `formatAuto` ({@see AUTO_SETTINGS_KEY}) lets
+ * THE AUTO ARM. `formatAuto` ({@see AUTO_SETTINGS_KEY}) lets
  * {@see FormatAutoTable} supply the formatter for extensions the map names no
  * command for — but only when the arm is TRUST-folded: {@see withAuto()}
  * takes the settings bit AND the project's hooks-trust answer together, and
@@ -116,7 +116,7 @@ final class FormatRunner
      * @param bool $autoEnabled the `formatAuto` settings bit as read
      * @param bool $projectTrusted the project's answer to the hooks-trust gate, folded in by the caller
      * @param ?\Closure(string): bool $binaryPresent presence seam, same shape as {@see \SugarCraft\Code\LSP\LspLauncher::fromConfig()}'s
-     * @param ?SandboxBackend $sandbox the `format` scope's jail (C-TOOL-4.d), resolved once by {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::forScope()} at launch; null keeps every run byte-identical to the pre-scope shape
+     * @param?SandboxBackend $sandbox the `format` scope's jail, resolved once by {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::forScope} at launch; null keeps every run byte-identical to the pre-scope shape
      */
     private function __construct(
         private readonly array $commands,

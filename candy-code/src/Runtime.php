@@ -311,7 +311,7 @@ final class Runtime
     private const MAX_INSTRUCTION_POINTERS = 4;
 
     /**
-     * C-TOOL-7.e (CC-new#12, mirroring Claude Code's unparseable tool-call
+     * (CC-new#12, mirroring Claude Code's unparseable tool-call
      * retry): how many times a reply whose every tool call carries an
      * undecodable argument blob ({@see ToolCall::argumentsError()}, audit A11)
      * is discarded and the SAME request re-issued, on both the
@@ -800,7 +800,7 @@ final class Runtime
     // into the live user tier (owner ruling R-EXT-2 — live-in-stant behind the
     // Write-class ask-gate), the same shared-state judgement Schedule rides:
     // a skill the workshop wrote changes the roster every later launch loads.
-    // 'Script' joined at C-TOOL-6.d: its every effect on the world is nested
+    // 'Script' joined: its every effect on the world is nested
     // tool calls, and those go through THIS gate (DispatchesNestedTools binds
     // the Runtime's own gate path, no second validator) — but the outer call
     // itself must still be a write: a granted outer with per-inner asks is a
@@ -808,7 +808,7 @@ final class Runtime
     // be free of the write class. The Write permission class carries it in
     // PermissionGate; this roster is the Runtime-side mirror the drift test
     // ties to it.
-    // 'ShellSend' joined at C-TOOL-6.k on ShellStop's own judgement: typed
+    // 'ShellSend' joined on ShellStop's own judgement: typed
     // input moves whatever program holds the terminal, so a batch that typed
     // into a shell changed what later calls in the same batch can depend on,
     // exactly like the teardown ShellStop records.
@@ -1821,7 +1821,7 @@ final class Runtime
      * the `$emitted` latch above are untouched: an error chunk on an attempt
      * that IS retried never reaches it.
      *
-     * C-TOOL-7.e (CC-new#12) wraps the whole retry ladder in an outer
+     * (CC-new#12) wraps the whole retry ladder in an outer
      * sequence loop: a sequence ending cleanly with NO streamed text and an
      * argument error on EVERY tool call it carried is discarded and the same
      * request re-issued, at most {@see self::MAX_MALFORMED_RESAMPLES} times,
@@ -1901,7 +1901,7 @@ final class Runtime
             return true;
         };
 
-        // C-TOOL-7.e (CC-new#12): one iteration of this outer loop is one
+        // (CC-new#12): one iteration of this outer loop is one
         // provider sequence. A sequence that completes cleanly holding NO
         // user-visible text (nothing was streamed, nothing was carried from a
         // dropped attempt) and an argument error on EVERY tool call it
@@ -2163,7 +2163,7 @@ final class Runtime
      * whose content was `''`, so the user saw a blank reply instead of, say,
      * "Incorrect API key".
      *
-     * C-TOOL-7.e (CC-new#12): the ladder above runs inside an outer sequence
+     * (CC-new#12): the ladder above runs inside an outer sequence
      * loop. A sequence that completes cleanly holding no text and an
      * argument error on EVERY tool call it carried is discarded and the same
      * request re-issued, at most {@see self::MAX_MALFORMED_RESAMPLES} times,
@@ -2174,7 +2174,7 @@ final class Runtime
      */
     private function runBatch(CompleteRequest $request, App $app, ?callable $onEvent = null, ?callable $onPermissionRequest = null, ?callable $onToken = null, ?callable $onProgress = null): \Generator
     {
-        // C-TOOL-7.e (CC-new#12): one iteration of this outer loop is one
+        // (CC-new#12): one iteration of this outer loop is one
         // provider sequence. A sequence that completes cleanly holding NO
         // text and an argument error on EVERY tool call it carried is
         // discarded and the SAME request re-issued, at most

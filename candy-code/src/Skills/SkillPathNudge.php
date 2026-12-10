@@ -139,7 +139,7 @@ final class SkillPathNudge
      * the ceiling is 2,636 bytes against a Grep/Glob budget of 8,192, a 3.1x
      * margin; {@see largestEntryCountWithin()} answers the tipping point
      * exactly, and it is 26 — the first value that reds the guard is 27, where
-     * the ceiling reaches 8,355. (The round-43 brief for E87 asserted that 20
+     * the ceiling reaches 8,355. (The brief for E87 asserted that 20
      * would red it. It does not: 20 prices the ceiling at 6,248, comfortably
      * under 8,192. VERIFIED by mutation at 26bcdb42 — 20 and 26 green, 27 and
      * 40 red.)

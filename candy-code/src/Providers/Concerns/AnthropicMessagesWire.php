@@ -92,7 +92,7 @@ trait AnthropicMessagesWire
     public const TOOL_RESULT_IMAGE_MAX_BYTES = 256 * 1024;
 
     /**
-     * C-TOOL-2 (GAP-TL-20): how many RAW bytes a PDF riding a tool_result may
+     * (GAP-TL-20): how many RAW bytes a PDF riding a tool_result may
      * carry to enter the model's context as a `document` block. One mebibyte,
      * an ORDER OF MAGNITUDE below the 20MiB user @-mention cap
      * ({@see FileMentions::DOCUMENT_MAX_BYTES}) — and deliberately not that
@@ -148,7 +148,7 @@ trait AnthropicMessagesWire
      */
     private const TRUNCATED_STOP_REASONS = ['max_tokens', 'MAX_TOKENS'];
 
-    // ---- C-TOOL-2.c: server-side web search (Anthropic's `web_search`) ----
+    // ----: server-side web search (Anthropic's `web_search`) ----
 
     /** Versioned type string of Anthropic's server-side web search tool. */
     public const SERVER_WEB_SEARCH_TOOL_TYPE = 'web_search_20250305';
@@ -1011,7 +1011,7 @@ trait AnthropicMessagesWire
         return AttachmentEncoding::anthropicImage($mediaType, $bytes);
     }
     /**
-     * C-TOOL-2 (GAP-TL-20): the PDF a tool carried enters the model's
+     * (GAP-TL-20): the PDF a tool carried enters the model's
      * context as a `document` block inside this `tool_result`, under the
      * same explicit chain as {@see toolResultImage()} — error rows are text
      * by construction, the tool must have carried bytes, this provider must
@@ -1028,7 +1028,7 @@ trait AnthropicMessagesWire
      * text already said. The OpenAI-family decline is by construction, same
      * story as the image leg's: those wires' `role: "tool"` rows are
      * string-only, so the caption travels alone; the Responses sibling is
-     * C-TOOL-2.g's page, not this trait's.
+     * documented elsewhere, not this trait's.
      *
      * @return ?array<string, mixed>
      */
@@ -1146,7 +1146,7 @@ trait AnthropicMessagesWire
      * Anthropic declares tools flat (`name`/`description`/`input_schema`),
      * not inside OpenAI's `{type: function, function: {...}}` wrapper.
      *
-     * Under C-TOOL-2.c the local `WebSearch` declaration is SWAPPED for the
+     * Under the local `WebSearch` declaration is SWAPPED for the
      * server tool IN PLACE — same slot, same order — when the native arm
      * runs searches. Position is load-bearing: the prompt cache keys on
      * these bytes and `withCacheBreakpoints()` marks the LAST tool, so a
@@ -1194,7 +1194,7 @@ trait AnthropicMessagesWire
      *                     $data — the pause_turn continuation
      *                     needs it to resend; only the native unary arm
      *                     passes it, every other caller (and the whole
-     *                     pre-C-TOOL-2.c shape) reads the identical reply
+     *                     pre-fix shape) reads the identical reply
      *                     through the identical walk.
      */
     private function parseAnthropicResponse(array $data, string $model, ?array $requestBody = null): CompleteResponse
@@ -1213,7 +1213,7 @@ trait AnthropicMessagesWire
         $sources = $leg['sources'];
         $stopReason = $leg['stopReason'];
 
-        // C-TOOL-2.c, the `pause_turn` continuation: the server paused the
+        // The `pause_turn` continuation: the server paused the
         // turn mid-search and asks the CALLER to resend with the partial
         // assistant reply — server blocks included, they are the receipt of
         // what it searched — appended VERBATIM. Bounded by leg count, never
@@ -1531,7 +1531,7 @@ trait AnthropicMessagesWire
         // disclosure can tell "unpriced" from "free".
         $cost = $this->cost($model, $inputTokens, $outputTokens, $cacheRead ?? 0, $cacheCreation ?? 0);
 
-        // C-TOOL-2.c: `usage.server_tool_use.web_search_requests` — the count
+        // `usage.server_tool_use.web_search_requests` — the count
         // of searches the provider ran SERVER-SIDE on this call. An UNPRICED
         // extra: it never enters totalTokens or costUsd (no per-search rate
         // is on file here), so a searched turn's spend reads as a lower
@@ -1779,7 +1779,7 @@ trait AnthropicMessagesWire
             // way a client call's would; a truncated server document is not
             // a call this client could run or refuse, so an undecodable
             // input rides the echo with no arguments and the API judges it,
-            // not us. C-TOOL-2.c fix-round: an EMPTY decoded map is
+            // not us. fix-round: an EMPTY decoded map is
             // indistinguishable from an empty list in an assoc array, and
             // `"input":[]` is rejected as not-an-object — same law as
             // toolUseFrom(), so the emptiness rides the echo as `{}`.
@@ -1804,7 +1804,7 @@ trait AnthropicMessagesWire
             // frame carrying exactly the replayable shape - a `thinking`
             // block without text or without its signature cannot be sent
             // back, and an uncollected block simply never replays (the same
-            // fail-safe the unary parse applies). C-TOOL-2.c: the replayable
+            // fail-safe the unary parse applies).: the replayable
             // shape ALSO rides the pause-turn echo verbatim.
             $thoughtBlock = $thinkingBuffer[$index] ?? null;
             if ($thoughtBlock !== null) {

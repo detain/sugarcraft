@@ -22,7 +22,7 @@ use SugarCraft\Code\Skills\SkillSource;
  *    the tier alone would read either as native text this machine chose.
  *    A bundle is a package somebody else packed; its shell forms are refused
  *    whichever directory it landed in.
- * 3. Then the tier decides, and the C-SEC-3.b ruling settles that as the
+ * 3. Then the tier decides, and the ruling settles that as the
  *    foreign rows' permanent answer: a `~/.claude` row is user tier and
  *    judged as the operator's own, a `<root>/.claude` row is project tier and
  *    judged as the repository's, exactly as it does for

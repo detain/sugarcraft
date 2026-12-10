@@ -48,7 +48,7 @@ final class HookManager
      * {@see loadEntries()} call for exactly the reason the prompt backend
      * above has: {@see ScriptHook::fromConfig()} builds the row at load time,
      * and a setter that ran after the file load would leave every script hook
-     * unconfined — the fail-open direction C-TOOL-4.d exists to close. The
+     * unconfined — the fail-open direction exists to close. The
      * refusal travels beside it because a script hook's spawn path has no
      * captured-run door to probe through; the launch answers once.
      */

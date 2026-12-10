@@ -162,7 +162,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     /**
      * AUT-4 honesty flip: this provider NEVER consumed
      * {@see \SugarCraft\Code\Providers\CompleteRequest::$jsonSchema} — the
-     * `true` was the capability lie the round-65 audit named. Its internal
+     * `true` was the capability lie the audit named. Its internal
      * `--output-format stream-json` conversation with the real claude CLI
      * is a name collision, not a schema channel; the CLI's stream framing
      * says nothing about constraining answers to a schema. Saying `false`

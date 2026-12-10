@@ -10,7 +10,7 @@ use SugarCraft\Code\Config\Trust\TrustTarget;
 use SugarCraft\Code\Lang;
 
 /**
- * WEB-3b / C-SEC-5.b: the project-trust prompts this server has put — one per
+ * WEB-3b /: the project-trust prompts this server has put — one per
  * pending grant target per untrusted-or-drifted root, for as long as the
  * process lives.
  *
@@ -27,7 +27,7 @@ use SugarCraft\Code\Lang;
  * the gate.
  *
  * THE ONCE LAW — PER (ROOT, TARGET). {@see discover()} is called from every
- * `context.sources` measurement and, since C-SEC-4, from every
+ * `context.sources` measurement and, from every
  * `session.subscribe` (the cheap launch verdict, so prompts reach a watcher
  * before the panel mounts); the first sighting of a pending target mints that
  * target's ask and broadcasts it server-scope (the BackgroundEvents precedent:
@@ -133,7 +133,7 @@ final class TrustAsks
      * settled question, and a project-tier remember is the same refusal it
      * gives a project-tier rule.
      *
-     * C-SEC-4: $sessionRoot is the workspace root of the session answering.
+     * The $sessionRoot is the workspace root of the session answering.
      * The registry is per-process statics and a gateway-routed prompt is
      * minted inside its own workspace host, so a correctly routed answer
      * always names the record's root; a mismatch is the misroute the gateway

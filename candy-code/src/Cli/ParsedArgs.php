@@ -387,7 +387,7 @@ final readonly class ParsedArgs
          *  bool; the refusal against `--continue`/`--resume` is decided in
          *  {@see ArgvParser::parse()} because both legs open a stored row. */
         public bool $incognito = false,
-        /** C-SEC-7.b: `--restricted` — the launch drops every code-running
+        /** `--restricted` — the launch drops every code-running
          *  tool from the model-facing set (the shell-subject pair plus
          *  `Task`, `Workflow`, `ShellStop` and `mcp_call`); file tools stay,
          *  confined by the existing `WritePathScope`. The judgement is made
@@ -395,7 +395,7 @@ final readonly class ParsedArgs
          *  that is the one funnel every launch path's tool set passes
          *  through; the parser only carries the bool. */
         public bool $restricted = false,
-        /** C-SEC-7.b: `--safe-mode` — the process ignores everything the
+        /** `--safe-mode` — the process ignores everything the
          *  trust lists could have granted: no trusted project roots (hooks,
          *  project MCP and project command shells all answer untrusted), no
          *  bundles, and no foreign skills, commands or agent presets. Set at

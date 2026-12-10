@@ -9,7 +9,7 @@ namespace SugarCraft\Code\Host\ClientTools;
  *
  * One instance lives on a {@see \SugarCraft\Code\Host\SessionHost}; a client
  * holding the session's Write scope calls `register()` (wired to the RPC door
- * by C-TOOL-6.i; in-process by tests today) and its descriptors become
+ * by; in-process by tests today) and its descriptors become
  * `client__<name>` proxies for the NEXT turn — a registration never mutates a
  * running turn's roster, because the roster is fixed per dispatch. When the
  * client's connection dies, 6.i calls {@see forget()} and the set dies with

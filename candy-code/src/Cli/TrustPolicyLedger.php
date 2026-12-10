@@ -125,7 +125,7 @@ final class TrustPolicyLedger
     private array $trustedSettingsRoots = [];
 
     /**
-     * The C-SEC-3.b per-origin opt-ins, frozen per resolved config path exactly
+     * The per-origin opt-ins, frozen per resolved config path exactly
      * like the four root lists beside them — the difference is only WHAT they
      * hold: ORIGIN NAMES (a bundle's manifest name; an MCP server key) rather
      * than canonicalised roots. {@see Bootstrap::trustedBundleCommandNames()}
@@ -216,7 +216,7 @@ final class TrustPolicyLedger
         $this->trustedCommandRoots[$path] = $roots;
     }
 
-    /** The frozen C-SEC-3.b bundle opt-ins for $path (see Bootstrap::trustedBundleCommandNames()). */
+    /** The frozen bundle opt-ins for $path (see Bootstrap::trustedBundleCommandNames()). */
     public function trustedBundleNamesFor(string $path): array
     {
         return $this->trustedBundleNames[$path];
@@ -232,7 +232,7 @@ final class TrustPolicyLedger
         $this->trustedBundleNames[$path] = $names;
     }
 
-    /** The frozen C-SEC-3.b MCP prompt-shell opt-ins for $path (see Bootstrap::mcpPromptShellServers()). */
+    /** The frozen MCP prompt-shell opt-ins for $path (see Bootstrap::mcpPromptShellServers()). */
     public function mcpPromptShellNamesFor(string $path): array
     {
         return $this->mcpPromptShellNames[$path];
@@ -258,7 +258,7 @@ final class TrustPolicyLedger
         return \array_key_exists($path, $this->trustedChannelNames);
     }
 
-    /** The frozen C-SEC-3.b bundle channel opt-ins for $path (see Bootstrap::trustedBundleChannelNames()). */
+    /** The frozen bundle channel opt-ins for $path (see Bootstrap::trustedBundleChannelNames()). */
     public function rememberTrustedChannelNames(string $path, array $names): void
     {
         $this->trustedChannelNames[$path] = $names;

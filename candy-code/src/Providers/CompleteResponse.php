@@ -57,7 +57,7 @@ final readonly class CompleteResponse
         public ?bool $errorTransient = null,
         /**
          * Whether the server said this response was CUT OFF (§Q7 of the qwen
-         * lane, evidence E-32: `finish_reason` `length`/`abort`).
+         * lane, evidence: `finish_reason` `length`/`abort`).
          *
          * Batch: every chat provider's parse seam now reads its own wire
          * stop field and sets it — Sglang from the choice's `finish_reason`,
@@ -81,7 +81,7 @@ final readonly class CompleteResponse
          * turn's chunks into the assistant message, the engine carries it to
          * Chat, and the settle arm appends one transcript notice when a reply
          * stopped at the output ceiling. Whether a truncated batch should
-         * also re-enter the E-56 retry classification remains a deliberate
+         * also re-enter the retry classification remains a deliberate
          * non-goal: a length stop is a SUCCESS the ceiling cut short, not a
          * failure to retry.
          */

@@ -140,7 +140,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
 
     /**
      * §Q7 (qwen.md): the `finish_reason` values that mean "this
-     * response was cut off", on both arms. E-32 measured `stop` and
+     * response was cut off", on both arms. measured `stop` and
      * `tool_calls` as the clean ends this deployment serves; `length` and
      * `abort` are the truncating ends, and are the only strings that mark
      * the buffered tool-call flush frame in {@see completeStream()} as
@@ -350,7 +350,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *
      * `xhigh` is doubly the safe top: it is the chat template's own default
      * AND the top of the template's accepted set `xhigh|medium|low`
-     * (qwen.md E-40). DeepSeek's {@see DEEPSEEK_V4_REASONING_EFFORT} value
+     * (qwen.md). DeepSeek's {@see DEEPSEEK_V4_REASONING_EFFORT} value
      * `max` deliberately does NOT carry over - sglang's pydantic enum is
      * wider than the template's, so `max` passes validation and then 400s AT
      * the template on every thinking-on request.
@@ -389,14 +389,14 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * THE ARITHMETIC, because a bare number invites "just use the model
      * length" - the three inputs, each cited:
      * - 1,000,000: `context_length` the server publishes (YaRN 4.0 over the
-     * native 262,144; qwen.md E-71);
+     * native 262,144; qwen.md);
      * - 748,602: {@see QWEN3_NEXT_MAX_REQUEST_INPUT_LEN} - the ceiling the
      *   scheduler enforces on ONE REQUEST'S INPUT, not the total
      *   window. Which field, and why, is the argument
      *   {@see DEEPSEEK_V4_CONTEXT_WINDOW}'s docblock makes at length; it
      *   applies verbatim here.
      * - 4,096: output headroom - what was this provider's flat default
-     * `max_tokens` when the figure was derived (E-50; since audit 15a A18
+     * `max_tokens` when the figure was derived (; since audit 15a A18
      *   the default is derived per request, {@see defaultMaxTokens()}, and
      *   4,096 survives as {@see CONTEXT_WINDOW_OUTPUT_HEADROOM} and as the
      *   floor {@see MIN_DEFAULT_MAX_TOKENS}). Input and generated output share
@@ -794,7 +794,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *    default tool-call parser and the fallback window are all keyed on the
      *    CONFIGURED id; if the server serves another family every one of them
      *    is the wrong family's (DeepSeek's top-level `reasoning_effort: max`
-     * 400s on every thinking-on Qwen3.8 request, qwen.md E-41). Judged by
+     * 400s on every thinking-on Qwen3.8 request, qwen.md). Judged by
      *    family, not by string, so `Qwen/Qwen3.8-Flash-Next` configured
      *    against `Qwen/Qwen3.8-Flash-Next-FP8` served - the repo's own
      *    dev-sglang block today - stays quiet.
@@ -1363,7 +1363,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // without the key - or with it null, which is what every
             // pre-finish chunk carries on this wire - keeps the previous
             // value via `??`; the terminal frame is the one that speaks.
-            // `matched_stop` is deliberately never consulted: E-32 measured
+            // `matched_stop` is deliberately never consulted: measured
             // it as ignorable noise that can ride a `tool_calls` finish.
             $streamFinishReason = null;
 
@@ -1475,7 +1475,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                                 yield $visible === $chunk->content ? $chunk : self::withContent($chunk, $visible);
                             }
                         } elseif ($data !== null && !isset($data['choices'][0]) && is_array($data['usage'] ?? null)) {
-                            // §Q6 (E-27's other half): the terminal
+                            // §Q6 ('s other half): the terminal
                             // zero-choice usage frame the `include_usage`
                             // request arm above produces. The delta gate
                             // used to DROP this line; it is now kept for the
@@ -1609,7 +1609,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 // Riding BEFORE the §Q6 terminal usage chunk keeps the bill
                 // the stream's last event (that yield's docblock states the
                 // ordering rule) and mirrors wire order, where finish
-                // precedes the usage frame (E-26's channel order).
+                // precedes the usage frame ('s channel order).
                 yield new CompleteResponse(
                     content: '',
                     reasoning: null,
@@ -1793,7 +1793,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // assembled prompt (Runtime::buildSystemPrompt()'s seven layers,
             // arriving on CompleteRequest::$systemPrompt) joined with any
             // history SystemMessages — see its docblock for why the merge
-            // lives there (Q5/E-10) and why '' counts as unset here, the same
+            // lives there (Q5) and why '' counts as unset here, the same
             // convention as the optional-knob filter below.
             //
             // $request->model rides along so the AssistantMessage arm can
@@ -2058,8 +2058,8 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     /**
      * Translates a resolved `reasoning_effort` into the Qwen3.8
      * `chat_template_kwargs` entries the deployed template can actually
-     * parse (qwen.md §Q4; vocabulary E-40, forwarding behaviour E-41,
-     * kwargs-reach E-42, thinking switch E-22).
+     * parse (qwen.md §Q4; vocabulary, forwarding behaviour,
+     * kwargs-reach, thinking switch).
      *
      * THE MAPPING, each leg measured rather than guessed:
      * - `low`/`medium`/`xhigh` pass through — the template's whole set.
@@ -2083,7 +2083,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *   float→level mapping was ever measured, so refusing is the only
      *   honest option.
      *
-     * WHY SANITIZING DOES NOT SWITCH OFF WITH `$thinkingOn`: E-41 measured
+     * WHY SANITIZING DOES NOT SWITCH OFF WITH `$thinkingOn`: measured
      * the template SKIPPING its effort check when thinking is off, so an
      * unmapped `high` would survive on the wire — but §Q4's goal is
      * "never send a template-invalid effort", unconditionally, and a
@@ -2448,7 +2448,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *
      * Non-system rows are untouched, in order. A single-system-at-index-0
      * history and a prompt-only request both produce byte-identical output to
-     * the pre-Q5 prepend block - which is what lets the E-14 pins
+     * the pre-Q5 prepend block - which is what lets the pins
      * (SglangProviderTest's formatMessages legs, MatrixTest's Sglang rows)
      * survive. (Historical note carried from that block: this provider once
      * never read $systemPrompt at all - the whole prompt silently dropped
@@ -3044,7 +3044,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         // `argumentsError` (audit A11) with its raw string (A23).
         //
         // ON ANY OTHER END the buffer is intentionally left intact (§Q7/A4):
-        // abandoning it was E-32's silent-loss bug, and
+        // abandoning it was 's silent-loss bug, and
         // {@see flushTruncatedToolCalls()} drains it at the generator's
         // terminal seam for every end except `error`.
         $this->reassembleStreamedToolCalls($delta, null, $toolCallBuffer);
@@ -3091,11 +3091,11 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * decides family — it is the id the server generated these bytes with,
      * mirroring how §Q6 reads usage per-frame.
      *
-     * (a) E-21: with thinking ON the first content delta (and the non-stream
+     * (a): with thinking ON the first content delta (and the non-stream
      *      `message.content`) opens with a literal whitespace run — measured as a
      *      "\n\n" prefix. Trim that run from the FIRST content delta of a turn
      *      only. Every later delta flows through unchanged, so the stray newline
-     * deltas E-26 places BETWEEN parallel call groups keep flowing. The
+     * deltas places BETWEEN parallel call groups keep flowing. The
      *      `$seenFirstContent` carry flag is what makes "first" survive the
      *      stateless-per-chunk boundary of parseChunk(); batch passes a throwaway.
      *      Gated on `$thinkingOn` as well as family: with `enable_thinking:false`
@@ -3172,7 +3172,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * never emitted half-decoded - and each drop names itself through
      * {@see malformedArgumentsWarning()}, reused with a fate clause saying
      * "dropped" instead of "executed", so the transcript shows what happened
-     * to every victim. An empty payload drops too: on the E-26 fragment
+     * to every victim. An empty payload drops too: on the fragment
      * shape, an opener whose first argument delta never arrived is
      * indistinguishable from a genuine zero-argument call, and on a cut
      * stream the safe reading of "indistinguishable" is "not provably
@@ -3236,7 +3236,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             }
 
             if (trim($rawString) === '') {
-                // §Q7/E-32: deliberately NOT malformedArgumentsWarning() - that
+                // §Q7: deliberately NOT malformedArgumentsWarning() - that
                 // formatter infers the cause from the payload's shape, and an
                 // empty shape has none; reusing it would also print a stale
                 // json_last_error_msg() because this arm never runs a decode.
@@ -3637,9 +3637,9 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * JSON garbage instead of the one sentence the server wrote for them.
      *
      * Body shapes tried in order: FLAT `message` FIRST because that is the
-     * MEASURED SGLang error object (E-40:
+     * MEASURED SGLang error object (:
      * `{"object":"error","message":"Unexpected reasoning effort X. ...","type":"BadRequest","code":400}`;
-     * E-10: `{"object":"error","message":"System message must be at the
+     * second: `{"object":"error","message":"System message must be at the
      * beginning.", ...}`), then the OpenAI-style NESTED `error.message` the
      * spec names, for servers that speak that dialect instead.
      *

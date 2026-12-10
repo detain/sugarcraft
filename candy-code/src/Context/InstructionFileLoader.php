@@ -2147,7 +2147,7 @@ final class InstructionFileLoader
      * for the reason {@see markEmitted()} is one.
      *
      * Fail-soft by row, not by batch: a host fed a hostile or stale payload
-     * (a bare path string from a pre-round-1 child, a truncated pair) simply
+     * (a bare path string from a pre-fix child, a truncated pair) simply
      * loses those rows — bookkeeping, never a thrown turn. Last entry wins
      * per path, so the merge is order-independent across carriers.
      *

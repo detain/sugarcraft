@@ -305,7 +305,7 @@ trait SessionIdleCompaction
         }
 
         if ($this->requestAheadOfNeed($this->history, $this->history)) {
-            // MINOR-1, round-1 review: stamp the model this ask went out
+            // MINOR-1, review: stamp the model this ask went out
             // under, exactly like the dispatch arm below does. Without it a
             // model-A idle prefetch survived a SetModel and spliced its
             // records into the model-B session — the very harm the switch

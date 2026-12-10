@@ -16,7 +16,7 @@ use SugarCraft\Core\Util\SecretStore;
 /**
  * `${keychain:<name>}` lookups for provider keys held in the OS keychain.
  *
- * C-SEC-8.e: a provider config value may spell `${keychain:candy-openai}` and
+ * A provider config value may spell `${keychain:candy-openai}` and
  * resolve against the operator's secret store — `secret-tool lookup` on
  * freedesktop Linux, `security find-generic-password -w` on macOS. Both
  * spellings carry only the service and the entry name in argv and print the
@@ -41,7 +41,7 @@ use SugarCraft\Core\Util\SecretStore;
  * milliseconds or is wedged behind a dead daemon, so a generous wall here
  * protects the launch rather than truncating work.
  *
- * C-SEC-8.f adds the write side — {@see store()} — for `login --keychain`.
+ * Adds the write side — {@see store} — for `login --keychain`.
  * The secret rides the child's stdin and never appears in argv, so the
  * backend's process-listing entry can never surface the key the way an
  * argv-borne token would; the service and entry names are the only
@@ -62,7 +62,7 @@ final class Keychain
     private const MAX_STDOUT_BYTES = 65536;
 
     /**
-     * The WRITE bound, minted by the C-SEC-8.f review: the store path's
+     * The WRITE bound, minted by the review: the store path's
      * blocking `fwrite` runs BEFORE the drain loop arms the deadline, so
      * the only thing keeping it off a wedged reader was pipe capacity —
      * and MAX_STDOUT_BYTES (65536) is exactly Linux's default, which left

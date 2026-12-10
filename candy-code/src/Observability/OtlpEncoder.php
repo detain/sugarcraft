@@ -76,7 +76,7 @@ final class OtlpEncoder
     public const TURN_SPAN_NAME = 'chat.turn';
 
     /**
-     * Open spans keyed by step. `events` carries the C-SEC-6.e safety
+     * Open spans keyed by step. `events` carries the safety
      * verdicts in arrival order, each stamped with its observed instant.
      *
      * @var array<int, array{traceId: string, spanId: string, startNano: string, lastNano: string, attrs: array<string, array{key: string, value: array<string, string|int|bool|float>}>, events: list<array<string, mixed>>}>
@@ -94,7 +94,7 @@ final class OtlpEncoder
 
     private int $evictedCount = 0;
 
-    /** Span-event name for every safety verdict (C-SEC-6.e). */
+    /** Span-event name for every safety verdict. */
     public const SAFETY_EVENT_NAME = 'candy_code.safety_event';
 
     /**
@@ -286,7 +286,7 @@ final class OtlpEncoder
 
         // An empty repeated field is omitted, the proto-JSON shape's own
         // rule: a turn without a safety verdict renders byte-identically
-        // to before C-SEC-6.e.
+        // to before the safety-verdict events.
         if ([] !== $span['events']) {
             $rendered['events'] = \array_values($span['events']);
         }

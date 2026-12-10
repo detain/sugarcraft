@@ -1515,7 +1515,7 @@ final class Chat implements Model
          */
         private readonly bool $projectCommandsTrusted = false,
     /**
-     * C-SEC-3.b: the per-origin opt-ins — bundle names and MCP server keys
+     * The per-origin opt-ins — bundle names and MCP server keys
      * whose `` !`cmd` `` forms the gate may judge instead of meeting the
      * blanket posture refusal. Both arrive as ANSWERS from
      * {@see \SugarCraft\Code\Cli\Bootstrap::chat()}, are user-tier-only by
@@ -1528,7 +1528,7 @@ final class Chat implements Model
      */
     private readonly array $trustedBundleCommands = [],
     /**
-     * C-SEC-3.b MCP server counterpart of $trustedBundleCommands.
+     * MCP server counterpart of $trustedBundleCommands.
      *
      * @var list<string>
      */
@@ -4037,7 +4037,7 @@ final class Chat implements Model
         }
 
         if ($event instanceof ToolProgress) {
-            // WEB-4 + C-TOOL-3.b settled-queue twin: the tail records like the
+            // WEB-4's settled-queue twin: the tail records like the
             // deltas do — ephemeral in the log either way (the runner never
             // writes it) — and lands in the display slot beside it, so a
             // settled queue paints the same live tail the pump would have.
@@ -4569,7 +4569,7 @@ final class Chat implements Model
         }
 
         if ($event instanceof ToolProgress) {
-            // WEB-4 + C-TOOL-3.b: live shell tail — recorded like the deltas
+            // WEB-4: live shell tail — recorded like the deltas
             // (broadcast to listeners, never written: the runner's ephemeral
             // gate and the log's durable list both keep it out of the store)
             // AND written to the display slot, which is what the running row
@@ -4689,7 +4689,7 @@ final class Chat implements Model
     {
         // W2.4 leak law: the render settled, so its live-preview slot dies
         // here - the settled row owns the final image through ToolResult.
-        // C-TOOL-3.b carries the same law for the shell-tail slot: the tail
+        // The settled-queue law carries to the shell-tail slot: the tail
         // was the running row's live paint, and the finished row's own output
         // block replaces it, so an un-cleared slot would leak past its call.
         PreviewSlots::clear($event->toolCallId);
@@ -4837,7 +4837,7 @@ final class Chat implements Model
      * document's `refusals` array as a call THAT NEVER RAN. It ran, and it
      * failed, and those are different facts about what the model just did.
      *
-     * WHY THE FIX IS A WRAPPER AND NOT ANOTHER SCANNER. The round-49
+     * WHY THE FIX IS A WRAPPER AND NOT ANOTHER SCANNER. The
      * co-occurrence guard finds a class that spells a roster prefix; this
      * catch is generic, so the throwing class is not named here and need not
      * be in this repository at all. There is nothing for a scanner to look at.
@@ -8628,7 +8628,7 @@ final class Chat implements Model
             // the trust grant evaporate on the first character typed and turn
             // every project command's !`cmd` into a refusal.
             'projectCommandsTrusted' => $this->projectCommandsTrusted,
-            // C-SEC-3.b: carried by value (they are immutable launch answers).
+            // Carried by value (they are immutable launch answers).
             // A clone that dropped them would silently widen the posture the
             // moment the user typed a `/name`: opted-in origins back to refused.
             'trustedBundleCommands' => $this->trustedBundleCommands,
@@ -9012,10 +9012,10 @@ final class Chat implements Model
      * Chat (`false`) and arming the incoming one (`true`). It cannot be
      * decided once at launch because the foreground tab is not known at
      * launch, and it cannot be two tabs at once because the notice sink is a
-     * workspace resource shared by every tab Chat (C-TOOL-3.c) — two drain
+     * workspace resource shared by every tab Chat — two drain
      * owners would each pop half a batch and the transcript rows would
      * interleave across tabs. The queue is workspace-global, not per-tab
-     * (every deck Chat shares one sink — C-TOOL-3.c): a row produced while
+     * (every deck Chat shares one sink): a row produced while
      * its tab is parked surfaces in whichever tab holds the drain
      * appointment at that moment, not necessarily the tab that produced
      * it — the same law `docs/ARCHITECTURE.md` states for the deck.
@@ -9362,7 +9362,7 @@ final class Chat implements Model
             return [$this, null];
         }
 
-        // C-SEC-8.d: invisible bidi and zero-width format characters are
+        // Invisible bidi and zero-width format characters are
         // neutralised HERE, at the one TUI choke a draft becomes sent text,
         // and not only marked as on display. The strip is the same
         // joiner-tier rule the display path uses (`Sanitize`, audit 15b-28),
@@ -9373,7 +9373,7 @@ final class Chat implements Model
         // steer, command — carries stripped bytes, and the command
         // classifier cannot be dodged by an invisible inside `/exi\u{200B}t`.
         // One notice says how many characters were removed; there is no
-        // opt-out key on purpose (plan C-SEC-8.d: staying off the settings
+        // opt-out key on purpose (the ruling being: staying off the settings
         // rosters), and a user who means those bytes can attach the text as
         // a file, which this never touches. The mid-turn Tab door is the one
         // prompt route that does NOT pass through here: `queueDraft()` holds
@@ -9408,7 +9408,7 @@ final class Chat implements Model
 
     /**
      * The body of Enter on a draft, run by {@see submit()} with the text
-     * already expanded, trimmed and (since C-SEC-8.d) stripped of invisible
+     * already expanded, trimmed and stripped of invisible
      * formatting. Splitting the strip into the caller is the point: this
      * method's classification arms each return their own history writes, so
      * a strip performed HERE — after a `/`-name or `!`-bang had already been
@@ -10466,7 +10466,7 @@ final class Chat implements Model
         }
 
         if ($name === 'shells') {
-            // C-TOOL-3.d judgement: `list` and `output` read the launch's
+            // The judgement: `list` and `output` read the launch's
             // shell table and the log files a shell writes, changing nothing,
             // so a read-only window may look; `stop` runs the kill ladder on
             // a live child, which is a write. Spawning is not this command's
@@ -14829,8 +14829,8 @@ final class Chat implements Model
         // C-EXT-2.e: see the `$oneTurnModel` @param above. The pin drops at the
         // park and the landing dispatches on the session's model, so the park
         // says so — a notice row like the attachment notes beside it, written
-        // before the prompt it speaks for. The fall-back sentence (round-1
-        // MINOR-1) rides the same slot: on the serve route submit()'s notice
+        // before the prompt it speaks for. The fall-back review note
+        // rides the same slot: on the serve route submit()'s notice
         // tail carries it, and this route returns before that tail exists, so
         // without it the parked prompt would swap models in silence. The two
         // rows are exclusive by construction — commandTurnModel() answers with

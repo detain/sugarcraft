@@ -44,7 +44,7 @@ use SugarCraft\Code\Support\PrivateDir;
  * answering any question (added the same discovery to
  * `session.subscribe`, so prompts reach a watcher without the panel having to
  * mount first); answering still takes a write, `context.trust`, under the
- * Approve scope. C-SEC-5.b widened the answer from the one MCP verdict to the
+ * Approve scope. widened the answer from the one MCP verdict to the
  * whole 5.a launch census: every pending target (`.mcp.json`, a drifted pin
  * re-approval, hooks, command shell forms, the project settings layer) mints
  * its own row of the `trusts` list, and a grant persists through the census's

@@ -160,7 +160,7 @@ trait OpenAiResponsesWire
                 // C-PRV-2.b: this wire's `output` is a parts list, so the
                 // pixels ride the tool row itself — the chat arm's string
                 // restriction (and its follow-up-turn workaround) does not
-                // apply here. C-TOOL-2.g: the PDF leg joins them the same
+                // apply here.: the PDF leg joins them the same
                 // way — `input_file` IS this API's pasted-document part, so
                 // the Read-tool's carried bytes reach the model on a
                 // document-capable turn. Media order matches the Anthropic
@@ -440,7 +440,7 @@ trait OpenAiResponsesWire
     /**
      * Whether the configured model reads a pasted PDF on its own
      * tool row, named through the host. This is deliberately NOT
-     * {@see supportsVision()}: the C-TOOL-2.e document gate law says a
+     * {@see supportsVision}: the document gate law says a
      * provider block's vision override buys images (an `image_url` part any
      * chat model tolerates structurally), it does not teach a non-vision
      * deployment to read PDFs — the same refusal this host's
@@ -503,7 +503,7 @@ trait OpenAiResponsesWire
      * restated for this arm, not the image leg's supportsVision() and not the
      * provider's supportsDocuments() (arm-gated to the chat user-attachment
      * spelling — consulting it here would leave this leg permanently dark,
-     * and flipping it would silently reroute the user flow the C-TOOL-2.e
+     * and flipping it would silently reroute the user flow the
      * ruling keeps declining). And the builder returns the finished part —
      * name hygiene lives in the shared encoder — where the image ladder
      * returns the bare data URL.

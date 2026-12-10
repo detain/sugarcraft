@@ -3422,7 +3422,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // below consults) is the SOLE trigger, so every settled stage
                 // raises exactly ONE of StageFail / StageComplete, never both
                 // and never none. `round` is the round that settled it
-                // ($round has just been incremented, so rounds-run == $round-1).
+                // ($round has just been incremented, so rounds-run == $round less 1).
                 if ($stageResult->isFailure()) {
                     $this->announceStageFail(
                         $resolvedWorkflowId,

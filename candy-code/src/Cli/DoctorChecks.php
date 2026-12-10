@@ -460,7 +460,7 @@ final class DoctorChecks
                 }
 
                 // With nothing configured the paths start in different modes
-                // (decision D5, as C-SEC-7.a split it), and a one-word answer
+                // (decision D5, as split it), and a one-word answer
                 // would describe only one of them.
                 return ['status' => 'OK', 'detail' => $tui->mode() === $headless->mode() && $headless->mode() === $background->mode()
                     ? Lang::t('cli.doctor.mode', ['mode' => $headless->mode()->value])
@@ -677,7 +677,7 @@ final class DoctorChecks
             // row stays at the vocabulary verdict. OK when nothing was
             // configured — off is honest on every OS — WARN when something
             // was, because that setting will never take effect on this host.
-            // (macOS has its own jail since C-TOOL-4.b and falls through to
+            // (macOS has its own jail and falls through to
             // the probe, exactly like Linux.)
             return [
                 'status' => $configured === null ? 'OK' : 'WARN',

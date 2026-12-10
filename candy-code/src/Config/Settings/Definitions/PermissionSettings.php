@@ -45,7 +45,7 @@ final class PermissionSettings implements SettingDefinitionSet
                 ->withOptionsSource(OptionsSource::PermissionModes)
                 ->withLabel(Lang::t('settings.permissionMode.label'))
                 ->withHelp(Lang::t('settings.permissionMode.help'))
-                // D5 as amended by C-SEC-7.a: the TUI and `-p` ask by default;
+                // D5 as amended: the TUI and `-p` ask by default;
                 // only the spawned daemon has nobody to ask, so only it keeps
                 // the schema default.
                 ->withDefaultText('`default` (TUI, `-p`); `bypass-permissions` (daemon)')
@@ -61,7 +61,7 @@ final class PermissionSettings implements SettingDefinitionSet
             // Roadmap 5.11-2: user tier only (never a project's to switch on),
             // because every review is a paid call on the title model.
             //
-            // C-SEC-7.e (owner ruling t212, option 3): the stored default stays
+            // (owner ruling t212, option 3): the stored default stays
             // false — an untouched config file keeps its byte-identical shape.
             // The SHIPPED default is implicit ON: Bootstrap::permissionGate()
             // engages the reviewer whenever the key is absent AND a reviewable
@@ -70,7 +70,7 @@ final class PermissionSettings implements SettingDefinitionSet
             // what decides engagement. false is a real opt-out and never engages.
             //
             // C-M17: CANDY_CODE_DISABLE_AUTO_REVIEW is the fourth paid dial’s
-            // shell-word, and it can only switch the reviewer OFF. The C-SEC-7.d
+            // shell-word, and it can only switch the reviewer OFF. The
             // ruling below bans an env var on autoReviewScope/autoReviewModel
             // because "a stray spelling in a shared shell profile must not start
             // a paid review loop" — that ban governs the ENABLE direction; a

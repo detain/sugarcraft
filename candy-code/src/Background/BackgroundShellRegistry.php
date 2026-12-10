@@ -57,7 +57,7 @@ use SugarCraft\Code\Support\WindowsShell;
  * by teardown, every signal is gated on members carrying the recorded pgid,
  * and the exposure is the same one every pid-caching killer accepts.
  *
- * THE GROUP IS AS REAL AS THE DETACH PROBE (SHL-1, honest half — C-TOOL-4.h).
+ * THE GROUP IS AS REAL AS THE DETACH PROBE (SHL-1, honest half —).
  * {@see ProcessContainment::spawnSpec()} now probes a detach prefix in order —
  * a real `setsid -w --`, else the PHP helper arm that `posix_setsid()`s and
  * `pcntl_exec`s through `/usr/bin/env` — and only where NEITHER arm passes
@@ -158,7 +158,7 @@ final class BackgroundShellRegistry
 
     /**
      * Environment arm carrying the wall-watchdog's pid to the trailer, set
-     * only by the no-`timeout` arm of {@see buildWrapper()} (C-TOOL-4.h).
+     * only by the no-`timeout` arm of {@see buildWrapper}.
      */
     public const WATCHDOG_PID_ENV = 'SHELL_WATCHDOG';
 
@@ -644,8 +644,8 @@ final class BackgroundShellRegistry
      * $origin tags who pressed: 'human' bumps the row's humanInputs counter
      * (the audit answer for "did anyone actually touch this"), anything
      * else stamps lastInputAt without the counter. The only callers are the
-     * C-TOOL-6.k/6.l tools — until those land nothing reaches this, exactly
-     * as Bash refuses the interactive combination until 6.k.
+     * the interactive forked tools — until those land nothing reaches this,
+     * exactly as Bash refuses the interactive combination today.
      *
      * @return array{ok: bool, error?: string, cursor?: int}
      */

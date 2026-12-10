@@ -21,7 +21,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * That distance decides every interface this class does and does not wear:
  *
  * - It is NOT {@see ParallelSafe}. A parallel member runs in its own grandchild
- * fork, where the turn channel is not the channel — the C-TOOL-1.a
+ * fork, where the turn channel is not the channel — the
  *   grandchild refusal exists precisely because a question asked from below the
  *   owner process can never be answered. Executed as a barrier, this tool runs
  *   in the turn child itself, where {@see \SugarCraft\Code\Backend\ChildChannel::callClient()}
@@ -42,7 +42,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * purpose (the same posture the MCP bridge keeps for its transport errors).
  *
  * Mirrors the client-hosted tool proxies of the comparison plan
- * (`client__*` over the turn channel), C-TOOL-6.h.
+ * (`client__*` over the turn channel).
  */
 final class ClientToolProxy implements Tool, DelegatesToEngine, RelaysClientToolCalls, TakesToolCallId
 {

@@ -508,13 +508,13 @@ final class LaunchContext
         return self::launchOverrides()->incognito();
     }
 
-    /** Whether this launch cannot run code ({@see useRestricted()}, C-SEC-7.b). */
+    /** Whether this launch cannot run code ({@see useRestricted()}). */
     public static function restricted(): bool
     {
         return self::launchOverrides()->restricted();
     }
 
-    /** Whether this launch ignores all trust ({@see useSafeMode()}, C-SEC-7.b). */
+    /** Whether this launch ignores all trust ({@see useSafeMode()}). */
     public static function safeMode(): bool
     {
         return self::launchOverrides()->safeMode();
@@ -1004,7 +1004,7 @@ final class LaunchContext
 
     /**
      * The launch's egress proxy — the {@see ServiceMemoShelf::$egressProxy} shelf read
-     * (C-TOOL-4.g). {@see \SugarCraft\Code\Cli\Bootstrap::egressProxy()} owns
+     * . {@see \SugarCraft\Code\Cli\Bootstrap::egressProxy} owns
      * starting it; consumers (the jail builder in
      * {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::fromSetting()})
      * only ever READ this, so a probe path can never spawn a child.
@@ -1308,7 +1308,7 @@ final class LaunchContext
         self::trustPolicy()->rememberTrustedCommandRoots($path, $roots);
     }
 
-    /** The frozen C-SEC-3.b bundle opt-ins for $path (see Bootstrap::trustedBundleCommandNames()). */
+    /** The frozen bundle opt-ins for $path (see Bootstrap::trustedBundleCommandNames()). */
     public static function trustedBundleNamesFor(string $path): array
     {
 
@@ -1327,7 +1327,7 @@ final class LaunchContext
         self::trustPolicy()->rememberTrustedBundleNames($path, $names);
     }
 
-    /** The frozen C-SEC-3.b MCP prompt-shell opt-ins for $path (see Bootstrap::mcpPromptShellServers()). */
+    /** The frozen MCP prompt-shell opt-ins for $path (see Bootstrap::mcpPromptShellServers()). */
     public static function mcpPromptShellNamesFor(string $path): array
     {
 
@@ -1358,7 +1358,7 @@ final class LaunchContext
         return self::trustPolicy()->hasTrustedChannelNamesFor($path);
     }
 
-    /** The frozen C-SEC-3.b bundle channel opt-ins for $path (see Bootstrap::trustedBundleChannelNames()). */
+    /** The frozen bundle channel opt-ins for $path (see Bootstrap::trustedBundleChannelNames()). */
     public static function rememberTrustedChannelNames(string $path, array $names): void
     {
 

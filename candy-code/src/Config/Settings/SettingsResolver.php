@@ -130,7 +130,7 @@ final class SettingsResolver
      *
      * The schema holds one default per key, and for most keys that is the whole
      * truth. `permissionMode` is the exception (decision D5): the TUI starts in
-     * `default` (as `-p` does, since C-SEC-7.a) while a locally spawned daemon
+     * `default` (as `-p` does) while a locally spawned daemon
      * keeps `bypass-permissions`, so a view
      * explaining the TUI's own settings must say `default` where nothing set one
      * — {@see \SugarCraft\Code\Tui\Settings\SettingsSources::fromLaunch()} passes it.

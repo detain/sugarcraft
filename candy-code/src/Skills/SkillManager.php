@@ -112,7 +112,7 @@ final class SkillManager
      */
     public function loadAll(string $projectRoot = '.', array $bundles = []): void
     {
-        // C-SEC-7.b: `--safe-mode` refuses the whole foreign band — all four
+        // `--safe-mode` refuses the whole foreign band — all four
         // reads answer empty together, the shape an absent directory already
         // has; the NATIVE manifests below stay. (FQ read is this namespace's
         // Bootstrap shape — see {@see SkillMatcher}.)

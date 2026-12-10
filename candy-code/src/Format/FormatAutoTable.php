@@ -24,7 +24,7 @@ use SugarCraft\Code\Tools\Concerns\DetectsCapabilities;
  * OPERATOR never typed, chosen by the file's extension. The riskiest entry is
  * deliberately project-local: `node_modules/.bin/prettier` ships inside the
  * clone, and prettier loads plugins that are arbitrary JavaScript from that
- * same node_modules. That is the C-TOOL-7.c reasoning verbatim — a project's
+ * same node_modules. That is the reasoning verbatim — a project's
  * own files must not decide which binaries run over the model's edits — so
  * the auto arm reaches {@see FormatRunner::commandFor()} only when
  * `formatAuto` is on AND the project is in `trustedProjectHooks`. A global

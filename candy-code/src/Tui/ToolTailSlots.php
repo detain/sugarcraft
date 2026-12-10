@@ -28,7 +28,7 @@ final class ToolTailSlots
 {
     /**
      * Leak-law backstop (mirroring PreviewSlots' W2.4 cap): the
-     * settle-clear wired in C-TOOL-3.b empties slots as calls finish; the cap
+     * settle-clear wired empties slots as calls finish; the cap
      * itself holds regardless, so a frame for an abandoned call (a turn that
      * died mid-render) can never accumulate - the map holds at most this many
      * newest slots.

@@ -17,7 +17,7 @@ use SugarCraft\Style\Style;
  * {@see TrustTarget} of a project root, answered `y`/`n` row by row, `a` for
  * all of them, or dismissed with `Esc`.
  *
- * WIRED SINCE C-SEC-5.d. {@see \SugarCraft\Code\Cli\LaunchContext} seeds
+ * WIRED SINCE THE TRUST-LIST WORK. {@see \SugarCraft\Code\Cli\LaunchContext} seeds
  * this dialog into the TUI app at launch for every project with pending
  * census rows, answered before the first turn. The component stays
  * deliberately inert, exactly as the {@see
