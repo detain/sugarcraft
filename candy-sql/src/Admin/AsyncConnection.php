@@ -26,7 +26,12 @@ interface AsyncConnection
      *
      * @param string $sql SQL query to execute
      * @param CancellationToken|null $cancellation Optional cooperative-cancel handle
-     * @return PromiseInterface<list<array<string,mixed>>> Rows as assoc arrays
+     * @return PromiseInterface<list<array<string,mixed>>> Rows as assoc arrays.
+     *         P4-5: a DML/DDL statement answers with the same
+     *         {@see \SugarCraft\Sql\Db\QueryResult::AFFECTED_KEY} pseudo-row the
+     *         sync contract publishes wherever the driver exposes the count —
+     *         react/mysql does; pgasync's row observable never surfaces
+     *         CommandComplete, so the pg leg stays rows-only (reported seam).
      */
     public function query(string $sql, ?CancellationToken $cancellation = null): PromiseInterface;
 

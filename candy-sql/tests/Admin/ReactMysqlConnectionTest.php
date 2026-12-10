@@ -149,6 +149,92 @@ final class ReactMysqlConnectionTest extends TestCase
     }
 
     /**
+     * P4-5 async DML count: a react/mysql answer with neither rows nor field
+     * metadata is a DML/DDL statement; its affectedRows count must ride the
+     * same [['affected' => N]] pseudo-row the sync DatabaseInterface::query
+     * contract publishes, so QueryResult can read it at either ingress.
+     */
+    public function testDmlAnswerMapsToTheAffectedPseudoRow(): void
+    {
+        $answer = new MysqlResult();
+        $answer->affectedRows = 200;
+        $conn = $this->connectionWith(
+            threadId: 42,
+            killClientFactory: static fn () => null,
+            client: $this->clientAnswering($answer),
+        );
+
+        $rows = null;
+        $conn->query('UPDATE t SET x = 1')->then(static function (array $r) use (&$rows): void {
+            $rows = $r;
+        });
+
+        $this->assertSame([['affected' => 200]], $rows);
+    }
+
+    /**
+     * The non-DML polarity: a SELECT keeps its rows verbatim, and an empty
+     * SELECT (rows present as [], fields present) is never misread as DML.
+     */
+    public function testSelectAnswerPassesRowsThroughUntouched(): void
+    {
+        $selected = new MysqlResult();
+        $selected->resultRows = [['id' => 7]];
+        $selected->resultFields = [['name' => 'id']];
+        $conn = $this->connectionWith(
+            threadId: 42,
+            killClientFactory: static fn () => null,
+            client: $this->clientAnswering($selected),
+        );
+
+        $rows = null;
+        $conn->query('SELECT id FROM t')->then(static function (array $r) use (&$rows): void {
+            $rows = $r;
+        });
+        $this->assertSame([['id' => 7]], $rows);
+
+        $empty = new MysqlResult();
+        $empty->resultRows = [];
+        $empty->resultFields = [['name' => 'id']];
+        $conn2 = $this->connectionWith(
+            threadId: 42,
+            killClientFactory: static fn () => null,
+            client: $this->clientAnswering($empty),
+        );
+
+        $rows2 = null;
+        $conn2->query('SELECT id FROM t WHERE 0')->then(static function (array $r) use (&$rows2): void {
+            $rows2 = $r;
+        });
+        $this->assertSame([], $rows2, 'an empty SELECT is not a DML pseudo-answer');
+    }
+
+    /** Client double answering every statement with one canned MysqlResult. */
+    private function clientAnswering(MysqlResult $answer): MysqlClient
+    {
+        return new class($answer) extends MysqlClient {
+            public function __construct(private readonly MysqlResult $answer)
+            {
+                // deliberately skips parent: no URI validation, no socket
+            }
+
+            public function query($sql, array $params = [])
+            {
+                return resolve($this->answer);
+            }
+
+            public function quit()
+            {
+                return resolve(null);
+            }
+
+            public function close()
+            {
+            }
+        };
+    }
+
+    /**
      * Server-side cancellation (plan 5.1): with the thread id known, the KILL
      * path opens a SEPARATE short-lived connection (the main one is busy
      * executing the very query being killed) and issues `KILL QUERY <id>`

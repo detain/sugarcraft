@@ -10,6 +10,7 @@ use React\Mysql\MysqlClient;
 use React\Mysql\MysqlResult;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationToken;
+use SugarCraft\Sql\Db\QueryResult;
 use SugarCraft\Sql\Lang;
 
 /**
@@ -121,7 +122,18 @@ final class ReactMysqlConnection implements AsyncConnection
         $this->requestThreadId();
 
         $promise = $this->client->query($sql)->then(
-            static fn(MysqlResult $result): array => $result->resultRows ?? [],
+            static function (MysqlResult $result): array {
+                if ($result->resultRows === null && $result->resultFields === null) {
+                    // P4-5 async DML count: a statement without field metadata is
+                    // the driver's DML/DDL answer, whose affected count must ride the
+                    // same wire shape the sync contract publishes
+                    // (DatabaseInterface::query pseudo-row), or the App would report
+                    // "0 rows" for a hundred-row UPDATE on the async leg.
+                    return [[QueryResult::AFFECTED_KEY => (int) $result->affectedRows]];
+                }
+
+                return $result->resultRows ?? [];
+            },
         );
 
         // At most one server-side KILL per query, whichever path reaches it
