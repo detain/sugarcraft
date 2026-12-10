@@ -78,7 +78,7 @@ final class FormatRunner
     public const SETTINGS_KEY = 'formatCommands';
 
     /**
-     * The settings key the auto arm is read from (C-TOOL-5.b): a user-tier
+     * The settings key the auto arm is read from: a user-tier
      * bool that lets {@see FormatAutoTable} format extensions the map names no
      * command for, gated additionally on the project's hooks trust — the
      * `lspAutoDetect` reasoning, with the write added: the table's output is
@@ -114,7 +114,7 @@ final class FormatRunner
      * @param array<string, string> $commands extension (lower case, no dot) => command
      * @param array<string, true> $suppressed extensions an explicit read switched OFF — absent from $commands, and the auto arm stays off for them too
      * @param bool $autoEnabled the `formatAuto` settings bit as read
-     * @param bool $projectTrusted the project's answer to the hooks-trust gate, folded in by the caller (C-TOOL-5.b)
+     * @param bool $projectTrusted the project's answer to the hooks-trust gate, folded in by the caller
      * @param ?\Closure(string): bool $binaryPresent presence seam, same shape as {@see \SugarCraft\Code\LSP\LspLauncher::fromConfig()}'s
      * @param ?SandboxBackend $sandbox the `format` scope's jail (C-TOOL-4.d), resolved once by {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::forScope()} at launch; null keeps every run byte-identical to the pre-scope shape
      */
@@ -155,7 +155,7 @@ final class FormatRunner
             if ($command === null || $command === false || (is_string($command) && trim($command) === '')) {
                 unset($commands[$key]);
                 // A suppression is an ANSWER, not an absence: the auto arm
-                // must not step into the hole the operator just dug (C-TOOL-5.b).
+                // must not step into the hole the operator just dug.
                 $suppressed[$key] = true;
                 continue;
             }
@@ -177,7 +177,7 @@ final class FormatRunner
 
     /**
      * The same runner with $sandbox as the jail its commands run in
-     * (C-TOOL-4.d): the `format` scope's answer, built once at launch by
+     *: the `format` scope's answer, built once at launch by
      * {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::forScope()} — the
      * same backend `bashSandbox` builds, so the jail a hook or a Bash call
      * lands in is the jail the formatter lands in. A live jail WRAPS each
@@ -229,7 +229,7 @@ final class FormatRunner
 
     /**
      * The command that formats $path, or null when its extension has none —
-     * the explicit map first, then the auto arm (C-TOOL-5.b): an explicit
+     * the explicit map first, then the auto arm: an explicit
      * entry wins per extension even with the arm live, an extension switched
      * off with `false` stays off, and auto candidates are probed only when
      * handed the $root to probe them in (with the arm off, an omitted $root

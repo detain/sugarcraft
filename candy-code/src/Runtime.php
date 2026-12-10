@@ -3947,7 +3947,7 @@ final class Runtime
         // (e.g. Doctor's capability swatch) through to EngineBackend
         // (W1.G2 reachability fix) instead of being dropped here.
         // documentBytes/documentName thread an in-cap PDF the same way
-        // (C-TOOL-2).
+        //.
         return self::resultMessage($toolCall, $result);
     }
 
@@ -4223,7 +4223,7 @@ final class Runtime
     }
 
     /**
-     * The arm a nested (bridge) tool call takes (C-TOOL-6.d): the SAME
+     * The arm a nested (bridge) tool call takes: the SAME
      * gate and hook chain as {@see executeSequentially()}, minus the event
      * emissions — no inner ToolStarted/ToolFinished frames ride the outer
      * call's `$onEvent`; the UI shows one Script row and inner visibility
@@ -4307,7 +4307,7 @@ final class Runtime
     }
 
     /**
-     * The rows the Script tool's `tools()` answers (C-TOOL-6.d): every
+     * The rows the Script tool's `tools()` answers: every
      * nested-dispatchable target the session actually carries, each with a
      * budgeted one-line signature derived live from its input schema — the
      * same class refusals {@see executeNested()} enforces, so the catalog
@@ -4338,7 +4338,7 @@ final class Runtime
     /**
      * `name(required: type, optional?: type)` for one tool, budgeted to one
      * line so a `tools()` dump stays readable against the runner's frame
-     * caps (C-TOOL-6.d).
+     * caps.
      */
     private static function nestedSignature(Tool $tool, int $budget = 160): string
     {

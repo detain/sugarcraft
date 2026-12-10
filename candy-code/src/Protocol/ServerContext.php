@@ -181,7 +181,7 @@ final class ServerContext
     }
 
     /**
-     * One already-rendered audit line for the server log (C-TOOL-6.l): the
+     * One already-rendered audit line for the server log: the
      * caller composed the facts — a human keystroke is recorded by its shape
      * (method, session, shell, client, principal, byte count) and never by
      * its bytes. Without a sink the line falls exactly as silent as an

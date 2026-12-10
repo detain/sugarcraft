@@ -321,7 +321,7 @@ final class McpClient
     }
 
     /**
-     * Install the `mcp` sandboxScope jail for stdio servers (C-TOOL-4.e).
+     * Install the `mcp` sandboxScope jail for stdio servers.
      *
      * Same BEFORE-the-start posture as {@see self::setDenyPatterns()} (the
      * E696 law): `Bootstrap::mcpClient()` installs this before `startServers()`
@@ -790,7 +790,7 @@ final class McpClient
     /**
      * Names the stdio servers whose `"sandbox": false` opt-out was IGNORED
      * because the entry did not come from the user settings file
-     * (C-TOOL-4.e), or the empty string when none was. A project-tier
+     *, or the empty string when none was. A project-tier
      * `.mcp.json` must not be able to opt its own server out of the
      * user's jail; the server jails as scoped and the user learns why.
      */
@@ -1416,7 +1416,7 @@ final class McpClient
     }
 
     /**
-     * The `mcp` sandboxScope jail prefix for one stdio server (C-TOOL-4.e).
+     * The `mcp` sandboxScope jail prefix for one stdio server.
      *
      * The door, per the design:
      *

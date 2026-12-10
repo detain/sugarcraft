@@ -219,7 +219,7 @@ final readonly class Usage
         /**
          * Server-side web searches the provider ran for this call —
          * Anthropic's `usage.server_tool_use.web_search_requests`
-         * (C-TOOL-2.c). An UNPRICED EXTRA by design: it enters neither
+         *. An UNPRICED EXTRA by design: it enters neither
          * {@see $totalTokens} nor {@see $costUsd}, because the per-search
          * rate is not in this build's price table, so the dollars a turn
          * records beside a positive count are a LOWER BOUND — the reply's
@@ -359,7 +359,7 @@ final readonly class Usage
             // Server searches are events, not token shares: a turn whose two
             // steps each ran a provider-side search ran two searches, so the
             // merged figure adds them. Nothing bounds it by the token total —
-            // it lives on its own axis (C-TOOL-2.c).
+            // it lives on its own axis.
             $this->webSearchRequests + $other->webSearchRequests,
         );
     }
@@ -566,7 +566,7 @@ final readonly class Usage
             // reads 0 parent-side and the calibration it exists for inflates
             // again on the async path only.
             'delegatedTokens' => $this->delegatedTokens,
-            // And again for the server-search count (C-TOOL-2.c): dropped
+            // And again for the server-search count: dropped
             // here, a forked turn's provider-side searches vanish from the
             // parent's spend floor.
             'webSearchRequests' => $this->webSearchRequests,

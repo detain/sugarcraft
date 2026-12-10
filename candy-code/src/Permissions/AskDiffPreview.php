@@ -13,7 +13,7 @@ use SugarCraft\Code\Tools\PathJail;
 /**
  * The unified diff of a PROPOSED write-tool call, computed by the process that
  * holds the real files — the `diff` field of an ask frame and of the
- * `permission.requested` wire shape (C-SEC-2.b).
+ * `permission.requested` wire shape.
  *
  * Why server-side: the web card's preview is minted client-side from the call
  * ARGUMENTS alone, so its `@@` headers are snippet-relative — for a batched

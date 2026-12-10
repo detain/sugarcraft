@@ -176,7 +176,7 @@ final class McpPromptCommands
             // The JSON marker is gone from this row's template — the fetched
             // body replaced it — so this stamp is the ONLY place the raw
             // server name survives into expansion time, which is exactly
-            // where `mcpPromptShell` (C-SEC-3.b) must match it.
+            // where `mcpPromptShell` must match it.
             originName: $marker['server'],
         );
     }

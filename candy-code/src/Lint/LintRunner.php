@@ -83,7 +83,7 @@ final class LintRunner
      * @param null|SandboxBackend $sandbox the jail a `lint` scope was paired
      *        into by {@see withSandbox()}, or null — every run of a null-
      *        sandboxed row is the exact command line this class has always
-     *        built (C-TOOL-4.d).
+     *        built.
      */
     private function __construct(
         private readonly array $commands,
@@ -147,7 +147,7 @@ final class LintRunner
     }
 
     /**
-     * The same runner with its lints confined to a jail (C-TOOL-4.d).
+     * The same runner with its lints confined to a jail.
      *
      * The jail is the one `bashSandbox` builds — {@see SandboxScope} decides
      * only WHICH auxiliary runs pair with it. Paired, each lint command is

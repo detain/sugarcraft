@@ -50,7 +50,7 @@ use SugarCraft\Code\Protocol\SessionFeed;
  *   on one is refused `remember_user_unavailable` — a relayed answer carries
  *   no session grant to persist, so there is nothing to save.
  *
- * `permission.audit` (C-SEC-6.d) answers a different question — what has
+ * `permission.audit` answers a different question — what has
  * ALREADY been decided — by reading {@see \SugarCraft\Code\Hooks\BuiltIn\AuditHook}'s
  * redacted log through {@see AuditLogReader}. It sits at `Scope::Approve`,
  * deliberately tighter than the gap's original Read: the log spans every

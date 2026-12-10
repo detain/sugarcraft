@@ -15,8 +15,8 @@ use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Tools\BuiltIn\PtyRun;
 
 /**
- * `shells.*` (C-TOOL-3.e): the launch's background shell table over the wire —
- * list it, read one shell's output, type into one (C-TOOL-6.l), stop one.
+ * `shells.*`: the launch's background shell table over the wire —
+ * list it, read one shell's output, type into one, stop one.
  * These are the method forms of
  * the TUI's `/shells` command ({@see \SugarCraft\Code\Host\Commands\ShellsCommand}),
  * so the web's Processes section and the terminal see exactly the same rows.
@@ -46,7 +46,7 @@ use SugarCraft\Code\Tools\BuiltIn\PtyRun;
  * while a foreign or unknown id answers `found: false`. None of those is an
  * error, so a client may retry freely.
  *
- * INPUT (C-TOOL-6.l) is `write` scope too, and the scope IS the gate: a
+ * INPUT is `write` scope too, and the scope IS the gate: a
  * human pressed the keys on an authenticated browser, so no per-call
  * permission prompt exists on this path (the model's counterpart is
  * ShellSend, which does carry one). The bytes composed from `text` and the

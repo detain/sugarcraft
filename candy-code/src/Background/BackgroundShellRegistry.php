@@ -35,7 +35,7 @@ use SugarCraft\Code\Support\WindowsShell;
  *
  * THE GROUP IS THE UNIT OF OWNERSHIP. Every child is spawned through
  * {@see ProcessContainment::spawnSpec()}, so under a probed detach arm —
- * located `setsid -w` or the PHP helper arm (C-TOOL-4.h) — the direct
+ * located `setsid -w` or the PHP helper arm — the direct
  * child pid IS the process-group id (and session id) by construction, and
  * every later signal goes to the GROUP — a shell that backgrounded children
  * takes them down with it. The pid is recorded AT SPAWN while the leader is
@@ -82,7 +82,7 @@ use SugarCraft\Code\Support\WindowsShell;
  * them threads {@see read()}'s two-part cursor token — one offset per
  * stream, each advancing in its own file — so interleaved growth of the
  * two files can never skip one stream's bytes or replay the other's
- * (C-TOOL-1).
+ *.
  *
  * THE FILES ARE CAPPED AND SWEPT. An uncapped writer filled the filesystem
  * inside the lifetime wall — `while :; do cat /dev/zero; done` needs minutes,
@@ -132,7 +132,7 @@ use SugarCraft\Code\Support\WindowsShell;
  * beats one that does not, and among equally informed rows the later record
  * wins, so applying the same export twice is a no-op.
  *
- * ROWS CARRY AN OWNER TAG (C-TOOL-3.c). A served launch shares one
+ * ROWS CARRY AN OWNER TAG. A served launch shares one
  * registry across every session it hosts, so a row records the session id
  * that started it ({@see start()}'s `$owner`); {@see status()},
  * {@see read()} and {@see stop()} accept an optional owner and answer a
@@ -746,7 +746,7 @@ final class BackgroundShellRegistry
      * `timeout` is probed with `command -v`: hosts without coreutils (stock
      * macOS) fall to a pure-shell watchdog instead — a backgrounded subshell
      * that sleeps the same wall and, if it outlives the command, group-KILLs
-     * `$$` (C-TOOL-4.h). The trailer TERMs the watchdog before stamping the
+     * `$$`. The trailer TERMs the watchdog before stamping the
      * exit file, so a settled shell leaves no sleeping member behind; the
      * sink recorders live inside the bash inner and still cap the two files
      * either way, and the launch-side lazy ladder and the shutdown hook still
@@ -1549,7 +1549,7 @@ final class BackgroundShellRegistry
 
     /**
      * Turn the cursor a caller threaded into a pair of per-stream offsets.
-     * The token `"<out>.<err>"` (C-TOOL-1) carries each stream's own
+     * The token `"<out>.<err>"` carries each stream's own
      * offset; a bare integer — or digit string — is a pre-upgrade combined
      * offset decoded with today's arithmetic (stdout first, the remainder
      * stderr), which keeps a cursor threaded before the upgrade working on

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\LSP;
 
 /**
- * The pinned release manifest behind `lsp install` (C-TOOL-5.c) — the ONLY
+ * The pinned release manifest behind `lsp install` — the ONLY
  * places {@see LspInstaller} may ever fetch from.
  *
  * PINNED BY CONSTRUCTION. Every entry is a compile-time constant: a language

@@ -19,7 +19,7 @@ use SugarCraft\Code\Tools\ReadLedger;
  * the half that needs the launch, not just the config — RECORDS the rewritten
  * file into the session's {@see ReadLedger}, so the formatter's own change
  * never reads back as "somebody edited this behind the model's back". The
- * recording is conditional (C-TOOL-1): a kept rewrite is blessed into the
+ * recording is conditional: a kept rewrite is blessed into the
  * ledger ONLY while the ledger still agrees with the file's pre-format bytes,
  * so a file the user changed in the meantime stays visibly stale instead of
  * being laundered by the formatter. And a FAILED call is not formatted at all

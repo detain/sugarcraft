@@ -42,7 +42,7 @@ use SugarCraft\Code\Permissions\DenialKind;
  * - Unrecognised objects are dropped; the return value reports the closed
  *   spans produced by a call, so a caller can never emit a span twice.
  * - Every SAFETY VERDICT additionally rides the span as a time-stamped
- *   span event named `candy_code.safety_event` (C-SEC-6.e): a denial on a
+ *   span event named `candy_code.safety_event`: a denial on a
  *   finished tool call (`decision=deny`, the `DenialKind` token, the tool,
  *   the first word of the kind's reason prefix), an ask
  *   (`decision=ask`, tool, source, mode), and a non-approval settlement

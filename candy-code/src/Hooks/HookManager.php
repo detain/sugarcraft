@@ -112,7 +112,7 @@ final class HookManager
     }
 
     /**
-     * Install the jail `hooks`-scoped script rows run inside (C-TOOL-4.d).
+     * Install the jail `hooks`-scoped script rows run inside.
      *
      * MUTATES and returns `$this` (a `set*`, not a `with*`), following the {@see
      * setPromptBackend()} precedent exactly: this is the LAUNCH-OWNED chain

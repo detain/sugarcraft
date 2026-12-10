@@ -485,7 +485,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      *        {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::forScope()}
      *        through {@see HookManager::setScriptSandbox()}, or null when the
      *        scope is not asked for (or `bashSandbox` is off) — the row then
-     *        runs exactly as it always did (C-TOOL-4.d).
+     *        runs exactly as it always did.
      * @param null|string $sandboxRefusal the launch's ONE probe answer for
      *        that jail, from {@see \SugarCraft\Code\Tools\BuiltIn\Bash::sandboxRefusal()}
      *        — non-null with a non-null sandbox means the jail cannot start on
@@ -622,7 +622,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     }
 
     /**
-     * The same hook confined to a sandbox jail (C-TOOL-4.d).
+     * The same hook confined to a sandbox jail.
      *
      * IMMUTABLE like every other `with*` on this class — unlike {@see
      * HookManager::setScriptSandbox()}, which mutates the launch-owned
@@ -753,7 +753,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     }
 
     /**
-     * The spawn command for one run of this row (C-TOOL-4.d).
+     * The spawn command for one run of this row.
      *
      * PREFIX-ONLY BY LAW: the ChildRun spawn in {@see runChild()} stays the
      * same shape whether or not a jail is paired — only what goes THROUGH
@@ -800,7 +800,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     private function executeStaged(HookContext $context, ?string $cwd, array $payload): HookResult
     {
         if ($this->sandbox !== null && $this->sandboxRefusal !== null) {
-            // FAIL CLOSED (C-TOOL-4.d). The scope asked for the jail, the
+            // FAIL CLOSED. The scope asked for the jail, the
             // launch's one probe answered that the jail cannot start on this
             // host — and the law is that a scoped hook is NOT quietly run
             // unconfined instead. This is the same could-not-execute deny the

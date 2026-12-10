@@ -116,7 +116,7 @@ final class TestRunner
     }
 
     /**
-     * The same runner with its test command confined to a jail (C-TOOL-4.d).
+     * The same runner with its test command confined to a jail.
      *
      * The paired jail is `bashSandbox`'s own — {@see SandboxScope} decides
      * only which auxiliary runs ask for it — and a paired run is executed as

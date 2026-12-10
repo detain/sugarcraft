@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Config\Trust;
 
 /**
  * Which {@see TrustTarget}s a project root DECLARES but does not yet hold
- * (C-SEC-5.a).
+ *.
  *
  * WHY THIS CLASS IS PURE AND THE CALLER IS NOT. The two questions the census
  * answers are read from entirely different machinery — "declares" from

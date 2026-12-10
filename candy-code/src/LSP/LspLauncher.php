@@ -117,7 +117,7 @@ final class LspLauncher
      * starts). "Present" consults the LSP install tree first — a server the
      * user installed via {@see \SugarCraft\Code\LSP\LspInstaller} beats an
      * same-named binary on PATH — then falls back to the PATH lookup
-     * (C-TOOL-5.c). A row fires only when EVERY file in `files` is missing its
+     *. A row fires only when EVERY file in `files` is missing its
      * `any` flag or at least one is present with it; the language is the
      * standard LSP `didOpen` identifier and `extensions` the suffixes that
      * route into it ({@see \SugarCraft\Code\LSP\LspClient::languageFor()}).
@@ -201,7 +201,7 @@ final class LspLauncher
      * With `$autoDetect` (the `lspAutoDetect` key, EDT-2) the
      * {@see AUTO_TABLE} fingerprints of $root are consulted after the
      * explicit entries — but only when `$projectTrusted` says this root may
-     * run the user's code (C-TOOL-7.c): the fingerprints live in a CLONE's
+     * run the user's code: the fingerprints live in a CLONE's
      * own files, and starting rust-analyzer runs its `build.rs`, so the
      * table rides the hooks-trust grant the launcher is given, never its own
      * reading of the tree. Explicit entries are unaffected by trust — a

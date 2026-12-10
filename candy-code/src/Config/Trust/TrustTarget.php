@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Config\Trust;
 
 /**
- * The things a project root can be granted, one case per grant door (C-SEC-5.a).
+ * The things a project root can be granted, one case per grant door.
  *
  * WHY AN ENUM AND NOT FOUR BOOLEAN CALLERS. The four `trustedProject*` lists
  * have existed for as long as the trust prompts have, but nothing in the tree

@@ -6821,7 +6821,7 @@ final class Renderer
     }
 
     /**
-     * Tail lines painted under a running tool row (C-TOOL-3.b): the newest
+     * Tail lines painted under a running tool row: the newest
      * {@see TAIL_LINES} lines of the shell output the live pump has fed into
      * {@see \SugarCraft\Code\Tui\ToolTailSlots}.
      *
@@ -6878,7 +6878,7 @@ final class Renderer
     }
 
     /**
-     * Live-tail paint budget (C-TOOL-3.b): how many newest tail lines the
+     * Live-tail paint budget: how many newest tail lines the
      * running row shows before the earlier-lines caption appears.
      */
     private const TAIL_LINES = 6;

@@ -21,7 +21,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
  * ({@see \SugarCraft\Code\Runtime::systemPromptSections()}), so switching
  * the mode moves only the tail of the prompt: every slot a provider caches
  * ahead of it is byte-identical in both modes. The tool catalog IS narrowed
- * in plan mode (C-SEC-7.c): EngineBackend's turnTools() drops the
+ * in plan mode: EngineBackend's turnTools() drops the
  * declarations the gate always refuses and keeps the mode's own
  * Write/Bash/PlanExit by name. The DeepSeek harness had kept the catalog
  * stable to spare the request cache that such narrowing costs; this design

@@ -16,7 +16,7 @@ namespace SugarCraft\Code\Media;
  *
  * `Html` rides the roster for the OTHER half of its job: the enum is also the
  * protocol `MEDIA_REF.kind` vocabulary (`Definitions.php` builds the schema
- * union from `cases()`), and a Canvas artifact projects as it (C-TOOL-6.g).
+ * union from `cases()`), and a Canvas artifact projects as it.
  * It is not generative ({@see isGenerative()}) — no provider is ever asked to
  * dial out for a page — so every config door refuses it while the projection
  * and fetch surfaces accept it. Widening vocabulary and widening capability
@@ -35,7 +35,7 @@ enum MediaKind: string
     case Video = 'video';
 
     /** A self-contained HTML page saved as a session artifact by the `Canvas`
-     *  tool (C-TOOL-6.f); the web client renders it only through the
+     *  tool; the web client renders it only through the
      *  single-use sandboxed `/canvas/{token}` page, never a terminal. */
     case Html = 'html';
 

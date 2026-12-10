@@ -14,7 +14,7 @@ use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
 
 /**
- * Installs language servers the user explicitly asked for (C-TOOL-5.c) —
+ * Installs language servers the user explicitly asked for —
  * never run automatically, never run during launch, never run "to fix" a
  * missing one. The CLI verb that reaches this class arrives in the next step;
  * everything here is behind that call.

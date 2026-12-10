@@ -193,7 +193,7 @@ final class MediaStore
     /**
      * Publish a document artifact and return its absolute path.
      *
-     * The `Canvas` tool's door into this store (C-TOOL-6.f): an HTML page has
+     * The `Canvas` tool's door into this store: an HTML page has
      * no generation-token palette to fill (no seed, no dimensions), so the
      * name rides the default pattern alone, and {@see MediaKind} carries no
      * `Html` case yet — the case is the web/protocol half's step (it reshapes

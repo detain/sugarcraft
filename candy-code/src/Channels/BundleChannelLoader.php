@@ -20,7 +20,7 @@ use SugarCraft\Code\Server\ErrorLog;
  * 2. NOTHING LOADS THAT THE USER HAS NOT TRUSTED. A bundle's channel
  *    entrypoints load only when the bundle's NAME appears in
  *    Bootstrap::trustedBundleChannelNames() — the user-tier, non-layered,
- *    frozen-at-launch list (C-SEC-3.b). A checked-out project can never
+ *    frozen-at-launch list. A checked-out project can never
  *    widen it; safe mode answers the empty list before anything reads this
  *    class, so `--safe-mode` loads zero plugin code by construction. The
  *    name must also belong to a USER-tier bundle: a project-tier copy that

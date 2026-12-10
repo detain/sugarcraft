@@ -16,7 +16,7 @@ use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 
 /**
- * `tools.client.*` (C-TOOL-6.i): the wire door for client-hosted tools.
+ * `tools.client.*`: the wire door for client-hosted tools.
  *
  * A connected client that holds the `Write` scope may announce tools whose
  * bodies run in the CLIENT itself; from the next turn the model sees each one

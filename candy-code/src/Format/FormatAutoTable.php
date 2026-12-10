@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Format;
 use SugarCraft\Code\Tools\Concerns\DetectsCapabilities;
 
 /**
- * The built-in extension => formatter table behind `formatAuto` (C-TOOL-5.b).
+ * The built-in extension => formatter table behind `formatAuto`.
  *
  * THE TABLE, the shape {@see \SugarCraft\Code\LSP\LspLauncher}'s auto-detect
  * table teaches, applied to formatting: each extension lists CANDIDATES in
