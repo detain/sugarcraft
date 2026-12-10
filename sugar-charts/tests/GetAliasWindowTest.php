@@ -14,6 +14,8 @@ use SugarCraft\Charts\LineChart\LineChart;
 use SugarCraft\Charts\LineChart\TimeSeries;
 use SugarCraft\Charts\MarkLine;
 use SugarCraft\Charts\OHLC\OHLCChart;
+use SugarCraft\Charts\Plot\Foundation\Buffer;
+use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Charts\Scatter\Scatter;
 use SugarCraft\Charts\Sparkline\Sparkline;
 
@@ -59,6 +61,11 @@ final class GetAliasWindowTest extends TestCase
             [Graph::class, 'getLinePointsWithLimit'],
             [Canvas::class, 'getCell'],
             [Canvas::class, 'getCellStyle'],
+            // P3-12 (owner GAP-2 ruling 2026-12-10): the two Foundation BC
+            // forwarders were retired ahead of the dash identity fusion — the
+            // dash alias-export shims now expose exactly this canonical surface.
+            [Buffer::class, 'getCell'],
+            [Theme::class, 'getName'],
         ];
     }
 
