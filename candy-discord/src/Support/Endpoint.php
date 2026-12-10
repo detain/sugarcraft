@@ -6,6 +6,7 @@ namespace CandyCode\Bundles\Discord\Support;
 
 use CandyCode\Bundles\Discord\Lang;
 use RuntimeException;
+use SugarCraft\Plugins\Support\EndpointResolver;
 
 /**
  * Resolves the Discord API root and gateway websocket URL (docs/SPEC.md §7.1).
@@ -20,6 +21,12 @@ use RuntimeException;
  *
  * Fail loud at start, not quiet at first send: a refused override throws
  * with the exact setting name that would authorize it.
+ *
+ * The resolution law itself is shared machinery and lives in the bridge
+ * lib (sugar-plugins EndpointResolver, P4-10C): Teams carried a
+ * near-identical copy and the only per-platform content is the rejection
+ * wording below — the lib asks for it through a callback instead of
+ * owning it, so this bundle keeps its translated copy (channel lang law).
  */
 final class Endpoint
 {
@@ -33,7 +40,12 @@ final class Endpoint
      */
     public static function apiBase(string $override, bool $insecureLoopbackProxy = false): string
     {
-        return self::resolve($override, $insecureLoopbackProxy, self::DEFAULT_API);
+        return EndpointResolver::resolve(
+            $override,
+            $insecureLoopbackProxy,
+            self::DEFAULT_API,
+            self::failure(...),
+        );
     }
 
     /**
@@ -43,7 +55,12 @@ final class Endpoint
      */
     public static function gatewayUrl(string $override, bool $insecureLoopbackProxy = false): string
     {
-        return self::resolve($override, $insecureLoopbackProxy, self::DEFAULT_GATEWAY);
+        return EndpointResolver::resolve(
+            $override,
+            $insecureLoopbackProxy,
+            self::DEFAULT_GATEWAY,
+            self::failure(...),
+        );
     }
 
     /**
@@ -51,12 +68,7 @@ final class Endpoint
      */
     public static function isLoopback(string $host): bool
     {
-        $host = strtolower(trim($host, " \t\n\r\0\x0B[]"));
-        if ($host === 'localhost' || $host === '::1') {
-            return true;
-        }
-
-        return preg_match('/^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/', $host) === 1;
+        return EndpointResolver::isLoopback($host);
     }
 
     /**
@@ -64,7 +76,7 @@ final class Endpoint
      * actually dialed? The resume legs re-send the bot token and session
      * id to this URL on every reconnect, so an unvetted handback is a
      * credential-exfil vector and a `ws://` handback is a plaintext
-     * downgrade around resolve()'s door.
+     * downgrade around the resolver's door.
      *
      * Trusted means: host equals or is a subdomain of the dialed host,
      * the port matches exactly, and the scheme is wss — or ws when the
@@ -96,41 +108,26 @@ final class Endpoint
         return $cScheme === 'ws' && $dScheme === 'ws' && self::isLoopback($cHost);
     }
 
-    private static function resolve(string $override, bool $insecureLoopbackProxy, string $default): string
+    /**
+     * Discord's rejection copy, keyed by the resolver's failure reason.
+     * The plain-scheme branch keeps naming the opt-in knob for a loopback
+     * miss and the secure-scheme rule for everything else, exactly as
+     * before the engine moved lib-side.
+     */
+    private static function failure(string $reason, string $override, string $scheme): string
     {
-        $override = trim($override);
-        if ($override === '') {
-            return $default;
-        }
-
-        $parts = parse_url($override);
-        $scheme = $parts['scheme'] ?? '';
-        $host = $parts['host'] ?? '';
-        if ($scheme === '' || $host === '') {
-            throw new RuntimeException(
-                Lang::t('channels.discord.endpoint.not_absolute', ['override' => $override])
-            );
-        }
-
-        $scheme = strtolower($scheme);
-        if ($scheme === 'https' || $scheme === 'wss') {
-            return $override;
-        }
-
-        if (($scheme === 'http' || $scheme === 'ws') && self::isLoopback($host) && $insecureLoopbackProxy) {
-            return $override;
-        }
-
-        if (($scheme === 'http' || $scheme === 'ws') && self::isLoopback($host)) {
-            throw new RuntimeException(
-                Lang::t('channels.discord.endpoint.loopback_opt_in', ['scheme' => $scheme, 'override' => $override])
-            );
-        }
-
-        throw new RuntimeException(
-            $scheme === 'http' || $scheme === 'ws'
-                ? Lang::t('channels.discord.endpoint.must_be_secure_plain', ['override' => $override, 'scheme' => $scheme])
-                : Lang::t('channels.discord.endpoint.must_be_secure', ['override' => $override])
-        );
+        return match ($reason) {
+            'not_absolute' => Lang::t('channels.discord.endpoint.not_absolute', ['override' => $override]),
+            'loopback_opt_in' => Lang::t('channels.discord.endpoint.loopback_opt_in', [
+                'scheme' => $scheme,
+                'override' => $override,
+            ]),
+            default => $scheme === 'http' || $scheme === 'ws'
+                ? Lang::t('channels.discord.endpoint.must_be_secure_plain', [
+                    'override' => $override,
+                    'scheme' => $scheme,
+                ])
+                : Lang::t('channels.discord.endpoint.must_be_secure', ['override' => $override]),
+        };
     }
 }
