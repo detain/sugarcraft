@@ -106,7 +106,9 @@ final class PerfHotRanksTest extends TestCase
         $term = Terminal::new(20, 4);
         $term->feed('one');
         $snap = $term->snapshot(1.0);
-        self::assertInstanceOf(Snapshot::class, $snap);
+        // No assertInstanceOf here: snapshot() declares Snapshot as its
+        // return type, so the check would be tautological (PHPStan 2.4
+        // flags it). The freeze pin below is the live check.
         $term->feed('two');
 
         $screen = Screen::fromBuffer($snap->grid);

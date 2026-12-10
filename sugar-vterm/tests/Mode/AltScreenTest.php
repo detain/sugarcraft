@@ -21,34 +21,49 @@ final class AltScreenTest extends TestCase
 {
     public function testSaveIsTheDecScopeSaveSequence(): void
     {
-        self::assertSame("\x1b[?1049s", AltScreen::SAVE);
+        self::assertSame("\x1b[?1049s", self::constValue(AltScreen::class, 'SAVE'));
     }
 
     public function testRestoreIsTheDecScopeRestoreSequence(): void
     {
-        self::assertSame("\x1b[?1049u", AltScreen::RESTORE);
+        self::assertSame("\x1b[?1049u", self::constValue(AltScreen::class, 'RESTORE'));
     }
 
     public function testCursorShowIsDecnopTwentyFive(): void
     {
-        self::assertSame("\x1b[?25h", AltScreen::CURSOR_SHOW);
+        self::assertSame("\x1b[?25h", self::constValue(AltScreen::class, 'CURSOR_SHOW'));
     }
 
     public function testSgrResetIsTheBareReset(): void
     {
-        self::assertSame("\x1b[0m", AltScreen::SGR_RESET);
+        self::assertSame("\x1b[0m", self::constValue(AltScreen::class, 'SGR_RESET'));
     }
 
     public function testRestoreGuardComposesTheHistoricalVcrBracketInOrder(): void
     {
-        self::assertSame("\x1b[?1049u\x1b[?25h\x1b[0m", AltScreen::RESTORE_GUARD);
+        self::assertSame("\x1b[?1049u\x1b[?25h\x1b[0m", self::constValue(AltScreen::class, 'RESTORE_GUARD'));
     }
 
     public function testRestoreGuardKeepsRestoreFirstAndResetLast(): void
     {
         self::assertSame(
-            AltScreen::RESTORE . AltScreen::CURSOR_SHOW . AltScreen::SGR_RESET,
-            AltScreen::RESTORE_GUARD,
+            self::constValue(AltScreen::class, 'RESTORE')
+            . self::constValue(AltScreen::class, 'CURSOR_SHOW')
+            . self::constValue(AltScreen::class, 'SGR_RESET'),
+            self::constValue(AltScreen::class, 'RESTORE_GUARD'),
         );
+    }
+
+    /**
+     * Reads a class constant through reflection so PHPStan cannot constant-
+     * fold it against the historical literal in the pin: these are golden
+     * byte pins and the comparison must stay a live runtime check.
+     */
+    private static function constValue(string $class, string $name): string
+    {
+        $value = (new \ReflectionClassConstant($class, $name))->getValue();
+        self::assertIsString($value);
+
+        return $value;
     }
 }
