@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Hledat: ',
     'size.dir' => 'ADRES',
     'size.link' => 'ODKAZ',
+    'status.dir_total' => 'celkem pro {name}: {size}',
     'sort.name' => 'Název',
     'sort.mtime' => 'Datum',
     'sort.size' => 'Velikost',

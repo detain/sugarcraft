@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Zoeken: ',
     'size.dir' => 'MAP',
     'size.link' => 'KOP',
+    'status.dir_total' => 'totaal voor {name}: {size}',
     'sort.name' => 'Naam',
     'sort.mtime' => 'Datum',
     'sort.size' => 'Grootte',

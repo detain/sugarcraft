@@ -99,6 +99,7 @@ return [
     'search.prompt' => '検索: ',
     'size.dir' => 'DIR',
     'size.link' => 'LINK',
+    'status.dir_total' => '{name} の合計: {size}',
     'sort.name' => '名前',
     'sort.mtime' => '日時',
     'sort.size' => 'サイズ',

@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Ara: ',
     'size.dir' => 'DİZİN',
     'size.link' => 'BAĞ',
+    'status.dir_total' => '{name} toplamı: {size}',
     'sort.name' => 'Ad',
     'sort.mtime' => 'Tarih',
     'sort.size' => 'Boyut',

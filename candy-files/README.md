@@ -38,7 +38,7 @@ a platform workstream, never a lib-lane default.
 ┃    notes.md                    12.0KB    ┃  │    Xorg.0.log                   4.0KB    ┃
 ┃    todo.txt                      512B    ┃  └──────────────────────────────────────────┘
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- focus: left · Tab swap · ↑↓ jk move · Home/End g/G jump · Enter open · l view · ← h up · space select · s sort · e ext · . hidden · c copy · m move · R rename · d delete · r refresh · q quit · / search · Esc clear · t duplicate tab · ^w close tab · ^tab cycle · ^PgUp/^PgDn tabs · u/^z undo · ^y redo · ? help · Ctrl+O open · 1-9 tabs · Ctrl+a all · v invert · * pattern
+ focus: left · Tab swap · ↑↓ jk move · Home/End g/G jump · Enter open · l view · ← h up · space select · s sort · e ext · . hidden · c copy · m move · R rename · d delete · r refresh · q quit · / search · Esc clear · t duplicate tab · ^w close tab · ^tab cycle · ^PgUp/^PgDn tabs · u/^z undo · ^y redo · ? help · Ctrl+O open · Ctrl+D dir size · 1-9 tabs · Ctrl+a all · v invert · * pattern
 ```
 
 ## Run it
@@ -158,6 +158,7 @@ naming `sugar-core`.
 | `t`             | Duplicate current tab                                     |
 | `Ctrl+w`        | Close current tab (refused on the last tab: "cannot close last tab") |
 | `Ctrl+O`        | Open a typed path in the active pane (CF-29, through the text-entry mode): `~` expands through the launcher's home cascade and relative paths join onto the pane's cwd; an unreadable target is refused and the pane stays put |
+| `Ctrl+D`        | Directory total on demand (D27): `lstat`-walks the cursor row's subtree — symlinked directories are never descended (cycles cannot hang the walk), unreadable children are skipped — and reports the regular-file byte sum in the status line; the listing itself keeps the DIR token |
 | `1`–`9`         | Switch to tab 1–9 by number (bare digits or `Alt+n`; past the last tab it is a no-op); the tab bar prints each label with its number, so the bindings are self-named |
 | `Ctrl+Tab`      | Cycle to next tab — needs a terminal that reports modified Tab (see below) |
 | `Ctrl+Shift+Tab`| Cycle to previous tab — same terminal-support caveat |

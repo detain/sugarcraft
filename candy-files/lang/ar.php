@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'ابحث: ',
     'size.dir' => 'مجلد',
     'size.link' => 'رابط',
+    'status.dir_total' => 'الإجمالي لـ {name}: {size}',
     'sort.name' => 'الاسم',
     'sort.mtime' => 'التاريخ',
     'sort.size' => 'الحجم',

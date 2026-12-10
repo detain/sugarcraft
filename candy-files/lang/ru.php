@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Поиск: ',
     'size.dir' => 'КАТ',
     'size.link' => 'ССЫЛ',
+    'status.dir_total' => 'итого для {name}: {size}',
     'sort.name' => 'Имя',
     'sort.mtime' => 'Дата',
     'sort.size' => 'Размер',

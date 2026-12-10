@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Szukaj: ',
     'size.dir' => 'KAT',
     'size.link' => 'LINK',
+    'status.dir_total' => 'suma dla {name}: {size}',
     'sort.name' => 'Nazwa',
     'sort.mtime' => 'Data',
     'sort.size' => 'Rozmiar',

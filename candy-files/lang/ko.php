@@ -99,6 +99,7 @@ return [
     'search.prompt' => '검색: ',
     'size.dir' => '폴더',
     'size.link' => '링크',
+    'status.dir_total' => '{name} 합계: {size}',
     'sort.name' => '이름',
     'sort.mtime' => '날짜',
     'sort.size' => '크기',

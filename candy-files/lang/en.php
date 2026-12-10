@@ -110,6 +110,7 @@ return [
     'search.prompt' => 'Search: ',
     'size.dir' => 'DIR',
     'size.link' => 'LINK',
+    'status.dir_total' => 'total for {name}: {size}',
     'sort.name' => 'Name',
     'sort.mtime' => 'Date',
     'sort.size' => 'Size',

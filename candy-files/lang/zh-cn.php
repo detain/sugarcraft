@@ -99,6 +99,7 @@ return [
     'search.prompt' => '搜索: ',
     'size.dir' => '目录',
     'size.link' => '链接',
+    'status.dir_total' => '{name} 总计: {size}',
     'sort.name' => '名称',
     'sort.mtime' => '日期',
     'sort.size' => '大小',

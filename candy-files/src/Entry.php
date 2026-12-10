@@ -90,6 +90,59 @@ final class Entry
     }
 
     /**
+     * D27 (UPSTREAM-PLAN ruling A): recursive byte total for a directory,
+     * computed ON DEMAND by the `Ctrl+D` key — the listing keeps the DIR
+     * token because the ruling explicitly refused an always-on total.
+     * The walk keeps its own stack over `lstat()`, so a symlinked
+     * directory is never descended: a cyclic link costs one skipped row
+     * instead of hanging the UI (the design law `du --strip`-style tools
+     * learn the hard way). Only regular files carry bytes; links, sockets
+     * and devices contribute nothing that belongs to this tree. An
+     * unopenable root answers null; unreadable children are skipped —
+     * an honest subtotal beats a loud crash over a root-owned subfolder.
+     */
+    public static function recursiveSize(string $dir): ?int
+    {
+        $children = @scandir($dir);
+        if ($children === false) {
+            return null;
+        }
+        $pending = [];
+        foreach ($children as $name) {
+            if ($name !== '.' && $name !== '..') {
+                $pending[] = Pane::join($dir, $name);
+            }
+        }
+        $total = 0;
+        while ($pending !== []) {
+            $path = array_pop($pending);
+            $stat = @lstat($path);
+            if ($stat === false) {
+                continue;
+            }
+            // lstat (not stat) is load-bearing: S_ISDIR under lstat means
+            // REAL directory, so links-to-directories fall through here
+            // un-followed and their targets' bytes stay out of the total.
+            if (((int) $stat['mode'] & 0o170000) === 0o040000) {
+                $inner = @scandir($path);
+                if ($inner === false) {
+                    continue;
+                }
+                foreach ($inner as $name) {
+                    if ($name !== '.' && $name !== '..') {
+                        $pending[] = Pane::join($path, $name);
+                    }
+                }
+                continue;
+            }
+            if (((int) $stat['mode'] & 0o170000) === 0o100000) {
+                $total += (int) $stat['size'];
+            }
+        }
+        return $total;
+    }
+
+    /**
      * CF-52: ls-style symbolic mode (`drwxr-xr-x`) from a raw st_mode,
      * including setuid/setgid/sticky in the x slot the way ls prints them.
      */

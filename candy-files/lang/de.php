@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Suchen: ',
     'size.dir' => 'VERZ',
     'size.link' => 'VERK',
+    'status.dir_total' => 'Gesamt für {name}: {size}',
     'sort.name' => 'Name',
     'sort.mtime' => 'Datum',
     'sort.size' => 'Größe',

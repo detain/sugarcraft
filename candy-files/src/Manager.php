@@ -874,6 +874,12 @@ final class Manager implements Model
             // timer for no gain. Ctrl+O is unambiguous at the parser.
             $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'o'
                 => $this->armPathPrompt(),
+            // D27 (UPSTREAM-PLAN ruling A): the on-demand directory
+            // total. Ctrl+D is free at the parser — the legacy
+            // Ctrl+D-arms-delete chord died with CF-05's plain-key
+            // gating (bare `d` owns the gate now).
+            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'd'
+                => $this->reportDirTotal(),
             default => $this,
         };
         return [$next, null];
@@ -2227,6 +2233,33 @@ final class Manager implements Model
         return $this->transition($pane, $opened)
             ->withConfirm(ConfirmState::None, Lang::t('status.path_opened', ['path' => Entry::sanitizeName($full)]))
             ->withInputBuffer(null);
+    }
+
+    /**
+     * D27 (UPSTREAM-PLAN ruling A): `Ctrl+D` reports the cursor row's
+     * recursive directory total in the status line — on demand, never
+     * in the listing (the DIR token stays). Non-directories, the parent
+     * sentinel and unopenable trees answer unchanged or through the
+     * existing path_unreadable refusal; a silent no-op on a file row
+     * matches the other context-free keys.
+     */
+    private function reportDirTotal(): self
+    {
+        $pane = $this->activePane();
+        $entry = $pane->currentEntry();
+        if ($entry === null || $entry->isParentSentinel() || !$entry->isDir) {
+            return $this;
+        }
+        $total = Entry::recursiveSize(Pane::join($pane->cwd, $entry->name));
+        if ($total === null) {
+            return $this->withStatus(Lang::t('status.path_unreadable', [
+                'path' => Entry::sanitizeName($entry->name),
+            ]));
+        }
+        return $this->withStatus(Lang::t('status.dir_total', [
+            'name' => Entry::sanitizeName($entry->name),
+            'size' => Entry::humanSize($total),
+        ]));
     }
 
     /**

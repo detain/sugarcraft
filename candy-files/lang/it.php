@@ -99,6 +99,7 @@ return [
     'search.prompt' => 'Cerca: ',
     'size.dir' => 'DIR',
     'size.link' => 'COLL',
+    'status.dir_total' => 'totale per {name}: {size}',
     'sort.name' => 'Nome',
     'sort.mtime' => 'Data',
     'sort.size' => 'Dimensione',
