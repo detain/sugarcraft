@@ -371,14 +371,31 @@ final class ProcessTest extends TestCase
 
     public function testSpawnFailureCarriesTheReasonNotTheMissingGitHint(): void
     {
+        // The unified POSIX arm spawns through ChildRun, so the failure lane
+        // is an unresolvable program — not the old broken null-device path
+        // (the null-device seam itself stays pinned by
+        // testPlatformSeamAnswersBothBranches; the child's stdin redirect is
+        // pinned for real by testChildStdinIsNeverTheTerminal below).
         try {
-            Process::run(['git'], null, 1.0, Platform::posix()->withNullDevice('/nonexistent/dir/null'));
+            Process::run(['/nonexistent/dir/candy-git-spawn-probe'], null, 1.0, Platform::posix());
             $this->fail('expected a spawn failure');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('failed to spawn', $e->getMessage());
             $this->assertStringNotContainsString('{reason}', $e->getMessage());
             $this->assertStringNotContainsString('install git', $e->getMessage());
         }
+    }
+
+    public function testChildStdinIsNeverTheTerminal(): void
+    {
+        // Raw-mode TUI hazard (the reason the legacy arm attached a null
+        // device rather than inheriting fd 0): a child must never be able to
+        // read the user's keystrokes. The library's spawn spec always
+        // redirects stdin, and a null payload closes the pipe at once — so
+        // the child sees EOF on a pipe, never a tty.
+        $result = Process::run(['sh', '-c', 'test -t 0 && echo tty || echo notty'], null, 5.0);
+        $this->assertSame("notty\n", $result['stdout']);
+        $this->assertFalse($result['interrupted']);
     }
 
     /**

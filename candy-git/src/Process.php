@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
-use SugarCraft\Async\ChildPump;
-use SugarCraft\Async\Clock;
-use SugarCraft\Async\DrainResult;
+use SugarCraft\Async\ChildResult;
+use SugarCraft\Async\ChildRun;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
 /**
@@ -15,20 +14,31 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  * The synchronous {@see Git} driver shells out on the UI thread, so a git
  * invocation that wedges — a credential or pager prompt, an index lock held by
  * another process, an unreachable remote — would otherwise freeze the whole TUI
- * indefinitely. The POSIX arm drains stdout/stderr through sugar-async's
- * {@see ChildPump} with a deadline, and stops a child that outlives it with the
- * sugar-core {@see BoundedShutdown} ladder instead of blocking on
- * `stream_get_contents` forever.
+ * indefinitely. The POSIX arm rides sugar-async's {@see ChildRun} (unified
+ * 2026-12-11, P4-6a): the same argv-direct, never-through-a-shell spawn, the
+ * same deadline + per-stream cap drain, and the same TERM -> grace -> KILL
+ * reap ladder underneath it — a reusable runner instead of a local
+ * proc_open dance. {@see ChildRun::run()} blocks; the loop-scheduled form is
+ * what the async refresh leg uses.
  *
- * stdin is pumped through the SAME select loop rather than one blocking
+ * stdin is pumped inside the same select loop rather than one blocking
  * `fwrite`: a child that never reads (an early `git apply` refusal, say) fills
  * the 64KiB pipe and a blocking write would wedge the UI thread OUTSIDE the
- * timeout budget entirely — the pump keeps the deadline authoritative over the
- * write phase too.
+ * timeout budget entirely — the deadline stays authoritative over the write
+ * phase too.
+ *
+ * Two deliberate deltas from the hand-rolled arm, recorded here because the
+ * result shape is pinned both ways: candy-git-006's local select-retry cap
+ * (32) becomes sugar-async's (128) — the same honest `interrupted` lane
+ * (ChildResult::PIPE_FAILED) with a more generous give-up point — and the
+ * library's exit-grace reads a post-exit held pipe to EOF instead of holding
+ * the child to the deadline. The TERM window itself is NOT a delta: the
+ * builder passes candy-git's own 2.0s explicitly (the library default is
+ * 1.0s), so the grace-escalation pins own the same budget as before.
  *
  * The Windows arm keeps its temp-file ladder here: stdin there is a file the
- * child reads, which the pipe-based pump cannot take, so it stays until the
- * Windows runtime check that gates the P1-5 consumers.
+ * child reads, and the git.cmd-shim resolution is this app's own seam, so it
+ * stays until the Windows runtime check that gates the P1-5 consumers.
  *
  * Mirrors jesseduffield/lazygit pkg/utils exec command-runner — capture + bounded execution of git. */
 final class Process
@@ -62,16 +72,6 @@ final class Process
     ];
 
     public const CAPTURE_NOTICE = '[candy-git: output truncated at 4 MiB]';
-
-    /**
-     * candy-git-006: an EINTR (stream_select() returning false) is almost
-     * always an ordinary SIGWINCH — the child is healthy and the deadline is
-     * not spent, so we keep waiting against the SAME absolute deadline. Only a
-     * signal storm that preempts the drain this many times in a row gives up
-     * and falls through the kill ladder with an honest `interrupted` marker;
-     * the cap keeps that pathological lane bounded instead of spinning forever.
-     */
-    private const MAX_CONSECUTIVE_EINTRS = 32;
 
     /**
      * A non-positive timeout keeps its historical meaning, "no deadline". The
@@ -146,79 +146,76 @@ final class Process
         // With no stdin payload the child still must NOT inherit our stdin:
         // the TUI leaves the terminal in raw mode, so an inherited fd 0 lets a
         // child (git's credential or editor machinery, say) read — and steal
-        // — the user's keystrokes. /dev/null gives it an immediate EOF
-        // (house shape: candy-code BackgroundSupervisor uses the same spec).
-        $spec = [0 => ['file', $platform->nullDevice(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        if ($stdin !== null) {
-            $spec[0] = ['pipe', 'r'];
-        }
-        $proc = @proc_open($argv, $spec, $pipes, null, self::childEnv());
-        if (!is_resource($proc)) {
+        // — the user's keystrokes. ChildRun always spawns with its own stdin
+        // spec (a pipe the parent closes at once for a null payload), so the
+        // immediate-EOF guarantee is the library's, not a /dev/null path here.
+        try {
+            $result = ChildRun::new($argv)
+                ->withTimeout($timeout > 0 ? $timeout : self::UNBOUNDED_SECONDS)
+                ->withMaxBytes(self::MAX_CAPTURE)
+                ->withEnv(self::childEnv())
+                ->withStdin($stdin)
+                // candy-git's TERM window is deliberately WIDER than the
+                // library default (2.0s here vs BoundedShutdown's 1.0s): the
+                // grace-escalation pins own that budget, so it rides the
+                // builder explicitly instead of silently drifting on the
+                // default. The KILL rung stays the library's by reference.
+                ->withKillGrace(self::TERMINATE_GRACE_SECONDS, BoundedShutdown::KILL_GRACE_SECONDS)
+                ->run();
+        } catch (\RuntimeException $e) {
+            // Only ChildRun's could-not-start lane is a spawn failure; a throw
+            // out of the pump phase already ran the child through the ladder
+            // inside the library and rides on unchanged (the legacy arm
+            // rethrew pump throws too, after its own ladder).
+            if (!str_starts_with($e->getMessage(), 'ChildRun: could not start ')) {
+                throw $e;
+            }
+
+            // error_get_last() still carries the suppressed proc_open warning
+            // ChildRun raised just before throwing — the same reason string the
+            // hand-rolled arm reported, so the message contract is byte-stable.
             throw self::spawnFailure();
         }
 
-        $clock    = Clock::monotonicSeconds(...);
-        $deadline = $clock() + ($timeout > 0 ? $timeout : self::UNBOUNDED_SECONDS);
+        return self::fromChildResult($result);
+    }
 
-        $pump = ChildPump::new([1 => $pipes[1], 2 => $pipes[2]])
-            ->withDeadline($deadline)
-            ->withCap(self::MAX_CAPTURE)
-            ->withClock($clock)
-            ->withSelectRetries(self::MAX_CONSECUTIVE_EINTRS);
-        if ($stdin !== null) {
-            // An empty payload closes the pipe at once, so the child sees EOF.
-            $pump = $pump->withStdin($pipes[0], $stdin);
-        }
-
-        try {
-            $r = $pump->pump();
-        } catch (\Throwable $e) {
-            self::closeAll($pipes);
-            BoundedShutdown::terminateBounded($proc, self::TERMINATE_GRACE_SECONDS);
-
-            throw $e;
-        }
-        // Pipes go before any reap: the reap waits on the exit, and our ends
-        // are ours to close first.
-        self::closeAll($pipes);
-
-        // candy-git-007: pipe EOF is not child death. A child that redirects its
-        // own descriptors away closes our capture pipes at once while the process
-        // keeps living, so after a clean EOF the reap spends whatever of the
-        // absolute deadline remains. Any other ending has no budget left to spend.
-        // The reap waits without signalling; a child still running then goes
-        // through the TERM -> grace -> KILL ladder. terminateBounded() is
-        // idempotent on a handle the first call already reaped, so it runs
-        // unconditionally: every path out of here reaps the child.
-        $budget  = $r->reason === DrainResult::CLOSED ? max(0.0, $deadline - $clock()) : 0.0;
-        $reaped  = BoundedShutdown::reapIfExited($proc, $budget);
-        $stopped = BoundedShutdown::terminateBounded($proc, self::TERMINATE_GRACE_SECONDS);
-        $exit    = $reaped ?? $stopped ?? -1;
-
-        $timedOut    = $r->reason === DrainResult::EXPIRED
-            || ($r->reason === DrainResult::CLOSED && $reaped === null);
-        $interrupted = $r->reason === DrainResult::RETRY_BUDGET_GONE;
-
-        // Each overflowing stream gets its own notice, so a caller reading
-        // stderr sees the marker on stderr; the flag says the same in shape.
-        $stdout = $r->buffer(1);
-        $stderr = $r->buffer(2);
-        if ($r->droppedBytes(1) > 0) {
+    /**
+     * The pinned legacy six-key result shape, derived from a ChildResult.
+     * Callers read stdout/stderr/exit/timedOut/interrupted/truncated without
+     * ever seeing the async vocabulary; the async legs will hand their
+     * promises' results through the SAME adapter, so both lanes answer alike.
+     *
+     * ChildResult folds both streams' dropped bytes into one total, so the
+     * stdout share is the total minus the stderr part — each overflowing
+     * stream still gets its own notice, and the flag says the same in shape
+     * (candy-git-040: complete vs head-kept is told WITHOUT string-matching
+     * the notice).
+     */
+    public static function fromChildResult(ChildResult $result): array
+    {
+        $stdoutDrops = $result->droppedBytes - $result->droppedStderrBytes;
+        $stdout      = $result->stdout;
+        $stderr      = $result->stderr;
+        if ($stdoutDrops > 0) {
             $stdout .= "\n" . self::CAPTURE_NOTICE;
         }
-        if ($r->droppedBytes(2) > 0) {
+        if ($result->droppedStderrBytes > 0) {
             $stderr .= "\n" . self::CAPTURE_NOTICE;
         }
 
         return [
-            'stdout'      => $stdout,
-            'stderr'      => $stderr,
-            'exit'        => $exit,
-            'timedOut'    => $timedOut,
-            'interrupted' => $interrupted,
-            // candy-git-040: callers must be able to tell a complete answer
-            // from a head-kept one WITHOUT string-matching the notice.
-            'truncated'   => $r->truncated(),
+            'stdout' => $stdout,
+            'stderr' => $stderr,
+            'exit'   => $result->exitCode ?? -1,
+            // TIMED_OUT covers both legacy arms at once: the deadline passed,
+            // or the pipes reached EOF while the child kept living and the
+            // reap budget ran out (candy-git-007).
+            'timedOut' => $result->timedOut(),
+            // PIPE_FAILED is the select-storm lane — the EINTR/SIGWINCH
+            // family (candy-git-006) — where the pump gave up on the pipes.
+            'interrupted' => $result->status === ChildResult::PIPE_FAILED,
+            'truncated'   => $result->truncated(),
         ];
     }
 
@@ -346,15 +343,6 @@ final class Process
         return $result;
     }
 
-    /** @param array<int, resource> $pipes */
-    private static function closeAll(array $pipes): void
-    {
-        foreach ($pipes as $pipe) {
-            if (is_resource($pipe)) {
-                fclose($pipe);
-            }
-        }
-    }
 
     /** The spawn failure carries the OS reason so a launch problem is not mistaken for "git is missing". */
     private static function spawnFailure(?string $reason = null): \RuntimeException

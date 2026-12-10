@@ -139,14 +139,26 @@ final class GitHardeningTest extends TestCase
         self::assertSame('got:patch-payload', $r['stdout']);
     }
 
-    public function testProcessSourceAttachesDevNullExactlyOnce(): void
+    public function testEverySpawnRedirectsChildStdin(): void
     {
-        // Structural leg: the EOF behavior above is indistinguishable from
-        // "no fd 0 key at all" (which inherits the tty and blocks instead of
-        // EOF-ing on some reads). Pin the explicit null-device spec entry (Platform::nullDevice(): /dev/null, NUL on Windows).
+        // Structural leg (post-unification): the EOF behavior above is
+        // indistinguishable from "no fd 0 key at all" (which inherits the
+        // tty and blocks instead of EOF-ing on some reads), so behavior
+        // pins alone are not enough. Since the 2026-12-11 ChildRun unifi-
+        // cation there are exactly two spawn lanes, and both always
+        // redirect stdin: POSIX rides ChildRun (the library's own spec
+        // pipes stdin and closes an empty payload at once — the keystroke
+        // steal is impossible by construction there), and the Windows
+        // polled lane writes the file-form spec pinned below. The notty
+        // pin in ProcessTest proves the property end to end.
         $src = (string) file_get_contents((new \ReflectionClass(Process::class))->getFileName());
 
-        self::assertSame(1, substr_count($src, "['file', \$platform->nullDevice(), 'r']"));
+        self::assertSame(1, substr_count($src, 'ChildRun::new('), 'POSIX rides the unified runner');
+        self::assertSame(1, substr_count($src, '@proc_open('), 'only the Windows polled lane spawns directly');
+        self::assertStringContainsString(
+            "['file', is_string(\$inFile) ? \$inFile : \$platform->nullDevice(), 'r']",
+            $src,
+        );
         self::assertStringContainsString('self::childEnv()', $src);
     }
 
@@ -154,14 +166,27 @@ final class GitHardeningTest extends TestCase
 
     public function testPosixTeardownDelegatesToTheSharedBoundedLadder(): void
     {
-        // The TERM -> grace -> KILL rungs live in sugar-core BoundedShutdown;
-        // Process must reach them through it rather than carry a second copy.
-        // Behaviour (TERM before KILL, bounded wall time) is pinned by the
-        // timeout tests in this file and in ProcessTest.
+        // The TERM -> grace -> KILL rungs live in sugar-core BoundedShutdown.
+        // Since the 2026-12-11 ChildRun unification the POSIX lane reaches
+        // them THROUGH the library's kill-and-reap leg instead of calling
+        // the ladder here — so the structural guarantee flips to: Process
+        // carries no ladder copy of its own, while the behavioral proof
+        // (TERM-before-KILL, bounded wall time) stays pinned by the timing
+        // tests in this file. The Windows polled lane keeps its own
+        // killTree-then-proc_terminate leg (documented platform limitation;
+        // stream_select cannot run there).
         $src = (string) file_get_contents((new \ReflectionClass(Process::class))->getFileName());
 
-        self::assertStringContainsString('BoundedShutdown::terminateBounded($proc, self::TERMINATE_GRACE_SECONDS)', $src);
+        // The ladder CALL is gone (it runs inside ChildRun); the surviving
+        // BoundedShutdown reference is the deliberate constant read that pins
+        // candy-git's wider 2.0s TERM window through withKillGrace.
+        self::assertSame(0, substr_count($src, 'BoundedShutdown::terminateBounded('), 'no ladder call left in Process');
         self::assertSame(0, substr_count($src, 'proc_terminate($proc, 9)'), 'no second SIGKILL rung inside Process');
+        self::assertStringContainsString(
+            'use SugarCraft\Async\ChildRun;',
+            $src,
+            'POSIX reaches the shared ladder through ChildRun',
+        );
     }
 
     public function testDefaultDispositionChildDiesOnSigtermWithinGrace(): void
