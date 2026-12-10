@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Attachments\MentionIndex;
+use SugarCraft\Code\Attachments\WorkspaceWalk;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -24,7 +25,9 @@ use SugarCraft\Code\Tests\Support\ScriptedProvider;
  *
  * Unique-prefix completion for the same token lives in the pre-existing
  * mention tests and the fallback pins here: it must keep working exactly
- * where the popup does not show (cold index, dismissed popup, non-git root).
+ * where the popup does not show (cold index, dismissed popup). A non-git
+ * root LEFT that list on 2026-12-11 (CC4-REST): the bounded WorkspaceWalk
+ * fallback feeds the ranking there too, so the popup shows rows.
  */
 final class MentionFilePopupTest extends TestCase
 {
@@ -148,19 +151,25 @@ final class MentionFilePopupTest extends TestCase
         $this->assertSame('@src/Chat.php ', $tab->inputBuf, 'the cold fallback — FileMentions unique-prefix — still completes');
     }
 
-    public function testANonGitRootNeverOpensThePopupAndLeavesTabToThePrefixPath(): void
+    public function testANonGitRootOpensThePopupOverTheWalkedListing(): void
     {
+        // CC4-REST (rank 43 era, 2026-12-11): this pinned the opposite —
+        // popup shut, Tab to the prefix path — while a non-git root listed
+        // nothing. The bounded WorkspaceWalk fallback now stands in for
+        // git's listing, so the popup shows and Tab accepts a real row.
         $stray = $this->w2bRoot . '-stray';
         mkdir($stray, 0777, true);
         file_put_contents($stray . '/loose.txt', '');
         $chat = (new Chat(inputBuf: '@loose', backend: new EchoBackend(), projectRoot: $stray))->withSize(100, 30);
 
-        $this->assertFalse($chat->mentionPopupOpen());
+        $this->assertTrue($chat->mentionPopupOpen(), 'the walked listing feeds the popup on a non-git root');
+        $this->assertSame(['loose.txt'], array_column($chat->mentionPopupRows(), 'path'));
         $this->assertTrue($chat->mentionOwnsTab(), 'Tab is still the mention key');
 
         [$tab] = $chat->update(new KeyMsg(KeyType::Tab));
-        $this->assertSame('@loose.txt ', $tab->inputBuf, 'prefix completion works with no index at all');
+        $this->assertSame('@loose.txt ', $tab->inputBuf, 'Tab accepts the top row just as on a git root');
 
+        WorkspaceWalk::forget($stray);
         exec('rm -rf ' . escapeshellarg($stray) . ' 2>&1');
     }
 

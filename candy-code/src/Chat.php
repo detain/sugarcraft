@@ -17879,9 +17879,10 @@ final class Chat implements Model
     /**
      * The popup's rows for the mention token under the caret, best match
      * first ({@see MentionIndex::rank()}). Empty for a `$skill` token — those
-     * keep their prefix-only completion — and on a non-git root, where the
-     * cold-index fallback ({@see FileMentions::complete()} via Tab) stays the
-     * whole feature.
+     * keep their prefix-only completion. A non-git root ranks through the
+     * walked fallback listing (CC4-REST, 2026-12-11); the live-read fallback
+     * ({@see FileMentions::complete()} via Tab) stays for mid-turn writes,
+     * not the whole feature.
      *
      * GAP-AGT-20: once the token has passed `@agent:` the rows are the
      * session's roster names, not files — the same manager `Task` and

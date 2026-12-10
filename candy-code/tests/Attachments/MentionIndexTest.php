@@ -133,15 +133,23 @@ final class MentionIndexTest extends TestCase
         $this->assertSame([], $rows[0]['indices'], 'nothing is highlighted when nothing was typed');
     }
 
-    public function testANonGitRootListsNothing(): void
+    public function testANonGitRootListsTheWalkedListing(): void
     {
+        // CC4-REST (2026-12-11): this pinned the OLD polarity — a non-git
+        // root listed nothing and the popup stayed closed. The bounded
+        // WorkspaceWalk listing now stands in; the walk's dotfile skip and
+        // the shared sort-and-cap tail are the contract pinned here.
         $stray = $this->root . '-stray';
-        mkdir($stray, 0777, true);
+        mkdir($stray . ('/sub'), 0777, true);
         file_put_contents($stray . ('/loose.txt'), '');
+        file_put_contents($stray . ('/sub/deep.txt'), '');
+        file_put_contents($stray . ('/.hidden.txt'), '');
 
-        $this->assertSame([], MentionIndex::files($stray));
-        $this->assertSame([], MentionIndex::rank('loose', $stray));
+        // Sorted root-relative regular files, dotfile excluded.
+        $this->assertSame(['loose.txt', 'sub/deep.txt'], MentionIndex::files($stray));
+        $this->assertSame(['loose.txt'], array_column(MentionIndex::rank('loose', $stray), 'path'));
 
+        \SugarCraft\Code\Attachments\WorkspaceWalk::forget($stray);
         exec('rm -rf ' . escapeshellarg($stray) . ' 2>&1');
     }
 

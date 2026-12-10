@@ -29,8 +29,12 @@ use SugarCraft\Fuzzy\ScoringProfile;
  * {@see FileMentions::complete()} is NOT memoized at all, so it remains the
  * cold-index fallback — a brand-new file it can see through a live directory
  * read is completable by Tab the moment it exists, even mid-turn while the
- * popup does not yet list it. A non-git root lists nothing at all: the popup
- * stays closed and only prefix completion applies.
+ * popup does not yet list it. A non-git root lists the bounded
+ * {@see WorkspaceWalk} walk instead of nothing (CC4-REST, 2026-12-11):
+ * root-relative regular files, dotfiles skipped, arriving through the same
+ * sort-and-cap tail the git listing uses — so the popup works outside git
+ * too, with the 20,000-entry walk ceiling governing before
+ * {@see self::MAX_INDEXED_FILES} can.
  *
  * Ranking is the already-depended sugar-fuzzy Smith-Waterman matcher, with
  * the basename scored FIRST and the full path second: typing `@in` floats
@@ -596,8 +600,10 @@ final class MentionIndex
      * the memo above is what makes it once). What the SAME cold query may NOT
      * pay any more is an unbounded matcher walk over the listing: the screen
      * and the per-query match budget above cap it, and each memo entry is
-     * bounded too (TUI-1, round 2). A root that git REFUSES is not an error:
-     * the listing comes back empty and the popup shows nothing.
+     * bounded too (TUI-1, round 2). A root that git REFUSES is not an error
+     * either (CC4-REST, 2026-12-11): the bounded {@see WorkspaceWalk} listing
+     * stands in, and the popup shows what the walk can reach — regular files,
+     * dotfiles skipped, the walk's own 20,000-entry ceiling first.
      *
      * @return list<string>
      */
@@ -607,15 +613,20 @@ final class MentionIndex
             ->withInheritedGitEnv()
             ->withTimeout(GitRunner::DEFAULT_TIMEOUT_SECONDS)
             ->run('ls-files', '-z', '--cached', '--others', '--exclude-standard');
-        if (!$listing['ok']) {
-            // Not a git root (or git refused): the popup has nothing to show.
-            return [];
+        if ($listing['ok']) {
+            $paths = array_filter(
+                explode("\0", $listing['stdout']),
+                static fn(string $path): bool => $path !== '',
+            );
+        } else {
+            // Not a git root (or git refused): the bounded walk stands in
+            // (CC4-REST rank 43 era, 2026-12-11) — root-relative regular
+            // files, dotfiles skipped — and the SAME tail below gives it the
+            // listing order discipline rank()'s head and tie-break lean on.
+            $paths = WorkspaceWalk::listing($rootReal, false);
         }
 
-        $paths = array_values(array_unique(array_filter(
-            explode("\0", $listing['stdout']),
-            static fn(string $path): bool => $path !== '',
-        )));
+        $paths = array_values(array_unique($paths));
         sort($paths, SORT_STRING);
 
         return array_slice($paths, 0, self::MAX_INDEXED_FILES);
