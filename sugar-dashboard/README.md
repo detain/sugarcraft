@@ -18,7 +18,7 @@ composer require sugarcraft/sugar-dashboard
 | `Foundation\` | Pure interfaces + low-level primitives (Item, Sizer, Style, Theme, Color, Rect, Drawable, Buffer, Cell) |
 | `Layout\` | Layout primitives (Stack, VStack, HStack, ZStack, FlexLayout, GridLayout, Frame, Panel, Split, Spacer, Window, etc.) |
 | `Components\` | UI components (Modal, Select, Toast, Tabs, StatusBar, Form, Feedback, Nav, Card, Calendar, Tree, Table, etc.) |
-| `Plot\` | Charts and plotting (Chart, Sparkline, Gauge, Donut, Heatmap, RadarChart, Graph, etc. — the tree/diagram family TreeViz, Sankey, Sunburst, Treemap, Network, MindMap, OrgChart, ClassDiagram, Flowchart, StateMachine, Dendrogram lives in `Components\Tree\`, not here) |
+| `Plot\` | Deprecated compatibility shims only — the chart/plot family lives in `sugar-charts` (`SugarCraft\Charts\Plot\...`, P3-11 fusion 2026-12-09); see the Plot section below |
 | `Module\` | Module interface + base implementations |
 | `Registry\` | Registry pattern for modules |
 | `Plugin\` | Plugin system with JSON protocol |
@@ -41,6 +41,7 @@ composer require sugarcraft/sugar-dashboard
 | `Sizer` | An Item that knows its own dimensions (extends Item) | `setSize(int $width, int $height): Sizer`, `render(): string` |
 | `SizedItem` | A `Sizer` that can also report its intrinsic (unconstrained) size — the measurement contract every layout container in the library uses to size its children (extends `Sizer`) | `innerSize(): array` |
 | `Drawable` | Universal draw contract with rect/setRect/draw | `rect(): Rect`, `setRect(Rect): void`, `draw(Buffer): void` |
+| `Measurable` | A box whose natural (chrome-inclusive) extent can be measured without first being allocated. | |
 
 ### Low-Level Primitives
 
@@ -89,6 +90,10 @@ composer require sugarcraft/sugar-dashboard
 | `ZStack` | Layered stack (items on top of each other) | `new(...items)`, `left(...items)`, `right(...items)`, `top(...items)`, `bottom(...items)` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/zstack.gif) |
 | `Stack` | Vertical column of children with configurable spacing | `new(...items)`, `spaced(int, ...items)` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/stack.gif) |
 | `Split` | Two-pane split (horizontal or vertical) with ratio control and optional dividers | `new(...items)`, `horizontal()`, `vertical()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/split.gif) |
+| `Center` | A centered content layout component. | | |
+| `GridItem` | Represents an item positioned in a GridLayout. | | |
+| `Layout` | Advanced layout algorithm for arranging multiple items. | | |
+| `StackLayout` | A stack layout that arranges items in a stack (vertical by default). | | |
 
 ### Border & Frame Components
 
@@ -125,6 +130,21 @@ feed, `Components\GridTable`, is documented in the Components section).
 | `Boxer` | Tree-based layout engine (bubbleboxer pattern): nested horizontal/vertical `Node` splits addressed by dotted string path (e.g. `0.1.2`); items live beside the tree, so editing a leaf never rebuilds the layout tree | `leaf(address, Item)`, `tree(Node, modelMap)`, `horizontal(...nodes)`, `vertical(...nodes)`, `editLeaf(address, callable)`, `setSize()`, `render()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/boxer-demo.gif) |
 | `RatioGrid` | Grid whose rows/columns are sized by ratio (termui grid pattern); cells placed by `(row, col)` coordinate, `NewColRow` carries the generated guides | `new(columns, rows)`, `withCell(row, col, GridItem)`, `setSize()`, `render()`, `innerSize()` |
 | `FocusManager` | Persistence wrapper over sugar-focus's `FocusRing` for a layout hierarchy: the ring owns the ordered focusable ids and wrap-around Tab/Shift-Tab traversal; `persistState()`/`restoreState()` park the focused id through a `State\Persistence` file so focus survives panel swaps and reloads | `register(id)`, `unregister(id)`, `focus(id)`, `blur(id)`, `isFocused(id)`, `focusedId()`, `focusNext()`, `focusPrevious()`, `persistState(persistence, path)`, `restoreState(persistence, path)` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/focus.gif) |
+| `Boxer\Node` | A node in the boxer layout tree. | |
+| `Boxer\NotFoundError` | Error thrown when a leaf address is not found in the model map. | |
+| `Boxer\PlaceholderItem` | Blank stand-in content for a declared leaf that no one has edited yet. | |
+| `Boxer\SizeError` | Error thrown when there is not enough space for nodes in the layout tree. | |
+| `RatioGrid\GridItem` | A grid item with ratio-based sizing. | |
+| `RatioGrid\NewColRow` | Represents a new column or row in a ratio grid. | |
+| `Support\PersistState` | Shared collapsed-address persistence for the layout engines. | |
+| `Tile\BaseTile` | Base tile implementation. | |
+| `Tile\ConstraintKind` | ConstraintKind identifies which constraint type is active. Mirrors tealeaves tealayout_constraint.go constraintKind. | |
+| `Tile\Dimension` | Dimension represents a width/height pair. Mirrors tealeaves SizeHint.Min/SizeHint.Desired type. | |
+| `Tile\Direction` | Direction for tile layout arrangement. | |
+| `Tile\Size` | Size constraints for a tile. | |
+| `Tile\SizeHinter` | SizeHinter is implemented by widgets that can report their size preferences given available space. The layout engine calls sizeHint during resolution for Fit-constrained and minSizeFit children. | |
+| `Tile\ThemedTile` | A tile that knows how to re-theme itself, preserving its own type. | |
+| `Tile\Tile` | A tile in a tile layout. | |
 
 ### Layout\Grid (StackedGrid Option Parts)
 
@@ -139,40 +159,86 @@ its `Layout\Grid\` option value parts.
 
 ---
 
-## Plot Namespace (Charts & Visualization)
+## Plot Namespace (deprecated compatibility shims)
 
-### Chart Components
+The Plot family was absorbed by `sugar-charts` (P3-11, 2026-12-09). What remains here is a
+compatibility shim surface only: every `SugarCraft\Dashboard\Plot\...` name still resolves via
+`class_alias`, so existing `use` lines keep working unchanged; new code names the canonical
+`SugarCraft\Charts\Plot\...` class (full tables below). The shims are scheduled for removal at 2.0.
+
+### Still-exported shims
+
+| Type (as `use SugarCraft\Dashboard\...`) | Description | Key methods | GIF |
+| --- | --- | --- | --- |
+| `Plot` | Line/scatter chart with braille plotting | `new(data, width, height)`, `withData()`, `withMode()`, `withColor()`, `withHorizontalScale()`, `withShowAxes()` | |
+| `Plot\Gradient101` | btop `Theme::generateGradients`: expand ≥2 stops into a 101-entry ramp (index = percent) with btop's truncating integer law | `expand(list<Color>): list<Color>` |
+| `Foundation\NetAutoScale` | btop net-graph ceiling hysteresis (grow/shrink only after 5 sustained samples) | `new(sync)`, `offer(down, up)`, `downloadMax()`, `uploadMax()`, `maxFor()`, `counters()`, `forceRescale()` |
+| `Foundation\GradientStore` | Named 101-entry ramps — `at('cpu', 73)` is btop `Theme::g("cpu")[73]` | `new()`, `fromStops()`, `ramp()`, `withGradient()`, `at()`, `gradient()`, `has()`, `names()` |
+| `Plot\DistanceFade` | btop proc-list distance fade (text dims, metrics blend to grey away from the selection; value redundancy aid — see **Value redundancy** above) | `ramp()`, `distance()`, `fadeIndex()`, `fadeColor()`, `metricPosition()`, `metricColor()`, `flatMetricColor()`, `metricValues()` |
+| `RingBuffer` | Indexed ring buffer for time-series data. | | |
+
+## Chart & graph types — canonical homes in sugar-charts
+
+Every type below is declared in `sugar-charts` under `SugarCraft\Charts\...`; the
+`SugarCraft\Dashboard\...` spelling resolves to the same class through the shims above
+(post P3-11 fusion, 2026-12-10).
+
+### Chart, gauge & sparkline types
 
 | Type | Description | Key Methods/Factories | GIF |
 |------|-------------|----------------------|-----|
-| `Plot` | Line/scatter chart with braille plotting | `new(data, width, height)`, `withData()`, `withMode()`, `withColor()`, `withHorizontalScale()`, `withShowAxes()` | |
-| `Chart` | Bar/line chart with axes, labels, grid | `new(dataPoints, type)`, `withDataPoints()`, `withType()`, `withColor()`, `withGrid()`, `withShowValues()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/chart.gif) |
-| `AreaChart` | Area chart for time series data | `new(series)`, `withShowGrid()`, `withShowLegend()`, `withMaxValue()`, `withStacked()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/area-chart.gif) |
-| `Area` | Stacked area chart with gradient fills | `new(dataPoints)`, `sample(int)`, `withDataPoints()`, `withStacked()`, `withShowLegend()` | |
-| `AreaPoint` | Area chart data point: `label: string`, `value: float`, `y0: float|null` | | |
-| `Bar` | Horizontal status bar with colors | `new(string)`, `withContent()`, `withForeground()`, `withBackground()`, `withAlign()`, `withBorders()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/bar.gif) |
-| `CandlestickChart` | Financial candlestick chart | `new()`, `withCandle()`, `addCandle()`, `withShowGrid()`, `withShowVolume()` | |
-| `Candlestick` | Single OHLC candlestick: `label`, `open`, `high`, `low`, `close` | `bullish()`, `bearish()`, `isBullish()` | |
-| `Donut` | Donut chart with proportional segments | `new(data)`, `mocha(data)`, `withSize()`, `withCenterLabel()`, `withShowPercentage()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/donut.gif) |
-| `Gauge` | Horizontal progress bar / gauge | `new(float $ratio)`, `withWidth()`, `withFilledColor()`, `withEmptyColor()`, `withPercentage()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/gauge.gif) |
-| `GaugeChart` | Circular gauge chart | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/gauge-chart.gif) |
-| `GaugeCircle` | Circular gauge face for a bounded value | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/gauge-circle.gif) |
-| `HeatMapChart` | 2D heatmap with color gradient | `new(data)`, `sample()`, `withRowLabels()`, `withColumnLabels()`, `withLowColor()`, `withHighColor()` | |
-| `Heatmap` | Heat map visualization with legend | `new(data)`, `sample()`, `withLegend()`, `withValues()`, `withLowColor()`, `withHighColor()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/heatmap.gif) |
-| `RadarChart` | Radar/spider chart for multi-axis data | `new(labels, series)`, `withSize()`, `withGridLines()`, `withShowLabels()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/radar-chart.gif) |
-| `Sparkline` | Inline sparkline chart (ring buffer) | `new(int $width = 40)` with data via `push()`/`pushAll()` (no ctor data), `withWidth()`, `withHeight()`, `withDataPoints()`, `withFill()`, `withDimEdge()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/sparkline.gif) |
-| `SparklineBar` | Bar-style sparkline | `new(array $data)`, `withData()`, `withWidth()`, `withHeight()`, `withShowValues()` (default **on** — pass `false` to opt out), `withColor()`, `withMaxColor()`, `withMinColor()`, `withBarGaps()`, `withSeparator()`, `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/sparkline-bar.gif) |
-| `SparklineArea` | Area-style sparkline | `new(array $data)`, `withData()`, `withWidth()`, `withHeight()`, `withShowLine()`, `withShowFill()`, `withLineColor()`, `withFillColor()`, `withMaxColor()`, `withMinColor()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/sparkline-area.gif) |
-| `SparkArea` | Spark area chart | `new(array $values)`, `withHeight()`, `withColor()`, `withShowMinMax()`, `withGradient()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/spark-area.gif) |
-| `FunnelChart` | Conversion funnel: tapering stage bars with per-stage values and percentages | `new(array $stages)`, `withHorizontal()`, `withShowValues()` (default **on** — pass `false` to opt out), `withShowPercentages()` (default **on** — pass `false` to opt out), `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/funnel-chart.gif) |
-| `Funnel` | Funnel visualization component | | |
-| `Meter` | Meter/gauge component | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/meter.gif) |
-| `OHLC` | Open-High-Low-Close data | | |
-| `OHLCPoint` | OHLC data point | | |
-| `Waterfall` | Waterfall chart | | |
-| `WaterfallItem` | Waterfall bar item | | |
-| `Progress` | Progress indicator | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/progress.gif) |
-| `ProgressRing` | Circular progress indicator | `new(float $ratio)`, `withRadius()`, `withPercentage()` (the `N%` label is **on** by default — pass `false` to opt out), `withRatio()`, `withFilledColor()`, `withEmptyColor()`, `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/progress-ring.gif) |
+| `SugarCraft\Charts\Plot\Chart\Chart` | Bar/line chart with axes, labels, grid | `new(dataPoints, type)`, `withDataPoints()`, `withType()`, `withColor()`, `withGrid()`, `withShowValues()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/chart.gif) |
+| `SugarCraft\Charts\Plot\Chart\AreaChart` | Area chart for time series data | `new(series)`, `withShowGrid()`, `withShowLegend()`, `withMaxValue()`, `withStacked()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/area-chart.gif) |
+| `SugarCraft\Charts\Plot\Chart\Area` | Stacked area chart with gradient fills | `new(dataPoints)`, `sample(int)`, `withDataPoints()`, `withStacked()`, `withShowLegend()` | |
+| `SugarCraft\Charts\Plot\Chart\AreaPoint` | Area chart data point: `label: string`, `value: float`, `y0: float|null` | | |
+| `SugarCraft\Charts\Plot\Chart\Bar` | Horizontal status bar with colors | `new(string)`, `withContent()`, `withForeground()`, `withBackground()`, `withAlign()`, `withBorders()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/bar.gif) |
+| `SugarCraft\Charts\Plot\Chart\CandlestickChart` | Financial candlestick chart | `new()`, `withCandle()`, `addCandle()`, `withShowGrid()`, `withShowVolume()` | |
+| `SugarCraft\Charts\Plot\Chart\Candlestick` | Single OHLC candlestick: `label`, `open`, `high`, `low`, `close` | `bullish()`, `bearish()`, `isBullish()` | |
+| `SugarCraft\Charts\Plot\Chart\Donut` | Donut chart with proportional segments | `new(data)`, `mocha(data)`, `withSize()`, `withCenterLabel()`, `withShowPercentage()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/donut.gif) |
+| `SugarCraft\Charts\Plot\Chart\Gauge` | Horizontal progress bar / gauge | `new(float $ratio)`, `withWidth()`, `withFilledColor()`, `withEmptyColor()`, `withPercentage()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/gauge.gif) |
+| `SugarCraft\Charts\Plot\Chart\GaugeChart` | Circular gauge chart | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/gauge-chart.gif) |
+| `SugarCraft\Charts\Plot\Chart\GaugeCircle` | Circular gauge face for a bounded value | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/gauge-circle.gif) |
+| `SugarCraft\Charts\Plot\Chart\HeatMapChart` | 2D heatmap with color gradient | `new(data)`, `sample()`, `withRowLabels()`, `withColumnLabels()`, `withLowColor()`, `withHighColor()` | |
+| `SugarCraft\Charts\Plot\Chart\Heatmap` | Heat map visualization with legend | `new(data)`, `sample()`, `withLegend()`, `withValues()`, `withLowColor()`, `withHighColor()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/heatmap.gif) |
+| `SugarCraft\Charts\Plot\Chart\RadarChart` | Radar/spider chart for multi-axis data | `new(labels, series)`, `withSize()`, `withGridLines()`, `withShowLabels()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/radar-chart.gif) |
+| `SugarCraft\Charts\Plot\Chart\Sparkline` | Inline sparkline chart (ring buffer) | `new(int $width = 40)` with data via `push()`/`pushAll()` (no ctor data), `withWidth()`, `withHeight()`, `withDataPoints()`, `withFill()`, `withDimEdge()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/sparkline.gif) |
+| `SugarCraft\Charts\Plot\Chart\SparklineBar` | Bar-style sparkline | `new(array $data)`, `withData()`, `withWidth()`, `withHeight()`, `withShowValues()` (default **on** — pass `false` to opt out), `withColor()`, `withMaxColor()`, `withMinColor()`, `withBarGaps()`, `withSeparator()`, `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/sparkline-bar.gif) |
+| `SugarCraft\Charts\Plot\Chart\SparklineArea` | Area-style sparkline | `new(array $data)`, `withData()`, `withWidth()`, `withHeight()`, `withShowLine()`, `withShowFill()`, `withLineColor()`, `withFillColor()`, `withMaxColor()`, `withMinColor()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/sparkline-area.gif) |
+| `SugarCraft\Charts\Plot\Chart\SparkArea` | Spark area chart | `new(array $values)`, `withHeight()`, `withColor()`, `withShowMinMax()`, `withGradient()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/spark-area.gif) |
+| `SugarCraft\Charts\Plot\Chart\FunnelChart` | Conversion funnel: tapering stage bars with per-stage values and percentages | `new(array $stages)`, `withHorizontal()`, `withShowValues()` (default **on** — pass `false` to opt out), `withShowPercentages()` (default **on** — pass `false` to opt out), `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/funnel-chart.gif) |
+| `SugarCraft\Charts\Plot\Chart\Funnel` | Funnel visualization component | | |
+| `SugarCraft\Charts\Plot\Chart\Meter` | Analog meter — now with btop's one-row position-colored `■` bar (value redundancy aid — see **Value redundancy** above) | `withGradient(stops, positionWise)`, `withGlyph()`, `withInvert()`, `withMeterBg()`, `memoStats()`, `resetMemo()` |
+| `SugarCraft\Charts\Plot\Chart\OHLC` | Open-High-Low-Close data | | |
+| `SugarCraft\Charts\Plot\Chart\OHLCPoint` | OHLC data point | | |
+| `SugarCraft\Charts\Plot\Chart\Waterfall` | Waterfall chart | | |
+| `SugarCraft\Charts\Plot\Chart\WaterfallItem` | Waterfall bar item | | |
+| `SugarCraft\Charts\Plot\Chart\Progress` | Progress indicator | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/progress.gif) |
+| `SugarCraft\Charts\Plot\Chart\ProgressRing` | Circular progress indicator | `new(float $ratio)`, `withRadius()`, `withPercentage()` (the `N%` label is **on** by default — pass `false` to opt out), `withRatio()`, `withFilledColor()`, `withEmptyColor()`, `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/progress-ring.gif) |
+| `SugarCraft\Charts\Plot\Chart\Bubble` | Bubble chart | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/bubble.gif) |
+| `SugarCraft\Charts\Plot\Chart\BubblePoint` | Bubble chart point | | |
+| `SugarCraft\Charts\Plot\Chart\WordCloud` | Weighted words placed by importance (`{word, weight}` shapes) | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/word-cloud.gif) |
+| `SugarCraft\Charts\Plot\Chart\DotMatrix` | Dot matrix display | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/dot-matrix.gif) |
+| `SugarCraft\Charts\Plot\Chart\Partition` | Partition chart | | |
+| `SugarCraft\Charts\Plot\Chart\PartitionSegment` | Partition segment | | |
+
+### Graph & network types
+
+| Type | Description | Key Methods/Factories | GIF |
+|------|-------------|----------------------|-----|
+| `SugarCraft\Charts\Plot\Graph\Graph` | Generic two-axis chart: colors, axis labels and grid, legend, point highlighting | | |
+| `SugarCraft\Charts\Plot\Canvas\Canvas` | Drawing canvas | | |
+
+### btop-derived graph & process-row types
+
+| Type | Description | Key Methods/Factories |
+|------|-------------|----------------------|
+| `SugarCraft\Charts\Plot\Braille\BrailleCanvas` | Dot canvas — now with an optional value→color ramp | `withGradient(stops, ?scale)`, `withValue()`, `withoutGradient()`, `gradient()`, `value()` |
+| `SugarCraft\Charts\Plot\Braille\DualSampleGraph` | btop `Draw::Graph`: two adjacent samples quantized into one glyph; braille / block / block2 / tty families | `new(width, height, family, invert, noZero, maxValue, offset)`, `push()`, `withData()`, `withGradient()`, `withUnderlay()`, `underlay()`, `render()` |
+| `SugarCraft\Charts\Plot\ProcRow\ProcRowComposer` | One btop process-list row: pid, name, cmd, threads, user, mem, 5×1 cpu graph on graph_bg, cpu% | `new(width)` (box inner width), `row(ProcRow, row, selected, selectMax, ?graph, followed)`, `withColumns()`, `withPalette()`, `withProcColors()`, `withProcGradient()`, `withFamily()` |
+| `SugarCraft\Charts\Plot\ProcRow\ProcRow` | Process DTO (pid, name, cmd, threads, user, cpu, memPercent, ?memLabel) | `new(...)` |
+| `SugarCraft\Charts\Plot\ProcRow\ProcColumns` | btop column widths | `btop(boxWidth, cpuGraphs)`, `new(prog, cmd, threads, user, cpuGraphs)`, `width()` |
+| `SugarCraft\Charts\Plot\ProcRow\ProcRowPalette` | Theme slots + the `proc` / `proc_color` / `process` ramps | `btop()`, `new(...)`, `withRamps()`, `withSelected()`, `withFollowed()` |
+| `SugarCraft\Charts\Plot\ProcRow\ProcGraphTracker` | Per-pid mini-graph lifecycle: a graph is created when a pid is first seen busy (cpu > 0), dropped after 10 consecutive samples below `IDLE_THRESHOLD` (0.1) | `new(width, family)`, `observe(pid, cpu)`, `retain(pids)`, `graph(pid)`, `sample(cpu)` |
 
 #### Value redundancy (color-vision aids)
 
@@ -194,41 +260,11 @@ shape, so the panels stay readable in a color-blind terminal:
   `Plot\Braille\BrailleCanvas::withGradient()` — the color follows the
   sample value; the glyph geometry always carries it on its own.
 
-### Graph & Network Visualization
-
-| Type | Description | Key Methods/Factories | GIF |
-|------|-------------|----------------------|-----|
-| `Graph` | Generic two-axis chart: colors, axis labels and grid, legend, point highlighting | | |
-| `Bubble` | Bubble chart | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/bubble.gif) |
-| `BubblePoint` | Bubble chart point | | |
-| `WordCloud` | Weighted words placed by importance (`{word, weight}` shapes) | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/word-cloud.gif) |
-| `DotMatrix` | Dot matrix display | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/dot-matrix.gif) |
-| `Partition` | Partition chart | | |
-| `PartitionSegment` | Partition segment | | |
-| `Canvas` | Drawing canvas | | |
-
-### btop-derived graphs, meters & process rows
-
 Ported from [aristocratos/btop](https://github.com/aristocratos/btop) for
 [candy-top](https://github.com/detain/sugarcraft/tree/master/candy-top);
 every class is a standalone immutable value object, and the integer
 color/quantization laws are byte-faithful to btop (several are pinned
 against oracle fixtures generated from btop's own C++).
-
-| Type | Description | Key Methods/Factories |
-|------|-------------|----------------------|
-| `Plot\Gradient101` | btop `Theme::generateGradients`: expand ≥2 stops into a 101-entry ramp (index = percent) with btop's truncating integer law | `expand(list<Color>): list<Color>` |
-| `Plot\Braille\BrailleCanvas` | Dot canvas — now with an optional value→color ramp | `withGradient(stops, ?scale)`, `withValue()`, `withoutGradient()`, `gradient()`, `value()` |
-| `Plot\Braille\DualSampleGraph` | btop `Draw::Graph`: two adjacent samples quantized into one glyph; braille / block / block2 / tty families | `new(width, height, family, invert, noZero, maxValue, offset)`, `push()`, `withData()`, `withGradient()`, `withUnderlay()`, `underlay()`, `render()` |
-| `Plot\Chart\Meter` | Analog meter — now with btop's one-row position-colored `■` bar (value redundancy aid — see **Value redundancy** above) | `withGradient(stops, positionWise)`, `withGlyph()`, `withInvert()`, `withMeterBg()`, `memoStats()`, `resetMemo()` |
-| `Foundation\NetAutoScale` | btop net-graph ceiling hysteresis (grow/shrink only after 5 sustained samples) | `new(sync)`, `offer(down, up)`, `downloadMax()`, `uploadMax()`, `maxFor()`, `counters()`, `forceRescale()` |
-| `Foundation\GradientStore` | Named 101-entry ramps — `at('cpu', 73)` is btop `Theme::g("cpu")[73]` | `new()`, `fromStops()`, `ramp()`, `withGradient()`, `at()`, `gradient()`, `has()`, `names()` |
-| `Plot\DistanceFade` | btop proc-list distance fade (text dims, metrics blend to grey away from the selection; value redundancy aid — see **Value redundancy** above) | `ramp()`, `distance()`, `fadeIndex()`, `fadeColor()`, `metricPosition()`, `metricColor()`, `flatMetricColor()`, `metricValues()` |
-| `Plot\ProcRow\ProcRowComposer` | One btop process-list row: pid, name, cmd, threads, user, mem, 5×1 cpu graph on graph_bg, cpu% | `new(width)` (box inner width), `row(ProcRow, row, selected, selectMax, ?graph, followed)`, `withColumns()`, `withPalette()`, `withProcColors()`, `withProcGradient()`, `withFamily()` |
-| `Plot\ProcRow\ProcRow` | Process DTO (pid, name, cmd, threads, user, cpu, memPercent, ?memLabel) | `new(...)` |
-| `Plot\ProcRow\ProcColumns` | btop column widths | `btop(boxWidth, cpuGraphs)`, `new(prog, cmd, threads, user, cpuGraphs)`, `width()` |
-| `Plot\ProcRow\ProcRowPalette` | Theme slots + the `proc` / `proc_color` / `process` ramps | `btop()`, `new(...)`, `withRamps()`, `withSelected()`, `withFollowed()` |
-| `Plot\ProcRow\ProcGraphTracker` | Per-pid mini-graph lifecycle: a graph is created when a pid is first seen busy (cpu > 0), dropped after 10 consecutive samples below `IDLE_THRESHOLD` (0.1) | `new(width, family)`, `observe(pid, cpu)`, `retain(pids)`, `graph(pid)`, `sample(cpu)` |
 
 Run `php examples/dual-sample-graph.php` for all four graph families,
 an inverted graph, the underlay mini-graph and position-mode meters.
@@ -495,6 +531,9 @@ itself; everything else in the directory is its value part.
 | `CommandPalette` | Command palette | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/command-palette.gif) |
 | `Cursor` | Terminal cursor | | |
 | `Rating` | Star rating display | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/rating.gif) |
+| `CursorState` | Cursor blinking states. | | |
+| `PaletteContainsMatcher` | Plain case-insensitive CONTAINS ranker — the dashboard palette's documented filter semantics (P3-12 Leg-2), expressed as the canonical {@see FuzzyMatcher} contract so {@see \SugarCraft\QuickPick\QuickPick} can drive the candidate walk. | | |
+| `PaletteItem` | Bridges one dashboard palette command onto the sugar-quickpick item contract: {@see value()} carries the matchable label, {@see number()} the 1-based corpus ordinal, and {@see command()} the full command array so the palette can hand its caller back exactly what {@see CommandPalette::withCommands()} was given. | | |
 
 ### Components\Select (Choice Inputs)
 
@@ -509,6 +548,9 @@ in the same namespace are its value parts.
 | `Dropdown` | Dropdown menu | | |
 | `DatePicker` | Date picker | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/date-picker.gif) |
 | `ColorPicker` | Color picker | | |
+| `AutoPositionHelper` | Determines optimal overlay position based on available space. Mirrors teafields position.go auto-positioning logic. | | |
+| `Option` | Represents a single option in a select dropdown. | | |
+| `OverlayPosition` | Positioning options for overlay components like dropdowns, tooltips, and modals. | | |
 
 ---
 
@@ -549,6 +591,12 @@ in the same namespace are its value parts.
 | `Wizard` | Multi-step wizard | | |
 | `WizardStep` | Wizard step | | |
 | `Popover` | Popover content | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/popover.gif) |
+| `Msg\AnsweredDeleteMsg` | Represents a delete action on an item (used by ListModal, MultiselectModal). | | |
+| `Msg\AnsweredEditMsg` | Represents an edit action on an item (used by ListModal, MultiselectModal). | | |
+| `Msg\AnsweredNoMsg` | Represents a negative answer (No / Cancel). | | |
+| `Msg\AnsweredYesMsg` | Represents an affirmative answer (OK / Yes / Confirm). | | |
+| `Msg\ClosedMsg` | Represents the modal being closed (cancelled). | | |
+| `Msg\Msg` | Base class for modal message types (TEA-style). | | |
 
 > **Modal message protocol.** `Components\Modal\Msg\` defines the TEA-style answer types a modal interaction produces: `AnsweredYesMsg`, `AnsweredNoMsg`, `AnsweredEditMsg`, `AnsweredDeleteMsg` and `ClosedMsg`, each a `final readonly` class extending a shared abstract readonly `Msg` base so a host can pattern-match the whole family in one `match` arm. The bundled dialogs are renderable `Item`s — turning key presses into these messages is the host program's seam; the library ships the vocabulary, not the dispatcher.
 
@@ -567,6 +615,8 @@ in the same namespace are its value parts.
 | `Ladder` | Ladder diagram | | |
 | `Sequence` | Sequence diagram | | |
 | `Scrollbar` | Custom scrollbar | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/scrollbar.gif) |
+| `SequenceMessage` | A message sent between participants in a sequence diagram. | | |
+| `SequenceParticipant` | A participant (object/actor) in a sequence diagram. | | |
 
 ### Components\Tabs (Tabbed Views)
 
@@ -582,6 +632,8 @@ in the same namespace are its value parts.
 |------|-------------|----------------------|-----|
 | `StatusBar` | Status bar with left/center/right zones | `new()`, `withLeft()`, `withCenter()`, `withRight()`, `withSegments()`, `withForeground()`, `withBackground()`, `withBorders()` | |
 | `StatusIndicator` | Status indicator dot | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/status-indicator.gif) |
+| `MenuItem` | A menu item for use in status bar menus. | | |
+| `SeparatorKind` | Separator kinds for status bar menus. | | |
 
 ---
 
@@ -623,6 +675,12 @@ in the same namespace are its value parts.
 | `Markdown` | Markdown rendering | | |
 | `Highlight` | Syntax highlighted code | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/highlight.gif) |
 | `Diff` | Diff view | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/diff.gif) |
+| `ActivityEvent` | An event in an activity feed. | | |
+| `DefinitionList` | A definition list: aligned `label : value` rows with a placeholder for missing values. | | |
+| `MetricCard` | A metric card for the metrics grid. | | |
+| `MetricTrend` | Trend direction for metrics. | | |
+| `Tag` | A tag / chip component for displaying labels and metadata. | | |
+| `Transformer` | Text case transformation component. | | |
 
 ### Components\Media (Media Components)
 
@@ -643,6 +701,9 @@ in the same namespace are its value parts.
 | `Marquee` | Scrolling marquee text | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/marquee.gif) |
 | `Shadow` | Drop shadow effect wrapping any Item | `new(Item)`, `withStyle()`, `withColor()`, `withOffset()`, `withHeavy()`, `withNoShadow()` | |
 | `Pictogram` | Pictogram display | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/pictogram.gif) |
+| `ControlsStyle` | Video player controls display mode. | | |
+| `PlaybackState` | Video playback state. | | |
+| `WaveformStyle` | Waveform visualization style. | | |
 
 ### Components\Calendar (Calendar & Date Components)
 
@@ -667,6 +728,11 @@ in the same namespace are its value parts.
 | `NProgress` | npm-style progress bar | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/nprogress.gif) |
 | `ProgressBar` | Progress bar | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/progress-bar.gif) |
 | `ProgressList` | List of progress items | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/progress-list.gif) |
+| `ConsoleEntry` | Declared in `src/Components/System/ConsoleEntry.php`. | | |
+| `ConsoleStream` | Declared in `src/Components/System/ConsoleStream.php`. | | |
+| `LogEntry` | A log entry with timestamp, level, and message. | | |
+| `LogLevel` | Log entry severity levels. | | |
+| `PromptStyle` | Terminal prompt styles. | | |
 
 ---
 
@@ -703,6 +769,28 @@ in the same namespace are its value parts.
 | `Timeline` | Timeline display | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/timeline.gif) |
 | `TimelineViz` | Chronological event track with grouped milestones | | |
 | `TimelineNode` | Node in timeline | | |
+| `ArrayTreeProvider` | Basic tree data provider implementation. | | |
+| `BranchPattern` | Branch line patterns. | | |
+| `BranchStyle` | Style options for tree branches. | | |
+| `ClassMember` | UML class member (attribute or method). | | |
+| `ClassRelation` | A relationship between classes. | | |
+| `ConnectionStyle` | Connection line styles for mind map branches. | | |
+| `DrilldownTree` | A drill-down tree view component. | | |
+| `EdgeStyle` | Declared in `src/Components/Tree/EdgeStyle.php`. | | |
+| `GanttTask` | A Gantt chart task with start time and duration. | | |
+| `MindMapDirection` | Layout direction for mind map branches. | | |
+| `MindMapNode` | A mind map node with optional children. | | |
+| `OrgChartNode` | An organizational chart node with optional reports. | | |
+| `OrgChartStyle` | Organizational chart layout style. | | |
+| `PertStatus` | Status of a PERT task. | | |
+| `PertTask` | A task node in a PERT chart. | | |
+| `SunburstSegment` | A segment in a Sunburst chart. | | |
+| `TimeScale` | Gantt chart time scale. | | |
+| `TimelineEvent` | An event in a timeline. | | |
+| `TreeProvider` | Interface for tree data providers. | | |
+| `TreeVizNode` | A node in a tree visualization. | | |
+| `UMLClass` | A UML class in a class diagram. | | |
+| `Visibility` | Visibility modifier for class members. | | |
 
 ### Components\Table (Table Components)
 
@@ -778,12 +866,14 @@ in the same namespace are its value parts.
 | `TickEpoch` | Focus-regain epoch counter |
 | `BoundedCommand` | One bounded child-process run: argv array (no shell interpolation), wall-clock deadline (default 5s), 1 MiB output ceiling, and a guaranteed TERM→KILL reap. The pump and the ladder are sugar-async's `ChildRun`. A Model update or tick must use `runAsync()`, which runs the child on the loop and settles on a promise; `run()` blocks the caller until the deadline and is for code outside the loop. `SETTLE_CEILING_SECONDS` is how long a started run can take to settle, and bounds how long a module may treat a command as in flight | `runAsync(LoopInterface $loop, array $argv, float $timeoutSeconds, int $maxOutputBytes): PromiseInterface` · `run(array $argv, float $timeoutSeconds, int $maxOutputBytes): array` |
 | `ProcAvailability` | Probe-once availability of Linux `/proc` pseudo-files — probe once, degrade quietly, show a visible 'n/a' sentinel on hosts without `/proc` instead of failing | `has(string $path): bool` |
+| `RunLaunch` | When one run's child was actually launched, as opposed to when its tick asked for it. A host may hold a Cmd for a while before running it, and the settle ceiling a module latches against must count from the launch, or a run that queued for longer than the ceiling is treated as stale while its child is alive. | |
 
 ## Registry Namespace (Module Registry)
 
 | Type | Description | Key Methods |
 |------|-------------|-------------|
 | `Registry` | Instance store for module constructors — the host owns one and passes it around; `register`/`get`/`has`/`list`/`reset` are instance methods, so two registries never share a namespace (the old class-level statics made `reset()` a global mutation with order-dependent callers). Auto-wraps `LegacyModule` via `LegacyModuleAdapter` |
+| `Constructor` | Type alias for module constructors. | |
 
 ## Plugin Namespace (Plugin System)
 
@@ -794,6 +884,8 @@ in the same namespace are its value parts.
 | `PluginSdk` | Plugin runner loop |
 | `ExternalModule` | Spawns a plugin binary as a `LegacyModule`; the host registers it through `Registry` which wraps it in `LegacyModuleAdapter` to meet the `Module` contract |
 | `Discovery` | Plugin discovery from filesystem |
+| `Verb` | The plugin wire vocabulary (sugar-dashboard-103). | |
+| `Wire` | Shared doctrine of the plugin wire: the printable-preview budget and the minSize validation/clamp ladder (sugar-dashboard-199 dedup). | |
 
 > **Plugin lifecycle (what a plugin author owes).** `ExternalModule` spawns the
 > binary with `proc_open` and speaks line-delimited JSON over stdin/stdout. Each
@@ -919,6 +1011,12 @@ All built-in modules extend `BaseModule` and use `withState()` for immutable sta
 | `Weather\WttrInClient` | wttr.in J1 JSON API client implementing `HttpClient` |
 | `Weather\HttpClient` | Interface for weather fetch — allows test doubles |
 | `Weather\WeatherSnapshot` | Readonly DTO: `tempC`, `condition`, `location`, `fetchedAt` |
+| `Generic\CommandOutputMsg` | The settled result of one run of a Generic module's command, delivered back to the module that started it. The command runs on the loop, so a tick never blocks on it; `$output` is the text view() shows (output, or the named failure). `$run` names the run that produced it: a hung run can settle after a newer one has started, and only the newest may clear the in-flight latch. |
+| `System\GpuSampleMsg` | The settled result of one nvidia-smi sample, delivered back to the System module that asked for it. The sample runs on the loop ({@see SystemModule}) so a hung driver cannot freeze a tick; this message carries its outcome home. |
+| `Weather\WeatherFailureMsg` | Carries a failed weather lookup back into update(). |
+| `Weather\WeatherParseFailure` | The bytes arrived but are not a wttr.in j1 document: invalid JSON or a shape the parser refuses. |
+| `Weather\WeatherResultMsg` | Async result of an off-loop weather fetch. |
+| `Weather\WeatherTransportFailure` | The network channel itself failed: the stream could not be opened, the reply was aborted, or it exceeded the size cap. |
 
 ---
 
