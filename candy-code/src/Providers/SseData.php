@@ -17,9 +17,12 @@ namespace SugarCraft\Code\Providers;
  * same stream - which never "showed" its finish frame or `[DONE]` - surfaced
  * as a premature-end error instead.
  *
- * ONE place for both providers that speak that wire (Sglang, Custom), so the
- * frame loop and the end-of-stream `[DONE]` residue check cannot disagree
- * about what a data line is.
+ * ONE place for every wire that carries JSON on `data:` lines - the
+ * OpenAI-compat loops (Sglang, Custom) and, since cc-3 (2026-12-12), the
+ * Anthropic Messages wire seat shared by Anthropic, Vertex and Gemini - so a
+ * frame loop and an end-of-stream `[DONE]` residue check cannot disagree
+ * about what a data line is, and the spec's optional space after the colon
+ * is honoured identically on all of them.
  */
 final class SseData
 {

@@ -19,6 +19,7 @@ use SugarCraft\Code\Providers\ContextOverflow;
 use SugarCraft\Code\Providers\EffortBudget;
 use SugarCraft\Code\Providers\ProviderException;
 use SugarCraft\Code\Providers\ProviderStreamException;
+use SugarCraft\Code\Providers\SseData;
 use SugarCraft\Code\Providers\ThinkingCapability;
 use SugarCraft\Code\Providers\TransientFailure;
 use SugarCraft\Code\Tools\Tool;
@@ -2363,12 +2364,17 @@ trait AnthropicMessagesWire
 
     /**
      * Splits an Anthropic SSE byte chunk into decoded events, carrying any
-     * partial trailing line over in `$lines` (sugar-mcp-client's JsonLines
-     * Reader, rider R17a) for the next chunk.
+     * partial trailing line over in `$lines` (sugar-async's JsonLines Reader —
+     * moved there by P3-10, consumer re-pointed by C1; rider R17a) for the
+     * next chunk.
      *
      * The `event:` lines are ignored on purpose - the payload repeats the
      * event name in its own `type` field, which is what
      * {@see parseAnthropicChunk()} dispatches on.
+     *
+     * The `data:` extraction itself rides {@see SseData::value()} (cc-3,
+     * 2026-12-12) — the same reader the two OpenAI-compat frame loops use —
+     * so no wire keeps its own idea of what a data line is.
      *
      * KNOWN LIMITATION: the SSE spec allows one event to carry several `data:`
      * lines that the client concatenates with "\n". This decoder treats every
@@ -2397,12 +2403,15 @@ trait AnthropicMessagesWire
 
             $line = trim($line);
 
-            if (!str_starts_with($line, 'data:')) {
-                continue;
-            }
-
-            $payload = trim(substr($line, 5));
-            if ($payload === '' || $payload === '[DONE]') {
+            // cc-3 (2026-12-12): the extraction rides the SAME SseData::value()
+            // the two OpenAI-compat frame loops use, so what counts as a data
+            // line is decided in one place across every wire. The line is
+            // already trim()ed, so value() sees the spec form; the only
+            // difference from the hand-rolled substr here is how many leading
+            // spaces survive into the payload - json_decode ignores
+            // surrounding whitespace, so the decoded event set is identical.
+            $payload = SseData::value($line);
+            if ($payload === null || $payload === '' || $payload === '[DONE]') {
                 continue;
             }
 

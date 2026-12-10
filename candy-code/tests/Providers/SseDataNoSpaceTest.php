@@ -9,7 +9,10 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use SugarCraft\Async\JsonLines\Reader;
 use SugarCraft\Code\Messages\UserMessage;
+use SugarCraft\Code\Providers\AnthropicProvider;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\CustomProvider;
@@ -97,6 +100,29 @@ final class SseDataNoSpaceTest extends TestCase
         $this->assertTrue(SseData::isDone("  data:[DONE]\r\n"));
         $this->assertFalse(SseData::isDone('data: {"choices":[]}'));
         $this->assertFalse(SseData::isDone(''));
+    }
+
+    /**
+     * cc-3 (2026-12-12): the Anthropic Messages wire's decode seat rides the
+     * SAME {@see SseData::value()} reader as the two OpenAI-compat loops (the
+     * trait is used by Anthropic, Vertex and Gemini alike), so the spec's
+     * optional space after `data:` is honoured on every wire from ONE place -
+     * no fourth hand-rolled parser can drift back in unnoticed.
+     */
+    public function testTheMessagesWireSeatSharesTheOneValueReader(): void
+    {
+        $chunk = 'data:{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}' . "\n"
+            . 'data:  {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" there"}}' . "\n"
+            . "event: content_block_delta\n"
+            . 'data: [DONE]' . "\n"
+            . "data:\n";
+
+        $decode = new ReflectionMethod(AnthropicProvider::class, 'decodeSseEvents');
+        $events = iterator_to_array($decode->invoke(null, $chunk, new Reader()), false);
+
+        $this->assertCount(2, $events, 'the no-space and two-space data: frames both decode; event:, [DONE] and bare data: do not');
+        $this->assertSame('Hi', $events[0]['delta']['text']);
+        $this->assertSame(' there', $events[1]['delta']['text']);
     }
 
     public function testSglangReadsFramesWithNoSpaceAfterTheColon(): void
