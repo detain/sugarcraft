@@ -13,7 +13,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Foundation\NetAutoScale;
-use SugarCraft\Dashboard\Plot\Braille\DualSampleGraph;
+use SugarCraft\Charts\Plot\Braille\DualSampleGraph;
 use SugarCraft\Top\Collect\NetInterface;
 use SugarCraft\Top\Collect\NetSnapshot;
 use SugarCraft\Top\Config\Config;

@@ -37,7 +37,8 @@
         "sugarcraft/sugar-animation": "@dev",
         "sugarcraft/sugar-style": "@dev",
         "sugarcraft/sugar-widgets": "@dev",
-        "sugarcraft/sugar-dashboard": "@dev"
+        "sugarcraft/sugar-dashboard": "@dev",
+        "sugarcraft/sugar-charts": "@dev"
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1",

@@ -6,12 +6,12 @@ namespace SugarCraft\Top\Panel\Gfx;
 
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
-use SugarCraft\Dashboard\Plot\Braille\DualSampleGraph;
+use SugarCraft\Charts\Plot\Braille\DualSampleGraph;
 use SugarCraft\Top\Theme\Palette;
 use SugarCraft\Top\View\Ink;
 
 /**
- * Renders a sugar-dashboard {@see DualSampleGraph} in the App's theme and colour
+ * Renders a canonical sugar-charts {@see DualSampleGraph} in the App's theme and colour
  * profile — btop's `Draw::Graph` with a `color_gradient` name.
  *
  * WHY markers: DualSampleGraph colours through a list of `Color`s it
