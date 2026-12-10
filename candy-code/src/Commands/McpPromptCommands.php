@@ -43,7 +43,7 @@ use SugarCraft\Core\Util\Sanitize;
  * ({@see CommandShellPosture}) reads that tier as third-party: `` !`…` ``
  * forms inside a fetched body are REFUSED outright, whatever
  * `trustedProjectCommands` lists — a grant that vouches for this checkout's
- * own files says nothing about a body fetched over the wire (see
+ * own files says nothing about a body fetched over the wire (C-SEC-3, see
  * {@see \SugarCraft\Code\Host\TurnController::refuseCommandShell()}). A
  * server is third-party text by a stronger argument than the `git clone` a
  * project file arrives by: the operator never chose this server's bytes.
@@ -176,7 +176,7 @@ final class McpPromptCommands
             // The JSON marker is gone from this row's template — the fetched
             // body replaced it — so this stamp is the ONLY place the raw
             // server name survives into expansion time, which is exactly
-            // where `mcpPromptShell` must match it.
+            // where `mcpPromptShell` (C-SEC-3.b) must match it.
             originName: $marker['server'],
         );
     }
@@ -233,7 +233,7 @@ final class McpPromptCommands
                 'arguments' => $declared,
             ]),
             tier: self::TIER,
-            // The placeholder carries the RAW server key as its
+            // C-SEC-3.b: the placeholder carries the RAW server key as its
             // origin stamp (the marker's copy is for the fetch, this one is
             // for the posture), and materialize() re-stamps from the marker
             // so the fetched body keeps the same identity.
