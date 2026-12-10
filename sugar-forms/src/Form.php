@@ -1197,6 +1197,16 @@ final class Form implements Model
     /** True after Esc / Ctrl-C — partial values may still be available via `values()`. */
     public function isAborted(): bool   { return $this->aborted; }
 
+    /**
+     * The run's outcome as one value object — the P2-6 fold of
+     * `values()` + `isSubmitted()` + `isAborted()` into a {@see FormResult}.
+     * Read-only: it snapshots the current answers without touching model state.
+     */
+    public function result(): FormResult
+    {
+        return FormResult::new($this->values(), $this->submitted, $this->aborted);
+    }
+
     /** The focused field, or null when the form is empty / submitted / aborted. */
     public function focusedField(): ?Field
     {
