@@ -10,6 +10,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\ImageTooLargeException;
 use SugarCraft\Image\PngPixels;
+use SugarCraft\Image\PngVerifyInterrupted;
 
 /**
  * `@file` mentions in a prompt: finding them, turning them into
@@ -418,7 +419,10 @@ final class FileMentions
      * The file is verified from a stream ({@see PngPixels::verifyStream()}),
      * one slice at a time, so its size costs read time but never memory. One
      * over the verify's ceilings is not damage; a stream that cannot seek is
-     * not read and counts as not damaged.
+     * not read and counts as not damaged. An interrupt is not a verdict
+     * either: a {@see PngVerifyInterrupted} that stopped the walk rethrows so
+     * the attach aborts, instead of answering a user's Ctrl+C with a
+     * damaged-PNG notice.
      *
      * @param resource $handle a stream over the whole file; left at an unspecified position
      */
@@ -432,6 +436,8 @@ final class FileMentions
             PngPixels::verifyStream($handle);
         } catch (ImageTooLargeException) {
             return false;
+        } catch (PngVerifyInterrupted $interrupted) {
+            throw $interrupted;
         } catch (\InvalidArgumentException) {
             return true;
         }

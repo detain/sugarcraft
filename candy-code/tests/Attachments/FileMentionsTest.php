@@ -10,6 +10,7 @@ use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Image\ImageSource;
+use SugarCraft\Image\PngVerifyInterrupted;
 
 /**
  * Audit 15b-15: what an `@` in a prompt attaches, what it leaves as prose,
@@ -514,6 +515,128 @@ final class FileMentionsTest extends TestCase
 
         fclose($pair[0]);
         fclose($pair[1]);
+    }
+
+    /**
+     * The sugar-image interrupt class is NOT damage. PngVerifyInterrupted
+     * extends \InvalidArgumentException by design (a legacy consumer that only
+     * knows the base class still refuses the file instead of forwarding a
+     * half-checked PNG), but this leg reads the distinction: a Ctrl+C that
+     * stopped the walk means "no answer", and answering it with the
+     * damaged-PNG notice gaslights the user about their own file. The attach
+     * must abort — the exception propagating through resolve() — instead.
+     * A throwing SIGINT handler stands in for the user's abort: the walk
+     * dispatches the process's own handler unconditionally on every slice
+     * consult, so no real terminal is involved (probe: forensics
+     * SWEEP-1212-EXTRA/PNG-CONSUMER/probe.php).
+     */
+    public function testAnInterruptedVerifyOfAnOversizePngAbortsTheAttachInsteadOfVerdictingDamage(): void
+    {
+        if (!extension_loaded('pcntl') || !extension_loaded('posix')) {
+            $this->markTestSkipped('pcntl/posix required');
+        }
+
+        $chunk = static fn (string $type, string $data): string =>
+            pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $rows = '';
+        for ($y = 0; $y < 1280; $y++) {
+            $rows .= "\x00" . random_bytes(5120);
+        }
+        $idat = gzcompress($rows, 1);
+        $png = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 1280, 1280, 8, 6, 0, 0, 0));
+        foreach (str_split($idat, 65536) as $slice) {
+            $png .= $chunk('IDAT', $slice);
+        }
+        $png .= $chunk('IEND', '');
+        $this->assertGreaterThan(FileMentions::IMAGE_MAX_BYTES, strlen($png), 'vacuity: the test file must clear the attach cap');
+        file_put_contents($this->root . '/big.png', $png);
+
+        $previous = pcntl_signal_get_handler(SIGINT);
+        // Delivery must ride the pump, not the interpreter: this suite's
+        // bootstrap pins the shared loop, and StreamSelectLoop's constructor
+        // turns pcntl async delivery ON process-wide (recorded in tests/
+        // bootstrap.php itself). Under async delivery the handler could fire
+        // outside the consumer's catch entirely — a laundering implementation
+        // could then sneak a green here on timing luck. Force dispatch-only
+        // for the duration and hand the process its own mode back.
+        $wasAsync = pcntl_async_signals(false);
+        $dispatched = 0;
+        $abortOutcome = null;
+        $handler = static function () use (&$dispatched): void {
+            $dispatched++;
+            throw new PngVerifyInterrupted('test: the user pressed Ctrl+C mid-walk');
+        };
+        try {
+            pcntl_signal(SIGINT, $handler);
+
+            posix_kill(posix_getpid(), SIGINT);
+            try {
+                $r = FileMentions::resolve('@big.png', $this->root);
+                // If the walk did abort INSIDE the consumer, the pre-fix
+                // shape is visible here: a damaged notice, not an abort.
+                $abortOutcome = ['attachments' => count($r['attachments']), 'notices' => $r['notices']];
+            } catch (PngVerifyInterrupted $interrupted) {
+                $abortOutcome = 'aborted';
+                $this->assertSame(1, $dispatched, 'the handler must have fired on the walk dispatch, exactly once');
+                $this->assertSame($handler, pcntl_signal_get_handler(SIGINT), 'the walk must not replace the process SIGINT handler');
+            }
+        } finally {
+            pcntl_signal(SIGINT, $previous);
+            pcntl_async_signals($wasAsync);
+        }
+
+        $this->assertSame('aborted', $abortOutcome, 'an interrupted verify must abort the attach, not answer with a verdict');
+        $this->assertSame($previous, pcntl_signal_get_handler(SIGINT), 'the walk must hand the process its own SIGINT disposition back untouched');
+    }
+
+    /**
+     * The pair of the pin above: with no signal in flight, a PNG over the
+     * attach cap whose body IS damaged keeps taking the damaged-PNG notice —
+     * the owner's 2026-12-08 rule stays byte-untouched by the abort channel.
+     */
+    public function testGenuineDamageOverTheAttachCapStillAnswersWithTheDamagedNotice(): void
+    {
+        $chunk = static fn (string $type, string $data): string =>
+            pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $idat = $chunk('IDAT', (string) gzcompress("\x00" . str_repeat("\x00", 4096 * 4)));
+        $badCrc = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 4096, 4096, 8, 6, 0, 0, 0))
+            . substr($idat, 0, -4) . "\x00\x00\x00\x00";
+        file_put_contents($this->root . '/shot.png', $badCrc);
+
+        $r = FileMentions::resolve('@shot.png', $this->root);
+
+        $this->assertSame([], $r['attachments']);
+        $this->assertCount(1, $r['notices']);
+        $this->assertStringNotContainsString('over the', $r['notices'][0], 'damage names damage, not size');
+        $this->assertStringContainsString('damaged', strtolower($r['notices'][0]));
+    }
+
+    /**
+     * A damaged stream verdict at the leg itself, with no signal armed and no
+     * attach cap cleared by size: the narrow catch must not swallow the base
+     * class. Genuine damage still returns true (the damaged notice path, as
+     * pinned above end to end); the abort channel is the ONLY new outcome.
+     */
+    public function testTheDamagedStreamVerdictSurvivesWithNoInterruptArmed(): void
+    {
+        $chunk = static fn (string $type, string $data): string =>
+            pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $idat = $chunk('IDAT', (string) gzcompress("\x00" . str_repeat("\x00", 4096 * 4)));
+        $badCrc = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 4096, 4096, 8, 6, 0, 0, 0))
+            . substr($idat, 0, -4) . "\x00\x00\x00\x00";
+        $stream = fopen('php://memory', 'w+b');
+        $this->assertIsResource($stream);
+        fwrite($stream, $badCrc);
+        fseek($stream, 0);
+
+        try {
+            $this->assertTrue(
+                FileMentions::isDamagedOversizePng($stream, "\x89PNG\r\n\x1a\n"),
+                'a defect found without any signal in flight is still damage',
+            );
+        } finally {
+            fclose($stream);
+        }
     }
 
     /**
