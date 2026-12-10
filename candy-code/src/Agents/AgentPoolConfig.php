@@ -80,8 +80,8 @@ final readonly class AgentPoolConfig
         public ExecutorType $executorType = ExecutorType::Process,
 
         /**
-         * THE PROVIDER SPEC FORKED SUB-AGENT WORKERS INHERIT (E652, closing the
-         * E649 seam lane B left open).
+         * THE PROVIDER SPEC FORKED SUB-AGENT WORKERS INHERIT (closing the
+         * seam lane B left open).
          *
          * This is the serialized provider CONFIG — the same
          * `array<string, mixed>` shape {@see \SugarCraft\Code\Providers\ProviderFactory::create()}
@@ -101,7 +101,7 @@ final readonly class AgentPoolConfig
          * refuses with FAILED naming the absence instead of inventing an answer.
          * The wiring deliberately does NOT fall back to `echo` here — an echo
          * sub-agent in production is exactly the silently-fabricated "Completed"
-         * the E641-era refusal replaced. Production derives the spec only from a
+         * the honest-refusal rule replaced. Production derives the spec only from a
          * configured provider; see {@see \SugarCraft\Code\Cli\Bootstrap}.
          *
          * @var ?array<string, mixed>

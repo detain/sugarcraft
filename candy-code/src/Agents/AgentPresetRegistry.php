@@ -766,7 +766,7 @@ final class AgentPresetRegistry
      * retry, extracted so both readers share one answer.
      *
      * THE FOUR FIELDS A DELEGATED RUN ACTS ON REFUSE AN UNKNOWN SPELLING
-     * (roadmap 4.1-1, the fourth added by C-AGT-3.b). `permissionMode` and
+     * (roadmap 4.1-1, the fourth added by the per-agent memory work). `permissionMode` and
      * `effort` change what `Task` does, `isolation` will (4.9), and `memory`
      * selects the per-agent store its notes and index use, so a typo there is
      * no longer a harmless no-op: `effort: maximum` silently becoming
@@ -816,7 +816,7 @@ final class AgentPresetRegistry
 
     /**
      * Null (absence) means {@see AgentMode::All} — the preset presents
-     * everywhere, exactly as it did before the key existed (C-AGT-4.a). A
+     * everywhere, exactly as it did before the key existed. A
      * DECLARED mode must spell a real case: it is the fifth field on the
      * refuse-unknown footing, and it refuses for the same shape of reason as
      * the four above, with one difference — what it changes is not what a run

@@ -33,13 +33,13 @@ use SugarCraft\Code\Workspace\GitRunner;
  *     {basePath}/.registry.json
  *
  * ALL FIVE OF THIS CLASS'S DIAGNOSTICS ARE ON THE MID-SESSION TRANSCRIPT SEAM
- * (four routed there by E192, the fifth placed there by E259), and this
+ * (four routed there by the notice routing, the fifth added by the silent-catch fix), and this
  * paragraph is the per-site decision rather than a blanket
  * one. The rule is the one the two tool-call parsers' class doc-blocks state:
  * a notice goes to {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()}
  * if and only if the emitter did not produce what the caller asked for.
  * Everything this class reports is of exactly that kind, which is why it is
- * the only one of E192's three emitters to move all of its sites:
+ * the only one of that routing's three emitters to move all of its sites:
  *
  *  - {@see createWorktree()}'s `git worktree add` failure: the worktree does
  *    not exist and the method throws. Nothing the agent was spawned to do can
@@ -74,10 +74,10 @@ use SugarCraft\Code\Workspace\GitRunner;
  *    get, and {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::drain()}
  *    de-duplicates identical rows within a batch.
  *  - {@see cleanupStaleWorktrees()}'s per-agent removal refusal, the site
- *    E259 added rather than routed: the silent catch made a total-failure
+ *    Added rather than routed: the silent catch made a total-failure
  *    sweep answer 0, indistinguishable from a nothing-to-do sweep. The
  *    git-refusal half of that catch duplicates a warning removeWorktree()
- *    already emits before throwing; the narrow half it owns is the E222
+ *    already emits before throwing; the narrow half it owns is the silent-success
  *    refusal — git exits 0, the directory survives, the registry entry
  *    stands — and that is a thing the caller asked for and did not get, so
  *    it belongs on the transcript and not only inside a returned count.
@@ -94,7 +94,7 @@ use SugarCraft\Code\Workspace\GitRunner;
  * a background `Task` (the daemon's own process, off any turn of the
  * session that started it), and
  * {@see \SugarCraft\Code\Cli\MainWorktree::enter()} builds one to seat a
- * `--worktree` MAIN session in its own tree (C-AGT-6.c) — the one builder
+ * `--worktree` MAIN session in its own tree — the one builder
  * that RELEASES through the same instance it created, under the exit law its
  * class doc-block states.
  *
@@ -238,7 +238,7 @@ final class WorktreeManager
 
     /**
      * The registry key a `--worktree <name>` MAIN session holds its tree
-     * under (C-AGT-6.c). Kept here rather than spelled at the call site so
+     * under. Kept here rather than spelled at the call site so
      * the `main-` namespace prefix cannot drift away from whatever else
      * learns to name these ids; Task's agent ids never carry it, so the two
      * families cannot collide in the registry.
@@ -249,7 +249,7 @@ final class WorktreeManager
     }
 
     /**
-     * The branch a `--worktree <name>` MAIN session starts on (C-AGT-6.c) —
+     * The branch a `--worktree <name>` MAIN session starts on —
      * the same namespace logic as {@see self::mainAgentId()}, on the branch
      * side: `candy-code/` groups every such branch under one ref namespace.
      */
@@ -531,8 +531,8 @@ final class WorktreeManager
      * that the outside file is READ at all — `file()` on a path a committed
      * config value chose — and that its lines then reach the user through the
      * pattern refusal below. THAT REFUSAL NO LONGER GOES ONLY TO `error_log()`;
-      * E192 routed all of this class's diagnostics (five sites today, the fifth
-      * added in place by E259) onto
+      * The notice routing moved all of this class's diagnostics (five sites
+      * today, the fifth added in place by the silent-catch fix) onto
      * {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()}, which
      * writes `error_log()` itself and ALSO puts the row on the mid-session
      * transcript. The measurement this sentence rests on is unchanged — the
@@ -598,7 +598,7 @@ final class WorktreeManager
         // MEASURED on this host with `$repoRoot = ''` and
         // `worktreeIncludeFile: '../outside/list'`: the outside file was READ and
         // its lines reached the pattern refusal below — `error_log()` when this
-        // was measured, and since E192 the transcript seam as well —
+        // was measured, and since that routing the transcript seam as well —
         // verbatim the harm this gate's own doc-block says it closes.
         //
         // SO THE ANCHOR IS THE TREE THE PATH IS ACTUALLY RESOLVED AGAINST: the
@@ -1132,13 +1132,13 @@ final class WorktreeManager
                 $this->removeWorktree($agentId);
                 $removed++;
             } catch (\Throwable $e) {
-                // E259: this skip used to be SILENT, and silence here has a
+                // This skip used to be SILENT, and silence here has a
                 // specific cost — a total-failure sweep answers 0, the exact
                 // number a nothing-to-do sweep answers, so the caller cannot
                 // tell "no stale trees" from "every removal failed". The
                 // git-refusal case already warns: removeWorktree() routes
                 // through the seam before it throws. The narrow case this
-                // catch owns is the E222 refusal — git exits 0, the directory
+                // catch owns is the silent-success refusal — git exits 0, the directory
                 // survives, the registry entry stands: a thing the caller
                 // asked removed and did not get, which belongs on the
                 // transcript and not only inside a returned count.
@@ -1413,7 +1413,7 @@ final class WorktreeManager
             return;
         }
 
-        // E137: bounded, loud wait. Failing OPEN to an empty registry on a
+        // Bounded, loud wait. Failing OPEN to an empty registry on a
         // timeout would let the next saveRegistry() drop a live contender's
         // entries — a lost update dressed as a read — so a timeout throws.
         try {
@@ -1472,7 +1472,7 @@ final class WorktreeManager
             mkdir($dir, 0755, true);
         }
 
-        // E137: the LOCK_EX flag on file_put_contents() is the same
+        // The LOCK_EX flag on file_put_contents() is the same
         // unbounded blocking flock() the read side just left, and it cannot
         // be given a deadline. 'c+' (create, do not truncate — and readable,
         // for the merge) + timed LOCK_EX + ftruncate keeps the exclusivity
@@ -1513,7 +1513,7 @@ final class WorktreeManager
     }
 
     /**
-     * How long a flock() here may block before it fails diagnosably (E137).
+     * How long a flock() here may block before it fails diagnosably.
      *
      * Same discipline as {@see TaskList::flockTimed()} for the same reason:
      * an unbounded LOCK_SH/LOCK_EX on the shared registry is a hang shaped
@@ -1521,7 +1521,7 @@ final class WorktreeManager
      */
     private function flockTimed(mixed $fp, int $flags, string $what): void
     {
-        // E679: delegates to the package's single bounded-lock implementation
+        // Delegates to the package's single bounded-lock implementation
         // — the byte-identical twin of TaskList's former copy. The only drift
         // settled: the helper suppresses the refused LOCK_NB warning (an
         // expected poll, not a diagnostic) and keeps the same throw doctrine.
@@ -1533,7 +1533,7 @@ final class WorktreeManager
 
     private float $lockWaitSeconds = self::DEFAULT_LOCK_WAIT_SECONDS;
 
-    /** Test seam: shrink the E137 wait so a timeout is fast to prove. */
+    /** Test seam: shrink the bounded wait so a timeout is fast to prove. */
     public function setLockWaitSecondsForTesting(float $seconds): void
     {
         $this->lockWaitSeconds = $seconds;

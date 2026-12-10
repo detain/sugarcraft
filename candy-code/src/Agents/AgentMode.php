@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Agents;
 
 /**
  * Which ends of the agent surface a preset is meant to appear on
- * (C-AGT-4.a), spelled exactly as opencode's `mode:` frontmatter key spells
+ * spelled exactly as opencode's `mode:` frontmatter key spells
  * it — `primary`, `subagent`, `all` — because the foreign readers copy that
  * dialect key verbatim and a rename here would turn every imported opencode
  * agent's declared mode into the silent default.

@@ -312,7 +312,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             return self::failed($agent, $startedAt, 'no session engine is bound to this executor, so the agent cannot run');
         }
 
-        // E663's rule, kept on this path: a launch whose provider could not be
+        // The workflow-engine rule, kept on this path: a launch whose provider could not be
         // built degrades the CHAT to the offline echo engine, and a stage run
         // through it would "succeed" with its own prompt echoed back.
         if ($this->engine->provider() instanceof EchoProvider) {

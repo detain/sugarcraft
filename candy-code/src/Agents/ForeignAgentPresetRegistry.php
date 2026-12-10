@@ -52,7 +52,7 @@ use SugarCraft\Markdown\Frontmatter as MarkdownFrontmatter;
  * either sentence it replaced. `Agent::fromPreset()` used to read six of the
  * preset's fields and drop the rest, so the `permissionMode:` this class
  * maps could not travel that path at all. It reads every field except one
- * now — `mode`, the C-AGT-4.a presenting filter, stops at the preset because
+ * now — `mode`, the presenting filter, stops at the preset because
  * a running Agent has no use for the question it answers — and a bridge that
  * silently keeps six makes the dropped ones look broken rather than unwired.
  *
@@ -603,13 +603,13 @@ final class ForeignAgentPresetRegistry
             mcpServers: $this->importNameList($data['mcpServers'] ?? null, 'claude', $agentName, 'mcpServers'),
             // Lenient like every other foreign field: an absent or unknown
             // tier reads as null — no per-agent store — never a refusal,
-            // because a foreign file is not this project's to reject (C-AGT-3.b).
+            // because a foreign file is not this project's to reject.
             memory: $this->enum(MemoryScope::class, $data['memory'] ?? null),
             background: $this->strictFlag($data['background'] ?? null, 'claude', $agentName, 'background'),
             effort: $this->enum(Effort::class, $data['effort'] ?? null),
             isolation: $this->enum(Isolation::class, $data['isolation'] ?? null),
             color: isset($data['color']) ? (string) $data['color'] : null,
-            // Lenient like every other foreign field (C-AGT-4.a): an absent or
+            // Lenient like every other foreign field: an absent or
             // unknown mode reads as All — present everywhere — never a refusal.
             mode: $this->enum(AgentMode::class, $data['mode'] ?? null) ?? AgentMode::All,
             initialPrompt: self::resolveInitialPrompt($data['initialPrompt'] ?? null, $body),
@@ -620,7 +620,7 @@ final class ForeignAgentPresetRegistry
     /**
      * Map opencode agent frontmatter onto an AgentPreset. opencode's
      * `mode` key lands on {@see AgentPreset::$mode} directly — it is the
-     * dialect this project's spelling was copied from (C-AGT-4.a) — while its
+     * dialect this project's spelling was copied from — while its
      * `temperature`/`disable` keys have no AgentPreset counterpart and are
      * left behind; its `prompt` is candy-code's `initialPrompt`, and its
      * `tools:`/`permission:` blocks collapse into `tools`/`disallowedTools`.
@@ -642,7 +642,7 @@ final class ForeignAgentPresetRegistry
             model: isset($data['model']) ? (string) $data['model'] : 'inherit',
             skills: $this->importNameList($data['skills'] ?? null, 'opencode', $fallbackName, 'skills'),
             // The dialect's own `mode:` — primary | subagent | all — read
-            // leniently like every other foreign key (C-AGT-4.a).
+            // leniently like every other foreign key.
             mode: $this->enum(AgentMode::class, $data['mode'] ?? null) ?? AgentMode::All,
             initialPrompt: self::resolveInitialPrompt($data['prompt'] ?? null, $body),
             source: SkillSource::Opencode,
@@ -845,7 +845,7 @@ final class ForeignAgentPresetRegistry
     /**
      * Normalise a `tools:` value that may be a YAML list or Claude Code's
      * comma-separated string form into a list of tool names, translating
-     * Claude's argument-scoped prefix dialect on the way in (E645).
+     * Claude's argument-scoped prefix dialect on the way in.
      *
      * @return list<string>
      */
@@ -1008,7 +1008,7 @@ final class ForeignAgentPresetRegistry
      * Translate Claude Code's `Bash(git:*)` prefix dialect into this
      * project's `Bash(git *)` subject-glob dialect, at the import boundary.
      *
-     * WHY THIS IS NOT COSMETIC — the measured failure (E645): the two shapes
+     * WHY THIS IS NOT COSMETIC — the measured failure: the two shapes
      * parse as each other's worst enemy. `Bash(git:*)` is WELL-FORMED to
      * {@see \SugarCraft\Code\Permissions\PermissionRule} — name half `Bash`,
      * argument half the glob `git:*` — so it passes every check this importer
@@ -1030,7 +1030,7 @@ final class ForeignAgentPresetRegistry
      * matches natively, against the url's host) and already-native
      * `Bash(git *)`.
      * This is a boundary translation, not a general YAML or dialect parser —
-     * adding a second syntax this class cannot enforce is how the next E645
+     * adding a second syntax this class cannot enforce is how the next translation defect
      * gets written.
      */
     private static function fromClaudePrefixDialect(string $declaration): string

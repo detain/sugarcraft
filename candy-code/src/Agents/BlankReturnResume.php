@@ -32,7 +32,7 @@ namespace SugarCraft\Code\Agents;
  * blank-return stall and the resume count consumed — fed to the stage retry
  * budget, the pause record and `/workflow resume` like any other failure.
  *
- * NO TIMERS ARE ARMED ({@see E646} family law): every decision here happens
+ * NO TIMERS ARE ARMED (the family timeout law): every decision here happens
  * on a completion event the engine already waits for, never on a clock.
  */
 final class BlankReturnResume

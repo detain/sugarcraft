@@ -194,8 +194,8 @@ final class AgentManager
 
     /**
      * Launch-time notices for roster agents that name a tool THIS session
-     * narrowed away — the operator-facing half of the E639 decision, and the
-     * E642-remainder answer for user and foreign presets.
+     * narrowed away — the operator-facing half of the ceiling decision, and the
+     * notice-drain answer for user and foreign presets.
      *
      * A WARNING, never a refusal. `disabledTools: ["Bash"]` is a documented
      * configuration and a preset naming `Bash` is not the operator's mistake;
@@ -439,7 +439,7 @@ final class AgentManager
         $gate = $this->createPermissionGate($mode, $sessionScope);
 
         $subAgent = new SubAgent(
-            // E329: the literal prefix is a NAMESPACE, not an entropy source —
+            // The literal prefix is a NAMESPACE, not an entropy source —
             // uniqid('a') and uniqid('b') at one instant differ only in those
             // bytes and carry the same 13-hex microtime. The pid and the
             // more-entropy flag are what make two processes' ids distinct; the
@@ -733,7 +733,7 @@ final class AgentManager
     /**
      * The tools $subAgent's own declaration grants, resolved against this
      * session's registry exactly the way {@see executeAll()} resolves a batch
-     * member (E644), for a caller that runs the sub-agent itself rather than
+     * member, for a caller that runs the sub-agent itself rather than
      * through the worker pool — {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool}'s
      * engine path. Null means "no narrowing" (no registry, or the agent
      * declared nothing), never "grant nothing".
@@ -759,8 +759,8 @@ final class AgentManager
 
     /**
      * $subAgent's own prompt with its granted skills spliced in — the assembly
-     * {@see executeAll()} hands the pool (E654), fail-closed on a skill this
-     * session's registry does not resolve (E643).
+     * {@see executeAll()} hands the pool, fail-closed on a skill this
+     * session's registry does not resolve.
      *
      * @throws \RuntimeException on an unresolvable granted skill.
      */
@@ -1031,9 +1031,9 @@ final class AgentManager
     }
 
     /**
-     * The preset's tool bundle for the MAIN chat's backend (C-AGT-4.a): the
+     * The preset's tool bundle for the MAIN chat's backend: the
      * same resolution {@see createSubAgent()} runs for a delegated child,
-     * including the C-AGT-3 MCP dispatcher scoping and the bridge filter —
+     * including the per-preset MCP dispatcher scoping and the bridge filter —
      * one answer, one code path, so a preset cannot mean two different tool
      * sets depending on which side of the delegation boundary it lands on.
      *
@@ -1112,7 +1112,7 @@ final class AgentManager
      * returns `filterToolSet($tools)`, already narrowed by the operator's own
      * `allowedTools`/`disabledTools`, and that method's doc-block names
      * `disabledTools: ["*"]` as the SUPPORTED way to ask for a toolless agent.
-     * MEASURED on PHP 8.3.6 at the round-60 review by reflection against
+     * MEASURED on PHP 8.3.6 at review time by reflection against
      * `Bootstrap::tools()`'s eleven-tool ceiling: with `Bash` removed the
      * all-or-nothing refusal threw for FIVE of the six built-in presets (only
      * `architect` survives, being genuinely read-only); with the registry empty,
@@ -1142,7 +1142,7 @@ final class AgentManager
      * hole this method was born to close. Why not pass the UNFILTERED set as
      * the registry: sub-agent rosters would then ignore `disabledTools`, a
      * widening. Why not keep the crash: it punishes a configuration this
-     * project documents as intentional. Passing both sets (E639 option 1) was
+     * project documents as intentional. Passing both sets was
      * decided at round 61; the two rejected options are recorded there so the
      * argument does not have to be re-litigated from memory.
      *
@@ -1155,7 +1155,7 @@ final class AgentManager
      * loop had to be corrected to get right.
      *
      * A preset's `mcpServers` allowlist removes bridges in addition to the
-     * declarations: E696-α narrows MCP entries by the preset's own server list
+     * declarations: the allowlist narrows MCP entries by the preset's own server list
      * at this point, on the same resolved-then-removed footing as the denylist
      * — see the `instanceof McpToolBridge` block in the body.
      *
@@ -1306,11 +1306,11 @@ final class AgentManager
                 }
             }
 
-            // E696-α: PER-PRESET MCP NARROWING, on the same resolved-then-
+            // PER-PRESET MCP NARROWING, on the same resolved-then-
             // removed footing as the deny above. `AgentPreset::$mcpServers`
             // arrived with the preset ({@see Agent::fromPreset()}) and was
             // read by NOTHING in the sub-agent path until this line — the
-            // field the E696 record called carried-but-enforced-nowhere. A
+            // field the design record called carried-but-enforced-nowhere. A
             // preset naming servers restricts its agent's roster to those
             // servers' bridges; naming NONE is absence, not denial, so the
             // empty list allows all — the exact law
@@ -1324,7 +1324,7 @@ final class AgentManager
             // reads `$descriptor->serverName`, the RAW `.mcp.json` key — the
             // same pair of raw spellings McpRouter compares. Parsing
             // `mcp__<sanitised>__` and matching a raw entry against a
-            // sanitised segment is the E42 bug class this repo already
+            // sanitised segment is the sanitised-vs-raw bug class this repo already
             // filed, and a prefix string test would also accuse the
             // anonymous data-Tools ProcessExecutor rehydrates child-side,
             // which carry no server identity at all.
@@ -1334,8 +1334,8 @@ final class AgentManager
             // sub-agent path can execute past its roster — the Task path
             // runs on exactly the roster {@see grantedToolsFor()} returns,
             // and the fork worker advertises rehydrated doubles whose
-            // `execute()` throws ("tool execution is a parent-side act",
-            // E647) and speaks no tool-call frame. {@see grantRefusalFor()},
+            // `execute()` throws ("tool execution is a parent-side act")
+            // and speaks no tool-call frame. {@see grantRefusalFor()},
             // which {@see \SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook}
             // asks on every call a Task run makes, stays the
             // declaration-level second layer.
@@ -1354,7 +1354,7 @@ final class AgentManager
             }
         }
 
-        // E639 option 1: with the ceiling in hand, a declaration the SESSION
+        // With the ceiling in hand, a declaration the SESSION
         // narrowed away is a resolved grant whose tool is absent, and only a
         // name the ceiling never had is refused. Without it the all-or-nothing
         // throw below is the honest answer — the caller supplied a set it
@@ -1424,7 +1424,7 @@ final class AgentManager
     }
 
     /**
-     * C-AGT-3: a preset that names `mcpServers` narrows the deferred
+     * A preset that names `mcpServers` narrows the deferred
      * dispatchers exactly like it already narrows the bridges. The registry
      * holds the launch-wide `mcp_call`/`mcp_list` over the unrestricted
      * client, so handing a scoped agent the shared instance let it call
@@ -1437,7 +1437,7 @@ final class AgentManager
      * Enforcement lands on the granted INSTANCES — both consumers (the
      * in-process TaskTool roster and the parent-side worker-pool grants)
      * execute through exactly what this method returns, and the fork worker
-     * runs nothing itself (E647). A non-dispatcher tool, or an agent that
+     * runs nothing itself. A non-dispatcher tool, or an agent that
      * named no servers, passes through untouched.
      */
     private function scopeDispatchersFor(Agent $agent, Tool $tool): Tool
@@ -1631,7 +1631,7 @@ final class AgentManager
             // any future rehydration that carries a bridge by name), so the
             // allowlist is consulted here too, on the same raw-serverName
             // footing: the bridge is found in the registry BY ITS WIRE NAME,
-            // never parsed back out of it (E42's sanitised-vs-raw bug class).
+            // never parsed back out of it — the sanitised-vs-raw bug class.
             // A non-string allowlist entry throws through
             // {@see McpRouter::serverAllowed()} — fail-closed like the two
             // lists above, never read as "no rule matched".
@@ -1768,7 +1768,7 @@ final class AgentManager
      * accessors above reported zeros for real work (5E item 6).
      * Omit it to fall back to the manager's own pool.
      *
-     * EVERY BATCH MEMBER IS GOVERNED BY ITS OWN GRANT (E644). This used to be
+     * EVERY BATCH MEMBER IS GOVERNED BY ITS OWN GRANT. This used to be
      * the fail-open this bundle's sequential sibling already closed: one
      * caller-built request carried one `tools` field, the pool forwarded it to
      * every agent, and `WorkflowEngine` builds that field from the stage's
@@ -1845,7 +1845,7 @@ final class AgentManager
                 return $toolGrants[$agent->id];
             };
 
-        // E654: per-agent system prompt, resolved BEFORE dispatch for the same
+        // Per-agent system prompt, resolved BEFORE dispatch for the same
         // reason the grants are — a batch member with an unresolvable skill
         // must stop the whole batch rather than run under a spliced-together
         // lie. Null map means "nothing declared anything", and the pool then
@@ -1961,7 +1961,7 @@ final class AgentManager
     /**
      * Every batch member's own system prompt, keyed by SubAgent id — or null
      * when no member declares anything, in which case the caller's shared
-     * prompt forwards verbatim through the pool (E654).
+     * prompt forwards verbatim through the pool.
      *
      * WHY THIS EXISTS. The pool's dispatch loop rebuilt each member's
      * CompleteRequest from the caller's shared one, including `systemPrompt`
@@ -1986,7 +1986,7 @@ final class AgentManager
      * member after its bodies (silent ones too, it being a capability layer
      * rather than a declaration), which for an empty registry renders '' and
      * leaves this method's bytes exactly what they were — and, since
-     * C-AGT-3.b, with the member's own `<agent-memory>` index appended just
+     * With the member's own `<agent-memory>` index appended just
      * under the listing whenever its preset declares a `memory:` tier and the
      * store has notes to list. A non-empty memory index counts as a
      * declaration exactly as the listing does. The null-map answer
@@ -1995,8 +1995,8 @@ final class AgentManager
      * verbatim loses no layer.
      *
      * FAILS CLOSED, BEFORE DISPATCH, LIKE THE GRANTS. A granted-but-missing
-     * skill refuses the batch with the name in hand — the E643 severity
-     * choice applied at batch scale, for the E643 reason: a prompt that
+     * skill refuses the batch with the name in hand — the severity
+     * choice applied at batch scale, for the same reason: a prompt that
      * advertises a skill body nobody will deliver is a prompt that lies.
      *
      * @param SubAgent[] $agents
@@ -2014,10 +2014,10 @@ final class AgentManager
             // session <env> block on top of the declaration — never empty,
             // which would classify every member as a declarer — and the pool
             // path has never carried env: its worker falls back to exactly
-            // this same raw `prompt`. E654 asks for the agent's OWN WORDS per
+            // this same raw `prompt`. The per-agent law asks for the agent's OWN WORDS per
             // member; the env block is the session's words, and the shared
             // prompt the merge already keeps carries that side. Pinned by the
-            // reaching E654 tests.
+            // tests that reach this path.
             // Lane D: the discovered-skill listing rides EVERY member, so the
             // silent one too — it is a session capability layer, not a
             // declaration. A non-empty section therefore COUNTS as a
@@ -2028,7 +2028,7 @@ final class AgentManager
             // verbatim-forward pins keep green.
             $section = $this->skillListingSection($agent->agent);
 
-            // C-AGT-3.b: the member's OWN per-agent note index, declared by
+            // The member's OWN per-agent note index, declared by
             // its preset's `memory:` tier. Like the listing it counts as a
             // declaration when non-empty — forwarding the shared prompt
             // verbatim would drop the very layer it exists to deliver — and
@@ -2069,7 +2069,7 @@ final class AgentManager
                 $own .= $skill->systemPromptContribution();
             }
 
-            // Bodies first, memory index next, listing last (C-AGT-3.b): the
+            // Bodies first, memory index next, listing last: the
             // layer's own mandate text reads as an index over what follows it
             // in the same prompt only if the granted bodies are already above
             // — and the exclusion set makes the two halves disjoint anyway
@@ -2101,7 +2101,7 @@ final class AgentManager
      * sections 7 E1/E2 named for the main prompt.
      *
      * THE EXCLUSION MIRRORS RUNTIME'S, PER MEMBER: the names whose full bodies
-     * this very prompt already folds (the E643 loop above) are dropped from
+     * this very prompt already folds (the batch-skill loop above) are dropped from
      * the one-line listing, so a skill is presented exactly once — as a body
      * where it was granted, as a line where it was not. It is per-member
      * because the grant is per-member; the walk itself is metadata-only
@@ -2124,7 +2124,7 @@ final class AgentManager
 
     /**
      * The fenced `<agent-memory>` index for one member whose preset declared
-     * a `memory:` tier (C-AGT-3.b), or '' when there is nothing to list.
+     * a `memory:` tier, or '' when there is nothing to list.
      *
      * FAILS OPEN, and that is the difference from the skill bodies above. A
      * granted-but-missing skill makes the prompt LIE about a body it will

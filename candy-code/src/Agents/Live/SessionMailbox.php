@@ -8,7 +8,7 @@ use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Core\Util\AtomicTextFile;
 
 /**
- * Cross-session mail (C-AGT-4.e): the disk mailbox a `SendMessage` with a
+ * Cross-session mail: the disk mailbox a `SendMessage` with a
  * `to:` of `session:<id>` lands a message in, and the queue the receiving
  * session drains at idle — the TUI through
  * {@see \SugarCraft\Code\Chat::pumpBackgroundSessions()}, a served session

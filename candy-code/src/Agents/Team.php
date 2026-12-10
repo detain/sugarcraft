@@ -136,7 +136,7 @@ final class Team
      *  4. Updates the Teammate's worktreePath via withWorktreePath()
      *
      * If the task claim succeeds but worktree creation fails, the claim is
-     * released (E136 — {@see \SugarCraft\Code\Agents\TaskList::releaseTask()})
+     * released ({@see \SugarCraft\Code\Agents\TaskList::releaseTask()})
      * and the worktree failure propagates, so the task stays claimable.
      *
      * @return bool true if both the task claim and worktree creation succeeded,
@@ -155,7 +155,7 @@ final class Team
             return false;
         }
 
-        // Steps 2-3, guarded (E136): everything that can fail AFTER the claim
+        // Steps 2-3, guarded: everything that can fail AFTER the claim
         // is on the table used to strand the task `in_progress` and assigned
         // to a teammate with no worktree — unretryable, because
         // TaskList::claimTask() only accepts Pending tasks, so the failure

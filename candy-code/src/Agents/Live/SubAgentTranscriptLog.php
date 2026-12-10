@@ -75,7 +75,7 @@ final class SubAgentTranscriptLog
     /**
      * Where {@see defaultRoot()} points instead of the home directory — set by
      * the test bootstrap, so a suite run never writes into the developer's own
-     * `~/.candy-code` (the AuditHook pin's reason, E351).
+     * `~/.candy-code` (the AuditHook pin's reason).
      */
     private static ?string $pinnedRoot = null;
 

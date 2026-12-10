@@ -12,7 +12,7 @@ namespace SugarCraft\Code\Agents;
  * resolves the reserved `@agent:<name>` keyword mention into a framed directive
  * telling the model to launch that exact preset through the Task tool, and the
  * headless host resolves the same spelling against the launch roster
- * ({@see \SugarCraft\Code\Cli\NonInteractive}, C-AGT-4.d). What no path held was
+ * ({@see \SugarCraft\Code\Cli\NonInteractive}). What no path held was
  * a way to SAY it without typing the reserved word `agent:` first. This gate is
  * that way: a line whose FIRST token is `@` and a bare name the roster holds
  * gets the token rewritten into the `@agent:<name>` spelling the existing leg

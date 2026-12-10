@@ -11,7 +11,7 @@ use SugarCraft\Code\Config\Settings\UiSettings;
  * A1): given a run id, answer how long its last accepted activity frame has
  * been in the past, and whether that gap passes the configured threshold.
  *
- * DETECTION AT OBSERVATION TIME, NEVER ON A TIMER (E646). Nothing here arms a
+ * DETECTION AT OBSERVATION TIME, NEVER ON A TIMER. Nothing here arms a
  * timer, spawns a watcher, or loops against the clock: the registry already
  * stores its clock ({@see AgentLiveRegistry::now()} advances once per update
  * tick, per the "the clock is state too" law), and {@see apply()} stamps a

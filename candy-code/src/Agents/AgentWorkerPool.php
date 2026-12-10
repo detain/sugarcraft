@@ -364,14 +364,14 @@ final class AgentWorkerPool
          * Null means the default worker has no provider and will refuse rather
          * than fabricate — see
          * {@see ProcessExecutor::createLiveWorkerScript()}. WHAT THIS SAID:
-         * nothing in `src/` passes this yet. WHAT IS TRUE NOW (E652):
+         * nothing in `src/` passes this yet. WHAT IS TRUE NOW:
          * `Chat::executeAgents()`'s fallback pool passes the spec from
          * {@see AgentPoolConfig::$workerProvider} — but there it injects an
          * `executor:` too, and that executor carries the spec, so on the
          * Chat path THIS parameter is read only via {@see workerProvider()}
          * and {@see createDefaultExecutor()}, not consulted for the fork. The
          * site that does consult it is a pool built WITHOUT an injected
-         * executor — the `WorkflowEngine` default pool, fed since E663 by
+         * executor — the `WorkflowEngine` default pool, fed since the workflow-engine fix by
          * `Bootstrap::workflowEngine()` building it through `agentPoolConfig()`
          * and passing it as `pool:` (the seam formerly named in
          * `docs/WORKFLOWS.md` is closed), and this pool's own fork-path tests,
@@ -541,7 +541,7 @@ final class AgentWorkerPool
             // Swallowed deliberately — see above.
         }
 
-        // E687: the dispatch warning says a fork failed ONCE; this says how
+        // The dispatch warning says a fork failed ONCE; this says how
         // many the latch hid. Placed before the resultDir early-return on
         // purpose — fork failures and a vanished result directory are
         // independent facts, and the total is the number an operator wants
@@ -597,7 +597,7 @@ final class AgentWorkerPool
      * `tools` is the one shared field that is NOT actually common: a tool grant
      * belongs to the AGENT that declared it, and copying one request's roster
      * onto every agent let whichever caller built the shared request govern the
-     * whole batch (E644). A caller that knows the per-agent grants — the only
+     * whole batch. A caller that knows the per-agent grants — the only
      * one that does is {@see AgentManager::executeAll()}, which resolves each
      * declaration against the session registry — supplies `$toolGrantResolver`
      * and each per-agent request then carries THAT agent's own grant. Null,
@@ -608,8 +608,8 @@ final class AgentWorkerPool
      * @param ?\Closure(SubAgent): (?list<\SugarCraft\Code\Tools\Tool>) $toolGrantResolver
      * @param ?\Closure(SubAgent): (?string) $systemPromptResolver per-agent
      *        system prompt, resolved agent by agent like the grants; null
-     *        (the default) forwards `$request->systemPrompt` verbatim
-     *        (E654).
+     *        (the default) forwards `$request->systemPrompt` verbatim.
+     *
      *
      * @return \Generator<AgentResult>
      */
@@ -720,14 +720,14 @@ final class AgentWorkerPool
                 // reason than prompt fidelity: a grant is a statement about the
                 // agent that declared it, so forwarding one shared roster let
                 // whichever agent the caller built the request from govern the
-                // whole batch (E644). With a resolver the batch is governed
+                // whole batch. With a resolver the batch is governed
                 // agent by agent; without one the shared field forwards
                 // verbatim, which is what every direct pool caller has today.
                 $agentTools = $toolGrantResolver === null
                     ? $request->tools
                     : $toolGrantResolver($agent);
 
-                // E654, same discipline as the grant line above: a system
+                // Same discipline as the grant line above: a system
                 // prompt is a statement about the agent that declared it, and
                 // forwarding one shared prompt let whichever agent the caller
                 // built the request from SPEAK for the whole batch. Without a
@@ -1576,7 +1576,7 @@ final class AgentWorkerPool
     private function runForkedChild(SubAgent $agent, CompleteRequest $request, ExecutorInterface $executor): never
     {
         // Child process: execute, store the result, and leave. Three
-        // things bear on HOW it leaves (E295).
+        // things bear on HOW it leaves.
         //
         // 1. RAW TTY. An inherited raw-mode Tty's destructor clobbering
         //    the real terminal on the way out is fixed at the ROOT in
@@ -1596,7 +1596,7 @@ final class AgentWorkerPool
         //    stack. At a normal exit(), shutdown FLUSHES those buffers —
         //    and the child shares the parent's stdout, so a level still
         //    holding the parent's un-emitted bytes would print them
-        //    again from the wrong process: the class of accident E229
+        //    again from the wrong process: the class of accident the exit-path fix
         //    closed for the runner. Drain the levels without flushing
         //    (the BackgroundSessionRunner exitWorker() shape) before
         //    exiting clean.
@@ -2835,7 +2835,7 @@ final class AgentWorkerPool
     }
 
     /**
-     * How many `pcntl_fork()` calls this pool has actually lost (E261).
+     * How many `pcntl_fork()` calls this pool has actually lost.
      *
      * The once-per-pool warning answers "is this install degrading?"; this
      * answers "how many dispatches did this pool lose its concurrency to?".
@@ -2880,18 +2880,18 @@ final class AgentWorkerPool
      * alternative is one line per dispatched agent, and a pool that has run out
      * of processes is precisely the one about to dispatch many. The cost is
      * that a fork failure which clears and later recurs is logged only the
-     * first time; the TOTAL is surfaced two ways now (E687): the accessor
+     * first time; the TOTAL is surfaced two ways now: the accessor
      * {@see forkFailureCount()} answers a caller that is still running, and
      * one closing `error_log()` line from `__destruct()` answers the case the
      * accessor never could — a pool whose last dispatch was also its last
      * observer, which used to die with its fork failures counted by nobody.
      * The census pairing was the blocker, not the want: this site ships in
      * the same commit as its StderrEmitterCensusTest roster bump, the rule
-     * that closed the E261 latch gap in the first place.
+     * that closed the latch gap in the first place.
      */
     private function warnForkFailed(): void
     {
-        // Counted per event, BEFORE the once-per-pool latch (E261): the
+        // Counted per event, BEFORE the once-per-pool latch: the
         // latch governs the log line, never the counter.
         $this->forkFailureCount++;
         $this->fallbackReason = 'pcntl_fork() failed; the agent ran sequentially in the parent';
@@ -2925,8 +2925,8 @@ final class AgentWorkerPool
      * unavailable. Only fires once per pool instance — subsequent agents
      * hitting the same fallback path would otherwise spam the log.
      *
-     * DELIBERATELY STILL `error_log()` AND NOT THE MID-SESSION TRANSCRIPT SEAM
-     * (E192), and this class was on E192's list of three emitters to route, so
+     * DELIBERATELY STILL `error_log()` AND NOT THE MID-SESSION TRANSCRIPT SEAM,
+     * and this class was on the notice routing's list of three emitters to route, so
      * the reason is recorded rather than left as an omission. The rule the two
      * tool-call parsers' class doc-blocks state — a notice goes to
      * {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()} if and
@@ -3069,14 +3069,14 @@ final class AgentWorkerPool
      * log line, visible only as an agent that answers nothing.
      *
      * WHAT SAID: latent until something sets a provider, which nothing in
-     * `src/` does yet. WHAT IS TRUE NOW (E652): `Chat::executeAgents()`'s
+     * `src/` does yet. WHAT IS TRUE NOW: `Chat::executeAgents()`'s
      * fallback pool is built with this spec from
      * {@see AgentPoolConfig::$workerProvider}, and the read-back is proven by
-     * the fork round-trip in `AgentWorkerPoolTest`. WHAT THIS SAID (E652): the
+     * the fork round-trip in `AgentWorkerPoolTest`. WHAT THIS SAID: the
      * engine-side consumer — {@see \SugarCraft\Code\Workflows\WorkflowEngine}
      * rebuilding a stage pool from this accessor — was still fed a null
      * answer, because `Bootstrap::workflowEngine()` constructed the engine
-     * without a `pool:`. WHAT IS TRUE NOW (E663): it passes `pool:`, so the
+     * without a `pool:`. WHAT IS TRUE NOW: it passes `pool:`, so the
      * reconstruction inherits the launch's spec and that seam is closed. WHY
      * THIS EARNS ITS PLACE: the reconstruction path reads THIS accessor, so
      * both feeds inherit their provider only while this read-back stays

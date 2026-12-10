@@ -546,7 +546,7 @@ final class TaskList
      * The inverse half of {@see claimTask()}, under the same per-task lock,
      * and deliberately as narrow as possible: it succeeds only for exactly
      * the state a claim left behind (Pending ← InProgress, and only for the
-     * teammate the task still names). E136 gives Team::claimTask()'s rollback
+     * teammate the task still names). The bounded-lock law gives Team::claimTask()'s rollback
      * a path that cannot touch a task some other teammate has since moved.
      *
      * Compare-and-swap on the row's revision like {@see claimTask()}: a
@@ -1115,7 +1115,7 @@ final class TaskList
     }
 
     /**
-     * How long a flock() here may block before it fails diagnosably (E137).
+     * How long a flock() here may block before it fails diagnosably.
      *
      * A bare flock() parks the calling process — and through it the TUI or
      * the pool worker — for an unbounded wait on a lock another process may
@@ -1128,19 +1128,19 @@ final class TaskList
      */
     private function flockTimed(mixed $fp, int $flags, string $what): void
     {
-        // E679: one bounded-lock implementation package-wide; the message,
-        // the poll and the throw-on-timeout doctrine (E137) moved to
+        // One bounded-lock implementation package-wide; the message,
+        // the poll and the throw-on-timeout doctrine moved to
         // {@see TimedFileLock::acquire()} unchanged. The per-instance budget
         // and its test seam stay here.
         TimedFileLock::acquire($fp, $flags, $what, $this->lockWaitSeconds);
     }
 
-    /** Default bounded-lock wait; matches the SQLite busyTimeout in ms (§ E137). */
+    /** Default bounded-lock wait; matches the SQLite busyTimeout in ms. */
     private const DEFAULT_LOCK_WAIT_SECONDS = 5.0;
 
     private float $lockWaitSeconds = self::DEFAULT_LOCK_WAIT_SECONDS;
 
-    /** Test seam: shrink the E137 wait so a timeout is fast to prove. */
+    /** Test seam: shrink the bounded wait so a timeout is fast to prove. */
     public function setLockWaitSecondsForTesting(float $seconds): void
     {
         $this->lockWaitSeconds = $seconds;

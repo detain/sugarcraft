@@ -22,12 +22,12 @@ use SugarCraft\Code\Skills\SkillSource;
  * never asked for one.
  *
  * `$memory` is null when the file declares none, and null means no agent
- * memory at all (C-AGT-3.b): an implied `user` tier would give every preset
+ * memory at all: an implied `user` tier would give every preset
  * in the tree a private store, an index layer in its child prompts, and a
  * `Memory` grant none of them asked for. The tier a file does declare selects
  * where that agent's own notes live — see {@see \SugarCraft\Code\Memory\AgentMemory}.
  *
- * `$mode` (C-AGT-4.a) decides which ends of the agent surface PRESENT the
+ * `$mode` decides which ends of the agent surface PRESENT the
  * preset — the main-chat cycle, the delegating picker, or both. It is the one
  * field that describes selection rather than running, so it stops at the
  * preset: by the time an {@see Agent} exists the presenting question is
@@ -52,7 +52,7 @@ final class AgentPreset
         public readonly ?string $color = null,
         public readonly ?string $initialPrompt = null,
         /**
-         * Which ends of the agent surface present this preset (C-AGT-4.a).
+         * Which ends of the agent surface present this preset.
          * The default {@see AgentMode::All} keeps every pre-existing preset
          * behaving exactly as it did; the key is read by the picker, never by
          * a running agent, which is why it is the one preset field that does

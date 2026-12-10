@@ -9,12 +9,12 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Tools\Tool;
 
 /**
- * Applies a preset to the MAIN chat's backend — undoably (C-AGT-4.a).
+ * Applies a preset to the MAIN chat's backend — undoably.
  *
  * The delegating side has run presets on sub-agent backends since roadmap 4.1;
  * this is the same bundle of narrowings aimed at the top-level loop: the
  * preset's tool grants (through {@see AgentManager::toolsForPrimary()}, so
- * the C-AGT-3 MCP dispatcher scoping rides identically), its model unless it
+ * the per-preset MCP dispatcher scoping rides identically), its model unless it
  * says `inherit`, its effort, its permission mode — and its body, which
  * reaches the system prompt as the fenced `<agent-instructions>` section
  * through {@see EngineBackend::withAgentInstructions()}.
@@ -40,7 +40,7 @@ use SugarCraft\Code\Tools\Tool;
  * THE COST SAID PLAINLY: switching the primary agent mid-session changes the
  * system prompt, so the provider's prompt cache misses once per switch. That
  * is inherent to carrying instructions at all and is accepted, not engineered
- * around (no LLM request timeouts or cache gymnastics ride on it — E646).
+ * around (no LLM request timeouts or cache gymnastics ride on it).
  *
  * The `mode:` key on the preset (which presets are offered where —
  * {@see AgentMode}) is a PRESENTING decision the picker makes before an Agent

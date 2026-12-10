@@ -36,7 +36,7 @@ final readonly class Agent
      *    the delegation a background session unless the call says otherwise;
      *    `$isolation` (`worktree`) runs it, and a `/bg` session run as this
      *    agent, in a git worktree of its own ({@see SubAgent::$isolation}).
-     *    `memory` selects the agent's own per-agent memory store (C-AGT-3.b):
+     *    `memory` selects the agent's own per-agent memory store:
      *    its note index rides the child prompt and the `Memory` tool in a
      *    delegation binds to it; `color` is read by the agents strip and the
      *    dashboard (P-AGENT.a).
@@ -177,7 +177,7 @@ final readonly class Agent
             maxTurns: isset($data['max_turns']) ? (int) $data['max_turns'] : null,
             mcpServers: $data['mcp_servers'] ?? [],
             // Null, not User, for an absent or unknown value: no agent store
-            // is a real state (C-AGT-3.b). Frames written by earlier builds
+            // is a real state. Frames written by earlier builds
             // carry 'user' explicitly, so a suspended run resumed across this
             // change restores the USER tier — disclosed in AgentMemory: that
             // store starts empty, so the resume gains an empty option, not

@@ -31,7 +31,7 @@ final class ProcessExecutor implements ExecutorInterface
 
     /**
      * agentId -> Unix time until which the worker has leased the heartbeat
-     * window (E646). A `lease` frame extends the effective heartbeat deadline
+     * window. A `lease` frame extends the effective heartbeat deadline
      * past the heartbeat window ({@see $heartbeatTimeoutSeconds}) without capping the provider call:
      * the lease is the worker's signed promise that it is working on a
      * request it cannot speak during — see createLiveWorkerScript()'s
@@ -109,31 +109,31 @@ final class ProcessExecutor implements ExecutorInterface
          * survive `json_encode()` any better than a Message does
          * ({@see encodeMessages()}).
          *
-         * ## E649 — WHAT SAID: NOTHING IN `src/` SUPPLIES IT YET. E652 CLOSED
-         * THE CHAT PATH; E663 CLOSED THE WORKFLOW-ENGINE SEAM.
+         * ## WHAT SAID: NOTHING IN `src/` SUPPLIES IT YET. A later fix CLOSED
+         * THE CHAT PATH; the next CLOSED THE WORKFLOW-ENGINE SEAM.
          *
          * WHAT THIS PARAMETER CLAIMS to be is the provider the worker consults.
          * WHAT THIS SAID: no construction site in `src/` passed one, so on
          * every shipped path a sub-agent worker reached
          * {@see createLiveWorkerScript()}'s provider check, refused, and the
-         * pool reported a FAILED agent. WHAT IS TRUE NOW (E652):
+         * pool reported a FAILED agent. WHAT IS TRUE NOW:
          * `AgentPoolConfig::$workerProvider` + `withWorkerProvider()` exist;
          * {@see \SugarCraft\Code\Cli\Bootstrap::agentPoolConfig()} feeds the
          * session's serializable provider spec into Chat's fallback pool via
          * `new ProcessExecutor(timeoutSeconds: ..., workerProvider: ...)` and
          * `new AgentWorkerPool(..., workerProvider: ...)` — that construction
          * site IS `src/`, and the Chat sub-agent path is live. WHAT THIS SAID
-         * (E652): {@see \SugarCraft\Code\Cli\Bootstrap::workflowEngine()}
+         * {@see \SugarCraft\Code\Cli\Bootstrap::workflowEngine()}
          * built its `WorkflowEngine` without a `pool:` argument, so the
          * engine's default `AgentWorkerPool` carried no spec and every
          * `/workflow run` stage still reached this refusal. WHAT IS TRUE NOW
-         * (E663): the same method builds the pool through `agentPoolConfig()`
+         * The same method builds the pool through `agentPoolConfig()`
          * and hands it to the engine as `pool:`, so engine-dispatched
          * sub-agents consult the launch's provider — the seam is closed and
          * the operator-facing wording lives in `docs/WORKFLOWS.md` ("Running
          * one"). WHY THIS NOTE EARNS ITS PLACE: a null spec still means
          * refusal, and an honest failure beats an indistinguishable lie (see
-         * the parameter's own null paragraph and the E59 notes on the
+         * the parameter's own null paragraph and the simulation notes on the
          * simulation); {@see
          * \SugarCraft\Code\Workflows\WorkflowEngine::executeParallelStage()}
          * carries whatever spec its stage pool holds across rebuilds, so both
@@ -155,11 +155,11 @@ final class ProcessExecutor implements ExecutorInterface
         /**
          * The parent's heartbeat window in seconds: how long a worker may
          * stay silent, holding no lease, before it is declared dead and
-         * reaped (E646).
+         * reaped.
          *
          * Production passes nothing and gets {@see HEARTBEAT_TIMEOUT_SECS},
          * three of the live worker's {@see HEARTBEAT_INTERVAL_SECS} beats.
-         * The E646 tests drive fake workers that never beat, and a shorter
+         * The timeout-law tests drive fake workers that never beat, and a shorter
          * window lets them prove the reaping and the lease in seconds rather
          * than waiting out the real window twice, which was 33 s of the
          * suite's longest file. The clock is time(), whole seconds, so a
@@ -174,8 +174,8 @@ final class ProcessExecutor implements ExecutorInterface
 
     /**
      * The worker-provider spec this executor hands to every child, or null
-     * when none was configured (E649 — the shipped default today; see the
-     * constructor's E649 paragraph for the seam that closes it).
+     * when none was configured (the shipped default today; see the
+     * constructor's worker-provider paragraph for the seam that closes it).
      *
      * Introspection, not mutation: the pool's stage-pool rebuilds and any
      * future `withWorkerProvider()` caller need to READ which provider a
@@ -223,7 +223,7 @@ final class ProcessExecutor implements ExecutorInterface
 
         $process = $this->spawnWorker($agent, $request);
 
-        // E650: the child died during spawn/handshake; the pipes are already
+        // The child died during spawn/handshake; the pipes are already
         // reaped and the condition arrives as a failed AgentResult, never as
         // a warning.
         if (isset($process['fatal'])) {
@@ -337,7 +337,7 @@ final class ProcessExecutor implements ExecutorInterface
                     }
 
                     if (($message['type'] ?? '') === 'lease') {
-                        // E646: the worker's promise that a provider call it
+                        // The worker's promise that a provider call it
                         // cannot speak during is in flight. The heartbeat
                         // deadline moves out to the lease; the provider call
                         // itself is NOT capped by anything here.
@@ -375,7 +375,7 @@ final class ProcessExecutor implements ExecutorInterface
         $this->closeProcess($process);
         $this->stopTracking($agent->id);
 
-        // E688: null is UNKNOWN (a child the bounded reap could not land),
+        // Null is UNKNOWN (a child the bounded reap could not land),
         // never a 0 dressed as a crash — only a measured non-zero attributes
         // a code to the worker.
         if ($exitCode !== null && $exitCode !== 0) {
@@ -411,7 +411,7 @@ final class ProcessExecutor implements ExecutorInterface
 
         $process = $this->spawnWorker($agent, $request);
 
-        // E650: same dead-child contract as execute() — a failed AgentResult
+        // Same dead-child contract as execute() — a failed AgentResult
         // through the generator, never a warning at the pipe.
         if (isset($process['fatal'])) {
             yield new AgentResult(
@@ -540,7 +540,7 @@ final class ProcessExecutor implements ExecutorInterface
             }
 
             if ($type === 'lease') {
-                // E646: same lease contract as execute()'s read loop.
+                // Same lease contract as execute()'s read loop.
                 $leaseSeconds = (int) ($message['seconds'] ?? 0);
                 if ($leaseSeconds > 0) {
                     // `seconds` arrives over an untrusted pipe: clamp it, a forged lease is a DoS on reaping.
@@ -574,7 +574,7 @@ final class ProcessExecutor implements ExecutorInterface
         $this->closeProcess($process);
         $this->stopTracking($agent->id);
 
-        // E688: see execute()'s twin — null stays unknown, never 0.
+        // See execute()'s twin — null stays unknown, never 0.
         if ($exitCode !== null && $exitCode !== 0) {
             yield new AgentResult(
                 agentId: $agent->id,
@@ -610,7 +610,7 @@ final class ProcessExecutor implements ExecutorInterface
         $process = $this->processes[$agentId];
 
         // Only terminate if process is still valid (not already closed).
-        // E673: ProcessContainment::terminate() group-kills the setsid-wrapped
+        // ProcessContainment::terminate() group-kills the setsid-wrapped
         // worker, so anything the worker itself spawned dies with it instead
         // of orphaning onto the session leader.
         if (is_resource($process['process'])) {
@@ -694,7 +694,7 @@ final class ProcessExecutor implements ExecutorInterface
             2 => ['pipe', 'w'],  // stderr
         ];
 
-        // E672: once the containment wrapper fronts the spawn, a bogus
+        // Once the containment wrapper fronts the spawn, a bogus
         // binary NO LONGER fails inside posix_spawn() — `setsid` itself
         // starts, and the exec failure surfaces only as the child's exit
         // status. The pre-check keeps the "failed to spawn" contract on the
@@ -708,7 +708,7 @@ final class ProcessExecutor implements ExecutorInterface
             throw new \RuntimeException('Failed to spawn worker process');
         }
 
-        // E672/E674: the worker rides the ONE choke point — `setsid -w`
+        // The worker rides the ONE choke point — `setsid -w`
         // detach (which also makes the worker GROUP-ownable, so cancel and
         // the escalation below reach a worker that spawned children of its
         // own) and the fail-fast env block over the inherited one. The
@@ -751,7 +751,7 @@ final class ProcessExecutor implements ExecutorInterface
 
         // Send the startup message built above, before the spawn.
         //
-        // E650: every write into the child below is liveness-guarded, and a
+        // Every write into the child below is liveness-guarded, and a
         // failed write is a DEAD CHILD, not a transport error to raise. A bare
         // `fwrite()` into a pipe whose read end has closed emits an E_WARNING
         // ("Broken pipe") that PHPUnit's failOnWarning converts into a red
@@ -815,7 +815,7 @@ final class ProcessExecutor implements ExecutorInterface
 
     /**
      * The moment the parent will declare this agent's worker dead: the plain
-     * heartbeat window, moved out by any lease the worker has signed (E646).
+     * heartbeat window, moved out by any lease the worker has signed.
      */
     private function effectiveHeartbeatDeadline(string $agentId): int
     {
@@ -919,9 +919,9 @@ final class ProcessExecutor implements ExecutorInterface
      * microseconds between `proc_get_status()` and the write. The short-write
      * comparison is the actual detection; suppression just keeps the honest
      * failure an AgentResult can carry from degrading into an E_WARNING that
-     * reddens the suite for the wrong reason (E650).
+     * reddens the suite for the wrong reason.
      *
-     * E650's law — a failed write is a DEAD CHILD, not a transport error to
+     * The dead-child law — a failed write is a DEAD CHILD, not a transport error to
      * raise — holds, but the frame-size premise it was written under does
      * not: a startup frame embeds the agent prompt WITH its `<env>` block
      * (the worktree's live `git diff`), so a sub-agent dispatched over a
@@ -933,7 +933,7 @@ final class ProcessExecutor implements ExecutorInterface
      *
      * Callers that hand in the process handle and a deadline get the
      * backpressure loop: wait for writability, re-check liveness on every
-     * wake, so E650's dead-child reporting still fires — and fires at once,
+     * wake, so the dead-child reporting still fires — and fires at once,
      * not at the deadline — when the reader really is gone, and the
      * deadline bounds the pathological live-but-never-reading child (the
      * same envelope the ready handshake already uses). Every other frame on
@@ -957,7 +957,7 @@ final class ProcessExecutor implements ExecutorInterface
         $deadline = microtime(true) + $backpressureSeconds;
         while (true) {
             if (!self::childIsAlive($process)) {
-                return false; // E650, still first: death mid-frame is the death, named at once.
+                return false; // Still first: death mid-frame is the death, named at once.
             }
             if (microtime(true) >= $deadline) {
                 return false; // Alive but not reading within the handshake's own envelope.
@@ -985,7 +985,7 @@ final class ProcessExecutor implements ExecutorInterface
      * Whether the worker process is still running, defensively.
      *
      * proc_get_status() reports `running => false` for both exited and
-     * never-waitable states, which is exactly the answer the E650 guards want;
+     * never-waitable states, which is exactly the answer the dead-child guards want;
      * a non-resource handle (already closed) is not alive either.
      *
      * @param resource|false $process
@@ -1190,7 +1190,7 @@ final class ProcessExecutor implements ExecutorInterface
      * what makes the paragraph above falsifiable rather than decorative.
      *
      * The gap this paragraph deferred — a sub-agent worker runs WITHOUT
-     * TOOLS — has since been closed from the provider's side (E647): the
+     * TOOLS — has since been closed from the provider's side: the
      * same startup frame now also carries `toolSpecs` (name+description+
      * inputSchema, {@see encodeToolSpecs()}), and the live worker rehydrates
      * those into data-only {@see Tool} grants for its provider request
@@ -1238,7 +1238,7 @@ final class ProcessExecutor implements ExecutorInterface
     }
 
     /**
-     * Serialize a tool grant into the shape a child can rehydrate (E647).
+     * Serialize a tool grant into the shape a child can rehydrate.
      *
      * THE DECISION THIS RECORDS, taken when the brief offered two wire
      * formats: (i) serialize name+schema and rehydrate child-side, versus
@@ -1314,7 +1314,7 @@ final class ProcessExecutor implements ExecutorInterface
     }
 
     /**
-     * Rebuild the child-side view of a parent's tool grant (E647).
+     * Rebuild the child-side view of a parent's tool grant.
      *
      * PUBLIC STATIC because its only caller is the forked worker: the live
      * script (`createLiveWorkerScript()`) requires the application autoloader
@@ -1328,7 +1328,7 @@ final class ProcessExecutor implements ExecutorInterface
      * FAILS LOUD ON EVERYTHING HALF-PARSED. A spec missing its description
      * or schema throws rather than advertising a schema-less tool: the model
      * would see a callable with no defined arguments, which is the same
-     * "roster smaller or stranger than the parent believed" defect E641
+     * "roster smaller or stranger than the parent believed" defect the grant work
      * closed, wearing the wire's clothes.
      *
      * @param ?list<array<string, mixed>> $specs the startup frame's `toolSpecs`;
@@ -1443,7 +1443,7 @@ final class ProcessExecutor implements ExecutorInterface
      * comment, whereas a fallback produces a plausible answer that no caller,
      * test or transcript can distinguish from a real one.
      *
-     * ## WHAT THE SHIPPED PATHS ACTUALLY DO TODAY (E652/E663 REWRITE)
+     * ## WHAT THE SHIPPED PATHS ACTUALLY DO TODAY
      *
      * WHAT THIS SAID: nothing in `src/` passes `workerProvider`, so on the
      * shipped paths this script reaches its provider check, refuses, and the
@@ -1452,9 +1452,9 @@ final class ProcessExecutor implements ExecutorInterface
      * session's provider spec through `Chat::executeAgents()`'s fallback pool
      * ({@see \SugarCraft\Code\Agents\AgentPoolConfig::$workerProvider}), so a
      * configured launch's forked worker constructs its provider child-side and
-     * answers. WHAT THIS SAID (E652): on the `/workflow run` path the check
+     * answers. WHAT THIS SAID: on the `/workflow run` path the check
      * still fired — `Bootstrap::workflowEngine()` passed no `pool:`. WHAT IS
-     * TRUE NOW (E663): the same method builds the pool through
+     * TRUE NOW: the same method builds the pool through
      * `agentPoolConfig()` and passes it as `pool:`, closing the seam named in
      * {@see \SugarCraft\Code\Cli\Bootstrap::workflowEngine()} and
      * `docs/WORKFLOWS.md`; absence still refuses FAILED on both paths. WHY
@@ -1682,9 +1682,9 @@ if ($messages === [] && $task !== '') {
     $messages[] = new SugarCraft\Code\Messages\UserMessage($task);
 }
 
-// E647: the grant crosses the wire as name+description+schema (the parent's
+// The grant crosses the wire as name+description+schema (the parent's
 // encodeToolSpecs()) and is rebuilt here as data-only Tools the provider can
-// advertise. A frame without the toolSpecs key is a PRE-E647 parent: the
+// advertise. A frame without the toolSpecs key predates the grant wire: the
 // child keeps running toolless exactly as it did, so the protocol widens
 // without breaking either side. A HALF-PARSED grant fails loud — a tool the
 // parent only partly described must not reach the model at all.
@@ -1711,7 +1711,7 @@ $request = new SugarCraft\Code\Providers\CompleteRequest(
 // One heartbeat before the call, so the parent's 15s heartbeat deadline is
 // measured from the moment the provider work actually starts rather than from
 // spawn. The non-streaming path below cannot heartbeat while blocked, so it
-// signs a lease instead — E646, resolved here rather than deferred.
+// signs a lease instead — resolved here rather than deferred.
 $emit(['type' => 'heartbeat']);
 
 $output = '';
@@ -1737,7 +1737,7 @@ try {
             }
         }
     } else {
-        // E646: a non-streaming complete() gives this process no chance to
+        // A non-streaming complete() gives this process no chance to
         // speak while the provider call runs — the parent's 15s heartbeat
         // window would SIGKILL a healthy worker mid-completion. The fix is a
         // bounded LEASE, not a capped request: completions may legitimately
@@ -1866,7 +1866,7 @@ PHP;
      * EchoProvider's whole answer arrives inside one 20ms sampling tick. The
      * simulation is not a leftover; it is the clock.
      *
-     * Recorded as E59 in `docs/plans/crush_code_hardening_backlog.md`. Do not
+     * Recorded in the hardening ledger. Do not
      * delete the simulation to "clean it up" — deleting it removes the only
      * exercise the fork/pipe/pump/compositor chain has.
      */
@@ -2055,7 +2055,7 @@ PHP;
             return;
         }
 
-        // E673: group-aware TERM (ProcessContainment answers a group kill only
+        // Group-aware TERM (ProcessContainment answers a group kill only
         // when the child measurably LEADS the group, never against our own).
         ProcessContainment::terminate($process);
 
@@ -2185,7 +2185,7 @@ PHP;
     }
 
     /**
-     * The exit code of a worker, or null when it is UNKNOWN (E688).
+     * The exit code of a worker, or null when it is UNKNOWN.
      *
      * WHAT THIS USED TO DO, AND WHY IT WAS A LIE: it returned 0 whenever
      * proc_get_status() still said running=true. Worker pipes can EOF while
@@ -2209,7 +2209,7 @@ PHP;
     private function getExitCode($process): ?int
     {
         if (!is_resource($process)) {
-            // E688: no handle means NO measured code — fabricating -1 would
+            // No handle means NO measured code — fabricating -1 would
             // let a caller attribute a crash that was never observed.
             return null;
         }
@@ -2228,6 +2228,6 @@ PHP;
         return $status['exitcode'] ?? -1;
     }
 
-    /** E688 — the bounded reap budget {@see getExitCode()} gives a pipe-EOF'd child. */
+    /** The bounded reap budget {@see getExitCode()} gives a pipe-EOF'd child. */
     private const EXIT_REAP_BUDGET_SECONDS = 2.0;
 }
