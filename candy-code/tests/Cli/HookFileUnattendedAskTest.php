@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\TrustPolicyLedger;
 use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Cli\HeadlessPermissionPrompt;
 use SugarCraft\Code\Hooks\HookManager;
@@ -151,7 +152,8 @@ final class HookFileUnattendedAskTest extends TestCase
     /** Fresh-process shape for the launch memo: entries cache and notice store. */
     private function clearLaunchStatics(): void
     {
-        // W7-D: the freshness memo and entries caches moved to LaunchContext.
+        // W7-D: the freshness memo and entries caches moved to LaunchContext;
+        // D22-L3: they ride the TrustPolicyLedger behind its one slot.
         foreach ([
             'policyFreshnessChecked' => false,
             'policyChanged' => false,
@@ -159,9 +161,9 @@ final class HookFileUnattendedAskTest extends TestCase
             'policyPreviousTrustedRoots' => [],
             'hookFileEntries' => [],
         ] as $name => $value) {
-            $property = new \ReflectionProperty(LaunchContext::class, $name);
+            $property = new \ReflectionProperty(TrustPolicyLedger::class, $name);
             $property->setAccessible(true);
-            $property->setValue(null, $value);
+            $property->setValue(LaunchContext::trustPolicy(), $value);
         }
         LaunchNotices::reset();
     }

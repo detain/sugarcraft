@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\LaunchOverrides;
 use SugarCraft\Code\Cli\ServiceMemoShelf;
+use SugarCraft\Code\Cli\TrustPolicyLedger;
 
 /**
  * The v4 S1b parity pin: Bootstrap's composition-root surface still exists,
@@ -167,7 +168,7 @@ final class LaunchContextDelegatesTest extends TestCase
     }
 
     /**
-     * Families C and D — the memoised stores. Their props stay private
+     * Family C — the memoised stores. Their props stay private
      * process-global statics on LaunchContext (the sentence this provider
      * exists to police), because their memos span objects and must survive a
      * root re-mint. FAMILY A LEFT THIS PROVIDER AT THE D22 SPLIT (plan
@@ -176,6 +177,11 @@ final class LaunchContextDelegatesTest extends TestCase
      * the process's injected {@see ServiceMemoShelf} behind one static
      * slot, and
      * {@see self::testAFamilyAStoreLivesOnTheHolderBehindTheStaticDoor()}
+     * polices their NEW shape instead. FAMILY D (trust/policy freezes) LEFT
+     * IT AT D22-L3 (same row): the fourteen region statics plus the E-latch
+     * are not statics at all any more — they ride the process's injected
+     * {@see TrustPolicyLedger} behind one static slot, and
+     * {@see self::testAFamilyDStoreLivesOnTheLedgerBehindTheStaticDoor()}
      * polices their NEW shape instead.
      *
      * @return array<string, array{0: string}>
@@ -186,10 +192,6 @@ final class LaunchContextDelegatesTest extends TestCase
             // family C — skip/frontmatter report ledgers
             'skillSkips', 'reportedSkillSkips', 'reportedMemorySkips', 'commandSkips', 'reportedCommandSkips',
             'commandOverrides', 'reportedCommandOverrides', 'ignoredFrontmatter', 'reportedIgnoredFrontmatter',
-            // family D — trust/policy freezes
-            'reportedUntrustedHookFiles', 'trustedRoots', 'policyFreshnessChecked', 'policyChanged',
-            'policyPreviousProjectHooks', 'policyPreviousTrustedRoots', 'trustedMcpRoots', 'trustedCommandRoots',
-            'trustedSettingsRoots', 'projectRootForSettings', 'hookFileEntries',
         ] as $name) {
             yield $name => [$name];
         }
@@ -339,6 +341,84 @@ final class LaunchContextDelegatesTest extends TestCase
         }
         self::assertSame([], $violations,
             'family A props must stay context-owned (D22, plan :250) — a static declaration '
+            . 'resurfaced in LaunchContext.php for: ' . implode(', ', $violations));
+    }
+
+    /**
+     * The fifteen family-D names — the fourteen trust/policy region statics
+     * plus the E-latch. They left the migratedStores() roster at D22-L3
+     * (plan :250): the props are not statics any more, so the arm above
+     * cannot speak for them. One entry per prop, so a prop quietly renamed
+     * on the ledger reddens its own row instead of vanishing.
+     */
+    public static function familyDStores(): iterable
+    {
+        // the freeze ledgers
+        $names = [
+            'reportedUntrustedHookFiles', 'trustedRoots', 'policyFreshnessChecked', 'policyChanged',
+            'policyPreviousProjectHooks', 'policyPreviousTrustedRoots', 'trustedMcpRoots', 'trustedCommandRoots',
+            'trustedSettingsRoots', 'trustedBundleNames', 'mcpPromptShellNames', 'trustedChannelNames',
+            'projectRootForSettings', 'hookFileEntries',
+        ];
+
+        // the E-latch: the once-per-process dialog question
+        $names[] = 'trustDialogAsked';
+
+        foreach ($names as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    /**
+     * Family-D's stores are not statics any more (D22-L3, plan :250). They
+     * live private and per-object on {@see TrustPolicyLedger}, reached
+     * through the one slot at {@see LaunchContext::trustPolicy()}. The fork
+     * contract is the same argument family B made: the slot holds ONE object,
+     * so a worker forked after the parent populated trust state sees that
+     * state; child writes after the fork stay child-local (copy-on-write),
+     * and the install door threads the parent's exact instance where a launch
+     * wants the install to precede forking.
+     *
+     * @dataProvider familyDStores
+     */
+    public function testAFamilyDStoreLivesOnTheLedgerBehindTheStaticDoor(string $name): void
+    {
+        self::assertFalse(property_exists(LaunchContext::class, $name),
+            'the ' . $name . ' store left LaunchContext at the D22-L3 split');
+
+        $prop = new ReflectionProperty(TrustPolicyLedger::class, $name);
+
+        self::assertTrue($prop->isPrivate(), 'the ' . $name . ' store stays private on the ledger');
+        self::assertFalse($prop->isStatic(), 'the ' . $name . ' store rides the object, not the class');
+        self::assertFalse(property_exists(Bootstrap::class, $name),
+            'Bootstrap must not have acquired the ' . $name . ' store either — one home');
+    }
+
+    /**
+     * Resurrection check: a family-D prop declared static on LaunchContext
+     * again would keep every door working while splitting state with the
+     * ledger, so no family-D name may appear as any static declaration in
+     * the file. The slot line itself declares $trustPolicy, which is none of
+     * these fifteen — the same false-hit avoidance families A and B noted
+     * for $launchOverrides and $serviceMemos.
+     */
+    public function testTheFamilyDPropsStayRetiredOnLaunchContext(): void
+    {
+        $source = file_get_contents((new \ReflectionClass(LaunchContext::class))->getFileName());
+        self::assertIsString($source);
+
+        $names = array_keys(iterator_to_array(self::familyDStores()));
+        self::assertCount(15, $names, 'fourteen region statics plus the E-latch — fifteen to fifteen');
+
+        $violations = [];
+        foreach ($names as $name) {
+            if (preg_match('/(?:private|protected|public)\s+static\s+(?:\??[\w\\\\]+\s+)?\$' . preg_quote($name, '/') . '\s*[=;]/', $source) === 1) {
+                $violations[] = $name;
+            }
+        }
+
+        self::assertSame([], $violations,
+            'family D props must stay ledger-owned (D22-L3, plan :250) — a static declaration '
             . 'resurfaced in LaunchContext.php for: ' . implode(', ', $violations));
     }
 

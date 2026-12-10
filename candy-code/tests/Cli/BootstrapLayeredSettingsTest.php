@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\TrustPolicyLedger;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Context\RulesState;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -285,22 +286,22 @@ final class BootstrapLayeredSettingsTest extends TestCase
      * a directory no entry point named. The layer would still come back empty
      * (`projectLayer()` refuses a blank root), so the guard buys no behaviour
      * today; what it buys is that the trust lookup is never performed against
-     * an unnamed root, which is the property the next reader of this static
+     * an unnamed root, which is the property the next reader of this store
      * will assume.
      */
     public function testABlankProjectRootIsNormalisedToNoProjectAtAll(): void
     {
         self::assertNotFalse(realpath(''), 'the measurement this guard exists for no longer holds');
 
-        $stored = new \ReflectionProperty(LaunchContext::class, 'projectRootForSettings');
+        $stored = new \ReflectionProperty(TrustPolicyLedger::class, 'projectRootForSettings');
 
         foreach (['   ', '', null] as $blank) {
             Bootstrap::useProjectRootForSettings($blank);
-            self::assertNull($stored->getValue(), 'blank means no project, stored as null');
+            self::assertNull($stored->getValue(LaunchContext::trustPolicy()), 'blank means no project, stored as null');
         }
 
         Bootstrap::useProjectRootForSettings($this->projectRoot);
-        self::assertSame($this->projectRoot, $stored->getValue(), 'a real root is kept verbatim');
+        self::assertSame($this->projectRoot, $stored->getValue(LaunchContext::trustPolicy()), 'a real root is kept verbatim');
     }
 
     // -------------------------------------------------------------------------

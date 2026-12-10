@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\AgentPreset;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\TrustPolicyLedger;
 use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Context\McpOutputFence;
@@ -807,8 +808,8 @@ final class McpToolWiringTest extends TestCase
         // the measured repo itself before its launch, one call later.
         $this->trustTheRepo($seedRepo);
 
-        $frozen = new \ReflectionProperty(LaunchContext::class, 'trustedMcpRoots');
-        $snapshot = (array) $frozen->getValue();
+        $frozen = new \ReflectionProperty(TrustPolicyLedger::class, 'trustedMcpRoots');
+        $snapshot = (array) $frozen->getValue(LaunchContext::trustPolicy());
 
         Bootstrap::mcpClient($seedRepo);
         Bootstrap::stopMcpServers();
@@ -817,7 +818,7 @@ final class McpToolWiringTest extends TestCase
         // drive's own trustTheRepo() write is what then gets frozen, exactly
         // as before this guard existed. The dedup map is NOT restored — its
         // one new key is the entire point of the seed.
-        $frozen->setValue(null, $snapshot);
+        $frozen->setValue(LaunchContext::trustPolicy(), $snapshot);
     }
 
     /**

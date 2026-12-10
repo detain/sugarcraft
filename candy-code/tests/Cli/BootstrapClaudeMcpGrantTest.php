@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\ServiceMemoShelf;
+use SugarCraft\Code\Cli\TrustPolicyLedger;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
@@ -256,9 +257,9 @@ final class BootstrapClaudeMcpGrantTest extends TestCase
             json_encode($values, JSON_THROW_ON_ERROR),
         );
 
-        $roots = new \ReflectionProperty(LaunchContext::class, 'trustedSettingsRoots');
+        $roots = new \ReflectionProperty(TrustPolicyLedger::class, 'trustedSettingsRoots');
         $roots->setAccessible(true);
-        $roots->setValue(null, []);
+        $roots->setValue(LaunchContext::trustPolicy(), []);
     }
 
     private function ocRemoveTree(string $dir): void
