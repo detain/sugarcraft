@@ -710,6 +710,28 @@ $safe = PromptFence::escape($untrustedText); // escape before the bytes reach a 
 <tr><td><code>cancelAll(): void</code></td><td>Unwire every armed timer and forget all windows (dispose path). In-flight text is deliberately dropped: the serve connection is going away with it, so there is nothing left to flush into.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-plugins-support-sqlitesessionstore"><code>SqliteSessionStore</code> <small>final class</small></h4>
+<p>Shared SQLite session ledger for the channel bundles (SM-UNIFY, the Batch-H ruling of 2026-12-11).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $path, ?callable $duringPrivateWindow = null)</code></td><td></td></tr>
+<tr><td><code>pdo(): \PDO</code></td><td>The open connection, for the family-divergent claim machines and the Teams conversation table that stay bundle-side. Exposure is deliberate: the lib owns the SHAPE, the bundles own the QUERIES.</td></tr>
+<tr><td><code>bind(string $key, string $sessionId, ?string $peerId = null): void</code></td><td>Bind (or re-bind) a key to a session. When the re-bind SWITCHES sessions the cursor resets to 0: <code>last_seq</code> records what this binding has seen of the session it watches, and a fresh session starts its own seq space — carrying the old session&#039;s high cursor across would make the router&#039;s durable gate swallow the new session&#039;s first events (cc-review-1111 M-7 deafness). A same-session re-bind keeps the cursor: it never moves backwards.</td></tr>
+<tr><td><code>sessionIdFor(string $key): ?string</code></td><td></td></tr>
+<tr><td><code>allBindings(): array</code></td><td></td></tr>
+<tr><td><code>cursor(string $key): int</code></td><td></td></tr>
+<tr><td><code>noteSeq(string $key, int $seq): void</code></td><td>Greatest-wins cursor move: replayed and live events both pass through, and an out-of-order (redelivery) must never walk a cursor backwards.</td></tr>
+<tr><td><code>noteSeqForSession(string $sessionId, int $seq): void</code></td><td>Move every binding that shares this session. One session can back several keys (the <code>main</code> DM scope collapses them); a cursor that walked per-key would double-answer the collapse.</td></tr>
+<tr><td><code>cursorForSession(string $sessionId): int</code></td><td></td></tr>
+<tr><td><code>rememberConversation(string $sessionId, string $key, array $ref): void</code></td><td>The most recent conversation a session answered to (outbound address).</td></tr>
+<tr><td><code>conversationRow(string $sessionId): ?array</code></td><td>The raw stored reply-address row ({key, ref_json}) or null — the decode POLICY is the bundle&#039;s (bad JSON has meant different things per side historically), so the store hands back the row, never a verdict.</td></tr>
+<tr><td><code>pruneSeen(int $days = 7): void</code></td><td>Trim the dedupe ledger to $keep days so the sidecar stays bounded.</td></tr>
+<tr><td><code>pruneIdleBindings(int $days): void</code></td><td>Release bindings and reply-refs untouched past $days. Every live conversation touches <code>updated_at</code> (cursor advance, rememberConversation), so idle rows are conversations that will never speak again — their seats leak forever without this. The horizon itself is each bundle&#039;s constant (sweepStaleBindings / pruneBindings keep the public names and defaults).</td></tr>
+<tr><td><code>bindingsOfSession(string $sessionId): array</code></td><td></td></tr>
+<tr><td><code>forget(string $key): void</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-support-textsafety"><code>TextSafety</code> <small>final class</small></h4>
 <p>The trust floor for inbound platform text (docs/SPEC.md §6.4 trust law, docs/SPEC.md §9.5): channel bytes are UNTRUSTED input spliced into a prompt, and the repo&#039;s own authority on that splice is PromptFence — the same escape the inbound-webhook door applies before splicing <code>{{payload}}</code> (<code>Server/Http/HookWebhooks.php</code>, the class docblock&#039;s <code>&lt;</code> → <code>&amp;lt;</code> rewrite over the fence-tag roster plus the chat-template control-token pipes, and Unicode tag characters deleted). The bridge REUSES the class rather than copying the pattern: one roster, one head. Teams activities are channel bytes too — the webhook door fences before the router ever sees the text.</p>
 <table class="api-table">
