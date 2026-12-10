@@ -53,15 +53,19 @@ final class ResultTableCursorTest extends TestCase
         $t = $this->wide()->withViewport(10, 1)->withCursorCol(0);
         $lines = explode("\n", $t->render());
 
-        $this->assertStringNotContainsString("\e[7m", $lines[1], 'row 0 is not the cursor row');
-        $this->assertStringContainsString("\e[7m", $lines[2], 'row 1 carries the cursor cell');
+        // SQL-RT: through sugar-table the lines run header, separator, then
+        // data rows, and the cell cursor rides the library's \e[0;7m.
+        $this->assertStringNotContainsString("\e[0;7m", $lines[2], 'row 0 is not the cursor row');
+        $this->assertStringContainsString("\e[0;7m", $lines[3], 'row 1 carries the cursor cell');
     }
 
     public function testMinusOneMeansNoHighlight(): void
     {
         $t = $this->wide()->withViewport(10, 1)->withCursorCol(-1);
 
-        $this->assertStringNotContainsString("\e[7m", $t->render());
+        // SQL-RT: pin the library's reverse form — a bare \e[7m could never
+        // appear, so checking only that would be vacuously green.
+        $this->assertStringNotContainsString("\e[0;7m", $t->render());
     }
 
     public function testCursorColumnIsScrolledIntoViewAtRenderTime(): void
@@ -69,7 +73,8 @@ final class ResultTableCursorTest extends TestCase
         $t = $this->wide()->withViewport(10, 0)->withCursorCol(5);
 
         $this->assertStringContainsString(str_repeat('f', 20), $t->render());
-        $this->assertStringContainsString("\e[7m", $t->render());
+        // SQL-RT: the revealed cursor cell carries the library's \e[0;7m.
+        $this->assertStringContainsString("\e[0;7m", $t->render());
     }
 
     public function testBrowseStateColCursorIsImmutableAndNeverNegative(): void

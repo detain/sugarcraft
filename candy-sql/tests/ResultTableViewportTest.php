@@ -39,8 +39,10 @@ final class ResultTableViewportTest extends TestCase
     {
         $out = ResultTable::fromRows(self::rows(40))->withVisibleWidth(120)->render();
         $lines = explode("\n", $out);
-        // header + 25 rows + counter — byte-identical to the pre-C06 shape.
-        $this->assertCount(27, $lines);
+        // header + header separator + 25 rows + counter (SQL-RT: the separator
+        // row is sugar-table's header law, so the envelope carries one more
+        // line than the pre-C06 hand-rolled shape).
+        $this->assertCount(28, $lines);
         $this->assertStringContainsString('rows 1–25 of 40', $out);
         $this->assertStringContainsString('r25', $out);
         $this->assertStringNotContainsString('r26', $out);
@@ -52,10 +54,11 @@ final class ResultTableViewportTest extends TestCase
             ->withViewport(12, 0)
             ->render();
         $lines = explode("\n", $out);
-        // header + 9 rows (12 - 3 reserved) + counter = 11 ≤ 12.
+        // header + separator + 8 rows (12 - 4 reserved, SQL-RT) + counter = 11 ≤ 12.
         $this->assertLessThanOrEqual(12, count($lines));
-        $this->assertStringContainsString('rows 1–9 of 60', $out);
-        $this->assertStringContainsString('r9', $out);
+        $this->assertStringContainsString('rows 1–8 of 60', $out);
+        $this->assertStringContainsString('r8', $out);
+        $this->assertStringNotContainsString('r9', $out);
         $this->assertStringNotContainsString('r10', $out);
     }
 
@@ -70,8 +73,9 @@ final class ResultTableViewportTest extends TestCase
         $lines = explode("\n", $out);
         $this->assertLessThanOrEqual(12, count($lines));
         $this->assertStringContainsString('r56', $out, 'the cursor row must render');
-        $this->assertStringContainsString('rows 52–60 of 60', $out);
-        $this->assertStringNotContainsString('r51', $out);
+        // SQL-RT budget is 8 (12 - 4 reserved), centred on index 55 → 52..59.
+        $this->assertStringContainsString('rows 53–60 of 60', $out);
+        $this->assertStringNotContainsString('r52', $out);
     }
 
     public function testRowOffsetStillWindowsWithoutACursor(): void
@@ -81,9 +85,10 @@ final class ResultTableViewportTest extends TestCase
             ->withViewport(8)
             ->render();
         $lines = explode("\n", $out);
-        // header + min(25, 8-3) = 5 rows + counter = 7.
+        // header + separator + min(25, 8-4) = 4 rows + counter = 7 (SQL-RT
+        // reserves the separator, so the window shrinks by one row).
         $this->assertCount(7, $lines);
-        $this->assertStringContainsString('rows 26–30 of 30', $out);
+        $this->assertStringContainsString('rows 26–29 of 30', $out);
     }
 
     public function testEmptyResultSetIgnoresTheBudget(): void

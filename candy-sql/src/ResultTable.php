@@ -7,9 +7,16 @@ namespace SugarCraft\Sql;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
+use SugarCraft\Table\Column;
+use SugarCraft\Table\Row;
+use SugarCraft\Table\RowData;
+use SugarCraft\Table\Table;
 
 /**
- * Renders a SQL result set as a formatted table with:
+ * Renders a SQL result set as a formatted table through sugar-table's
+ * {@see Table} component (SQL-RT leg of plan :177 — the grid bytes are the
+ * library's; the paging window, C07 width policy and chrome lines stay here),
+ * with:
  *
  *   - horizontal scrolling for wide row sets (via offset/visibleWidth)
  *   - JSON values pretty-printed (2-space indent, sorted keys)
@@ -33,6 +40,21 @@ final class ResultTable
 
     /** Default number of rows shown per page. */
     public const DEFAULT_PAGE_SIZE = 25;
+
+    /** Header styling: legacy bold #fde68a, delivered as an SGR code string. */
+    private const SGR_HEADER = '38;2;253;230;138;1';
+
+    /** NULL token styling: legacy italic #f9a8d4. */
+    private const SGR_NULL = '3;38;2;249;168;212';
+
+    /** JSON cell styling: legacy #6ee7b7. */
+    private const SGR_JSON = '38;2;110;231;183';
+
+    /** Cell cursor: reverse video over the whole padded cell (D-C10). */
+    private const SGR_CURSOR = '7';
+
+    /** Ordinary cell: explicit reset so no style can bleed across cells. */
+    private const SGR_PLAIN = '0';
 
     /**
      * @readonly
@@ -352,7 +374,11 @@ final class ResultTable
         $count = 0;
         $total = count($this->columns);
         for ($i = $this->offset; $i < $total; $i++) {
-            $width = ($this->colWidths[$this->columns[$i]] ?? 12) + ($count > 0 ? $this->colSpacing : 0);
+            // SQL-RT: reserve the sugar-table geometry — one padding cell on
+            // each side of the content plus a single-cell separator column
+            // between columns (replaces the old hand-rolled colSpacing gutter
+            // in the ANSI path; renderPlain() still uses colSpacing).
+            $width = ($this->colWidths[$this->columns[$i]] ?? 12) + 2 + ($count > 0 ? 1 : 0);
             if ($count > 0 && $used + $width > $this->visibleWidth) {
                 break;
             }
@@ -416,12 +442,7 @@ final class ResultTable
         $windowStart = $this->windowStart($budget);
         $window = array_slice($this->rows, $windowStart, $budget);
 
-        $lines = [];
-        $lines[] = $this->renderHeader();
-
-        foreach ($window as $i => $row) {
-            $lines[] = $this->renderRow($row, $windowStart + $i === $this->cursorRow);
-        }
+        $lines = explode("\n", $this->buildGrid($window, $windowStart));
 
         if ($this->canScrollLeft() || $this->canScrollRight()) {
             $lines[] = $this->renderScrollHint();
@@ -439,17 +460,79 @@ final class ResultTable
     }
 
     /**
-     * Data-row lines renderable inside the viewport (D-C06): three lines are
-     * reserved for the header, the scroll hint and the row counter so the
-     * whole render fits the pane envelope; unbounded (legacy 25-row page)
-     * when no viewport was set.
+     * Paint the row window through sugar-table's Table (SQL-RT leg of plan
+     * :177): borderless grid, one padding cell on both sides of every cell
+     * and a single-cell separator column between columns — so a column costs
+     * its C07 content width plus two padding cells, plus one separator cell
+     * for every column after the first. visibleColCount() reserves exactly
+     * that geometry, and formatValuePlain() has already sanitized and clipped
+     * every value to the content width, so the library's own clip never bites
+     * (except on a first column too wide for the pane, where the value is
+     * clipped to the pane instead of desyncing the frame). The header row is
+     * the library's with its legacy colour via withHeaderStyle; the scroll
+     * hint and row counter stay local chrome.
+     *
+     * @param list<array<string,mixed>> $window
+     */
+    private function buildGrid(array $window, int $windowStart): string
+    {
+        $columns = [];
+        $keys = [];
+        foreach ($this->visibleColumns() as $col) {
+            $content = min($this->colWidths[$col] ?? 12, max(1, $this->visibleWidth - 2));
+            // Header names arrive from the result-set wire — sanitize the label.
+            $columns[] = Column::new($col, CellValue::sanitize($col), $content + 2)->withAlignLeft();
+            $keys[] = $col;
+        }
+
+        $rows = [];
+        foreach ($window as $row) {
+            $cells = [];
+            foreach ($keys as $col) {
+                $cells[$col] = $this->formatValuePlain($row[$col] ?? null);
+            }
+            $rows[] = Row::new(RowData::from($cells));
+        }
+
+        $offset = $this->offset;
+        $cursorRow = $this->cursorRow;
+        $cursorCol = $this->cursorCol;
+        $styleFunc = static function (int $slot, int $column, string $value) use ($keys, $window, $windowStart, $offset, $cursorRow, $cursorCol): string {
+            if ($cursorRow >= 0 && $cursorCol >= 0
+                && $windowStart + $slot === $cursorRow && $offset + $column === $cursorCol) {
+                return self::SGR_CURSOR;
+            }
+            $raw = $window[$slot][$keys[$column]] ?? null;
+            if ($raw === null) {
+                return self::SGR_NULL;
+            }
+
+            return is_scalar($raw) ? self::SGR_PLAIN : self::SGR_JSON;
+        };
+
+        return Table::fromColumns($columns)
+            ->withRows($rows)
+            ->withBorderless(true)
+            ->withShowFooter(false)
+            ->withSelectable(false)
+            ->withHeaderStyle(self::SGR_HEADER)
+            ->withCellPadding(1)
+            ->withStyleFunc($styleFunc)
+            ->view();
+    }
+
+    /**
+     * Data-row lines renderable inside the viewport (D-C06): four lines are
+     * reserved for the header, its separator, the scroll hint and the row
+     * counter so the whole render fits the pane envelope; unbounded (legacy
+     * 25-row page) when no viewport was set.
      */
     private function rowBudget(): int
     {
         if ($this->viewportRows <= 0) {
             return self::DEFAULT_PAGE_SIZE;
         }
-        return min(self::DEFAULT_PAGE_SIZE, max(1, $this->viewportRows - 3));
+        return min(self::DEFAULT_PAGE_SIZE, max(1, $this->viewportRows - 4));
     }
 
     /**
@@ -495,37 +578,6 @@ final class ResultTable
 
     // ── Private ───────────────────────────────────────────────────────────────
 
-    private function renderHeader(): string
-    {
-        $cells = [];
-        foreach ($this->visibleColumns() as $col) {
-            $width = $this->colWidths[$col] ?? 12;
-            // Header names arrive from the result-set wire — sanitize the label.
-            $cells[] = Style::new()->bold()->foreground(Color::hex('#fde68a'))
-                ->render($this->pad(CellValue::sanitize($col), $width));
-        }
-        return implode(str_repeat(' ', $this->colSpacing), $cells);
-    }
-
-    private function renderRow(array $row, bool $isCursorRow = false): string
-    {
-        $cells = [];
-        $colIndex = $this->offset;
-        foreach ($this->visibleColumns() as $col) {
-            $width = $this->colWidths[$col] ?? 12;
-            if ($isCursorRow && $colIndex === $this->cursorCol) {
-                // The cell cursor is plain padded text under reverse video:
-                // nesting it inside the NULL/JSON colour styling would end the
-                // reverse run at the inner reset (D-C10 padding law).
-                $cells[] = Style::new()->reverse()->render($this->pad($this->formatValuePlain($row[$col] ?? null), $width));
-            } else {
-                $cells[] = $this->styledCell($row[$col] ?? null, $width);
-            }
-            $colIndex++;
-        }
-        return implode(str_repeat(' ', $this->colSpacing), $cells);
-    }
-
     private function renderHeaderPlain(): string
     {
         $cells = [];
@@ -558,30 +610,6 @@ final class ResultTable
 
         return Style::new()->foreground(Color::hex('#7d6e98'))
             ->render("{$left}  {$label}  {$right}");
-    }
-
-    /**
-     * Format a cell value for ANSI display: plain text is truncated and
-     * padded to the measured column width FIRST, styling wraps the padded
-     * run (D-C10 — padding the styled string counted the SGR bytes as
-     * cells, so NULL/JSON columns desynced every row below them).
-     */
-    private function styledCell(mixed $val, int $width): string
-    {
-        if ($val === null) {
-            return Style::new()->foreground(Color::hex('#f9a8d4'))
-                ->italic()
-                ->render($this->pad($this->nullToken, $width));
-        }
-
-        if (is_scalar($val)) {
-            return $this->pad($this->maybeTruncate(CellValue::sanitize((string) $val)), $width);
-        }
-
-        // Array / object → JSON.
-        $encoded = CellValue::sanitize($this->encodeJson($val));
-        return Style::new()->foreground(Color::hex('#6ee7b7'))
-            ->render($this->pad($this->maybeTruncate($encoded), $width));
     }
 
     /**

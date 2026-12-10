@@ -46,6 +46,26 @@ final class ResultTableTest extends TestCase
         $this->assertStringContainsString('NULL', $out);
     }
 
+    /**
+     * SQL-RT (plan :177, 2026-12-11): the grid bytes now come from
+     * sugar-table, so this pins the LEGACY styling delivered THROUGH the
+     * library composition — amber bold header via withHeaderStyle, italic
+     * pink NULL and #6ee7b7 JSON via the styleFunc, plain scalars — plus the
+     * header separator row, which is a disclosed flip delta (the old
+     * hand-rolled grid painted none).
+     */
+    public function testGridStyleRunsComeFromTheLibraryComposition(): void
+    {
+        $t = ResultTable::fromRows([['a' => null, 'b' => ['k' => 1], 'c' => 'plain']]);
+        $lines = explode("\n", $t->render());
+
+        $this->assertStringStartsWith("\e[0;38;2;253;230;138;1m", $lines[0]);
+        $this->assertStringStartsWith("\e[0m────", $lines[1]);
+        $this->assertStringContainsString("\e[0;38;2;249;168;212;3mNULL", $lines[2]);
+        $this->assertStringContainsString("\e[0;38;2;110;231;183m", $lines[2]);
+        $this->assertStringContainsString("\e[0mplain", $lines[2]);
+    }
+
     public function testRenderNullTokenCustomizable(): void
     {
         $rows = [['val' => null]];
@@ -89,14 +109,18 @@ final class ResultTableTest extends TestCase
     public function testVisibleColCountDecreasesWithSmallerWidth(): void
     {
         $t = ResultTable::fromRows($this->rows());
-        // D-M23 flip (2026-11-03): with the cumulative fit, 30 cells genuinely
-        // hold all three columns (id 2 + name 5 + email 17 + two 1-cell gaps =
-        // 26), so the old "narrower decreases the count" expectation — an
-        // artifact of floor(width / AVERAGE-cell-width) reporting 10 visible
-        // columns at 120 and 2 at 30 — is replaced by the honest window.
+        // D-M23 flip (2026-11-03): with the cumulative fit, the old "narrower
+        // decreases the count" expectation — an artifact of floor(width /
+        // AVERAGE-cell-width) reporting 10 visible columns at 120 and 2 at
+        // 30 — is replaced by the honest window.
+        // SQL-RT flip (2026-12-11): the window now reserves sugar-table
+        // geometry — content + two padding cells per column plus a 1-cell
+        // separator between columns (id 4 + name 8 + email 20 = 32 cells).
+        // 33 genuinely hold all three; 30 no longer do.
         $this->assertSame(3, $t->visibleColCount());
-        $this->assertSame(3, $t->withVisibleWidth(30)->visibleColCount());
-        // 2+1+5 = 8 fits under 12, but +1+17 does not: the email column is
+        $this->assertSame(3, $t->withVisibleWidth(33)->visibleColCount());
+        $this->assertSame(2, $t->withVisibleWidth(30)->visibleColCount());
+        // 4 + 8 = 12 fits under 12, but +20 does not: the email column is
         // the first to be pushed off.
         $this->assertSame(2, $t->withVisibleWidth(12)->visibleColCount());
     }
@@ -275,9 +299,12 @@ final class ResultTableTest extends TestCase
             visibleWidth: 20,
             precomputedColWidths: ['v' => 2],
         );
-        $body = explode("\n", $t->render())[1] ?? '';
+        $body = explode("\n", $t->render())[2] ?? '';
         $plain = preg_replace(self::SGR, '', $body) ?? $body;
-        $this->assertSame(2, Width::of($plain), 'a wide cell must not spill its column');
+        // SQL-RT: the body line is the library's padded cell — one cell on
+        // each side of the 2-cell column, so the line spans 4 cells and the
+        // value inside is clipped to the column's 2.
+        $this->assertSame(4, Width::of($plain), 'a wide cell must not spill its column');
     }
 
     public function testColWidthWithRowsChangeRecomputes(): void
