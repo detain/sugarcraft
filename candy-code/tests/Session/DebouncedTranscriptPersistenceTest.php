@@ -8,6 +8,12 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Chat;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseButton;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseReleaseMsg;
+use SugarCraft\Code\Renderer;
+use SugarCraft\Mouse\Zone;
 use SugarCraft\Code\Host\SessionTabState;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\DebouncedTranscriptWriter;
@@ -127,9 +133,9 @@ final class DebouncedTranscriptPersistenceTest extends TestCase
         );
         self::assertNull($this->store->loadTranscript('live'), 'fixture: still pending');
 
-        [$switched] = $chat->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        [$switched] = self::clickSessionTab($chat, 'other');
 
-        self::assertNotSame('live', $switched->currentSessionId(), 'fixture: Ctrl+Tab moved sessions');
+        self::assertNotSame('live', $switched->currentSessionId(), 'fixture: the tab click moved sessions');
         self::assertSame(['unsaved line'], self::stored('live'));
     }
 
@@ -265,5 +271,49 @@ final class DebouncedTranscriptPersistenceTest extends TestCase
     private function stored(string $sessionId): array
     {
         return array_column((array) $this->store->loadTranscript($sessionId), 'content');
+    }
+
+    /**
+     * Drives the Chat-level session switch that still exists: press and
+     * release on the named tab's zone center. Since CC2-CHAT (2026-12-09)
+     * the Ctrl+Tab chord is answered by App's deck route, not by Chat, so
+     * a direct Chat driver reaches the other session the way the pointer
+     * does. {@see SessionTabClickTest} is the green reference; the env and
+     * tracker are restored either way so the fixture leaves no state.
+     *
+     * @return array{0: Chat, 1: mixed}
+     */
+    private static function clickSessionTab(Chat $chat, string $sessionId): array
+    {
+        $mouse = \getenv('CANDY_CODE_DISABLE_MOUSE');
+        $clicks = \getenv('CANDY_CODE_DISABLE_MOUSE_CLICKS');
+        \putenv('CANDY_CODE_DISABLE_MOUSE');
+        \putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS');
+        Renderer::scanner()->clear();
+        (new \ReflectionProperty(Chat::class, 'clickTracker'))->setValue(null, null);
+
+        try {
+            Renderer::render($chat);
+            $zone = Renderer::scanner()->get('tab:' . $sessionId);
+            self::assertInstanceOf(Zone::class, $zone, "no tab zone for {$sessionId} - the open-tab strip shape moved");
+
+            $col = \intdiv($zone->startCol + $zone->endCol, 2);
+            [$pressed] = $chat->update(new MouseClickMsg($col, $zone->startRow, MouseButton::Left, MouseAction::Press));
+
+            return $pressed->update(new MouseReleaseMsg($col, $zone->startRow, MouseButton::Left, MouseAction::Release));
+        } finally {
+            Renderer::scanner()->clear();
+            (new \ReflectionProperty(Chat::class, 'clickTracker'))->setValue(null, null);
+            if ($mouse === false) {
+                \putenv('CANDY_CODE_DISABLE_MOUSE');
+            } else {
+                \putenv('CANDY_CODE_DISABLE_MOUSE=' . $mouse);
+            }
+            if ($clicks === false) {
+                \putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS');
+            } else {
+                \putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS=' . $clicks);
+            }
+        }
     }
 }
