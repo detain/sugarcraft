@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Config\Settings\Validator;
 use SugarCraft\Code\Commands\KeyBinding;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Config\Settings\SettingValidator;
+use SugarCraft\Forms\Validator\Pattern;
 
 /**
  * The `keybindings` map: binding id => replacement chord, or null to UNBIND
@@ -49,8 +50,20 @@ final class KeyBindingsValidator implements SettingValidator
      */
     private const COMMAND_NAME_PATTERN = '/^(?:[A-Za-z0-9][A-Za-z0-9_-]*:)?[A-Za-z0-9][A-Za-z0-9_-]*(\/[A-Za-z0-9][A-Za-z0-9_-]*)*$/';
 
+    /**
+     * Assignable-chord grammar: a standalone function key. Modifier chords are
+     * recognised by their `+` and never reach this probe.
+     */
+    private const FUNCTION_KEY_PATTERN = '/^f[0-9]{1,2}$/';
+
+    private readonly Pattern $commandName;
+
+    private readonly Pattern $functionKey;
+
     private function __construct()
     {
+        $this->commandName = new Pattern(self::COMMAND_NAME_PATTERN);
+        $this->functionKey = new Pattern(self::FUNCTION_KEY_PATTERN);
     }
 
     public static function new(): self
@@ -88,7 +101,9 @@ final class KeyBindingsValidator implements SettingValidator
             // never against byId()/aliasability (there is no row to alias).
             if (str_starts_with($id, KeyBindingRegistry::COMMAND_BINDING_PREFIX)) {
                 $name = substr($id, strlen(KeyBindingRegistry::COMMAND_BINDING_PREFIX));
-                if (preg_match(self::COMMAND_NAME_PATTERN, $name) !== 1) {
+                // The empty-name guard stays: the forms Pattern contract short-circuits
+                // '' to true, and `command:` with no name has always been refused here.
+                if ($name === '' || $this->commandName->validate($name) !== true) {
                     return "'{$id}' is not a bindable command name (letters, digits, '-' and '_', with one optional bundle or MCP colon)";
                 }
 
@@ -97,7 +112,7 @@ final class KeyBindingsValidator implements SettingValidator
                 }
 
                 $pressed = \is_string($chord) ? KeyBinding::parseChord($chord) : null;
-                if ($pressed === null || !self::isAssignableChord($pressed)) {
+                if ($pressed === null || !$this->isAssignableChord($pressed)) {
                     return "the override for '{$id}' must be a chord of the form Ctrl+<key> (or Alt+<key>, Shift+<key>, Ctrl+<named key>, F10…)";
                 }
 
@@ -116,7 +131,7 @@ final class KeyBindingsValidator implements SettingValidator
             }
 
             $pressed = \is_string($chord) ? KeyBinding::parseChord($chord) : null;
-            if ($pressed === null || !self::isAssignableChord($pressed)) {
+            if ($pressed === null || !$this->isAssignableChord($pressed)) {
                 return "the override for '{$id}' must be a chord of the form Ctrl+<key> (or Alt+<key>, Shift+<key>, Ctrl+<named key>, F10…)";
             }
 
@@ -137,11 +152,13 @@ final class KeyBindingsValidator implements SettingValidator
      * carries a modifier (every parsed id with a modifier holds a `+`), or
      * it is a function key. Bare printable runes and bare named keys (`Tab`,
      * `Enter`, `Esc`) are refused — overriding TO them would steal ordinary
-     * typing wholesale.
+     * typing wholesale. The function-key probe runs on the sugar-forms
+     * {@see Pattern} validator (CC4-VALID), so the file carries no direct
+     * preg_match of its own; the `+` test stays as the chord-shape tell.
      */
-    private static function isAssignableChord(string $id): bool
+    private function isAssignableChord(string $id): bool
     {
-        return str_contains($id, '+') || preg_match('/^f[0-9]{1,2}$/', $id) === 1;
+        return str_contains($id, '+') || $this->functionKey->validate($id) === true;
     }
 
     /**
@@ -234,7 +251,7 @@ final class KeyBindingsValidator implements SettingValidator
             }
 
             $pressed = KeyBinding::parseChord($chord);
-            if ($pressed === null || !self::isAssignableChord($pressed)) {
+            if ($pressed === null || !$this->isAssignableChord($pressed)) {
                 continue; // pre-validate input cannot produce this; fail open
             }
 
