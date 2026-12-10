@@ -376,7 +376,7 @@ final class FileMentions
      * The verify's verdict on $bytes ({@see PngPixels::verify()}), remembered
      * by a content fingerprint ({@see $pngVerdicts}).
      *
-     * @return self::PNG_*
+     * @return self::PNG_INTACT|self::PNG_DAMAGED|self::PNG_UNCHECKED
      */
     private static function pngVerdict(string $bytes): int
     {
