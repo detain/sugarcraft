@@ -4,11 +4,20 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use SugarCraft\Core\Undo\UndoStack;
+
 /**
  * Manages undo/redo stacks for command history.
  *
  * Tracks operations and their inverses so the user can undo mistakes.
  * Immutable: all mutation methods return a NEW HistoryManager.
+ *
+ * The lanes themselves run on one engine — sugar-core's {@see UndoStack}
+ * (P4-6a). Cap, oldest-first eviction, redo clearing and the lane moves
+ * live in the shared primitive; the two public arrays are that engine's
+ * lane VIEWS read back, so peek-before-pop callers like
+ * {@see App::executeUndo()} keep working: what they read and what the
+ * transitions move are the same source of truth, by construction.
  *
  * @readonly
  */
@@ -18,20 +27,34 @@ final readonly class HistoryManager
      * Longest undo lane kept. Each entry holds plain strings (paths, refs,
      * messages), but a session that stages and switches for eight hours must
      * still cost bounded memory — the oldest operation is also the one least
-     * likely to be undone, so eviction bites the FRONT of the lane (see
-     * {@see self::trimmed()}: the tail is always the newest, most-reachable
-     * end; candy-git-060 retired the other reading of the word).
+     * likely to be undone, so eviction bites the FRONT of the lane (candy-git-
+     * 060 retired the other reading of the word). The number below is a label
+     * only; the enforcement is the shared cap on {@see UndoStack}, which this
+     * lane rides.
      */
     public const MAX_HISTORY = 100;
 
+    /** The single engine behind both lanes. */
+    private UndoStack $lane;
+
+    /** The undo lane, oldest first; the last entry is undone next. */
+    public array $undoStack;
+
+    /** The redo lane, oldest first; the last entry is redone next. */
+    public array $redoStack;
+
     /**
-     * @param list<HistoryEntry> $undoStack
-     * @param list<HistoryEntry> $redoStack
+     * @param list<HistoryEntry> $undoEntries
+     * @param list<HistoryEntry> $redoEntries
      */
     public function __construct(
-        public array $undoStack = [],
-        public array $redoStack = [],
-    ) {}
+        array $undoEntries = [],
+        array $redoEntries = [],
+    ) {
+        $this->lane = UndoStack::seeded($undoEntries, $redoEntries, self::MAX_HISTORY);
+        $this->undoStack = $this->lane->undo;
+        $this->redoStack = $this->lane->redo;
+    }
 
     /**
      * Push a new entry onto the history. Clears the redo stack.
@@ -40,10 +63,7 @@ final readonly class HistoryManager
      */
     public function push(HistoryEntry $entry): self
     {
-        return new self(
-            undoStack: self::trimmed([...$this->undoStack, $entry]),
-            redoStack: [],
-        );
+        return self::wrapping($this->lane->push($entry));
     }
 
     /**
@@ -55,16 +75,12 @@ final readonly class HistoryManager
      */
     public function undo(): array
     {
-        if ($this->undoStack === []) {
-            return ['entry' => null, 'manager' => $this];
-        }
-        $idx = array_key_last($this->undoStack);
-        $entry = $this->undoStack[$idx];
-        $newManager = new self(
-            undoStack: array_slice($this->undoStack, 0, -1),
-            redoStack: self::trimmed([...$this->redoStack, $entry]),
-        );
-        return ['entry' => $entry, 'manager' => $newManager];
+        $result = $this->lane->undo();
+
+        return [
+            'entry' => $result['entry'],
+            'manager' => $result['stack'] === $this->lane ? $this : self::wrapping($result['stack']),
+        ];
     }
 
     /**
@@ -76,30 +92,12 @@ final readonly class HistoryManager
      */
     public function redo(): array
     {
-        if ($this->redoStack === []) {
-            return ['entry' => null, 'manager' => $this];
-        }
-        $idx = array_key_last($this->redoStack);
-        $entry = $this->redoStack[$idx];
-        $newManager = new self(
-            undoStack: self::trimmed([...$this->undoStack, $entry]),
-            redoStack: array_slice($this->redoStack, 0, -1),
-        );
-        return ['entry' => $entry, 'manager' => $newManager];
-    }
+        $result = $this->lane->redo();
 
-    /**
-     * Keep a stack within MAX_HISTORY by dropping its OLDEST entries; the
-     * tail of each list is the newest, most-reachable end for the UI.
-     *
-     * @param list<HistoryEntry> $stack
-     * @return list<HistoryEntry>
-     */
-    private static function trimmed(array $stack): array
-    {
-        return count($stack) > self::MAX_HISTORY
-            ? array_slice($stack, -self::MAX_HISTORY)
-            : $stack;
+        return [
+            'entry' => $result['entry'],
+            'manager' => $result['stack'] === $this->lane ? $this : self::wrapping($result['stack']),
+        ];
     }
 
     /**
@@ -107,7 +105,7 @@ final readonly class HistoryManager
      */
     public function canUndo(): bool
     {
-        return $this->undoStack !== [];
+        return $this->lane->canUndo();
     }
 
     /**
@@ -115,6 +113,17 @@ final readonly class HistoryManager
      */
     public function canRedo(): bool
     {
-        return $this->redoStack !== [];
+        return $this->lane->canRedo();
+    }
+
+    /**
+     * Rebuilds the adapter around a freshly moved engine. The engine's
+     * lanes are already within the cap, so the re-seed through seeded()
+     * is an identity here; it exists so no other entry path into the
+     * adapter skips the shared law.
+     */
+    private static function wrapping(UndoStack $lane): self
+    {
+        return new self($lane->undo, $lane->redo);
     }
 }

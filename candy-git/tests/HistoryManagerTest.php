@@ -227,4 +227,18 @@ final class HistoryManagerTest extends TestCase
         $this->assertTrue($manager->canUndo());
         $this->assertTrue($manager->canRedo());
     }
+
+    public function testAHandSeededLaneOverTheCapTrimsAtConstruction(): void
+    {
+        $entries = [];
+        for ($i = 0; $i < HistoryManager::MAX_HISTORY + 1; $i++) {
+            $entries[] = HistoryEntry::stage('seed-' . $i);
+        }
+
+        $manager = new HistoryManager($entries, $entries);
+
+        $this->assertCount(HistoryManager::MAX_HISTORY, $manager->undoStack);
+        $this->assertCount(HistoryManager::MAX_HISTORY, $manager->redoStack);
+        $this->assertSame('seed-1', $manager->undoStack[0]->args['path'], 'the oldest seed is dropped at once');
+    }
 }
