@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'afsluiten',
     'help.refresh'            => 'verversen',
     'help.switch_pane'        => 'venster wisselen',
+    'help.switch_pane_back' => 'vorige venster',
+
     'help.move_cursor'        => 'cursor bewegen',
     'help.close_help'         => 'sluiten',
     'help.too_short'          => 'Terminal te kort voor de toetsenlijst - pas de venstergrootte aan.',

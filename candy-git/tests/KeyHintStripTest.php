@@ -143,7 +143,7 @@ final class KeyHintStripTest extends TestCase
         // half-shown: a row that hit truncate() would carry '…' here.
         $laptopLines = explode("\n", rtrim(self::plain($this->sizedApp(80, 24, Pane::Status)->view()), "\n"));
         self::assertContains(
-            ' ?  show this help · q  quit · tab  switch pane · j/k  move cursor',
+            ' ?  show this help · q  quit · tab  switch pane · shift+tab  previous pane',
             $laptopLines,
             'row one carries exactly the general essentials'
         );

@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'quitter',
     'help.refresh'            => 'rafraîchir',
     'help.switch_pane'        => 'changer de volet',
+    'help.switch_pane_back' => 'volet précédent',
+
     'help.move_cursor'        => 'déplacer le curseur',
     'help.close_help'         => 'fermer',
     'help.too_short'          => 'Terminal trop court pour la liste des touches - redimensionnez la fenêtre.',

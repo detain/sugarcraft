@@ -99,6 +99,7 @@ remotes cannot stall rendering) remains the v2 direction.
 | Key                    | Action                                                       |
 |------------------------|--------------------------------------------------------------|
 | `Tab`                  | Cycle pane focus                                              |
+| `Shift+Tab`            | Cycle pane focus backwards                                    |
 | `↑/↓` or `k/j`         | Move cursor in the active pane                                |
 | `PageUp/PageDown`      | Jump the cursor a paneful in the active pane                  |
 | `Home/End`             | Jump the cursor to the first / last entry                     |
@@ -404,7 +405,7 @@ of 200 keys):
 | `status.clean`          | `clean working tree`                                            | —          |
 | `branches.empty`       | `(no branches)`                                                  | —          |
 | `log.empty`            | `(empty log)`                                                    | —          |
-| `help.keyhints`         | `S  stash  ·  V  cherry-pick  ·  i  rebase-i  ·  w  worktrees  ·  tab  switch pane  ·  j/k  move  ·  s  stage/unstage  ·  a  stage all  ·  d  discard  ·  enter  diff  ·  f  fetch  ·  p  pull  ·  P  push  ·  space  checkout  ·  c  commit  ·  A  amend  ·  n  new branch  ·  R  refresh  ·  u  undo  ·  M  merge  ·  r  rebase  ·  ?  help  ·  q  quit` | —          |
+| `help.keyhints`         | `S  stash  ·  V  cherry-pick  ·  i  rebase-i  ·  w  worktrees  ·  tab  switch pane  ·  shift+tab  previous pane  ·  j/k  move  ·  s  stage/unstage  ·  a  stage all  ·  d  discard  ·  enter  diff  ·  f  fetch  ·  p  pull  ·  P  push  ·  space  checkout  ·  c  commit  ·  A  amend  ·  n  new branch  ·  R  refresh  ·  u  undo  ·  M  merge  ·  r  rebase  ·  ?  help  ·  q  quit` | —          |
 
 **Switching locale:** 16 locales ship (`lang/*.php`). The `bin/candy-git`
 launcher adopts the environment automatically at startup via

@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'sair',
     'help.refresh'            => 'atualizar',
     'help.switch_pane'        => 'trocar painel',
+    'help.switch_pane_back' => 'painel anterior',
+
     'help.move_cursor'        => 'mover cursor',
     'help.close_help'         => 'fechar',
     'help.too_short'          => 'Terminal curto demais para a lista de teclas - redimensione a janela.',

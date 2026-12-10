@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'çık',
     'help.refresh'            => 'yenile',
     'help.switch_pane'        => 'bölme değiştir',
+    'help.switch_pane_back' => 'önceki bölme',
+
     'help.move_cursor'        => 'imleci hareket ettir',
     'help.close_help'         => 'kapat',
     'help.too_short'          => 'Tuş listesi için terminal çok kısa - pencere boyutunu değiştirin.',

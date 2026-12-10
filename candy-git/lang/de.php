@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'beenden',
     'help.refresh'            => 'neu laden',
     'help.switch_pane'        => 'pane wechseln',
+    'help.switch_pane_back' => 'vorheriges Pane',
+
     'help.move_cursor'        => 'cursor bewegen',
     'help.close_help'         => 'schließen',
     'help.too_short'          => 'Terminal zu kurz für die Tastenliste - bitte Fenstergröße ändern.',

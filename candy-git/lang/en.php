@@ -74,6 +74,8 @@ return [
     'help.quit'             => 'quit',
     'help.refresh'          => 'refresh',
     'help.switch_pane'      => 'switch pane',
+    'help.switch_pane_back' => 'previous pane',
+
     'help.move_cursor'      => 'move cursor',
     'help.close_help'       => 'close',
     'help.too_short'        => 'Terminal too short for the key list - resize the window.',

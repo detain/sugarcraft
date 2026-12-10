@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'خروج',
     'help.refresh'            => 'تحديث',
     'help.switch_pane'        => 'تبديل اللوحة',
+    'help.switch_pane_back' => 'اللوحة السابقة',
+
     'help.move_cursor'        => 'تحريك المؤشر',
     'help.close_help'         => 'إغلاق',
     'help.too_short'          => 'المحطة قصيرة جدًا على قائمة المفاتيح - أعد ضبط حجم النافذة.',

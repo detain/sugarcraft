@@ -673,7 +673,9 @@ final class App implements Model
             return [$this->withShowHelp(true), null];
         }
         if ($msg->type === KeyType::Tab) {
-            return [$this->withPane($this->pane->next()), null];
+            // Shift-Tab reaches this arm as KeyType::Tab with the shift flag
+            // set (sugar-core InputReader decodes CSI Z exactly that way).
+            return [$this->withPane($msg->shift ? $this->pane->previous() : $this->pane->next()), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'R') {
             return $this->refreshAsync();

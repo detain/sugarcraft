@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'konec',
     'help.refresh'            => 'obnovit',
     'help.switch_pane'        => 'přepnout panel',
+    'help.switch_pane_back' => 'předchozí panel',
+
     'help.move_cursor'        => 'posunout kurzor',
     'help.close_help'         => 'zavřít',
     'help.too_short'          => 'Terminál je příliš nízký na seznam kláves - změňte velikost okna.',

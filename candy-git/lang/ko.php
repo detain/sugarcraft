@@ -63,6 +63,8 @@ return [
     'help.quit'               => '종료',
     'help.refresh'            => '새로고침',
     'help.switch_pane'        => '패널 전환',
+    'help.switch_pane_back' => '이전 패널 전환',
+
     'help.move_cursor'        => '커서 이동',
     'help.close_help'         => '닫기',
     'help.too_short'          => '단축키 목록을 표시하기에 터미널이 너무 짧습니다 - 창 크기를 조절하세요.',

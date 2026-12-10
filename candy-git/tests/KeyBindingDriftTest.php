@@ -38,6 +38,11 @@ final class KeyBindingDriftTest extends TestCase
      * dispatch set uses.
      */
     private const ALIASES = [
+        // Shift-Tab is dispatched by the App's KeyType::Tab arm reading the
+        // shift flag (sugar-core decodes CSI Z as Tab + shift); the guard's
+        // source scan only sees the KeyType::True spelling, so the documented
+        // chord maps onto the arm that actually handles it (P4-6a).
+        'shift+tab' => 'tab',
         'pageup' => 'pageup',
         'pgup' => 'pageup',
         'pagedn' => 'pagedown',

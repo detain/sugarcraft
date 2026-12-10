@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'wyjdź',
     'help.refresh'            => 'odśwież',
     'help.switch_pane'        => 'zmień panel',
+    'help.switch_pane_back' => 'poprzedni panel',
+
     'help.move_cursor'        => 'przenieś kursor',
     'help.close_help'         => 'zamknij',
     'help.too_short'          => 'Terminal zbyt niski, aby wyświetlić listę klawiszy - zmień rozmiar okna.',

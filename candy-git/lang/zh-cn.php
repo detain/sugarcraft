@@ -63,6 +63,8 @@ return [
     'help.quit'               => '退出',
     'help.refresh'            => '刷新',
     'help.switch_pane'        => '切换面板',
+    'help.switch_pane_back' => '切换上一面板',
+
     'help.move_cursor'        => '移动光标',
     'help.close_help'         => '关闭',
     'help.too_short'          => '终端高度不足，无法显示按键列表 - 请调整窗口大小。',

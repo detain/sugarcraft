@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'выход',
     'help.refresh'            => 'обновить',
     'help.switch_pane'        => 'сменить панель',
+    'help.switch_pane_back' => 'предыдущая панель',
+
     'help.move_cursor'        => 'переместить курсор',
     'help.close_help'         => 'закрыть',
     'help.too_short'          => 'Терминал слишком мал для списка клавиш - измените размер окна.',

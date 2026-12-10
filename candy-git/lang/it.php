@@ -63,6 +63,8 @@ return [
     'help.quit'               => 'esci',
     'help.refresh'            => 'aggiorna',
     'help.switch_pane'        => 'cambia riquadro',
+    'help.switch_pane_back' => 'riquadro precedente',
+
     'help.move_cursor'        => 'muovi cursore',
     'help.close_help'         => 'chiudi',
     'help.too_short'          => 'Terminale troppo corto per la lista dei tasti - ridimensiona la finestra.',

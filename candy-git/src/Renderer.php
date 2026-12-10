@@ -603,7 +603,7 @@ final class Renderer
             ['?', 'help.context_general'],
             ['q', 'help.quit'],
             ['tab', 'help.switch_pane'],
-            ['j/k', 'help.move_cursor'],
+            ['shift+tab', 'help.switch_pane_back'],
             ['R', 'help.refresh'],
         ];
         $pane = $a->overlayOpen() ? [] : match ($a->pane) {
@@ -715,6 +715,7 @@ final class Renderer
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('q') . '  ' . Lang::t('help.quit'),
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('R') . '  ' . Lang::t('help.refresh'),
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('tab') . '  ' . Lang::t('help.switch_pane'),
+            '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('shift+tab') . '  ' . Lang::t('help.switch_pane_back'),
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('c') . '  ' . Lang::t('help.commit'),
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('A') . '  ' . Lang::t('help.amend'),
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('n') . '  ' . Lang::t('help.new_branch'),
