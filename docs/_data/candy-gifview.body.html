@@ -51,7 +51,7 @@ candy-gifview clip.gif &lt; /dev/null               # stdin at end of file: exit
     <p>The <code>--lang</code> flag is resolved before the first message prints, so it works on hosts where no <code>LC_*</code> variable exists, such as native Windows cmd. An unknown code is refused in plain English, and the refusal names the locales that are available.</p>
 
     <h2 style="margin-top: 40px;">API reference</h2>
-    <p>The public classes live in <code>SugarCraft\GifView\</code>, except <code>Version</code>, which lives in <code>SugarCraft\GifView\Support\</code>. Most of the work happens in the sugar-animation classes that this app wires together, so the list below covers the app's own surface.</p>
+    <p>The public classes are <code>Cli</code> and <code>Lang</code> in <code>SugarCraft\GifView\</code>; the version reader is the shared <code>PharVersion</code> from sugar-releases. Most of the work happens in the sugar-animation classes that this app wires together, so the list below covers the app's own surface.</p>
 
     <h3 style="margin-top: 24px;">Cli</h3>
     <table class="api-table">
@@ -68,10 +68,10 @@ candy-gifview clip.gif &lt; /dev/null               # stdin at end of file: exit
     <h3 style="margin-top: 24px;">Version and Lang</h3>
     <table class="api-table">
     <tr><th>Class</th><th>Member</th><th>Description</th></tr>
-    <tr><td>Version</td><td><code>CURRENT</code> = <code>'0.1.0'</code>, <code>TAG_PREFIX</code> = <code>'candy-gifview/'</code></td><td>The compiled-in version and the tag prefix that release stamps carry.</td></tr>
-    <tr><td>Version</td><td><code>resolve(string $archive, string $fallback = self::CURRENT)</code></td><td>The stamp inside a running phar, or the fallback when the stamp is absent or unparseable.</td></tr>
-    <tr><td>Version</td><td><code>fromPharMetadata(string $archivePath)</code></td><td>Read and normalize the stamp from a phar's metadata, or return <code>null</code>. A corrupt archive returns <code>null</code> rather than throwing.</td></tr>
-    <tr><td>Version</td><td><code>normalizeStamp(string $stamped)</code>, <code>isStampable(string $stamped)</code></td><td>Turn a stamp into a printable version, or <code>null</code>. A stamp is printable when it is a bare release such as <code>1.4.2</code>, or a development identity such as <code>dev-1a2b3c4</code> or <code>dev-build</code>.</td></tr>
+    <tr><td>Cli</td><td><code>CURRENT</code> = <code>'0.1.0'</code>, <code>TAG_PREFIX</code> = <code>'candy-gifview/'</code></td><td>The compiled-in version and the tag prefix that release stamps carry.</td></tr>
+    <tr><td>PharVersion</td><td><code>readMetadata(string $path)</code> / <code>hostArchive()</code></td><td>Read the raw metadata of the running phar archive, or answer <code>null</code> outside one. The app-side <code>Version</code> copy was retired onto the shared reader in sugar-releases (plan item P3-8c).</td></tr>
+    <tr><td>PharVersion</td><td><code>fromPharMetadata(string $tagPrefix, mixed $metadata)</code></td><td>Read and normalize the stamp from a phar's metadata, or return <code>null</code>. A corrupt archive answers <code>null</code> rather than throwing.</td></tr>
+    <tr><td>PharVersion</td><td><code>normalizeStamp(string $tagPrefix, string $stamp)</code>, <code>isStampable(string $tagPrefix, string $stamp)</code></td><td>Turn a stamp into a printable version, or <code>null</code>. A stamp is printable when it is a bare release such as <code>1.4.2</code>, or a development identity such as <code>dev-1a2b3c4</code> or <code>dev-build</code>.</td></tr>
     <tr><td>Lang</td><td><code>Lang::t($key, $params)</code></td><td>Translate a message key for the active locale. It extends the shared i18n base and loads the catalogs under <code>lang/</code>.</td></tr>
     </table>
 
@@ -130,7 +130,7 @@ candy-gifview clip.gif density</code></pre>
     <ul>
       <li><code>examples/view.php</code> builds a small synthetic animated GIF in a temporary file and plays it through <code>Cli::main()</code>, the same entry point the binary uses. The file is removed on exit. Any extra arguments are passed to the CLI, so a timed run needs a pseudo-terminal, as the command below shows. This is the program behind the demo GIF below.</li>
       <li><code>examples/refusals.php</code> runs <code>Cli::main()</code> on four argument vectors, <code>--help</code>, <code>--version</code>, a bad preset and a missing file, with memory streams and a stub player. It prints each exit code and the first line of output, so you can see the exit-code contract without a terminal.</li>
-      <li><code>examples/version-stamp.php</code> shows how <code>Version::normalizeStamp()</code> and <code>isStampable()</code> treat a release tag, a bare release, a development build and an unrecognized string.</li>
+      <li><code>examples/version-stamp.php</code> shows how <code>PharVersion::normalizeStamp()</code> and <code>PharVersion::isStampable()</code> treat a release tag, a bare release, a development build and an unrecognized string.</li>
     </ul>
     <pre class="code"><code class="language-shell">php examples/refusals.php &lt; /dev/null
 php examples/version-stamp.php &lt; /dev/null

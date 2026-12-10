@@ -139,7 +139,7 @@ while (!$decoder-&gt;isEof()) {
 }</code></pre>
 
     <h2 style="margin-top: 40px;">Styling and SGR state</h2>
-    <p>The SGR inspection classes under <code>src/Output/</code> (<code>AnsiOutputParser</code>, <code>SgrHandler</code>, <code>SgrState</code>) were copies of the canonical walk in sugar-vterm's <code>Sgr::applyParams</code> and were retired after folding onto it (plan item P3-1c-pty): a parity probe over a 69-case corpus confirmed the canonical agrees on every non-divergence family, and the residual families were pty-local choices on dead code. Inspect SGR state with <code>Sgr::applyParams</code>; the pump layer stays byte-opaque.</p>
+    <p>The SGR inspection copies that lived under <code>src/Output/</code> were duplicates of the canonical walk in sugar-vterm's <code>Sgr::applyParams</code> and were retired after folding onto it (plan item P3-1c-pty): a parity probe over a 69-case corpus confirmed the canonical agrees on every non-divergence family, and the residual families were pty-local choices on dead code. Inspect SGR state with <code>Sgr::applyParams</code>; the pump layer stays byte-opaque.</p>
 
     <h2 style="margin-top: 40px;">Examples</h2>
     <ul>

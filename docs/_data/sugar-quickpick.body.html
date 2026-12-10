@@ -1,4 +1,4 @@
-<p class="lede" style="margin-top: 28px;">Fuzzy-search overlay: a render-and-state component your event loop drives — you decode keys and forward them (type(), cursorUp()/Down()); Enter is answered by the selected() query and hide() is the lifecycle call — neither is input the library consumes, it reads none itself. Composes into any SugarCraft app via the package-local QuickPickHost contract (the old Model name remains as a @deprecated alias). Supports structured Item objects, custom filter predicates, and persistent JSONL history.</p>
+<p class="lede" style="margin-top: 28px;">Fuzzy-search overlay: a render-and-state component your event loop drives — you decode keys and forward them (type(), cursorUp()/Down()); Enter is answered by the selected() query and hide() is the lifecycle call — neither is input the library consumes, it reads none itself. Composes into any SugarCraft app via the package-local QuickPickHost contract (the old Model name remains as a @deprecated alias). Supports structured Item objects, custom filter predicates, and host-side history persistence via sugar-readline's <code>FileHistory</code> (since P2-10).</p>
 
     <h3 style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-quickpick</code></pre>
@@ -15,7 +15,7 @@ $quickpick = QuickPick::new(
     <h3 style="margin-top: 32px;">Quickstart — numbered items + history</h3>
     <pre class="code"><code class="language-php">use SugarCraft\QuickPick\QuickPick;
 use SugarCraft\QuickPick\FilteredItem;
-use SugarCraft\QuickPick\History\FileHistory;
+use SugarCraft\Readline\History\FileHistory;
 
 $items = [
     new FilteredItem(1, 'apple'),
@@ -28,13 +28,13 @@ $quickpick = QuickPick::new($items)
     ->withPrompt('> ');
 
 // Persist selections (path you own; files created are 0600)
-$historyPath = getenv('HOME') . '/.myapp/history.jsonl';
+$historyPath = getenv('HOME') . '/.myapp/history';
 @mkdir(\dirname($historyPath), 0700, true); // FileHistory creates the file, never its parent
 $history = new FileHistory($historyPath);
 if ($choice = $quickpick->selected()) {
-    $history->append($choice);
+    $history->push($choice->value());
 }
-$allItems = $history->all(); // renumbered 1..N by current load position — archived write-time ordinals are display-ignored</code></pre>
+$stored = $history->entries(); // stored values — re-seed into QuickPick::new()/withItems() next launch, renumbered 1..N by load position</code></pre>
 
         <h3 style="margin-top: 32px;">Concepts</h3>
     <p>QuickPick is a render-and-state component. It owns the filter text, the item list, the cursor and the window offset. Your event loop owns the keys: it decodes them and forwards calls such as <code>type()</code>, <code>cursorDown()</code> and <code>backspace()</code>, then renders <code>view()</code> over the background string the host already has.</p>
@@ -43,7 +43,7 @@ $allItems = $history->all(); // renumbered 1..N by current load position — arc
     <h3 style="margin-top: 32px;">Tasks</h3>
     <ul>
       <li><strong>Pick one value from a fixed list.</strong> Build <code>QuickPick::new(['Ruby', 'PHP', 'Go'])-&gt;withPrompt('Choose language: ')</code>, forward keys to <code>type()</code>, <code>cursorUp()</code> and <code>cursorDown()</code>, and on Enter read <code>selected()</code> before calling <code>hide()</code>.</li>
-      <li><strong>Remember recent choices.</strong> After an accept, call <code>FileHistory::append()</code> with the choice. On the next run, <code>all()</code> returns the saved entries, renumbered by their current load position. <code>appendDistinct()</code> is last-wins: older copies of the same value are dropped, the newest occurrence moves to the end, and the file is rewritten whole. The optional entry cap bounds growth.</li>
+      <li><strong>Remember recent choices.</strong> After an accept, call <code>push()</code> on sugar-readline's <code>FileHistory</code> with the choice's value string (history persistence has lived host-side since P2-10). On the next run, <code>entries()</code> returns the saved values, renumbered by their current load position when you re-seed them into <code>QuickPick::new()</code> or <code>withItems()</code>. <code>setMaxHistory()</code> bounds growth; oversized stored lines are drained, dropped and counted by <code>droppedOversizedLines()</code>.</li>
       <li><strong>Restrict the candidates.</strong> Pass a predicate such as <code>fn(Item $item): bool =&gt; ...</code> to <code>withFilterFn()</code>. Only items the predicate accepts reach the text match.</li>
       <li><strong>Place the overlay over a background.</strong> Render the host's own view string, then position the picker with <code>withOffset($x, $y)</code>, cap it with <code>withWindowHeight()</code>, and add a border with <code>withBorder()</code>. Positioning is manual, so centering stays with the host.</li>
       <li><strong>Follow terminal resizes.</strong> Call <code>withOnResize()</code> to receive resize events. Call <code>attachSigwinch()</code> to forward <code>SIGWINCH</code> automatically when <code>ext-pcntl</code> or sugar-pty is available. Otherwise call <code>invalidateAutoWidth()</code> once per resize, or supply your own size source with <code>withTtySizeProvider()</code>.</li>
@@ -55,7 +55,7 @@ $allItems = $history->all(); // renumbered 1..N by current load position — arc
             <div class="feature"><strong>Configurable</strong><span>Custom formatter, prompt, match highlight style; window height is a maximum, clamped to the terminal row budget on short screens.</span></div>
             <div class="feature"><strong>Item interface</strong><span>Structured Item objects with number() + value() instead of raw strings.</span></div>
             <div class="feature"><strong>Custom filter predicates</strong><span>withFilterFn() applies arbitrary Closure(Item): bool logic — seedable straight through new().</span></div>
-            <div class="feature"><strong>Persistent history</strong><span>FileHistory stores items as JSONL (version-stamped rows), post-open fd-trust verified, oversized lines dropped at a 64 KiB read cap, with appendDistinct() dedupe and an optional entry cap.</span></div>
+            <div class="feature"><strong>Persistent history</strong><span>History lives host-side since P2-10: sugar-readline's FileHistory stores selections — push() values in, entries() replay out, setMaxHistory() caps growth. A baseDir confine jails the path, reads are bounded at 64 KiB per line (oversized rows drained, dropped and counted by droppedOversizedLines()), and writes are verified with rollback on a short write.</span></div>
             <div class="feature"><strong>Border &amp; Style</strong><span>withBorder() frames every row (T-junction separator); withStyle() paints each rendered row via sugar-style.</span></div>
             <div class="feature"><strong>HelpBar / StatusBar</strong><span>Keyboard-shortcut summary and status message rendered below the overlay.</span></div>
             <div class="feature"><strong>SIGWINCH resize</strong><span>withOnResize() + attachSigwinch() forward terminal resize events via SignalForwarder.</span></div>
@@ -110,7 +110,7 @@ $allItems = $history->all(); // renumbered 1..N by current load position — arc
       <li><strong><code>attachSigwinch()</code> returns <code>false</code>.</strong> Automatic resize needs <code>ext-pcntl</code> or sugar-pty. Without either, call <code>invalidateAutoWidth()</code> once per resize, or pass a size source with <code>withTtySizeProvider()</code>.</li>
       <li><strong>Composer refuses to resolve the <code>sugarcraft/*</code> siblings.</strong> The siblings require <code>dev-master</code>. Add <code>"minimum-stability": "dev"</code> and <code>"prefer-stable": true</code> to the consuming root, or pin released tags once they are cut.</li>
       <li><strong>Enter returns nothing.</strong> <code>selected()</code> returns <code>null</code> when the filter matches nothing or the cursor is out of bounds. Check for <code>null</code> before using the value.</li>
-      <li><strong>The history file is never created.</strong> <code>FileHistory</code> creates the file but never its parent directory. Create the directory first, and expect files to be written with mode <code>0600</code>.</li>
+      <li><strong>The history file is never created.</strong> <code>FileHistory</code> creates the file lazily with mode <code>0600</code> but never its parent directory. Create the directory first; the store lives in sugar-readline since P2-10.</li>
       <li><strong>Ordinals look wrong after a reload.</strong> Ordinals are positions in the list on screen. Replayed history renumbers <code>1..N</code> at load, and the archived write-time ordinals are ignored for display.</li>
     </ul>
     <h3 style="margin-top: 32px;">Upstream mapping</h3>
@@ -122,7 +122,7 @@ $allItems = $history->all(); // renumbered 1..N by current load position — arc
     <tr><td>Bordered, colored lipgloss styling by default</td><td>Frameless, colorless by default</td><td><code>withBorder()</code>, <code>withStyle()</code> and <code>withMatchStyle()</code> are opt-in.</td></tr>
     </table>
     <h3 style="margin-top: 32px;">Architecture</h3>
-    <p>The package is one main class and a few helpers. <code>QuickPick</code> is the fuzzy finder overlay. <code>QuickPickHost</code> is the <code>update()</code> and <code>view()</code> composition contract, which carries its state in the return tuple. <code>Item</code> and <code>FilteredItem</code> model the candidates. <code>HelpBar</code> and <code>StatusBar</code> render the lines below the overlay, and both use the <code>Visible</code> concern. <code>ItemFactory</code> coerces string and <code>Item</code> lists. <code>Lang</code> is the chrome text catalog, loaded from <code>lang/en.php</code>. <code>History\FileHistory</code> is the JSONL-backed store. <code>Support\AnsiWalk</code> walks escape sequences by codepoint when highlighting, and <code>Support\UntrustedText</code> guards rendered strings at the trust boundary.</p>
+    <p>The package is one main class and a few helpers. <code>QuickPick</code> is the fuzzy finder overlay. <code>QuickPickHost</code> is the <code>update()</code> and <code>view()</code> composition contract, which carries its state in the return tuple. <code>Item</code> and <code>FilteredItem</code> model the candidates. <code>HelpBar</code> and <code>StatusBar</code> render the lines below the overlay, and both use the <code>Visible</code> concern. <code>ItemFactory</code> coerces string and <code>Item</code> lists. <code>Lang</code> is the chrome text catalog, loaded from <code>lang/en.php</code>. History persistence is host-side since P2-10, via sugar-readline's <code>FileHistory</code>. <code>Support\AnsiWalk</code> walks escape sequences by codepoint when highlighting, and <code>Support\UntrustedText</code> guards rendered strings at the trust boundary.</p>
     <h3 style="margin-top: 32px;">Changelog and versioning</h3>
     <p>The package ships no CHANGELOG file. The commit history of <code>sugar-quickpick/</code> in the monorepo is the record of changes. Its siblings resolve at <code>dev-master</code>, as the Install section notes.</p>
 <h3 style="margin-top: 40px;">Source &amp; demos</h3>
@@ -176,11 +176,11 @@ $allItems = $history->all(); // renumbered 1..N by current load position — arc
 <tr><td>StatusBar</td><td>render()</td><td>Render as "[name: value] message" string</td></tr>
 <tr><td>Item</td><td>interface number(), value()</td><td>Contract for filterable items</td></tr>
 <tr><td>FilteredItem</td><td>new(int $number, string $value)</td><td>Numbered Item implementation</td></tr>
-<tr><td>FileHistory</td><td>new(string $path, ?string $baseDir, ?int $maxEntries)</td><td>Target a JSONL history file (nothing touches the filesystem until an op runs — the file is created lazily via exclusive-open then a verified 0600; every later open is fd-trust verified post-open: inode identity, own-uid, no group/other bits — a pre-planted foreign file receives nothing; the parent directory must already exist. With <code>$baseDir</code> the confinement check is eager in the constructor (missing base throws InvalidArgumentException; symlinked or escaping paths refused); <code>$maxEntries</code> caps growth for appendDistinct() rewrites (null = unbounded))</td></tr>
-<tr><td>FileHistory</td><td>append(Item)</td><td>Append item as a version-stamped JSON line; fails loud (RuntimeException) on unopenable, unlocked, short-written (torn bytes rolled back before release), or untrusted paths</td></tr>
-<tr><td>FileHistory</td><td>appendDistinct(Item)</td><td>Managed growth: last-wins dedupe by value under one held lock, optional cap trims to the newest N; honest rows re-emit byte-verbatim</td></tr>
-<tr><td>FileHistory</td><td>all()</td><td>Read all items, renumbered 1..N by current load position — the archived write-time ordinal in the row is display-ignored (replays number like the fresh lists they feed) (bounded 64 KiB line reads — oversized planted lines are dropped, not slurped; an existing-but-unreadable file throws, a genuinely absent one answers []; unparseable or future-format rows are skipped)</td></tr>
-<tr><td>FileHistory</td><td>clear() / path()</td><td>Empty the history (ftruncate under a hard-required exclusive lock — lock failure throws before a byte moves) or get the file path</td></tr>
+<tr><td>FileHistory</td><td>(since P2-10, in sugar-readline) new(string $filePath, int $maxHistory = 0, string $tempDir = '', bool $deferWrites = false, ?string $baseDir = null)</td><td>Target a history file (nothing touches the filesystem until an op runs — the file is created lazily with mode <code>0600</code> and the parent directory must already exist; with <code>$baseDir</code> the confine check runs eagerly in the constructor, refusing missing, symlinked or escaping bases; <code>$maxHistory</code> bounds stored entries)</td></tr>
+<tr><td>FileHistory</td><td>push(string $line)</td><td>Record one value (selections arrive as the Item's value string)</td></tr>
+<tr><td>FileHistory</td><td>entries()</td><td>Read every stored line, in load order (bounded 64 KiB line reads — oversized planted lines are drained, dropped and counted by droppedOversizedLines(); a genuinely absent file answers [])</td></tr>
+<tr><td>FileHistory</td><td>setMaxHistory(int $size)</td><td>Bound growth — the oldest entries are pruned</td></tr>
+<tr><td>FileHistory</td><td>flush() / clear() / path()</td><td>Force a deferred write, empty the history, or get the file path</td></tr>
 <tr><td>QuickPickHost</td><td>interface update(QuickPick, string): array, view(QuickPick): string</td><td>Model–Update–View embedding contract — update() answers the [host, picker] tuple, so the updated QuickPick never needs mutable host state</td></tr>
 <tr><td>Model</td><td>@deprecated alias of QuickPickHost</td><td>Declares no members of its own; old type-hints and instanceof keep resolving (implementors must adopt the tuple)</td></tr>
 </table>
