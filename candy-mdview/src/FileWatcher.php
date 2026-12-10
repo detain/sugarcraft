@@ -9,15 +9,17 @@ namespace SugarCraft\MdView;
  *
  * Mirrors charmbracelet/glow's file watching behaviour.
  *
- * Poll contract: the pager's reload path is the ONE watcher — a fixed
- * 0.5 s `ReloadTickMsg` (MdViewModel::RELOAD_POLL_SECONDS) re-armed per
- * handled tick drives a single-shot (mtime, size) probe. No generator, no
- * sleep inside the loop, and nothing else to cancel: dropping the tick
- * chain (quit, or an un-armed watch) stops the sweeping at the next
- * boundary. An earlier test-only exponential-backoff generator (watch())
- * existed beside this pump; it was deleted rather than wired, because the
- * session's sweep cadence belongs to the model and a second mechanism to
- * drift out of sync with the README would only deepen that split.
+ * Poll contract: the pager's reload path runs ONE pump per session. The
+ * fixed arm re-arms a `ReloadTickMsg` (MdViewModel::RELOAD_POLL_SECONDS)
+ * per handled tick and drives a single-shot (mtime, size) probe through
+ * this class; the adaptive arm (MdViewModel::withPollingWatch()) hands the
+ * sweep itself to SugarCraft\Async\PollingWatcher, whose bounded backoff
+ * drives the same tick chain. Either way: no generator, no sleep inside
+ * the loop, and nothing to cancel but the chain — dropping it (quit, or
+ * an un-armed watch) stops the sweeping at the next boundary. An earlier
+ * test-only exponential-backoff generator in this file was deleted rather
+ * than wired; the fleet-grade backoff primitive that replaced it lives in
+ * sugar-async, and mdview CONSUMES it (D25) instead of re-minting its own.
  */
 final class FileWatcher
 {

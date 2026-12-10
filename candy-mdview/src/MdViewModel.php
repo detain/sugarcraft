@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\MdView;
 
+use SugarCraft\Async\PollingWatcher;
 use SugarCraft\Forms\Viewport\Viewport;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\I18n\T;
@@ -44,6 +45,11 @@ use SugarCraft\Core\Util\Width;
  * throwing re-renders never blank the pager: the last good frame stays, the
  * tuple is consumed, and the header marks `↻!` until the next accepted
  * reload.
+ *
+ * Adaptive cadence: {@see withPollingWatch()} swaps the fixed 0.5 s sweep
+ * for the SugarCraft\Async\PollingWatcher primitive — the same deferred
+ * apply shape and the same `r` / `↻!` laws, with the watcher's bounded
+ * exponential backoff driving the ReloadTickMsg re-arm interval.
  *
  * Mirrors charmbracelet/glow's fullscreen pager view (its bubbletea model's
  * update loop: key messages in, a new immutable view state plus optional
@@ -99,13 +105,15 @@ final class MdViewModel implements Model
         public readonly array $keymap = self::DEFAULT_KEYMAP,
         /** True while the `?` key strip replaces the top body row. */
         public readonly bool $helpShown = false,
+        /** Adaptive arm: PollingWatcher owns the sweep + cadence; null = fixed pump. */
+        private readonly ?PollingWatcher $polling = null,
     ) {}
 
     /**
      * Structural clone with named overrides — the ONE derivation site, so
      * no state field can be silently zeroed by a hand-rolled copy.
      *
-     * @param array{viewport?:Viewport,exited?:bool,watchPath?:?string,reRender?:?\Closure,watchMtime?:int,watchSize?:int,reloadCount?:int,documentName?:?string,reloadBlocked?:bool,pendingReload?:bool,reflowAt?:?\Closure,keymap?:array<string,string>,helpShown?:bool} $overrides
+     * @param array{viewport?:Viewport,exited?:bool,watchPath?:?string,reRender?:?\Closure,watchMtime?:int,watchSize?:int,reloadCount?:int,documentName?:?string,reloadBlocked?:bool,pendingReload?:bool,reflowAt?:?\Closure,keymap?:array<string,string>,helpShown?:bool,polling?:?PollingWatcher} $overrides
      */
     private function mutate(array $overrides = []): self
     {
@@ -128,6 +136,7 @@ final class MdViewModel implements Model
             $pick('reflowAt', $this->reflowAt),
             $pick('keymap', $this->keymap),
             $pick('helpShown', $this->helpShown),
+            $pick('polling', $this->polling),
         );
     }
 
@@ -184,6 +193,69 @@ final class MdViewModel implements Model
     public function isWatching(): bool
     {
         return $this->watchPath !== null;
+    }
+
+    /**
+     * Arm the auto-reload watch on $path on an ADAPTIVE cadence, consuming
+     * the SugarCraft\Async\PollingWatcher primitive (D25 / ASYNC-FW): the
+     * watcher owns the per-generation sweep with a bounded exponential
+     * backoff that resets on change, and its next-generation delay drives
+     * the SAME ReloadTickMsg re-arm chain the fixed watch uses. Manual
+     * mode — the model calls tick() per handled sweep and no loop timer is
+     * ever armed here. Laws inherited from the Watcher contract: the first
+     * tick establishes a baseline and is never an event; a burst coalesces
+     * to ONE pending reload per generation; creation and deletion are both
+     * changes; the [device, inode, mtime, size] fingerprint catches the
+     * rename-onto-target rewrite that an (mtime, size) tuple misses.
+     *
+     * The deferred-apply shape (finding 017), the `r` force leg, the `↻!`
+     * refusal state and the quit drop all behave exactly as in fixed mode;
+     * FileWatcher stays the tuple API the apply pass uses for its own
+     * baseline bookkeeping.
+     *
+     * @param \Closure(string):string $reRender Turns freshly read Markdown
+     *                                          into rendered pager text.
+     * @param ?PollingWatcher         $watcher  Fresh, un-registered watcher
+     *                                          to consume; defaults to
+     *                                          PollingWatcher::new() (1 s
+     *                                          floor, 60 s ceiling, factor
+     *                                          2.0). Passing a watcher this
+     *                                          model (or anything else)
+     *                                          already registered throws
+     *                                          LogicException per that
+     *                                          class's start-time contract.
+     */
+    public function withPollingWatch(string $path, \Closure $reRender, ?PollingWatcher $watcher = null): self
+    {
+        $watcher ??= PollingWatcher::new();
+        // The model consumes the watcher's coalesced CHANGE COUNT via
+        // tick(); the callback stays a sink while the registration scopes
+        // the watcher to exactly this path.
+        $watcher->on($path, static function (string $changed, ?array $fingerprint): void {});
+        $baseline = FileWatcher::snapshot($path) ?? [0, 0];
+
+        return $this->mutate([
+            'watchPath'  => $path,
+            'reRender'   => $reRender,
+            'watchMtime' => $baseline[0],
+            'watchSize'  => $baseline[1],
+            'polling'    => $watcher,
+        ]);
+    }
+
+    /** True when the watch rides the adaptive PollingWatcher cadence. */
+    public function isAdaptiveWatch(): bool
+    {
+        return $this->polling !== null;
+    }
+
+    /**
+     * Delay the next adaptive sweep generation waits, straight off the
+     * watcher's bounded backoff ladder; null on a fixed or un-armed model.
+     */
+    public function watchDelaySeconds(): ?float
+    {
+        return $this->polling?->currentDelaySeconds();
     }
 
     /**
@@ -291,6 +363,7 @@ final class MdViewModel implements Model
                     'reRender'   => null,
                     'watchMtime' => 0,
                     'watchSize'  => 0,
+                    'polling'    => null,
                 ]), Cmd::quit()];
             }
             if (self::chordMatches($msg, $this->keymap['reload']) && $this->watchPath !== null) {
@@ -334,6 +407,16 @@ final class MdViewModel implements Model
 
         if ($this->pendingReload === true) {
             return $this->applyPendingReload($this->watchPath, $this->reRender);
+        }
+
+        if ($this->polling !== null) {
+            // Adaptive arm: the watcher performs the sweep. A changed
+            // generation queues the deferred read+re-render (the apply
+            // leg is unchanged); a quiet generation is a pure pass — the
+            // model takes NO stat of its own on an adaptive detect tick.
+            return $this->polling->tick() > 0
+                ? $this->mutate(['pendingReload' => true])
+                : $this;
         }
 
         $changed = FileWatcher::pollTuple($this->watchPath, $this->watchMtime, $this->watchSize);
@@ -412,7 +495,10 @@ final class MdViewModel implements Model
     private function armReloadTick(): \Closure
     {
         return Cmd::tick(
-            self::RELOAD_POLL_SECONDS,
+            // Adaptive arm: the watcher's bounded ladder IS the cadence
+            // (interval advice, never a request deadline). Fixed arm keeps
+            // the documented 0.5 s constant byte-identically.
+            $this->polling?->currentDelaySeconds() ?? self::RELOAD_POLL_SECONDS,
             static fn(): Msg => new ReloadTickMsg(),
         );
     }
