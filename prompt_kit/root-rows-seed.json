@@ -523,7 +523,7 @@
         "sugar-forms": {
             "readme": {
                 "needles": [
-                    "Form library (port of charmbracelet/huh) and shared form engine behind SugarWidgets — Note, Input, Confirm, Select, MultiSelect, Text, FilePicker, Date, Slider, Color, NumberField, RadioPills; multi-page Groups; stock themes; validators; fuzzy / async suggestions; ActionSpinner."
+                    "Form library (port of charmbracelet/huh) — Note, Input, Confirm, Select, MultiSelect, Text, FilePicker, Date, Slider, Color, NumberField, RadioPills; multi-page Groups; stock themes; validators; fuzzy / async suggestions; ActionSpinner."
                 ],
                 "dead": []
             }
@@ -867,7 +867,7 @@
         "sugar-widgets": {
             "readme": {
                 "needles": [
-                    "Components: Tabs, Tree, Table, Progress, Help, Key, Paginator, Stopwatch, Timer, TextEdit, OptionRow, Disclosure, CollapsibleList; plus 8 deprecated sugar-forms re-export alias families (Cursor, FilePicker, ItemList, Scrollbar, Spinner, TextArea, TextInput, Viewport) — prefer sugar-forms."
+                    "Components: Tabs, Tree, Table, Progress, Help, Key, Paginator, Stopwatch, Timer, TextEdit, OptionRow, Disclosure, CollapsibleList."
                 ],
                 "dead": []
             },
@@ -965,13 +965,13 @@
         "sugar-codec": {
             "readme": {
                 "needles": [
-                    "YAML codec for SugarCraft — skeleton: namespace and wiring only"
+                    "YAML codec for SugarCraft — the flat `key: value` dialect from candy-kv and the block-list config subset from candy-ssh-launcher, extracted into one tested home (the callers re-point in P4-8/P4-11). Original work; no upstream port."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "YAML codec — skeleton (namespace and wiring only)"
+                    "YAML codec — the flat `key: value` dialect extracted from candy-kv"
                 ],
                 "dead": []
             }
