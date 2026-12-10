@@ -45,7 +45,7 @@ final class ComposeModel implements Model
     public const FIELDS = ['from', 'to', 'cc', 'bcc', 'replyto', 'subject', 'body', 'html', 'attach'];
 
     /**
-     * @param \Closure(Email): string|PromiseInterface<?string> $send delivers the message,
+     * @param \Closure(Email): (string|PromiseInterface<?string>) $send delivers the message,
      *     returning the transport name directly or as a promise resolved off the loop
      * @param \Closure(Email): string      $render offline MIME text for the preview
      * @param array<string, TextBuffer>    $fields keyed by FIELDS names
@@ -69,7 +69,7 @@ final class ComposeModel implements Model
     }
 
     /**
-     * @param \Closure(Email): string|PromiseInterface<?string> $send
+     * @param \Closure(Email): (string|PromiseInterface<?string>) $send
      * @param \Closure(Email): string $render offline MIME text for the preview
      * @param array<string, string>   $prefill field name => initial text
      * @param bool                    $offLoop true when $send delivers through a child process

@@ -24,6 +24,7 @@ final class OffLoopSenderTest extends TestCase
      */
     private function settle(\React\Promise\PromiseInterface $promise): string
     {
+        /** @var array{0: string, 1: string|\Throwable}|null $outcome */
         $outcome = null;
         $promise->then(
             static function (string $transport) use (&$outcome): void {

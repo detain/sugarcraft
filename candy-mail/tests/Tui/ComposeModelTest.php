@@ -282,11 +282,16 @@ final class ComposeModelTest extends TestCase
 
     public function testOffLoopStaysLazyUntilTheCmdRunsAndSwallowsKeysWhilePending(): void
     {
-        $sent = 0;
+        // Boxed so the increment inside the send closure is visible to both
+        // the test and static analysis: closures capture objects by value,
+        // and a by-ref int counter stays invisible to PHPStan after $cmd().
+        $sent = new class {
+            public int $count = 0;
+        };
         $deferred = new \React\Promise\Deferred();
         $m = ComposeModel::new(
-            static function (Email $e) use ($deferred, &$sent): \React\Promise\PromiseInterface {
-                $sent++;
+            static function (Email $e) use ($deferred, $sent): \React\Promise\PromiseInterface {
+                $sent->count++;
 
                 return $deferred->promise();
             },
@@ -295,10 +300,10 @@ final class ComposeModelTest extends TestCase
             true,
         );
         [$m, $cmd] = $this->step($m, 'ctrl+s');
-        $this->assertSame(0, $sent, 'update() itself never sends off-loop either');
+        $this->assertSame(0, $sent->count, 'update() itself never sends off-loop either');
 
         $msg = $cmd();
-        $this->assertSame(1, $sent);
+        $this->assertSame(1, $sent->count);
         $this->assertInstanceOf(AsyncCmd::class, $msg);
 
         $m = $this->press($m, 'z');
