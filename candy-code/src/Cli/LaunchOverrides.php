@@ -34,11 +34,14 @@ namespace SugarCraft\Code\Cli;
  * properties. The fold lives here — in the store method the door calls —
  * never in a caller. LaunchContext keeps static door methods of the same
  * names for the whole wave; they are one-line forwards to the instance
- * returned by {@see LaunchContext::launchOverrides()}. The root
- * (bin/candy-code) installs a fresh instance per process via
- * {@see LaunchContext::installLaunchOverrides()} before it applies flags;
- * under phpunit no install runs and the accessor lazily mints the
- * process-wide one — which keeps the existing 'clear what you set'
+ * returned by {@see LaunchContext::launchOverrides()}. That lazy accessor is
+ * today's whole topology: the first door that runs mints the process's one
+ * holder, under bin/candy-code exactly as under phpunit — no install runs
+ * from either yet. {@see LaunchContext::installLaunchOverrides()} is the
+ * root-constructor endgame named below: once the root installs a fresh
+ * holder before it applies flags, every later door lands on that holder.
+ * Either way the mint is once per process — which keeps the existing
+ * 'clear what you set'
  * isolation contract byte-for-byte: state persists for the whole
  * process, nothing resets between tests, and a test that flips one of
  * these doors still owes a restore of the same name.
@@ -68,16 +71,18 @@ final class LaunchOverrides
     private ?string $modelOverride = null;
 
     /**
-     * The agent preset `--agent-preset` named, or null when none was
+     * The agent preset `--agent` named, or null when none was
      * requested. Stored RAW (like {@see self::$modelOverride}): the door
      * never validates the name. An unknown preset is refused LOUD at the
-     * one place that consumes it — {@see \SugarCraft\Code\App\Chat}
+     * one place that consumes it — {@see \SugarCraft\Code\Chat}
      * switchPrimaryAgent() — never silently.
      */
     private ?string $agentPresetOverride = null;
 
     /**
-     * The log file `--error-log` named, or null meaning "stderr only".
+     * Where `bin/candy-code`'s `TuiErrorLog::install()` sent `error_log()`
+     * for this TUI run, or null when it left the operator's own destination
+     * in place.
      */
     private ?string $tuiErrorLog = null;
 
@@ -87,13 +92,13 @@ final class LaunchOverrides
     private string $sessionLaunchMode = 'new';
 
     /**
-     * The resume TARGET (`<id-or-prefix>` positional or `--session <id>`),
+     * The resume TARGET (`--resume`'s optional value),
      * or null meaning "no explicit target".
      */
     private ?string $sessionLaunchTarget = null;
 
     /**
-     * The session id `--session` named, or null when no explicit resume
+     * The session id `--session-id` named, or null when no explicit resume
      * kickoff was requested (D1 RS-DRIVER). Unlike
      * {@see self::$sessionLaunchTarget} this is NEVER looked up as a prefix:
      * the exact id is all the launch needs to know.
@@ -121,8 +126,8 @@ final class LaunchOverrides
     private bool $safeMode = false;
 
     /**
-     * The prompt-history file `--prompt-history-file` named, or null
-     * meaning "the default per-project file".
+     * Where the ↑/↓ prompt history lives, when something other than
+     * `~/.candy-code/prompt_history.jsonl` — see pinPromptHistoryPath().
      */
     private ?string $promptHistoryPath = null;
 
@@ -168,7 +173,7 @@ final class LaunchOverrides
     }
 
     /**
-     * Registers the agent preset `--agent-preset` named. Folds null and '' to
+     * Registers the agent preset `--agent` named. Folds null and '' to
      * null (the no-request answer) and stores any other spelling RAW,
      * unknown included; validating it is the consumer's job.
      */
@@ -200,7 +205,7 @@ final class LaunchOverrides
     }
 
     /**
-     * Registers the exact session id `--session` named. Plain set: null
+     * Registers the exact session id `--session-id` named. Plain set: null
      * clears it back to "no explicit kickoff"; no prefix lookup happens
      * here, because there is nothing to look up (D1 RS-DRIVER).
      */
@@ -286,13 +291,13 @@ final class LaunchOverrides
         return $this->modelOverride;
     }
 
-    /** The agent preset `--agent-preset` named; null means none was requested. */
+    /** The agent preset `--agent` named; null means none was requested. */
     public function agentPresetOverride(): ?string
     {
         return $this->agentPresetOverride;
     }
 
-    /** The log file `--error-log` named; null means stderr only. */
+    /** Where `TuiErrorLog::install()` sent `error_log()`; null means the operator's own destination stands. */
     public function tuiErrorLog(): ?string
     {
         return $this->tuiErrorLog;
@@ -304,13 +309,13 @@ final class LaunchOverrides
         return $this->sessionLaunchMode;
     }
 
-    /** The resume TARGET (`<id-or-prefix>` positional or `--session <id>`); null means none. */
+    /** The resume TARGET (`--resume`'s optional value); null means none. */
     public function sessionLaunchTarget(): ?string
     {
         return $this->sessionLaunchTarget;
     }
 
-    /** The exact session id `--session` named; null means no explicit kickoff. */
+    /** The exact session id `--session-id` named; null means no explicit kickoff. */
     public function sessionLaunchPresetId(): ?string
     {
         return $this->sessionLaunchPresetId;
@@ -334,7 +339,7 @@ final class LaunchOverrides
         return $this->safeMode;
     }
 
-    /** The prompt-history file `--prompt-history-file` pinned; null means the default. */
+    /** The prompt-history file pinned via pinPromptHistoryPath(); null means the default. */
     public function promptHistoryPath(): ?string
     {
         return $this->promptHistoryPath;
