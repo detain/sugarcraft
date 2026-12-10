@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\QuickPick\QuickPick;
 
 /**
  * A command palette component (Cmd+K style).
@@ -17,7 +18,14 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * - Filtered list of commands/actions based on query
  * - Keyboard navigation between commands
  * - Display of keyboard shortcuts
- * - Fuzzy matching support
+ * - Query filtering over the command labels
+ *
+ * P3-12 Leg-2: the candidate list is backed by the canonical
+ * {@see QuickPick} engine ({@see PaletteContainsMatcher} carries the
+ * palette's documented CONTAINS semantics onto the engine's ranker
+ * contract). Filter text is capped at the engine's MAX_FILTER_LENGTH
+ * (256 codepoints) on the engine walk — queries beyond the cap match
+ * their first 256 codepoints.
  *
  * Mirrors command palette UI concepts adapted to PHP with
  * wither-style immutable setters.
@@ -26,6 +34,8 @@ final class CommandPalette implements \SugarCraft\Charts\Plot\Foundation\SizedIt
 {
     private ?int $width = null;
     private ?int $height = null;
+
+    private readonly QuickPick $engine;
 
     /**
      * @param array<int, array{label: string, icon?: string, shortcut?: string, action?: string}> $commands
@@ -41,7 +51,9 @@ final class CommandPalette implements \SugarCraft\Charts\Plot\Foundation\SizedIt
         private readonly string $placeholder = 'Type a command...',
         private readonly string $borderChar = '─',
         private readonly string $selectedChar = '▶',
-    ) {}
+    ) {
+        $this->engine = $this->buildEngine($commands, $query);
+    }
 
     /**
      * Create a new command palette with default styling.
@@ -74,6 +86,31 @@ final class CommandPalette implements \SugarCraft\Charts\Plot\Foundation\SizedIt
     }
 
     /**
+     * Build the canonical quickpick engine over the palette corpus.
+     *
+     * Items are {@see PaletteItem} wrappers, so the engine's filtered
+     * {@see QuickPick::items()} list replays the ORIGINAL command arrays
+     * in order. An empty query never reaches the ranker (the engine's
+     * empty-guard runs the pass-through filter), so the full corpus comes
+     * back in corpus order — byte-identical to the pre-delegation walk.
+     *
+     * @param array<int, array{label: string, icon?: string, shortcut?: string, action?: string}> $commands
+     */
+    private function buildEngine(array $commands, string $query): QuickPick
+    {
+        $items = [];
+        $ordinal = 0;
+        foreach ($commands as $command) {
+            ++$ordinal;
+            $items[] = PaletteItem::new($command, $ordinal);
+        }
+
+        $engine = QuickPick::new($items)->withRanker(new PaletteContainsMatcher());
+
+        return $query === '' ? $engine : $engine->type($query);
+    }
+
+    /**
      * Get filtered commands based on the current query.
      *
      * @return array<int, array{label: string, icon?: string, shortcut?: string, action?: string}>
@@ -84,13 +121,10 @@ final class CommandPalette implements \SugarCraft\Charts\Plot\Foundation\SizedIt
             return $this->commands;
         }
 
-        $query = mb_strtolower($this->query);
         $filtered = [];
-
-        foreach ($this->commands as $command) {
-            $label = mb_strtolower($command['label']);
-            if (str_contains($label, $query)) {
-                $filtered[] = $command;
+        foreach ($this->engine->items() as $item) {
+            if ($item instanceof PaletteItem) {
+                $filtered[] = $item->command();
             }
         }
 

@@ -443,4 +443,78 @@ final class CommandPaletteTest extends TestCase
 
         $this->assertCount(2, $filtered);
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // P3-12 Leg-2: sugar-quickpick engine delegation
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testTheCandidateListIsBackedByTheQuickPickEngine(): void
+    {
+        $palette = CommandPalette::new([
+            ['label' => 'Save File', 'action' => 'save'],
+            ['label' => 'Open File', 'action' => 'open'],
+        ]);
+
+        $engine = (new \ReflectionClass($palette))->getProperty('engine')->getValue($palette);
+
+        $this->assertInstanceOf(\SugarCraft\QuickPick\QuickPick::class, $engine);
+        $this->assertSame(2, $engine->allCount());
+    }
+
+    public function testLatePositionNeedleSurvivesTheEngineWalk(): void
+    {
+        // 'disk' sits at codepoint 17 of 20 — past the halfway line, so the
+        // engine's DEFAULT substring walk (anchor rule: first occurrence in
+        // the first half) would drop it. The palette ranker must keep it:
+        // this pin reddens if the ranker is ever swapped for the naive
+        // default walk.
+        $palette = CommandPalette::new([
+            ['label' => 'load files from disk', 'action' => 'z'],
+            ['label' => 'save file', 'action' => 's'],
+        ])->withQuery('disk');
+
+        $this->assertSame([['label' => 'load files from disk', 'action' => 'z']], $palette->filteredCommands());
+    }
+
+    public function testCorpusOrderSurvivesTieScores(): void
+    {
+        $palette = CommandPalette::new([
+            ['label' => 'xx first', 'action' => '1'],
+            ['label' => 'second xx here', 'action' => '2'],
+            ['label' => 'third xx', 'action' => '3'],
+        ])->withQuery('xx');
+
+        $actions = array_column($palette->filteredCommands(), 'action');
+
+        $this->assertSame(['1', '2', '3'], $actions);
+    }
+
+    public function testDuplicateLabelsKeepBothPayloadsInOrder(): void
+    {
+        // The engine dedups the batch by VALUE, then re-expands survivors
+        // across every order carrying that value — both same-label commands
+        // must come back with their own payloads, in corpus order.
+        $palette = CommandPalette::new([
+            ['label' => 'duplicate entry', 'action' => 'first'],
+            ['label' => 'other', 'action' => 'mid'],
+            ['label' => 'duplicate entry', 'action' => 'second'],
+        ])->withQuery('duplicate');
+
+        $this->assertSame(
+            [['label' => 'duplicate entry', 'action' => 'first'], ['label' => 'duplicate entry', 'action' => 'second']],
+            $palette->filteredCommands(),
+        );
+    }
+
+    public function testQueryBeyondTheEngineCapFiltersWithoutCrashing(): void
+    {
+        // MAX_FILTER_LENGTH (256 codepoints) is the engine's documented cap;
+        // a longer programmatic query truncates on the engine walk. For
+        // palette-scale corpora both readings answer 'nothing matches'.
+        $palette = CommandPalette::new([
+            ['label' => 'short command', 'action' => 's'],
+        ])->withQuery(str_repeat('zzz', 100));
+
+        $this->assertSame([], $palette->filteredCommands());
+    }
 }

@@ -1070,6 +1070,8 @@ the follow-up removal pass.
   - `sugarcraft/sugar-cellbuffer` `dev-master` — the cell-grid surface the renderers emit into.
   - `sugarcraft/sugar-core` `dev-master` — the TEA runtime: `Model`/`Msg`/`Cmd`, `Width`, `Truncate`, and `Util\Sanitize` this lib's trust posture leans on (see Security below).
   - `sugarcraft/sugar-focus` `dev-master` — focus traversal for the interactive components.
+  - `sugarcraft/sugar-fuzzy` `dev-master` — the `FuzzyMatcher`/`MatchResult` contract the command palette's ranker implements.
+  - `sugarcraft/sugar-quickpick` `dev-master` — the filter-list engine backing `Components\Form\CommandPalette`.
   - `sugarcraft/sugar-style` `dev-master` — the SGR style value objects every styled cell routes through.
   - `sugarcraft/sugar-toast` `dev-master` — transient notification surface shared with the host app.
   - `react/promise` `^3.3` — the promise adapter `Cmd::promise` results are handed back on (the weather fetch door resolves through it).
