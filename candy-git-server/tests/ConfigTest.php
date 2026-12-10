@@ -328,6 +328,27 @@ final class ConfigTest extends TestCase
         $this->assertStringContainsString('http.worker_per_request', $this->captureThrows('http: { worker_per_request: sometimes }')->getMessage());
     }
 
+    /**
+     * P4-6b section 2: the worker pool knobs are S07-vocabulary integers whose
+     * defaults mirror the WorkerFork constants, so an unconfigured server pools
+     * exactly as it did before the keys existed — and a malformed value names
+     * the key instead of silently resizing (or dropping) the pool.
+     */
+    public function testWorkerPoolKnobsDefaultToThePoolConstantsAndParseStrictly(): void
+    {
+        $unconfigured = Config::fromDefaults();
+        $this->assertSame(64, $unconfigured->httpWorkerMaxWorkers, 'the pool cap default is WorkerFork::DEFAULT_MAX_WORKERS');
+        $this->assertSame(300, $unconfigured->httpWorkerCeilingSeconds, 'the ceiling default is WorkerFork::DEFAULT_CEILING_SECONDS');
+        $configured = Config::load($this->writeBool('http: { worker_max_workers: 8, worker_ceiling_seconds: "120" }'));
+        $this->assertSame(8, $configured->httpWorkerMaxWorkers);
+        $this->assertSame(120, $configured->httpWorkerCeilingSeconds, 'a quoted clean integer still parses');
+        $this->assertStringContainsString('http.worker_max_workers', $this->captureThrows('http: { worker_max_workers: 30s }')->getMessage());
+        $this->assertStringContainsString('http.worker_max_workers', $this->captureThrows('http: { worker_max_workers: 0 }')->getMessage());
+        $this->assertStringContainsString('http.worker_max_workers', $this->captureThrows('http: { worker_max_workers: 1025 }')->getMessage());
+        $this->assertStringContainsString('http.worker_ceiling_seconds', $this->captureThrows('http: { worker_ceiling_seconds: 1.5 }')->getMessage());
+        $this->assertStringContainsString('http.worker_ceiling_seconds', $this->captureThrows('http: { worker_ceiling_seconds: -2 }')->getMessage());
+    }
+
     private function writeBool(string $line): string
     {
         $path = $this->tmpDir . '/bool-' . \substr(\md5($line), 0, 12) . '.yaml';

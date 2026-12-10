@@ -48,7 +48,11 @@ is touched, and hook declines ride back in-band in the report-status
 stream. The live HTTP listener forks one worker per connection by default
 (`http.worker_per_request`, on unless set false; needs `ext-pcntl`): each
 worker serves its connection to completion and exits, so one wedged request
-cannot delay its neighbours. With the knob off, or on a host without pcntl,
+cannot delay its neighbours. Two S07-vocabulary integers size the pool:
+`http.worker_max_workers` (default 64, bounds 1..1024) caps how many workers
+run at once, and `http.worker_ceiling_seconds` (default 300, bounds 1..86400)
+bounds each worker's life so a wedged handler is terminated, not tolerated.
+With the knob off, or on a host without pcntl,
 connections are served serially and the bin names that trade-off on stderr
 at startup. Every served request spawns bounded, reaped `git` children.
 

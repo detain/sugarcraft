@@ -54,7 +54,10 @@ final class BinDocTruthTest extends TestCase
         $source = (string) \file_get_contents($this->bin);
         $this->assertStringContainsString('worker_per_request is off — serving SERIALLY', $source);
         $this->assertStringContainsString('cannot fork (no pcntl) — serving SERIALLY', $source);
-        $this->assertStringContainsString('new \SugarCraft\GitServer\Support\WorkerFork()', $source);
+        // P4-6b section 2: the construction re-pins to the configured form —
+        // the pool knobs (http.worker_max_workers, http.worker_ceiling_seconds)
+        // ride Config, whose defaults are the WorkerFork constants themselves.
+        $this->assertStringContainsString("new \\SugarCraft\\GitServer\\Support\\WorkerFork(\n                \$config->httpWorkerMaxWorkers,\n                (float) \$config->httpWorkerCeilingSeconds,\n            );", $source);
     }
 
     /**

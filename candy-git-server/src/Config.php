@@ -114,6 +114,23 @@ final class Config
     public readonly int $httpAuthMaxAttempts;
     public readonly int $httpAuthRefillSeconds;
 
+    /**
+     * Worker pool bounds (P4-6b section 2): the WorkerFork knobs were
+     * welded in the S21 era with their constants only — bin constructed
+     * `new WorkerFork()` with defaults, so an operator facing 64-seat
+     * saturation had no dial short of editing source. maxWorkers is how
+     * many concurrent workers may live at once (each accepted connection
+     * forks one; at the cap the serial arm serves the overflow client),
+     * ceilingSeconds is the pcntl_alarm hard stop that bounds a wedged
+     * worker's life. S07-vocabulary integers like the auth knobs above —
+     * a bound that decodes '30s' into 30 is exactly the silent-misread
+     * these refuse. Defaults mirror WorkerFork's constants; the ceiling
+     * rides 1..86400 because it is a seconds count, and the pool 1..1024
+     * because the seat count is what the fork bomb-guard exists for.
+     */
+    public readonly int $httpWorkerMaxWorkers;
+    public readonly int $httpWorkerCeilingSeconds;
+
     /** Git LFS. */
     public readonly bool $lfsEnabled;
     public readonly bool $lfsSshEnabled;
@@ -266,6 +283,11 @@ final class Config
         $this->httpWorkerPerRequest = self::parseBool('http.worker_per_request', $http['worker_per_request'] ?? null, true);
         $this->httpAuthMaxAttempts  = self::parseInt('http.auth_max_attempts', $http['auth_max_attempts'] ?? null, 10, 1, 10000);
         $this->httpAuthRefillSeconds = self::parseInt('http.auth_refill_seconds', $http['auth_refill_seconds'] ?? null, 60, 1, 86400);
+        // P4-6b section 2: the pool knobs join the strict vocabulary set;
+        // defaults are WorkerFork::DEFAULT_MAX_WORKERS / DEFAULT_CEILING_SECONDS
+        // so an unconfigured server behaves exactly as it did before the key.
+        $this->httpWorkerMaxWorkers = self::parseInt('http.worker_max_workers', $http['worker_max_workers'] ?? null, 64, 1, 1024);
+        $this->httpWorkerCeilingSeconds = self::parseInt('http.worker_ceiling_seconds', $http['worker_ceiling_seconds'] ?? null, 300, 1, 86400);
         $this->userTrustMode  = self::parseUserTrustMode((string) ($http['user_trust_mode'] ?? 'off'));
         $this->trustedProxies = self::parseTrustedProxies($http['trusted_proxies'] ?? []);
         $this->authSecret     = (string) ($http['auth_secret'] ?? '');
