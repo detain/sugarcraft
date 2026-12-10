@@ -110,7 +110,8 @@ Utilisation :
                                (par défaut : cwd à gauche, HOME à droite)
   candy-files --version        Affiche la version
   candy-files --help           Affiche cette aide
-  candy-files --print-cd       affiche le répertoire de travail final à la sortie',
+  candy-files --print-cd       affiche le répertoire de travail final à la sortie,
+  candy-files --watch         recharge l’aperçu du fichier ouvert lors d’une modification',
     'cli.dir_missing' => 'répertoire ({side}) {reason} : {dir}',
     'cli.reason_missing' => 'n\'existe pas',
     'cli.reason_unreadable' => 'n\'est pas lisible',

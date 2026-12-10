@@ -110,7 +110,8 @@ return [
                                (افتراضي: cwd في اليسار، HOME في اليمين)
   candy-files --version        يطبع الإصدار
   candy-files --help           يعرض هذه المساعدة
-  candy-files --print-cd       يطبع دليل العمل النهائي عند الخروج',
+  candy-files --print-cd       يطبع دليل العمل النهائي عند الخروج,
+  candy-files --watch         يعيد تحميل معاينة الملف المفتوحة عند تغيّره',
     'cli.dir_missing' => 'الدليل ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'غير موجود',
     'cli.reason_unreadable' => 'غير قابل للقراءة',

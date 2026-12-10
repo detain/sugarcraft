@@ -110,7 +110,8 @@ Gebruik:
                                (standaard: cwd links, HOME rechts)
   candy-files --version        Toont de versie
   candy-files --help           Toont deze hulp
-  candy-files --print-cd       drukt bij het afsluiten de uiteindelijke werkmap af',
+  candy-files --print-cd       drukt bij het afsluiten de uiteindelijke werkmap af,
+  candy-files --watch         herlaadt de voorvertoning van het geopende bestand bij wijziging',
     'cli.dir_missing' => 'map ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'bestaat niet',
     'cli.reason_unreadable' => 'is niet leesbaar',

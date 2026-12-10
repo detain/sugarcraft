@@ -110,7 +110,8 @@ Uso:
                                (predefinito: cwd a sinistra, HOME a destra)
   candy-files --version        Stampa la versione
   candy-files --help           Mostra questa guida
-  candy-files --print-cd       stampa la directory di lavoro finale alluscita',
+  candy-files --print-cd       stampa la directory di lavoro finale alluscita,
+  candy-files --watch         ricarica l’anteprima del file aperto quando cambia',
     'cli.dir_missing' => 'directory ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'non esiste',
     'cli.reason_unreadable' => 'non è leggibile',

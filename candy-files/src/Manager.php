@@ -25,10 +25,12 @@ use SugarCraft\Core\SubscriptionCapable;
 use SugarCraft\Core\Undo\UndoActionType;
 use SugarCraft\Files\Manager\ManagerBuilder;
 use SugarCraft\Files\Msg\CopyCompletedMsg;
+use SugarCraft\Files\Msg\DirectoryWatchTickMsg;
 use SugarCraft\Files\Msg\SearchDoneMsg;
 use SugarCraft\Files\Support\Archive;
 use SugarCraft\Files\Support\ArchiveExtractor;
 use SugarCraft\Files\Support\Bookmarks;
+use SugarCraft\Files\Support\DirectoryWatch;
 use SugarCraft\Files\Support\Home;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Widgets\Confirm\Confirm;
@@ -188,6 +190,13 @@ final class Manager implements Model
         public readonly ?int $bookmarkCursor = null,
         /** CF-03: the in-app text viewer (no $PAGER fallback) - sanitized lines + scroll top; null = closed. @var array{name:string,lines:list<string>,top:int,truncated:bool}|null */
         public readonly ?array $viewer = null,
+        /**
+         * P4-7 (G11 residual): a manual-mode directory-watch generation
+         * over the panes' live cwds, or null while the session runs the
+         * byte-identical default of fixed, key-driven refresh only.
+         * {@see self::withDirectoryWatch()}.
+         */
+        public readonly ?DirectoryWatch $dirWatch = null,
     ) {
         // The lister arrives exactly as the seam decided it (start() and
         // ManagerBuilder::build() are the memoized production paths);
@@ -249,6 +258,96 @@ final class Manager implements Model
         );
     }
 
+    /**
+     * Arm a manual-mode directory watch over the open viewer's file.
+     *
+     * P4-7 closes the ASYNC-FW consumption leg G11 found still open in
+     * candy-files: the PollingWatcher primitive landed in sugar-async
+     * (P4-9d made it consumable) but candy-files never pumped one. The
+     * primitive fingerprints FILES — a directory answers null forever —
+     * so the consumption it can honestly power is the in-app viewer
+     * (CF-03): with the opt-in --watch flag the open preview reloads
+     * itself when the watched file moves on disk. OFF is the shipped
+     * default and byte-identical; the watcher never owns a timer
+     * (manual mode — the Model pumps one sweep per tick and re-arms off
+     * the generation's backoff ladder), and quit disposes it. The
+     * reload resets the viewer scroll to the top: a file that changed
+     * under the reader is a different document, and preserving a byte
+     * offset into it would read as a corrupted view.
+     *
+     * A display-sanitized name (CF: ESC/OSC bytes) does not round-trip
+     * to a path; such a reload lands on openViewer's honest refusal
+     * instead of reading a guessed file — rare by construction, noted
+     * here so the seam is never mistaken for a bug.
+     *
+     * @param float $minSeconds floor rung of the backoff ladder
+     * @param float $maxSeconds ceiling rung of the backoff ladder
+     * @param float $factor quiet-generation growth factor
+     * @param ?DirectoryWatch $watch pre-built generation (test seam:
+     *        a hand-built VO is re-homed onto the live target here)
+     */
+    public function withDirectoryWatch(float $minSeconds = 1.0, float $maxSeconds = 60.0, float $factor = 2.0, ?DirectoryWatch $watch = null): self
+    {
+        $live = $this->watchedViewerPath();
+        $generation = $watch !== null
+            ? $watch->over($live === null ? [] : [$live])
+            : DirectoryWatch::new($minSeconds, $maxSeconds, $factor, $live === null ? [] : [$live]);
+        return $this->mutate(['dirWatch' => $generation]);
+    }
+
+    public function directoryWatch(): ?DirectoryWatch
+    {
+        return $this->dirWatch;
+    }
+
+    /** The file a watch follows right now — the open viewer's target, if any. */
+    private function watchedViewerPath(): ?string
+    {
+        if ($this->viewer === null) {
+            return null;
+        }
+        return Pane::join($this->activePane()->cwd, (string) $this->viewer['name']);
+    }
+
+    /**
+     * Next watch tick, timed off the generation's own backoff ladder:
+     * quiet generations grow the delay toward the ceiling, a change
+     * resets it to the floor (the PollingWatcher law — the ladder is
+     * read AFTER the last sweep so an apply re-arms at the floor).
+     */
+    private function armWatchTick(): \Closure
+    {
+        return Cmd::tick(
+            $this->dirWatch?->currentDelaySeconds() ?? 1.0,
+            static fn(): Msg => new DirectoryWatchTickMsg(),
+        );
+    }
+
+    /**
+     * One polling generation: re-home onto the live viewer target
+     * (close/open rebuilds a fresh baseline), sweep, and reload the
+     * viewer only when the watched file actually moved.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function handleWatchTick(): array
+    {
+        if ($this->dirWatch === null) {
+            // Defensive: an un-armed model never receives a tick; if one
+            // somehow arrives, do not strand the timer chain by silence —
+            // stop re-arming.
+            return [$this, null];
+        }
+        $target = $this->watchedViewerPath();
+        $generation = $this->dirWatch->over($target === null ? [] : [$target]);
+        $changed = $generation->sweep();
+        $next = $generation === $this->dirWatch ? $this : $this->mutate(['dirWatch' => $generation]);
+        if ($changed !== [] && $next->viewer !== null && $target !== null) {
+            $next = $next->openViewer((string) $next->viewer['name'], $target);
+        }
+        return [$next, $next->armWatchTick()];
+    }
+
     public function init(): ?\Closure
     {
         // Ask kitty-capable terminals (kitty, WezTerm, foot, contour, ...)
@@ -258,7 +357,14 @@ final class Manager implements Model
         // protocol ignore the push bytes; sugar-core Program's shutdown
         // release writes the matching pop unconditionally, so the flag
         // stack can never strand on exit.
-        return Cmd::pushKittyKeyboard(KeyboardEnhancementsMsg::DISAMBIGUATE);
+        $kitty = Cmd::pushKittyKeyboard(KeyboardEnhancementsMsg::DISAMBIGUATE);
+        // P4-7: an armed watch folds its first tick into the launch
+        // command; the un-armed default returns the kitty push alone —
+        // byte-identical to every pre-watch launch.
+        if ($this->dirWatch === null) {
+            return $kitty;
+        }
+        return Cmd::batch($kitty, $this->armWatchTick());
     }
 
     /**
@@ -301,6 +407,11 @@ final class Manager implements Model
         // recognizing the answer.
         if ($msg instanceof SearchDoneMsg) {
             return [$this->mergeSearchHits($msg), null];
+        }
+
+        // P4-7: one polling generation of an armed directory watch.
+        if ($msg instanceof DirectoryWatchTickMsg) {
+            return $this->handleWatchTick();
         }
 
         // CF-03: a spawned external program (editor / pager / runner) has
@@ -394,6 +505,11 @@ final class Manager implements Model
                     'status' => Lang::t('status.quit_armed', ['count' => $this->copyBatchesInFlight]),
                 ]), null];
             }
+            // P4-7: dispose the watch generation on the way out (manual
+            // mode means there is no timer to cancel, but stop() closes
+            // the watcher's cancellation source and pins the disposal
+            // point — quit is the only exit).
+            $this->dirWatch?->stop();
             return [$this, Cmd::quit()];
         }
 

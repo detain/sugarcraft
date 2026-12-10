@@ -59,6 +59,9 @@ $flags = array_slice($argv ?? [], 1);
 // (ProgramOptions openTty). Absent a controlling terminal that split is
 // impossible — the refusal below keeps the CF-19 soup guarantee intact.
 $printCd = in_array('--print-cd', $flags, true);
+// P4-7 (G11 residual): opt-in directory watch — OFF is the shipped
+// default, so the fixed `r`-refresh path stays byte-identical.
+$watch = in_array('--watch', $flags, true);
 if (in_array('--version', $flags, true)) {
     fwrite(STDOUT, Version::line());
     exit(0);
@@ -106,8 +109,9 @@ $home = Home::resolve();
 // The --print-cd handshake flag is consumed above; drop it from the
 // positional scan so `candy-files --print-cd /tmp` opens /tmp rather than
 // refusing a path named '--print-cd' (same flag-before-scan design the
-// --version/--help paragraph documents).
-$positional = array_values(array_filter($flags, static fn (string $arg): bool => $arg !== '--print-cd'));
+// --version/--help paragraph documents). --watch is consumed the same
+// way for the same reason.
+$positional = array_values(array_filter($flags, static fn (string $arg): bool => $arg !== '--print-cd' && $arg !== '--watch'));
 $leftCwd  = $positional[0] ?? $cwd;
 $rightCwd = $positional[1] ?? $home;
 
@@ -127,8 +131,17 @@ foreach (['left' => $leftCwd, 'right' => $rightCwd] as $side => $dir) {
     }
 }
 
+// P4-7: --watch arms the manual-mode PollingWatcher generation over
+// the open viewer's file (CF-03 preview auto-reload). candy-files ships
+// no inotify path — the watch is one timer that polls, so it must be
+// asked for, never assumed.
+$manager = Manager::start($leftCwd, $rightCwd);
+if ($watch) {
+    $manager = $manager->withDirectoryWatch();
+}
+
 $program = new Program(
-    Manager::start($leftCwd, $rightCwd),
+    $manager,
     new ProgramOptions(useAltScreen: true, bracketedPaste: true, mouseMode: MouseMode::CellMotion, openTty: $printCd)
 );
 $final = $program->run();

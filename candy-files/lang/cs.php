@@ -110,7 +110,8 @@ Použití:
                                (výchozí: cwd vlevo, HOME vpravo)
   candy-files --version        Vytiskne verzi
   candy-files --help           Zobrazí tuto nápovědu
-  candy-files --print-cd       pri ukonceni vypise posledni pracovni adresar',
+  candy-files --print-cd       pri ukonceni vypise posledni pracovni adresar,
+  candy-files --watch         znovunacte napovedu otvoreneho souboru pri jeho zmene',
     'cli.dir_missing' => 'adresář ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'neexistuje',
     'cli.reason_unreadable' => 'nelze číst',

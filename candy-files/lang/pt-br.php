@@ -110,7 +110,8 @@ Uso:
                                (padrão: cwd à esquerda, HOME à direita)
   candy-files --version        Mostra a versão
   candy-files --help           Mostra esta ajuda
-  candy-files --print-cd       imprime o diretório de trabalho final ao sair',
+  candy-files --print-cd       imprime o diretório de trabalho final ao sair,
+  candy-files --watch         recarrega a pré-visualização do arquivo aberto ao mudar',
     'cli.dir_missing' => 'diretório ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'não existe',
     'cli.reason_unreadable' => 'não pode ser lido',

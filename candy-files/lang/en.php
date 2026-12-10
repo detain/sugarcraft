@@ -121,7 +121,8 @@ Usage:
                                (default: cwd on the left, HOME on the right)
   candy-files --version        Print the version
   candy-files --help           Show this help
-  candy-files --print-cd       Print the final working directory on exit',
+  candy-files --print-cd       Print the final working directory on exit,
+  candy-files --watch         reload the open file preview when it changes',
     'cli.dir_missing' => '{side} directory {reason}: {dir}',
     'cli.reason_missing' => 'does not exist',
     'cli.reason_unreadable' => 'is not readable',

@@ -110,7 +110,8 @@ Kullanım:
                                (varsayılan: solda cwd, sağda HOME)
   candy-files --version        Sürümü yazar
   candy-files --help           Bu yardımı gösterir
-  candy-files --print-cd       cikista son calisma dizinini yazar',
+  candy-files --print-cd       cikista son calisma dizinini yazar,
+  candy-files --watch         açık dosya önizlemesini değişimde yeniden yükler',
     'cli.dir_missing' => '{side} dizini {reason}: {dir}',
     'cli.reason_missing' => 'mevcut değil',
     'cli.reason_unreadable' => 'okunamıyor',

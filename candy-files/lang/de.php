@@ -110,7 +110,8 @@ Verwendung:
                                (Standard: links das aktuelle Verzeichnis, rechts das HOME)
   candy-files --version        gibt die Version aus
   candy-files --help           zeigt diese Hilfe
-  candy-files --print-cd       gibt beim Beenden das letzte Arbeitsverzeichnis aus',
+  candy-files --print-cd       gibt beim Beenden das letzte Arbeitsverzeichnis aus,
+  candy-files --watch         laedt die Vorschau der offenen Datei bei Aenderung neu',
     'cli.dir_missing' => 'Verzeichnis ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'existiert nicht',
     'cli.reason_unreadable' => 'ist nicht lesbar',

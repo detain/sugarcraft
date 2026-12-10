@@ -110,7 +110,8 @@ return [
                                (기본: 왼쪽은 현재 디렉터리, 오른쪽은 HOME)
   candy-files --version        버전을 출력합니다
   candy-files --help           이 도움말을 표시합니다
-  candy-files --print-cd       종료 시 최종 작업 디렉터리를 출력',
+  candy-files --print-cd       종료 시 최종 작업 디렉터리를 출력,
+  candy-files --watch         열려 있는 파일 미리 보기를 변경 시 다시 불러옴',
     'cli.dir_missing' => '{side} 디렉터리 {dir} {reason}',
     'cli.reason_missing' => '존재하지 않음',
     'cli.reason_unreadable' => '읽을 수 없음',

@@ -110,7 +110,8 @@ return [
                                (по умолчанию: слева текущий каталог, справа HOME)
   candy-files --version        Показывает версию
   candy-files --help           Показывает эту справку
-  candy-files --print-cd       печатает конечный рабочий каталог при выходе',
+  candy-files --print-cd       печатает конечный рабочий каталог при выходе,
+  candy-files --watch         перезагружает предпросмотр открытого файла при изменении',
     'cli.dir_missing' => 'каталог ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'не существует',
     'cli.reason_unreadable' => 'не читается',
