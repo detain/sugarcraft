@@ -369,6 +369,31 @@
 </tbody>
 </table>
 <h3>SugarCraft\Plugins\Support</h3>
+<h4 id="api-sugarcraft-plugins-support-channelsstore"><code>ChannelsStore</code> <small>final class</small></h4>
+<p>The shared channels.json discipline behind the channel bundles&#039; credential stores (P4-10C): the Discord and Teams copies carried this law verbatim, so the lib owns it once.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly string $path, private readonly bool $refuseUnsearchableAncestor = true, private readonly ?\SugarCraft\Plugins\Channel\CredentialWriter $writer = null)</code></td><td></td></tr>
+<tr><td><code>static pathIn(string $configDir): string</code></td><td>The record&#039;s path inside the host&#039;s configuration directory.</td></tr>
+<tr><td><code>mutate(\Closure $mutate): array</code></td><td>Fresh-read, mutate, write the whole record. The closure must return the complete record; the version is validated and stamped here so no caller can quietly write a record the read guard would later refuse.</td></tr>
+<tr><td><code>read(): array</code></td><td>The validated record, or [] for a genuinely absent store. Every other shape problem throws: a credential file that looks wrong is a loud refusal, never a silent empty allowlist.</td></tr>
+<tr><td><code>account(array $contents, string $platform, string $account): ?array</code></td><td>One account row, or null. Policy decisions belong to the caller; this only reads.</td></tr>
+<tr><td><code>accounts(string $platform): array</code></td><td>The accounts configured for one platform, sorted for stable display.</td></tr>
+<tr><td><code>allowUsers(string $platform, string $account): array</code></td><td>The paired roster, string-cast and de-duplicated strictly — the law that keeps a JSON round-trip from splitting one id into two entries.</td></tr>
+<tr><td><code>writePairing(string $platform, string $account, array $pending, array $allowUsers, array $extra = []): void</code></td><td>Replace one account&#039;s pairing ledger and allowlist in a single whole- record write; the pending set is replaced WHOLE, and extra row fields merge so a token never rides away with a pairing write.</td></tr>
+<tr><td><code>path(): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-endpointresolver"><code>EndpointResolver</code> <small>final class</small></h4>
+<p>The shared override-or-default URL law for channel bundles (docs/SPEC.md §7.1, §8.1).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static resolve(string $override, bool $insecureLoopbackProxy, string $default, callable $failure): string</code></td><td>Resolve an override against a default under the loopback law.</td></tr>
+<tr><td><code>static isLoopback(string $host): bool</code></td><td>True for localhost, ::1 and any 127.x.y.z address (IPv6 brackets stripped).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-plugins-support-errorline"><code>ErrorLine</code> <small>final class</small></h4>
 <p>One diagnostic line for a throwable, safe to put in a log or a refusal row.</p>
 <table class="api-table">
@@ -376,6 +401,59 @@
 <tbody>
 <tr><td><code>static of(\Throwable $e, string $prefix = &#039;internal error&#039;): string</code></td><td></td></tr>
 <tr><td><code>static flatten(string $text): string</code></td><td>Control bytes out, length capped: one line stays one line.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-keys"><code>Keys</code> <small>final class</small></h4>
+<p>The key grammar (docs/SPEC.md §9.1): every conversation a channel bundle binds carries <code>&lt;platform&gt;:&lt;account&gt;:&lt;channel-or-thread-id&gt;</code> — and the <code>dmScope</code> ladder decides which DMs COLLAPSE onto one session.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static dmKey(string $platform, string $account, string $peerId, string $channelId, string $scope): string</code></td><td>The binding key for a DM per the docs/SPEC.md §9.1 scope ladder.</td></tr>
+<tr><td><code>static channelKey(string $platform, string $account, string $channelOrThreadId): string</code></td><td>A channel-shaped key: the platform&#039;s channel id rides as given (a Discord thread id IS a channel id; a Teams conversation id is the key).</td></tr>
+<tr><td><code>static parse(string $key): array</code></td><td></td></tr>
+<tr><td><code>static ignoreAuthor(bool $isOurMessage, bool $authorIsBot, bool $allowBots): bool</code></td><td>Bot-loop protection (docs/SPEC.md §7.3): a message whose author is our own application id is NEVER input — we echo into that channel ourselves. <code>allowBots</code> gates everything else: a foreign bot&#039;s message is noise unless the operator opened the door, and even then the pairing floor (no creds for strangers) still applies.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-log"><code>Log</code> <small>final class</small></h4>
+<p>Structured one-line-per-event logger riding the channel context sink.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(\Closure $sink, private readonly string $level = &#039;info&#039;)</code></td><td></td></tr>
+<tr><td><code>static silent(): self</code></td><td>A logger that drops everything — the shape tests and quiet paths want.</td></tr>
+<tr><td><code>info(string $event, array $fields = []): void</code></td><td></td></tr>
+<tr><td><code>warn(string $event, array $fields = []): void</code></td><td></td></tr>
+<tr><td><code>error(string $event, array $fields = []): void</code></td><td></td></tr>
+<tr><td><code>debug(string $event, array $fields = []): void</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-messagechunker"><code>MessageChunker</code> <small>final class</small></h4>
+<p>The shared outbound chunking engine for channel bundles (docs/SPEC.md §9.4).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static utf16Units(string $text): int</code></td><td>Discord&#039;s currency: UTF-16 code units, the count its own client validates. Astral glyphs cost 2 — a raw strlen or mb_strlen here UNDER-counts and the platform then refuses the payload at send.</td></tr>
+<tr><td><code>static codepoints(string $text): int</code></td><td>The codepoint currency: astral glyphs cost 1.</td></tr>
+<tr><td><code>static split(string $text, int $limit, int $maxLines, callable $measure, int $singlePassMin): array</code></td><td>Split into chunks of at most $limit units (per $measure) and $maxLines real lines each, fenced blocks balanced across boundaries.</td></tr>
+<tr><td><code>static dropNoise(array $chunks): array</code></td><td>Chunks that are empty, or nothing but fence decoration, carry no text and are never sent — the law holds for the fast path too. The noise law must see indented fence lines exactly like pass 1 does (same CommonMark tolerance), or a fence-only chunk survives here but not there.</td></tr>
+<tr><td><code>static wordSplit(string $line, int $limit, callable $measure, int $singlePassMin): array</code></td><td>Cut a line that cannot fit alone into pieces of at most $room units: each piece ends after the last space inside its window, or at the window&#039;s edge when there is no space. Leading whitespace of the remainder is dropped; the first piece keeps the line&#039;s own left edge.</td></tr>
+<tr><td><code>static wordSplitOriginal(string $line, int $limit, callable $measure): array</code></td><td>The original greedy cut: quadratic, since each piece re-measures and re-slices the remaining body. The window is a per-character width walk, which degenerates to $room directly under a codepoint measure.</td></tr>
+<tr><td><code>static wordSplitSinglePass(string $line, int $limit, callable $measure): array</code></td><td>The same cut as wordSplitOriginal on valid UTF-8, in one scan with no per-codepoint array. Positions are byte offsets. $win counts units in [$start, $end), so the window never rescans; a piece&#039;s units come from the measure and its trim run from strspn (TRIM_BYTES is ASCII: one unit per byte in either currency), so a long line costs O(n).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-pairingengine"><code>PairingEngine</code> <small>final class</small></h4>
+<p>DM pairing codes (docs/SPEC.md §7.3 shared law, carried lib-side by P4-10C so the two channel bundles stop shipping drift-twins of it): the default gate for who may talk to the bot in a personal chat.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly ChannelsStore $store, private readonly TextSafety $safety, private readonly string $platform)</code></td><td></td></tr>
+<tr><td><code>request(string $account, string $peerId, ?int $now = null): array</code></td><td>Decide what a DM from $peerId should see. Returns a shape, never throws for ordinary flow: [&#039;kind&#039; =&gt; &#039;paired&#039;] — allowlist already has them [&#039;kind&#039; =&gt; &#039;new&#039;, &#039;code&#039; =&gt; ...] — freshly minted, show the code [&#039;kind&#039; =&gt; &#039;pending&#039;, &#039;code&#039; =&gt; ...] — reminder window reopened, re-show [&#039;kind&#039; =&gt; &#039;silent&#039;, &#039;code&#039; =&gt; ...] — pending, reminder not due: say nothing [&#039;kind&#039; =&gt; &#039;full&#039;] — pending cap reached</td></tr>
+<tr><td><code>approveState(string $account, string $code, ?int $now = null): array</code></td><td>Redeem a code: exactly one live entry matches, it is removed, and its userId joins the allowlist in the same atomic write. The 3-state answer is the superset of both bundles&#039; historical contracts — a bundle that wants a bare id maps &#039;granted&#039; through and collapses the rest, a bundle that wants the notice kind reads the state directly.</td></tr>
+<tr><td><code>registerLiveSecrets(array $accounts, ?int $now = null): void</code></td><td>Boot hook (040): a restart builds a fresh TextSafety carrying only the tokens, so codes minted before the restart stay un-redacted until re- registered here. livePending() prunes dead rows on the way, so only codes that can still be answered join the roster.</td></tr>
+<tr><td><code>isPaired(string $account, string $peerId): bool</code></td><td></td></tr>
+<tr><td><code>allowUsers(string $account): array</code></td><td>The approved roster (§7.3&#039;s user-tier allowlist) — the DM policy door unions this with the settings&#039; allowFrom names.</td></tr>
+<tr><td><code>pending(string $account, ?int $now = null): array</code></td><td>Live pending codes for the approver&#039;s list command — the approver- facing surface (TextSafety would redact these in any transcript- routed chunk, so the list must be delivered directly, never through the deliver path).</td></tr>
+<tr><td><code>mintCode(array $pending): string</code></td><td>Public on purpose: the bundle classes keep their own private mintCode delegators (their mirror suites reflect the private name), and a private method cannot be reached across classes. Nothing outside the pairing flow should mint codes.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-plugins-support-promptfence"><code>PromptFence</code> <small>final class</small></h4>
@@ -386,6 +464,30 @@
 <tr><td><code>static tags(): array</code></td><td>The escaped roster, for tests and for any later guard that must know exactly what this authority neutralises.</td></tr>
 <tr><td><code>static stripUnicodeTags(string $payload, ?int &amp;$removed = null): string</code></td><td>$payload with every Unicode tag character (U+E0000-U+E007F) deleted, and the number deleted in $removed.</td></tr>
 <tr><td><code>static escape(string $payload): string</code></td><td>Neutralise every fence tag and chat-template control-token opener inside $payload by rewriting its leading <code>&lt;</code> to <code>&amp;lt;</code>.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-queuegate"><code>QueueGate</code> <small>final class</small></h4>
+<p>The &quot;collect&quot; queue mode from the docs/SPEC.md §9.2 vocabulary: prompts that arrive while a turn is running are coalesced into ONE follow-up instead of N separate queued sends.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly LoopInterface $loop, private readonly int $debounceMs = self::DEFAULT_DEBOUNCE_MS, private readonly int $maxPending = self::DEFAULT_MAX_PENDING)</code></td><td></td></tr>
+<tr><td><code>push(string $key, string $text, callable $flush): int</code></td><td>Append one prompt to the conversation&#039;s window. $flush receives the coalesced list (joined by the caller&#039;s chosen separator) when the window closes. Returns how many older prompts this push dropped.</td></tr>
+<tr><td><code>waiting(string $key): int</code></td><td>Number of prompts currently waiting in $key&#039;s open window.</td></tr>
+<tr><td><code>pendingKeys(): array</code></td><td></td></tr>
+<tr><td><code>cancelAll(): void</code></td><td>Unwire every armed timer and forget all windows (dispose path). In-flight text is deliberately dropped: the serve connection is going away with it, so there is nothing left to flush into.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-plugins-support-textsafety"><code>TextSafety</code> <small>final class</small></h4>
+<p>The trust floor for inbound platform text (docs/SPEC.md §6.4 trust law, docs/SPEC.md §9.5): channel bytes are UNTRUSTED input spliced into a prompt, and the repo&#039;s own authority on that splice is PromptFence — the same escape the inbound-webhook door applies before splicing <code>{{payload}}</code> (<code>Server/Http/HookWebhooks.php</code>, the class docblock&#039;s <code>&lt;</code> → <code>&amp;lt;</code> rewrite over the fence-tag roster plus the chat-template control-token pipes, and Unicode tag characters deleted). The bridge REUSES the class rather than copying the pattern: one roster, one head. Teams activities are channel bytes too — the webhook door fences before the router ever sees the text.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private array $secrets = [])</code></td><td></td></tr>
+<tr><td><code>withSecrets(array $secrets): self</code></td><td></td></tr>
+<tr><td><code>fence(string $untrusted): string</code></td><td>Untrusted channel text → prompt-safe text, byte-for-byte inert against the roster.</td></tr>
+<tr><td><code>addSecret(string $secret): void</code></td><td>Runtime-issued secrets (pairing codes, docs/SPEC.md §7.3) join the roster as they are minted. This is the ONE deliberate mutation on this value object — a pairing code cannot be pre-registered at boot, and the additive rule keeps the floor monotonic: secrets only ever enter, never leave, for the lifetime of the channel.</td></tr>
+<tr><td><code>outbound(string $text): string</code></td><td>Model/server output about to echo into a channel: redact, do NOT fence.</td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Plugins\Trust</h3>
