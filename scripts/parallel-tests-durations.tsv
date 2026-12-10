@@ -918,6 +918,7 @@ candy-code/tests/Cli/ConsolePermissionApproverWiringTest.php	0.150	13
 candy-code/tests/Chat/UiSettingsTest.php	0.150	21
 candy-code/tests/Renderer/InputCaretGraphemeTest.php	0.149	3
 candy-code/tests/Integration/ParallelSubAgentActivityRelayTest.php	0.148	1
+candy-code/tests/Providers/ProviderFactoryTest.php	0.148	117
 candy-code/tests/Host/Commands/AgentsCapabilitiesCommandTest.php	0.147	16
 candy-code/tests/Tools/ReadLedgerStalenessTest.php	0.147	20
 candy-code/tests/Cli/NonInteractiveStdinPinTest.php	0.147	8
@@ -992,7 +993,6 @@ candy-code/tests/Support/WindowsPipesTest.php	0.108	6
 candy-code/tests/Server/Push/WebPushSenderTest.php	0.107	17
 candy-code/tests/Backend/LoopDrivenTurnTest.php	0.107	11
 candy-code/tests/Support/HookProcessGroupsTest.php	0.106	2
-candy-code/tests/Providers/ProviderFactoryTest.php	0.105	115
 candy-code/tests/Config/LayeredSettingsTest.php	0.105	33
 candy-code/tests/Session/SessionFlushOnExitTest.php	0.105	1
 candy-code/tests/Tools/TaskToolAgentMemoryTest.php	0.104	8
