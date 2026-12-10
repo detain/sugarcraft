@@ -132,18 +132,23 @@ final class PhpGifEncoderDelegationTest extends TestCase
      * Write an 8x8 PNG painting each listed colour into successive pixels
      * (row-major from the origin); the rest stays black.
      *
-     * @param list<array{int,int,int}> $colours
+     * @param list<array{int<0, 255>, int<0, 255>, int<0, 255>}> $colours
+     * @return non-empty-string
      */
     private function plainPng(string $name, array $colours): string
     {
         $image = imagecreatetruecolor(8, 8);
         $this->assertNotFalse($image);
-        imagefilledrectangle($image, 0, 0, 7, 7, imagecolorallocate($image, 0, 0, 0));
+        $black = imagecolorallocate($image, 0, 0, 0);
+        assert($black !== false);
+        imagefilledrectangle($image, 0, 0, 7, 7, $black);
         $offset = 0;
         foreach ($colours as [$r, $g, $b]) {
             $x = $offset % 8;
             $y = intdiv($offset, 8);
-            imagesetpixel($image, $x, $y, imagecolorallocate($image, $r, $g, $b));
+            $colour = imagecolorallocate($image, $r, $g, $b);
+            assert($colour !== false);
+            imagesetpixel($image, $x, $y, $colour);
             $offset++;
         }
         $path = $this->tmpDir . '/' . $name . '.png';
@@ -182,14 +187,15 @@ final class PhpGifEncoderDelegationTest extends TestCase
             if ($introducer === 0x2c) { // image descriptor
                 $unpack = unpack('vleft/vtop/vwidth/vheight/Cpacked', substr($bytes, $i + 1, 9));
                 $this->assertNotFalse($unpack);
-                $records[] = [
-                    'left' => $unpack['left'],
-                    'top' => $unpack['top'],
-                    'width' => $unpack['width'],
-                    'height' => $unpack['height'],
-                ];
+                $left = $unpack['left'];
+                $top = $unpack['top'];
+                $width = $unpack['width'];
+                $height = $unpack['height'];
+                assert(\is_int($left) && \is_int($top) && \is_int($width) && \is_int($height));
+                $records[] = ['left' => $left, 'top' => $top, 'width' => $width, 'height' => $height];
                 $i += 10;
                 $packed = $unpack['packed'];
+                assert(\is_int($packed));
                 if (($packed & 0x80) !== 0) {
                     $i += 3 * (2 ** (($packed & 0x07) + 1)); // local colour table
                 }

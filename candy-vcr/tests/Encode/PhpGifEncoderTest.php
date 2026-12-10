@@ -94,7 +94,7 @@ final class PhpGifEncoderTest extends TestCase
 
         $image = imagecreatetruecolor(1920, 1000);
         $this->assertNotFalse($image);
-        imagefilledrectangle($image, 0, 0, 1919, 999, imagecolorallocate($image, 12, 34, 56));
+        imagefilledrectangle($image, 0, 0, 1919, 999, $this->allocate($image, 12, 34, 56));
         $png = $this->tmpDir . '/megapixel-uniform.png';
         imagepng($image, $png);
         imagedestroy($image);
@@ -108,37 +108,55 @@ final class PhpGifEncoderTest extends TestCase
     }
 
     /**
-     * @return array<string, string> name => PNG path (written under tmpDir)
+     * @param int<0, 255> $r
+     * @param int<0, 255> $g
+     * @param int<0, 255> $b
+     */
+    private function allocate(\GdImage $image, int $r, int $g, int $b): int
+    {
+        $colour = imagecolorallocate($image, $r, $g, $b);
+        assert($colour !== false);
+
+        return $colour;
+    }
+
+    /**
+     * @param int<1, max> $w
+     * @param int<1, max> $h
+     */
+    private static function makeCanvas(int $w, int $h): \GdImage
+    {
+        $image = imagecreatetruecolor($w, $h);
+        self::assertNotFalse($image);
+
+        return $image;
+    }
+
+    /**
+     * @return array<string, non-empty-string> name => PNG path (written under tmpDir)
      */
     private function stabilityFixtures(): array
     {
-        $make = static function (int $w, int $h): \GdImage {
-            $image = imagecreatetruecolor($w, $h);
-            self::assertNotFalse($image);
+        $f1 = self::makeCanvas(8, 8);
+        imagefilledrectangle($f1, 0, 0, 7, 7, $this->allocate($f1, 255, 0, 0));
 
-            return $image;
-        };
+        $f2 = self::makeCanvas(16, 16);
+        imagefilledrectangle($f2, 0, 0, 15, 7, $this->allocate($f2, 10, 20, 30));
+        imagefilledrectangle($f2, 0, 8, 15, 15, $this->allocate($f2, 200, 100, 50));
 
-        $f1 = $make(8, 8);
-        imagefilledrectangle($f1, 0, 0, 7, 7, imagecolorallocate($f1, 255, 0, 0));
-
-        $f2 = $make(16, 16);
-        imagefilledrectangle($f2, 0, 0, 15, 7, imagecolorallocate($f2, 10, 20, 30));
-        imagefilledrectangle($f2, 0, 8, 15, 15, imagecolorallocate($f2, 200, 100, 50));
-
-        $f3 = $make(24, 24);
+        $f3 = self::makeCanvas(24, 24);
         for ($y = 0; $y < 24; $y++) {
             for ($x = 0; $x < 24; $x++) {
-                imagesetpixel($f3, $x, $y, imagecolorallocate($f3, ($x * 11) % 256, ($y * 13) % 256, (($x + $y) * 7) % 256));
+                imagesetpixel($f3, $x, $y, $this->allocate($f3, ($x * 11) % 256, ($y * 13) % 256, (($x + $y) * 7) % 256));
             }
         }
 
-        $f4a = $make(8, 8);
-        imagefilledrectangle($f4a, 0, 0, 7, 7, imagecolorallocate($f4a, 0, 0, 0));
+        $f4a = self::makeCanvas(8, 8);
+        imagefilledrectangle($f4a, 0, 0, 7, 7, $this->allocate($f4a, 0, 0, 0));
 
-        $f4b = $make(8, 8);
-        imagefilledrectangle($f4b, 0, 0, 7, 7, imagecolorallocate($f4b, 0, 0, 0));
-        imagesetpixel($f4b, 3, 4, imagecolorallocate($f4b, 255, 255, 255));
+        $f4b = self::makeCanvas(8, 8);
+        imagefilledrectangle($f4b, 0, 0, 7, 7, $this->allocate($f4b, 0, 0, 0));
+        imagesetpixel($f4b, 3, 4, $this->allocate($f4b, 255, 255, 255));
 
         $out = [];
         foreach (['f1' => $f1, 'f2' => $f2, 'f3' => $f3, 'f4a' => $f4a, 'f4b' => $f4b] as $name => $image) {
