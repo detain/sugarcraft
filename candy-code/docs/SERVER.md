@@ -1110,7 +1110,13 @@ root, a per-spawn token and the server's session settings (permission mode,
 stdin. The gateway binds a UNIX listener in `<state dir>/workspaces` (0700)
 only after the spawn, so no child inherits it; the child connects back and
 must send the token first, and from then on the socket carries the same
-`candy-code.v1` JSON-RPC, WebSocket-framed. The child stops when its stdin
+`candy-code.v1` JSON-RPC, WebSocket-framed. On the gateway side that framing is
+`sugar-ws-rpc`'s `Transport\FrameMachine`: one machine per wiring, guarded by the
+wiring's epoch so a dead socket's late events cannot reach a host that has already
+reconnected (ISS-114), a close checker that accepts the server's 1012-1014, pings
+answered with pongs, and a server close echoed with its code. The malformed-frame
+latch — one warning per stream — and what a drop means for the session stay in
+`Host\RemoteSessionHost` itself. The child stops when its stdin
 closes — the gateway let go, or died — and is otherwise reaped with the usual
 TERM-then-KILL ladder over its group, its turns with it. Its output goes to
 `<state dir>/workspaces/workspace-<hash>.log`.

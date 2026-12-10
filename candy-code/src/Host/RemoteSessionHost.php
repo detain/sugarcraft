@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
-use Ratchet\RFC6455\Messaging\CloseFrameChecker;
-use Ratchet\RFC6455\Messaging\Frame;
-use Ratchet\RFC6455\Messaging\FrameInterface;
-use Ratchet\RFC6455\Messaging\MessageBuffer;
-use Ratchet\RFC6455\Messaging\MessageInterface;
 use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
@@ -28,6 +23,8 @@ use SugarCraft\Code\Support\Log;
 use SugarCraft\McpClient\McpCall;
 use SugarCraft\McpClient\PendingCalls;
 use SugarCraft\McpClient\Protocol\JsonRpc;
+use SugarCraft\WsRpc\Transport\Frame;
+use SugarCraft\WsRpc\Transport\FrameMachine;
 
 use function React\Promise\reject;
 
@@ -122,7 +119,7 @@ final class RemoteSessionHost
 
     private static ?self $launch = null;
 
-    private MessageBuffer $buffer;
+    private FrameMachine $machine;
 
     private DuplexStreamInterface $stream;
 
@@ -235,24 +232,13 @@ final class RemoteSessionHost
     }
 
     /**
-     * The server's 1012-1014 are real close codes ("try again later" is
-     * what backpressure closes with); ratchet's checker predates them.
-     */
-    private static function closeFrameChecker(): CloseFrameChecker
-    {
-        return new class () extends CloseFrameChecker {
-            public function __invoke(int $val): bool
-            {
-                return ($val >= 1000 && $val <= 1014 && !\in_array($val, [1004, 1005, 1006], true)) || parent::__invoke($val);
-            }
-        };
-    }
-
-    /**
      * Put a socket under the frame machine (ISS-114): every listener carries
      * this wiring's epoch, so a dead socket's late events — its close firing
      * after a reconnect already moved on — are ignored, and only the current
-     * stream's writes reach the server.
+     * stream's writes reach the server. The machine itself — the RFC 6455
+     * framing, the permissive close checker, the ping and close replies —
+     * lives in sugar-ws-rpc's FrameMachine; the host keeps the epoch, the
+     * malformed-frame latch, and what each event means to a session.
      */
     private function wire(DuplexStreamInterface $stream, string $initial): void
     {
@@ -264,47 +250,28 @@ final class RemoteSessionHost
             $this->stream->close();
         }
         $this->stream = $stream;
-        $this->buffer = new MessageBuffer(
-            self::closeFrameChecker(),
-            fn (MessageInterface $message) => $this->receive($message->getPayload()),
-            fn (FrameInterface $frame) => $this->control($frame),
-            false,
-            null,
-            Dispatcher::MAX_SERVER_FRAME_BYTES,
-            Dispatcher::MAX_SERVER_FRAME_BYTES,
-            function (string $bytes): void {
-                if ($this->open) {
-                    $this->stream->write($bytes);
-                }
+        $this->machine = new FrameMachine(
+            stream: $stream,
+            isCurrent: fn (): bool => $epoch === $this->epoch,
+            isWritingAllowed: fn (): bool => $this->open,
+            onPayload: function (string $payload): void {
+                $this->receive($payload);
             },
-        );
-
-        $stream->on('data', function (string $data) use ($epoch): void {
-            if ($epoch !== $this->epoch) {
-                return;
-            }
-            if ($this->open) {
-                try {
-                    $this->buffer->onData($data);
-                } catch (\Throwable $e) {
-                    $this->dropped(Lang::t('host.remote.bad_frame', ['error' => $e->getMessage()]));
-                }
-            }
-        });
-        $stream->on('close', function () use ($epoch): void {
-            if ($epoch === $this->epoch) {
+            onBadFrame: function (\Throwable $e): void {
+                $this->dropped(Lang::t('host.remote.bad_frame', ['error' => $e->getMessage()]));
+            },
+            onStreamClosed: function (): void {
                 $this->dropped(Lang::t('host.remote.closed'));
-            }
-        });
-        $stream->on('error', function (\Throwable $e) use ($epoch): void {
-            if ($epoch === $this->epoch) {
+            },
+            onStreamFailed: function (\Throwable $e): void {
                 $this->dropped(Lang::t('host.remote.failed', ['error' => $e->getMessage()]));
-            }
-        });
-
-        if ($initial !== '') {
-            $this->buffer->onData($initial);
-        }
+            },
+            onServerClose: function (int $code, string $reason): void {
+                $this->dropped(Lang::t('host.remote.server_closed', ['code' => $code, 'reason' => $reason !== '' ? ': ' . $reason : '']));
+            },
+            maxFrameBytes: Dispatcher::MAX_SERVER_FRAME_BYTES,
+            initialBytes: $initial,
+        );
     }
 
     /**
@@ -387,7 +354,7 @@ final class RemoteSessionHost
         $this->pending->register($id, self::settling($deferred));
         // The envelope and the empty-params `{}` shim are sugar-mcp-client's
         // McpCall (rider R17b), the one tested place for both.
-        $this->buffer->sendMessage(McpCall::request($id, $method, $params, \JSON_PRESERVE_ZERO_FRACTION));
+        $this->machine->sendText(McpCall::request($id, $method, $params, \JSON_PRESERVE_ZERO_FRACTION));
 
         return $deferred->promise();
     }
@@ -412,7 +379,7 @@ final class RemoteSessionHost
         $id = 'a' . ++$this->nextId;
         $deferred = new Deferred();
         $this->pending->register($id, self::settling($deferred), true);
-        $this->buffer->sendMessage(McpCall::request($id, $method, $params, \JSON_PRESERVE_ZERO_FRACTION));
+        $this->machine->sendText(McpCall::request($id, $method, $params, \JSON_PRESERVE_ZERO_FRACTION));
 
         if ($deadline !== null) {
             // A host that never answers must not park this Deferred (and its
@@ -487,8 +454,7 @@ final class RemoteSessionHost
 
             return;
         }
-        $this->buffer->sendFrame($this->buffer->newCloseFrame(Frame::CLOSE_NORMAL, \substr($reason, 0, 123)));
-        $this->stream->end();
+        $this->machine->sendClose(Frame::CLOSE_NORMAL, \substr($reason, 0, 123));
         $this->gone($reason);
     }
 
@@ -897,25 +863,6 @@ final class RemoteSessionHost
         return static function (?\Throwable $failure, mixed $result) use ($deferred): void {
             $failure !== null ? $deferred->reject($failure) : $deferred->resolve($result);
         };
-    }
-
-    private function control(FrameInterface $frame): void
-    {
-        switch ($frame->getOpcode()) {
-            case Frame::OP_PING:
-                $this->buffer->sendFrame($this->buffer->newFrame($frame->getPayload(), true, Frame::OP_PONG));
-                break;
-            case Frame::OP_CLOSE:
-                $payload = $frame->getPayload();
-                $code = \strlen($payload) >= 2 ? (int) \unpack('n', \substr($payload, 0, 2))[1] : Frame::CLOSE_NORMAL;
-                $reason = \strlen($payload) > 2 ? \substr($payload, 2) : '';
-                if ($this->open) {
-                    $this->buffer->sendFrame($this->buffer->newCloseFrame($code === Frame::CLOSE_NO_STATUS ? Frame::CLOSE_NORMAL : $code));
-                    $this->stream->end();
-                }
-                $this->dropped(Lang::t('host.remote.server_closed', ['code' => $code, 'reason' => $reason !== '' ? ': ' . $reason : '']));
-                break;
-        }
     }
 
     /**

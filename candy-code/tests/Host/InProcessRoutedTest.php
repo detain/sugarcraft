@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Host;
 
+use Evenement\EventEmitterTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Ratchet\RFC6455\Messaging\CloseFrameChecker;
 use Ratchet\RFC6455\Messaging\MessageBuffer;
+use Ratchet\RFC6455\Messaging\MessageInterface;
 use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use React\Stream\DuplexStreamInterface;
+use React\Stream\WritableStreamInterface;
 use SugarCraft\Code\Host\InProcessEventSink;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Host\RemoteSessionHost;
@@ -26,6 +31,7 @@ use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\McpClient\PendingCalls;
 use SugarCraft\McpClient\Protocol\JsonRpc;
 use SugarCraft\Plugins\Host\RefusedCall;
+use SugarCraft\WsRpc\Transport\FrameMachine;
 
 /**
  * PL-5c-A: the in-process door against a real workspace host of another root, through the
@@ -968,8 +974,9 @@ final class InProcessRoutedTest extends TestCase
 
     /**
      * A workspace host for a fresh directory whose child is a fake: the gateway reaches it through
-     * a real RemoteSessionHost, whose frames go to a mock buffer, so each request is recorded and
-     * the test answers it through the host's own reply path. The door and the gateway above run
+     * a real RemoteSessionHost, whose frames ride a real sugar-ws-rpc FrameMachine over a
+     * recording socket, so each request is recorded and the test answers it through the
+     * host's own reply path. The door and the gateway above run
      * unchanged; only the child's frames are scripted.
      */
     private function scriptedRoot(): string
@@ -979,15 +986,29 @@ final class InProcessRoutedTest extends TestCase
         $root = (string) \realpath($path);
 
         $sent = new \ArrayObject();
-        $buffer = $this->createMock(MessageBuffer::class);
-        $buffer->method('sendMessage')->willReturnCallback(
-            static function (string $payload) use ($sent): void {
-                $sent->append(\json_decode(\trim($payload), true, 512, \JSON_THROW_ON_ERROR));
+        // The machine masks its replies like any client socket would; this decoder is the
+        // fixture's server side, turning each frame back into the request being scripted.
+        $decoder = new MessageBuffer(
+            new CloseFrameChecker(),
+            static function (MessageInterface $message) use ($sent): void {
+                $sent->append(\json_decode(\trim($message->getPayload()), true, 512, \JSON_THROW_ON_ERROR));
             },
+            null,
+            true,
+        );
+        $machine = new FrameMachine(
+            stream: new RecordingStream($decoder),
+            isCurrent: static fn (): bool => true,
+            isWritingAllowed: static fn (): bool => true,
+            onPayload: static function (string $payload): void {},
+            onBadFrame: static function (\Throwable $e): void {},
+            onStreamClosed: static function (): void {},
+            onStreamFailed: static function (\Throwable $e): void {},
+            onServerClose: static function (int $code, string $reason): void {},
         );
         $rpc = (new \ReflectionClass(RemoteSessionHost::class))->newInstanceWithoutConstructor();
         $this->setPrivate($rpc, 'pending', new PendingCalls());
-        $this->setPrivate($rpc, 'buffer', $buffer);
+        $this->setPrivate($rpc, 'machine', $machine);
         $host = (new \ReflectionClass(WorkspaceHostClient::class))->newInstanceWithoutConstructor();
         $this->setPrivate($host, 'rpc', $rpc);
 
@@ -1175,5 +1196,59 @@ final class InProcessRoutedTest extends TestCase
         }
 
         return true;
+    }
+}
+
+/**
+ * The scripted fixture's half of the socket: bytes the frame machine writes are
+ * frames this stream hands to the decoding server side; nothing else is observed.
+ */
+final class RecordingStream implements DuplexStreamInterface
+{
+    use EventEmitterTrait;
+
+    public function __construct(private readonly MessageBuffer $decoder)
+    {
+    }
+
+    public function isReadable(): bool
+    {
+        return false;
+    }
+
+    public function isWritable(): bool
+    {
+        return true;
+    }
+
+    public function pause(): void
+    {
+    }
+
+    public function resume(): void
+    {
+    }
+
+    public function pipe(WritableStreamInterface $dest, array $options = []): WritableStreamInterface
+    {
+        return $dest;
+    }
+
+    public function write($data): bool
+    {
+        $this->decoder->onData((string) $data);
+
+        return true;
+    }
+
+    public function end($data = null): void
+    {
+        if (\is_string($data)) {
+            $this->decoder->onData($data);
+        }
+    }
+
+    public function close(): void
+    {
     }
 }
