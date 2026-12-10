@@ -618,6 +618,10 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
 
     public function embeddings(EmbeddingsRequest $request): EmbeddingsResponse
     {
+        // This class wires the chat envelopes (Gemini generateContent and
+        // the legacy predict route), not an embedding endpoint. The empty
+        // answer routes callers through the reported keyword-only
+        // degradation documented on ProviderInterface::embeddings().
         return new EmbeddingsResponse(embeddings: []);
     }
 

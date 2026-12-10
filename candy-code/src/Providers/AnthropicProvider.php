@@ -473,6 +473,9 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
 
     public function embeddings(EmbeddingsRequest $request): EmbeddingsResponse
     {
+        // The Messages API has no embeddings surface to call. The empty
+        // answer routes callers through the reported keyword-only
+        // degradation documented on ProviderInterface::embeddings().
         return new EmbeddingsResponse(embeddings: []);
     }
 

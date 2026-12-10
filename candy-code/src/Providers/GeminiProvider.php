@@ -349,6 +349,10 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
 
     public function embeddings(EmbeddingsRequest $request): EmbeddingsResponse
     {
+        // This class speaks the Gemini generateContent chat family, not
+        // Google's embedding endpoints. The empty answer routes callers
+        // through the reported keyword-only degradation documented on
+        // ProviderInterface::embeddings().
         return new EmbeddingsResponse(embeddings: []);
     }
 

@@ -80,5 +80,16 @@ interface ProviderInterface
      */
     public function completeStream(CompleteRequest $request): \Generator;
 
+    /**
+     * Vector embeddings for the request's texts.
+     *
+     * Providers without an embeddings surface answer with an empty list
+     * rather than throwing — an accepted result shape, not an outage. The
+     * empty list is loudly degraded, never silently swallowed: the count
+     * mismatch raises in `EmbeddingCache::vectors()`, and the memory-recall
+     * caller degrades to keyword-only ranking with the failure reported
+     * through `HybridMemoryRanker::degradedReason()`. The same
+     * announce-before-fallback law as `supportsDocuments()` above.
+     */
     public function embeddings(EmbeddingsRequest $request): EmbeddingsResponse;
 }

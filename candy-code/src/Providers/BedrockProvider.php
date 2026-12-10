@@ -710,7 +710,10 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
 
     public function embeddings(EmbeddingsRequest $request): EmbeddingsResponse
     {
-        // Use Titan or Cohere for embeddings via Bedrock
+        // No embeddings wire here: Titan/Cohere-style Bedrock embedding
+        // models are unbuilt product scope, not a half-done method. The
+        // empty answer routes callers through the reported keyword-only
+        // degradation documented on ProviderInterface::embeddings().
         return new EmbeddingsResponse(embeddings: []);
     }
 
