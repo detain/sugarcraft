@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Clipboard\Chain;
+use SugarCraft\Clipboard\Paste;
 use SugarCraft\Code\Support\ClipboardImage;
 
 /**
@@ -14,7 +16,14 @@ use SugarCraft\Code\Support\ClipboardImage;
  */
 final class ClipboardImageTest extends TestCase
 {
+    private const CLIPBOARD_VARS = ['PATH', 'TMUX', 'TERM_PROGRAM', 'DISPLAY', 'WAYLAND_DISPLAY', 'WSL_INTEROP', 'WSL_DISTRO_NAME'];
+
     private string $dir;
+
+    /** @var array<string, string|false> */
+    private array $savedEnv = [];
+
+    private string $bin = '';
 
     protected function setUp(): void
     {
@@ -27,6 +36,21 @@ final class ClipboardImageTest extends TestCase
         ClipboardImage::useRunnerForTesting(null);
         ClipboardImage::useCandidatesForTesting(null);
         ClipboardImage::useDirectoryForTesting(null);
+        foreach (self::CLIPBOARD_VARS as $var) {
+            $value = $this->savedEnv[$var] ?? null;
+            if ($value === null) {
+                continue;
+            }
+            putenv($value === false ? $var : $var . '=' . $value);
+        }
+        $this->savedEnv = [];
+        if ($this->bin !== '') {
+            foreach (glob($this->bin . '/*') ?: [] as $file) {
+                unlink($file);
+            }
+            @rmdir($this->bin);
+            $this->bin = '';
+        }
         foreach (glob($this->dir . '/{,.}*', GLOB_BRACE) ?: [] as $file) {
             if (is_link($file) || is_file($file)) {
                 unlink($file);
@@ -162,5 +186,93 @@ final class ClipboardImageTest extends TestCase
     public function testSweepOfAMissingDirectoryIsANoOp(): void
     {
         $this->assertSame(0, ClipboardImage::sweepStale());
+    }
+
+    public function testTheLadderPlansEveryImageShapeInTheLibraryMatrix(): void
+    {
+        $locate = static fn (string $binary): ?string => '/usr/bin/' . $binary;
+
+        $pngpaste = ['/usr/bin/pngpaste', Paste::DESTINATION_PLACEHOLDER];
+        $wlPaste = ['/usr/bin/wl-paste', '--no-newline', '--type', 'image/png'];
+        $xclip = ['/usr/bin/xclip', '-selection', 'clipboard', '-target', 'image/png', '-out'];
+
+        $cases = [
+            'darwin-only' => ['Darwin', [], [$pngpaste]],
+            'wayland' => ['Linux', ['WAYLAND_DISPLAY' => 'wayland-0'], [$wlPaste]],
+            'display' => ['Linux', ['DISPLAY' => ':0'], [$xclip]],
+            'both-compositors-stack' => ['Linux', ['WAYLAND_DISPLAY' => 'wayland-0', 'DISPLAY' => ':0'], [$wlPaste, $xclip]],
+            'darwin-plus-display-stacks' => ['Darwin', ['DISPLAY' => ':0'], [$pngpaste, $xclip]],
+            'tmux-buffers-text-never-an-arm' => ['Linux', ['TMUX' => '/tmp/tmux-1000/default,1,0', 'TERM_PROGRAM' => 'tmux', 'DISPLAY' => ':0'], [$xclip]],
+            'wsl-powershell-reads-never-an-arm' => ['Linux', ['WSL_INTEROP' => '/run/WSL/1', 'WSL_DISTRO_NAME' => 'Ubuntu-22.04', 'DISPLAY' => ':0'], [$xclip]],
+            'windows-has-no-image-arm' => ['Windows', ['DISPLAY' => ':0'], [$xclip]],
+            'headless-plans-nothing' => ['Linux', [], []],
+        ];
+
+        foreach ($cases as $shape => [$osFamily, $environment, $expected]) {
+            $this->assertSame($expected, Paste::plan($osFamily, $environment, $locate), $shape);
+        }
+    }
+
+    public function testCandidatesDelegateToTheLadderUnderRealProbes(): void
+    {
+        // The real seat with real PATH probes: what the library plans is what
+        // ClipboardImage hands save(), byte for byte, with binaries located.
+        $this->bin = sys_get_temp_dir() . '/sc_clipimg_bin_' . getmypid() . '_' . bin2hex(random_bytes(4));
+        mkdir($this->bin, 0o700);
+        foreach (self::CLIPBOARD_VARS as $var) {
+            $this->savedEnv[$var] = getenv($var);
+            putenv($var);
+        }
+        putenv('PATH=' . $this->bin);
+        $this->stub('pngpaste');
+        $this->stub('wl-paste');
+        $this->stub('xclip');
+        putenv('WAYLAND_DISPLAY=wayland-0');
+        putenv('DISPLAY=:0');
+
+        $expected = PHP_OS_FAMILY === 'Darwin'
+            ? ['pngpaste', 'wl-paste', 'xclip']
+            : ['wl-paste', 'xclip'];
+
+        $candidates = ClipboardImage::candidates();
+        $this->assertSame(
+            Paste::plan(
+                PHP_OS_FAMILY,
+                Chain::snapshotEnvironment(),
+                Chain::locator(withWindowsExtensions: PHP_OS_FAMILY === 'Windows'),
+            ),
+            $candidates,
+            'the seat is a pure delegate of the law home',
+        );
+        $this->assertSame(
+            $expected,
+            array_map(static fn (array $argv): string => basename($argv[0]), $candidates),
+            'every planned binary arrives located on the temp PATH',
+        );
+    }
+
+    public function testTheHandRolledLadderIsRetiredFromThisSeat(): void
+    {
+        $source = (string) file_get_contents(__DIR__ . '/../../src/Support/ClipboardImage.php');
+        $ladder = ['pngpaste', 'wl-paste', 'xclip'];
+
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING) {
+                $this->assertNotContains(
+                    trim($token[1], "'\""),
+                    $ladder,
+                    'the image ladder is sugar-clipboard Paste law now; a re-spelled copy in this seat would drift from it',
+                );
+            }
+        }
+
+        $this->assertStringContainsString('Paste::plan(', $source, 'the seat delegates to the law home');
+    }
+
+    private function stub(string $name, string $body = 'exit 0'): void
+    {
+        $path = $this->bin . '/' . $name;
+        file_put_contents($path, "#!/bin/sh\n" . $body . "\n");
+        chmod($path, 0o700);
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Support;
 
+use SugarCraft\Clipboard\Chain;
+use SugarCraft\Clipboard\Paste;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
@@ -104,7 +106,7 @@ final class ClipboardImage
             $path = $directory . '/paste-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.png';
             // pngpaste takes the destination as its argument; the others
             // write the image to stdout, which run() points at $path.
-            $argv = array_map(static fn (string $arg): string => $arg === '{dest}' ? $path : $arg, $argv);
+            $argv = array_map(static fn (string $arg): string => $arg === Paste::DESTINATION_PLACEHOLDER ? $path : $arg, $argv);
 
             if (self::run($argv, $path)) {
                 $head = (string) @file_get_contents($path, false, null, 0, 16);
@@ -124,6 +126,10 @@ final class ClipboardImage
      * The argv list to try, in order. Each binary has been located on PATH, so
      * a spawn never targets a missing program.
      *
+     * sugar-clipboard owns the ladder (law home per its README); this seat
+     * only supplies the OS family and the PATH locator — the same delegation
+     * shape {@see SystemClipboard::candidates()} uses for the copy ladder.
+     *
      * @return list<list<string>>
      */
     public static function candidates(): array
@@ -132,25 +138,11 @@ final class ClipboardImage
             return self::$candidatesOverride;
         }
 
-        $found = [];
-        $add = static function (string $binary, string ...$args) use (&$found): void {
-            $path = ProcessContainment::locateOnPath($binary);
-            if ($path !== '') {
-                $found[] = [$path, ...$args];
-            }
-        };
-
-        if (PHP_OS_FAMILY === 'Darwin') {
-            $add('pngpaste', '{dest}');
-        }
-        if ((string) getenv('WAYLAND_DISPLAY') !== '') {
-            $add('wl-paste', '--no-newline', '--type', 'image/png');
-        }
-        if ((string) getenv('DISPLAY') !== '') {
-            $add('xclip', '-selection', 'clipboard', '-target', 'image/png', '-out');
-        }
-
-        return $found;
+        return Paste::plan(
+            PHP_OS_FAMILY,
+            Chain::snapshotEnvironment(),
+            Chain::locator(withWindowsExtensions: PHP_OS_FAMILY === 'Windows'),
+        );
     }
 
     /**
