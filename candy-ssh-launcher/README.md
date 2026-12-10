@@ -235,7 +235,7 @@ One sanitizer property matters to reading, not just viewing: zero-width and bidi
 
 ## Implementation
 
-The picker is a tiny standalone widget — not a full SugarWidgets `List`. The lifecycle is
+The picker's selection surface runs on the **sugar-quickpick `QuickPick` engine** — filter state, the ranked match set, the cursor and the selection all live on that immutable model, and the host rebinds it on every transition (2026-12-11, D12 leg). Before that it was a tiny standalone widget — not a full SugarWidgets `List` — and its rendering contract survives: the frame's pinned byte chrome (markers, colors, count and help rows, alternate-screen ownership) is drawn by this host, deliberately *not* by `QuickPick::view()`. The filter is bounded by `QuickPick::MAX_FILTER_LENGTH` (256 codepoints): typing and pasted text beyond the cap are silently dropped rather than corrupting the query. The lifecycle is
 
 ```
 read config → render picker → read keys → choose → pcntl_exec(ssh, argv)

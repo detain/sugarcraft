@@ -78,9 +78,9 @@ final class PickerTest extends TestCase
         // proof the keystroke went to the query, not to a scroll.
         [, , $p] = $this->makePicker("j\x1b");
         $this->assertNull($p->pick($this->endpoints()));
-        $filter = new \ReflectionProperty(Picker::class, 'filter');
-        $filter->setAccessible(true);
-        $this->assertSame('j', $filter->getValue($p));
+        $model = new \ReflectionProperty(Picker::class, 'model');
+        $model->setAccessible(true);
+        $this->assertSame('j', $model->getValue($p)->filterText());
     }
 
     public function testEscReturnsNull(): void

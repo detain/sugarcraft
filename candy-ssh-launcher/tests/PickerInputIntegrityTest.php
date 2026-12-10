@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\SshLauncher\Tests;
 
 use SugarCraft\Fuzzy\MatchResult;
+use SugarCraft\QuickPick\QuickPick;
 use SugarCraft\SshLauncher\Endpoint;
 use SugarCraft\SshLauncher\Picker;
 use PHPUnit\Framework\TestCase;
@@ -53,9 +54,9 @@ final class PickerInputIntegrityTest extends TestCase
 
     private function filterOf(Picker $p): string
     {
-        $prop = new \ReflectionProperty(Picker::class, 'filter');
+        $prop = new \ReflectionProperty(Picker::class, 'model');
         $prop->setAccessible(true);
-        return (string) $prop->getValue($p);
+        return (string) ($prop->getValue($p)?->filterText() ?? '');
     }
 
     /**
@@ -192,9 +193,16 @@ final class PickerInputIntegrityTest extends TestCase
         // Even if a hostile string were placed in the filter by any future
         // path, draw() must not echo its control bytes.
         [, $out, $p] = $this->makePicker('');
-        $filter = new \ReflectionProperty(Picker::class, 'filter');
+        // Raw seeding on purpose: type() enforces QuickPick's own budget,
+        // and the belt being tested is draw() — the hostile string goes in
+        // behind the model's front door.
+        $model = QuickPick::new();
+        $filter = new \ReflectionProperty(QuickPick::class, 'filterText');
         $filter->setAccessible(true);
-        $filter->setValue($p, "\x1b[2Jevil\x07");
+        $filter->setValue($model, "\x1b[2Jevil\x07");
+        $prop = new \ReflectionProperty(Picker::class, 'model');
+        $prop->setAccessible(true);
+        $prop->setValue($p, $model);
 
         $draw = new \ReflectionMethod(Picker::class, 'draw');
         $draw->setAccessible(true);
@@ -455,6 +463,13 @@ PHP;
      * SIGINT racing draw()'s first Lang::t()). The child prepends an
      * autoloader that sends itself SIGINT on the first autoload while the
      * handler is armed, which makes the race deterministic.
+     *
+     * Post-D12 the first frame no longer autoloads anything (the model
+     * build declares QuickPick/EndpointItem/Sanitize before the handler is
+     * armed), so the parent feeds one keystroke: the SECOND draw()
+     * instantiates MatchResult for the first time, and the armed handler
+     * races its declaration exactly where it used to race the first
+     * frame's stripControls load.
      */
     public function testSigintDuringAnAutoloadStillRestoresAndExits130(): void
     {
@@ -506,20 +521,30 @@ PHP;
         );
         $this->assertIsResource($proc);
 
+        // One keystroke to pull MatchResult's first declaration past the
+        // arming point (see the docblock); stdin then stays open as before.
+        fwrite($pipes[0], 'a');
+
         try {
-            // The child signals itself, so no input is needed; stdin stays
-            // open so an EOF cancel can never stand in for the signal path.
             $out = self::readChildUntilFirstFrame($pipes[1]);
-            $this->assertStringContainsString('SIGINT-IN-AUTOLOAD:', $out, 'no class was autoloaded while the handler was armed');
+            // Post-D12 the autoload race lands in the SECOND frame, after
+            // the keystroke is consumed (see the docblock). Close stdin
+            // right after the first frame drains: if the raced class ever
+            // stops loading, the child sees EOF at readKey and takes the
+            // pinned "\x03 cancel byte: stdin EOF" exit-1 path, so the
+            // marker assertion below fails loud and fast instead of the
+            // parent blocking on an endless child. The keystroke that
+            // armed the second frame was delivered before this close.
+            fclose($pipes[0]);
+            $pipes[0] = null;
             stream_set_blocking($pipes[1], true);
             $out .= (string) stream_get_contents($pipes[1]);
+            $this->assertStringContainsString('SIGINT-IN-AUTOLOAD:', $out, 'no class was autoloaded while the handler was armed');
             fclose($pipes[1]);
             $pipes[1] = null;
             $err = (string) stream_get_contents($pipes[2]);
             fclose($pipes[2]);
             $pipes[2] = null;
-            fclose($pipes[0]);
-            $pipes[0] = null;
             $code = proc_close($proc);
             $proc = null;
 

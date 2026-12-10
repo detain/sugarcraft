@@ -12,6 +12,7 @@ use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Fuzzy\MatchResult;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
+use SugarCraft\QuickPick\QuickPick;
 
 /**
  * Tiny terminal picker — renders marker-prefixed display lines
@@ -116,8 +117,12 @@ class Picker
     protected $in;
     /** @var resource */
     protected $out;
-    private string $filter = '';
-    private int $cursor = 0;
+    /**
+     * The selection surface's whole state: filter text, ranked match set,
+     * cursor and selection live on this QuickPick model (SSHLPICKER D12 leg,
+     * 2026-12-11). The model is immutable — every transition rebinds it.
+     */
+    private ?QuickPick $model = null;
     private SmithWatermanMatcher $matcher;
     /**
      * Denominator for the "N of M" count row while filtering: total
@@ -200,8 +205,13 @@ class Picker
         // ever calls once — but the class is non-final with subclass
         // seams, so a reused picker must start from the same visible
         // state it had fresh, not mid-query from the previous session.
-        $this->filter = '';
-        $this->cursor = 0;
+        $items = [];
+        foreach ($endpoints as $idx => $e) {
+            $items[] = new EndpointItem($e, $idx + 1, $this->stripControls($e->displayLine()));
+        }
+        $this->model = QuickPick::new($items)
+            ->withRanker($this->matcher)
+            ->withWindowHeight(self::WINDOW_ROWS);
         $this->lastKeyWasText = false;
         $this->lastKeyWasEnter = false;
         $this->burstPending = false;
@@ -230,13 +240,10 @@ class Picker
                 $this->withTerminalSignalsHeld(fn () => $this->enterScreen());
             }
             while (true) {
-                $matches = $this->filterMatches($endpoints);
-                if ($this->cursor >= count($matches)) {
-                    $this->cursor = max(0, count($matches) - 1);
-                }
-                if ($this->cursor < 0) {
-                    $this->cursor = 0;
-                }
+                // D12: the model owns membership, order and cursor; the
+                // hand-rolled clamps are gone — QuickPick re-clamps on every
+                // filter transition.
+                $matches = $this->matchesFromModel();
                 $this->draw($matches);
 
                 $key = $this->readKey();
@@ -255,25 +262,21 @@ class Picker
                             // keystroke's batch — it is the newline of a
                             // pasted line, not a connect intent. Fold it
                             // into the filter like the bracketed path does.
-                            $this->filter .= ' ';
-                            $this->cursor = 0;
+                            $this->model = $this->model->type(' ')->cursorTop();
                             continue 2;
                         }
-                        if ($matches === []) {
+                        $selected = $this->model->selected();
+                        if (!$selected instanceof EndpointItem) {
                             continue 2;
                         }
-                        return $matches[$this->cursor]['endpoint'];
+                        return $selected->endpoint();
                     case "\x1b[B":
                     case "\x1bOB": /* SS3 Down — DECCKM application-cursor mode (-020) */
-                        if ($this->cursor < count($matches) - 1) {
-                            $this->cursor++;
-                        }
+                        $this->model = $this->model->cursorDown();
                         break;
                     case "\x1b[A":
                     case "\x1bOA": /* SS3 Up — DECCKM application-cursor mode (-020) */
-                        if ($this->cursor > 0) {
-                            $this->cursor--;
-                        }
+                        $this->model = $this->model->cursorUp();
                         break;
                     case "\x1b[H":
                     case "\x1b[1~":
@@ -283,27 +286,25 @@ class Picker
                         // along; the switch silently dropped them. Home/End
                         // jump to the ends of the match list, PgUp/PgDn
                         // scroll a visible-window page.
-                        $this->cursor = 0;
+                        $this->model = $this->model->cursorTop();
                         break;
                     case "\x1b[F":
                     case "\x1b[4~":
                     case "\x1b[8~":
                     case "\x1bOF": /* SS3 End */
-                        $this->cursor = max(0, count($matches) - 1);
+                        $this->model = $this->model->cursorBottom();
                         break;
                     case "\x1b[5~":
                     case "\x1bOP": /* SS3 PgUp */
-                        $this->cursor = max(0, $this->cursor - $this->pageSpan($matches));
+                        $this->model = $this->model->cursorUp($this->pageSpan($matches));
                         break;
                     case "\x1b[6~":
                     case "\x1bOQ": /* SS3 PgDn */
-                        $this->cursor = $matches === []
-                            ? 0
-                            : min(count($matches) - 1, $this->cursor + $this->pageSpan($matches));
+                        $this->model = $this->model->cursorDown($this->pageSpan($matches));
                         break;
                     case "\x7f": /* backspace */
                     case "\x08":
-                        $before = $this->filter;
+                        $before = $this->model->filterText();
                         // Codepoint-granular trim. readKey() delivers whole
                         // UTF-8 codepoints, and the matcher/highlighter index
                         // the filter by codepoint too (sugar-fuzzy CharFold,
@@ -315,26 +316,36 @@ class Picker
                         // there: a multi-codepoint grapheme such as '👍🏽'
                         // takes two backspaces to clear, because the skin-tone
                         // modifier is its own codepoint.
-                        $this->filter = mb_substr($this->filter, 0, -1, 'UTF-8');
+                        $next = $this->model->backspace();
                         // Only reset cursor if the filter actually changed —
                         // on an empty filter, backspace is a true no-op and
                         // the current selection should be preserved.
-                        if ($this->filter !== $before) {
-                            $this->cursor = 0;
+                        // (QuickPick's own backspace() carries the same
+                        // codepoint law after D12.)
+                        if ($next->filterText() !== $before) {
+                            $next = $next->cursorTop();
                         }
+                        $this->model = $next;
                         break;
                     case "\x15": /* Ctrl+U — clear the whole filter (-064) */
-                        $this->filter = '';
-                        $this->cursor = 0;
+                        $this->model = $this->model->clear()->cursorTop();
                         break;
                     case "\x17": /* Ctrl+W — delete one trailing filter word (-064) */
-                        $before = $this->filter;
+                        $before = $this->model->filterText();
                         // House word-boundary class (shared with sugar-quickpick
                         // lineage): whitespace + the last run of non-space.
-                        $this->filter = preg_replace('/\s*\S+\s*$/u', '', $this->filter) ?? '';
-                        if ($this->filter !== $before) {
-                            $this->cursor = 0;
+                        // QuickPick has no word-delete: derive it as the exact
+                        // count of codepoint-backspaces down to the target.
+                        $target = preg_replace('/\s*\S+\s*$/u', '', $before) ?? '';
+                        $steps = mb_strlen($before, 'UTF-8') - mb_strlen($target, 'UTF-8');
+                        $next = $this->model;
+                        for ($step = 0; $step < $steps; $step++) {
+                            $next = $next->backspace();
                         }
+                        if ($next->filterText() !== $before) {
+                            $next = $next->cursorTop();
+                        }
+                        $this->model = $next;
                         break;
                     case self::PASTE_START:
                         // -09: bracketed payload. Consume everything up to
@@ -343,7 +354,7 @@ class Picker
                         if ($this->readPasteBurst()) {
                             return null; // EOF mid-paste: cancel, don't hang
                         }
-                        $this->cursor = 0;
+                        $this->model = $this->model->cursorTop();
                         continue 2;
                     default:
                         // Text intake. readKey() delivers whole UTF-8
@@ -354,8 +365,7 @@ class Picker
                         // or "\x1bp" (Alt+p) are consumed as opaque key
                         // events here and never accumulate as text.
                         if ($this->isTextKey($key)) {
-                            $this->filter .= $key;
-                            $this->cursor = 0;
+                            $this->model = $this->model->type($key)->cursorTop();
                         }
                 }
             }
@@ -543,59 +553,49 @@ class Picker
     }
 
     /**
-     * @param list<Endpoint> $endpoints
+     * The frame's row set, read through the QuickPick model: the ranked,
+     * filtered list in the model's own order (SSHLPICKER D12 leg,
+     * 2026-12-11). Highlight ranges are re-derived locally for the current
+     * rows only as a render-time nicety; membership and ordering belong to
+     * the model's ranker — applyRankedFilter is the same matchAll + stable
+     * score-desc sort this method hand-rolled (equal scores keep config
+     * order, still pinned by testEqualScoresPreserveConfigOrder, 2026-10-23).
+     *
      * @return list<array{endpoint: Endpoint, result: ?MatchResult, displayLine: string}>
      */
-    private function filterMatches(array $endpoints): array
+    private function matchesFromModel(): array
     {
-        if ($this->filter === '') {
-            return array_map(
-                fn(Endpoint $e) => [
-                    'endpoint' => $e,
-                    'result' => null,
-                    'displayLine' => $this->stripControls($e->displayLine()),
-                ],
-                $endpoints
-            );
+        if ($this->model === null) {
+            return [];
         }
+
+        $items = $this->model->items();
+        $filter = $this->model->filterText();
 
         // Build sanitized display strings for scoring and rendering.
         // Using the same string for both ensures matched indices align
         // with what highlightLine() renders (no re-match needed).
-        $displayLines = array_map(
-            fn(Endpoint $e) => $this->stripControls($e->displayLine()),
-            $endpoints
-        );
-
-        // Score each candidate; SmithWatermanMatcher returns null for no match
-        $results = $this->matcher->matchAll($this->filter, $displayLines);
-
-        // Build a map from haystack string to MatchResult for quick lookup
         $resultMap = [];
-        foreach ($results as $r) {
-            $resultMap[$r->haystack] = $r;
+        if ($filter !== '') {
+            $haystacks = array_map(
+                static fn(EndpointItem $item) => $item->value(),
+                $items
+            );
+            foreach ($this->matcher->matchAll($filter, $haystacks) as $r) {
+                $resultMap[$r->haystack] = $r;
+            }
         }
 
-        // Walk endpoints in original order, attaching MatchResult and displayLine
-        $out = [];
-        foreach ($endpoints as $idx => $e) {
-            $sanitizedDisplay = $displayLines[$idx];
-            $out[] = [
-                'endpoint' => $e,
-                'result' => $resultMap[$sanitizedDisplay] ?? null,
-                'displayLine' => $sanitizedDisplay,
+        $rows = [];
+        foreach ($items as $item) {
+            $rows[] = [
+                'endpoint' => $item->endpoint(),
+                'result' => $resultMap[$item->value()] ?? null,
+                'displayLine' => $item->value(),
             ];
         }
 
-        // Filter to only matched (score > 0) and sort by score descending.
-        // usort() has been stable since PHP 8.0 — equal scores keep config
-        // order (pinned by testEqualScoresPreserveConfigOrder, 2026-10-23).
-        $matched = array_filter($out, static fn(array $r) => $r['result'] !== null);
-        usort($matched, static fn(array $a, array $b) =>
-            $b['result']->score <=> $a['result']->score
-        );
-
-        return $matched;
+        return $rows;
     }
 
     /**
@@ -605,14 +605,14 @@ class Picker
     {
         $this->geometry = null; // re-probe per frame: resizes are real (-013)
         $size = $this->geometry();
-        $showCount = $this->filter !== '' && $this->totalEndpoints > 0;
+        $showCount = ($this->model?->filterText() ?? '') !== '' && $this->totalEndpoints > 0;
         $showNone = $matches === [];
         // title + filter + blank + help, plus the conditional count and
         // no-matches rows — the rows the budget below must leave for data.
         // -07: with an EMPTY filter the frame carries the secondary key
         // row in place of the count/no-matches pair, so 6 stays the
         // worst-case chrome total (count + no-matches with a live filter).
-        $showKeys = $this->filter === '';
+        $showKeys = ($this->model?->filterText() ?? '') === '';
         $chromeRows = 4 + ($showCount ? 1 : 0) + ($showNone ? 1 : 0) + ($showKeys ? 1 : 0);
 
         if ($this->addressable) {
@@ -628,7 +628,7 @@ class Picker
         // strings use, so no raw ESC can reach the terminal from here either.
         // The 'en' filter prompt is byte-pinned as 'filter: ' by the
         // integrity suite — picker.filter must keep that shape verbatim.
-        $filterLine = Lang::t('picker.filter') . $this->filterColor() . $this->stripControls($this->filter) . $this->sgrReset();
+        $filterLine = Lang::t('picker.filter') . $this->filterColor() . $this->stripControls((string) ($this->model?->filterText() ?? '')) . $this->sgrReset();
         fwrite($this->out, $this->clampRow($filterLine) . "\r\n");
         if ($showCount) {
             // Honest funnel: how much of the config the filter killed
@@ -655,11 +655,11 @@ class Picker
         if ($size['rows'] !== null && $total > 0) {
             $visible = min($visible, max(1, $size['rows'] - $chromeRows));
         }
-        $top     = max(0, min($this->cursor, $total - $visible));
+        $top     = max(0, min((int) ($this->model?->cursor() ?? 0), $total - $visible));
         foreach (array_slice($matches, $top, $visible, true) as $i => $record) {
             $e = $record['endpoint'];
-            $marker = $i === $this->cursor ? $this->selectedMarker() : self::UNSELECTED_MARKER;
-            // The displayLine is already sanitized from filterMatches()
+            $marker = $i === (int) ($this->model?->cursor() ?? 0) ? $this->selectedMarker() : self::UNSELECTED_MARKER;
+            // The displayLine is already sanitized from matchesFromModel()
             $line = $this->highlightLine($record['displayLine'], $record['result']);
             if ($e->description !== null && $e->description !== '') {
                 $line .= '  ' . $this->descriptionColor() . $this->stripControls($e->description) . $this->sgrReset();
@@ -785,7 +785,7 @@ class Picker
      * Apply bold+cyan highlighting to matched character positions in a display line.
      *
      * The $line argument is the sanitized display string; $result contains
-     * matchedIndices computed against that same string in filterMatches().
+     * matchedIndices computed against that same string in matchesFromModel().
      * We walk CODEPOINTS — the same index domain sugar-fuzzy scores in
      * (CharFold::foldSplit is 1:1 with original codepoints, see
      * SmithWatermanMatcher), so matched indices land on the characters the
@@ -980,11 +980,13 @@ class Picker
                 return true;
             }
             if ($key === "\r" || $key === "\n") {
-                $this->filter .= ' ';
+                // SSHLPICKER D12: the folded space rides the model like any
+                // typed text; QuickPick's cap bounds the pasted filter.
+                $this->model = $this->model->type(' ');
                 continue;
             }
             if ($this->isTextKey($key)) {
-                $this->filter .= $key;
+                $this->model = $this->model->type($key);
             }
         }
     }
