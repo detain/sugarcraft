@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\MCP\GitMcpServer;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpTrustPins;
@@ -545,11 +546,11 @@ final class BootstrapMcpUserScopeTest extends TestCase
     /** @return array<int, array<string, McpClient>> */
     private function readMemo(): array
     {
-        $ref = new \ReflectionProperty(LaunchContext::class, 'mcpClients');
+        $ref = new \ReflectionProperty(ServiceMemoShelf::class, 'mcpClients');
         $ref->setAccessible(true);
 
         /** @var array<int, array<string, McpClient>> $value */
-        $value = $ref->getValue();
+        $value = $ref->getValue(LaunchContext::serviceMemos());
 
         return $value;
     }
@@ -557,19 +558,19 @@ final class BootstrapMcpUserScopeTest extends TestCase
     /** @param array<int, array<string, McpClient>> $memo */
     private function writeMemo(array $memo): void
     {
-        $ref = new \ReflectionProperty(LaunchContext::class, 'mcpClients');
+        $ref = new \ReflectionProperty(ServiceMemoShelf::class, 'mcpClients');
         $ref->setAccessible(true);
-        $ref->setValue(null, $memo);
+        $ref->setValue(LaunchContext::serviceMemos(), $memo);
     }
 
     /** @return array<int, array<string, array{sha256: string, mtime: int}>> */
     private function readDigests(): array
     {
-        $ref = new \ReflectionProperty(LaunchContext::class, 'mcpConfigDigests');
+        $ref = new \ReflectionProperty(ServiceMemoShelf::class, 'mcpConfigDigests');
         $ref->setAccessible(true);
 
         /** @var array<int, array<string, array{sha256: string, mtime: int}>> $value */
-        $value = $ref->getValue();
+        $value = $ref->getValue(LaunchContext::serviceMemos());
 
         return $value;
     }
@@ -577,9 +578,9 @@ final class BootstrapMcpUserScopeTest extends TestCase
     /** @param array<int, array<string, array{sha256: string, mtime: int}>> $digests */
     private function writeDigests(array $digests): void
     {
-        $ref = new \ReflectionProperty(LaunchContext::class, 'mcpConfigDigests');
+        $ref = new \ReflectionProperty(ServiceMemoShelf::class, 'mcpConfigDigests');
         $ref->setAccessible(true);
-        $ref->setValue(null, $digests);
+        $ref->setValue(LaunchContext::serviceMemos(), $digests);
     }
 
     /**

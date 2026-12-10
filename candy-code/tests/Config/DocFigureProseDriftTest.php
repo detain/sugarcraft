@@ -16,6 +16,7 @@ use SugarCraft\Code\ClaudeCodeMcpClient;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Config\StatusLineCommand;
@@ -6430,8 +6431,12 @@ final class DocFigureProseDriftTest extends TestCase
         $builderText = (string) substr($bootstrap, $builder['begin'], $builder['end'] - $builder['begin']);
         self::assertStringContainsString('LaunchContext::rememberMcpConfigDigest($pid, $path, $digest);', $builderText, 'the launch stopped storing its digest at the memo point — the panel line would compare against nothing');
 
-        $prop = new \ReflectionProperty(LaunchContext::class, 'mcpConfigDigests');
-        self::assertTrue($prop->isPrivate() && $prop->isStatic(), 'the digest memo is process-global and private by design — the panel reads verdicts, not bytes');
+        // DESIGNED polarity flip (D22-L2, plan :250): the digest memo left the
+        // statics for the process's ServiceMemoShelf behind one slot — still
+        // one shared store per process image (fork sees the populated shelf),
+        // now per-object and private. The panel-reads-verdicts law is unchanged.
+        $prop = new \ReflectionProperty(ServiceMemoShelf::class, 'mcpConfigDigests');
+        self::assertTrue($prop->isPrivate() && !$prop->isStatic(), 'the digest memo is shelf-held private state behind one process slot — the panel reads verdicts, not bytes');
         self::assertTrue(method_exists(Bootstrap::class, 'mcpConfigChangedSinceLaunch'));
     }
 

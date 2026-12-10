@@ -11,6 +11,7 @@ use SugarCraft\Code\Backend;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\Cli\McpDecision;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\MCP\McpClient;
@@ -348,13 +349,15 @@ final class NonInteractiveMentionsTest extends TestCase
     /** @return array<mixed> */
     private static function memo(string $property): array
     {
-        return (array) (new \ReflectionProperty(LaunchContext::class, $property))->getValue();
+        return (array) (new \ReflectionProperty(ServiceMemoShelf::class, $property))
+            ->getValue(LaunchContext::serviceMemos());
     }
 
     /** @param array<mixed> $value */
     private static function setMemo(string $property, array $value): void
     {
-        (new \ReflectionProperty(LaunchContext::class, $property))->setValue(null, $value);
+        (new \ReflectionProperty(ServiceMemoShelf::class, $property))
+            ->setValue(LaunchContext::serviceMemos(), $value);
     }
 
     private static function unusedConfigPath(): string

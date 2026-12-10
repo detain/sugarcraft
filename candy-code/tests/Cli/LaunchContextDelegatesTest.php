@@ -10,6 +10,7 @@ use ReflectionProperty;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\LaunchOverrides;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 
 /**
  * The v4 S1b parity pin: Bootstrap's composition-root surface still exists,
@@ -27,8 +28,9 @@ use SugarCraft\Code\Cli\LaunchOverrides;
  *
  * THE FAMILY-A ROUNDTRIPS REST WHAT THEY TOUCHED through the public writers
  * (snapshot, write, assert, finally-restore) — these stores are live
- * process state other tests read (family A rides the process's
- * {@see LaunchOverrides} holder, D22 plan :250), and this file has no
+ * process state other tests read (since D22: family A
+ * rides the process's {@see LaunchOverrides} holder and family B its
+ * {@see ServiceMemoShelf}, plan :250), and this file has no
  * licence to leave a probe value behind. The shutdown managers are NEVER invoked: they arm real
  * signal/pcntl hooks; existence, visibility, and signature equality are the
  * whole of what a delegate owes.
@@ -165,12 +167,14 @@ final class LaunchContextDelegatesTest extends TestCase
     }
 
     /**
-     * Families B, C and D — the memoised stores. Their props stay private
+     * Families C and D — the memoised stores. Their props stay private
      * process-global statics on LaunchContext (the sentence this provider
      * exists to police), because their memos span objects and must survive a
      * root re-mint. FAMILY A LEFT THIS PROVIDER AT THE D22 SPLIT (plan
-     * :250): the fourteen launch-override props are not statics at all any
-     * more — they ride the injected holder, and
+     * :250); FAMILY B (service memos) LEFT IT AT D22-L2 (same row): the
+     * fifteen pid-memo props are not statics at all any more — they ride
+     * the process's injected {@see ServiceMemoShelf} behind one static
+     * slot, and
      * {@see self::testAFamilyAStoreLivesOnTheHolderBehindTheStaticDoor()}
      * polices their NEW shape instead.
      *
@@ -179,10 +183,6 @@ final class LaunchContextDelegatesTest extends TestCase
     public static function migratedStores(): iterable
     {
         foreach ([
-            // family B — service memos
-            'mcpClients', 'mcpToolShapes', 'mcpConfigDigests', 'mcpShutdownRegistered', 'lspClients',
-            'lspShutdownRegistered', 'readLedgers', 'shellsShutdownRegistered', 'shellRegistries',
-            'bundlesCache', 'keybindingsAppliedDigest',
             // family C — skip/frontmatter report ledgers
             'skillSkips', 'reportedSkillSkips', 'reportedMemorySkips', 'commandSkips', 'reportedCommandSkips',
             'commandOverrides', 'reportedCommandOverrides', 'ignoredFrontmatter', 'reportedIgnoredFrontmatter',
@@ -246,6 +246,75 @@ final class LaunchContextDelegatesTest extends TestCase
             "LaunchOverrides::\${$name} became static — the holder is per-object by design (D22 :250)");
         self::assertFalse(property_exists(Bootstrap::class, $name),
             "Bootstrap::\${$name} exists — the split's one-store rule holds for family A too");
+    }
+
+    /**
+     * Family B — the service-memo shelf, ALL FIFTEEN names, shelf-owned
+     * since the D22 second leg (plan :250). The polarity is the design,
+     * not a widening: these props must NOT be static on LaunchContext (the
+     * memoised families above keep :193's static mandate precisely because
+     * they are not this family), must not be on Bootstrap, and on the shelf
+     * they are private, per-object state — process visibility comes from
+     * the single static slot {@see LaunchContext::serviceMemos()} resolves,
+     * which is what keeps the fork contract intact: a child forked after
+     * the parent populated its buckets sees the populated shelf at the
+     * fork instant and its own writes stay child-local, exactly as the
+     * statics behaved.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function familyBStores(): iterable
+    {
+        foreach ([
+            'mcpClients', 'mcpToolShapes', 'mcpConfigDigests', 'mcpShutdownRegistered',
+            'lspClients', 'lspShutdownRegistered', 'readLedgers', 'shellsShutdownRegistered',
+            'shellRegistries', 'egressProxy', 'egressProxyResolved', 'egressProxyPid',
+            'egressShutdownRegistered', 'bundlesCache', 'keybindingsAppliedDigest',
+        ] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    /**
+     * @dataProvider familyBStores
+     */
+    public function testAFamilyBStoreLivesOnTheShelfBehindTheStaticDoor(string $name): void
+    {
+        self::assertFalse(property_exists(LaunchContext::class, $name),
+            "LaunchContext::\${$name} came BACK — family B is shelf-owned since L2 (D22, plan :250); "
+            . 'the door keeps its static shape, the STATE rides the shelf');
+        $prop = new ReflectionProperty(ServiceMemoShelf::class, $name);
+        self::assertTrue($prop->isPrivate(),
+            "ServiceMemoShelf::\${$name} must stay private — the doors are the surface");
+        self::assertFalse($prop->isStatic(),
+            "ServiceMemoShelf::\${$name} became static — the shelf is per-object by design "
+            . '(D22 :250 L2); process visibility comes from the single slot, not the property');
+        self::assertFalse(property_exists(Bootstrap::class, $name),
+            "Bootstrap::\${$name} exists — the split's one-store rule holds for family B too");
+    }
+
+    /**
+     * ANTI-RESURRECTION ABSENCE PIN (family B; template: the family-A pin
+     * below, itself DockGeometryParityTest's retired-static scan): none of
+     * the fifteen names may return to LaunchContext.php as a static
+     * property declaration. The slot line reads `private static
+     * ?ServiceMemoShelf $serviceMemos` — serviceMemos is not one of the
+     * fifteen, so the shelf's own home stays free of false positives.
+     */
+    public function testTheFamilyBPropsStayRetiredOnLaunchContext(): void
+    {
+        $source = (string) file_get_contents(
+            (string) (new \ReflectionClass(LaunchContext::class))->getFileName(),
+        );
+        $violations = [];
+        foreach (self::familyBStores() as [$name]) {
+            if (preg_match('/(?:private|protected|public)\s+static\s+(?:\??[\w\\\\]+\s+)?\$' . preg_quote($name, '/') . '\s*[=;]/', $source) === 1) {
+                $violations[] = $name;
+            }
+        }
+        self::assertSame([], $violations,
+            'family B props must stay shelf-owned (D22 L2, plan :250) — a static '
+            . 'declaration resurfaced in LaunchContext.php for: ' . implode(', ', $violations));
     }
 
     /**

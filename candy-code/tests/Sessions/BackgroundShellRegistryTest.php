@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\ProcessContainment;
@@ -563,14 +564,17 @@ final class BackgroundShellRegistryTest extends TestCase
         putenv('HOME=' . $home);
         $_SERVER['HOME'] = $home; // twin spelling (OneSidedHomeSandbox doctrine)
 
-        $buckets = new \ReflectionProperty(LaunchContext::class, 'shellRegistries');
-        $armed = new \ReflectionProperty(LaunchContext::class, 'shellsShutdownRegistered');
+        // D22-L2 (plan :250): the shell buckets are per-object state on the
+        // process's ServiceMemoShelf, reached through the one slot.
+        $shelf = LaunchContext::serviceMemos();
+        $buckets = new \ReflectionProperty(ServiceMemoShelf::class, 'shellRegistries');
+        $armed = new \ReflectionProperty(ServiceMemoShelf::class, 'shellsShutdownRegistered');
         $buckets->setAccessible(true);
         $armed->setAccessible(true);
-        $priorBuckets = $buckets->getValue(null);
-        $priorArmed = $armed->getValue(null);
-        $buckets->setValue(null, []);
-        $armed->setValue(null, false);
+        $priorBuckets = $buckets->getValue($shelf);
+        $priorArmed = $armed->getValue($shelf);
+        $buckets->setValue($shelf, []);
+        $armed->setValue($shelf, false);
 
         try {
             $first = Bootstrap::backgroundShells($projectRoot);
@@ -590,8 +594,8 @@ final class BackgroundShellRegistryTest extends TestCase
             self::assertNotSame($first, Bootstrap::backgroundShells($projectRoot), 'the bucket is released — the next call mints a fresh registry');
         } finally {
             Bootstrap::stopBackgroundShells();
-            $buckets->setValue(null, $priorBuckets);
-            $armed->setValue(null, $priorArmed);
+            $buckets->setValue($shelf, $priorBuckets);
+            $armed->setValue($shelf, $priorArmed);
             if ($previousHome === false) {
                 putenv('HOME');
             } else {
@@ -622,14 +626,17 @@ final class BackgroundShellRegistryTest extends TestCase
         \putenv('HOME=' . $home);
         $_SERVER['HOME'] = $home; // twin spelling (OneSidedHomeSandbox doctrine)
 
-        $buckets = new \ReflectionProperty(LaunchContext::class, 'shellRegistries');
-        $armed = new \ReflectionProperty(LaunchContext::class, 'shellsShutdownRegistered');
+        // D22-L2 (plan :250): the shell buckets are per-object state on the
+        // process's ServiceMemoShelf, reached through the one slot.
+        $shelf = LaunchContext::serviceMemos();
+        $buckets = new \ReflectionProperty(ServiceMemoShelf::class, 'shellRegistries');
+        $armed = new \ReflectionProperty(ServiceMemoShelf::class, 'shellsShutdownRegistered');
         $buckets->setAccessible(true);
         $armed->setAccessible(true);
-        $priorBuckets = $buckets->getValue(null);
-        $priorArmed = $armed->getValue(null);
-        $buckets->setValue(null, []);
-        $armed->setValue(null, false);
+        $priorBuckets = $buckets->getValue($shelf);
+        $priorArmed = $armed->getValue($shelf);
+        $buckets->setValue($shelf, []);
+        $armed->setValue($shelf, false);
 
         $registry = null;
 
@@ -709,8 +716,8 @@ final class BackgroundShellRegistryTest extends TestCase
             self::assertStringContainsString('two-launches', (string) $registry->read($idA)['stdout']);
         } finally {
             Bootstrap::stopBackgroundShells();
-            $buckets->setValue(null, $priorBuckets);
-            $armed->setValue(null, $priorArmed);
+            $buckets->setValue($shelf, $priorBuckets);
+            $armed->setValue($shelf, $priorArmed);
             if ($previousHome === false) {
                 \putenv('HOME');
             } else {

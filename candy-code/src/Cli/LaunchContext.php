@@ -90,10 +90,14 @@ final class LaunchContext
     // the mint is once per process — so the test
     // contract above still holds verbatim: the state lives for the whole
     // process, nothing resets between tests, clear what you set. Families
-    // B, C and D remain process-global statics: their memoisation spans
-    // objects and must survive a root re-mint (the wave probe's 2026-12-10
-    // verdict — family A is the one shelf whose readers all run THROUGH
-    // this class, so it could leave statics without dragging them along).
+    // Family B joined A on an injected holder at step L2 (plan :250): its
+    // fifteen service memos ride {@see ServiceMemoShelf} behind ONE static
+    // slot — the slot is what keeps the fork-time population equivalence
+    // those stores depend on. Families C and D remain process-global
+    // statics: their memoisation spans objects and must survive a root
+    // re-mint (the wave probe's 2026-12-10 verdict — family A is the one
+    // shelf whose readers all run THROUGH this class, so it could leave
+    // statics without dragging them along).
     // -----------------------------------------------------------------
 
     /** The holder family A's fourteen values ride (see the section above). */
@@ -118,6 +122,35 @@ final class LaunchContext
     public static function installLaunchOverrides(LaunchOverrides $overrides): void
     {
         self::$launchOverrides = $overrides;
+    }
+
+    /** The holder family B's fifteen service memos ride (see the section above). */
+    private static ?ServiceMemoShelf $serviceMemos = null;
+
+    /**
+     * The process's service-memo shelf: installed at the root via
+     * {@see installServiceMemos()} when one runs, lazily minted otherwise —
+     * never a per-test reset. Fork topology: the slot is process memory, so
+     * a child forked AFTER the parent populated the shelf sees that state at
+     * fork instant exactly as it saw the flat statics before the move, and
+     * copy-on-write keeps the child's later bucket writes child-local — the
+     * whole family reaching the shelf through this one accessor is the
+     * migration's visibility-equivalence proof.
+     */
+    public static function serviceMemos(): ServiceMemoShelf
+    {
+        return self::$serviceMemos ??= new ServiceMemoShelf();
+    }
+
+    /**
+     * Replace the shelf for this process (the composition-root mint door).
+     * Every family-B door runs through {@see serviceMemos()}, so an install
+     * before the builders populate anything lands every later write on the
+     * fresh shelf atomically.
+     */
+    public static function installServiceMemos(ServiceMemoShelf $memos): void
+    {
+        self::$serviceMemos = $memos;
     }
 
     /**
@@ -497,171 +530,12 @@ final class LaunchContext
         return self::launchOverrides()->maxTurnsOverride();
     }
     // -----------------------------------------------------------------
-    // Family B — service-memo stores (moved verbatim from Bootstrap in
-    // the v4 S1b split; doc-blocks travel with the stores they document).
-    // -----------------------------------------------------------------
-
-    /**
-     * The MCP clients whose servers are running, keyed FIRST by the pid that
-     * started them and then by the {@see mcpConfigMemoKey()} of the decision
-     * that built them — the `.mcp.json` path, and since MCP-3 the user tier's
-     * path joined ahead of it when a user file is live.
-     *
-     * MEMOIZED BECAUSE STARTING IS A SIDE EFFECT. One launch calls
-     * {@see tools()} at least twice — {@see app()} once for the shell's tool
-     * list and once more through {@see chat()} -> {@see backend()} — and a
-     * Ctrl+P provider switch calls {@see backendFor()} again. Building a fresh
-     * client each time would `proc_open()` every configured stdio server once
-     * per call, so a session would accumulate duplicate third-party processes
-     * for as long as it ran, and {@see stopMcpServers()} would only ever reach
-     * the last set.
-     *
-     * KEYED BY PATH rather than a single slot: `chat($repoA)` followed by
-     * `chat($repoB)` in one process is a supported shape (the tests do it), and
-     * a single slot would hand repo B repo A's servers. The path is the
-     * CANONICAL one — see {@see mcpClient()}, where four spellings of one root
-     * used to make four clients and eight server processes.
-     *
-     * KEYED BY PID FIRST, because a `pcntl_fork()`ed child inherits this whole
-     * map along with the rest of the parent's memory while the PROCESSES in it
-     * remain the PARENT's. Two failures came out of a single flat map:
-     *
-     *  - a child exiting through PHP's normal shutdown ran the inherited hook and
-     *    stopped the LIVE session's servers;
-     *  - a child that started servers of its OWN — which
-     *    {@see \SugarCraft\Code\Background\BackgroundSessionRunner::executeTask()}
-     *    does, via `chdir()` -> {@see backend()} -> {@see tools()} — had them in
-     *    a map the parent's {@see stopMcpServers()} never iterates, so they
-     *    outlived the worker with nothing left to stop them.
-     *
-     * Both are the same bug: ownership was recorded once for the process that
-     * happened to register first, not per client. The pid key IS the ownership
-     * record, and {@see stopMcpServers()} stops exactly this pid's bucket.
-     *
-     * A SIDE EFFECT WORTH NAMING: a child that asks for the root its PARENT
-     * already has a client for gets a MISS and starts its own servers. That is
-     * correct rather than wasteful — the inherited client's pipes and process
-     * handles are the parent's, and two processes taking turns reading one pipe is
-     * a corrupted protocol stream, not a shared connection.
-     *
-     * @var array<int, array<string, McpClient>>
-     */
-    private static array $mcpClients = [];
-
-    /**
-     * MCP-7: the frozen bridge/dispatch split per launch config, keyed by pid
-     * then by the same {@see mcpConfigMemoKey()} the client memo uses — one
-     * shape per client, because a shape's dispatched roster must belong to
-     * the client whose `callTool()` runs it. NEVER re-derived mid-session:
-     * servers or tools that appear after the first read are adopted next
-     * session, the E703-α rule for the model-facing roster made structural.
-     * Absence is not memoised (no client yet must not freeze the decision),
-     * so a shape appears exactly once per key and every later reader gets
-     * that same object.
-     *
-     * @var array<int, array<string, McpToolShape>>
-     */
-    private static array $mcpToolShapes = [];
-
-    /**
-     * E703-α: the bytes each memoised client's config file had AT LAUNCH,
-     * keyed by pid, then by the FILE path itself — since MCP-3 one entry per
-     * tier, for exactly the tiers that launch was trusted to read. (The client
-     * memo keys by the composite decision; these compare per file, because a
-     * drift verdict is about a file.)
-     *
-     * WHY A DIGEST AND NOT A RELOAD: the trusted-roots list is read once per
-     * process and frozen (see {@see trustedRootsForThisProcess()} and
-     * `docs/MCP.md`), and that freeze is the security property, not an
-     * inconvenience — reloading config in-session under a still-valid root
-     * grant would let prompt-injected edits to `.mcp.json` reach
-     * `proc_open()` with no fresh operator decision. So nothing re-applies the
-     * change; this only lets the `/mcp` panel SAY the file has moved since the
-     * launch that froze it, instead of the operator discovering it by diffing.
-     *
-     * Stored at the same instant the client is memoised, so "at launch" means
-     * the same bytes the memo key was decided on. A read failure at that
-     * instant stores NOTHING — the panel's line is then suppressed, which is
-     * silence about the drift, never a claim about it.
-     *
-     * @var array<int, array<string, array{sha256: string, mtime: int}>>
-     */
-    private static array $mcpConfigDigests = [];
-
-    /**
-     * Whether this process IMAGE has registered the shutdown hook that stops the
-     * servers in {@see $mcpClients}.
-     *
-     * A PLAIN BOOLEAN IS ENOUGH, and it is worth saying why, because it used to be
-     * paired with a `$mcpOwnerPid` guard that made the hook a NO-OP in any forked
-     * child — which is what left a worker's own servers with nothing to stop them.
-     * The hook is inherited across `pcntl_fork()` along with the rest of memory,
-     * and {@see stopMcpServers()} acts on `getmypid()`'s bucket of
-     * {@see $mcpClients} and no other. So the inherited hook does exactly the
-     * right thing in a child — stops what the CHILD started, cannot touch the
-     * parent's — and the pid discrimination belongs on the map key, where the
-     * ownership actually is, not on the registration.
-     *
-     * @see registerMcpShutdown() for why there is no other seam.
-     */
-    private static bool $mcpShutdownRegistered = false;
-
-    /**
-     * The launch's language servers, per process and per root — see
-     * {@see lspClient()}. A null entry is a root with none configured (or none
-     * that started), memoised so the config is read once.
-     *
-     * @var array<int, array<string, ?LspClient>>
-     */
-    private static array $lspClients = [];
-
-    /** Whether {@see stopLspServers()} is already registered to run at exit. */
-    private static bool $lspShutdownRegistered = false;
-
-    /**
-     * The launch's read ledgers, per process and per root — see
-     * {@see readLedger()}.
-     *
-     * @var array<int, array<string, ReadLedger>>
-     */
-    private static array $readLedgers = [];
-
-    /** Whether {@see stopBackgroundShells()} is already registered to run at exit. */
-    private static bool $shellsShutdownRegistered = false;
-
-    /**
-     * @var array<int, array<string, BackgroundShellRegistry>>
-     */
-    private static array $shellRegistries = [];
-
-    /**
-     * The launch's egress proxy (C-TOOL-4.g). Null means "not started":
-     * while {@see self::$egressProxyResolved} is false it may still be
-     * started; after resolution null is the launch's FINAL answer —
-     * `bashSandbox` is not `allowlist`, or this host's jail never reads a
-     * socket at all (Darwin's Seatbelt backend).
-     */
-    private static ?EgressProxyProcess $egressProxy = null;
-
-    /** Whether the launch has already read `bashSandbox` for egress purposes. */
-    private static bool $egressProxyResolved = false;
-
-    /** Pid whose {@see self::$egressProxy} start() belongs to (shutdown law). */
-    private static int $egressProxyPid = 0;
-
-    /** Whether {@see stopEgressProxy()} is already registered to run at exit. */
-    private static bool $egressShutdownRegistered = false;
-
-    /** @var array<string, list<Bundle>> the memoized scans, keyed by root|pluginPaths */
-    private static array $bundlesCache = [];
-
-    /**
-     * The canonical hash of the keybinding map the LIVE registry holds
-     * (plan_comparison TUI-4a) — the applied-state twin of
-     * {@see self::$mcpConfigDigests}. Null means "nothing noted", and the
-     * first reload after that applies rather than claiming unchanged.
-     */
-    private static ?string $keybindingsAppliedDigest = null;
+    // Family B — service-memo stores. Since D22 step L2 (plan :250) the
+    // fifteen stores ride {@see ServiceMemoShelf} as per-object state and
+    // are reached through the one slot beside launchOverrides() above;
+    // their doc-blocks travelled with the stores they document. The doors
+    // keep their names, their arity and their WHY prose — the folds live
+    // on the shelf.
 
 
     // -----------------------------------------------------------------
@@ -671,11 +545,13 @@ final class LaunchContext
     // builders that MEMOISE INTO them (Bootstrap::mcpClient(),
     // lspClient(), mcpToolShape(), bundles()) stay in Bootstrap with
     // the transcript-seam and inventory census that pins them, and
-    // reach these shelves through the accessors below. Same
-    // process-global lifecycle, same per-pid bucketing, same
-    // ??= identity semantics — the objects stored are singletons by
-    // ROOT, and a forked child inherits the parent's map, which is
-    // why every bucket is keyed by getmypid().
+    // reach these shelves through the accessors below. Since L2 the
+    // shelves are one object behind one static slot — same visibility
+    // under fork as the statics they replaced (the child inherits the
+    // populated shelf at fork instant, copy-on-write separates its later
+    // writes), same per-pid bucketing, same ??= identity semantics — the
+    // objects stored are singletons by ROOT, and a forked child inherits
+    // the parent's map, which is why every bucket is keyed by getmypid().
     // -----------------------------------------------------------------
 
 /**
@@ -685,7 +561,7 @@ final class LaunchContext
     public static function hasMcpClient(int $pid, string $memoKey): bool
     {
 
-        return array_key_exists($memoKey, self::$mcpClients[$pid] ?? []);
+        return self::serviceMemos()->hasMcpClient($pid, $memoKey);
     }
 
 
@@ -695,7 +571,7 @@ final class LaunchContext
     public static function mcpClientFor(int $pid, string $memoKey): ?McpClient
     {
 
-        return self::$mcpClients[$pid][$memoKey] ?? null;
+        return self::serviceMemos()->mcpClientFor($pid, $memoKey);
     }
 
 
@@ -707,7 +583,7 @@ final class LaunchContext
     public static function rememberMcpClient(int $pid, string $memoKey, ?McpClient $client): void
     {
 
-        self::$mcpClients[$pid][$memoKey] = $client;
+        self::serviceMemos()->rememberMcpClient($pid, $memoKey, $client);
     }
 
 
@@ -718,10 +594,7 @@ final class LaunchContext
     public static function takeMcpClientsBucket(int $pid): array
     {
 
-        $bucket = self::$mcpClients[$pid] ?? [];
-        unset(self::$mcpClients[$pid]);
-
-        return $bucket;
+        return self::serviceMemos()->takeMcpClientsBucket($pid);
     }
 
 
@@ -731,7 +604,7 @@ final class LaunchContext
     public static function hasMcpToolShape(int $pid, string $memoKey): bool
     {
 
-        return array_key_exists($memoKey, self::$mcpToolShapes[$pid] ?? []);
+        return self::serviceMemos()->hasMcpToolShape($pid, $memoKey);
     }
 
 
@@ -741,7 +614,7 @@ final class LaunchContext
     public static function mcpToolShapeFor(int $pid, string $memoKey): ?McpToolShape
     {
 
-        return self::$mcpToolShapes[$pid][$memoKey] ?? null;
+        return self::serviceMemos()->mcpToolShapeFor($pid, $memoKey);
     }
 
 
@@ -752,7 +625,7 @@ final class LaunchContext
     public static function rememberMcpToolShape(int $pid, string $memoKey, ?McpToolShape $shape): void
     {
 
-        self::$mcpToolShapes[$pid][$memoKey] = $shape;
+        self::serviceMemos()->rememberMcpToolShape($pid, $memoKey, $shape);
     }
 
 
@@ -763,7 +636,7 @@ final class LaunchContext
     public static function mcpConfigDigestFor(int $pid, string $tierPath): ?array
     {
 
-        return self::$mcpConfigDigests[$pid][$tierPath] ?? null;
+        return self::serviceMemos()->mcpConfigDigestFor($pid, $tierPath);
     }
 
 
@@ -776,7 +649,7 @@ final class LaunchContext
     public static function rememberMcpConfigDigest(int $pid, string $path, array $digest): void
     {
 
-        self::$mcpConfigDigests[$pid][$path] = $digest;
+        self::serviceMemos()->rememberMcpConfigDigest($pid, $path, $digest);
     }
 
 
@@ -787,7 +660,7 @@ final class LaunchContext
     public static function hasLspClient(int $pid, string $root): bool
     {
 
-        return array_key_exists($root, self::$lspClients[$pid] ?? []);
+        return self::serviceMemos()->hasLspClient($pid, $root);
     }
 
 
@@ -797,7 +670,7 @@ final class LaunchContext
     public static function lspClientFor(int $pid, string $root): ?LspClient
     {
 
-        return self::$lspClients[$pid][$root] ?? null;
+        return self::serviceMemos()->lspClientFor($pid, $root);
     }
 
 
@@ -808,7 +681,7 @@ final class LaunchContext
     public static function rememberLspClient(int $pid, string $root, ?LspClient $client): void
     {
 
-        self::$lspClients[$pid][$root] = $client;
+        self::serviceMemos()->rememberLspClient($pid, $root, $client);
     }
 
 
@@ -818,10 +691,7 @@ final class LaunchContext
     public static function takeLspClientsBucket(int $pid): array
     {
 
-        $bucket = self::$lspClients[$pid] ?? [];
-        unset(self::$lspClients[$pid]);
-
-        return $bucket;
+        return self::serviceMemos()->takeLspClientsBucket($pid);
     }
 
 
@@ -832,7 +702,7 @@ final class LaunchContext
     public static function readLedgerFor(int $pid, string $root, \Closure $mint): ReadLedger
     {
 
-        return self::$readLedgers[$pid][$root] ??= $mint();
+        return self::serviceMemos()->readLedgerFor($pid, $root, $mint);
     }
 
 
@@ -842,7 +712,7 @@ final class LaunchContext
     public static function backgroundShellRegistryFor(int $pid, string $root, \Closure $mint): BackgroundShellRegistry
     {
 
-        return self::$shellRegistries[$pid][$root] ??= $mint();
+        return self::serviceMemos()->backgroundShellRegistryFor($pid, $root, $mint);
     }
 
 
@@ -852,7 +722,7 @@ final class LaunchContext
     public static function hasBundlesMemo(string $key): bool
     {
 
-        return isset(self::$bundlesCache[$key]);
+        return self::serviceMemos()->hasBundlesMemo($key);
     }
 
 
@@ -862,7 +732,7 @@ final class LaunchContext
     public static function bundlesMemo(string $key): ?array
     {
 
-        return self::$bundlesCache[$key] ?? null;
+        return self::serviceMemos()->bundlesMemo($key);
     }
 
 
@@ -872,7 +742,7 @@ final class LaunchContext
     public static function rememberBundlesMemo(string $key, array $bundles): array
     {
 
-        return self::$bundlesCache[$key] = $bundles;
+        return self::serviceMemos()->rememberBundlesMemo($key, $bundles);
     }
 
 
@@ -883,7 +753,7 @@ final class LaunchContext
     public static function keybindingsAppliedDigest(): ?string
     {
 
-        return self::$keybindingsAppliedDigest;
+        return self::serviceMemos()->keybindingsAppliedDigest();
     }
 
 
@@ -893,7 +763,7 @@ final class LaunchContext
     public static function rememberKeybindingsAppliedDigest(?string $digest): void
     {
 
-        self::$keybindingsAppliedDigest = $digest;
+        self::serviceMemos()->rememberKeybindingsAppliedDigest($digest);
     }
 
 
@@ -905,7 +775,7 @@ final class LaunchContext
      * servers back before exit. Idempotent: the client empties its own map, and
      * this empties this pid's bucket of ours.
      *
-     * THIS PID'S BUCKET AND NO OTHER — see {@see self::$mcpClients}. A
+     * THIS PID'S BUCKET AND NO OTHER — see {@see ServiceMemoShelf::$mcpClients}. A
      * `pcntl_fork()`ed child inherits the parent's whole map, so anything wider
      * than one bucket means a worker's ordinary exit SIGTERMs the live session's
      * servers. Other pids' buckets are left in place rather than dropped: the
@@ -915,13 +785,13 @@ final class LaunchContext
     public static function stopMcpServers(): void
     {
         $pid = getmypid() ?: 0;
-        $clients = self::$mcpClients[$pid] ?? [];
-        unset(self::$mcpClients[$pid]);
+        $shelf = self::serviceMemos();
+        $clients = $shelf->takeMcpClientsBucket($pid);
         // Same bucket, same lifetime (E703-α): once this pid owns no client, a
         // launch digest for it describes no live memo, and the panel must not
         // compare against a fact whose subject is gone. A later mcpClient()
         // stores a fresh digest beside a fresh memo.
-        unset(self::$mcpConfigDigests[$pid]);
+        $shelf->dropMcpConfigDigestBucket($pid);
 
         foreach ($clients as $client) {
             // Bounded by StdioMcpServer::stop()'s SIGTERM-then-9 escalation.
@@ -953,7 +823,7 @@ final class LaunchContext
      * ONCE PER PROCESS IMAGE, and a `pcntl_fork()`ed child needs no registration
      * of its own: it inherits this one, and the inherited hook is CORRECT in the
      * child because {@see stopMcpServers()} acts only on `getmypid()`'s bucket of
-     * {@see $mcpClients}. So a child that starts servers of its own —
+     * {@see ServiceMemoShelf::$mcpClients}. So a child that starts servers of its own —
      * {@see \SugarCraft\Code\Background\BackgroundSessionRunner::executeTask()}
      * reaches {@see Bootstrap::tools()} after a `chdir()` — has them stopped when it exits,
      * while the live session's servers are untouched. Both halves of that are
@@ -973,11 +843,11 @@ final class LaunchContext
      */
     public static function registerMcpShutdown(): void
     {
-        if (self::$mcpShutdownRegistered) {
+        if (self::serviceMemos()->mcpShutdownRegistered()) {
             return;
         }
 
-        self::$mcpShutdownRegistered = true;
+        self::serviceMemos()->markMcpShutdownRegistered();
 
         register_shutdown_function(static function (): void {
             self::stopMcpServers();
@@ -993,8 +863,7 @@ final class LaunchContext
     public static function stopLspServers(): void
     {
         $pid = getmypid() ?: 0;
-        $clients = self::$lspClients[$pid] ?? [];
-        unset(self::$lspClients[$pid]);
+        $clients = self::serviceMemos()->takeLspClientsBucket($pid);
 
         foreach ($clients as $client) {
             $client?->disconnectAll();
@@ -1008,11 +877,11 @@ final class LaunchContext
      */
     public static function registerLspShutdown(): void
     {
-        if (self::$lspShutdownRegistered) {
+        if (self::serviceMemos()->lspShutdownRegistered()) {
             return;
         }
 
-        self::$lspShutdownRegistered = true;
+        self::serviceMemos()->markLspShutdownRegistered();
 
         register_shutdown_function(static function (): void {
             self::stopLspServers();
@@ -1030,11 +899,11 @@ final class LaunchContext
      */
     public static function registerBackgroundShellShutdown(): void
     {
-        if (self::$shellsShutdownRegistered) {
+        if (self::serviceMemos()->shellsShutdownRegistered()) {
             return;
         }
 
-        self::$shellsShutdownRegistered = true;
+        self::serviceMemos()->markShellsShutdownRegistered();
 
         register_shutdown_function(static function (): void {
             self::stopBackgroundShells();
@@ -1056,8 +925,7 @@ final class LaunchContext
     public static function stopBackgroundShells(): void
     {
         $pid = getmypid() ?: 0;
-        $registries = self::$shellRegistries[$pid] ?? [];
-        unset(self::$shellRegistries[$pid]);
+        $registries = self::serviceMemos()->takeShellRegistriesBucket($pid);
 
         foreach ($registries as $registry) {
             try {
@@ -1070,7 +938,7 @@ final class LaunchContext
     }
 
     /**
-     * The launch's egress proxy — the {@see self::$egressProxy} shelf read
+     * The launch's egress proxy — the {@see ServiceMemoShelf::$egressProxy} shelf read
      * (C-TOOL-4.g). {@see \SugarCraft\Code\Cli\Bootstrap::egressProxy()} owns
      * starting it; consumers (the jail builder in
      * {@see \SugarCraft\Code\Tools\Sandbox\SandboxFactory::fromSetting()})
@@ -1078,13 +946,13 @@ final class LaunchContext
      */
     public static function egressProxyInstance(): ?EgressProxyProcess
     {
-        return self::$egressProxy;
+        return self::serviceMemos()->egressProxy();
     }
 
     /** Whether the launch has resolved its egress answer (null-is-final law). */
     public static function egressProxyResolved(): bool
     {
-        return self::$egressProxyResolved;
+        return self::serviceMemos()->egressProxyResolved();
     }
 
     /**
@@ -1095,7 +963,7 @@ final class LaunchContext
      */
     public static function markEgressProxyResolved(): void
     {
-        self::$egressProxyResolved = true;
+        self::serviceMemos()->markEgressProxyResolved();
     }
 
     /**
@@ -1106,12 +974,7 @@ final class LaunchContext
      */
     public static function setEgressProxy(EgressProxyProcess $proxy): void
     {
-        self::$egressProxy = $proxy;
-        self::$egressProxyPid = getmypid() ?: 0;
-        // Parking the handle IS the launch's answer — the next read must see
-        // this instance (or, after stopEgressProxy(), the resolved-null it
-        // leaves behind), never re-consult the config and double-spawn.
-        self::$egressProxyResolved = true;
+        self::serviceMemos()->setEgressProxy($proxy);
     }
 
     /**
@@ -1125,11 +988,11 @@ final class LaunchContext
      */
     public static function registerEgressProxyShutdown(): void
     {
-        if (self::$egressShutdownRegistered) {
+        if (self::serviceMemos()->egressShutdownRegistered()) {
             return;
         }
 
-        self::$egressShutdownRegistered = true;
+        self::serviceMemos()->markEgressShutdownRegistered();
 
         register_shutdown_function(static function (): void {
             self::stopEgressProxy();
@@ -1146,14 +1009,11 @@ final class LaunchContext
     public static function stopEgressProxy(): void
     {
         $pid = getmypid() ?: 0;
+        $proxy = self::serviceMemos()->detachEgressProxyIfOwned($pid);
 
-        if (self::$egressProxy === null || self::$egressProxyPid !== $pid) {
+        if ($proxy === null) {
             return;
         }
-
-        $proxy = self::$egressProxy;
-        self::$egressProxy = null;
-        self::$egressProxyPid = 0;
 
         try {
             $proxy->stop();
@@ -1172,13 +1032,7 @@ final class LaunchContext
      */
     public static function useEgressProxyForTesting(?EgressProxyProcess $proxy, bool $resolved = true): void
     {
-        self::$egressProxy = $proxy;
-        self::$egressProxyResolved = $resolved;
-        self::$egressProxyPid = $proxy === null ? 0 : (getmypid() ?: 0);
-
-        if ($proxy !== null) {
-            self::$egressShutdownRegistered = false;
-        }
+        self::serviceMemos()->useEgressProxyForTesting($proxy, $resolved);
     }
 
 

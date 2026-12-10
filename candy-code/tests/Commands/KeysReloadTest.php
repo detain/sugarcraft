@@ -13,6 +13,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Cli\LaunchNotices;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
@@ -436,20 +437,20 @@ final class KeysReloadTest extends TestCase
 
     private static function readDigest(): ?string
     {
-        $property = new ReflectionProperty(LaunchContext::class, 'keybindingsAppliedDigest');
+        $property = new ReflectionProperty(ServiceMemoShelf::class, 'keybindingsAppliedDigest');
         $property->setAccessible(true);
 
         /** @var ?string $value */
-        $value = $property->getValue();
+        $value = $property->getValue(LaunchContext::serviceMemos());
 
         return $value;
     }
 
     private static function writeDigest(?string $value): void
     {
-        $property = new ReflectionProperty(LaunchContext::class, 'keybindingsAppliedDigest');
+        $property = new ReflectionProperty(ServiceMemoShelf::class, 'keybindingsAppliedDigest');
         $property->setAccessible(true);
-        $property->setValue(null, $value);
+        $property->setValue(LaunchContext::serviceMemos(), $value);
     }
 
     /** @return array<int|string, mixed> */

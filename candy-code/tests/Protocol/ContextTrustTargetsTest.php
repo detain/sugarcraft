@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Protocol;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\Cli\McpDecision;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\MCP\McpClient;
@@ -248,15 +249,16 @@ final class ContextTrustTargetsTest extends TestCase
     /** @return array<int, array<string, McpClient>> */
     private static function memo(string $property): array
     {
-        $ref = new \ReflectionProperty(LaunchContext::class, $property);
+        $ref = new \ReflectionProperty(ServiceMemoShelf::class, $property);
 
-        return (array) $ref->getValue();
+        return (array) $ref->getValue(LaunchContext::serviceMemos());
     }
 
     /** @param array<int, array<string, McpClient>> $value */
     private static function setMemo(string $property, array $value): void
     {
-        (new \ReflectionProperty(LaunchContext::class, $property))->setValue(null, $value);
+        (new \ReflectionProperty(ServiceMemoShelf::class, $property))
+            ->setValue(LaunchContext::serviceMemos(), $value);
     }
 
     private function purgeTree(string $dir): void

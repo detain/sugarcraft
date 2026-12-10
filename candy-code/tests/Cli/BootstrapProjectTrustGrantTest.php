@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\ServiceMemoShelf;
 use SugarCraft\Code\Cli\McpDecision;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Config\Trust\TrustTarget;
@@ -271,15 +272,16 @@ final class BootstrapProjectTrustGrantTest extends TestCase
     /** @return array<mixed> */
     private static function memo(string $property): array
     {
-        $ref = new \ReflectionProperty(LaunchContext::class, $property);
+        $ref = new \ReflectionProperty(ServiceMemoShelf::class, $property);
 
-        return (array) $ref->getValue();
+        return (array) $ref->getValue(LaunchContext::serviceMemos());
     }
 
     /** @param array<mixed> $value */
     private static function setMemo(string $property, array $value): void
     {
-        (new \ReflectionProperty(LaunchContext::class, $property))->setValue(null, $value);
+        (new \ReflectionProperty(ServiceMemoShelf::class, $property))
+            ->setValue(LaunchContext::serviceMemos(), $value);
     }
 
     private static function rmrf(string $path): void
