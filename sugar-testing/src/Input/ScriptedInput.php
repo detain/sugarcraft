@@ -234,8 +234,10 @@ final readonly class ScriptedInput implements \Countable
     /**
      * Append $count tick messages, one per interval of $seconds.
      *
-     * IMPORTANT — there is no virtual clock. The simulator has no timer: it
-     * pumps the message queue, and a tick is just another message arriving
+     * IMPORTANT — these are plain messages, not timers: even with
+     * {@see \SugarCraft\Testing\ProgramSimulator::withVirtualClock()} armed
+     * (which simulates {@see \SugarCraft\Core\TickRequest} DELAYS), a tick
+     * enqueued here is just another message arriving
      * between the others. A model therefore only advances if it matches the
      * exact class it was written to match, and fleet libs each ship their
      * OWN TickMsg class (SugarCraft\Dash\TickMsg, SugarCraft\Forms\TickMsg,

@@ -37,6 +37,12 @@ return [
     'simulator.exec_unsupported' => 'The simulator cannot dispatch an ExecRequest: exec suspends the process onto a real terminal, and the simulator has none',
     'simulator.window_size_unarmed' => 'The simulator cannot resolve Cmd::windowSize(): arm a size with withWindowSize() first, the way Program reports its own terminal size',
     'simulator.batch_member_not_closure' => '{class} carries a non-closure member ({type}); batch members must be Closures here, exactly as production scheduleCmd() types them',
+    'simulator.tick_delay_invalid' => 'A scheduled tick needs a finite non-negative delay to place it on the virtual clock; got {seconds}',
+    'simulator.tick_overflow' => 'Tick drain exceeded {max} fired ticks — a tick whose produced message re-arms a tick forever never reaches a sent message',
+
+    'clock.start_invalid' => 'VirtualClock::new() needs a finite start instant, got: {seconds}',
+    'clock.advance_invalid' => 'Virtual time movement needs a finite non-negative number of seconds, got: {seconds}',
+    'clock.advance_to_past' => 'VirtualClock refuses to move backwards: now is {now}, requested {requested} — a model has already reacted to the skipped time',
 
     // Graphics decoders (SugarCraft\Testing\Graphics)
     'graphics.detect.unknown_protocol' => 'Stream does not introduce a recognized graphics protocol (Sixel/Kitty/iTerm2)',

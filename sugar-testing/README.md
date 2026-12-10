@@ -201,6 +201,17 @@ call it on and marks it sent; the `with*()` configuration setters return a
 that has already queued messages throws `RuntimeException` rather than silently
 running without its queue. `run()` replay semantics: see [Simulation subset](#simulation-subset).
 
+**Virtual clock (opt-in).** `->withVirtualClock(\SugarCraft\Testing\Clock\VirtualClock::new())`
+switches `TickRequest` handling from immediate-fire to scheduled-fire: ticks
+arm at `now + seconds` and fire in due-instant order after the sent queue
+drains, with zero wall time consumed — animation- and cadence-bound tests never
+race the CI scheduler (the no-wall-clock-timeout law's enabler, next to
+`LoopPin`). The clock is caller-owned, moves only forward, and never past the
+latest pending dueAt; pass a fresh clock per `run()` for a byte-reproducible
+timeline. `VirtualClock` members: `::new(float $startSeconds = 0.0)`, `now()`,
+`advance(float $seconds)`, `advanceTo(float $instant)` — backward and
+non-finite movements throw by name.
+
 ### Simulation subset
 
 `Program::dispatch()` intercepts control messages before your `update()` ever
@@ -212,10 +223,15 @@ but it is a simulator, not the real runtime, and the boundary is explicit:
   so a member's result lands after later-listed messages, not in member-list order.
   Members must be `Closure` instances (production's own `scheduleCmd()`
   types them the same way); anything else throws. The container itself never reaches `update()`.
-- `TickRequest` — `produce()` fires **immediately**. There is no virtual clock:
-  the requested delay is not simulated, and nothing is armed on a loop. A tick
-  whose `TickHandle` was cancelled before the drain reached it is dropped, the
-  same as `Program::dispatch()` drops it, so its producer never runs.
+- `TickRequest` — under the default arm `produce()` fires **immediately**:
+  the requested delay is not simulated, and nothing is armed on a loop. Arm a
+  `VirtualClock` with `->withVirtualClock($clock)` and the delay IS simulated:
+  each request is scheduled at `now + seconds`, and producers fire in
+  **due-instant order** once the sent queue has drained (ties break by
+  schedule order; virtual time jumps only to pending dueAts). A tick whose
+  `TickHandle` was cancelled — before the drain reached it, like
+  `Program::dispatch()` drops it, or while pending on the virtual timeline —
+  never runs its producer.
 - `WindowSizeRequest` (`Cmd::windowSize()`) — resolved to a `WindowSizeMsg`
   carrying the size armed with `->withWindowSize()`, as `Program` resolves it
   against its own terminal size. With no size armed the simulator throws a

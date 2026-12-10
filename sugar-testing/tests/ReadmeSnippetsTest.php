@@ -290,6 +290,7 @@ final class ReadmeSnippetsTest extends TestCase
             \SugarCraft\Testing\Tape\TapeRecorder::class,
             \SugarCraft\Testing\Concerns\TemporaryDirectoryTrait::class,
             \SugarCraft\Testing\LoopPin::class,
+            \SugarCraft\Testing\Clock\VirtualClock::class,
         ];
         foreach ($classes as $class) {
             self::assertTrue(\class_exists($class) || \trait_exists($class), $class . ' missing');
@@ -311,6 +312,7 @@ final class ReadmeSnippetsTest extends TestCase
             \SugarCraft\Testing\TestResult::class => ['assertCmdCount', 'assertCmdContains', 'assertNoCmds'],
             \SugarCraft\Testing\Concerns\TemporaryDirectoryTrait::class => ['setUpTemporaryDirectory', 'tearDownTemporaryDirectory', 'tempDirPrefix'],
             \SugarCraft\Testing\LoopPin::class => ['pinStableClock'],
+            \SugarCraft\Testing\Clock\VirtualClock::class => ['new', 'now', 'advance', 'advanceTo'],
         ];
         foreach ($methods as $class => $names) {
             foreach ($names as $name) {

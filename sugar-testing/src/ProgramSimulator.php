@@ -19,9 +19,11 @@ use SugarCraft\Core\PrintMsg;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\RawMsg;
 use SugarCraft\Core\SequenceMsg;
+use SugarCraft\Core\TickHandle;
 use SugarCraft\Core\TickRequest;
 use SugarCraft\Core\WindowSizeRequest;
 use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Testing\Clock\VirtualClock;
 
 /**
  * Drives a {@see Program} (or bare Model) with scripted input, deterministically.
@@ -50,9 +52,13 @@ use SugarCraft\Core\Util\ColorProfile;
  *    Batch schedules its cmds through the loop's tick queue, so if a model
  *    depends on Batch-vs-Sequence scheduling differences, test that on a
  *    real Program, not here.
- *  - {@see TickRequest} — its produce closure fires IMMEDIATELY (there is
- *    no virtual clock; the simulator has no timers). Subscription stand-ins
- *    for timers live in {@see ScriptedInput::ticks()}.
+ *  - {@see TickRequest} — under the DEFAULT arm (no clock set) its produce
+ *    closure fires IMMEDIATELY: the requested delay is not simulated and
+ *    nothing is armed on a loop. Arm a {@see VirtualClock} with
+ *    {@see withVirtualClock()} and the delay IS simulated on virtual time:
+ *    each request is scheduled at now+delay and the producers fire in
+ *    due-instant order once the sent queue drains (ties break by schedule
+ *    sequence). Repeated-tick stand-ins live in {@see ScriptedInput::ticks()}.
  *  - {@see RawMsg} / {@see PrintMsg} — appended verbatim to the output
  *    stream ({@see TestResult::$output}); the model is not updated and no
  *    frame is rendered for them, matching the runtime's side-channel.
@@ -110,10 +116,40 @@ final class ProgramSimulator
      */
     private const MAX_PUMP_ITERATIONS = 100_000;
 
+    /**
+     * Ceiling on ticks fired by one run()'s virtual-clock drain — a tick
+     * whose produced message's update re-arms a zero-delay tick would
+     * otherwise spin the drain with both pump bounds untouched (each fire
+     * rides a fresh pump call). Mirrors MAX_CYCLES' "named throw, not a
+     * hang" contract.
+     */
+    private const MAX_TICKS = 10_000;
+
     private ?\Closure $fakeCmdRunner = null;
 
     /** Set once a QuitMsg/InterruptMsg has been intercepted mid-drain. */
     private bool $stopped = false;
+
+    /**
+     * Armed virtual clock (null = the default immediate-fire TickRequest
+     * arm). Owned by the caller: {@see run()} never resets it, so a test
+     * that wants byte-reproducible time across two runs passes a FRESH
+     * clock per run — the simulator only moves it forward as ticks fall due.
+     */
+    private ?VirtualClock $clock = null;
+
+    /**
+     * Ticks scheduled under an armed clock, pending their due instant.
+     *
+     * @var list<array{dueAt: float, seq: int, produce: \Closure, handle: ?TickHandle}>
+     */
+    private array $scheduledTicks = [];
+
+    /** Tie-breaker for ticks sharing one dueAt; reset with each run(). */
+    private int $tickSeq = 0;
+
+    /** Ticks fired by the current run's drain (bounds the re-arming loop). */
+    private int $ticksFired = 0;
 
     /** Messages skipped because the drain had already stopped. */
     private int $dropped = 0;
@@ -320,6 +356,35 @@ final class ProgramSimulator
     }
 
     /**
+     * Arm a {@see VirtualClock} so {@see TickRequest} delays are simulated
+     * instead of fired immediately.
+     *
+     * Disarmed (the default, and every pre-existing call site byte-for-byte)
+     * the pump fires each tick's produce closure the moment the drain
+     * reaches it. Armed, the request is scheduled at now+seconds and the
+     * producers fire in due-instant order once the sent queue has drained —
+     * the whole timeline advances without a single microsecond of wall time
+     * (E646's enabler: animation-cadence tests never race the CI scheduler).
+     * A tick whose {@see TickHandle} is cancelled — before scheduling or
+     * between scheduling and its due instant — never runs its producer,
+     * matching how Program::dispatch() drops cancelled armings and
+     * disarms pending timers.
+     *
+     * The clock is caller-owned and never reset by run(); the drain only
+     * ever moves it FORWARD, to the earliest pending dueAt.
+     *
+     * Clones — throws RuntimeException on an already-sent handle; configure first.
+     */
+    public function withVirtualClock(VirtualClock $clock): self
+    {
+        $this->assertConfigureBeforeSend();
+
+        $sim = clone $this;
+        $sim->clock = $clock;
+        return $sim;
+    }
+
+    /**
      * Arm the startup WindowSizeMsg (dispatched before init(), like Program).
      *
      * Clones — throws RuntimeException on an already-sent handle; configure first.
@@ -372,7 +437,8 @@ final class ProgramSimulator
      * and never reach the model; Quit/Interrupt end the drain early.
      * ExecRequest throws (see class docblock).
      *
-     * Subscriptions stand in for the runtime's timers on a virtual clock:
+     * Subscriptions stand in for the runtime's timers as clock-free
+     * producers:
      * each one fires once after init() and once after every {@see addMsgs()}
      * message, and what it produces is delivered right then, before the next
      * sent message — the runtime delivers every subscription message it
@@ -383,7 +449,9 @@ final class ProgramSimulator
      *
      * run() is repeatable: every call replays init() and the sent messages
      * from the Program's model, and nothing a previous run produced leaks
-     * into the next.
+     * into the next. An armed virtual clock is the one caller-owned piece
+     * of state that keeps moving — pass a fresh {@see VirtualClock} per run
+     * for byte-reproducible timelines.
      *
      * Memory shape: a run retains every view() frame AND the concatenated
      * output bytes — worst case roughly twice the rendered bytes on a
@@ -398,6 +466,9 @@ final class ProgramSimulator
         $this->outputBytes  = '';
         $this->stopped      = false;
         $this->dropped      = 0;
+        $this->scheduledTicks = [];
+        $this->tickSeq        = 0;
+        $this->ticksFired     = 0;
         $frames             = [];
 
         // We use a simplified approach: just call init/update/view directly.
@@ -435,6 +506,10 @@ final class ProgramSimulator
                 $model = $this->fireSubscriptions($model, $frames);
             }
         }
+
+        // Fire everything the armed clock scheduled, in due-instant order.
+        // Disarmed this is a no-op: the TickRequest leg never enqueues.
+        $model = $this->drainScheduledTicks($model, $frames);
 
         // Final view call.
         $finalView = '';
@@ -578,14 +653,37 @@ final class ProgramSimulator
                 if ($msg->handle?->isCancelled()) {
                     continue;
                 }
-                // No virtual clock here: the request fires immediately and
-                // its result dispatches like any message (Program::dispatch
-                // recurses the same way from inside its one-shot timer).
-                $produced = ($msg->produce)();
-                if ($produced !== null) {
-                    $pending[] = $produced;
+
+                if ($this->clock === null) {
+                    // Disarmed (the default, pre-clock byte-identical): the
+                    // request fires immediately and its result dispatches
+                    // like any message (Program::dispatch recurses the same
+                    // way from inside its one-shot timer).
+                    $produced = ($msg->produce)();
+                    if ($produced !== null) {
+                        $pending[] = $produced;
+                    }
+
+                    continue;
                 }
 
+                // Armed: the delay is simulated — schedule at now+seconds,
+                // fire in due order from run()'s drain. A non-finite or
+                // negative delay cannot be placed on the timeline, so it
+                // throws by name; the disarmed arm never reads seconds, so
+                // pre-existing scripts keep their byte-identical behavior.
+                if (!is_finite($msg->seconds) || $msg->seconds < 0.0) {
+                    throw new RuntimeException(Lang::t('simulator.tick_delay_invalid', [
+                        'seconds' => var_export($msg->seconds, true),
+                    ]));
+                }
+
+                $this->scheduledTicks[] = [
+                    'dueAt'   => $this->clock->now() + $msg->seconds,
+                    'seq'     => $this->tickSeq++,
+                    'produce' => $msg->produce,
+                    'handle'  => $msg->handle,
+                ];
                 continue;
             }
 
@@ -651,6 +749,89 @@ final class ProgramSimulator
             $producedMsg = $this->runCmd($cmd);
             if ($producedMsg !== null) {
                 $pending[] = $producedMsg;
+            }
+        }
+
+        return $model;
+    }
+
+    /**
+     * Run() tail for an armed clock: fire every scheduled tick in
+     * due-instant order, jumping virtual time to each earliest dueAt, and
+     * pump what each producer returns exactly like any other message.
+     *
+     * Ordering mirrors the runtime, not the queue: Program::dispatch arms a
+     * loop timer per request and the loop decides firing by deadline; here
+     * the deadline IS the clock, so two ticks scheduled 10s-then-1s apart
+     * fire 1s-then-10s — the list-order-vs-due-order asymmetry a test pins.
+     * Ticks sharing a dueAt fire in schedule order (seq tie-break; PHP 8
+     * sorts are stable). A handle cancelled between scheduling and the drain
+     * is dropped at the top of the next round — the disarm-a-pending-timer
+     * half of {@see TickHandle}'s contract, mirrored the way the pre-schedule
+     * check mirrors the never-arm half — and it never pulls virtual time to
+     * its abandoned due instant.
+     *
+     * Produced messages pump (and may schedule further ticks, which join
+     * this same drain); they do NOT re-fire subscriptions — the roster
+     * fires per sent message only (see run()), matching what cmd-produced
+     * messages already do. When a Quit/Interrupt has stopped the drain,
+     * ticks still pending are counted into droppedAfterStop rather than
+     * vanishing silently, matching the queued-message law.
+     *
+     * @param list<string> $frames
+     */
+    private function drainScheduledTicks(Model $model, array &$frames): Model
+    {
+        while (true) {
+            // Disarm pending cancelled ticks first (the runtime's loop-timer
+            // cancellation): a cancelled tick must not drag virtual time to
+            // its due instant just to be dropped there.
+            $this->scheduledTicks = array_values(array_filter(
+                $this->scheduledTicks,
+                static fn (array $tick): bool => $tick['handle']?->isCancelled() !== true,
+            ));
+
+            if ($this->scheduledTicks === []) {
+                break;
+            }
+
+            if ($this->stopped) {
+                $this->dropped += count($this->scheduledTicks);
+                $this->scheduledTicks = [];
+                break;
+            }
+
+            usort(
+                $this->scheduledTicks,
+                static fn (array $a, array $b): int => [$a['dueAt'], $a['seq']] <=> [$b['dueAt'], $b['seq']],
+            );
+
+            $earliest = $this->scheduledTicks[0]['dueAt'];
+            $this->clock?->advanceTo($earliest);
+            $now = $this->clock?->now() ?? $earliest;
+
+            $due  = [];
+            $rest = [];
+            foreach ($this->scheduledTicks as $tick) {
+                if ($tick['dueAt'] <= $now) {
+                    $due[] = $tick;
+                } else {
+                    $rest[] = $tick;
+                }
+            }
+            $this->scheduledTicks = $rest;
+
+            foreach ($due as $tick) {
+                if (++$this->ticksFired > self::MAX_TICKS) {
+                    throw new RuntimeException(
+                        Lang::t('simulator.tick_overflow', ['max' => self::MAX_TICKS])
+                    );
+                }
+
+                $produced = ($tick['produce'])();
+                if ($produced !== null) {
+                    $model = $this->pump($model, $produced, $frames);
+                }
             }
         }
 
