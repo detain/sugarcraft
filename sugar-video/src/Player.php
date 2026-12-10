@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Video;
 
+use React\Promise\PromiseInterface;
 use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Style;
@@ -18,11 +19,13 @@ use SugarCraft\Video\Lang;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\ColorProfile\Color as PaletteColor;
 use SugarCraft\ColorProfile\Probe;
+use SugarCraft\Video\Decode\AsyncDecoder;
 use SugarCraft\Video\Decode\Decoder;
 use SugarCraft\Video\Decode\DecoderFactory;
 use SugarCraft\Video\Decode\FfmpegDecodeFailure;
 use SugarCraft\Video\Decode\GifDecoder;
 use SugarCraft\Video\Decode\RgbFrame;
+use SugarCraft\Video\Msg\FrameReadyMsg;
 use SugarCraft\Video\Msg\ResizeRebuildMsg;
 use SugarCraft\Video\Msg\TickMsg;
 use SugarCraft\Video\Render\Color;
@@ -34,6 +37,8 @@ use SugarCraft\Video\Render\RendererFactory;
 use SugarCraft\Video\Source\HttpHeaders;
 use SugarCraft\Video\Source\VideoSource;
 use SugarCraft\Video\Subtitle\WebVtt;
+
+use function React\Promise\resolve;
 
 /**
  * TEA Model for terminal video playback.
@@ -177,6 +182,10 @@ final class Player implements Model
         // $stopped latch above is the precedent: it is a CACHE, not a value
         // the model is presented with.
         private readonly \ArrayObject $frameAtMemo = new \ArrayObject(),
+        // P3-3: the off-loop thumbnail reader frameAtCmd() drives. Injected
+        // only through withAsyncDecoder() (the test/host seam); null builds a
+        // reader from this player's own cell geometry on first use.
+        private readonly ?AsyncDecoder $asyncDecoder = null,
     ) {
     }
 
@@ -693,6 +702,15 @@ final class Player implements Model
         // Why this message exists: the debounce window armed by updateResize() elapsed.
         if ($msg instanceof ResizeRebuildMsg) {
             return $this->applyPendingResize();
+        }
+
+        // P3-3: the async thumbnail the host asked frameAtCmd() for. The fold
+        // seeds the SV-L86/086 memo under the same signature law, so a frameAt()
+        // read of the same second never pays for a second throwaway spawn.
+        if ($msg instanceof FrameReadyMsg) {
+            $this->storeThumbnailMemo($msg->sec, $msg->frame);
+
+            return [$this, null];
         }
 
         return [$this, null];
@@ -2278,8 +2296,37 @@ final class Player implements Model
         // invalidates it with no call-site bookkeeping; the clock is the M20
         // seam, so the floor is monotonic like everything else here.
         $sec = max(0.0, $sec);
-        $sig = $this->videoPath . '|' . $this->cellsW . 'x' . $this->cellsH . '|'
+        [$hit, $memoFrame] = $this->thumbnailMemoState($sec);
+        if ($hit) {
+            return $memoFrame;
+        }
+
+        $frame = $this->frameAtUncached($sec);
+        $this->storeThumbnailMemo($sec, $frame);
+
+        return $frame;
+    }
+
+    /**
+     * The SV-L86/086 memo signature: source + rendered geometry. A resize
+     * rebuild changes it, invalidating the bucket with no call-site work.
+     */
+    private function memoSignature(): string
+    {
+        return $this->videoPath . '|' . $this->cellsW . 'x' . $this->cellsH . '|'
             . $this->mode->name . '|' . $this->cellPxW . 'x' . $this->cellPxH . '|' . $this->fps;
+    }
+
+    /**
+     * Ask the memo before walking. Applies the signature-reset law, then the
+     * same-bucket hit and the mid-burst floor (P3-3: shared verbatim by the
+     * async twin so both paths obey one rate law).
+     *
+     * @return array{0: bool, 1: ?RgbFrame} [served-from-memo, memo frame]
+     */
+    private function thumbnailMemoState(float $sec): array
+    {
+        $sig = $this->memoSignature();
         $memo = $this->frameAtMemo;
         if (($memo['sig'] ?? null) !== $sig) {
             $memo['sig'] = $sig;
@@ -2290,19 +2337,36 @@ final class Player implements Model
 
         $bucket = (int) floor($sec);
         if ($memo['bucket'] === $bucket) {
-            return $memo['frame']; // same second — the walk already answered it
+            return [true, $memo['frame']]; // same second — the walk already answered it
         }
 
         if ($memo['at'] !== null && $this->now() - (float) $memo['at'] < self::FRAME_AT_MIN_SPAWN_SEC) {
-            return $memo['frame']; // bucket crossed mid-burst — serve the last thumbnail
+            return [true, $memo['frame']]; // bucket crossed mid-burst — serve the last thumbnail
         }
 
-        $frame = $this->frameAtUncached($sec);
-        $memo['bucket'] = $bucket;
+        return [false, null];
+    }
+
+    /**
+     * Record a walk's answer in the memo under the shared reset law (P3-3:
+     * frameAt() stores after its sync read; asyncThumbnail() stores when its
+     * promise lands; the update() fold of a FrameReadyMsg stores what the host
+     * delivered, so every path feeds one cache).
+     */
+    private function storeThumbnailMemo(float $sec, ?RgbFrame $frame): void
+    {
+        $sig = $this->memoSignature();
+        $memo = $this->frameAtMemo;
+        if (($memo['sig'] ?? null) !== $sig) {
+            $memo['sig'] = $sig;
+            $memo['bucket'] = null;
+            $memo['frame'] = null;
+            $memo['at'] = null;
+        }
+
+        $memo['bucket'] = (int) floor($sec);
         $memo['frame'] = $frame;
         $memo['at'] = $this->now();
-
-        return $frame;
     }
 
     /**
@@ -2386,6 +2450,100 @@ final class Player implements Model
     private function announceThumbnailFailure(float $sec, FfmpegDecodeFailure $failure): void
     {
         error_log('sugar-video: frameAt(' . $sec . 's) refused: ' . trim(Sanitize::untrusted($failure->getMessage())));
+    }
+
+    /**
+     * Aim this player's off-loop thumbnail reader (P3-3).
+     *
+     * Hosts rarely need this — {@see frameAtCmd()} builds a reader from the
+     * player's own geometry on demand. The seam exists so tests (and a host
+     * that wants a tighter budget or a private loop) can inject one; null
+     * returns the player to on-demand construction.
+     */
+    public function withAsyncDecoder(?AsyncDecoder $decoder): self
+    {
+        return $this->mutate(['asyncDecoder' => $decoder]);
+    }
+
+    /**
+     * Promise-shaped twin of {@see frameAt()} (P3-3): the same frame, off the
+     * calling thread.
+     *
+     * The SV-L86/086 memo is consulted and fed exactly as in the sync path —
+     * a hit resolves immediately (no child at all), a walk stores through the
+     * {@see FrameReadyMsg} it resolves with, and the update() fold stores the
+     * delivered row again under the same law. AsyncDecoder never rejects: any
+     * soft outcome (short read, abnormal exit, budget overrun) resolves a
+     * null-frame message, announced once on the raw error_log channel like the
+     * sync advisory (SV-M25/025 — a peek must not kill the session). Two
+     * in-flight reads for different buckets race last-wins, the same shape as
+     * the sync overwrite already is.
+     *
+     * @throws \LogicException for an unbound source, mirroring frameAt()
+     */
+    public function asyncThumbnail(float $sec): PromiseInterface
+    {
+        $sec = max(0.0, $sec);
+        if ($this->videoPath === '') {
+            throw new \LogicException(
+                'asyncThumbnail() needs a source path to spawn a throwaway decoder, but this Player is unbound.'
+            );
+        }
+
+        [$hit, $memoFrame] = $this->thumbnailMemoState($sec);
+        if ($hit) {
+            return resolve(new FrameReadyMsg($sec, $memoFrame));
+        }
+
+        $reader = $this->asyncDecoder ?? AsyncDecoder::new(
+            cellPxW: $this->cellPxW,
+            cellPxH: $this->cellPxH,
+        );
+
+        return $reader
+            ->thumbnailAsync(
+                $this->videoPath,
+                $this->cellsW,
+                $this->cellsH,
+                $this->fps,
+                $this->mode,
+                $sec,
+                $this->headers,
+                $this->hostRestricted,
+            )
+            ->then(function (?RgbFrame $frame) use ($sec): Msg {
+                // Store on landing, not on fold: the memo must suppress the
+                // next hover inside the same burst even before the host runs
+                // update() with the message.
+                $this->storeThumbnailMemo($sec, $frame);
+
+                return new FrameReadyMsg($sec, $frame);
+            });
+    }
+
+    /**
+     * The {@see asyncThumbnail()} read as a dispatchable command (P3-3), the
+     * shape a TEA host returns from update(): the promise resolves into a
+     * FrameReadyMsg folded by update(), which seeds the same memo frameAt()
+     * reads — so a scrub burst costs one async spawn, not one per event.
+     *
+     * Answers null when an async thumbnail cannot be served: an unbound
+     * source, or a decoder that reopens IN PLACE (an injected double or
+     * server stream) whose live reopen peek — the frameAt() path — is the
+     * correct semantics; spawning a parallel child for the same stream would
+     * decode a second truth. Callers that need a frame synchronously still
+     * have frameAt(); this is the non-blocking lane for hosts with a loop.
+     */
+    public function frameAtCmd(float $sec): ?\Closure
+    {
+        if ($this->videoPath === '' || $this->decoder->reopensInPlace() || !$this->decoder->seeksBySeconds()) {
+            return null;
+        }
+
+        // No outer wall-clock on the command itself: the budgets live in the
+        // decode child (AsyncDecoder idle/total, E646 — signal/exit-driven),
+        // and a second ceiling outside it would only desync the two clocks.
+        return Cmd::promise(fn (): PromiseInterface => $this->asyncThumbnail($sec));
     }
 
     /**
@@ -2667,6 +2825,9 @@ final class Player implements Model
             // SV-L86/086: pinned — the thumbnail memo belongs to the stream,
             // not to one state; a tick or seek mid-scrub must not reset it.
             frameAtMemo: $this->frameAtMemo,
+            // P3-3: carried like the memo — the async reader belongs to the
+            // player, and withAsyncDecoder() re-aims it without a rebuild.
+            asyncDecoder: array_key_exists('asyncDecoder', $changes) ? $changes['asyncDecoder'] : $this->asyncDecoder,
         );
         // Teardown is not a value the model is built with, so it cannot ride the
         // named-argument list — copy the latch forward instead. Every derived
