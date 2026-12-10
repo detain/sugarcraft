@@ -3681,12 +3681,35 @@
 <tr><td><code>label(): string</code></td><td>Get the display label for this category.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-dashboard-keys-inputaction"><code>InputAction</code> <small>enum</small></h4>
+<p>The effect vocabulary an interactive dashboard host executes.</p>
+<p>Cases: <code>Quit</code> · <code>ShowHelp</code> · <code>HideHelp</code> · <code>Refresh</code> · <code>FocusNext</code> · <code>FocusPrevious</code> · <code>OpenPalette</code> · <code>ToggleTheme</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
+<h4 id="api-sugarcraft-dashboard-keys-inputmodel"><code>InputModel</code> <small>final class</small></h4>
+<p>The interactive input model: chords in, effects out.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td>A model carrying the default dashboard chord roster.</td></tr>
+<tr><td><code>handle(Msg $msg): array</code></td><td>Route one message: decode, match the roster, derive state.</td></tr>
+<tr><td><code>withFocus(?FocusManager $focus): self</code></td><td>Derive with a focus ring (null detaches traversal again).</td></tr>
+<tr><td><code>withBindings(KeyBindings $bindings): self</code></td><td>Derive with a replacement chord roster (wholesale, by design — overrides belong to the host&#039;s binding table, not a patch).</td></tr>
+<tr><td><code>withHelpVisible(bool $visible): self</code></td><td>Derive with the help layer&#039;s visibility set directly.</td></tr>
+<tr><td><code>focus(): ?FocusManager</code></td><td></td></tr>
+<tr><td><code>bindings(): KeyBindings</code></td><td></td></tr>
+<tr><td><code>helpVisible(): bool</code></td><td></td></tr>
+<tr><td><code>keyHints(): array</code></td><td>One &quot;Key help&quot; line per bound action, in roster order.</td></tr>
+<tr><td><code>helpRows(): array</code></td><td>Help overlay rows: bracketed category, first chord, help text — in category display order, roster order within each group.</td></tr>
+<tr><td><code>statusStrip(): string</code></td><td>One-line status strip: focus cursor plus the head of the hint list. The two leading hints are the quit-and-help pair on the default roster — the minimum a stranded user needs.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-dashboard-keys-key"><code>Key</code> <small>final class</small></h4>
 <p>Represents a keyboard key combination.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly string $key, public readonly bool $ctrl = false, public readonly bool $alt = false, public readonly bool $shift = false)</code></td><td></td></tr>
+<tr><td><code>static fromKeyMsg(KeyMsg $msg): self</code></td><td>Decode a core key message into the dashboard&#039;s key vocabulary.</td></tr>
 <tr><td><code>withCtrl(): self</code></td><td>Create a key with Ctrl modifier.</td></tr>
 <tr><td><code>withAlt(): self</code></td><td>Create a key with Alt modifier.</td></tr>
 <tr><td><code>withShift(): self</code></td><td>Create a key with Shift modifier.</td></tr>
@@ -3736,6 +3759,7 @@
 <tr><td><code>hasGlobalActions(): bool</code></td><td>Check if any global actions are registered.</td></tr>
 <tr><td><code>withContent(\SugarCraft\Charts\Plot\Foundation\Item $content): self</code></td><td>Set new content.</td></tr>
 <tr><td><code>withAction(string $key, callable $action): self</code></td><td>Create a new KeyMap with an action registered for a simple key.</td></tr>
+<tr><td><code>handleKeyMsg(\SugarCraft\Core\Msg\KeyMsg $msg): array</code></td><td>Dispatch a decoded core key message through handle().</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-keys-keymeta"><code>KeyMeta</code> <small>final class</small></h4>
@@ -4774,6 +4798,414 @@
 <tbody>
 <tr><td><code>static wrap(string $text, int $width, bool $breakWords = false): array</code></td><td>Wrap text to fit within a given width.</td></tr>
 <tr><td><code>static wrapAndPad(string $text, int $width, string $pad = &#039; &#039;): array</code></td><td>Wrap and pad lines to a consistent width.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Dashboard\Plot</h3>
+<h4 id="api-sugarcraft-dashboard-plot-distancefade"><code>DistanceFade</code> <small>final class</small></h4>
+<p>btop&#039;s process-list distance fade: rows dim toward inactive_fg the farther they sit from the selected row, and each metric column (cpu, mem, threads) blends its value color back toward grey by the same distance.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static ramp(Color $from, Color $to): array</code></td><td>btop&#039;s two-stop ramp (<code>proc</code>: main_fg → inactive_fg, <code>proc_color</code>: inactive_fg → process_start).</td></tr>
+<tr><td><code>static distance(int $selected, int $row): int</code></td><td>btop&#039;s <code>calc</code>: |selected − row|, selected 1-based (0 = none), row 0-based.</td></tr>
+<tr><td><code>static fadeIndex(int $calc, int $selectMax): int</code></td><td>Ramp index for the text fade: clamp(calc * 100 / select_max, 0, 100) with C++ truncating division.</td></tr>
+<tr><td><code>static fadeColor(array $procRamp, int $calc, int $selectMax): Color</code></td><td>Row text color: <code>Theme::g(&quot;proc&quot;).at(fadeIndex)</code>.</td></tr>
+<tr><td><code>static metricPosition(int $value, int $calc, int $selectMax): int</code></td><td>The blend position btop computes before picking a ramp: <code>(min(v, 100) + 100) - calc * 100 / select_max</code>. Below 100 the metric has been pulled into the grey <code>proc_color</code> half; at or above it the remainder indexes <code>process</code>.</td></tr>
+<tr><td><code>static metricColor(array $procColorRamp, array $processRamp, int $value, int $calc, int $selectMax): Color</code></td><td>Metric color with the distance blend (proc_gradient on): position &lt; 100 → proc_color[max(0, position)], else process[clamp(position - 100, 0, 100)].</td></tr>
+<tr><td><code>static flatMetricColor(array $processRamp, int $value): Color</code></td><td>Metric color with the distance blend off: <code>process[clamp(v, 0, 100)]</code>.</td></tr>
+<tr><td><code>static metricValues(float $cpuPercent, float $memPercent, int $threads): array</code></td><td>The three integers btop feeds the metric law, each with its own C++ coercion: cpu is <code>(int)round(cpu_p)</code>; mem is <code>(int)round(mem * 100 / totalMem)</code> over unsigned integers, so the division has already floored before round() sees it; threads are <code>(int)threads / 3</code>, deliberately compressed so a 300-thread process reads as &quot;hot&quot;.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-gradient101"><code>Gradient101</code> <small>final class</small></h4>
+<p>btop&#039;s 101-entry gradient expansion (index = percent), shared by every Plot widget that colors by percent so the integer law lives in one place.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static expand(array $stops): array</code></td><td>Expand ordered low→high stops into a 101-entry lookup.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-plot"><code>Plot</code> <small>final class</small></h4>
+<p>A line/scatter chart rendered using braille characters for 2x4 resolution.</p>
+<p>Not listed: the methods of <code>SugarCraft\Dashboard\Plot\Chart\AxisLabelFormatter</code>, a trait declared outside src/.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(array $data = [], int $width = 80, int $height = 24)</code></td><td></td></tr>
+<tr><td><code>static new(array $data = [], int $width = 80, int $height = 24): self</code></td><td></td></tr>
+<tr><td><code>withMode(string $mode): self</code></td><td>Set the plot mode.</td></tr>
+<tr><td><code>withShowAxes(bool $show): self</code></td><td></td></tr>
+<tr><td><code>withHorizontalScale(int $scale): self</code></td><td></td></tr>
+<tr><td><code>withColor(?Color $color): self</code></td><td></td></tr>
+<tr><td><code>withData(array $data): self</code></td><td></td></tr>
+<tr><td><code>withMinValue(float $min): self</code></td><td></td></tr>
+<tr><td><code>withMaxValue(float $max): self</code></td><td></td></tr>
+<tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
+<tr><td><code>innerSize(): array</code></td><td></td></tr>
+<tr><td><code>rect(): Rect</code></td><td></td></tr>
+<tr><td><code>setRect(Rect $rect): self</code></td><td></td></tr>
+<tr><td><code>draw(Buffer $buffer): void</code></td><td></td></tr>
+<tr><td><code>render(): string</code></td><td>Render the plot as a string.</td></tr>
+<tr><td><code>withTheme(Theme $theme): self</code></td><td>Apply a theme to this plot, using the theme&#039;s primary color.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-ringbuffer"><code>RingBuffer</code> <small>final class</small></h4>
+<p>Indexed ring buffer for time-series data.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(int $size = 60)</code></td><td></td></tr>
+<tr><td><code>push(float $value): void</code></td><td>Push a value onto the ring buffer.</td></tr>
+<tr><td><code>isEmpty(): bool</code></td><td>Check if the buffer is empty.</td></tr>
+<tr><td><code>isFull(): bool</code></td><td>Check if the buffer is full.</td></tr>
+<tr><td><code>count(): int</code></td><td>Get the current number of values in the buffer.</td></tr>
+<tr><td><code>capacity(): int</code></td><td>Get the maximum capacity of the buffer.</td></tr>
+<tr><td><code>toArray(): array</code></td><td>Get all values in chronological order (oldest first).</td></tr>
+<tr><td><code>latest(): ?float</code></td><td>Get the most recent value (newest).</td></tr>
+<tr><td><code>oldest(): ?float</code></td><td>Get the oldest value in the buffer.</td></tr>
+<tr><td><code>clear(): void</code></td><td>Clear all values from the buffer.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Dashboard\Plot\Braille</h3>
+<h4 id="api-sugarcraft-dashboard-plot-braille-braillecanvas"><code>BrailleCanvas</code> <small>final class</small></h4>
+<p>A canvas that renders to braille characters (2x4 dots per cell).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(int $pixelWidth, int $pixelHeight)</code></td><td></td></tr>
+<tr><td><code>static new(int $pixelWidth, int $pixelHeight): self</code></td><td></td></tr>
+<tr><td><code>withGradient(array $stops, ?\Closure $scale = null): self</code></td><td>Attach a value→color ramp. Once attached, setPoint()/setLine() with a null color paint the dot from the ramp at the canvas&#039; current value (see withValue()); an explicit color still wins.</td></tr>
+<tr><td><code>withoutGradient(): self</code></td><td>Detach the ramp: null-color points go back to keeping the cell&#039;s current color. The current value is kept for a later withGradient().</td></tr>
+<tr><td><code>withValue(int|float $value): self</code></td><td>Set the sample value that subsequent null-color points are painted with when a gradient is attached. Ignored for coloring otherwise.</td></tr>
+<tr><td><code>gradient(): ?array</code></td><td>The expanded 101-entry ramp (index = percent), or null when no gradient is attached.</td></tr>
+<tr><td><code>value(): int|float</code></td><td></td></tr>
+<tr><td><code>setPoint(int $x, int $y, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Set a single dot at pixel coordinates (x, y).</td></tr>
+<tr><td><code>setLine(int $x1, int $y1, int $x2, int $y2, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Draw a line from (x1,y1) to (x2,y2) using Bresenham&#039;s algorithm.</td></tr>
+<tr><td><code>clear(): self</code></td><td>Clear all dots from the canvas.</td></tr>
+<tr><td><code>cell(int $cellX, int $cellY): int</code></td><td>Get accumulated bits for a cell.</td></tr>
+<tr><td><code>cells(): \Generator</code></td><td>Iterate over all cells that have dots set.</td></tr>
+<tr><td><code>render(?ColorProfile $profile = null): string</code></td><td>Render the canvas as a string of braille characters.</td></tr>
+<tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Resize the canvas. UNIT CONTRACT (finding sugar-dashboard-186): the dimensions are PIXELS - Braille cells are 2 wide by 4 tall, so feeding innerSize() (which answers in CELLS) back in here grows the canvas 2x/4x per lap. The round-trip bridge is pixelSize().</td></tr>
+<tr><td><code>innerSize(): array</code></td><td></td></tr>
+<tr><td><code>pixelSize(): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-braille-dualsamplegraph"><code>DualSampleGraph</code> <small>final class</small></h4>
+<p>btop&#039;s history graph: two adjacent samples quantized into one cell glyph.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $width, int $height, string $family = self::FAMILY_BRAILLE, bool $invert = false, bool $noZero = false, int $maxValue = 0, int $offset = 0): self</code></td><td>Argument order follows btop&#039;s Graph constructor (max_value before offset). A positive offset with no max_value implies max_value 100, as in btop, so the stored maxValue() is the effective one.</td></tr>
+<tr><td><code>push(int|float ...$values): self</code></td><td>Append samples (oldest first); the frame scrolls left by half a cell per sample (a whole cell in the tty family).</td></tr>
+<tr><td><code>withData(int|float ...$values): self</code></td><td>Replace the whole history, like handing btop&#039;s constructor a deque.</td></tr>
+<tr><td><code>withGradient(array $stops): self</code></td><td>Color through a 101-stop ramp (Gradient101::expand()). Height 1 colors each drawn cell by max(prev, cur); taller graphs color each row by its vertical position. Named withGradient() rather than the plan&#039;s setGradient() to keep the immutable with*() convention.</td></tr>
+<tr><td><code>withoutGradient(): self</code></td><td></td></tr>
+<tr><td><code>withUnderlay(Color $inactiveFg): self</code></td><td>Show the family&#039;s graph_bg glyph, in <code>$inactiveFg</code>, wherever btop&#039;s graph is transparent. Only height-1 graphs have transparent cells (btop prints taller graphs&#039; blanks as opaque spaces), matching every btop call site, which underlays only one-row graphs.</td></tr>
+<tr><td><code>withoutUnderlay(): self</code></td><td></td></tr>
+<tr><td><code>underlayGlyph(): string</code></td><td>The family&#039;s graph_bg glyph: ⣀ braille, ▄ block, 🬭 block2, ░ tty.</td></tr>
+<tr><td><code>static underlay(string $family, int $cells, Color $inactiveFg, ?ColorProfile $profile = null): string</code></td><td>btop&#039;s standalone underlay strip, <code>Theme::c(&quot;inactive_fg&quot;) + graph_bg * n</code>, for callers that compose the overdraw themselves.</td></tr>
+<tr><td><code>render(?ColorProfile $profile = null): string</code></td><td></td></tr>
+<tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
+<tr><td><code>innerSize(): array</code></td><td></td></tr>
+<tr><td><code>width(): int</code></td><td></td></tr>
+<tr><td><code>height(): int</code></td><td></td></tr>
+<tr><td><code>family(): string</code></td><td></td></tr>
+<tr><td><code>inverted(): bool</code></td><td></td></tr>
+<tr><td><code>noZero(): bool</code></td><td></td></tr>
+<tr><td><code>maxValue(): int</code></td><td></td></tr>
+<tr><td><code>offset(): int</code></td><td></td></tr>
+<tr><td><code>samples(): array</code></td><td></td></tr>
+<tr><td><code>gradient(): ?array</code></td><td></td></tr>
+<tr><td><code>underlayColor(): ?Color</code></td><td></td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Dashboard\Plot\Canvas</h3>
+<h4 id="api-sugarcraft-dashboard-plot-canvas-canvas"><code>Canvas</code> <small>final class</small></h4>
+<p>A 2D pixel drawing canvas.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly int $widthConstraint = 40, private readonly int $heightConstraint = 20, private readonly ?Color $defaultFg = null, private readonly ?Color $defaultBg = null)</code></td><td></td></tr>
+<tr><td><code>static new(int $width = 40, int $height = 20): self</code></td><td>Create a new canvas with default settings.</td></tr>
+<tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Set the allocated dimensions for this canvas.</td></tr>
+<tr><td><code>setPixel(int $x, int $y, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Set a single pixel.</td></tr>
+<tr><td><code>pixel(int $x, int $y): ?string</code></td><td>Get a pixel character at the given coordinates.</td></tr>
+<tr><td><code>drawLine(int $x1, int $y, int $x2, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a horizontal line.</td></tr>
+<tr><td><code>drawVLine(int $x, int $y1, int $y2, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a vertical line.</td></tr>
+<tr><td><code>drawRect(int $x, int $y, int $w, int $h, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a rectangle outline.</td></tr>
+<tr><td><code>fillRect(int $x, int $y, int $w, int $h, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Fill a rectangle.</td></tr>
+<tr><td><code>drawCircle(int $cx, int $cy, int $radius, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a circle outline using the midpoint circle algorithm.</td></tr>
+<tr><td><code>fillCircle(int $cx, int $cy, int $radius, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Fill a circle.</td></tr>
+<tr><td><code>drawText(int $x, int $y, string $text, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw ASCII text at the given position.</td></tr>
+<tr><td><code>clear(): self</code></td><td>Clear the canvas.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render the canvas as a string.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>Calculate the dimensions this canvas paints.</td></tr>
+<tr><td><code>withWidth(int $width): self</code></td><td>Set a new width.</td></tr>
+<tr><td><code>withHeight(int $height): self</code></td><td>Set a new height.</td></tr>
+<tr><td><code>withDefaultFg(?Color $color): self</code></td><td>Set the default foreground color.</td></tr>
+<tr><td><code>withDefaultBg(?Color $color): self</code></td><td>Set the default background color.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-canvas-canvaspoint"><code>CanvasPoint</code> <small>final readonly class</small></h4>
+<p>Point in 2D space.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public int $x, public int $y)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-canvas-drawingops"><code>DrawingOps</code> <small>final class</small></h4>
+<p>Drawing operations helper class with static methods for common drawing operations.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static drawHLine(int $x1, int $y, int $x2, string $char, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Draw a horizontal line.</td></tr>
+<tr><td><code>static drawVLine(int $x, int $y1, int $y2, string $char, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Draw a vertical line.</td></tr>
+<tr><td><code>static drawRect(int $x, int $y, int $w, int $h, string $char, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Draw a rectangle outline.</td></tr>
+<tr><td><code>static fillRect(int $x, int $y, int $w, int $h, string $char, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Fill a rectangle.</td></tr>
+<tr><td><code>static drawCircle(int $cx, int $cy, int $radius, string $char, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Draw a circle outline using the midpoint circle algorithm.</td></tr>
+<tr><td><code>static fillCircle(int $cx, int $cy, int $radius, string $char, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Fill a circle.</td></tr>
+<tr><td><code>static drawText(int $x, int $y, string $text, ?Color $fg, ?Color $bg, Canvas $canvas, int $widthConstraint, int $heightConstraint): Canvas</code></td><td>Draw ASCII text at the given position.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Dashboard\Plot\Chart</h3>
+<h4 id="api-sugarcraft-dashboard-plot-chart-areapoint"><code>AreaPoint</code> <small>final readonly class</small></h4>
+<p>Rematerialized per P4-era fusion reversal (owner ruling halt-4 2026-12-10): was a class_alias shim to SugarCraft\Charts\Plot\Chart\AreaPoint, now a real Dashboard type mirroring the current canonical implementation, behavior-identical.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public string $label, public float $value, public ?float $y0 = null)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-bubblepoint"><code>BubblePoint</code> <small>final class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $label, public readonly float $x, public readonly float $y, public readonly float $size, public readonly ?Color $color = null, public readonly ?string $category = null)</code></td><td></td></tr>
+<tr><td><code>withColor(?Color $color): self</code></td><td>Create a copy with a different color.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-candlestick"><code>Candlestick</code> <small>final class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $label, public readonly float $open, public readonly float $high, public readonly float $low, public readonly float $close, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>static bullish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
+<tr><td><code>static bearish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
+<tr><td><code>isBullish(): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-chartdatapoint"><code>ChartDataPoint</code> <small>final readonly class</small></h4>
+<p>Data point for charts.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public string $label, public float $value)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-chartrendercontext"><code>ChartRenderContext</code> <small>final class</small></h4>
+<p>Render context for diff-based chart rendering.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public ?Buffer $previousFrame = null, public ?int $prevWidth = null, public ?int $prevHeight = null)</code></td><td></td></tr>
+<tr><td><code>static fresh(): self</code></td><td>Create a fresh context (no previous frame).</td></tr>
+<tr><td><code>withNext(Buffer $frame, int $width, int $height): self</code></td><td>Create a new context with updated values after render.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-funnelstage"><code>FunnelStage</code> <small>final readonly class</small></h4>
+<p>A stage in a funnel chart.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public string $label, public float $value, public ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>withColor(?Color $color): self</code></td><td>Create a copy with a different color.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-ohlcpoint"><code>OHLCPoint</code> <small>final readonly class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public string $label, public float $open, public float $high, public float $low, public float $close, public ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>static bullish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
+<tr><td><code>static bearish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
+<tr><td><code>isBullish(): bool</code></td><td></td></tr>
+<tr><td><code>range(): float</code></td><td></td></tr>
+<tr><td><code>bodySize(): float</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-partitionsegment"><code>PartitionSegment</code> <small>final class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $id, public readonly string $label, public readonly float $value, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>withChildren(array $children): self</code></td><td></td></tr>
+<tr><td><code>withColor(?Color $color): self</code></td><td></td></tr>
+<tr><td><code>totalValue(): float</code></td><td></td></tr>
+<tr><td><code>depth(): int</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-sparkarea"><code>SparkArea</code> <small>final class</small></h4>
+<p>A spark area chart - minimal area chart for inline use.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly array $values, private readonly int $chartHeight = 3, private readonly ?Color $color = null, private readonly bool $showMinMax = false, private readonly bool $gradient = true)</code></td><td></td></tr>
+<tr><td><code>static new(array $values): self</code></td><td>Create a new spark area.</td></tr>
+<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this spark area.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this spark area.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render the spark area.</td></tr>
+<tr><td><code>withHeight(int $height): self</code></td><td>Set the chart height.</td></tr>
+<tr><td><code>withColor(?Color $color): self</code></td><td>Set the color.</td></tr>
+<tr><td><code>withShowMinMax(bool $show): self</code></td><td>Show min/max markers.</td></tr>
+<tr><td><code>withGradient(bool $gradient): self</code></td><td>Enable gradient fill.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-sparkline"><code>Sparkline</code> <small>final class</small></h4>
+<p>An inline sparkline chart component using 8-block Unicode scaling.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private int $widthConstraint = 40, private int $height = 1, private bool $showDataPoints = false, private bool $fill = false, private bool $dimEdge = false)</code></td><td></td></tr>
+<tr><td><code>static new(int $width = 40): self</code></td><td>Create a new sparkline with default styling.</td></tr>
+<tr><td><code>push(float $value): self</code></td><td>Push a value onto the sparkline buffer.</td></tr>
+<tr><td><code>pushAll(array $values): self</code></td><td>Push multiple values onto the sparkline buffer.</td></tr>
+<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this sparkline.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render the sparkline as a string.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this sparkline.</td></tr>
+<tr><td><code>withWidth(int $width): self</code></td><td>Set the width constraint.</td></tr>
+<tr><td><code>withHeight(int $height): self</code></td><td>Set the height.</td></tr>
+<tr><td><code>withDataPoints(bool $show): self</code></td><td>Show or hide data point markers.</td></tr>
+<tr><td><code>withFill(bool $fill): self</code></td><td>Enable or disable area fill.</td></tr>
+<tr><td><code>withDimEdge(bool $dim): self</code></td><td>Enable or disable dim-edge padding.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-sparklinearea"><code>SparklineArea</code> <small>final class</small></h4>
+<p>An area-style sparkline chart component.</p>
+<p>Not listed: the methods of <code>SugarCraft\Dashboard\Plot\Chart\SparklineScaling</code>, a trait declared outside src/.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(array $data = [], private readonly ?int $widthConstraint = null, private readonly int $height = 3, private readonly bool $showLine = true, private readonly bool $showFill = true, private readonly ?Color $lineColor = null, private readonly ?Color $fillColor = null, private readonly ?Color $maxColor = null, private readonly ?Color $minColor = null)</code></td><td></td></tr>
+<tr><td><code>static new(array $data = []): self</code></td><td>Create a new area sparkline with default styling.</td></tr>
+<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this sparkline.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render the area sparkline as a string.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this sparkline.</td></tr>
+<tr><td><code>withData(array $data): self</code></td><td>Set the data points.</td></tr>
+<tr><td><code>withWidth(int $width): self</code></td><td>Set the width constraint.</td></tr>
+<tr><td><code>withHeight(int $height): self</code></td><td>Set the height.</td></tr>
+<tr><td><code>withShowLine(bool $show): self</code></td><td>Show or hide the line.</td></tr>
+<tr><td><code>withShowFill(bool $show): self</code></td><td>Show or hide the fill.</td></tr>
+<tr><td><code>withLineColor(?Color $color): self</code></td><td>Set the line color.</td></tr>
+<tr><td><code>withFillColor(?Color $color): self</code></td><td>Set the fill color.</td></tr>
+<tr><td><code>withMaxColor(?Color $color): self</code></td><td>Set the maximum value color.</td></tr>
+<tr><td><code>withMinColor(?Color $color): self</code></td><td>Set the minimum value color.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-sparklinebar"><code>SparklineBar</code> <small>final class</small></h4>
+<p>A bar-style sparkline chart component.</p>
+<p>Not listed: the methods of <code>SugarCraft\Dashboard\Plot\Chart\SparklineScaling</code>, a trait declared outside src/.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(array $data = [], private readonly ?int $widthConstraint = null, private readonly int $height = 8, private readonly bool $showValues = false, private readonly ?Color $color = null, private readonly ?Color $maxColor = null, private readonly ?Color $minColor = null, private readonly bool $showBarGaps = true, private readonly string $separator = &#039; &#039;)</code></td><td></td></tr>
+<tr><td><code>static new(array $data = []): self</code></td><td>Create a new bar sparkline with default styling.</td></tr>
+<tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this sparkline.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render the bar sparkline as a string.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this sparkline.</td></tr>
+<tr><td><code>withData(array $data): self</code></td><td>Set the data points.</td></tr>
+<tr><td><code>withWidth(int $width): self</code></td><td>Set the width constraint.</td></tr>
+<tr><td><code>withHeight(int $height): self</code></td><td>Set the height.</td></tr>
+<tr><td><code>withShowValues(bool $show): self</code></td><td>Show or hide numeric values below bars.</td></tr>
+<tr><td><code>withColor(?Color $color): self</code></td><td>Set the main color.</td></tr>
+<tr><td><code>withMaxColor(?Color $color): self</code></td><td>Set the maximum value color.</td></tr>
+<tr><td><code>withMinColor(?Color $color): self</code></td><td>Set the minimum value color.</td></tr>
+<tr><td><code>withBarGaps(bool $show): self</code></td><td>Show or hide gaps between bars.</td></tr>
+<tr><td><code>withSeparator(string $separator): self</code></td><td>Set the separator between bars.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-chart-waterfallitem"><code>WaterfallItem</code> <small>final class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $label, public readonly float $value, public readonly WaterfallBarType $type = WaterfallBarType::Positive, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>static positive(string $label, float $value): self</code></td><td></td></tr>
+<tr><td><code>static negative(string $label, float $value): self</code></td><td></td></tr>
+<tr><td><code>static total(string $label, float $value): self</code></td><td></td></tr>
+<tr><td><code>static subtotal(string $label, float $value): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Dashboard\Plot\ProcRow</h3>
+<h4 id="api-sugarcraft-dashboard-plot-procrow-proccolumns"><code>ProcColumns</code> <small>final class</small></h4>
+<p>Column widths of a btop process row:</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $prog, int $cmd, int $threads, int $user, bool $cpuGraphs = true): self</code></td><td></td></tr>
+<tr><td><code>static btop(int $boxWidth, bool $cpuGraphs = true): self</code></td><td>btop&#039;s widths for a proc box <code>$boxWidth</code> cells wide (borders included). The rows then fill <code>$boxWidth - 2</code> cells, except below 56 columns where btop&#039;s own arithmetic leaves one cell unwritten — the composer pads that slack.</td></tr>
+<tr><td><code>width(): int</code></td><td>Cells one row occupies, separators included.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-procrow-procgraphtracker"><code>ProcGraphTracker</code> <small>final class</small></h4>
+<p>Per-pid lifecycle of the 5×1 cpu mini-graphs in a process list.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $width = ProcColumns::GRAPH, string $family = DualSampleGraph::FAMILY_BRAILLE): self</code></td><td></td></tr>
+<tr><td><code>static sample(float $cpu): int</code></td><td>btop&#039;s sample law for the mini-graph: anything in [0.1, 5) is lifted to 5 so a barely-busy process still shows the lowest band (band 1 starts at 5 on a one-row graph); everything else is <code>round(cpu)</code>.</td></tr>
+<tr><td><code>observe(int $pid, float $cpu): self</code></td><td>Record one fresh cpu reading for a drawn row.</td></tr>
+<tr><td><code>retain(iterable $livePids): self</code></td><td>Keep only the listed pids (btop&#039;s periodic dead-process sweep).</td></tr>
+<tr><td><code>has(int $pid): bool</code></td><td></td></tr>
+<tr><td><code>graph(int $pid): ?DualSampleGraph</code></td><td></td></tr>
+<tr><td><code>idleCount(int $pid): ?int</code></td><td>Consecutive idle samples so far, or null when the pid has no graph.</td></tr>
+<tr><td><code>pids(): array</code></td><td></td></tr>
+<tr><td><code>count(): int</code></td><td></td></tr>
+<tr><td><code>width(): int</code></td><td></td></tr>
+<tr><td><code>family(): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-procrow-procrow"><code>ProcRow</code> <small>final class</small></h4>
+<p>One process as the proc-list row composer sees it — only the fields btop&#039;s normal (non-tree) row prints or colors by.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $pid, string $name, string $cmd = &#039;&#039;, int $threads = 1, string $user = &#039;&#039;, float $cpu = 0.0, float $memPercent = 0.0, ?string $memLabel = null): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-procrow-procrowcomposer"><code>ProcRowComposer</code> <small>final class</small></h4>
+<p>Composes one btop process-list row (normal, non-tree view):</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(int $width): self</code></td><td></td></tr>
+<tr><td><code>withWidth(int $width, bool $cpuGraphs = true): self</code></td><td>Re-derive btop&#039;s widths for a new inner width.</td></tr>
+<tr><td><code>withColumns(ProcColumns $columns): self</code></td><td>Caller-owned layout; slack right of the cpu column is padded.</td></tr>
+<tr><td><code>withPalette(ProcRowPalette $palette): self</code></td><td></td></tr>
+<tr><td><code>withProcColors(bool $on): self</code></td><td>btop <code>proc_colors</code>: value-colored cpu/name, mem and threads.</td></tr>
+<tr><td><code>withProcGradient(bool $on): self</code></td><td>btop <code>proc_gradient</code>: distance fade of text and metric colors.</td></tr>
+<tr><td><code>withFamily(string $family): self</code></td><td>Graph family whose graph_bg glyph underlays rows without a graph (a row with a graph uses that graph&#039;s own family).</td></tr>
+<tr><td><code>width(): int</code></td><td></td></tr>
+<tr><td><code>columns(): ProcColumns</code></td><td></td></tr>
+<tr><td><code>palette(): ProcRowPalette</code></td><td></td></tr>
+<tr><td><code>procColors(): bool</code></td><td></td></tr>
+<tr><td><code>procGradient(): bool</code></td><td></td></tr>
+<tr><td><code>family(): string</code></td><td></td></tr>
+<tr><td><code>row(ProcRow $proc, int $row, int $selected, int $selectMax, ?DualSampleGraph $graph = null, bool $followed = false, ?ColorProfile $profile = null): string</code></td><td>Render one row.</td></tr>
+<tr><td><code>static cpuLabel(float $cpu): string</code></td><td>btop&#039;s cpu% text before right-justifying: <code>{:.2f}</code> cut to 3 chars below 10 and in [100, 1000) (&quot;5.6&quot;, &quot;100&quot;), kept whole in between (&quot;12.34&quot;, which the 4-wide column then cuts to &quot;12.3&quot;), and above 10 000 scaled to thousands with a &quot;k&quot; (&quot;12k&quot;). The cut is a truncation, not a rounding, as btop&#039;s string resize is.</td></tr>
+<tr><td><code>static memLabel(float $percent): string</code></td><td>btop&#039;s mem% text: &quot;0%&quot; under 0.01, else <code>{:.1f}</code> cut to 3 chars, trailing &quot;.&quot; dropped.</td></tr>
+<tr><td><code>static threadsLabel(int $threads): string</code></td><td>btop shortens five-digit thread counts to thousands: 12345 → &quot;12K&quot;.</td></tr>
+<tr><td><code>static userLabel(string $user, int $width): string</code></td><td>btop marks a cut user name with a trailing &quot;+&quot; inside the column.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-plot-procrow-procrowpalette"><code>ProcRowPalette</code> <small>final class</small></h4>
+<p>The theme slots a process row reads: three flat colors for text and underlay, two highlight pairs (selected / followed), and the three 101-entry ramps of the distance fade.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(Color $mainFg, Color $inactiveFg, array $processStops, Color $selectedBg, Color $selectedFg, ?Color $followedBg = null, ?Color $followedFg = null): self</code></td><td></td></tr>
+<tr><td><code>static btop(): self</code></td><td>btop&#039;s built-in Default theme.</td></tr>
+<tr><td><code>withRamps(array $proc, array $procColor, array $process): self</code></td><td>Replace the three ramps with pre-expanded ones.</td></tr>
+<tr><td><code>withSelected(Color $bg, Color $fg): self</code></td><td></td></tr>
+<tr><td><code>withFollowed(Color $bg, Color $fg): self</code></td><td></td></tr>
 </tbody>
 </table>
 <h3>SugarCraft\Dashboard\Plugin</h3>
