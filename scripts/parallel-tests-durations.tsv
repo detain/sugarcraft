@@ -1110,6 +1110,7 @@ candy-code/tests/App/DockGeometryPlumbingTest.php	0.065	7
 candy-code/tests/Tui/MediaForm/MediaFormNarrowTest.php	0.065	4
 candy-code/tests/Chat/VoicePushToTalkTest.php	0.065	11
 candy-code/tests/Providers/AnthropicServerWebSearchTest.php	0.065	10
+candy-code/tests/Session/HousekeepingTest.php	0.065	9
 candy-code/tests/Commands/CommandsTableTakesColumnDriftTest.php	0.064	3
 candy-code/tests/Tools/BuiltIn/PlanExitToolTest.php	0.064	17
 candy-code/tests/Skills/CompiledPatternCacheBoundTest.php	0.064	6
