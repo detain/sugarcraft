@@ -39,6 +39,7 @@ return [
     'simulator.batch_member_not_closure' => '{class} carries a non-closure member ({type}); batch members must be Closures here, exactly as production scheduleCmd() types them',
     'simulator.tick_delay_invalid' => 'A scheduled tick needs a finite non-negative delay to place it on the virtual clock; got {seconds}',
     'simulator.tick_overflow' => 'Tick drain exceeded {max} fired ticks — a tick whose produced message re-arms a tick forever never reaches a sent message',
+    'simulator.frame_cap_invalid' => 'Frame cap must be at least 1; got {max}.',
 
     'clock.start_invalid' => 'VirtualClock::new() needs a finite start instant, got: {seconds}',
     'clock.advance_invalid' => 'Virtual time movement needs a finite non-negative number of seconds, got: {seconds}',

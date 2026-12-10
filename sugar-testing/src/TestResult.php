@@ -14,7 +14,8 @@ use SugarCraft\Core\Model;
  * emitted commands, the accumulated output stream, and how many queued
  * messages were dropped because a QuitMsg/InterruptMsg ended the drain
  * early — so a test can pin "the quit actually stopped things" instead of
- * trusting an empty-looking run.
+ * trusting an empty-looking run. Frame evictions from a capped run are
+ * counted the same way (droppedFrames), never silently lost.
  *
  * Upstream-antecedented (charmbracelet/teatest TestResult) but first-party
  * hardened — see docs/MATCHUPS.md.
@@ -34,6 +35,10 @@ final readonly class TestResult
      * @param int            $droppedAfterStop Messages skipped because the drain hit
      *                                         a QuitMsg/InterruptMsg (parity with
      *                                         Program stopping its loop)
+     * @param int            $droppedFrames    Frames evicted by ProgramSimulator::withFrameCap() —
+     *                                         the newest N survive, every eviction
+     *                                         counted here; 0 when uncapped or nothing
+     *                                         was evicted
      */
     public function __construct(
         public Model $model,
@@ -42,6 +47,7 @@ final readonly class TestResult
         public string $output,
         public array $frames = [],
         public int $droppedAfterStop = 0,
+        public int $droppedFrames = 0,
     ) {}
 
     /**

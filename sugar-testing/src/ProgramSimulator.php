@@ -160,6 +160,12 @@ final class ProgramSimulator
     /** When false, run() keeps only output bytes — no per-frame view() list. */
     private bool $captureFrames = true;
 
+    /** Cap on TestResult::$frames (null = uncapped, every frame kept); armed via withFrameCap(). */
+    private ?int $frameCap = null;
+
+    /** Frames evicted by the cap on the current run — counted, never silently lost. Reset per run(). */
+    private int $droppedFrames = 0;
+
     /**
      * When true, executes cmds and threads their returned messages through
      * update(). When false, captures cmds but does NOT execute them (safe
@@ -356,6 +362,41 @@ final class ProgramSimulator
     }
 
     /**
+     * Bound the frame list: keep at most the newest {maxFrames} rendered frames,
+     * counted into TestResult::$droppedFrames as older ones are evicted.
+     *
+     * Unarmed (the default) every frame is kept — byte-identical to pre-cap runs.
+     * This is the middle ground between captureFrames(true) holding the whole
+     * history and captureFrames(false) holding none: a long soak can assert on
+     * the last handful of frames without the array growing without bound, the
+     * same bounded-accumulation law the graphics decoders enforce (see
+     * DecodeLimits) and the reason droppedAfterStop counts rather than lets
+     * messages vanish silently. Eviction keeps the NEWEST N because debugging
+     * a soak reads the tail of a run, never its head.
+     *
+     * Evictions are counted, never silent: every frame dropped by the cap
+     * raises droppedFrames on the result, so a pin that expects N frames and
+     * silently receives the wrong ones stays red.
+     *
+     * @param int $maxFrames Frames retained after each append (>= 1).
+     * @throws RuntimeException If the cap is below 1.
+     * @return self
+     */
+    public function withFrameCap(int $maxFrames): self
+    {
+        $this->assertConfigureBeforeSend();
+
+        if ($maxFrames < 1) {
+            throw new RuntimeException(Lang::t('simulator.frame_cap_invalid', ['max' => $maxFrames]));
+        }
+
+        $sim = clone $this;
+        $sim->frameCap = $maxFrames;
+
+        return $sim;
+    }
+
+    /**
      * Arm a {@see VirtualClock} so {@see TickRequest} delays are simulated
      * instead of fired immediately.
      *
@@ -456,7 +497,9 @@ final class ProgramSimulator
      * Memory shape: a run retains every view() frame AND the concatenated
      * output bytes — worst case roughly twice the rendered bytes on a
      * full-screen soak; {@see withFrameCapture()} trades the frame list
-     * away and keeps only the output.
+     * away and keeps only the output, while {@see withFrameCap()} is the
+     * bounded middle: the newest N frames, every eviction counted into
+     * TestResult::$droppedFrames.
      *
      * @return TestResult
      */
@@ -469,6 +512,7 @@ final class ProgramSimulator
         $this->scheduledTicks = [];
         $this->tickSeq        = 0;
         $this->ticksFired     = 0;
+        $this->droppedFrames  = 0;
         $frames             = [];
 
         // We use a simplified approach: just call init/update/view directly.
@@ -516,9 +560,7 @@ final class ProgramSimulator
         if ($model instanceof Model) {
             $finalViewResult = $model->view();
             $finalView = is_string($finalViewResult) ? $finalViewResult : '';
-            if ($this->captureFrames) {
-                $frames[] = $finalView;
-            }
+            $this->recordFrame($frames, $finalView);
         }
 
         return new TestResult(
@@ -528,6 +570,7 @@ final class ProgramSimulator
             output: $this->outputBytes,
             frames: $frames,
             droppedAfterStop: $this->dropped,
+            droppedFrames: $this->droppedFrames,
         );
     }
 
@@ -741,9 +784,7 @@ final class ProgramSimulator
             $viewOutput = $model->view();
             if (is_string($viewOutput)) {
                 $this->outputBytes .= $viewOutput;
-                if ($this->captureFrames) {
-                    $frames[] = $viewOutput;
-                }
+                $this->recordFrame($frames, $viewOutput);
             }
 
             $producedMsg = $this->runCmd($cmd);
@@ -753,6 +794,32 @@ final class ProgramSimulator
         }
 
         return $model;
+    }
+
+    /**
+     * Sole frame recorder: every append to TestResult::$frames routes here,
+     * so capture (all-or-nothing) and cap (newest N) compose in one place.
+     *
+     * With a cap armed, the oldest overflow frames are spliced off the front
+     * and counted into droppedFrames — eviction is observable, never a silent
+     * loss (the droppedAfterStop discipline, applied to frames). The raw
+     * output bytes stay complete regardless: the cap bounds only the frame
+     * list, so output-based pins are untouched by arming it.
+     */
+    private function recordFrame(array &$frames, string $view): void
+    {
+        if (!$this->captureFrames) {
+            return;
+        }
+
+        $frames[] = $view;
+
+        $cap = $this->frameCap;
+        if ($cap !== null && count($frames) > $cap) {
+            $evicted = count($frames) - $cap;
+            array_splice($frames, 0, $evicted);
+            $this->droppedFrames += $evicted;
+        }
     }
 
     /**

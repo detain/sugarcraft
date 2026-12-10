@@ -31,8 +31,9 @@ decoding.
   traversal *and* symlink jail keeps the walk inside the `<base>/fixtures`
   subtree; the fixtures root itself is the sanctioned container)
 - **`TestResult`** — what `run()` returns: final model, last view, captured cmds,
-  raw output, per-turn `frames` (droppable via `withFrameCapture(false)` for
-  memory-bound soaks), and `droppedAfterStop`
+  raw output, per-turn `frames` (droppable via `withFrameCapture(false)`, or
+  bounded to the newest N via `withFrameCap()` for memory-bound soaks), and the
+  drop counters `droppedAfterStop` / `droppedFrames`
 - **`Graphics\`** — inline-image stream assertions headlined by
   `GraphicsAssertions::assertRendersTo()`, over `KittyStream`, `KittyImage`,
   `Iterm2Stream`, `SixelStream`, `PixelGrid`, `Mode`, `DecodeLimits`, and
@@ -211,6 +212,12 @@ latest pending dueAt; pass a fresh clock per `run()` for a byte-reproducible
 timeline. `VirtualClock` members: `::new(float $startSeconds = 0.0)`, `now()`,
 `advance(float $seconds)`, `advanceTo(float $instant)` — backward and
 non-finite movements throw by name.
+
+**Bounded frames (opt-in).** `->withFrameCap($n)` keeps only the newest `$n`
+entries in `$result->frames`; every eviction is counted into
+`$result->droppedFrames` instead of vanishing silently, and the raw output
+bytes stay complete regardless. Use it for soak-style runs where the tail is
+what matters — with no cap armed, every frame is kept exactly as before.
 
 ### Simulation subset
 
@@ -480,12 +487,16 @@ golden is refused outright — a fixture path must be a fixture.
 - `->cmds` — every captured command closure, in dispatch order
 - `->output` — concatenated `view()` output across the run plus `RawMsg`/`PrintMsg`
   side-channel writes
-- `->frames` — every frame the run produced, in order: the `view()` after the init-trio
+- `->frames` — the frames the run produced, in order: the `view()` after the init-trio
   updates, after each delivered message's update leg, and the final render — for
-  animation/progression assertions
+  animation/progression assertions. With `->withFrameCap($n)` armed this holds the
+  newest `$n` frames only; evictions are counted in `->droppedFrames`
 - `->droppedAfterStop` — messages left in the queue when a `QuitMsg`/`InterruptMsg`
   halted the drain (0 in a healthy run; a surprise non-zero means your script
   over-sent)
+- `->droppedFrames` — frames evicted by `->withFrameCap()` (0 when the cap is unarmed
+  or nothing overflowed; a non-zero count means the frame list is the recent tail,
+  not the whole run)
 
 Verbs: `assertCmdCount(int)`, `assertCmdContains(callable $filter, ?string $message)`
 (failure names the captured-cmd count, since "matched none of 0" is the usual story),
