@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Mail\Tui;
 
 use SugarCraft\Core\Cmd;
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
@@ -33,6 +34,8 @@ use SugarCraft\Mail\Lang;
  */
 final class ComposeModel implements Model
 {
+    use Mutable;
+
     /** Fields edited as multi-line text (Enter inserts a newline, Up/Down move the caret). */
     private const MULTILINE = ['body', 'html'];
 
@@ -295,20 +298,7 @@ final class ComposeModel implements Model
     /** @param array<string, mixed> $o */
     private function with(array $o): self
     {
-        return new self(
-            $this->send,
-            $this->render,
-            $o['fields'] ?? $this->fields,
-            $o['focus'] ?? $this->focus,
-            $o['mode'] ?? $this->mode,
-            $o['status'] ?? $this->status,
-            $o['statusIsError'] ?? $this->statusIsError,
-            $o['preview'] ?? $this->preview,
-            $o['dirty'] ?? $this->dirty,
-            $o['quitArmed'] ?? $this->quitArmed,
-            $o['cols'] ?? $this->cols,
-            $o['rows'] ?? $this->rows,
-        );
+        return $this->mutate($o);
     }
 
     public function view(): string
