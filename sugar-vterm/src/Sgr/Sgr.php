@@ -341,6 +341,9 @@ final readonly class Sgr
      * DEFAULT null keeps the indexed256 path byte-identical for every
      * existing consumer; malformed index slots still ignore the whole
      * form regardless of the table.
+     *
+     * @param list<int> $params
+     * @param list<bool>|null $subparams
      */
     public static function applyParams(
         array $params,
@@ -528,10 +531,12 @@ final readonly class Sgr
      * carries one; the whole group is consumed either way.
      *
      * @param list<int> $params
-     * @param list<bool>|null $subparams
+     * @param list<bool> $subparams non-null by contract: every call site
+     *                               arrives through the $colon guard, which
+     *                               requires the continuation flags to exist.
      * @return array{0: Sgr, 1: int}
      */
-    private static function consumeUnderlineColour(int $i, array $params, Sgr $sgr, ?array $subparams): array
+    private static function consumeUnderlineColour(int $i, array $params, Sgr $sgr, array $subparams): array
     {
         $end = self::colonGroupEnd($i, $params, $subparams);
         $group = array_slice($params, $i, $end - $i + 1);
