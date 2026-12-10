@@ -1726,9 +1726,9 @@ final class RenderCommandTest extends TestCase
             'the watch door is opened for local files only — a URL argument is never remote-armed'
         );
         $this->assertMatchesRegularExpression(
-            '/if \(\$isLocal\) \{\s*\$model = self::armPagerWatch\(\$model, \$fileArg, \$renderer\);/',
+            '/if \(\$isLocal\) \{\s*\$model = self::armPagerWatch\(\$model, \$fileArg, \$renderer,\s*\$input->getOption\(\'adaptive-watch\'\) === true\);/',
             $body,
-            'the pager branch must arm the watch behind the local-file gate'
+            'the pager branch must arm the watch behind the local-file gate, flag threaded'
         );
         $this->assertMatchesRegularExpression(
             '/self::buildPagerModel\([^)]*\$isLocal \? basename\(\$fileArg\) : [\'"]{2}[^)]*\);/',
@@ -2263,5 +2263,39 @@ final class RenderCommandTest extends TestCase
         self::assertSame(0, $rc);
         self::assertStringStartsWith("---\ntitle: My Doc\ntags: [a, b]\n---\n", $out);
         self::assertStringContainsString('Head', $out);
+    }
+
+    public function testAdaptiveWatchFlagIsDefinedAndArmsThePollingWatcherSurface(): void
+    {
+        $definition = (new RenderCommand())->getDefinition();
+        $this->assertTrue($definition->hasOption('adaptive-watch'));
+        $option = $definition->getOption('adaptive-watch');
+        $this->assertFalse($option->isValueRequired(), 'a mode flip, not a value knob');
+        $this->assertFalse($option->getDefault());
+
+        $arm = (new \ReflectionMethod(RenderCommand::class, 'armPagerWatch'))->getClosure();
+        $this->assertNotNull($arm);
+        $renderer = new Renderer();
+        $path = (string) tempnam(sys_get_temp_dir(), 'mdview-p9d-arm-');
+        try {
+            $fixed = $arm(MdViewModel::fromContent('x', 40, 5), $path, $renderer, false);
+            $this->assertTrue($fixed->isWatching());
+            $this->assertFalse($fixed->isAdaptiveWatch(), 'the flag-off call keeps the fixed 0.5 s pump (BC)');
+
+            $adaptive = $arm(MdViewModel::fromContent('x', 40, 5), $path, $renderer, true);
+            $this->assertTrue($adaptive->isAdaptiveWatch());
+            $this->assertSame(1.0, $adaptive->watchDelaySeconds(), 'the CLI arm rides the primitive defaults (1 s floor)');
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function testAdaptiveWatchFlagIsConsultedOnceWhereTheWatchArms(): void
+    {
+        $src = (string) file_get_contents(__DIR__ . '/../src/RenderCommand.php');
+        $this->assertSame(1, substr_count($src, "getOption('adaptive-watch')"));
+        $this->assertStringContainsString('self::armPagerWatch($model, $fileArg, $renderer, ', $src, 'the execute() call threads the flag');
     }
 }

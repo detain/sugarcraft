@@ -123,6 +123,7 @@ final class RenderCommand extends Command
             ->addOption('width',         'w',  InputOption::VALUE_REQUIRED, 'Wrap text at this column count (1-9999). 0 = no wrap: longer lines are truncated by the pager, not wrapped. Omitted = auto: stdout wraps at the terminal width minus two (capped at 80), the pager wraps at the live width and reflows on resize.', null)
             ->addOption('no-hyperlinks', null, InputOption::VALUE_NONE,    'Disable OSC 8 hyperlinks; render links as text + (url) instead.')
             ->addOption('show-front-matter', null, InputOption::VALUE_NONE, 'Print the leading YAML front-matter block (--- fenced) verbatim before the rendered document; it is stripped from rendering either way.')
+            ->addOption('adaptive-watch', null, InputOption::VALUE_NONE, 'Auto-reload in the pager on a bounded backoff cadence (SugarCraft\\Async\\PollingWatcher): sweeps start at one second, double while the file stays quiet up to a sixty-second ceiling, and reset the moment it changes. Needs a file argument in pager mode; the fixed half-second pump is the default.')
             ->setHelp(<<<'TXT'
                 Pager keys (-p / --pager):
                   j / Down, k / Up        scroll one line
@@ -285,7 +286,7 @@ final class RenderCommand extends Command
             $model = $model->withKeymap($config->keymap);
         }
         if ($isLocal) {
-            $model = self::armPagerWatch($model, $fileArg, $renderer);
+            $model = self::armPagerWatch($model, $fileArg, $renderer, $input->getOption('adaptive-watch') === true);
         }
         $program = new Program($model, new ProgramOptions(
             useAltScreen:    true,
@@ -905,10 +906,17 @@ final class RenderCommand extends Command
     /**
      * Arm the pager's file-watch pump. The reload closure re-renders fresh
      * Markdown with the live {@see Renderer}, so a save while paging shows
-     * the updated document with identical styling.
+     * the updated document with identical styling. The $adaptive flag is
+     * the --adaptive-watch mode flip: the fixed 0.5 s tuple pump (false,
+     * the byte-stable default) or the adaptive arm consuming the bounded
+     * PollingWatcher backoff from sugar-async (true, D25 consumption).
      */
-    private static function armPagerWatch(MdViewModel $model, string $path, Renderer $renderer): MdViewModel
+    private static function armPagerWatch(MdViewModel $model, string $path, Renderer $renderer, bool $adaptive = false): MdViewModel
     {
-        return $model->withWatch($path, static fn(string $markdown): string => $renderer->render($markdown));
+        $reRender = static fn(string $markdown): string => $renderer->render($markdown);
+
+        return $adaptive
+            ? $model->withPollingWatch($path, $reRender)
+            : $model->withWatch($path, $reRender);
     }
 }
