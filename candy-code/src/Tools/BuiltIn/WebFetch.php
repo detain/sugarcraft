@@ -127,7 +127,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     private \Closure $isBlockedAddress;
 
     /**
- * The user's configured rules' veto on a REDIRECT target (SEC-3).
+     * The user's configured rules' veto on a REDIRECT target.
      *
      * @var \Closure(string): ?string
      */
@@ -146,7 +146,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
      * @param int                                   $timeoutSeconds   per-read socket timeout ({@see READ_TIMEOUT_SECONDS})
      * @param int                                   $maxWireBytes     the memory bound on a body ({@see MAX_WIRE_BYTES})
      * @param (callable(string): ?string)|null      $redirectRulePolicy the veto consulted on every REDIRECT
- * target (SEC-3): a refusal message, or null
+     *                                                               target: a refusal message, or null
      *                                                               to follow the hop; defaults to
      *                                                               {@see configuredRedirectRefusal()}
      */
@@ -343,7 +343,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
             }
 
             if ($redirected) {
- //: the user's rules must judge every
+                // The user's rules must judge every
                 // hop, not only the URL the model typed. An
                 // `Allow WebFetch(domain:a.example)` used to be an Allow for
                 // whatever host a.example's 302 chose; only the SSRF address
@@ -746,7 +746,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     }
 
     /**
- * The user's own configured rules' veto on a redirect target (SEC-3),
+     * The user's own configured rules' veto on a redirect target,
      * read live through the same launch-time config layers every other
      * surface consults ({@see Bootstrap::readUserConfig()},
      * {@see Bootstrap::permissionRules()}).

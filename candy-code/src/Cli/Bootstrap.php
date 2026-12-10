@@ -8419,7 +8419,7 @@ public static function useMaxCost(?string $maxCost): void
     public const NARROWED_GRANT_PAIR_PATTERN = LaunchNotices::NARROWED_GRANT_PAIR_PATTERN;
 
     /**
-     * Seed the transcript with the narrowed-grant report stderr gets
+     * Seed the transcript with the narrowed-grant report: stderr gets
      * every warning whole and once (the complete record), the transcript gets
      * at most two aggregate rows (the token-budgeted summary).
      *
@@ -8526,7 +8526,7 @@ public static function useMaxCost(?string $maxCost): void
     public const MCP_DISABLED = 'disabled';
 
     /**
-     * — the opt-out hatch. Env var that forces the MCP decision to
+     * The opt-out hatch. Env var that forces the MCP decision to
      * `MCP_DISABLED` regardless of what the project root holds.
      *
      * WHY AN ENV VAR AND NOT A SETTING: the consumers that need it most are
@@ -8559,7 +8559,7 @@ public static function useMaxCost(?string $maxCost): void
      */
     public const MCP_USER_CONFIG_FILENAME = 'mcp.json';
 
-    /** The settings key {@see mcpDisabled()} reads.  */
+    /** The settings key {@see mcpDisabled()} reads. */
     public const MCP_ENABLED_SETTING = 'mcp.enabled';
 
     /**
@@ -11002,7 +11002,7 @@ public static function useMaxCost(?string $maxCost): void
         return $value;
     }
 
-    /** The settings key {@see maxCostUsd()} falls back to.  */
+    /** The settings key {@see maxCostUsd()} falls back to. */
     public const MAX_COST_SETTING = 'maxCostUsd';
 
     /**

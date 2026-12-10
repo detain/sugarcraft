@@ -405,7 +405,7 @@ final readonly class Usage
     /**
      * The prompt-side total, the identity the cache-bucket split exists to make
      * computable: `promptTokens = cacheRead + cacheCreation + input`
-     * (backlog ; prompt_expand.md §9.14).
+     * (prompt_expand.md §9.14).
      *
      * TWO DELIBERATE OMISSIONS, each pinned by a test so the next reader
      * does not "fix" them.

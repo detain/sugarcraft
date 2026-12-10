@@ -764,7 +764,7 @@ final class CommandLoader
         // a native tier's, because those walks run after this one and out-rank
         // it in the merge — the same right-bias does both jobs.
         //
- //: under `--safe-mode` the walk itself is refused — a
+        // Under `--safe-mode` the walk itself is refused — a
         // foreign `commands/*.md` is a prompt authored by another ecosystem,
         // and safe mode's promise is that nothing imported speaks. Refusing
         // it to `[]` keeps every statement above true of the tiers that DO

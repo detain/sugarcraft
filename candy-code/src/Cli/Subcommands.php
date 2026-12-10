@@ -666,7 +666,7 @@ final class Subcommands
      * refusal naming who actually owns their credential. Tier 3 (extracting
      * MCP-OAuth into a shared store) is explicitly out of scope.
      *
- *: API-key arms take `--keychain`, which hands the pasted
+     * API-key arms take `--keychain`, which hands the pasted
      * secret to {@see Keychain::store()} (secret on stdin, never argv) and
      * persists only the `${keychain:<provider>}` reference in the config.
      * Subscription and ambient arms refuse the flag — no key passes through
@@ -701,7 +701,7 @@ final class Subcommands
             );
         }
 
- //: `--keychain` belongs to the paste-and-store arms only.
+        // `--keychain` belongs to the paste-and-store arms only.
         $keychain = \array_key_exists('--keychain', $args->subcommandFlags);
         if ($keychain && !isset(self::LOGIN_KEY_ENVS[$type])) {
             return NonInteractive::failUsage(
@@ -789,7 +789,7 @@ final class Subcommands
      * The read itself goes through {@see self::loginKeyLine()}: echo stays
      * off on a live terminal.
      *
- * With 's `$keychain` the secret is written to the OS backend
+     * With `$keychain` the secret is written to the OS backend
      * FIRST and the config only ever sees the `${keychain:<provider>}`
      * reference: a failed store leaves the config byte-untouched. A config
      * refusal that arrives after a successful store (corrupt file, type
@@ -828,7 +828,7 @@ final class Subcommands
                     'missing' => Lang::t('cli.login.keychain.missing', ['backend' => $backend, 'provider' => $type]),
                     'timeout' => Lang::t('cli.login.keychain.timeout', ['backend' => $backend, 'provider' => $type]),
                     'unsupported' => Lang::t('cli.login.keychain.unsupported', ['os' => $family, 'provider' => $type]),
- // review NIT: a refused paste is the size
+                    // Review NIT: a refused paste is the size
                     // bound firing — "try again" cannot help, so the
                     // sentence names the bound instead.
                     'refused' => Lang::t('cli.login.keychain.refused', ['provider' => $type]),
@@ -6857,7 +6857,7 @@ final class Subcommands
         return NonInteractive::EXIT_OK;
     }
 
- // ──: `candy-code lsp install <language> | lsp list` ──────────
+    // ── `candy-code lsp install <language> | lsp list` ──────────
 
     /**
      * Test seam for the installer call: null runs the real
