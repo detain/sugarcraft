@@ -7,6 +7,7 @@ namespace SugarCraft\Minesweeper;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
@@ -17,6 +18,7 @@ use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Minesweeper\Stats\DifficultyStats;
 use SugarCraft\Minesweeper\Ui\CustomDifficulty;
+use SugarCraft\Minesweeper\Support\Keymap;
 use SugarCraft\Minesweeper\Ui\CustomForm;
 
 /**
@@ -35,6 +37,11 @@ use SugarCraft\Minesweeper\Ui\CustomForm;
  *   - n                    → new-game picker: 1-4 start a preset, c opens
  *                            the custom-board digit form, q/Esc walk back
  *   - q / esc / Ctrl+C     → quit (q/Esc ask twice on a live unsaved board)
+ *   - the movement/reveal/flag/chord/restart/difficulty/quit verbs
+ *                            answer to {@see Keymap::MAP()} and the player's
+ *                            keys.json (XDG_CONFIG_HOME/candy-minesweeper/);
+ *                            S, L, Ctrl+C and the picker/form editing are
+ *                            deliberately fixed outside that map
  * Mouse: left-click reveals, right-click flags, middle-click chords.
  *
  * The PRNG is injected as a `Closure(int $maxInclusive): int` so
@@ -65,6 +72,14 @@ final class Game implements Model
 
     /** @var \Closure(int):int */
     private \Closure $rand;
+
+    /**
+     * The active keymap: {@see Keymap::table()} unless the bin loaded the
+     * player's keys.json on top. Carried by every clone through the same
+     * {@see Mutable} machinery as $rand, so a rebind survives restart,
+     * save/load round-trips and window resizes.
+     */
+    private readonly KeyBindings $keys;
 
     public function __construct(
         public readonly Board $board,
@@ -162,8 +177,10 @@ final class Game implements Model
         public readonly ?float $lastClickAt = null,
         public readonly int $lastClickX = -1,
         public readonly int $lastClickY = -1,
+        ?KeyBindings $keys = null,
     ) {
         $this->rand = $rand ?? static fn(int $max): int => random_int(0, $max);
+        $this->keys = $keys ?? Keymap::table();
     }
 
     /**
@@ -205,7 +222,7 @@ final class Game implements Model
         return $this->mutate(['picking' => true, 'form' => null]);
     }
 
-    public static function start(int $width = 10, int $height = 10, int $mines = 12, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null): self
+    public static function start(int $width = 10, int $height = 10, int $mines = 12, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self
     {
         return new self(
             board: Board::blank($width, $height, $mines),
@@ -213,12 +230,13 @@ final class Game implements Model
             stats: $stats,
             statsPath: $statsPath,
             notice: $notice,
+            keys: $keys,
         );
     }
 
-    public static function withDifficulty(Difficulty $d, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null): self
+    public static function withDifficulty(Difficulty $d, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self
     {
-        return self::start($d->width(), $d->height(), $d->mines(), $rand, $stats, $statsPath, $notice);
+        return self::start($d->width(), $d->height(), $d->mines(), $rand, $stats, $statsPath, $notice, $keys);
     }
 
     /**
@@ -228,9 +246,9 @@ final class Game implements Model
      * {@see \SugarCraft\Minesweeper\Ui\CustomDifficulty::fromInput()} first
      * (the CLI does), which is what makes the alias safe to keep.
      */
-    public static function withCustom(int $width, int $height, int $mines, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null): self
+    public static function withCustom(int $width, int $height, int $mines, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self
     {
-        return self::start($width, $height, $mines, $rand, $stats, $statsPath, $notice);
+        return self::start($width, $height, $mines, $rand, $stats, $statsPath, $notice, $keys);
     }
 
     public function difficulty(): ?Difficulty
@@ -329,9 +347,19 @@ final class Game implements Model
         if ($this->picking) {
             return $this->onPicker($msg, $char);
         }
-        if ($msg->type === KeyType::Escape
-            || ($msg->type === KeyType::Char && $char === 'q')
-            || ($msg->ctrl && $msg->rune === 'c')) {
+        // The keymap owns every remappable verb (P4-3b). Chars go in as
+        // they arrived — chordOf() already folds case and drops the shift
+        // the rune expresses, which is the same equivalence the lowercase
+        // fold above used to hand-code. Named keys are probed modifier-
+        // free: the old arms matched KeyType::Up and friends regardless of
+        // a held ctrl/alt/shift (a terminal sending alt+left still steered
+        // the cursor), and the registry's chord matching is exact, so the
+        // bare probe preserves that parity while a rebind still retires
+        // the key it replaced — first match in MAP order wins.
+        $action = $this->keys->actionFor(
+            $msg->type === KeyType::Char ? $msg : new KeyMsg($msg->type),
+        );
+        if ($action === 'quit' || ($msg->ctrl && $msg->rune === 'c')) {
             // msw-15/-019 (ruling G3(a)): the first q/Esc on a live, dirty
             // board arms a confirm instead of discarding silently — the
             // antecedent classic prompted mid-play, and the Meta-sends-ESC
@@ -348,7 +376,7 @@ final class Game implements Model
                 'notice'      => Lang::t('ui.confirm_quit'),
             ]), null];
         }
-        if ($msg->type === KeyType::Char && $char === 'r') {
+        if ($action === 'restart') {
             // Restart carries the accumulated stats + persistence path forward so
             // a session's tally survives replays.
             return [$this->mutate([
@@ -370,7 +398,7 @@ final class Game implements Model
                 'notice'         => Lang::t('ui.restarted'),
             ]), null];
         }
-        if ($msg->type === KeyType::Char && $char === 'n') {
+        if ($action === 'difficulty') {
             // msw-09/G5-b: the new-game shortcut opens the difficulty
             // picker from a live OR finished board (the post-game banner
             // names it), so switching shape needs no shell round-trip
@@ -402,28 +430,22 @@ final class Game implements Model
             // terminal grows back over requiredRows().
             return [$this, null];
         }
-        $next = match (true) {
-            $msg->type === KeyType::Up    || ($msg->type === KeyType::Char && $char === 'k')
-                => $this->moveCursor(0, -1),
-            $msg->type === KeyType::Down  || ($msg->type === KeyType::Char && $char === 'j')
-                => $this->moveCursor(0, +1),
-            $msg->type === KeyType::Left  || ($msg->type === KeyType::Char && $char === 'h')
-                => $this->moveCursor(-1, 0),
-            $msg->type === KeyType::Right || ($msg->type === KeyType::Char && $char === 'l')
-                => $this->moveCursor(+1, 0),
-            // Large-board navigation aids (msw-27, finding -046): Expert
-            // crossing was one cell per keystroke from the 0,0 spawn.
-            $msg->type === KeyType::Home                       => $this->jumpToColumn(0),
-            $msg->type === KeyType::End                        => $this->jumpToColumn($this->board->width - 1),
-            $msg->type === KeyType::PageUp                     => $this->pageRows(-1),
-            $msg->type === KeyType::PageDown                   => $this->pageRows(+1),
-            $msg->type === KeyType::Space || $msg->type === KeyType::Enter
-                => $this->reveal(),
-            $msg->type === KeyType::Char && $char === 'f'
-                => $this->flag(),
-            $msg->type === KeyType::Char && $char === 'c'
-                => $this->chord(),
-            default => $this,
+        // Every verb below is the map's; the ids are exactly the gameplay
+        // block of Keymap::MAP(). Large-board navigation aids (msw-27,
+        // finding -046) ride jumpStart/jumpEnd/pageUp/pageDown.
+        $next = match ($action) {
+            'up'        => $this->moveCursor(0, -1),
+            'down'      => $this->moveCursor(0, +1),
+            'left'      => $this->moveCursor(-1, 0),
+            'right'     => $this->moveCursor(+1, 0),
+            'jumpStart' => $this->jumpToColumn(0),
+            'jumpEnd'   => $this->jumpToColumn($this->board->width - 1),
+            'pageUp'    => $this->pageRows(-1),
+            'pageDown'  => $this->pageRows(+1),
+            'reveal'    => $this->reveal(),
+            'flag'      => $this->flag(),
+            'chord'     => $this->chord(),
+            default     => $this,
         };
         return [$this->afterAction($next, $wasOver), null];
     }

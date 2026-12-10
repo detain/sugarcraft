@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Minesweeper\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Minesweeper\Support\Keymap;
 use SugarCraft\Minesweeper\Tests\Support\PtyLaunch;
 
 /**
@@ -352,18 +353,30 @@ final class BinArgvTest extends TestCase
     {
         // msw-36 (findings -109/-111): --help is the ONE text a player reads
         // BEFORE launch, with no in-app legend behind it — so it must mirror
-        // the full binding table. The letters are derived from the same
-        // update()-source regex msw-35 installed for the in-game footer:
-        // a future binding that skips the legend reddens this leg too.
+        // the full binding table. P4-3b moved the remappable verbs into
+        // Keymap::MAP, so the roster now derives from BOTH sources of
+        // truth: every single-letter chord in the map, plus the case-
+        // critical literal gates (S/L) still read from the same update()
+        // slice regex msw-35 installed. A future binding that skips the
+        // legend reddens this leg whichever table it lives in.
         $game = (string) file_get_contents(\dirname(__DIR__) . '/src/Game.php');
         preg_match('/public function update\(.*?\n    \}\n/s', $game, $slice);
         self::assertNotSame([], $slice, 'sanity: the update() slice is findable');
-        preg_match_all("/char === '([A-Za-z])'/", $slice[0], $letters);
-        self::assertGreaterThan(5, count($letters[1]), 'sanity: the roster derives the bound keys');
+        preg_match_all("/char === '([A-Za-z])'/", $slice[0], $literal);
+        $bound = $literal[1];
+        foreach (Keymap::MAP as $tokens) {
+            foreach ($tokens as $token) {
+                if (preg_match('/^[A-Za-z]$/', $token) === 1) {
+                    $bound[] = $token;
+                }
+            }
+        }
+        $bound = array_values(array_unique($bound));
+        self::assertGreaterThan(5, count($bound), 'sanity: the roster derives the bound keys');
 
         [$code, $out, $err] = self::runBinary(['--help']);
         $this->assertSame(0, $code, 'stderr was: ' . $err);
-        foreach (array_unique($letters[1]) as $letter) {
+        foreach ($bound as $letter) {
             $this->assertStringContainsString($letter, $out, "the legend must print bound key '{$letter}'");
         }
         // The companions the old text omitted (MA-007, DOC-END-007): Enter,

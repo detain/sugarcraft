@@ -52,5 +52,4 @@ return [
     'ui.form_mines' => 'miny',
     'ui.form_hint' => 'zadej číslice · enter další · enter u min startuje · esc zpět',
     'ui.fit_notice' => 'candy-minesweeper potřebuje terminál vysoký {need} řádků; tento má {have}. Zvětši okno — hra se obnoví, jakmile se board vejde. Q skončí.',
-    'config.problem' => '{detail} in {path}',
 ];

@@ -80,6 +80,7 @@ use SugarCraft\Minesweeper\Difficulty;
 use SugarCraft\Minesweeper\Game;
 use SugarCraft\Minesweeper\Lang;
 use SugarCraft\Minesweeper\Stats\DifficultyStats;
+use SugarCraft\Minesweeper\Support\Keymap;
 use SugarCraft\Minesweeper\Ui\CustomDifficulty;
 use SugarCraft\Releases\PharVersion;
 use SugarCraft\Style\Style;
@@ -352,8 +353,27 @@ if ($statsPath !== null && is_file($statsPath)) {
 $slot = Game::savePath();
 $resumeNotice = ($slot !== null && is_file($slot)) ? Lang::t('ui.resume') : null;
 
+// Keymap (P4-3b): the shipped verb table with the player's keys.json
+// folded on top. The slot lives beside the savegame (XDG_CONFIG_HOME/
+// candy-minesweeper/, else $HOME/.config/candy-minesweeper/);
+// CANDY_MINESWEEPER_KEYS_FILE names the exact file for scripts. A
+// refused file warns once on stderr and boots on the defaults — never
+// fatal, same policy as the stats reader above; the message is core's
+// own (already translated, already names the path and the problem)
+// run through the same control-byte scrub argv echoes use.
+$keysEnv = getenv('CANDY_MINESWEEPER_KEYS_FILE');
+$keysPath = ($keysEnv !== false && $keysEnv !== '')
+    ? $keysEnv
+    : ($slot !== null ? dirname($slot) . '/keys.json' : null);
+try {
+    $keys = Keymap::load($keysPath);
+} catch (\RuntimeException $e) {
+    fwrite(STDERR, "candy-minesweeper: ignoring unusable key binding file (" . cliVisible($e->getMessage()) . ")\n");
+    $keys = Keymap::table();
+}
+
 if ($preset !== null) {
-    $game = Game::withDifficulty($preset, stats: $stats, statsPath: $statsPath, notice: $resumeNotice);
+    $game = Game::withDifficulty($preset, stats: $stats, statsPath: $statsPath, notice: $resumeNotice, keys: $keys);
 } else {
     $w = integerArgument($positional, 0, 'width', $usage) ?? 10;
     $h = integerArgument($positional, 1, 'height', $usage) ?? 10;
@@ -367,7 +387,7 @@ if ($preset !== null) {
         fwrite(STDERR, "candy-minesweeper: {$e->getMessage()}\n");
         exit(1);
     }
-    $game = Game::start($w, $h, $m, stats: $stats, statsPath: $statsPath, notice: $resumeNotice);
+    $game = Game::start($w, $h, $m, stats: $stats, statsPath: $statsPath, notice: $resumeNotice, keys: $keys);
 }
 
 if ($pick) {

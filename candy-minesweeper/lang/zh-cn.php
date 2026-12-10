@@ -52,5 +52,4 @@ return [
     'ui.form_mines' => '地雷',
     'ui.form_hint' => '输入数字 · enter 下一项 · 在雷数处 enter 开始 · esc 返回',
     'ui.fit_notice' => 'candy-minesweeper 需要 {need} 行高的终端；当前只有 {have} 行。放大窗口即可继续游戏。按 q 退出。',
-    'config.problem' => '{detail} in {path}',
 ];

@@ -57,5 +57,4 @@ return [
     'ui.form_mines' => 'mines',
     'ui.form_hint' => 'type digits · enter for next · enter at mines starts · Esc back',
     'ui.fit_notice' => 'candy-minesweeper needs a terminal {need} rows tall; this one has {have}. Enlarge the window — the game resumes the moment it fits. Press q to quit.',
-    'config.problem' => '{detail} in {path}',
 ];

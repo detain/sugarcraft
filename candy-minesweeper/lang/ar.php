@@ -52,5 +52,4 @@ return [
     'ui.form_mines' => 'ألغام',
     'ui.form_hint' => 'اكتب الأرقام · enter للحقل التالي · enter عند الألغام يبدأ · esc رجوع',
     'ui.fit_notice' => 'تحتاج candy-minesweeper إلى طرفية بارتفاع {need} صفاً؛ هذا الطرف {have}. وسّع النافذة وستستأنف اللعبة فور اتساعها لها. اضغط q للخروج.',
-    'config.problem' => '{detail} in {path}',
 ];

@@ -52,5 +52,4 @@ return [
     'ui.form_mines' => 'minas',
     'ui.form_hint' => 'tecla dígitos · enter segue · enter em minas inicia · esc volta',
     'ui.fit_notice' => 'o candy-minesweeper precisa de um terminal com {need} linhas; este tem {have}. Aumente a janela — o jogo retoma assim que couber. q para sair.',
-    'config.problem' => '{detail} in {path}',
 ];
