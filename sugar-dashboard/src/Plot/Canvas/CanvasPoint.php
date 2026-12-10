@@ -3,11 +3,19 @@
 declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Canvas;
+/**
+ * Rematerialized per P4-era fusion reversal (owner ruling halt-4 2026-12-10):
+ * was a class_alias shim to SugarCraft\Charts\Plot\Canvas\CanvasPoint, now a real Dashboard type
+ * mirroring the current canonical implementation, behavior-identical.
+ */
 
 /**
- * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
- *             sugar-dashboard now consumes the canonical classes. The alias keeps old
- *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
- *             names {@see SugarCraft\Charts\Plot\Canvas\CanvasPoint}. Removal at 2.0.
+ * Point in 2D space.
  */
-class_alias(\SugarCraft\Charts\Plot\Canvas\CanvasPoint::class, 'SugarCraft\Dashboard\Plot\Canvas\CanvasPoint');
+final readonly class CanvasPoint
+{
+    public function __construct(
+        public int $x,
+        public int $y,
+    ) {}
+}

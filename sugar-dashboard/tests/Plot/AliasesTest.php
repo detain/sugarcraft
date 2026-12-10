@@ -21,13 +21,8 @@ final class AliasesTest extends TestCase
     public static function aliasProvider(): array
     {
         return [
-            'Braille/BrailleCanvas' => ['SugarCraft\\Dashboard\\Plot\\Braille\\BrailleCanvas', 'SugarCraft\\Charts\\Plot\\Braille\\BrailleCanvas'],
             'Braille/BrailleMatrix' => ['SugarCraft\\Dashboard\\Plot\\Braille\\BrailleMatrix', 'SugarCraft\\Charts\\Plot\\Braille\\BrailleMatrix'],
             'Braille/Bresenham' => ['SugarCraft\\Dashboard\\Plot\\Braille\\Bresenham', 'SugarCraft\\Charts\\Plot\\Braille\\Bresenham'],
-            'Braille/DualSampleGraph' => ['SugarCraft\\Dashboard\\Plot\\Braille\\DualSampleGraph', 'SugarCraft\\Charts\\Plot\\Braille\\DualSampleGraph'],
-            'Canvas/Canvas' => ['SugarCraft\\Dashboard\\Plot\\Canvas\\Canvas', 'SugarCraft\\Charts\\Plot\\Canvas\\Canvas'],
-            'Canvas/CanvasPoint' => ['SugarCraft\\Dashboard\\Plot\\Canvas\\CanvasPoint', 'SugarCraft\\Charts\\Plot\\Canvas\\CanvasPoint'],
-            'Canvas/DrawingOps' => ['SugarCraft\\Dashboard\\Plot\\Canvas\\DrawingOps', 'SugarCraft\\Charts\\Plot\\Canvas\\DrawingOps'],
             'Chart/Area' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Area', 'SugarCraft\\Charts\\Plot\\Chart\\Area'],
             'Chart/AreaChart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\AreaChart', 'SugarCraft\\Charts\\Plot\\Chart\\AreaChart'],
             'Chart/AreaPoint' => ['SugarCraft\\Dashboard\\Plot\\Chart\\AreaPoint', 'SugarCraft\\Charts\\Plot\\Chart\\AreaPoint'],
@@ -73,24 +68,20 @@ final class AliasesTest extends TestCase
             'Chart/WaterfallBarType' => ['SugarCraft\\Dashboard\\Plot\\Chart\\WaterfallBarType', 'SugarCraft\\Charts\\Plot\\Chart\\WaterfallBarType'],
             'Chart/WaterfallItem' => ['SugarCraft\\Dashboard\\Plot\\Chart\\WaterfallItem', 'SugarCraft\\Charts\\Plot\\Chart\\WaterfallItem'],
             'Chart/WordCloud' => ['SugarCraft\\Dashboard\\Plot\\Chart\\WordCloud', 'SugarCraft\\Charts\\Plot\\Chart\\WordCloud'],
-            'DistanceFade' => ['SugarCraft\\Dashboard\\Plot\\DistanceFade', 'SugarCraft\\Charts\\Plot\\DistanceFade'],
-            'Gradient101' => ['SugarCraft\\Dashboard\\Plot\\Gradient101', 'SugarCraft\\Charts\\Plot\\Gradient101'],
             'Graph/AxisPosition' => ['SugarCraft\\Dashboard\\Plot\\Graph\\AxisPosition', 'SugarCraft\\Charts\\Plot\\Graph\\AxisPosition'],
             'Graph/Graph' => ['SugarCraft\\Dashboard\\Plot\\Graph\\Graph', 'SugarCraft\\Charts\\Plot\\Graph\\Graph'],
             'Graph/GraphType' => ['SugarCraft\\Dashboard\\Plot\\Graph\\GraphType', 'SugarCraft\\Charts\\Plot\\Graph\\GraphType'],
-            'Plot' => ['SugarCraft\\Dashboard\\Plot\\Plot', 'SugarCraft\\Charts\\Plot\\Plot'],
             'ProcRow/ProcColumns' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcColumns', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcColumns'],
             'ProcRow/ProcGraphTracker' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcGraphTracker', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcGraphTracker'],
             'ProcRow/ProcRow' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcRow', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcRow'],
             'ProcRow/ProcRowComposer' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcRowComposer', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcRowComposer'],
             'ProcRow/ProcRowPalette' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcRowPalette', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcRowPalette'],
-            'RingBuffer' => ['SugarCraft\\Dashboard\\Plot\\RingBuffer', 'SugarCraft\\Charts\\Plot\\RingBuffer'],
         ];
     }
 
     public function testProviderCoversEveryAbsorbedPlotClass(): void
     {
-        $this->assertCount(64, self::aliasProvider());
+        $this->assertCount(55, self::aliasProvider());
     }
 
     #[DataProvider('aliasProvider')]
