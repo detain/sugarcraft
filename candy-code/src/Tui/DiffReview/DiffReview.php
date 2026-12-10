@@ -42,6 +42,16 @@ final class DiffReview
     public const PAGE_LINES = 20;
 
     /**
+     * D23 (plan :203): the chrome zone id prefix of a painted file row,
+     * suffixed with the ABSOLUTE file index into files()/fileLabels().
+     * The list is painted by {@see \SugarCraft\Code\Tui\Renderer}'s review
+     * seat, which registers exactly the rows its own window shows — an id
+     * here therefore means "this row was on screen at the last paint",
+     * and a stale frame can never select a row that paint hid.
+     */
+    public const ZONE_PREFIX = 'diff-file:';
+
+    /**
      * @param list<array{status: string, path: string, added: int, removed: int, patch: string}> $files
      */
     private function __construct(
@@ -114,6 +124,25 @@ final class DiffReview
         }
 
         return [$this->mutate(['selected' => $next, 'scroll' => 0]), null];
+    }
+
+    /**
+     * D23 (plan :203): a completed click landing on a painted file row.
+     * Out-of-range indexes select nothing — the same bounds law the other
+     * mouse rows answer with — and a real index lands on exactly the state
+     * a burst of ↑/↓ would: the step below clamps, never wraps, and returns
+     * the body to its top. Selecting is ALL a click answers; paging, the
+     * base dial and closing stay keys alone.
+     *
+     * @return array{0: self, 1: null}
+     */
+    public function selectIndex(int $index): array
+    {
+        if ($index < 0 || $index >= count($this->files) || $index === $this->selected) {
+            return [$this, null];
+        }
+
+        return $this->selectRelative($index - $this->selected);
     }
 
     /**

@@ -1401,8 +1401,10 @@ final class Renderer
     }
 
     /**
-     * C-TUI-2.e: the checkpoint-diff review (`/diff`), a keyboard-only
-     * full-band modal on the trust dialog's law. Title row, rule, a file
+     * C-TUI-2.e: the checkpoint-diff review (`/diff`), a full-band modal on
+     * the trust dialog's law; D23 (plan :203) gave its painted file rows
+     * click ids, so the label column answers completed clicks — paging,
+     * the base dial and closing stay keys alone. Title row, rule, a file
      * list column with the selection marked, the selected file's patch to
      * its right, then the omitted-lines notice when one exists and the
      * hints row — composited over the covered chat band at 50 backdrop like
@@ -1532,7 +1534,37 @@ final class Renderer
         $a->adoptPaintedDockFrame(null);
         self::$scrollRegions = [];
 
-        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
+        // D23 (plan :203): the file list answers completed clicks. Each
+        // painted label row registers as a chrome zone over its LEFT cell
+        // only — the patch column, the title, the rule and the hints carry
+        // no id — and rows the list's own scroll window hides are never
+        // offered, so a stale frame cannot select a row this paint hid.
+        // The clicks-off gate rides scanChrome's own clear.
+        $zoneRows = [];
+        if ($listWidth > 0 && $labels !== []) {
+            $bandTop = self::lineCount($menuBar) + ($notice === '' ? 0 : self::lineCount($notice));
+            $boxTop = \intdiv(max(0, $paneRows - count($box)), 2);
+            for ($i = 0; $i < $bodyRows; $i++) {
+                $fileIndex = $listScroll + $i;
+                if (!isset($labels[$fileIndex])) {
+                    break;
+                }
+
+                $absRow = $bandTop + $boxTop + 2 + $i;
+                if ($absRow < $bandTop) {
+                    continue;
+                }
+
+                $zoneRows[$absRow] = self::scratchRow($cols, [
+                    [0, $listWidth, \SugarCraft\Mouse\Mark::zone(
+                        DiffReview::ZONE_PREFIX . $fileIndex,
+                        \str_repeat(' ', $listWidth),
+                    )],
+                ]);
+            }
+        }
+
+        self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
         return new View($frame);
     }

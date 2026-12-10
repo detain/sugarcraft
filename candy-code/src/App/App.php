@@ -3781,21 +3781,36 @@ final class App implements Model
 
         // C-TUI-2.e: the review covers the band too — the wheel pages its
         // body, translated to the model's own paging keys (the review owns
-        // no wheel surface of its own; ↑/↓, the keys, are its), and a click
-        // lands on no zone: the whole rest of the gesture is inert over the
-        // patch, on the player's law one step below.
+        // no wheel surface of its own; ↑/↓, the keys, are its). D23 (plan
+        // :203) let the painted file rows answer: on a `diff-file:` zone
+        // the gesture rides the shared press/release leg below; on anything
+        // else — the patch column, the chrome rails, empty cells — the
+        // whole rest of the band stays inert over the review as before.
         if ($this->diffReview !== null) {
-            if (!$msg instanceof MouseWheelMsg) {
+            if ($msg instanceof MouseWheelMsg) {
+                $key = match ($msg->button) {
+                    MouseButton::WheelDown => new KeyMsg(KeyType::PageDown),
+                    MouseButton::WheelUp => new KeyMsg(KeyType::PageUp),
+                    default => null,
+                };
+
+                return $key === null ? [$this, null] : $this->driveDiffReview($key);
+            }
+
+            $zone = TuiRenderer::chromeZoneAt($msg->x, $msg->y);
+            if ($zone === null || !str_starts_with($zone->id, DiffReview::ZONE_PREFIX)) {
                 return [$this, null];
             }
 
-            $key = match ($msg->button) {
-                MouseButton::WheelDown => new KeyMsg(KeyType::PageDown),
-                MouseButton::WheelUp => new KeyMsg(KeyType::PageUp),
-                default => null,
-            };
+            if (!$msg instanceof MouseClickMsg && !$msg instanceof MouseReleaseMsg) {
+                return [$this, null];
+            }
 
-            return $key === null ? [$this, null] : $this->driveDiffReview($key);
+            if ($msg->button !== MouseButton::Left) {
+                return [$this, null];
+            }
+
+            // Completed left clicks on own file rows fall through to the tracker.
         }
 
         // C-TUI-3.d held this box keyboard-only; D23 (plan :203) lets its
@@ -4376,6 +4391,30 @@ final class App implements Model
                 $this->messagePicker === null ? $this : $this->mutate(['messagePicker' => $this->messagePicker->click($zoneId)]),
                 null,
             ];
+        }
+
+        if (str_starts_with($zoneId, DiffReview::ZONE_PREFIX)) {
+            // D23 (plan :203): a file-row click only moves the cursor —
+            // selectIndex() answers stale indexes and half-digit tails
+            // with nothing, exactly the clamped step the arrows take.
+            $review = $this->diffReview;
+            if ($review === null) {
+                return [$this, null];
+            }
+
+            $row = substr($zoneId, strlen(DiffReview::ZONE_PREFIX));
+            if (preg_match('/\A\d+\z/', $row) !== 1) {
+                return [$this, null];
+            }
+
+            [$next, $action] = $review->selectIndex((int) $row);
+            if ($next === $review) {
+                return [$this, null];
+            }
+
+            \assert($action === null, 'selecting is all a click answers');
+
+            return [$this->mutate(['diffReview' => $next]), null];
         }
 
         $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;
