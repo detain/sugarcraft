@@ -4,90 +4,15 @@ declare(strict_types=1);
 
 namespace CandyCode\Bundles\MsTeams\Support;
 
-use SugarCraft\Plugins\Support\PromptFence;
-
 /**
- * The trust floor for inbound platform text (docs/SPEC.md §6.4 trust law, docs/SPEC.md §9.5):
- * channel bytes are UNTRUSTED input spliced into a prompt, and the repo's
- * own authority on that splice is {@see PromptFence} — the same escape the
- * inbound-webhook door applies before splicing `{{payload}}`
- * (`Server/Http/HookWebhooks.php`, the class docblock's `<` → `&lt;`
- * rewrite over the fence-tag roster plus the chat-template control-token
- * pipes, and Unicode tag characters deleted). The bridge REUSES the class
- * rather than copying the pattern: one roster, one head. Teams activities
- * are channel bytes too — the webhook door fences before the router ever
- * sees the text.
+ * The redaction guard now lives in the sugar-plugins library (P4-10C):
+ * the bundles shipped copies that differed only in construction shape,
+ * and the msteams-24 mutate funnel plus the restored best-effort redact
+ * rationale ride the canonical class. The bundle autoloader loads this
+ * file on first reference; the alias below re-binds the historic bundle
+ * name onto the canonical class, so every call site keeps resolving and
+ * the bridge TextGuard type checks hold across both names.
  *
- * Redaction (docs/SPEC.md §2.3, docs/SPEC.md §9.4) rides the same door: configured secrets (the serve
- * token, app passwords, client secrets — anything the operator named)
- * never echo back into a transcript or channel, in either direction.
+ * @see \SugarCraft\Plugins\Support\TextSafety
  */
-final class TextSafety implements \SugarCraft\Plugins\Bridge\TextGuard
-{
-    /** @param list<string> $secrets */
-    public function __construct(
-        private array $secrets = [],
-    ) {
-    }
-
-    public function withSecrets(array $secrets): self
-    {
-        $clean = \array_values(\array_filter(
-            $secrets,
-            static fn (mixed $s): bool => \is_string($s) && \strlen($s) >= 6,
-        ));
-
-        return $this->mutate(['secrets' => $clean]);
-    }
-
-    /**
-     * msteams-24: the single immutability funnel, mirroring sugar-core's
-     * Concerns/Mutable shape (new instance from current state + changes —
-     * no scattered ad-hoc cloning). addSecret below is the ONE declared
-     * in-place exception (docs/SPEC.md §7.3's mint-time roster); every other state
-     * transition of this value object goes through here.
-     *
-     * @param array<string,mixed> $changes
-     */
-    private function mutate(array $changes): self
-    {
-        return new self(...\array_merge(\get_object_vars($this), $changes));
-    }
-
-    /** Untrusted channel text → prompt-safe text, byte-for-byte inert against the roster. */
-    public function fence(string $untrusted): string
-    {
-        return $this->redact(PromptFence::escape($untrusted));
-    }
-
-    /**
-     * Runtime-issued secrets (pairing codes, docs/SPEC.md §7.3) join the roster as they
-     * are minted. This is the ONE deliberate mutation on this value object
-     * — a pairing code cannot be pre-registered at boot, and the additive
-     * rule keeps the floor monotonic: secrets only ever enter, never leave,
-     * for the lifetime of the channel.
-     */
-    public function addSecret(string $secret): void
-    {
-        $secret = \trim($secret);
-        if (\strlen($secret) < 6 || \in_array($secret, $this->secrets, true)) {
-            return;
-        }
-        $this->secrets[] = $secret;
-    }
-
-    /** Model/server output about to echo into a channel: redact, do NOT fence. */
-    public function outbound(string $text): string
-    {
-        return $this->redact($text);
-    }
-
-    private function redact(string $text): string
-    {
-        foreach ($this->secrets as $secret) {
-            $text = \str_replace($secret, '[redacted]', $text);
-        }
-
-        return $text;
-    }
-}
+\class_alias(\SugarCraft\Plugins\Support\TextSafety::class, TextSafety::class);
