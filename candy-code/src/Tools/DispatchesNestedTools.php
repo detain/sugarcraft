@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Tools;
 
 /**
  * A tool whose entire effect on the world is nested tool calls made while it
- * runs — the {@see Script} catalog tool today (C-TOOL-6.d), whose PHP child
+ * runs — the {@see Script} catalog tool today, whose PHP child
  * reaches the parent process over the fd-3 bridge of
  * {@see \SugarCraft\Code\Tools\Script\ScriptRunner}.
  *

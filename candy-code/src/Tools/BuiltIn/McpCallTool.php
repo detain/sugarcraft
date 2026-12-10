@@ -80,7 +80,7 @@ final readonly class McpCallTool implements Tool, BuildsFromCatalog, TakesToolCa
     ) {}
 
     /**
-     * C-AGT-3: this dispatcher narrowed to one preset's `mcpServers`
+     * This dispatcher narrowed to one preset's `mcpServers`
      * allowlist — {@see McpToolShape::scopedTo()} carries the binding. Name,
      * schema and description are byte-identical: a scoped roster must not
      * look like a different tool, only a smaller one.

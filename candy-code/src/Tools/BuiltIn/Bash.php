@@ -99,7 +99,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
  * Null — a standalone Bash, an embedder’s context built without one — makes
  * `run_in_background` an immediate refusal, never a silently-different spawn.
  *
- * $shellOwner (C-TOOL-3.c) is the session id the registry tags new rows
+ * $shellOwner is the session id the registry tags new rows
  * with ({@see \SugarCraft\Code\Background\BackgroundShellRegistry::start()}),
  * and the id its visibility law scopes later lookups by.
  * The turn binds it through {@see withShellOwner()}; null — every
@@ -126,7 +126,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
      * other field kept — the {@see withToolProgressEmitter()} rebuild, for
      * the same reason: every property is constructor-promoted, so the
      * object's own vars are the constructor's argument list. The turn binds
-     * the session here (C-TOOL-3.c); {@see AcceptsShellOwner} is the seam
+     * the session here; {@see AcceptsShellOwner} is the seam
      * that hands it over.
      */
     public function withShellOwner(?string $owner): self
@@ -188,7 +188,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
     /**
      * Why the configured jail cannot start on this host, or null when it
      * starts — or none is configured. Extracted from {@see execute()} so
-     * `candy-code doctor`'s `sandbox` row (C-TOOL-4.a) asks Bash's EXACT
+     * `candy-code doctor`'s `sandbox` row asks Bash's EXACT
      * question through Bash's own machinery: the same {@see runCaptured}
      * spawn discipline, the same 4096-byte stderr tail, the same 10-second
      * bound, and {@see Bubblewrap::probe()}'s once-per-process memo means a
@@ -605,7 +605,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         $background = ($args['run_in_background'] ?? false) === true;
         $lifetime = self::lifetimeArgument($args['lifetime_seconds'] ?? null);
 
-        // SHL-1 chose the mechanisms; C-TOOL-6.k wired the combination the
+        // SHL-1 chose the mechanisms; the shipped wiring paired the combination the
         // flags always spelled. `run_in_background` with `interactive` is no
         // longer a contradiction to refuse — it starts a RELAYED interactive
         // shell (the launch's PtyRelay keeps a real pty open behind the
@@ -697,7 +697,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
                 );
             }
 
-            // C-TOOL-6.k: the interactive combination rides the SAME wrapped
+            // The interactive combination rides the SAME wrapped
             // command the plain background path starts below (cd guard,
             // sandbox prefix and all) into the relay engine. The POSIX-shaped
             // $cmd goes to both hosts on purpose — ProcessContainment::
@@ -804,7 +804,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         $wall = (int) ($shell['lifetimeSeconds'] ?? BackgroundShellRegistry::MAX_LIFETIME_SECONDS);
 
         if ($interactive) {
-            // C-TOOL-6.k: the typed channel replaces the read-first framing;
+            // The typed channel replaces the read-first framing;
             // the wall and cap sentences stay the engine's own numbers.
             return new ToolResult(
                 toolCallId: $args['id'] ?? '',

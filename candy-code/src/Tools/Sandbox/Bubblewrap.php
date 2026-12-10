@@ -59,7 +59,7 @@ use SugarCraft\Core\Concerns\Mutable;
  * same is true of `~/.candy-code` itself, which `PROTECTED_PATHS` re-binds
  * whenever the root is `$HOME`.
  *
- * EGRESS, NOT NETWORK (C-TOOL-4.g). In `allowlist` mode the network
+ * EGRESS, NOT NETWORK. In `allowlist` mode the network
  * namespace is still fully unshared — there is no `--share-net` — but the
  * jail is given a route OUT: the launch's egress proxy socket is bound into
  * the private /tmp at {@see JAIL_EGRESS_SOCKET}, the standard proxy env
@@ -133,7 +133,7 @@ final readonly class Bubblewrap implements SandboxBackend
     public const HARDENED_FLAGS = ['--unshare-user', '--disable-userns'];
 
     /**
-     * C-TOOL-4.g: the jail-visible name of the launch's egress proxy socket.
+     * The jail-visible name of the launch's egress proxy socket.
      * The bridge's unix dial happens INSIDE the jail, where the host-side
      * scaffold path (`<tmp>/cceXXXXXX/s`, random by construction — see
      * {@see EgressProxyProcess}) is not visible, so the socket is bound to
@@ -202,7 +202,7 @@ final readonly class Bubblewrap implements SandboxBackend
      * dropped. $protectedPaths are absolute paths — typically the `--config`
      * file — that must stay read-only when they fall under the writable root.
      *
-     * $allowlist marks the `allowlist` reading of this jail (C-TOOL-4.g):
+     * $allowlist marks the `allowlist` reading of this jail:
      * network stays false (no `--share-net`), and the egress arms below are
      * what makes any network reach at all. $egressSocket is the HOST-SIDE
      * path of the launch's proxy socket (bound to
@@ -242,7 +242,7 @@ final readonly class Bubblewrap implements SandboxBackend
         return match (true) {
             $value === null, $value === false, $value === self::MODE_OFF => null,
             $value === true, $value === self::MODE_ON => self::new(),
-            // C-TOOL-4.g: network is off first and the egress arms re-open it
+            // Network is off first and the egress arms re-open it
             // only when {@see SandboxFactory} hands this instance a live proxy
             // socket; the bare setting still reads as the allowlist MODE so
             // the doctor row and refusal prose name what the operator asked.
@@ -291,7 +291,7 @@ final readonly class Bubblewrap implements SandboxBackend
     }
 
     /**
-     * C-TOOL-4.g: this jail with the launch's egress path attached — the
+     * This jail with the launch's egress path attached — the
      * host-side proxy socket bound to {@see JAIL_EGRESS_SOCKET}, the proxy
      * env quartet + `NO_PROXY` set for the command, and the argv tail
      * prefixed with the in-jail {@see EgressBridge} so the real command only
@@ -425,7 +425,7 @@ final readonly class Bubblewrap implements SandboxBackend
             }
         }
 
-        // C-TOOL-4.g: the egress socket rides INSIDE the private tmpfs, so the
+        // The egress socket rides INSIDE the private tmpfs, so the
         // bind must come AFTER `--tmpfs /tmp` (argv order is later-binds-win
         // order for the same reason the escape-hatch re-binds are) — the jail
         // sees the host-side proxy at a fixed short path under a name the
@@ -658,7 +658,7 @@ final readonly class Bubblewrap implements SandboxBackend
             : '';
 
         if ($this->allowlist) {
-            // C-TOOL-4.g: the model must know WHICH failures are policy.
+            // The model must know WHICH failures are policy.
             // Domains are listed verbatim (they are the operator's own
             // strings); a 403 from the proxy is not a network outage and
             // ssh/db ports were never going to work here.

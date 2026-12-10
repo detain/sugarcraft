@@ -22,18 +22,18 @@ use SugarCraft\Code\Cli\LaunchContext;
  *
  * THE BUBBLEWRAP ARM IS BUILT, NOT JUST CHOSEN. Three launch facts belong to
  * the jail rather than to any one command, and this is the one place all
- * three are available: the user-tier {@see NESTED_USERNS_KEY} (C-TOOL-4.c —
+ * three are available: the user-tier {@see NESTED_USERNS_KEY} —
  * the flag pair that stops a jailed command from creating its own user
  * namespace), the `--config` file {@see LaunchContext::configPathOverride()}
  * named, which the jail re-binds read-only when it sits inside the writable
- * root, and — since C-TOOL-4.g — the launch's egress relay socket for the
+ * root, and — the launch's egress relay socket for the
  * `allowlist` mode, read from the service shelf this class never starts
  * (a doctor probe and the spawn share ONE builder; the probe must not fork).
  * They ride the backend as instance state because the spawn sites are three — `Bash`'s
  * capture, `PtyRun`'s pty argv prefix and the probe — and a fact threaded
  * through only one of them is a fact that jail skips. Seatbelt carries neither:
  * `sandbox-exec` has no user namespaces to block, and its own config-file
- * re-bind is a profile change, named as a seam in C-TOOL-4.c's report.
+ * re-bind is a profile change, named as a seam in the sandbox design review.
  *
  * The vocabulary itself lives on the backends' shared `MODE_*` constants and
  * the unknown-value-is-strictest law is kept per backend, so the factory
@@ -92,7 +92,7 @@ final class SandboxFactory
         }
 
         if ($bubblewrap->mode() === SandboxBackend::MODE_ALLOWLIST) {
-            // C-TOOL-4.g: `allowlist` hands the jail its only way out — the
+            // `allowlist` hands the jail its only way out — the
             // launch's egress relay. The factory READS the service shelf
             // ({@see Bootstrap::egressProxy()} starts it at the tools() door)
             // and never starts one itself: this method is also the doctor
@@ -114,7 +114,7 @@ final class SandboxFactory
 
     /**
      * The jail the `sandboxScope` list asks for $scope, or null when that
-     * command runs free (C-TOOL-4.d).
+     * command runs free.
      *
      * THE ONE SCOPE READ. Every consumer — the hook loader, the lint, format
      * and test runners, and the tests that pin them — asks here rather than

@@ -8,7 +8,7 @@ namespace SugarCraft\Code\Tools\UserTools;
  * One validated user-tier script tool, as {@see UserToolLoader} read it from
  * `~/.candy-code/tools/`.
  *
- * The shape (C-TOOL-6.e): `{"name","description","inputSchema","argv",
+ * The shape: `{"name","description","inputSchema","argv",
  * "timeout"?}` — exactly one tool per file, and EVERY rule of the shape is
  * checked here, at LOAD time, so nothing that reaches a {@see UserScriptTool}
  * needed a runtime re-check. A file that fails any rule is skipped and named;

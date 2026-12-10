@@ -66,7 +66,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * a reply reaching the session's agent is fenced as a worker's report
  * ({@see SubagentsTool::frame()}).
  *
- * ACROSS SESSIONS (C-AGT-4.e). A `to:` of `session:<id>` addresses another
+ * ACROSS SESSIONS. A `to:` of `session:<id>` addresses another
  * candy-code session at the SAME project root: the message travels through
  * the receiver's disk mailbox ({@see SessionMailbox}), signed under the key
  * that mailbox minted, and the receiver drains it as a followup — never as a
@@ -91,7 +91,7 @@ final readonly class SendMessageTool implements Tool, BuildsFromCatalog, Delegat
 
     public const MODES = ['steer', 'followup', 'note'];
 
-    /** What a `to:` starting with this addresses another candy-code session (C-AGT-4.e), not a sub-agent. */
+    /** What a `to:` starting with this addresses another candy-code session, not a sub-agent. */
     public const SESSION_PREFIX = 'session:';
 
     /**
@@ -152,7 +152,7 @@ final readonly class SendMessageTool implements Tool, BuildsFromCatalog, Delegat
         return $this->mutate(['suspended' => $store]);
     }
 
-    /** The same tool, speaking for workspace $projectRoot and checking `session:` targets against $store (test seams, C-AGT-4.e). */
+    /** The same tool, speaking for workspace $projectRoot and checking `session:` targets against $store (test seams). */
     public function withSessionRoot(?string $projectRoot, ?SessionStore $store = null): self
     {
         return $this->mutate(['projectRoot' => $projectRoot, 'sessionStore' => $store]);
@@ -438,7 +438,7 @@ final readonly class SendMessageTool implements Tool, BuildsFromCatalog, Delegat
     }
 
     /**
-     * A `session:<id>` target (C-AGT-4.e): mail to another candy-code session
+     * A `session:<id>` target: mail to another candy-code session
      * at this same root, through its {@see SessionMailbox}. Every check that
      * fails is a refusal naming the reason; the message itself is an ordinary
      * {@see AgentMessage} sent as the session's own agent, signed under the

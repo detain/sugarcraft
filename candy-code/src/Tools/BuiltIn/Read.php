@@ -109,8 +109,8 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     private const OUTLINE_MAX_BYTES = 8 * 1024;
 
     /**
-     * C-TOOL-2: wall bound on one `pdftotext` run — a hang-guard on a LOCAL
-     * parse, not a request timeout (E646 forbids blanket timeouts on LLM
+     * Wall bound on one `pdftotext` run — a hang-guard on a LOCAL
+     * parse, not a request timeout (blanket timeouts on LLM
      * calls; a subprocess drain is exactly what {@see
      * \SugarCraft\Code\Tools\Concerns\CapturesProcessOutput}'s bounded
      * capture exists to survive). A run that overruns answers through the
@@ -144,7 +144,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // `readPageBytes` settings, through withReadLimits().
         private int $pageLines = self::PAGE_LINES,
         private int $pageByteLimit = self::PAGE_BYTES,
-        // C-TOOL-2: whether this host answers `pdftotext`. Null asks the
+        // Whether this host answers `pdftotext`. Null asks the
         // host at read time through Bootstrap::capabilityPresent() — a
         // memoized stat walk, never a subprocess, per the trait's own
         // failOnWarning doctrine. An explicit bool pins the answer for
@@ -155,7 +155,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // got — unlike Grep/Glob, whose boot factory carries the bool,
         // because ToolBuildContext is not this lane's file to widen.
         private ?bool $pdfTextAvailable = null,
-        // C-CTX-4.f: validated read-only reference roots (list<string> of
+        // Validated read-only reference roots (list<string> of
         // absolute directories) from the user-tier-only `references` setting.
         // The primary jail stays the first word; a path it refuses may still
         // be a READ under a reference. Writes never consult this list — the
@@ -272,7 +272,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     }
 
     /**
-     * C-CTX-4.f: the reference-root fallback behind the primary jail. Only
+     * The reference-root fallback behind the primary jail. Only
      * absolute paths qualify — a relative path names a place inside the
      * primary root, and re-basing it under a reference would answer a
      * different question than was asked. PathJail::resolve() is the same
@@ -341,7 +341,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // instance has neither, and must not advertise them.
         $advantages = [];
         if ($this->worktreeJail !== null || $this->root !== null) {
-            // C-CTX-4.f: the clause names the reference roots when they exist,
+            // The clause names the reference roots when they exist,
             // because a reader of the description must be able to predict
             // which absolute paths this tool will open. Nothing dynamic is
             // interpolated — the prompt stays byte-stable per configuration.
@@ -487,7 +487,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // open, and rejecting it here preserves this call site's error.
             $resolved = $this->worktreeJail->resolve($path);
             if ($resolved === null || !file_exists($resolved)) {
-                // C-CTX-4.f: the worktree jail is still the first word; only
+                // The worktree jail is still the first word; only
                 // when it refuses does the read-only reference list get its
                 // chance, and the answer must exist (the jail branch above is
                 // existence-strict, so the fallback stays no looser).
@@ -506,7 +506,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         } elseif ($this->root !== null) {
             $resolved = PathJail::resolve($this->root, $path);
             if ($resolved === null) {
-                // C-CTX-4.f: reference roots extend READS only. Absence
+                // Reference roots extend READS only. Absence
                 // stays the primary branch's shape here: resolve() accepts a
                 // not-yet-existing file whose parent is under the root and
                 // the missing-file handler below reports it, so the fallback
@@ -560,7 +560,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // truncated bytes (a cut PNG is not a PNG — the same doctrine
         // FileMentions::read() applies to @-mentions, and the same cap
         // constant, reused rather than re-invented).
-        // C-TOOL-2: the PDF branch gained the same two doors — when a host
+        // The PDF branch gained the same two doors — when a host
         // extractor answers it comes back as numbered text, and when it does
         // not the in-budget bytes ride the result to a document-gated wire.
         if (is_file($path)) {
@@ -570,7 +570,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             }
         }
 
-        // C-TOOL-6.b (GAP-TL-15): a `.ipynb` that PARSES as an nbformat v4
+        // A `.ipynb` that PARSES as an nbformat v4
         // notebook within the byte cap answers as numbered cell pages rather
         // than a wall of JSON, with `offset`/`limit` counting cells. The
         // ledger observes the RAW bytes the parse consumed — stat plus full
@@ -665,7 +665,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // Appended, not prepended: the file the model asked for stays the
             // head of the result and the reminder trails it.
             //
-            // BOUNDED, which it was not — E66. It emitted one line per
+            // BOUNDED, which it was not. It emitted one line per
             // matching auto-invocable skill carrying that skill's whole
             // frontmatter `description`, with no clip anywhere. MEASURED at
             // 8add627b through this tool at $maxBytes 200: five path-scoped
@@ -681,7 +681,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             //
             // "An eighth" was prose and nothing asserted it: MEASURED at
             // ae30fee5, changing the 8 here to a 2 survived the whole suite
-            // (E71). It is now pinned as a two-sided threshold by
+            // It is now pinned as a two-sided threshold by
             // SkillPathScopingTest::testReadSpendsExactlyAnEighthOfMaxBytesOnTheSkillNudge(),
             // which asks the tracker what one entry costs rather than writing
             // a byte figure down.
@@ -693,7 +693,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // asked for.
             //
             // AN EIGHTH, via {@see SkillPathNudge::CALLER_BUDGET_DIVISOR} —
-            // the same dial Grep and Glob turn, held in one place since E87
+            // the same dial Grep and Glob turn, held in one place, as
             // rather than written out three times.
             //
             // A budget too small for one entry surfaces nothing and SPENDS
@@ -920,7 +920,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             }
 
             if (FileMentions::sniffDocument($head) !== null) {
-                // C-TOOL-2 (GAP-TL-20): a PDF is a DOCUMENT, not an image —
+                // A PDF is a DOCUMENT, not an image —
                 // pixels would need an in-tree rasterizer, and there is none
                 // (SHL-3 T3 DECLINED), so Read never carries PDF bytes as
                 // imageBytes. Where SHL-3 T3 answered with a notice that
@@ -948,7 +948,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     }
 
     /**
-     * C-TOOL-6.b (GAP-TL-15): the `.ipynb` branch of {@see self::execute()}.
+     * The `.ipynb` branch of {@see self::execute()}.
      * Answers with the cell pages of a parseable nbformat v4 notebook — see
      * {@see \SugarCraft\Code\Notebook\NotebookPages()} for the page shape —
      * and returns NULL whenever the text paging must answer instead: over the
@@ -1039,14 +1039,14 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             . 'or ask the user.';
     }
 
-    /** C-TOOL-2: does this host answer `pdftotext`? Seam first, probe second. */
+    /** Does this host answer `pdftotext`? Seam first, probe second. */
     private function pdfTextCapable(): bool
     {
         return $this->pdfTextAvailable ?? Bootstrap::capabilityPresent('pdftotext');
     }
 
     /**
-     * C-TOOL-2 (GAP-TL-20): the PDF branch of {@see binaryAnswer()}, run
+     * The PDF branch of {@see binaryAnswer()}, run
      * while the sniffed handle is still open. Two doors, in the order that
      * costs the context least:
      *
@@ -1126,7 +1126,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      * either polarity as fact. $why names the door that closed (no
      * extractor, or one that answered nothing) — an instruction to ignore a
      * document the wire did deliver would lie to a model looking straight at
-     * it, and unlike the pre-C-TOOL-2 notice it promises no road the model
+     * it, and unlike the earlier notice it promises no road the model
      * cannot walk: an @-mention is something the USER types, not the tool.
      */
     private static function documentCaption(string $path, int $size, string $why): string

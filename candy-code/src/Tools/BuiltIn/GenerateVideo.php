@@ -45,7 +45,7 @@ use SugarCraft\Core\Concerns\Mutable;
  * params — the client forwards what it is given, per the mystage §7 field
  * rows. The wait is the async job topology the image tool could only dream
  * of: {@see JobPollLoop} beats the idle watchdog once per status poll at the
- * 1 s video cadence (fact (a) generalized; no wall-clock bound, E646), the
+ * 1 s video cadence (fact (a) generalized; no wall-clock bound), the
  * per-poll snapshot lands in the turn's event channel as a previewless
  * {@see MediaProgress} frame (progress/eta readout; video contracts record no
  * preview image), and a finished job's result reference becomes a file via

@@ -301,13 +301,13 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * underscore to `_5F` means no segment can contain `__` — an underscore on the
      * wire is only ever an escape lead-in followed by two hex digits — so the
      * separator cannot be imitated and no two distinct pairs share a name
-     * (E42(a), landed pre-1.0 as its own change, which is the only reason the
-     * spelling churn is acceptable here).
+     * — the fix landed pre-1.0 as its own change, which is the only reason the
+     * spelling churn is acceptable here.
      *
      * WHAT A PERMISSION RULE MATCHES is this spelling, not the `.mcp.json` key as
      * typed: see {@see sanitize()} for the worked example. The surfacing half of
-     * E42(b) now lives at the CLI: `crush mcp` names every server whose key is
-     * rewritten, via {@see wireServerPrefix()} (E665); the in-TUI `/mcp` panel
+     * it now lives at the CLI: `crush mcp` names every server whose key is
+     * rewritten, via {@see wireServerPrefix()}; the in-TUI `/mcp` panel
      * still shows display names only (its renderer is outside this class).
      * The collision half that lived here is fixed.
      *
@@ -338,7 +338,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * `a.b` aliased with `a_b` because a substitution and a literal were the same
      * byte, and `a__b`/`c` aliased with `a`/`b__c` because `__` was BOTH the
      * segment separator of {@see name()} and a legal character in both segments —
-     * the latter needing no substitution at all to fire (E42(a)). With an
+     * the latter needing no substitution at all to fire. With an
      * underscore that can only ever appear as an escape lead-in followed by two
      * hex digits, no segment can contain `__` at all, the separator is unique
      * inside the whole name, and the mapping is injective byte-for-byte on both
@@ -346,7 +346,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * The cost is churn: a key or tool that spells `_` now reads `_5F` on the
      * wire. That price is paid here rather than carried as a migration because
      * nothing named by this class has shipped to a user's permission rules yet
-     * (pre-1.0), which is exactly the condition E42's step set for landing the
+     * (pre-1.0), which is exactly the condition the design set for landing the
      * escape.
      *
      * THE HYPHEN IS IN THE KEPT SET DELIBERATELY, and it is load-bearing rather
@@ -364,8 +364,8 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * the tool sits behind an Ask forever with the rule looking correct. The name
      * IS discoverable at the moment of decision: the permission prompt names the
      * tool it is asking about, in exactly this spelling — and unprompted via
-     * `crush mcp`, which prints this rewrite for every key that needs one (E665,
-     * closing the surfacing half of E42 for the CLI arm; docs/SETTINGS.md carries
+     * `crush mcp`, which prints this rewrite for every key that needs one,
+     * closing the surfacing half of the rename for the CLI arm; docs/SETTINGS.md carries
      * the format).
      *
      * PUBLIC because a consumer that must predict or explain the wire name — the
@@ -593,7 +593,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
 
     /**
      * {@see execute()} with the turn's liveness beat handed to the transport
-     * (item 0.4-b). A stdio `tools/call` is unbounded by design (E646), and an
+     * (item 0.4-b). A stdio `tools/call` is unbounded by design, and an
      * MCP tool always runs alone — it is a barrier, never {@see ParallelSafe}
      * — so without the beat any call longer than the turn's 120 s idle
      * ceiling cost the whole turn rather than just the wait.
@@ -602,7 +602,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * the PARENT beats roughly once a second while it waits below the
      * threshold and the child runs its transport without a beat of its own,
      * so the turn's idle ceiling keeps exactly the meaning it had; the
-     * threshold is a hand-off dial, never a wall-clock kill (E646 family),
+     * threshold is a hand-off dial, never a wall-clock kill (the timeout ban),
      * and the child's own bound stays its transport's `toolTimeout`.
      */
     public function executeWithHeartbeat(array $args, \Closure $heartbeat): ToolResult
@@ -702,7 +702,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
             // answer. Spliced verbatim into a plain sentence, a message opening
             // a line with `Human:` or embedding `<system-reminder>` would speak
             // to the model behind the harness's voice on the one row the harness
-            // itself authors. (C-SEC-8.a review, MAJOR-1.)
+            // itself authors.
             return new ToolResult(
                 toolCallId: $id,
                 content: McpOutputFence::wrap(
@@ -1051,7 +1051,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * class, so the cutter rides in rather than being duplicated.
      *
      * $server and $tool name the answer's origin for {@see McpOutputFence::wrap()}
-     * (C-SEC-8.a): the body is fenced BEFORE $truncate runs, so the provenance
+     * (the fence ordering matters): the body is fenced BEFORE $truncate runs, so the provenance
      * header survives even a clipped answer, and because both call sites pass
      * the names they dispatched on, the two spellings fence byte-identically.
      *
@@ -1059,7 +1059,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      */
     public static function replyResult(array $raw, string $id, float|int $start, string $server, string $tool, callable $truncate): ToolResult
     {
-        // C-TOOL-2 (GAP-MCP-14): the render stays text-complete, but the FIRST
+        // The render stays text-complete, but the FIRST
         // in-budget image part and the first in-budget PDF resource part also
         // ride the result's media channel, the same way {@see \SugarCraft\Code\Tools\BuiltIn\Read}
         // carries a file it sniffed as an image or a document. The provider wire
@@ -1106,7 +1106,7 @@ final class McpToolBridge implements Tool, AcceptsHeartbeat, RelaysPermissionAsk
      * is what keeps such bytes off a provider request.
      *
      * Audio is deliberately absent: there is no audio channel on ToolResult,
-     * and inventing one is a C-TOOL-2 sibling's problem, not this walk's.
+     * and inventing one is a sibling tool's problem, not this walk's.
      *
      * @param array<string, mixed> $raw
      * @return array{imageBytes: ?string, imageIndex: ?int, documentBytes: ?string, documentName: ?string}

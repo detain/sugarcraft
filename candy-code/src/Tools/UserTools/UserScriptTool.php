@@ -16,7 +16,7 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * One user-declared script tool (C-TOOL-6.e): a `~/.candy-code/tools/*.json`
+ * One user-declared script tool: a `~/.candy-code/tools/*.json`
  * file, made dispatchable under the wire name `user__<name>`.
  *
  * WHAT IT IS NOT. It is not a catalog tool — there is no `#[BuiltInTool]`
@@ -51,7 +51,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * per-PROCESS run bound passed to {@see CapturesProcessOutput::runCaptured()},
  * which kills the child's whole session group when it bites. It is not a
  * blanket request timeout and it never wraps an LLM call, so the standing
- * E646 ban is untouched; while the child runs, the heartbeat rides
+ * The request-timeout ban is untouched; while the child runs, the heartbeat rides
  * `runCaptured()`'s per-slice wait hook exactly as Bash's does, so a slow
  * tool keeps its turn alive by being seen to work.
  *

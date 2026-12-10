@@ -43,7 +43,7 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  * `$onWait` once per slice so an embedder
  * (the serve loop, a TUI) can pump its own machinery while the script runs.
  *
- * ## Bounds — process bounds, not LLM bounds, so E646 is untouched
+ * ## Bounds — process bounds, not LLM bounds, so the timeout ban is untouched
  *
  * The wall clock counts SCRIPT time only: it pauses while a bridged call is
  * in flight, so a permission ask or a long inner Bash never kills the script.
@@ -106,7 +106,7 @@ final class ScriptRunner
      *        probe belongs to the caller's capture path, not a second spawn
      *        site here).
      * @param float $wallSeconds SCRIPT-time ceiling; paused across dispatch,
-     *        never a request timeout (E646).
+     *        never a request timeout.
      * @param (\Closure(): void)|null $onWait called once per select slice.
      */
     public static function run(

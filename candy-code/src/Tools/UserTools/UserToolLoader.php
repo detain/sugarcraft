@@ -8,7 +8,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
 
 /**
- * The ONE read of the user's script-tool directory (C-TOOL-6.e).
+ * The ONE read of the user's script-tool directory.
  *
  * Source of truth: `~/.candy-code/tools/*.json` — the USER tier, rooted at
  * {@see HomeDirectory::owned()} exactly like the settings file, and there is

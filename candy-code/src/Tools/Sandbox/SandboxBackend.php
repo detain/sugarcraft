@@ -19,7 +19,7 @@ namespace SugarCraft\Code\Tools\Sandbox;
  * schema, the doctor row) never has to know which OS it is on to spell a mode.
  *
  * A $chdir different from the writable root, and $readOnlyBinds, exist on the
- * contract day one (C-TOOL-4.d/4.e wire them); a backend that cannot honour
+ * contract day one; a backend that cannot honour
  * one must fail loudly rather than silently run the command differently.
  */
 interface SandboxBackend
@@ -28,7 +28,7 @@ interface SandboxBackend
     public const MODE_OFF = 'off';
     public const MODE_ON = 'on';
     public const MODE_NO_NETWORK = 'no-network';
-    // C-TOOL-4.g: network ONLY to the `sandboxAllowedDomains` hosts, through
+    // Network ONLY to the `sandboxAllowedDomains` hosts, through
     // the launch's egress proxy. On backends that cannot police egress this
     // reads as the strictest mode, never as a wider one.
     public const MODE_ALLOWLIST = 'allowlist';

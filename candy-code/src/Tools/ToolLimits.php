@@ -148,7 +148,7 @@ final readonly class ToolLimits
 
     /**
      * Refuse Edit, Write and ApplyPatch touches of an EXISTING file the
-     * session has never read (roadmap C-TOOL-5). Off by default: the shared
+     * session has never read. Off by default: the shared
      * ledger already refuses out-of-date edits, and a scripted flow that
      * writes from a template without a Read must keep working. A Bool, so it
      * rides {@see BOOL_KEYS}; the rule narrows what the model may do, so user
@@ -184,7 +184,7 @@ final readonly class ToolLimits
 
     /**
      * The Bool members of {@see KEYS}, read through {@see honouredBool()}
-     * rather than the numeric/text reader (roadmap C-TOOL-5).
+     * rather than the numeric/text reader.
      */
     public const BOOL_KEYS = [
         self::REQUIRE_READ_BEFORE_WRITE_KEY,
@@ -352,7 +352,7 @@ final readonly class ToolLimits
                 : $tool->withReadLimits($maxBytes, $pageLines, $pageBytes);
         }
 
-        // Roadmap C-TOOL-5: the write family's never-read refusal rides the
+        // the write family's never-read refusal rides the
         // same turn-time rebind. Unset leaves the tool as built — off, which
         // is byte-identical to every earlier turn. A `false` spelling still
         // rebinds explicitly (the merged config said so), harmlessly.

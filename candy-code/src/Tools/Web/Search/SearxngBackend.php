@@ -8,7 +8,7 @@ namespace SugarCraft\Code\Tools\Web\Search;
  * The self-hosted path: query a SearXNG instance and digest its JSON.
  *
  * This is where {@see \SugarCraft\Code\Tools\BuiltIn\WebSearch}'s network and
- * formatting code moved in C-TOOL-2.b, deliberately byte-faithful: the URL
+ * formatting code moved, deliberately byte-faithful: the URL
  * shape (`{endpoint}?` + `http_build_query` of q/format/safesearch/time_range,
  * in that order), every "Error: …" refusal sentence, the resolve-once-then-
  * dial guard, the redirect refusal with its bounded echo, the 5 MB bound, the

@@ -29,7 +29,7 @@ use Throwable;
  * `sandboxAllowedDomains` setting, so the model sees WHY egress stopped
  * rather than a bare connection reset.
  *
- * Time discipline (E646): only the upstream dial carries a timeout — a
+ * Time discipline: only the upstream dial carries a timeout — a
  * connect ceiling, not a total-request bound — and tunnels are reaped when
  * IDLE, never by a wall on the whole exchange, so a slow legitimate download
  * survives while a forgotten-open pipe eventually closes. The proxy process
@@ -44,7 +44,7 @@ final class EgressProxy
     public const HEAD_CAP_BYTES = 65536;
 
     /**
-     * Connect ceiling for the upstream dial only (E646: never a total-request
+     * Connect ceiling for the upstream dial only (never a total-request
      * bound — an established tunnel is relayed until it goes idle).
      */
     public const CONNECT_TIMEOUT_SECONDS = 10.0;
@@ -383,7 +383,7 @@ final class EgressProxy
 
     /**
      * Bidirectional relay with backpressure, idle reaping and close
-     * propagation. No total-time bound anywhere (E646).
+     * propagation. No total-time bound anywhere.
      */
     private static function bridge(ConnectionInterface $down, ConnectionInterface $up, LoopInterface $loop): void
     {

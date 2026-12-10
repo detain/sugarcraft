@@ -55,7 +55,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      * model last read it is refused, and every edit that lands is recorded as
      * the model's new picture of the file. Null skips both.
      *
-     * $requireReadBeforeWrite (roadmap C-TOOL-5) tightens the same ledger
+     * $requireReadBeforeWrite tightens the same ledger
      * from "out of date" to "never seen": on, an edit of an EXISTING file
      * the session never read is refused outright. It only bites alongside a
      * ledger (the marks live there), and the shipped default is off, which
@@ -86,7 +86,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     }
 
     /**
-     * This tool with the read-before-write rule claimed (roadmap C-TOOL-5).
+     * This tool with the read-before-write rule claimed.
      * Same shape as {@see withWorktreeJail()}: every property is a promoted
      * constructor argument, so the object vars round-trip.
      */
@@ -138,7 +138,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             . ($this->readLedger === null ? '' : ' If the file changed on disk after you last read it — '
                 . 'an edit by the user, a formatter or a command — the edit is refused and the file left '
                 . 'untouched: Read it again and retry against what is there now.')
-            // Claimed only by an instance that enforces it (roadmap C-TOOL-5).
+            // Claimed only by an instance that enforces it.
             . ($this->readLedger === null || !$this->requireReadBeforeWrite ? '' : ' Editing a file the '
                 . 'session has never read is refused before anything else is tried: Read it first.');
     }
@@ -276,7 +276,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             );
         }
 
-        // Roadmap C-TOOL-5 (opt-in): the file exists, and with the rule on
+        // The opt-in rule: the file exists, and with the rule on
         // the session must have SEEN it before any tool will change it —
         // checked before the read, the size guard and the matcher, because
         // an unread file's refusal is not about its bytes at all. A file
@@ -351,7 +351,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // edits, every one is matched against the text the ones before it
         // produced, IN MEMORY, and the file is written once, after the last,
         // so a failure at edit 3 leaves edits 1 and 2 unwritten too.
-        // Roadmap C-TOOL-5: matching runs on the BODY. The BOM rides line 1
+        // matching runs on the BODY. The BOM rides line 1
         // of $originalContent (that is what Read showed), no matcher wants to
         // see it in old_string, and a fuzzy match's offsets must be usable
         // against the same text applyTo() gets. inheritBom() puts the mark
@@ -442,11 +442,11 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // not actually touch the path, so it must not burn the one-shot nudge.
         //
         // No budget passed, so {@see \SugarCraft\Code\Skills\SkillPathNudge::maxBytes()}
-        // is the whole bound -- E66. This result has no cap of its own for the
+        // is the whole bound. This result has no cap of its own for the
         // nudge to be spent inside: it is a one-line success message plus a
         // flat {@see DEFAULT_MAX_INSTRUCTION_BYTES} of rules, so the nudge's
         // own constant ceiling is the analogous flat term, not a share of
-        // something. Before E66 there was no term at all: one line per matching
+        // something. Before the cap law there was no term at all: one line per matching
         // auto-invocable skill, each carrying that skill's whole frontmatter
         // `description`.
         $nudge = $this->skillNudge?->forPath($path);
@@ -546,7 +546,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
     /**
      * The refusal for an EXISTING file the session never read, under the
-     * opt-in `requireReadBeforeWrite` rule (roadmap C-TOOL-5). Same three
+     * opt-in `requireReadBeforeWrite` rule. Same three
      * clauses as every other refusal here: what is wrong, what to do about
      * it, and the promise that nothing was touched.
      */

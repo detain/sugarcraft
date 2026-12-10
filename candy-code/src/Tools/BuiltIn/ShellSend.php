@@ -23,8 +23,8 @@ use SugarCraft\Code\Tools\ToolResult;
 
 /**
  * Types keystrokes into an interactive background shell started by
- * `Bash(run_in_background: true, interactive: true)` (C-TOOL-6.k — the
- * wiring half of the C-TOOL-6.j relay engine).
+ * `Bash(run_in_background: true, interactive: true)` — the
+ * wiring half of the relay engine).
  *
  * THE KEYS RIDE THE SAME GRAMMAR AS `PtyRun` STEPS: {@see PtyRun::decode()}
  * turns `<Enter>`, `<C-c>`, `\x04` and plain text into the real wire bytes a
@@ -39,16 +39,16 @@ use SugarCraft\Code\Tools\ToolResult;
  * declared `wait_ms` and reads from that cursor — the answer is exactly the
  * bytes the keystroke produced (plus any later ones until the read), never a
  * frame that had already been waiting. The cursor pairing is the engine's
- * own race-free design (C-TOOL-6.j); the display text is ANSI-stripped like
+ * own race-free design; the display text is ANSI-stripped like
  * the terminal screen it came off, because terminal paint is noise to a text
  * model, and the raw stream stays reachable through {@see ShellOutput}.
  *
- * WAIT IS A CEILING ON THIS CALL'S PATIENCE, NEVER A KILL CLOCK (E646): the
+ * WAIT IS A CEILING ON THIS CALL'S PATIENCE, NEVER A KILL CLOCK: the
  * shell outlives the wait whether or not it answered — nothing here signals,
  * stops or bounds the running program. Stopping is {@see ShellStop}'s job
  * and the lifetime wall is the engine's, both unchanged by this call.
  *
- * THE RELAY-START WINDOW IS A BOUNDED NIT, NOT A HANG (C-TOOL-6.j hand-off):
+ * THE RELAY-START WINDOW IS A BOUNDED NIT, NOT A HANG:
  * between the relay recording its pid and opening the input FIFO there is a
  * sub-millisecond window where a well-meant send is refused "the relay is not
  * reading input". This tool re-reads the door and retries within a small
@@ -82,7 +82,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * keystrokes through the same word floor, so typing `rm -rf /` at a rescue
  * shell trips it even under `bypass-permissions`.
  *
- * SINCE C-TOOL-3.c a send answers only shells this session owns or that
+ * a send answers only shells this session owns or that
  * carry no owner at all: a foreign session's id takes the SAME not-tracked
  * refusal an unknown id takes, so one launch cannot type into another's
  * terminal and the answer cannot be probed for existence.
@@ -99,7 +99,7 @@ final readonly class ShellSend implements Tool, AcceptsShellOwner, BuildsFromCat
     public const DEFAULT_WAIT_MS = 500;
 
     /**
-     * Budget for the relay-attach retry window (the C-TOOL-6.j hand-off NIT):
+     * Budget for the relay-attach retry window (a hand-off NIT):
      * a send refused because the FIFO is not yet reading is re-tried at a
      * fixed tick until this much time has passed, then the refusal stands.
      */
@@ -116,7 +116,7 @@ final readonly class ShellSend implements Tool, AcceptsShellOwner, BuildsFromCat
     /**
      * This tool scoping its sends to session $owner, registry kept — the
      * rebuild is total because both properties are constructor-promoted
-     * (C-TOOL-3.c); {@see \SugarCraft\Code\Tools\AcceptsShellOwner} is the
+     * . {@see \SugarCraft\Code\Tools\AcceptsShellOwner} is the
      * seam the turn hands the session id over.
      */
     public function withShellOwner(?string $owner): self

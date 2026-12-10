@@ -20,7 +20,7 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * Creates, lists and deletes schedule rows (C-AGT-5.a, GAP-TL-22).
+ * Creates, lists and deletes schedule rows.
  *
  * THE CHANNEL IS THE FILE. A turn runs forked, so there is no long-lived
  * process here to hold a clock: this tool writes PERSISTED rows into
@@ -29,7 +29,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * by digest and fires them on their own cadence. The registry this tool builds
  * is the home-backed one anchored at the launch root
  * ({@see ScheduleRegistry::loadDefault()}), so a created row lands bound to
- * the project that made it (C-AGT-1.a) and tagged
+ * the project that made it and tagged
  * {@see Schedule::CREATED_BY_MODEL} — the marker the delete guard below (and
  * the operator's own `/schedules` eye) reads.
  *
@@ -51,7 +51,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * roster. The cadence floor ({@see Schedule::MIN_EVERY_SECONDS}) is the row
  * class's own.
  *
- * THE DELETE GUARD (root-scoped as of C-AGT-5.b). `delete` removes a
+ * THE DELETE GUARD (root-scoped). `delete` removes a
  * model-tagged row bound to THIS project on its own; a row the operator wrote
  * (or hand-edited into the file) — and, since the guard learned to read the
  * root binding, a model row bound to ANOTHER project — is refused UNLESS the
@@ -215,7 +215,7 @@ final readonly class ScheduleTool implements Tool, BuildsFromCatalog, DelegatesT
             content: sprintf(
                 "schedule '%s' created in schedules.json:%s every %s, first fire at %s, bound to %s. It fires as a supervised background run under %s until deleted.",
                 $row->name,
-                // C-AGT-5.c: heartbeat rows spell their silence contract into
+                // Heartbeat rows spell their silence contract into
                 // the receipt; task rows keep the line byte-for-byte.
                 $row->kind === Schedule::KIND_HEARTBEAT
                     ? " as a HEARTBEAT (an answer of exactly " . Schedule::HEARTBEAT_OK . " stays silent; anything else announces and rings)"
@@ -243,7 +243,7 @@ final readonly class ScheduleTool implements Tool, BuildsFromCatalog, DelegatesT
             return $this->refusal($args, "no schedule named '{$name}'; the list action shows what exists");
         }
 
-        // The shared guard (root-scoped since C-AGT-5.b): model row of THIS
+        // The shared guard (root-scoped): model row of THIS
         // root goes free; operator rows and foreign-root model rows need the
         // human-spelled door, which the Ask approval shows verbatim.
         $refusal = ScheduleFactory::deleteRefusal($row, $this->root, ($args['include_operator_rows'] ?? null) === true);

@@ -29,7 +29,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * IT ANSWERS FROM THE FROZEN SHAPE, never from a fresh `listTools()`: the
  * pair and the bridges were declared from one derivation at launch, so what
  * this lists is exactly what `mcp_call` can reach, and adoption of anything
- * that appeared mid-session stays next session (the E703-α rule).
+ * that appeared mid-session stays next session.
  *
  * CONDITIONALLY BUILT: {@see fromCatalog()} returns null unless this launch
  * dispatched at least one tool, so a small `.mcp.json` (and a no-MCP launch)
@@ -50,7 +50,7 @@ final readonly class McpListTool implements Tool, BuildsFromCatalog, TakesToolCa
     public function __construct(private McpToolShape $shape) {}
 
     /**
-     * C-AGT-3: this dispatcher narrowed to one preset's `mcpServers`
+     * This dispatcher narrowed to one preset's `mcpServers`
      * allowlist — {@see McpToolShape::scopedTo()} carries the binding. Name,
      * schema and description are byte-identical: a scoped roster must not
      * look like a different tool, only a smaller one.

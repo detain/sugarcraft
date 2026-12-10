@@ -91,7 +91,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         private ?RulePathNudge $ruleNudge = null,
         // Audit F-J5: LAST for the same positional-argument reason.
         private ?AgentPathJail $worktreeJail = null,
-        // C-CTX-4.f: read-only reference roots (list<string> of absolute
+        // Read-only reference roots (list<string> of absolute
         // directories) appended after every earlier field, for the same
         // positional-argument reason the earlier appends record. Consulted
         // only behind the primary jail, and withinRoot widens to match.
@@ -346,7 +346,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         if ($jailRoot !== null) {
             $resolved = PathJail::resolveDir($jailRoot, $path);
             if ($resolved === null) {
-                // C-CTX-4.f: behind the jail sits the read-only reference
+                // Behind the jail sits the read-only reference
                 // list; a walk rooted in a reference is governed by that
                 // reference's own ignore rules, so the matched root travels
                 // down to the IgnoreRules anchor below.
@@ -438,7 +438,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // .gitignore. Unjailed there is nothing above $baseDir this tool has
         // been told to trust, and silently climbing out of the directory the
         // caller named to pick up a stranger's rules is worse than missing
-        // them. C-CTX-4.f: a reference-rooted walk is governed by the
+        // them. A reference-rooted walk is governed by the
         // reference's own rules, never the primary project's.
         $rules = IgnoreRules::new($referenceAnchor ?? $this->jailRoot() ?? $baseDir)
             ->withGitignore(!self::flag($args['include_ignored'] ?? null));
@@ -500,7 +500,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         $ceiling = $this->instructionSectionCeiling($budgetCap);
 
         // COMPUTED BEFORE THE LIST IS CLIPPED, and that ordering is the second
-        // half of E66. The nudge used to be built after the clip and appended
+        // half of the cap law. The nudge used to be built after the clip and appended
         // beside it, so the cap bounded the path list and not the result:
         // MEASURED at 8add627b over a 30-file fixture, cap 1,000 with one
         // path-scoped skill carrying a 200-byte description returned 1,340
@@ -515,7 +515,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // answer the same shape of question and must not disagree about this
         // one either — which is why the eighth is
         // {@see SkillPathNudge::CALLER_BUDGET_DIVISOR} and no longer a literal
-        // repeated here, in Grep and in Read (E87).
+        // repeated here, in Grep and in Read.
         $nudge = $this->skillNudge?->forPaths(
             $files,
             intdiv($budgetCap, SkillPathNudge::CALLER_BUDGET_DIVISOR),
@@ -523,7 +523,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
         // P6.S5b: the rule channel, over the SAME matched-path list and on the
         // same eighth-of-the-cap terms, computed before the list is clipped for
-        // the same reason E66 computes the skill nudge there — its length has to
+        // the same reason the skill nudge is computed there — its length has to
         // be a reservation the path list pays for, not an appendage beside the
         // cap. Scoped to every MATCHED path rather than to what survived the
         // clip, because "does a rule claim this area" is a question the clip
@@ -667,7 +667,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // Appended AFTER the clip: it is one line, it is the only place the
         // escape hatch appears in the result, and it must not be the thing the
         // budget sacrifices. The nudge no longer keeps it company out here —
-        // E66 moved that inside the cap, because "one line" was never true of
+        // the cap law moved that inside, because "one line" was never true of
         // it (one line PER MATCHING SKILL, each carrying that skill's whole
         // frontmatter `description`).
         if ($found['pruned'] !== []) {
@@ -990,7 +990,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             }
             $roots[] = $rootReal;
         }
-        // C-CTX-4.f: the reference roots are additional accepted homes for
+        // The reference roots are additional accepted homes for
         // walk results — the same realpath comparison, run per root. A
         // reference whose directory vanished mid-session contributes nothing
         // and admits nothing (its realpath is false).
@@ -1020,7 +1020,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     }
 
     /**
-     * C-CTX-4.f: the reference-directory fallback (execute's jail refusal
+     * The reference-directory fallback (execute's jail refusal
      * calls it; the shape is Glob's because the walk below needs a directory
      * and PathJail::resolveDir proves exactly that).
      */

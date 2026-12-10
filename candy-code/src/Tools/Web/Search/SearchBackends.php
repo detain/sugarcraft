@@ -38,7 +38,7 @@ final class SearchBackends
     public const BACKEND_EXA = 'exa';
 
     /**
-     * C-TOOL-2.c: the server-side choice. It is NOT an HTTP backend — the
+     * The server-side choice. It is NOT an HTTP backend — the
      * search runs provider-side inside one Anthropic Messages reply (see
      * {@see \SugarCraft\Code\Providers\AnthropicProvider}), so this factory
      * builds a refusal sentinel for it: a client-side WebSearch call under
@@ -99,7 +99,7 @@ final class SearchBackends
             self::BACKEND_BRAVE => new BraveBackend($timeout, transport: $send, resolveAddresses: $resolve, isBlockedAddress: $blocked),
             self::BACKEND_TAVILY => new TavilyBackend($timeout, transport: $send, resolveAddresses: $resolve, isBlockedAddress: $blocked),
             self::BACKEND_EXA => new ExaBackend($timeout, transport: $send, resolveAddresses: $resolve, isBlockedAddress: $blocked),
-            // C-TOOL-2.c: the server-side choice has no client dial at all —
+            // The server-side choice has no client dial at all —
             // an anonymous SearchBackend (no new PSR-4 type for a typeless
             // role) that refuses by name. The Anthropic arm never reaches
             // this object for searching: its request body swaps the local

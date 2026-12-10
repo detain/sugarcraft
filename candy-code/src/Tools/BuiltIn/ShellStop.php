@@ -54,7 +54,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * Bash rules cannot name a background shell they never saw; that is the
  * honest shape, and `disabledTools: ["Bash"]` remains the blunt instrument.
  *
- * SINCE C-TOOL-3.c a stop answers only shells this session owns or that
+ * a stop answers only shells this session owns or that
  * carry no owner at all: a foreign session's id takes the SAME not-
  * registered refusal an unknown id takes — the ladder never runs on a shell
  * the caller may not see, and the answer cannot be probed for existence.
@@ -72,7 +72,7 @@ final readonly class ShellStop implements Tool, AcceptsShellOwner, BuildsFromCat
     /**
      * This tool scoping its stops to session $owner, registry kept — the
      * rebuild is total because both properties are constructor-promoted
-     * (C-TOOL-3.c); {@see \SugarCraft\Code\Tools\AcceptsShellOwner} is the
+     * . {@see \SugarCraft\Code\Tools\AcceptsShellOwner} is the
      * seam the turn hands the session id over.
      */
     public function withShellOwner(?string $owner): self

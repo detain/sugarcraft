@@ -16,8 +16,8 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * Save a self-contained HTML page as a session artifact (C-TOOL-6.f,
- * GAP-TL-24).
+ * Save a self-contained HTML page as a session artifact.
+ *
  *
  * The model writes a complete page — markup, styles, scripts inline — and the
  * bytes land in the session's media store under `~/.candy-code/media/`, at
@@ -34,12 +34,12 @@ use SugarCraft\Code\Tools\ToolResult;
  * classes are allowed in every permission mode, so no mode prompts on it
  * either way.
  *
- * WHY THE BYTES ARE NOT SANITISED. Since C-TOOL-6.g the result carries the
+ * WHY THE BYTES ARE NOT SANITISED. The result now carries the
  * stored path as its `imagePath` leg, so the projector DOES emit an
  * `Html`-kind media ref — identity and path only, never the page bytes (the
  * TUI's image legs are bytes-gated by `ToolResult::hasImage()`, which a
  * canvas never satisfies, so no painter receives the content). The display
- * half is the web `CanvasCard` (C-TOOL-6.g), which loads the artifact in a
+ * half is the web `CanvasCard`, which loads the artifact in a
  * sandboxed, no-same-origin iframe under its own strict CSP — the containment
  * lives at the render door, where a sanitizer at the store door would only
  * mangle pages that never reach any terminal.

@@ -21,11 +21,11 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * The `Script` catalog tool (C-TOOL-6.d): runs a short PHP script whose only
+ * The `Script` catalog tool: runs a short PHP script whose only
  * effects on the world are nested tool calls, each one permissioned exactly
  * like a direct call.
  *
- * The engine half ({@see ScriptRunner}, C-TOOL-6.c) is policy-free by design
+ * The engine half ({@see ScriptRunner}) is policy-free by design
  * and wires nothing; this class is the wiring step the design assigned here.
  * It builds its OWN jail — the `no-network` profile straight from
  * {@see SandboxFactory}, deliberately independent of the `bashSandbox`
@@ -75,7 +75,7 @@ final readonly class ScriptTool implements Tool, BuildsFromCatalog, AcceptsHeart
     /** Wall-clock ceiling handed to the runner when the call sends no `timeout`. */
     public const DEFAULT_TIMEOUT_SECONDS = 60.0;
 
-    /** Hard ceiling on a sent `timeout` — a per-PROCESS run bound, never a request timeout (E646). */
+    /** Hard ceiling on a sent `timeout` — a per-PROCESS run bound, never a request timeout. */
     public const MAX_TIMEOUT_SECONDS = 7200.0;
 
     /** Rows of the call ledger kept in the result text; older rows collapse into a count note. */
@@ -165,7 +165,7 @@ final readonly class ScriptTool implements Tool, BuildsFromCatalog, AcceptsHeart
 
     /**
      * The per-PROCESS run bound a call's `timeout` arg answers to, never a
-     * request timeout (E646): nonsense falls back to the default, a sent
+     * request timeout: nonsense falls back to the default, a sent
      * number is floored at one second and capped at the ceiling, never
      * unbounded and never an immediate timeout.
      */

@@ -189,7 +189,7 @@ final readonly class PtyRun implements Tool, AcceptsWorktreeJail, AcceptsHeartbe
     }
 
     /**
-     * C-TOOL-3.a: the turn's ToolProgress channel, bound exactly as Bash's is
+     * The turn's ToolProgress channel, bound exactly as Bash's is
      * (EngineBackend::turnTools, pid-gated closure). The ring is built per
      * drive() only when this AND a call id are present, so an unbound or
      * anonymous call runs the identical path it ran before.
@@ -430,7 +430,7 @@ final readonly class PtyRun implements Tool, AcceptsWorktreeJail, AcceptsHeartbe
             }
         }
 
-        // C-TOOL-3.a: live tail frames on Bash's exact ring contract. The
+        // Live tail frames on Bash's exact ring contract. The
         // budgets are Bash's consts on purpose — one shared shell-tail size
         // for every streaming tool, so a row resizes identically either way.
         $progress = $this->toolProgressEmitter !== null && $toolCallId !== ''
@@ -500,7 +500,7 @@ final readonly class PtyRun implements Tool, AcceptsWorktreeJail, AcceptsHeartbe
      *
      * @param list<array{send: string, windowSeconds: float, regex: ?string}> $steps
      * @param (\Closure(): void)|null $heartbeat fired once per read pass
-     * @param (\Closure(string): void)|null $onChunk raw bytes per read window (C-TOOL-3.a live tail);
+     * @param (\Closure(string): void)|null $onChunk raw bytes per read window;
      *     best-effort — fed inside every step window, not the teardown drain
      * @param list<string> $spawnArgvPrefix jail argv (ISS-002) prefixed onto the spawn argv
      * @return array{

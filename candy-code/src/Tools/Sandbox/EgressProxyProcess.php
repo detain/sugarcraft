@@ -129,7 +129,7 @@ final class EgressProxyProcess
             2 => ['file', $this->logPath, 'a'],
         ];
 
-        // E672 parity with the live worker: under the setsid wrapper an
+        // Parity with the live worker: under the setsid wrapper an
         // unspawnable PHP_BINARY surfaces only as the child's exit status, so
         // the executable pre-check keeps "failed to spawn" loud at the call.
         if (ProcessContainment::detachedSpawnBinary() !== '' && !is_executable(PHP_BINARY)) {

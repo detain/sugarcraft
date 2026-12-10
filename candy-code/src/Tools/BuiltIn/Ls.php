@@ -87,7 +87,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
         // Audit F-J5 lineage: LAST, for the positional-argument reason stated
         // in Glob/Grep — cap tests construct these tools positionally.
         private ?AgentPathJail $worktreeJail = null,
-        // C-CTX-4.f: read-only reference roots (list<string> of absolute
+        // Read-only reference roots (list<string> of absolute
         // directories), appended last for the same positional reason; a
         // listing may sit under one of them when the primary jail refuses the
         // path, and the walk's containment then anchors on that reference.
@@ -190,7 +190,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
         if ($jailRoot !== null) {
             $resolved = PathJail::resolveDir($jailRoot, $path);
             if ($resolved === null) {
-                // C-CTX-4.f: behind the jail sits the read-only reference
+                // Behind the jail sits the read-only reference
                 // list. The matched reference root — not the primary jail —
                 // becomes the containment anchor for the walk and its ignore
                 // rules, so entries under the reference are listed, not
@@ -435,7 +435,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
     }
 
     /**
-     * C-CTX-4.f: reference-root fallback for listings. Only absolute paths
+     * Reference-root fallback for listings. Only absolute paths
      * qualify — a relative name asks about the primary root, and an "outside"
      * answer there must not be re-answered against a reference.
      *

@@ -599,7 +599,7 @@ trait CapturesProcessOutput
                     // signalled 15 and then called `wait()` — an UNBOUNDED
                     // poll — so a child that trapped SIGTERM turned the
                     // bounded refusal back into the exact hang Phase 9
-                    // exists to end (E676's doctrine: one shared ladder,
+                    // exists to end (the doctrine: one shared ladder,
                     // caller keeps its budgets; the idle ceiling already
                     // spent this run's patience, so the ladder's default
                     // graces ride). terminatePid() is the group-first twin
@@ -715,7 +715,7 @@ trait CapturesProcessOutput
     }
 
     /**
-     * DELEGATED TO THE CHOKE POINT (E672): the setsid probe and its memo now
+     * DELEGATED TO THE CHOKE POINT: the setsid probe and its memo now
      * live in {@see \SugarCraft\Code\Support\ProcessContainment::detachedSpawnBinary()}
      * — one answer per process, not one per host class. Kept as trait entry
      * points because host tests reach them through `self::`.
@@ -726,7 +726,7 @@ trait CapturesProcessOutput
     }
 
     /**
-     * DELEGATED TO THE CHOKE POINT (E672) — {@see ProcessContainment::env()}.
+     * DELEGATED TO THE CHOKE POINT — {@see ProcessContainment::env()}.
      */
     private static function containmentEnv(): array
     {

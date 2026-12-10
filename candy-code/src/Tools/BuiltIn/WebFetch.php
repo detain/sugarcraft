@@ -69,8 +69,8 @@ use SugarCraft\Markdown\Html\UrlReference;
  *     What the cut leaves out is SAVED (roadmap 2.8,
  *     {@see \SugarCraft\Code\Support\ToolOutputSpill}) and the result
  *     names the file, so the rest of a long page is one Read away.
- *  7. A 2xx HTML body is converted to Markdown by default (C-TOOL-2.a,
- *     {@see HtmlToMarkdown}) so structure survives the byte budget that
+ *  7. A 2xx HTML body is converted to Markdown by default via
+ *     {@see HtmlToMarkdown}, so structure survives the byte budget that
  *     raw markup would waste; `format: "raw"` and non-HTML bodies stay
  *     verbatim, and a body that cannot be converted falls back to raw with
  *     a one-line note. The cap applies to whatever the model receives,
@@ -117,7 +117,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     public const MAX_WIRE_BYTES = 2 * 1024 * 1024;
 
     // The refused-name list and the refused-range list moved VERBATIM to
-    // {@see PublicUrlGuard} under C-CTX-4.d — the forced-instruction URL
+    // {@see PublicUrlGuard} — the forced-instruction URL
     // source consults the same copy, and the hop loop below consults it here.
 
     /** @var \Closure(string): list<string> */
@@ -305,7 +305,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
 
         $finalUrl = $url;
 
-        // C-TOOL-2.a: the format is validated BEFORE anything is dialed — a
+        // The format is validated BEFORE anything is dialed — a
         // refusal must not cost a network round-trip, and a typo'd value must
         // not silently select a mode the caller never asked for.
         $format = $args['format'] ?? 'markdown';
@@ -726,7 +726,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     /**
      * Resolve once, refuse the name if ANY answer is blocked, and return the
      * first validated literal to dial — the decision itself lives in
-     * {@see PublicUrlGuard::guardedDialAddress()} since C-CTX-4.d; this
+     * {@see PublicUrlGuard::guardedDialAddress()}; this
      * wrapper carries the instance's resolver and blocklist seams. The pre-wave check only validated when
      * `gethostbyname()` CHANGED the string, so literal-IP URLs (e.g. the cloud
      * metadata endpoint `http://169.254.169.254/`) bypassed validation
@@ -887,7 +887,7 @@ final readonly class WebFetch implements Tool, ParallelSafe, BuildsFromCatalog
     /**
      * @internal shared with {@see WebSearch} and the hosted search backends;
      * the rule itself lives in {@see PublicUrlGuard::resolveViaSystemDns()}
-     * since C-CTX-4.d — these one-line delegates exist so the tools' existing
+     * — these one-line delegates exist so the tools' existing
      * trust surface (five backends guard their endpoints through
      * `WebFetch::resolveViaSystemDns` and `WebFetch::addressIsBlocked`, and
      * tests pin the verdicts here) never had to move in one change.

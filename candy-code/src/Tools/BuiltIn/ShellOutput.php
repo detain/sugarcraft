@@ -25,7 +25,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * file. The cursor is a two-part token — `"<stdout offset>.<stderr
  * offset>"`, one offset per stream, each advancing in its own file — so
  * interleaved growth of the two streams can never skip one's bytes or
- * replay the other's (C-TOOL-1); a bare integer still decodes with the
+ * replay the other's; a bare integer still decodes with the
  * legacy combined arithmetic, exact while stdout is frozen, which keeps a
  * cursor threaded before the upgrade working. Tail-wins applies only to a
  * FRESH read that chooses no window: an oversized backlog answers its
@@ -49,7 +49,7 @@ use SugarCraft\Code\Tools\ToolResult;
  *
  * READ permission class: this tool writes nothing and kills nothing — it
  * tails a file this launch created. Its sibling {@see ShellStop} carries the
- * process-mutating half, and {@see ShellSend} (C-TOOL-6.k) the typing half.
+ * process-mutating half, and {@see ShellSend} the typing half.
  *
  * ON AN INTERACTIVE ROW the read-back is a terminal screen, not a log:
  * display text is ANSI-stripped (paint is noise to a text model, the raw
@@ -61,7 +61,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * instance after a fork-rejoin reports the honest TOTAL instead of a delta,
  * never a number it cannot stand behind.
  *
- * SINCE C-TOOL-3.c the read answers only shells this session owns or that
+ * the read answers only shells this session owns or that
  * carry no owner at all: a foreign session's id gets the very same
  * "not registered" answer an unknown id gets, so serving one launch's
  * sessions never leaks another's shells.
@@ -77,7 +77,7 @@ final class ShellOutput implements Tool, AcceptsShellOwner, BuildsFromCatalog, T
     ) {}
 
     /**
-     * Per-instance display memo (C-TOOL-6.k): humanInputs count as of this
+     * Per-instance display memo: humanInputs count as of this
      * window's LAST paint, per shell id. It exists only to phrase "since
      * your last read" honestly; losing it (fresh instance, fork rejoin)
      * falls back to the row's total, which is still true.
@@ -89,7 +89,7 @@ final class ShellOutput implements Tool, AcceptsShellOwner, BuildsFromCatalog, T
     /**
      * This tool scoping its reads to session $owner, registry kept — the
      * rebuild is total because both properties are constructor-promoted
-     * (C-TOOL-3.c); {@see \SugarCraft\Code\Tools\AcceptsShellOwner} is the
+     * . {@see \SugarCraft\Code\Tools\AcceptsShellOwner} is the
      * seam the turn hands the session id over. The display memo carries
      * across the re-scope: it is this window's read history, not the
      * owner's secret.
@@ -247,7 +247,7 @@ final class ShellOutput implements Tool, AcceptsShellOwner, BuildsFromCatalog, T
             $notes[] = sprintf('killed with its group in %d s if still running (lifetime wall)', (int) $row['lifetimeRemainingSeconds']);
         }
 
-        // The human-hand sentence (C-TOOL-6.k): a delta once this window has
+        // The human-hand sentence: a delta once this window has
         // read the shell at least once, the honest total before that — a
         // number this instance cannot anchor to a previous read is never
         // dressed up as one.

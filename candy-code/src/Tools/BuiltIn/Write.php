@@ -80,7 +80,7 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
      * model last read it is refused, and every write that lands is recorded
      * as the model's picture of the file. Null skips both.
      *
-     * $requireReadBeforeWrite (roadmap C-TOOL-5) tightens the same ledger
+     * $requireReadBeforeWrite tightens the same ledger
      * from "out of date" to "never seen": on, overwriting an EXISTING file
      * the session never read is refused outright. It only bites alongside a
      * ledger (the marks live there), and the shipped default is off, which
@@ -111,7 +111,7 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
     }
 
     /**
-     * This tool with the read-before-write rule claimed (roadmap C-TOOL-5).
+     * This tool with the read-before-write rule claimed.
      * Same shape as {@see Edit::withRequireReadBeforeWrite()}: every property
      * is a promoted constructor argument, so the object vars round-trip.
      */
@@ -136,7 +136,7 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
             // Claimed only by an instance that enforces it (roadmap 3.I-2).
             . ($this->readLedger === null ? '' : ' Overwriting a file that changed on disk after you last '
                 . 'read it is refused the same way: Read it again first.')
-            // Claimed only by an instance that enforces it (roadmap C-TOOL-5).
+            // Claimed only by an instance that enforces it.
             . ($this->readLedger === null || !$this->requireReadBeforeWrite ? '' : ' Overwriting a file the '
                 . 'session has never read is refused before anything else is tried: Read it first.');
     }
@@ -263,7 +263,7 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
             );
         }
 
-        // Roadmap C-TOOL-5 (opt-in): with the rule on, an overwrite of a file
+        // The opt-in rule: with the rule on, an overwrite of a file
         // the session never read is refused before its bytes are read at all
         // — same sentence Edit refuses with, because the cure is identical.
         // A create (no $exists) never trips this: there is nothing to see.
@@ -331,7 +331,7 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
             $content = IndentShift::inheritEndings($previous, $content);
         }
 
-        // Roadmap C-TOOL-5, the same law for the UTF-8 BOM: an overwrite of a
+        // The same law for the UTF-8 BOM: an overwrite of a
         // BOM-spelled file keeps its mark unless the new content carries one
         // of its own (no doubling). A BOM-less file never gains one. The
         // oversized-previous case has no $previous bytes to mirror, so the
@@ -393,11 +393,11 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
         // not actually touch the path, so it must not burn the one-shot nudge.
         //
         // No budget passed, so {@see \SugarCraft\Code\Skills\SkillPathNudge::maxBytes()}
-        // is the whole bound -- E66. This result has no cap of its own for the
+        // is the whole bound. This result has no cap of its own for the
         // nudge to be spent inside: it is a one-line success message plus a
         // flat {@see DEFAULT_MAX_INSTRUCTION_BYTES} of rules, so the nudge's
         // own constant ceiling is the analogous flat term, not a share of
-        // something. Before E66 there was no term at all: one line per matching
+        // something. Before the cap law there was no term at all: one line per matching
         // auto-invocable skill, each carrying that skill's whole frontmatter
         // `description`.
         $nudge = $this->skillNudge?->forPath($path);

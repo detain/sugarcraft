@@ -8,7 +8,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 
 /**
  * The macOS Seatbelt write-jail the `Bash` tool runs its commands in on
- * Darwin (the macOS arm of the `bashSandbox` setting, C-TOOL-4.b).
+ * Darwin (the macOS arm of the `bashSandbox` setting).
  *
  * WHAT IT IS. macOS ships its TrustedBSD sandbox as `/usr/bin/sandbox-exec`:
  * hand it a Seatbelt Profile Language (SBPL) policy and it execs the command
@@ -66,7 +66,7 @@ final readonly class Seatbelt implements SandboxBackend
     /**
      * $binary '' resolves `sandbox-exec` on PATH, falling back to the
      * system location; a test or an embedder names its own. $allowlist
-     * records that the operator asked for `allowlist` (C-TOOL-4.g): Seatbelt
+     * records that the operator asked for `allowlist`: Seatbelt
      * has no way to police a domain name — its network rule is a boolean —
      * so the mode READS AS `no-network`, the strictest answer, and the flag
      * exists only so {@see describe()} can say so plainly.

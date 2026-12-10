@@ -20,7 +20,7 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * Edit one cell of a Jupyter notebook by id (roadmap C-TOOL-6.b).
+ * Edit one cell of a Jupyter notebook by id.
  *
  * A notebook is JSON, so `Edit` can already rewrite it — but only by matching
  * a raw `old_string` inside the serialized file, which means a base64 image
@@ -33,7 +33,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * the cells it was not told about byte-identical — metadata, outputs and
  * attachments included.
  *
- * EDIT SEMANTICS, as a recorded lane decision (GAP-TL-15):
+ * EDIT SEMANTICS, as a recorded lane decision:
  *  - `replace` keeps the cell's `id` and `metadata` untouched, swaps its
  *    `source`, and — when the cell is a code cell — clears `outputs` and nulls
  *    `execution_count`, because the recorded results describe the OLD source
@@ -58,7 +58,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * of a parallel group has no deadline left to stop it.
  *
  * The staleness and read-before-write doors, and their exact wording, are
- * Edit's (roadmap 3.I-2 / C-TOOL-5): the model edits a notebook it has READ —
+ * Edit's: the model edits a notebook it has READ —
  * Read answers `.ipynb` as cell pages and records the RAW bytes in the ledger,
  * so the hash compared here is of the same file content this tool re-reads.
  */
@@ -107,8 +107,8 @@ final readonly class NotebookEdit implements Tool, AcceptsWorktreeJail, BuildsFr
     }
 
     /**
-     * This tool with the read-before-write rule claimed (roadmap C-TOOL-5,
-     * honoured here as it is by Edit and Write). Same shape as
+     * This tool with the read-before-write rule claimed,
+     * honoured here as it is by Edit and Write. Same shape as
      * {@see Edit::withRequireReadBeforeWrite()}: every property is a promoted
      * constructor argument, so the object vars round-trip.
      */
@@ -241,7 +241,7 @@ final readonly class NotebookEdit implements Tool, AcceptsWorktreeJail, BuildsFr
             return new ToolResult(toolCallId: $id, content: 'Error: cell_type must be one of: ' . implode(', ', self::CELL_TYPES), isError: true);
         }
 
-        // The read-before-write rule (roadmap C-TOOL-5): on, a notebook the
+        // The read-before-write rule: on, a notebook the
         // session never read through Read is refused outright.
         if ($this->requireReadBeforeWrite && $this->readLedger !== null && !$this->readLedger->has($path)) {
             return new ToolResult(toolCallId: $id, content: self::unreadRefusal($path), isError: true);

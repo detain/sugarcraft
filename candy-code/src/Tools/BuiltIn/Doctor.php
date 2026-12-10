@@ -85,7 +85,7 @@ final class Doctor implements Tool, BuildsFromCatalog
     }
 
     /**
-     * `doctor`, lowercase on purpose (E10, tracker #78): sibling built-ins
+     * `doctor`, lowercase on purpose: sibling built-ins
      * answer in TitleCase and this name deliberately stays out of step,
      * because the model has been trained on prompts containing `doctor` — the
      * rename is the risky half and belongs to whoever owns the tool schema,

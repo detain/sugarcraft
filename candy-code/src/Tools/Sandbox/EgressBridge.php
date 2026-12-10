@@ -36,12 +36,12 @@ final class EgressBridge
 {
     /**
      * Connect ceiling for dialling the host-side unix socket (a per-connect
-     * bound, never a total-request bound — E646).
+     * bound, never a total-request bound).
      */
     public const DIAL_TIMEOUT_SECONDS = 5.0;
 
     /**
-     * C-TOOL-4.g: the loopback port the in-jail bridge answers on, and the
+     * The loopback port the in-jail bridge answers on, and the
      * single source for the `http://127.0.0.1:<port>` proxy URLs the jail's
      * `--setenv HTTP_PROXY` family carries — the argv builder, this constant
      * and {@see run()}'s bind must agree on one port, so it is a constant,
@@ -56,7 +56,7 @@ final class EgressBridge
 
     /**
      * The `php -r` program that starts the bridge from the jail argv tail
-     * (C-TOOL-4.g). The bridge process is spawned by the jail's own argv,
+     * The bridge process is spawned by the jail's own argv,
      * which cannot carry structured data, so the path to the autoloader is
      * baked into the code at build time — the single source being
      * {@see \SugarCraft\Code\Background\BackgroundSupervisor::autoloadPath()}

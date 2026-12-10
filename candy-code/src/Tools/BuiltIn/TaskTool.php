@@ -63,7 +63,7 @@ use SugarCraft\Code\Usage;
  *
  * THE CEILING IS INHERITED, NOT REIMPLEMENTED. Dispatch goes through
  * {@see AgentManager::executeAll()}, which resolves each batch member's grants
- * against the session registry (E644) and hands the worker pool a per-agent
+ * against the session registry and hands the worker pool a per-agent
  * resolver — the same governed path `Chat::executeAgents()` drives. A Task call
  * can never widen what the named agent declared, and a batch that fails grant
  * resolution settles its members with the reason and fails loud here rather
@@ -1063,7 +1063,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 false,
             );
         } catch (\RuntimeException $refusal) {
-            // E644 grant-resolution failures arrive here AFTER the manager has
+            // Grant-resolution failures arrive here AFTER the manager has
             // settled the batch with the reason; forwarding that text is what
             // keeps the model-facing story identical to the operator-facing one.
             return $this->refusal($toolCallId, $refusal->getMessage());
@@ -1575,7 +1575,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // only the runs it delegates in turn. `Subagents` and
         // `InterruptAgent` stay with the session's agent: a delegating run
         // waits on its nested runs, so it has no running child to manage.
-        // C-AGT-3.b: `memory:` on the preset makes this run's `Memory` tool
+        // `memory:` on the preset makes this run's `Memory` tool
         // write the agent's OWN store, not the session's. The store is keyed by
         // the agent's name and the preset's tier, resolved against the root the
         // run itself sees (its environment root, falling back to the working
@@ -1596,7 +1596,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     ->mutate(['slotRoot' => $this->slotRoot]);
             }
         }
-        // C-AGT-3.b: declaring `memory:` also grants the tool. A roster that
+        // Declaring `memory:` also grants the tool. A roster that
         // named its tools never carried `Memory` unless it asked, so without
         // this the preset's own store would have an index going in and no way
         // to write anything back. The grant honours the deny floor the manager
@@ -2634,7 +2634,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     }
 
     /**
-     * C-AGT-3.b: whether the roster already carries a `Memory` tool — either
+     * Whether the roster already carries a `Memory` tool — either
      * the session's instance the loop re-bound, or (before any re-bind could
      * apply) one the granted roster named itself. The auto-grant adds exactly
      * one instance and only when none is present, so a run never holds two
@@ -2654,7 +2654,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     }
 
     /**
-     * C-AGT-3.b: the deny floor for the `Memory` auto-grant, derived the same
+     * The deny floor for the `Memory` auto-grant, derived the same
      * way {@see AgentManager::resolveGrantedTools()} reads `disallowedTools`:
      * a denial without an argument pattern that names the tool by its exact or
      * wildcard name denies it; a scoped denial is left to the per-call gate.

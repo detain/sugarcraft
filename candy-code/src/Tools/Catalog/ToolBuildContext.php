@@ -64,14 +64,14 @@ final readonly class ToolBuildContext
          */
         public ?\SugarCraft\Code\MCP\McpToolShape $mcpShape = null,
         /**
-         * C-CTX-4.f: the user's `references` — extra directories the READ
+         * The user's `references` — extra directories the READ
          * tools (Read, Grep, Glob, Ls) may walk beside the session root.
          * A list of canonical absolute directory paths, already validated
          * (exists, is a directory, not inside the session root) by
          * {@see \SugarCraft\Code\Cli\LaunchContext::referenceReadRoots()};
          * refusals became launch notices there, so a tool only ever sees
-         * usable roots. Empty by default, which is every pre-C-CTX-4.f
-         * build and every single-root jail. Write, Edit, Bash and the
+         * usable roots. Empty by default, which is every build
+         * predating the references feature and every single-root jail. Write, Edit, Bash and the
          * worktree jail never consult this field — it widens reads only.
          *
          * @var list<string>

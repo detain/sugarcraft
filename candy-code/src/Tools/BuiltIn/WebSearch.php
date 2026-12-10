@@ -76,7 +76,7 @@ class WebSearch implements Tool, ParallelSafe, BuildsFromCatalog
      * user's queries to one maintainer's box; the honest default for a
      * third-party data flow is none.
      *
-     * The backend name is read the same way (roadmap C-TOOL-2): the `backend`
+     * The backend name is read the same way: the `backend`
      * argument wins, then the `webSearchBackend` setting, defaulting to
      * `searxng` so behaviour at the default is this tool's old one. The
      * hosted backends' keys arrive from the environment at dial time, by

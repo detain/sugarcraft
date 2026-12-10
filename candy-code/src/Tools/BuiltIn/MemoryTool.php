@@ -32,7 +32,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * id resolves to the copy the prompt's index shows. Inside a delegation whose
  * preset declares `memory:`, {@see TaskTool} re-binds this tool's writer with
  * {@see MemoryWriter::forAgent()} through {@see withWriter()} — same
- * behaviour, different store: the agent's own (C-AGT-3.b).
+ * behaviour, different store: the agent's own.
  *
  * PERMISSION CLASS: no-ask. `view` and `recall` read; `save`, `str_replace` and
  * `delete` write only the memory directories the harness owns (the home store
@@ -43,7 +43,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * validated by {@see MemoryStore} before any file is named from it, so the tool
  * cannot reach a path outside those directories.
  *
- * RECALL HAS THREE SOURCES (C-CTX-3.d, GAP-MEM-11/12): `notes` — the memory
+ * RECALL HAS THREE SOURCES: `notes` — the memory
  * stores, the original and the default; `sessions` — bm25 snippets over the
  * FTS5 transcript index, kept to this project root and to OTHER sessions, so
  * the model can ask what was decided here earlier without this turn's own
@@ -55,7 +55,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * session id reaches the tool through the turn's {@see AcceptsShellOwner}
  * binding — the one per-turn session-id seam the engine already runs.
  *
- * STANDING INTENTS (C-CTX-3.f): `save` with `type` `intent` also takes a
+ * STANDING INTENTS: `save` with `type` `intent` also takes a
  * `when:` trigger — `path:<glob>` or `keyword:<word>[,<word>…]` — normalised
  * and refused loudly by {@see MemoryEntry::normalizeWhen()} before any write
  * (a malformed trigger answers in this tool's `Error: when …` shape, never a
@@ -82,7 +82,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
 
     private const ACTIONS = ['view', 'save', 'str_replace', 'delete', 'recall'];
 
-    /** What `recall` may search; the first entry is the default (C-CTX-3.d). */
+    /** What `recall` may search; the first entry is the default. */
     private const RECALL_SOURCES = ['notes', 'sessions', 'journal'];
 
     /** Most matches a `recall` lists. */
@@ -109,13 +109,13 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
 
     /**
      * Build from the catalog and wire standing intents into the nudge seam
-     * (C-CTX-3.f). The catalog build is the one moment the memory router and
+     * The catalog build is the one moment the memory router and
      * the path-nudge tracker are both in hand — `ToolBuildContext` carries
      * them — and launching tools is the only caller that ever has both, so
      * this is where the bind lands without widening `LaunchContext`. The
      * tracker re-walks `intentNotes()` on every consult, so a note saved
      * mid-session answers the next tool call; `withWriter()` copies (the
-     * per-agent delegation of C-AGT-3.b) deliberately do NOT re-bind — a
+     * per-agent delegation) deliberately do NOT re-bind — a
      * delegation steers from the session's own intents, not from notes only
      * the agent could see.
      */
@@ -130,7 +130,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
     }
 
     /**
-     * A copy of this tool bound to another writer (C-AGT-3.b). TaskTool uses
+     * A copy of this tool bound to another writer. TaskTool uses
      * it to re-point a delegation's `Memory` at the per-agent store its
      * preset's `memory:` tier selects; the tool's behaviour is otherwise the
      * writer's, so the re-bind changes where notes land, nothing the model
@@ -144,9 +144,9 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
     }
 
     /**
-     * This tool bound to session $owner (C-CTX-3.d). `Memory` reads no
+     * This tool bound to session $owner. `Memory` reads no
      * background shells — it claims {@see AcceptsShellOwner} because the seam
-     * IS the engine's per-turn session-id binding (C-TOOL-3.c), the only one
+     * IS the engine's per-turn session-id binding, the only one
      * a tool can take without the engine knowing the tool: a `sessions` recall
      * needs the current id to exclude it. Null — a caller the engine has not
      * bound on this turn (a standalone build; launch-built rows carry it only
@@ -275,7 +275,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
             'project scope (home store)' => $home?->list(MemoryScope::Project) ?? [],
         ];
 
-        // Standing intents get their own heading (C-CTX-3.f): a note that will
+        // Standing intents get their own heading: a note that will
         // steer later turns must never hide among the plain notes, and one
         // heading names every armed trigger where both the user and the model
         // can read — and remove — it. Without any armed intent the answer is
@@ -344,7 +344,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
 
         // `when:` belongs to type intent only; the writer normalises it and a
         // malformed trigger throws here, landing in this tool's `Error: …`
-        // shape (C-CTX-3.f loud-refusal law — never a silently inert intent).
+        // shape (the loud-refusal law — never a silently inert intent).
         $when = isset($args['when']) && \is_string($args['when']) && trim($args['when']) !== ''
             ? $args['when']
             : null;
@@ -420,7 +420,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
     }
 
     /**
-     * `recall` with its three sources (C-CTX-3.d): `notes` is the historical
+     * `recall` with its three sources: `notes` is the historical
      * meaning and stays byte-identical; `sessions` answers from the project's
      * earlier transcripts, never this one; `journal` reads the bounded recent
      * view of the compaction journal. A bad `source` refuses — it must never
@@ -444,7 +444,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
     }
 
     /**
-     * Snippets from this project's earlier sessions (C-CTX-3.d). Three laws
+     * Snippets from this project's earlier sessions. Three laws
      * carry the brief's risk note: the hit set is scoped to the launch root's
      * `cwd` rows, the turn-bound current session is excluded, and every snippet
      * crosses {@see SecretRedactor} before it is returned — the FTS rows hold
@@ -502,7 +502,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
     }
 
     /**
-     * Recent compaction summaries for this project (C-CTX-3.d), oldest first,
+     * Recent compaction summaries for this project, oldest first,
      * from the dream pass's journal through {@see CompactionJournal::recentView()}
      * — the bounded read view, not the raw journal. Entries were redacted on
      * write; they are run through the redactor again here so a record that predates
@@ -558,7 +558,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
         }
 
         $tags = $entry->tags() === [] ? '' : ' (tags: ' . implode(', ', $entry->tags()) . ')';
-        // The trigger is named in the listing itself (C-CTX-3.f): a steer that
+        // The trigger is named in the listing itself: a steer that
         // rides later turns is auditable only if its condition is visible.
         $when = $entry->when() === '' ? '' : ' (when: ' . $entry->when() . ')';
 

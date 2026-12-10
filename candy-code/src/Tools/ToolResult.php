@@ -46,7 +46,7 @@ final readonly class ToolResult
      *
      * $documentBytes/$documentName carry an in-budget PDF a {@see
      * \SugarCraft\Code\Tools\BuiltIn\Read} returned because no host text
-     * extractor answered it (C-TOOL-2, GAP-TL-20). They thread the SAME
+     * extractor answered it. They thread the SAME
      * codecs as the image trio — Runtime's settle/resultMessage, the fork
      * event frame, and the typed accessors — and reach the wire only through
      * {@see \SugarCraft\Code\Providers\Concerns\AnthropicMessagesWire::toolResultDocument()},

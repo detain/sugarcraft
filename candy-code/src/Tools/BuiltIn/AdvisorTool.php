@@ -61,7 +61,7 @@ use SugarCraft\Code\Util\TokenTracker;
  * bound through {@see DelegatesToEngine::withEngine()} the way `Task` is), and
  * refused once the session's spend has reached its `--max-cost` cap — checked
  * through the durable ledger (`usageTotals`, the same door `/status` reads)
- * plus the copies' own accumulated advisor spend this turn. E646 holds: there
+ * plus the copies' own accumulated advisor spend this turn. The timeout ban holds: there
  * is no blanket wall-clock timeout around the completion; the provider's own
  * per-read timeouts stand, as they do for every other backend call.
  *

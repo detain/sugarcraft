@@ -81,7 +81,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
      * 3.I-2), shared with Read/Edit/Write: a section whose file changed on
      * disk since the model last read it refuses the whole patch.
      *
-     * $requireReadBeforeWrite (roadmap C-TOOL-5) tightens the same ledger
+     * $requireReadBeforeWrite tightens the same ledger
      * from "out of date" to "never seen": on, a section that touches an
      * EXISTING file the session never read refuses the whole patch. New
      * files ("*** Add File:") are never blocked. It only bites alongside a
@@ -113,7 +113,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
     }
 
     /**
-     * This tool with the read-before-write rule claimed (roadmap C-TOOL-5).
+     * This tool with the read-before-write rule claimed.
      * Same shape as {@see Edit::withRequireReadBeforeWrite()}: every property
      * is a promoted constructor argument, so the object vars round-trip.
      */
@@ -146,7 +146,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
             // Claimed only by an instance that enforces it (roadmap 3.I-2).
             . ($this->readLedger === null ? '' : ' If a file you change or delete changed on disk after you last '
                 . 'read it, the patch is refused: Read it again and retry against what is there now.')
-            // Claimed only by an instance that enforces it (roadmap C-TOOL-5).
+            // Claimed only by an instance that enforces it.
             . ($this->readLedger === null || !$this->requireReadBeforeWrite ? '' : ' Patching a file the '
                 . 'session has never read is refused before anything else is tried: Read it first.');
     }
@@ -248,7 +248,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
         if (!is_file($path)) {
             return "Error: {$where}not a regular file: {$path}; no file changed";
         }
-        // Roadmap C-TOOL-5: the never-read rule fires before the file's bytes
+        // the never-read rule fires before the file's bytes
         // are even opened — same words as Edit/Write carry, so one instruction
         // covers all three tools. Covers Update, Move AND Delete sources: each
         // rewrites or removes bytes the model has never seen.
@@ -300,7 +300,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
             }
         }
 
-        // Roadmap C-TOOL-5: hunks are matched against the BODY — the BOM is
+        // hunks are matched against the BODY — the BOM is
         // stripped for the walk (fuzzy offsets are then meaningful) and the
         // mark is put back on the written bytes; `before` keeps the raw read,
         // so undo restores the file byte-for-byte and the diff shows the same

@@ -79,7 +79,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         private ?RulePathNudge $ruleNudge = null,
         // Audit F-J5: LAST for the same positional-argument reason.
         private ?AgentPathJail $worktreeJail = null,
-        // C-CTX-4.f: validated read-only reference roots (list<string> of
+        // Validated read-only reference roots (list<string> of
         // absolute directories) from the user-tier-only `references` setting;
         // the primary jail stays the first word and this list is consulted
         // only behind it, for searches.
@@ -382,7 +382,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // {@see ToolOutputSpill::readablePath()} for exactly which.
             $resolved = PathJail::resolveDir($jailRoot, $path) ?? ToolOutputSpill::readablePath($path);
             if ($resolved === null) {
-                // C-CTX-4.f: behind the jail sits the read-only reference
+                // Behind the jail sits the read-only reference
                 // list. A reference search is governed by the REFERENCE's
                 // ignore rules (its own .gitignore, its own excluded-dir
                 // story), which is why the matched root travels to rulesFor
@@ -442,7 +442,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 'groupKilled' => false,
             ];
         } else {
-            // C-TOOL-1.b belt and braces under the --no-config flag: blank
+            // Belt and braces under the --no-config flag: blank
             // RIPGREP_CONFIG_PATH for this child. scrubbedEnv() strips
             // secret-shaped names only, so the operator's config path would
             // otherwise ride in; an EMPTY value is rg's own "no config"
@@ -483,7 +483,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         $ceiling = $this->instructionSectionCeiling($budgetCap);
 
         // COMPUTED BEFORE THE BODY IS CLIPPED, and that ordering is the whole
-        // of the second half of E66. The nudge used to be built after the clip
+        // of it: the nudge used to be built after the clip
         // and appended beside it, so the cap bounded the hit list and not the
         // result: MEASURED at 8add627b over a 30-file fixture, cap 1,000 with
         // one path-scoped skill carrying a 200-byte description returned 1,334
@@ -502,7 +502,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // AN EIGHTH of the cap — {@see SkillPathNudge::CALLER_BUDGET_DIVISOR},
         // which is where the eighth is now DECIDED rather than restated. This
         // site, Glob's and Read's each held their own literal 8 plus a note
-        // asking the other two to agree with it (E87); a shared constant is
+        // asking the other two to agree with it; a shared constant is
         // that agreement instead of a request for it. The instruction section
         // takes a quarter, so the hit list still keeps at least five eighths
         // of what it was asked for. A budget too small for one entry surfaces nothing and
@@ -519,7 +519,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         );
 
         // P6.S5b: the rule channel, over the same hit-file list, on the same
-        // eighth, computed before the body is clipped for the same E66 reason.
+        // eighth, computed before the body is clipped for the same reason.
         $ruleNudge = $this->ruleNudge?->forPaths(
             self::hitFiles($filtered['run']['stdout'], $path),
             $this->maxOutputBytes > 0
@@ -696,7 +696,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // line PER MATCHING SKILL, and each line carries that skill's
         // `SKILL.md` `description` — arbitrary-length repository content, not
         // a name — so its size was (matching auto-invocable skills x
-        // description length) with no clip anywhere. Recorded as E66 in the
+        // description length) with no clip anywhere. Recorded in the
         // hardening backlog, and fixed in two halves: forPaths() now bounds
         // itself to {@see \SugarCraft\Code\Skills\SkillPathNudge::maxBytes()}
         // in COUNT as well as in bytes, and $bodyCap above subtracts what it
@@ -734,7 +734,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             //
             // WHAT THIS SENTENCE USED TO END WITH: "— and announce-once means
             // unannounced here is unannounced for the session."
-            // WHAT IS TRUE NOW: that is FALSE, and E70 caught it.
+            // WHAT IS TRUE NOW: that is FALSE, and the audit caught it.
             // {@see \SugarCraft\Code\Skills\SkillPathNudge::forPaths()}
             // marks only the entries it actually EMITS, so a nudge that was
             // never built spends no mark and the skill is announced by the
@@ -984,7 +984,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      *    (both measured — link_to_sub walked as operand, not descended as
      *    walk member). So rg is passed NO -L/--follow, ever; passing it would
      *    reopen exactly the `-R` hole with the other engine's flag spelling.
-     *    NOT passing it is not the whole doctrine (C-TOOL-1.b): the operator's
+     *    NOT passing it is not the whole doctrine: the operator's
      *    RIPGREP_CONFIG_PATH file rides in BEFORE argv, so a lone `--follow`
      *    line there reopened the same hole out of band — measured, through
      *    this command, before the fix. `--no-config` is stated as rg's FIRST
@@ -1041,7 +1041,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // the child's stdout is a pipe and rg would not colorize anyway;
             // stated because an ANSI-tinted hit line breaks `hitPath()`'s
             // prefix attribution as surely as a real terminal would.
-            // --no-config (C-TOOL-1.b) leads the line so nothing an
+            // --no-config leads the line so nothing an
             // operator's RIPGREP_CONFIG_PATH file can prepend — a `--follow`
             // walk hatch, engine-breaking parity flags — is even parsed.
             $cmd = 'rg --no-config --no-heading --line-number --with-filename --color never --binary --hidden --no-ignore';
@@ -1158,7 +1158,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     }
 
     /**
-     * C-CTX-4.f: reference-root fallback for search directories. Only
+     * Reference-root fallback for search directories. Only
      * absolute paths qualify (relative names belong to the primary root,
      * whose refusal must stand unanswered), and PathJail::resolveDir keeps
      * the same "must exist" strictness the primary jail branch applies.
@@ -1207,9 +1207,9 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      * The `.gitignore` layer gets the same treatment when the search base is
      * itself an ignored directory.
      *
-     * C-CTX-4.f: $anchorRoot replaces the jail as the ruleset's home for a
+     * $anchorRoot replaces the jail as the ruleset's home for a
      * reference search (the reference governs itself); it is null for every
-     * in-jail search, which keeps the pre-C-CTX-4.f bytes exactly.
+     * in-jail search, which keeps the bytes that predate reference roots exactly.
      */
     private function rulesFor(string $searchRoot, bool $includeIgnored, ?string $anchorRoot = null): IgnoreRules
     {

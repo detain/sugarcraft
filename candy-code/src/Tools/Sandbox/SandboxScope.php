@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\Sandbox;
 
 /**
- * The scopes the `sandboxScope` setting can ask the jail for (C-TOOL-4.d).
+ * The scopes the `sandboxScope` setting can ask the jail for.
  *
  * `bashSandbox` decides WHETHER commands are jailed; this list decides WHICH
  * of the tool-less command runners join them — lifecycle hooks, the post-edit
