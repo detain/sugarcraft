@@ -1546,6 +1546,7 @@ candy-code/tests/Hooks/HttpHookTest.php	0.010	24
 candy-code/tests/App/TabCloseAndQuitTest.php	0.010	7
 candy-code/tests/Chat/TokenProxyScriptWeightTest.php	0.010	16
 candy-code/tests/Providers/HttpSettingsTurnTest.php	0.010	2
+candy-ssh-launcher/tests/YamlCodecFoldTest.php	0.010	11
 candy-code/tests/Providers/ProviderDefaultPriceTableTest.php	0.009	4
 candy-code/tests/Chat/TokenEstimateCalibrationTest.php	0.009	12
 candy-code/tests/Config/CandyCodeBodyRosterDriftTest.php	0.009	5
