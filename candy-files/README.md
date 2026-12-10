@@ -427,7 +427,7 @@ reads through `FsLister`.
 
 ## Test plan
 
-- 593 tests / 9984 assertions — this pair is hand-typed: candy-files runs its
+- 607 tests / 10131 assertions — this pair is hand-typed: candy-files runs its
   suite lib-local and its totals are not part of the repository-wide pinned
   count, so re-derive them by running `vendor/bin/phpunit` in this directory
   whenever tests change.
