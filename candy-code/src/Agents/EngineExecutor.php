@@ -505,6 +505,7 @@ final class EngineExecutor implements ForksAskFreeAgents
         // the field; on one that does not, the run still runs and says so in
         // a bracketed note (the output tail, or the live stream for a schema
         // run) instead of pretending. Null: never touched.
+        \error_log('PS-PROBE pre pid=' . \getmypid() . ' agent=' . (string) ($agent->agent->name ?? 'anon') . ' id=' . $agent->id . ' task=' . \substr(\str_replace(["\r", "\n"], ' ', $agent->task), 0, 48) . ' gate=' . ($agent->effort === null ? 'skip' : 'enter') . ' effort=' . ($agent->effort?->value ?? 'null') . ' engine=' . \var_export($engine->reasoningEffort(), true) . ' eid=' . \spl_object_id($engine));
         if ($agent->effort !== null) {
             $engine = $engine->withReasoningEffort($agent->effort->value);
             if (!$engine->honoursReasoningEffort()) {
@@ -515,6 +516,7 @@ final class EngineExecutor implements ForksAskFreeAgents
                 );
             }
         }
+        \error_log('PS-PROBE post pid=' . \getmypid() . ' agent=' . (string) ($agent->agent->name ?? 'anon') . ' id=' . $agent->id . ' task=' . \substr(\str_replace(["\r", "\n"], ' ', $agent->task), 0, 48) . ' engine=' . \var_export($engine->reasoningEffort(), true) . ' eid=' . \spl_object_id($engine) . ' honours=' . ($engine->honoursReasoningEffort() ? '1' : '0') . ' provider=' . $engine->provider()->name());
 
         // G2: re-jail the engine's tool set onto the stage's worktree —
         // withWorktreeRoot maps every current tool through its own worktree
