@@ -255,12 +255,22 @@ A `.sugartrackignore` in the current directory — or, failing that, in the
 tracked file's own directory (the first found wins) — holds glob patterns one
 per line; a `push` whose file matches is reported as skipped and never
 stored. (The dotfile keeps the pre-rename name — same tool, same patterns.)
-Patterns match in three ways:
+Matching follows gitignore rules (the engine is `sugar-ignore`; the
+consolidation landed with P3-9c):
 
-- a bare pattern (`secret.log`) matches by file name at any depth;
-- a pattern naming the whole tracked path matches it exactly;
-- a path pattern (`vendor/*`) matches below any `vendor` directory, whether
-  the tracked path is relative or absolute.
+- a bare pattern (`secret.log`, `*.log`) matches by file name at any depth
+  **under** the ignore file's directory;
+- a pattern containing a slash is anchored to that directory — `vendor/*`
+  matches below `vendor/` next to the ignore file, not below some deeper
+  `vendor` directory;
+- a trailing slash (`build/`) matches the directory and skips everything
+  below it wholesale;
+- a leading `!` re-includes an otherwise ignored path, later rule wins.
+
+A file outside the ignore file's directory is outside its jurisdiction: the
+hand-rolled matcher this replaced also matched by path-suffix, which
+over-reported skips for unrelated paths sharing trailing segments — that
+behaviour was corrected as part of the consolidation.
 
 An ignore file larger than 1 MiB is refused outright:
 `push` reports it with a one-line error and exits 1 rather than parsing a
@@ -433,7 +443,7 @@ the frame under the stored profile.
 | `Renderer` | View — header + ranking panes + Sparkline timeline (SugarCharts); colour-ladder aware (honours the detected `ColorProfile`). |
 | `Report\GapsReport` | Pure gap detection over sorted heartbeats (threshold 300 s). |
 | `Backup\AutoBackup` | Copy-only archiver; temp-file-plus-rename copies under a run lock; throws loudly on any failure. |
-| `Ignore\SugarTrackIgnore` | `.sugartrackignore` matcher used by `push`. |
+| `Ignore\IgnoreFile` | loads a `.sugartrackignore`/`.sugartrackallow` and matches through the `sugar-ignore` engine; used by `push`. |
 | `Milestone` | Value object for SQLite markers. |
 | `Export\CsvExporter` / `JsonExporter` / `IcalExporter` | `export` formats behind `ExporterInterface` (the tabular pair shares `TabularExporterInterface`). |
 | `Support\Version` | Single-source version constant. |

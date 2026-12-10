@@ -58,7 +58,7 @@ candy-codetime push --time=1795000000 myproj php src/Main.php 900 review,work   
     <pre class="code"><code class="language-shell">printf '%s\n' 'secret.log' 'vendor/*' > .sugartrackignore
 candy-codetime push src/Main.php 120      # tracked
 candy-codetime push vendor/lib/a.php 60   # skipped: reported, never stored</code></pre>
-    <p>The <code>.sugartrackignore</code> file in the current directory, or else in the tracked file's own directory, holds one glob per line. A bare pattern matches a file name at any depth, a full path matches exactly, and a path pattern matches below any matching directory. The sibling <code>.sugartrackallow</code> file re-enables a path that an ignore file would skip. Both files are capped at 1 MiB. Ignore files often live inside a checked-out repository, so a bare <code>*</code> pattern, which would silently zero a project, is reported on stderr with the file's path.</p>
+    <p>The <code>.sugartrackignore</code> file in the current directory, or else in the tracked file's own directory, holds one glob per line and is matched by the <code>sugar-ignore</code> engine under standard ignore rules: a bare pattern matches a file name at any depth below the ignore file's directory, a pattern containing a slash anchors to that directory, a trailing slash matches a directory and everything below it, and a leading <code>!</code> re-includes what an earlier rule skipped. A path outside the ignore file's directory is outside its jurisdiction. The sibling <code>.sugartrackallow</code> file re-enables a path that an ignore file would skip. Both files are capped at 1 MiB. Ignore files often live inside a checked-out repository, so a bare <code>*</code> pattern, which would silently zero a project, is reported on stderr with the file's path.</p>
 
     <h3 style="margin-top: 24px;">Find untracked time</h3>
     <pre class="code"><code class="language-shell">candy-codetime gaps 14                    # untracked stretches of 300 seconds or more, last 14 days
@@ -123,7 +123,7 @@ candy-codetime forget --project=old-experiment --apply  # removes them from both
     <tr><td><code>Export\IcalExporter</code></td><td>exporter behind <code>ExporterInterface</code></td><td>The <code>ics</code> format, one <code>VEVENT</code> per heartbeat.</td></tr>
     <tr><td><code>Report\GapsReport</code></td><td><code>__construct(array $heartbeats, int $minGapSeconds = 300)</code>, <code>gaps()</code>, <code>totalUntrackedSeconds()</code></td><td>Pure gap detection over sorted beats.</td></tr>
     <tr><td><code>Backup\AutoBackup</code></td><td><code>rotate(int $keepDays = 30)</code>, <code>archiveSqliteDatabase(string $dbPath)</code>, <code>listBackups()</code></td><td>Copy-only archiver. It never deletes, and it throws loudly on any failure.</td></tr>
-    <tr><td><code>Ignore\SugarTrackIgnore</code></td><td><code>load(string $path)</code>, <code>isIgnored(string $path)</code>, <code>isAllowed(string $path)</code></td><td>The <code>.sugartrackignore</code> matcher used by <code>push</code>.</td></tr>
+    <tr><td><code>Ignore\IgnoreFile</code></td><td><code>load(string $path, string $label)</code>, <code>empty()</code>, <code>patternCount()</code>, <code>matches(string $path, ?string $cwd)</code>, <code>hasWholesalePattern()</code></td><td>Loads a <code>.sugartrackignore</code>/<code>.sugartrackallow</code> and matches paths through the <code>sugar-ignore</code> engine.</td></tr>
     <tr><td><code>Ignore\IgnoreFileTooLargeException</code></td><td>exception</td><td>Thrown for an ignore or allow file over 1 MiB.</td></tr>
     <tr><td><code>Support\Version</code></td><td><code>CURRENT</code></td><td>The single-source version constant, <code>0.1.0</code>.</td></tr>
     <tr><td><code>Lang</code></td><td><code>t($key, $params)</code></td><td>The i18n facade over the 16 locale catalogs in <code>lang/</code>.</td></tr>
@@ -228,7 +228,7 @@ php examples/dashboard.php &lt; /dev/null     # exits 1: stdin is not a terminal
     <tr><td><code>src/Dashboard.php</code>, <code>src/Renderer.php</code>, <code>src/Theme.php</code></td><td>The SugarCraft <code>Model</code>, its view and the palettes.</td></tr>
     <tr><td><code>src/Export/*</code></td><td>The <code>csv</code>, <code>json</code> and <code>ics</code> exporters.</td></tr>
     <tr><td><code>src/Backup/AutoBackup.php</code></td><td>The copy-only archiver for day files and the database.</td></tr>
-    <tr><td><code>src/Ignore/SugarTrackIgnore.php</code>, <code>src/Support/Detect.php</code></td><td>The ignore matcher, and the project and language detection used by <code>push</code>.</td></tr>
+    <tr><td><code>src/Ignore/IgnoreFile.php</code>, <code>src/Support/Detect.php</code></td><td>The ignore matcher, and the project and language detection used by <code>push</code>.</td></tr>
     </table>
 
     <h3 style="margin-top: 24px;">Writes are append-only, and reads degrade loudly</h3>
