@@ -33,7 +33,7 @@ With no provider configured, the TUI answers from the offline `EchoProvider`.
 the provider cannot be built (`src/Cli/LaunchContext.php:1938-1943`). Type
 `say hello` and press Enter. The reply is your own words quoted back, and
 nothing leaves the machine. `/exit` quits, and it still quits while a reply is
-streaming (`src/Host/TurnController.php:309-310`, `src/Chat.php:9672`).
+streaming (`src/Host/TurnController.php:309-310`, `src/Chat.php:9462`).
 
 On a machine where nothing is chosen or configured, a first-run wizard can open
 (its code is in `src/Tui/FirstRunWizard/`). If you skip it, the status line names
