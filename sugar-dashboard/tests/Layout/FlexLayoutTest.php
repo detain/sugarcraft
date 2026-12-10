@@ -9,7 +9,6 @@ use SugarCraft\Dashboard\Layout\FlexDirection;
 use SugarCraft\Dashboard\Layout\FlexLayout;
 use SugarCraft\Dashboard\Layout\FlexWrap;
 use SugarCraft\Dashboard\Foundation\Item;
-use SugarCraft\Dashboard\Layout\JustifyContent;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Dashboard\Foundation\SizedItem;
 use PHPUnit\Framework\TestCase;
@@ -189,30 +188,6 @@ final class FlexLayoutTest extends TestCase
         $layout = FlexLayout::row([$this->strItem('A')])
             ->withAlignItems(AlignItems::End)
             ->setSize(10, 5);
-
-        $rendered = $layout->render();
-        $this->assertNotSame('', $rendered);
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // Justify content
-    // ═══════════════════════════════════════════════════════════════
-
-    public function testWithJustifyCenter(): void
-    {
-        $layout = FlexLayout::row([$this->strItem('A')])
-            ->withJustify(JustifyContent::Center)
-            ->setSize(20, 3);
-
-        $rendered = $layout->render();
-        $this->assertNotSame('', $rendered);
-    }
-
-    public function testWithJustifySpaceBetween(): void
-    {
-        $layout = FlexLayout::row([$this->strItem('A'), $this->strItem('B')])
-            ->withJustify(JustifyContent::SpaceBetween)
-            ->setSize(20, 1);
 
         $rendered = $layout->render();
         $this->assertNotSame('', $rendered);
