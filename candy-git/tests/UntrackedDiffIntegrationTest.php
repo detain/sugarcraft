@@ -154,6 +154,29 @@ final class UntrackedDiffIntegrationTest extends TestCase
         $this->assertSame(0, $viewer->hunkCount(), 'the viewer stages nothing it cannot show');
     }
 
+    /**
+     * P3-4c-git MINOR-1 (FF-1 fast-follow, 2026-12-12): real git prints no
+     * file-label rows for a binary creation, and the L4 cure dropped the
+     * '--- /dev/null' and '+++ b/<path>' rows from the synthetic binary diff
+     * accordingly. The positive anchors keep the loop non-vacuous; the
+     * absence legs name the dropped tokens so a regression re-adding them
+     * (or a hunk) reddens here instead of silently.
+     */
+    public function testABinaryUntrackedDiffCarriesNoFileLabelRows(): void
+    {
+        file_put_contents($this->cwd . '/blob.dat', "x\0y");
+
+        $lines = $this->git->untrackedDiff('blob.dat');
+        $this->assertContains('diff --git a/blob.dat b/blob.dat', $lines);
+        $this->assertContains('Binary files /dev/null and b/blob.dat differ', $lines);
+
+        foreach ($lines as $line) {
+            $this->assertStringStartsNotWith('--- ', $line);
+            $this->assertStringStartsNotWith('+++ ', $line);
+            $this->assertStringStartsNotWith('@@', $line);
+        }
+    }
+
     public function testAnEmptyUntrackedFileDiffCarriesNoHunk(): void
     {
         file_put_contents($this->cwd . '.keep', '');
