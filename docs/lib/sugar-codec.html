@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SugarCraft — SugarCodec</title>
-<meta name="description" content="SugarCodec: YAML codec for SugarCraft — a skeleton for now; the parser and emitter arrive in a later step. Original work; first-party.">
+<meta name="description" content="SugarCodec: YAML codec for SugarCraft — the flat key: value dialect from candy-kv and the block-list config subset from candy-ssh-launcher, extracted into one tested home. Original work; first-party.">
 <meta property="og:title" content="SugarCraft — SugarCodec">
 <meta property="og:description" content="YAML codec shared by SugarCraft tools: one parser and emitter for the YAML subset that configuration and data files use.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/sugar-codec.png">
@@ -143,28 +143,86 @@
       <img class="detail-icon" src="../img/icons/sugar-codec.png" alt="" aria-hidden="true">
       <div>
         <h2>SugarCodec</h2>
-        <p class="detail-sub">YAML codec — skeleton, no API yet</p>
+        <p class="detail-sub">YAML codec — flat mapping dialect and block-list config subset</p>
         <div class="detail-meta">
           <span class="tag-chip accent">first-party</span>
           <span class="tag-chip">yaml</span>
           <span class="tag-chip">codec</span>
-          <span class="tag-chip">skeleton</span>
+          <span class="tag-chip">config</span>
         </div>
       </div>
     </div>
     <p class="detail-badge" style="margin: 16px 0 0;"><a href="https://app.codecov.io/gh/detain/sugarcraft?flags%5B0%5D=sugar-codec"><img src="https://codecov.io/gh/detain/sugarcraft/branch/master/graph/badge.svg?flag=sugar-codec" alt="SugarCodec code coverage" loading="lazy"></a></p>
 
-    <p class="lede" style="margin-top: 28px;">The YAML reading and writing that SugarCraft tools need for configuration and data files. Today two copies exist: a hand-written YAML subset in the candy-ssh-launcher config reader, and the YamlDialect engine in candy-kv, which carries two parsing engines. This library is the planned single home for both. It is a skeleton: its namespace and packaging exist, and the parser and emitter arrive in a later change.</p>
+    <nav class="doc-toc" aria-label="On this page">
+        <ul class="doc-toc-list">
+            <li class="toc-h2"><a href="#install">Install</a></li>
+            <li class="toc-h2"><a href="#quickstart">Quickstart</a></li>
+            <li class="toc-h2"><a href="#api-reference">API reference</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-codec">SugarCraft\Codec</a></li>
+            <li class="toc-h2"><a href="#status">Status</a></li>
+            <li class="toc-h3"><a href="#source-demos">Source &amp; demos</a></li>
+        </ul>
+    </nav>
 
-    <h2 style="margin-top: 40px;">Install</h2>
+    <div class="docs-body">
+<p class="lede" style="margin-top: 28px;">The YAML reading and writing that SugarCraft tools need for configuration and data files, in one tested home: the flat <code>key: value</code> dialect extracted from the candy-kv <code>YamlDialect</code> engine, and the block-list config subset extracted from the candy-ssh-launcher config reader. The two original copies ship until the fold steps re-point their callers here; the extractions are byte-faithful, so re-pointing is a wiring change, not a rewrite.</p>
+
+    <h2 id="install" style="margin-top: 40px;">Install</h2>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-codec</code></pre>
-    <p style="color: var(--ink-2);">Requires PHP 8.3 or newer. The package has no runtime dependencies beyond PHP.</p>
+    <p style="color: var(--ink-2);">Requires PHP 8.3 or newer with ext-mbstring and <code>sugarcraft/sugar-core</code>. <code>symfony/yaml</code> is optional: when present, <code>FlatYaml::build()</code> and <code>FlatYaml::parse()</code> route through the full engine; the fallback emitter and parser below are the engine-free dialect contract either way.</p>
 
-    <h2 style="margin-top: 40px;">API reference</h2>
-    <p class="api-none">This library declares no public classes, interfaces, traits or enums yet, so there is no API listing. The reference is generated from the source once the first public type lands.</p>
+    <h2 id="quickstart" style="margin-top: 40px;">Quickstart</h2>
+    <pre class="code"><code class="language-php">use SugarCraft\Codec\FlatYaml;
+use SugarCraft\Codec\BlockListYaml;
 
-    <h2 style="margin-top: 40px;">Status</h2>
-    <p>The package currently ships only its PSR-4 wiring under <code>SugarCraft\Codec\</code>. No public API exists yet, so there is no quickstart to show. The tools keep their own YAML code until the codec lands here.</p>
+$text = FlatYaml::buildFallback(['greeting' =&gt; 'C:\temp says "hi"']);
+$back = FlatYaml::parseFallback($text);   // round-trips intact
+
+$rows = BlockListYaml::parse(&lt;&lt;&lt;'YAML'
+    - name: box
+      host: 10.0.0.8
+      options:
+        - StrictHostKeyChecking=no
+    YAML);                                // [['name'=&gt;'box','host'=&gt;'10.0.0.8','options'=&gt;[...]]]</code></pre>
+
+    <h2 id="api-reference" style="margin-top: 40px;">API reference</h2>
+        <!-- GENERATED by tools/gen-api-reference.php from sugar-codec/src. Do not edit by hand. Regenerate with: php tools/gen-api-reference.php sugar-codec -->
+<p>Only methods declared in <code>sugar-codec/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
+<h3 id="sugarcraft-codec">SugarCraft\Codec</h3>
+<h4 id="api-sugarcraft-codec-blocklistyaml"><code>BlockListYaml</code> <small>final class</small></h4>
+<p>The block-list YAML dialect: a flat LIST of <code>- key: value</code> entry blocks, each with indented <code>key: value</code> continuations and nested <code>- item</code> string lists (used for option/identity-file collections), plus <code>#</code> line comments.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static parse(string $raw): array</code></td><td>Parse the block-list dialect into a list of entry rows.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-codec-flatyaml"><code>FlatYaml</code> <small>final class</small></h4>
+<p>The flat scalar YAML dialect: a single-level <code>key: value</code> mapping, one document, no anchors, no merges, no flow collections.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static buildFallback(array $flat): string</code></td><td>Render a flat key =&gt; scalar map as YAML with the strict fallback emitter (the published behaviour when symfony/yaml is absent; the dialect contract itself, unit-testable either way).</td></tr>
+<tr><td><code>static parseFallback(string $yaml): array</code></td><td>Parse with the strict fallback parser (dialect contract, unit-testable regardless of whether symfony/yaml is installed).</td></tr>
+<tr><td><code>static build(array $flat): string</code></td><td></td></tr>
+<tr><td><code>static parse(string $yaml): array</code></td><td>Parse YAML text into a flat array (values may be string|int|null).</td></tr>
+<tr><td><code>static reservedKeyReason(string $key, array $exactReserved = [], array $prefixReserved = []): ?string</code></td><td>Does this key need to be refused because it collides with a reserved envelope name or prefix? The lists are the CALLER&#039;S format policy — this codec ships the mechanism, not any one store&#039;s namespaces (the candy-kv envelope reserves <code>_ttl</code>/<code>_binary</code> plus the <code>skate_ttl_</code> / <code>skate_binary_</code> YAML line prefixes; a JSON writer there passes only the exact names, a YAML writer passes both families).</td></tr>
+<tr><td><code>static decodeBinary(string $b64, string $key): string</code></td><td>Decode a base64 binary-envelope value, refusing invalid input loudly (storing the broken text as &#039;binary&#039; would silently corrupt the entry).</td></tr>
+</tbody>
+</table>
+
+    <h2 id="status" style="margin-top: 40px;">Status</h2>
+    <p>Both dialects are landed and tested: <code>FlatYaml</code> carries the full strict-law corpus (one document, no merge keys, no structure indicators in plain scalars, duplicate-key refusal, exact-position <code>Syntax error on line N</code> messages, the complete double-quote escape table including surrogate pairs, and <code>!!binary</code> decoding), and <code>BlockListYaml</code> carries the entry walk with its list cap, tab expansion, quote-aware comment stripping, and sanitized line-numbered diagnostics. The candy-kv envelope's reserved-key policy is supplied by callers through <code>FlatYaml::reservedKeyReason()</code>, so the codec ships the mechanism without any one store's namespaces. P4-8 re-points candy-kv and P4-11 re-points candy-ssh-launcher; until then the original copies stay live and this library changes no behavior.</p>
+
+    <h3 id="source-demos" style="margin-top: 40px;">Source &amp; demos</h3>
+    <ul>
+      <li><a href="https://github.com/sugarcraft/sugar-codec">Source on GitHub</a></li>
+      <li><a href="https://github.com/sugarcraft/sugar-codec/blob/master/README.md">Full README</a></li>
+    </ul>
+    </div>
+  </div>
+</section>
 </main>
 
 <footer class="footer">

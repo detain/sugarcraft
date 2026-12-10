@@ -84,7 +84,7 @@ ships as `App\` — called out in the table below.
 | **SugarServeProtocol** (`sugar-serve-protocol/`) | 🟢 ready | Wire contract for the `candy-code.v1` serve protocol — subprotocol names, frame cap, discovery and token readers, WebSocket URL normalisation. Original work: no upstream port. |
 | **SugarWsRpc** (`sugar-ws-rpc/`) | 🔴 planning | WebSocket RPC transport — skeleton (namespace and wiring only); the channel bundles' ServeBridge socket layer was deleted rather than moved (the in-process host door replaced it), so there is nothing to relocate here in P4-10d. Original work: no upstream port. |
 | **SugarJwt** (`sugar-jwt/`) | 🔴 planning | JWT and JWK verification — skeleton (namespace and wiring only); the Teams token and JWK code from the channel bundles moves here in P4-10d. Original work: no upstream port. |
-| **SugarCodec** (`sugar-codec/`) | 🔴 planning | YAML codec — skeleton (namespace and wiring only); the hand YAML subset from candy-ssh-launcher and the YamlDialect engine from candy-kv move here in a later step. Original work: no upstream port. |
+| **SugarCodec** (`sugar-codec/`) | 🟡 in progress | YAML codec — the flat `key: value` dialect extracted from candy-kv's YamlDialect engine and the hand YAML block-list subset extracted from candy-ssh-launcher's config reader, both byte-faithful and tested. The two original copies stay live until the fold steps (P4-8, P4-11) re-point their callers here. Original work: no upstream port. |
 | **SugarClipboard** (`sugar-clipboard/`) | 🔴 planning | Clipboard access — skeleton (namespace and wiring only); the OSC 52 backend from candy-git-server moves here in a later step. Original work: no upstream port. |
 
 ## Apps

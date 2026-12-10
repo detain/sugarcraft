@@ -94,6 +94,7 @@ final class ApiReference
         'sugar-charts',
         'sugar-cli',
         'sugar-clipboard',
+        'sugar-codec',
         'sugar-colorprofile',
         'sugar-constraints',
         'sugar-core',
@@ -141,7 +142,7 @@ final class ApiReference
      * classes are published, in place of the API listing. A slug moves from here to
      * ENABLED in the PR that adds its first public type.
      */
-    public const NO_PUBLIC_CLASSES = ['sugar-codec', 'sugar-jwt'];
+    public const NO_PUBLIC_CLASSES = ['sugar-jwt'];
 
     /**
      * Slugs whose page lists a row for each public type in one namespace only. A type in any other
