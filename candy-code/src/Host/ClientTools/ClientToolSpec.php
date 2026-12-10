@@ -97,7 +97,7 @@ final class ClientToolSpec
      * descriptor, otherwise the one-word class of what made it not one.
      *
      * Mirrors {@see \SugarCraft\Code\Tools\UserTools\UserToolSpec::refusal()}:
-     * the wire parser (C-TOOL-6.i) answers a bad announcement with the verdict
+     * the wire parser answers a bad announcement with the verdict
      * word, never with an exception's stack trace, and {@see fromDecoded()}
      * is only ever reached after this answers null.
      *

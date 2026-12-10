@@ -161,7 +161,7 @@ final class TrustPolicyLedger
 
     /**
      * Roots the launch dialog has already asked about — process memory only,
-     * the same once-per-process discipline the launch notices keep (C-SEC-5.d).
+     * the same once-per-process discipline the launch notices keep.
      * A grant taken from the dialog lands in the FROZEN lists, so it cannot
      * change this process's census; re-asking the identical question in the
      * same launch could only annoy.
@@ -369,7 +369,7 @@ final class TrustPolicyLedger
     }
 
     /**
-     * The E-latch fragment absorbed byte-for-byte (C-SEC-5.d): whether this
+     * The E-latch fragment absorbed byte-for-byte: whether this
      * process has already ASKED about $root this launch — asked, not
      * necessarily answered; the arm lands before the dialog is built.
      */

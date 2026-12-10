@@ -166,14 +166,14 @@ final readonly class ParsedArgs
             '--project' => false,
             '--yes' => false,
         ],
-        // `login` (C-SEC-8.f): `--keychain` keeps the pasted secret in the OS
+        // `login`: `--keychain` keeps the pasted secret in the OS
         // keychain and stores only a `${keychain:<provider>}` reference in the
         // config. A bare switch — it takes nothing, and the verb decides which
         // provider kinds can honour it.
         'login' => [
             '--keychain' => false,
         ],
-        // `lsp` (C-TOOL-5.d): the verb family — `lsp install <language>` and
+        // `lsp`: the verb family — `lsp install <language>` and
         // `lsp list` — owns NO flags, so the entry is empty. It is spelled out
         // rather than omitted because the table is the roster of what each
         // verb recognises: an empty map says "the parser knows this verb and

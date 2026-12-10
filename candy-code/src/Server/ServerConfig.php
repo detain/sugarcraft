@@ -442,7 +442,7 @@ final class ServerConfig
     }
 
     /**
-     * Whether the client-hosted tools door is open at all (C-TOOL-6.i). Off
+     * Whether the client-hosted tools door is open at all. Off
      * answers every `tools.client.*` call with kind `client_tools_disabled` —
      * registration and result alike, so a client can neither announce tools
      * nor settle a call it learned about before the door shut.

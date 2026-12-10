@@ -504,7 +504,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         private readonly ?\Closure $permissionApprover = null,
         /**
          * Receives each `client_call` frame the turn child sends while a
-         * client-hosted tool waits for its browser-side answer (C-TOOL-6.h).
+         * client-hosted tool waits for its browser-side answer.
          * The parent hands it the {@see PendingClientCall} plus the settle
          * path that writes the `client_result` frame back; SessionHost's
          * sink is what routes the call on to the attached client.
@@ -1447,7 +1447,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
-     * Attach the parent-side listener for `client_call` frames (C-TOOL-6.h).
+     * Attach the parent-side listener for `client_call` frames.
      * The sink is called as `fn(PendingClientCall $pending, \Closure $answer):
      * void`, where `$answer` takes `(string $content, bool $isError)` and
      * settles the call exactly once — first answer wins, later ones no-op.

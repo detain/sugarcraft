@@ -4232,7 +4232,7 @@ public static function useSessionLaunch(bool $continue, bool $resume = false, ?s
     }
 
     /**
-     * Register `--restricted` (C-SEC-7.b) — the flag's one launch notice is
+     * Register `--restricted` — the flag's one launch notice is
      * recorded HERE, at the seam that makes the restriction real, for the
      * same reason the bypass-mode notice rides its resolution rather than
      * the TUI paint: a launch that narrowed its tools without saying so is
@@ -4257,7 +4257,7 @@ public static function useSessionLaunch(bool $continue, bool $resume = false, ?s
     }
 
     /**
-     * Register `--safe-mode` (C-SEC-7.b), with the same one-launch-notice
+     * Register `--safe-mode`, with the same one-launch-notice
      * discipline as {@see useRestricted()} — the flags can be combined, and
      * each states its own narrowing because each can be set without the
      * other.
@@ -9391,7 +9391,7 @@ public static function useMaxCost(?string $maxCost): void
     /**
      * The model-facing {@see UserScriptTool} for every valid file in the
      * user's `~/.candy-code/tools/` directory — the USER tier only, and the
-     * project tier is never consulted (C-TOOL-6.e): a repository must not be
+     * project tier is never consulted: a repository must not be
      * able to mint tools, for the same reason {@see mcpConfigDecision()}
      * caps what a project `.mcp.json` can do.
      *
@@ -9674,7 +9674,7 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * THE LAUNCH'S EGRESS PROXY (C-TOOL-4.g) — started at most once per
+     * THE LAUNCH'S EGRESS PROXY — started at most once per
      * process image, when (and only when) the user-tier `bashSandbox` reads
      * `allowlist` on a Linux jail host. `Bootstrap::tools()` calls it as its
      * FIRST statement, so the proxy exists before any tool child is forked

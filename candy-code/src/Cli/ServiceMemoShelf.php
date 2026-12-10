@@ -193,7 +193,7 @@ final class ServiceMemoShelf
     private array $shellRegistries = [];
 
     /**
-     * The launch's egress proxy (C-TOOL-4.g). Null means "not started":
+     * The launch's egress proxy. Null means "not started":
      * while {@see self::$egressProxyResolved} is false it may still be
      * started; after resolution null is the launch's FINAL answer —
      * `bashSandbox` is not `allowlist`, or this host's jail never reads a
@@ -522,7 +522,7 @@ final class ServiceMemoShelf
     }
 
     /**
-     * TEST SEAM (C-TOOL-4.g): put the shelf in a chosen state — a stand-in
+     * TEST SEAM: put the shelf in a chosen state — a stand-in
      * started proxy, or the launch's final "no proxy" answer, or (null +
      * unresolved) the untouched pre-resolution state. Clears the
      * shutdown-registered flag ONLY when handed a proxy to stand in for, so

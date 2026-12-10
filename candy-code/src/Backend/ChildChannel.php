@@ -41,8 +41,8 @@ use function React\Promise\resolve;
  * | child→parent  | `steer_ack`   | `steerId`, `step`                                         |
  * | child→parent  | `usage`       | `step`, `usage`                                           |
  * | child→parent  | `step`        | `step`, `maxSteps`                                        |
- * | child→parent  | `client_call` | `callId`, `toolCallId`, `name`, `arguments`, `deadlineSeconds` (C-TOOL-6.h) |
- * | parent→child  | `client_result` | `callId`, `content`, `isError` (C-TOOL-6.h)             |
+ * | child→parent | `client_call` | `callId`, `toolCallId`, `name`, `arguments`, `deadlineSeconds` |
+ * | parent→child | `client_result` | `callId`, `content`, `isError` |
  *
  * 1.C-1 built the channel and the ask round trip; the other kinds ride the
  * same seam. C-TOOL-6.h adds the OTHER round trip on this same socket: a

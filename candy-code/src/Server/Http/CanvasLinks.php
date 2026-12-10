@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Server\Http;
 use SugarCraft\Code\Server\Auth\ExpiringSecrets;
 
 /**
- * Single-use canvas page links (C-TOOL-6.g).
+ * Single-use canvas page links.
  *
  * A Canvas artifact is model-authored HTML the web client must display.
  * Serving it from a path that names the session and artifact would mint a

@@ -11,7 +11,7 @@ use SugarCraft\Code\Host\TranscriptProjector;
 
 /**
  * `POST /api/canvas` and GET `/canvas/{token}` — the sandboxed page for one
- * model-authored HTML artifact (C-TOOL-6.g).
+ * model-authored HTML artifact.
  *
  * THE TOKEN IS THE CONTAINMENT. The artifact path is never a URL the client
  * assembles: the card posts the (session, artifact) pair it was handed by

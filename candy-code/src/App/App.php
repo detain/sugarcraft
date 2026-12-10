@@ -207,7 +207,7 @@ final class App implements Model
     /**
      * Subscription ids a PARKED tab's Chat must never declare (P-TABS.e).
      * The background-poll and schedule-watch ticks both pump the SHARED
-     * workspace supervisor (C-TOOL-3.c), so every parked tab declaring them
+     * workspace supervisor, so every parked tab declaring them
      * would multiply one poll across the deck; the status line is one
      * bottom-of-screen strip, foreground-only by physics. Their Chat-side
      * ids live in private consts on {@see Chat} — this list names the same
@@ -477,7 +477,7 @@ final class App implements Model
          */
         public readonly ?VideoPlayerScreen $videoPlayer = null,
         /**
-         * The launch trust dialog while it is open (C-SEC-5.d), null
+         * The launch trust dialog while it is open, null
          * otherwise. A full-band modal on the settings-view law: the census
          * rows are answered row by row, and every grant leaves as a Cmd
          * through the one door {@see \SugarCraft\Code\Cli\Bootstrap::grantProjectTrust()}. Only an
@@ -4781,7 +4781,7 @@ final class App implements Model
             return [$origin === null ? $this : $this->mutate(['dock' => $origin]), null];
         }
 
-        // The launch trust dialog (C-SEC-5.d) is MODAL on the same law, and
+        // The launch trust dialog is MODAL on the same law, and
         // FIRST among the full-band modals: it covers the frame at launch,
         // so the user answers (or dismisses) it before reaching the settings
         // view or typing into the chat it covers. The component carries every
@@ -5207,7 +5207,7 @@ final class App implements Model
     /**
      * Carry the resolved launch dialog's answers through the ONE grant door
      * ({@see \SugarCraft\Code\Cli\Bootstrap::grantProjectTrust()}) and close
-     * the dialog (C-SEC-5.d). The write is a Cmd answered with a
+     * the dialog. The write is a Cmd answered with a
      * {@see StatusMsg} notice — like a settings save — because the door
      * never throws and the user must be able to read WHY an answer failed.
      * A dismissal answers nothing, and a walk of rows the user all skipped

@@ -15,9 +15,9 @@ use SugarCraft\Code\Tools\BuiltIn\PtyRun;
 use SugarCraft\Code\Tools\BuiltIn\ShellSend;
 
 /**
- * `/shells` (C-TOOL-3.d) — the list / read / type / stop surface over the
+ * `/shells` — the list / read / type / stop surface over the
  * launch's background shell table: `list` (also the bare form),
- * `output <id> [cursor]`, `send <id> <keys…>` (C-TOOL-6.k), `stop <id>`.
+ * `output <id> [cursor]`, `send <id> <keys…>`, `stop <id>`.
  *
  * READ-ONLY JUDGEMENT (the plan asks for it explicitly): LISTING and READING
  * are admitted in a read-only window — they consult this process's roster and
@@ -173,7 +173,7 @@ final class ShellsCommand implements HostCommand
     }
 
     /**
-     * The `send` body (C-TOOL-6.k): the keys are the RAW rest of the line
+     * The `send` body: the keys are the RAW rest of the line
      * after the id — a tokeniser would eat the very spacing the grammar is
      * meant to type — decoded through the shared PtyRun grammar, and written
      * by the registry's own door with origin `human`. The success answer
@@ -203,7 +203,7 @@ final class ShellsCommand implements HostCommand
         // nothing — a refusal branch here would be a path no call reaches.
         $decoded = PtyRun::decode($rest);
 
-        // The same readiness law the tool obeys (C-TOOL-6.k): before the
+        // The same readiness law the tool obeys: before the
         // relay's pump has opened the input side, a write is answered OK and
         // the bytes die with the sender's fd. The human path waits the
         // declared budget once through the tool's shared predicate — a

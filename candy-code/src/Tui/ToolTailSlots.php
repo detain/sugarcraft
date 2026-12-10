@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tui;
 
 /**
- * Process-global holding pen for live shell tails (C-TOOL-3.a).
+ * Process-global holding pen for live shell tails.
  *
- * WIRED (C-TOOL-3.b): a ToolProgress frame lands here from the turn's event
+ * WIRED: a ToolProgress frame lands here from the turn's event
  * fold - both the live pump arm and the settled-queue twin - instead of the
  * transcript, and the Renderer's running-tool row peeks the slot on every
  * paint, so the progressive tail replaces itself in place - single-slot,

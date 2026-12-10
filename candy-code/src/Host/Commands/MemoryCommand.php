@@ -707,7 +707,7 @@ final class MemoryCommand implements HostCommand
 
         $scope = $m[1];
 
-        // E694 ruling (round-76): bulk clear NEVER touches the repo store.
+        // E694 ruling: bulk clear NEVER touches the repo store.
         // When the tree holds repo-local project notes, a `--scope project`
         // clear would wipe only the home half of "project memory" — exactly
         // the silent partial wipe of possibly-committed files the ruling

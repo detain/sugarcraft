@@ -711,7 +711,7 @@ final class Renderer
         // Pane::Agents is painted through renderSide()/AgentsPane while some
         // other pane holds focus — the side-by-side seam the sidebar
         // docblocks named — and focusing Agents still takes the full band.)
-        // The launch trust dialog (C-SEC-5.d) takes the band ahead of every
+        // The launch trust dialog takes the band ahead of every
         // other full-band modal: it covers the frame AT launch, and the only
         // way out is an answer or a dismissal — so the view it covers must
         // never paint while it stands.
@@ -1270,7 +1270,7 @@ final class Renderer
     }
 
     /**
-     * The launch trust dialog as a full-band modal (C-SEC-5.d): the same
+     * The launch trust dialog as a full-band modal: the same
      * composite renderMediaForm() performs — veil-dimmed band, the box
      * centred, menu bar and status notice kept, chat zone registry cleared
      * so a click under the box reaches nothing — minus the box's own zones:

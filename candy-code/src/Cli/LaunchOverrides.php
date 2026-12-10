@@ -113,13 +113,13 @@ final class LaunchOverrides
     private bool $incognito = false;
 
     /**
-     * Whether the launch runs restricted (C-SEC-7.b): the hard floor that
+     * Whether the launch runs restricted: the hard floor that
      * refuses auto-mode, bypass-permissions and writes to permission state.
      */
     private bool $restricted = false;
 
     /**
-     * Whether the launch runs in safe mode (C-SEC-7.b): a belt that refuses
+     * Whether the launch runs in safe mode: a belt that refuses
      * dangerous tools (rm -rf, sudo, curl-piped-to-shell) BEFORE the
      * permission ruleset decides.
      */
@@ -223,7 +223,7 @@ final class LaunchOverrides
     }
 
     /**
-     * Registers whether the launch runs restricted (C-SEC-7.b). Plain set.
+     * Registers whether the launch runs restricted. Plain set.
      */
     public function setRestricted(bool $restricted): void
     {
@@ -231,7 +231,7 @@ final class LaunchOverrides
     }
 
     /**
-     * Registers whether the launch runs in safe mode (C-SEC-7.b). Plain set.
+     * Registers whether the launch runs in safe mode. Plain set.
      */
     public function setSafeMode(bool $safeMode): void
     {

@@ -1884,7 +1884,7 @@ final class NonInteractive
      * invalid-UTF-8 hole described above for every session name and MCP command
      * string, which are bytes this package does not control.
      *
-     * THE INVISIBILITY POST-PASS (C-TOOL-7.d). `JSON_UNESCAPED_UNICODE` is
+     * THE INVISIBILITY POST-PASS. `JSON_UNESCAPED_UNICODE` is
      * what keeps CJK and emoji grep-able on the consumer side; it is also what
      * lets DEL (U+007F), the whole C1 range (U+0080-U+009F — `json_encode()`
      * escapes C0 only) and every Unicode Cf format character — the bidi

@@ -356,7 +356,7 @@ final class LaunchContext
     }
 
     /**
-     * Register `--restricted` (C-SEC-7.b): this launch cannot run code — the
+     * Register `--restricted`: this launch cannot run code — the
      * shell-subject tools and the agent/workflow/MCP-call shapers leave the
      * model-facing set at
      * {@see \SugarCraft\Code\Cli\Bootstrap::filterToolSet()}.
@@ -367,7 +367,7 @@ final class LaunchContext
     }
 
     /**
-     * Register `--safe-mode` (C-SEC-7.b): this launch ignores every trust
+     * Register `--safe-mode`: this launch ignores every trust
      * grant, bundle and foreign import, as if no root had ever been trusted.
      */
     public static function useSafeMode(bool $safeMode): void
@@ -1022,7 +1022,7 @@ final class LaunchContext
 
     /**
      * Records the launch's FINAL answer when no relay is asked for
-     * (C-TOOL-4.g): the setting is not `allowlist`, or this host's jail
+     *: the setting is not `allowlist`, or this host's jail
      * never reads a socket — so the shelf stays empty and later reads do
      * not re-consult the config.
      */
@@ -1089,7 +1089,7 @@ final class LaunchContext
     }
 
     /**
-     * TEST SEAM (C-TOOL-4.g): put the egress shelf in a chosen state —
+     * TEST SEAM: put the egress shelf in a chosen state —
      * a stand-in started proxy, or the launch's final "no proxy" answer, or
      * (null + unresolved) the untouched pre-resolution state. Clears the
      * shutdown-registered flag ONLY when handed a proxy to stand in for, so
@@ -2682,7 +2682,7 @@ final class LaunchContext
     }
 
     /**
-     * The launch dialog for an interactive TUI start (C-SEC-5.d): the
+     * The launch dialog for an interactive TUI start: the
      * {@see \SugarCraft\Code\Cli\Bootstrap::pendingProjectTrust()} census of
      * `$root` wrapped in a dialog, or null when the root declares nothing
      * pending or has already been asked this process. Only {@see app()}

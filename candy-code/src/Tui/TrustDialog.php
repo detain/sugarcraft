@@ -13,7 +13,7 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Style\Style;
 
 /**
- * The project-trust dialog component (C-SEC-5.c): one row per pending
+ * The project-trust dialog component: one row per pending
  * {@see TrustTarget} of a project root, answered `y`/`n` row by row, `a` for
  * all of them, or dismissed with `Esc`.
  *

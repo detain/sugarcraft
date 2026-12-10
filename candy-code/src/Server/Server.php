@@ -635,7 +635,7 @@ final class Server
 
     /**
      * Redact a canvas page token the same way {@see self::redactShareToken()}
-     * redacts a share token (C-TOOL-6.g): the `/canvas/{token}` path carries
+     * redacts a share token: the `/canvas/{token}` path carries
      * a single-use capability, and a log line holding the whole token hands
      * anyone who can read the log the page — before its owner clicks it. Same
      * four-character correlation prefix, same verbatim answer for every other

@@ -747,8 +747,8 @@ final class TurnController
      * holds — `prompts/get` is network IO and belongs off the update path for
      * the same reason a shell form does (MCP-2). False for a refused posture
      * that has nothing but shell forms to offer — a `Bundle` row forks for no
-     * shell its expansion may not run (C-SEC-3); a bundle the operator opted
-     * in under `trustedBundleCommands` (C-SEC-3.b) does fork, because its
+     * shell its expansion may not run; a bundle the operator opted
+     * in under `trustedBundleCommands` does fork, because its
      * shell forms reach the gate like anyone's. Otherwise true only when
      * every one of these holds, so every other expansion stays
      * synchronous and byte-identical: $text names a file whose body has a
@@ -788,14 +788,14 @@ final class TurnController
         // (audit 15b-20's argument, new instance — no `hasShellSubstitution()`
         // can see a body that has not been fetched yet). The fetched body
         // then has every shell form refused by posture — the fork is for the
-        // fetch, never for the stranger's shell (C-SEC-3).
+        // fetch, never for the stranger's shell.
         if ($posture === ShellProvenance::Mcp) {
             return true;
         }
 
         // A row whose shell forms are all refused never forks on their
         // account: the child would only run the same refusal off-thread. An
-        // origin the operator opted in (C-SEC-3.b) is not refused, so it
+        // origin the operator opted in is not refused, so it
         // forks exactly like an untrusted-but-gated native row.
         if ($posture->refusesShell() && !CommandShellPosture::optedIn($spec, $trustedBundleCommands, $mcpPromptShell)) {
             return false;

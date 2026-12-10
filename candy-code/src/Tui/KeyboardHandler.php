@@ -370,7 +370,7 @@ final class KeyboardHandler
      * picker (letting its keys fall through would scroll the chat behind the
      * modal instead of moving the highlighted skill — which is exactly why the
      * Skills pane could be OPENED but never selected from), the full-band
-     * settings view (N-P1), and the launch trust dialog (C-SEC-5.d) over it,
+     * settings view (N-P1), and the launch trust dialog over it,
      * each of which {@see \SugarCraft\Code\App\App::handleKey()}
      * hands every key to before this class is consulted at all.
      *
