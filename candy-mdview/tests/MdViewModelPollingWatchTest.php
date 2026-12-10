@@ -288,6 +288,30 @@ final class MdViewModelPollingWatchTest extends TestCase
         self::assertNotNull($quitCmd);
     }
 
+    public function testQuitDisposesTheDroppedWatcherAndNotMerelyTheHandle(): void
+    {
+        $path = $this->pollingTempFile('v1');
+        $watcher = $this->ladderWatcher();
+        $m = MdViewModel::fromContent('RENDERED<v1>', 40, 5)
+            ->withPollingWatch($path, $this->markerPollingRender(), $watcher);
+
+        // Before quit the caller's handle is still live: a manual tick
+        // baselines and answers with an int generation count (never an
+        // event), so a red post-quit refusal below cannot be a vacuous
+        // "was always stopped" artifact.
+        self::assertIsInt($watcher->tick());
+
+        [$exited, ] = $m->update(new KeyMsg(KeyType::Char, 'q'));
+        self::assertTrue($exited->exited);
+
+        // The dropped watcher is disposed, not just forgotten: stop() ran
+        // on the quit path, so tick() now refuses with the same law that
+        // releases a CancellationSource registration. Removing the quit
+        // path's stop() reddens exactly this leg.
+        $this->expectException(\LogicException::class);
+        $watcher->tick();
+    }
+
     public function testStoppedWatcherIsRefusedAtRegistrationPerTheStartContract(): void
     {
         $path = $this->pollingTempFile('v1');

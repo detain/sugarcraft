@@ -215,15 +215,19 @@ final class MdViewModel implements Model
      *
      * @param \Closure(string):string $reRender Turns freshly read Markdown
      *                                          into rendered pager text.
-     * @param ?PollingWatcher         $watcher  Fresh, un-registered watcher
-     *                                          to consume; defaults to
-     *                                          PollingWatcher::new() (1 s
-     *                                          floor, 60 s ceiling, factor
-     *                                          2.0). Passing a watcher this
-     *                                          model (or anything else)
-     *                                          already registered throws
-     *                                          LogicException per that
-     *                                          class's start-time contract.
+     * @param ?PollingWatcher         $watcher  Fresh, never-registered
+     *                                          watcher to consume; defaults
+     *                                          to PollingWatcher::new()
+     *                                          (1 s floor, 60 s ceiling,
+     *                                          factor 2.0). A watcher that
+     *                                          already STARTED or STOPPED
+     *                                          throws LogicException at
+     *                                          registration; a reused one
+     *                                          that was only ever
+     *                                          registered is accepted
+     *                                          silently and both callers
+     *                                          then share its sweep — pass
+     *                                          a fresh watcher per model.
      */
     public function withPollingWatch(string $path, \Closure $reRender, ?PollingWatcher $watcher = null): self
     {
@@ -356,7 +360,13 @@ final class MdViewModel implements Model
                 || ($msg->ctrl && $msg->rune === 'c')
                 || self::chordMatches($msg, $this->keymap['quit'])) {
                 // Quitting ends the watch chain too: nothing may keep
-                // sweeping a file the user has stopped reading.
+                // sweeping a file the user has stopped reading. Disposing
+                // the watcher (not just dropping the handle) releases any
+                // CancellationSource registration, so a later cancel finds
+                // no lingering handle; a fresh never-started watcher has
+                // nothing armed and stop() is idempotent disposal.
+                $this->polling?->stop();
+
                 return [$this->mutate([
                     'exited'     => true,
                     'watchPath'  => null,
