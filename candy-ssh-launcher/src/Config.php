@@ -6,7 +6,7 @@ namespace SugarCraft\SshLauncher;
 
 use SugarCraft\Core\Util\Json;
 use SugarCraft\Core\Util\Sanitize;
-use SugarCraft\SshLauncher\Support\CommentStrip;
+use SugarCraft\Codec\BlockListYaml;
 
 /**
  * Loads a wishlist directory from disk.
@@ -81,7 +81,7 @@ final class Config
      * argv is not worth building, so the loader refuses by name instead.
      * Shared with {@see SshConfigParser::appendList()}.
      */
-    public const MAX_LIST_ITEMS = 1000;
+    public const MAX_LIST_ITEMS = BlockListYaml::MAX_LIST_ITEMS;
 
     /**
      * Documented alternative spellings, resolved BEHIND their canonical key
@@ -273,293 +273,181 @@ final class Config
     }
 
     /**
-     * Tiny YAML-flat-list parser. Supports the subset documented
-     * in the class doc — one `- key: value` block per endpoint,
-     * optional 2-space-indented continuation keys, optional
-     * 4-space-indented `- value` items under a value-less key
-     * (used for `options:` lists), and `#` line comments.
-     * Anything more sophisticated (anchors, multi-doc, nested
-     * mappings) belongs in a real YAML lib; we don't need it for
-     * a hosts directory. Scalar resolution follows YAML 1.2 CORE
+     * Parse the app's block-list YAML dialect through sugar-codec's
+     * {@see BlockListYaml} — the verbatim home of this grammar (the
+     * NL-codec extraction of this reader; leg 2 of P4-11 retired the
+     * hand-rolled copy, so the dialect lives in ONE place).
+     *
+     * The dialect is the subset documented in the class doc — one
+     * `- key: value` block per endpoint, optional 2-space-indented
+     * continuation keys, optional 4-space-indented `- value` items
+     * under a value-less key (used for `options:` lists), and `#`
+     * line comments. Anything more sophisticated (anchors, multi-doc,
+     * nested mappings) belongs in a real YAML lib; we don't need it
+     * for a hosts directory. Scalar resolution follows YAML 1.2 CORE
      * (-013): only the true/false family means bool, yes/no are
      * strings, and digit runs stay strings for parsePort to validate.
+     *
+     * The codec names its refusals in English (a library cannot reach
+     * this app's catalog); this seam re-localises every refusal back
+     * into the same config.* Lang::t() message it threw before the
+     * fold — the user-visible refusal text is byte-for-byte preserved
+     * (YamlCodecFoldTest pins each family, including hostile payloads
+     * that embed another family's sentence).
      *
      * @return list<array<string,mixed>>
      */
     private static function parseYaml(string $raw): array
     {
-        $rows = [];
-        $current = null;
-        // Tracks the most recent value-less key whose nested `- item`
-        // lines should append into a list. Reset whenever we hit
-        // anything else (a new entry header, a non-empty key:value, etc.).
-        $listKey = null;
-        /** Field whose list mode the current line just ended (F-19 witness). */
-        $pendingList = null;
-        /** Indent (in spaces) at which the active list key was opened. */
-        $listKeyIndent = 0;
-        // -026: the reader counts physical lines so every diagnostic can
-        // point at a real number instead of pasting the offending content
-        // into a slot the message calls "line".
-        foreach (explode("\n", $raw) as $lineNo => $rawLine) {
-            // -066: normalize tab indentation to spaces in the LEADING
-            // indent only — a tab inside a quoted scalar is data, and the
-            // ssh_config ingest path rewrites no bytes mid-value, so one
-            // value must not mean two things depending on the reader.
-            $line = self::stripComment(self::expandLeadingTabs($rawLine));
-            // Trim trailing whitespace from the whole line
-            $line = rtrim($line);
+        try {
+            /** @var list<array<string,mixed>> $rows */
+            $rows = BlockListYaml::parse($raw);
 
-            // Skip empty/whitespace-only lines
-            if ($line === '') {
-                continue;
-            }
-
-            // Skip YAML document markers (--- and ...)
-            if ($line === '---' || $line === '...') {
-                continue;
-            }
-
-            // Skip bare comment lines (just # with possible leading whitespace)
-            if (str_starts_with($line, '#')) {
-                continue;
-            }
-
-            $indent = strlen($line) - strlen(ltrim($line, ' '));
-
-            // Nested string list under the active $listKey:
-            // `    - ServerAliveInterval=30`
-            if ($listKey !== null && $current !== null
-                && preg_match('/^\s{2,}-\s+(\S.*?)\s*$/', $line, $m)) {
-                // -016: append in place. The per-item read-copy/write-back
-                // memcpy'd the whole bucket on every line — quadratic work
-                // on the hot parse path for one long options: block.
-                if (!is_array($current[$listKey] ?? null)) {
-                    /** @var list<mixed> $current[$listKey] */
-                    $current[$listKey] = [];
-                }
-                $bucket = &$current[$listKey];
-                // Cap first, append second: the refusal must be deterministic
-                // (a 1001st item names the field and the limit, never a
-                // silently huge argv).
-                if (count($bucket) >= self::MAX_LIST_ITEMS) {
-                    throw new \RuntimeException(Lang::t('config.list_too_long', [
-                        'field' => (string) $listKey,
-                        'limit' => (string) self::MAX_LIST_ITEMS,
-                    ]));
-                }
-                $bucket[] = self::yamlScalar($m[1]);
-                unset($bucket);
-                continue;
-            }
-            // Any other line ends list-collection mode — but remember the
-            // field that was open: an indented `Key: value` continuation
-            // arriving deeper than the list field is a block mapping this
-            // reader refuses by name (F-19), not a silent flatten.
-            $pendingList = $listKey;
-            $listKey = null;
-            if (preg_match('/^-\s+(\w+):\s*(.*)$/', $line, $m)) {
-                if ($current !== null) {
-                    $rows[] = $current;
-                }
-                $current = [];
-                if ($m[2] === '') {
-                    $current[$m[1]] = [];
-                    $listKey = $m[1];
-                    $listKeyIndent = $indent;
-                } else {
-                    $current[$m[1]] = self::yamlScalar($m[2]);
-                }
-                continue;
-            }
-            if (preg_match('/^\s+(\w+):\s*(.*)$/', $line, $m)) {
-                if ($current === null) {
-                    throw new \RuntimeException(Lang::t('config.yaml_continuation'));
-                }
-                if ($pendingList !== null && $indent > $listKeyIndent) {
-                    // A `Key: value` indented under a list field (options:,
-                    // identityFiles:) is a block mapping; this flat reader
-                    // would otherwise drop it silently and leave the list
-                    // empty. Refuse naming the field, the line number, and
-                    // the sanitized content (-011/-026).
-                    throw new \RuntimeException(Lang::t('config.yaml_block_mapping', [
-                        'field' => $pendingList,
-                        'line'  => (string) ($lineNo + 1),
-                        'found' => self::diagnostic($rawLine),
-                    ]));
-                }
-                if ($m[2] === '') {
-                    $current[$m[1]] = [];
-                    $listKey = $m[1];
-                    $listKeyIndent = $indent;
-                } else {
-                    $current[$m[1]] = self::yamlScalar($m[2]);
-                }
-                continue;
-            }
-            // Genuinely unparseable line — this is a config error. The
-            // message carries the physical line number and the sanitized
-            // content (-011/-026), never raw bytes into a number slot.
-            throw new \RuntimeException(Lang::t('config.yaml_unparseable', [
-                'line'  => (string) ($lineNo + 1),
-                'found' => self::diagnostic($rawLine),
-            ]));
+            return $rows;
+        } catch (\RuntimeException $failure) {
+            throw new \RuntimeException(
+                self::relocaliseYamlFailure($failure->getMessage()),
+                0,
+                $failure
+            );
         }
-        if ($current !== null) {
-            $rows[] = $current;
-        }
-        return $rows;
     }
 
     /**
-     * Make one physical config line safe to embed in a single-line
-     * exception message (-026). The fuzz corpus produced payloads with
-     * NUL, C1, and invalid UTF-8; the CLI happens to fence its stderr
-     * today, but Config::parse() is the advertised programmatic API and
-     * must sanitize at the throw site so every caller inherits the
-     * guarantee.
+     * Anchors pairing each BlockListYaml refusal with its localized key:
+     * [prefix that opens the codec's template, app lang key]. A prefix is
+     * a byte-exact substring of the codec's sprintf template shared by
+     * every message in the family, and no other family's template contains
+     * it — so the FIRST anchored family to match always names the family
+     * that actually threw, even when a hostile payload embeds another
+     * family's full sentence. The continuation template is a literal-only
+     * sentence (no placeholders), so the exact message doubles as its own
+     * anchor and param slice.
      *
-     * Sanitize::untrusted() drops escape sequences, C0 (except TAB),
-     * DEL and C1, but it deliberately preserves CR — fine for a frame,
-     * wrong for a one-line message, so CR becomes a space here rather
-     * than being deleted (deletion splices the surrounding text into a
-     * fake word; the config line never contains a real LF because the
-     * reader already split on it). Finally invalid UTF-8 byte sequences
-     * are stripped so a consumer validating the message as UTF-8 is
-     * never handed a broken string (sugar-core requires ext-mbstring).
+     * @return list<array{0:string,1:string}>
      */
-    private static function diagnostic(string $rawLine): string
+    private static function yamlRefusalAnchors(): array
     {
-        $safe = Sanitize::untrusted(trim($rawLine));
-        $safe = str_replace("\r", ' ', $safe);
-
-        return mb_convert_encoding($safe, 'UTF-8', 'UTF-8');
+        return [
+            ["block-list yaml: continuation before any '- name:' block", 'config.yaml_continuation'],
+            ['block-list yaml: block mapping under `', 'config.yaml_block_mapping'],
+            ['block-list yaml: field [', 'config.list_too_long'],
+            ['block-list yaml: inline flow collection not supported: ', 'config.yaml_inline_flow'],
+            ['block-list yaml: unterminated quote in value: ', 'config.yaml_unterminated_quote'],
+            ['block-list yaml: unparseable line ', 'config.yaml_unparseable'],
+        ];
     }
 
     /**
-     * Strip a trailing '#' comment from a config line — quote-aware (F-18).
+     * Re-localise one English codec refusal into the app's message
+     * (-011/-013/-016/-026 contract). Each family is parsed BY POSITION,
+     * not by greedy regex: digit runs are closed only by the template's
+     * own next separator (no hostile payload can lie before it), raw
+     * payloads (the found/value params) slice to the end of the message
+     * or to the LAST occurrence of their fixed tail — a found fragment
+     * that embeds the separator itself therefore round-trips verbatim.
+     * An unknown RuntimeException rides through unchanged — loud, never
+     * silent.
+     */
+    private static function relocaliseYamlFailure(string $message): string
+    {
+        foreach (self::yamlRefusalAnchors() as [$anchor, $key]) {
+            $at = strpos($message, $anchor);
+            if ($at === false) {
+                continue;
+            }
+            $body = substr($message, $at + strlen($anchor));
+
+            return match ($key) {
+                'config.yaml_continuation' => Lang::t($key),
+                'config.yaml_block_mapping' => Lang::t($key, self::yamlBlockMappingParams($body)),
+                'config.list_too_long' => Lang::t($key, self::yamlListTooLongParams($body)),
+                'config.yaml_inline_flow' => Lang::t($key, ['value' => self::yamlFlowValue($body)]),
+                'config.yaml_unterminated_quote' => Lang::t($key, ['found' => $body]),
+                'config.yaml_unparseable' => Lang::t($key, self::yamlUnparseableParams($body)),
+                default => $message,
+            };
+        }
+
+        return $message;
+    }
+
+    /**
+     * `field [%s] carries more than the %d list items the loader allows`
+     * minus the anchor. The field slot is a \\w+ list key — it cannot
+     * contain the template's ']' tail byte — so the FIRST occurrence of
+     * the separator is the real boundary, and the limit is a digit run.
      *
-     * Delegates to the single shared home, {@see CommentStrip::strip()}
-     * (finding candy-ssh-launcher-065): the byte-identical copy SshConfigParser
-     * used to carry now rides the same machine, so F-18-class fixes land once.
+     * @return array{field:string,limit:string}
      */
-    private static function stripComment(string $line): string
+    private static function yamlListTooLongParams(string $body): array
     {
-        return CommentStrip::strip($line);
+        $separator = '] carries more than the ';
+        $at = strpos($body, $separator);
+        $field = $at === false ? $body : substr($body, 0, $at);
+        $rest = $at === false ? '' : substr($body, $at + strlen($separator));
+        preg_match('/^\d+/', $rest, $m);
+
+        return ['field' => $field, 'limit' => $m[0] ?? ''];
     }
 
     /**
-     * Expand tab characters that sit in a line's LEADING indentation to
-     * four spaces each, iteratively, leaving every byte from the first
-     * non-(space|tab) character onward untouched (-066).
-     */
-    private static function expandLeadingTabs(string $line): string
-    {
-        return (string) preg_replace_callback(
-            '/^(?:[ ]*\t)+/',
-            static fn (array $m): string => str_replace("\t", '    ', $m[0]),
-            $line,
-            1
-        );
-    }
-
-    /**
-     * Inner slice of a quoted scalar, found with the same escape rules as
-     * the comment scanner ({@see CommentStrip::strip()}): inside double
-     * quotes a backslash consumes the next character, inside single quotes
-     * a doubled '' stays inside. Throws when the opening quote never
-     * closes — an unterminated quote names a broken config, not a hostname
-     * with a quote byte glued to it (-068).
+     * `block mapping under `%s:` on line %d: %s — this field must be a
+     * list of `- value` items` minus the anchor. Same shape: field is a
+     * \\w+ capture, line is digits, and the found payload may embed the
+     * em-dash separator of its own template — so the LAST occurrence of
+     * the fixed tail is the true boundary (greedy from the right is the
+     * only cut that round-trips such payloads).
      *
-     * @throws \RuntimeException when the opening quote never closes
+     * @return array{field:string,line:string,found:string}
      */
-    private static function quotedInner(string $v, string $quote): string
+    private static function yamlBlockMappingParams(string $body): array
     {
-        $length = strlen($v);
-        for ($i = 1; $i < $length; $i++) {
-            $ch = $v[$i];
-            if ($quote === '"' && $ch === '\\') {
-                $i++; // consume the escaped pair
-                continue;
-            }
-            if ($ch !== $quote) {
-                continue;
-            }
-            if ($quote === "'" && $i + 1 < $length && $v[$i + 1] === "'") {
-                $i++; // doubled '' — an escaped quote, stays inside
-                continue;
-            }
+        $fieldEnd = strpos($body, ':` on line ');
+        $field = $fieldEnd === false ? $body : substr($body, 0, $fieldEnd);
+        $rest = $fieldEnd === false ? '' : substr($body, $fieldEnd + strlen(':` on line '));
+        preg_match('/^\d+/', $rest, $m);
+        $afterDigits = substr($rest, strlen($m[0] ?? ''));
+        $foundText = str_starts_with($afterDigits, ': ') ? substr($afterDigits, 2) : $afterDigits;
+        $separator = ' — this field must be a list of `- value` items';
+        $at = strrpos($foundText, $separator);
 
-            return substr($v, 1, $i - 1);
-        }
-
-        throw new \RuntimeException(Lang::t('config.yaml_unterminated_quote', [
-            'found' => self::diagnostic($v),
-        ]));
+        return [
+            'field' => $field,
+            'line'  => $m[0] ?? '',
+            'found' => $at === false ? $foundText : substr($foundText, 0, $at),
+        ];
     }
 
     /**
-     * Resolve the double-quote escape pairs the scanner recognized: `\"`
-     * becomes `"` and `\\` becomes `\`; a backslash before anything else
-     * rides verbatim (this subset invents no other escapes, -069).
+     * `unparseable line %d: %s` minus the anchor: the line slot holds a
+     * digit run (nothing else can precede the real ': '), and the found
+     * payload runs verbatim to the end of the message — it may itself be
+     * a copy of a codec sentence, and re-localising must reproduce it.
+     *
+     * @return array{line:string,found:string}
      */
-    private static function unescapeDouble(string $inner): string
+    private static function yamlUnparseableParams(string $body): array
     {
-        $out = '';
-        $length = strlen($inner);
-        for ($i = 0; $i < $length; $i++) {
-            if ($inner[$i] === '\\' && $i + 1 < $length
-                && ($inner[$i + 1] === '"' || $inner[$i + 1] === '\\')) {
-                $out .= $inner[++$i];
-                continue;
-            }
-            $out .= $inner[$i];
-        }
+        preg_match('/^\d+/', $body, $m);
+        $digits = $m[0] ?? '';
+        $afterDigits = substr($body, strlen($digits));
+        $found = str_starts_with($afterDigits, ': ') ? substr($afterDigits, 2) : $afterDigits;
 
-        return $out;
+        return ['line' => $digits, 'found' => $found];
     }
 
-    private static function yamlScalar(string $v): mixed
+    /**
+     * `inline flow collection not supported: %s (use a nested list)`
+     * minus the anchor. The raw value starts with '[' or '{' and may
+     * embed the fixed tail as ordinary text; the message ENDS with the
+     * template's tail, so the LAST occurrence is the boundary.
+     */
+    private static function yamlFlowValue(string $body): string
     {
-        $v = trim($v);
-        if ($v === '' || strtolower($v) === 'null' || $v === '~') {
-            return null;
-        }
-        // -068/-069: a leading quote opens a quoted scalar that MUST close
-        // under the subset's escape rules (\\-pairs in double quotes, doubled
-        // '' in single); an unclosed quote is a config error, never a value,
-        // so `host: "unclosed` cannot dispatch a quote-prefixed hostname.
-        // Closing scalars are unescaped — `a\"b` means `a"b`, the same bytes
-        // real YAML (and OpenSSH argv) would yield.
-        if (($v[0] ?? '') === '"' || ($v[0] ?? '') === "'") {
-            $quote = $v[0];
-            $inner = self::quotedInner($v, $quote);
+        $at = strrpos($body, ' (use a nested list)');
 
-            return $quote === '"' ? self::unescapeDouble($inner) : str_replace("''", "'", $inner);
-        }
-        // YAML inline flow collections (`[a, b]`, `{k: v}`) are valid YAML
-        // this flat parser cannot represent — silently carrying them as the
-        // literal string would put "[a, b]" into an ssh argv token. Refuse
-        // with the fix spelled out instead (2026-10-23). Quoted forms
-        // ("[a,b]") are ordinary scalars and keep passing through above.
-        if (str_starts_with($v, '[') || str_starts_with($v, '{')) {
-            throw new \RuntimeException(Lang::t('config.yaml_inline_flow', ['value' => $v]));
-        }
-        // -013: YAML 1.2 CORE scalar resolution — the 1.1 habits this
-        // reader used to carry invented types the schema never declared.
-        // Booleans are the true/false family in any casing; yes/no (and
-        // on/off) are plain strings, so `name: yes` loads as the literal
-        // host named "yes" instead of a bool that would have reached ssh
-        // as "1" through the old cast lane. Bare digit runs stay STRINGS
-        // too: the loader's only numeric consumer is parsePort, which
-        // validates its digit string itself — every other field is text.
-        if ($v === 'true' || $v === 'True' || $v === 'TRUE') {
-            return true;
-        }
-        if ($v === 'false' || $v === 'False' || $v === 'FALSE') {
-            return false;
-        }
-        return $v;
+        return $at === false ? $body : substr($body, 0, $at);
     }
 
     /**
