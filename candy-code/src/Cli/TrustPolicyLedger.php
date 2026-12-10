@@ -44,7 +44,7 @@ final class TrustPolicyLedger
     /**
      * Project hook files this process has already reported as skipped, keyed
      * by path — see the notice in {@see Bootstrap::hookFiles()} for why it may only fire
-     * once per launch. Static because the duplication comes from ONE launch
+     * once per launch. Process-scoped because the duplication comes from ONE launch
      * building two hook chains, which is a property of the process rather than
      * of any instance.
      *
