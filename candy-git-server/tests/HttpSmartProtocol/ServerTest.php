@@ -28,7 +28,8 @@ final class ServerTest extends TestCase
         \mkdir($this->tmpDir, 0755, true);
 
         // Config points at THIS test's data directory: the S08 auth
-        // budget ledger (auth-attempts.json) is per-test state under
+        // budget ledger (P4-6b section 4: the per-bucket auth-ledger/
+        // tree) is per-test state under
         // tmpDir, never a file shared through the /tmp/candy-git-server
         // default across suite runs and reruns.
         \file_put_contents($this->tmpDir . '/config.yaml', "name: http-smart-test\n");

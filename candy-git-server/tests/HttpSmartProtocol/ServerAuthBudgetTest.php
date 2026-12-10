@@ -167,7 +167,9 @@ final class ServerAuthBudgetTest extends TestCase
             $r = $server->handleRequest('GET', '/gates.git/info/refs', 'service=git-upload-pack', [], '', '10.7.0.7');
             self::assertSame(401, $r['status']);
         }
-        self::assertFileDoesNotExist($this->tmpDir . '/auth-attempts.json');
+        // P4-6b section 4: an anonymous request never charges, so the
+        // per-bucket ledger directory is never even created.
+        self::assertFileDoesNotExist($this->tmpDir . '/auth-ledger');
     }
 
     private function removeDirectory(string $dir): void

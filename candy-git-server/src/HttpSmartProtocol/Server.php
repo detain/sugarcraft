@@ -288,10 +288,16 @@ final class Server
 
     private function authBudget(): AuthAttemptBudget
     {
+        // P4-6b section 4: the ledger is a directory of per-bucket files
+        // under the data path (same convention as repositories/ssh/lfs);
+        // the finding-008 single file is named as the legacy source so a
+        // server upgrading under load adopts its live bans instead of
+        // gifting the attacker a clean slate.
         return $this->authBudget ??= new AuthAttemptBudget(
-            $this->config->dataPath . '/auth-attempts.json',
+            $this->config->dataPath . '/auth-ledger',
             $this->config->httpAuthMaxAttempts,
             $this->config->httpAuthRefillSeconds,
+            legacyStateFile: $this->config->dataPath . '/' . AuthAttemptBudget::LEGACY_FILE_NAME,
         );
     }
 
