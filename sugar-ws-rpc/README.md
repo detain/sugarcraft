@@ -20,9 +20,11 @@ composer require sugarcraft/sugar-ws-rpc
 ```
 
 Requires PHP 8.3+ and `ext-mbstring`; rides `sugarcraft/sugar-async`
-(cancellation tokens, backoff) and `react/event-loop` + `react/promise`
-(the fleet's loop and promise currencies). `ext-openssl` is needed for
-`wss://`.
+(cancellation tokens, backoff), `react/event-loop` + `react/promise`
+(the fleet's loop and promise currencies), and `guzzlehttp/psr7` as the
+PSR-17 factory provider that `ratchet/rfc6455`'s virtual
+`psr/http-factory-implementation` requirement needs to resolve.
+`ext-openssl` is needed for `wss://`.
 
 ## Quickstart
 
