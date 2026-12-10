@@ -320,6 +320,43 @@ final class ProviderFactoryTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // resolveEnv() - the two rules the Config\Interpolate migration must
+    // keep byte-true for this reader: the uppercase-only alphabet and a
+    // literal `0` counting as a real answer.
+    // -------------------------------------------------------------------------
+
+    public function testALowercasePlaceholderStaysLiteralEvenWhenSuchANameIsSet(): void
+    {
+        // The provider reader's alphabet is uppercase names only: a
+        // lowercase `${foo}` is prose, not a variable, even when the
+        // environment really carries that name.
+        putenv('csec8e_lower=shadowed-value');
+
+        try {
+            $result = $this->factory->resolveEnv('keep-${csec8e_lower}-literal');
+
+            $this->assertSame('keep-${csec8e_lower}-literal', $result);
+        } finally {
+            putenv('csec8e_lower');
+        }
+    }
+
+    public function testAZeroFromTheEnvironmentIsARealValueNotAMissingOne(): void
+    {
+        // `0` kept: unlike the MCP config reader, a zero from this
+        // environment is an answer, never a reason to take the default.
+        putenv('CSEC8E_ZERO=0');
+
+        try {
+            $result = $this->factory->resolveEnv('${CSEC8E_ZERO:-fallback}');
+
+            $this->assertSame('0', $result);
+        } finally {
+            putenv('CSEC8E_ZERO');
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // resolveEnv() - ${keychain:<name>} (C-SEC-8.e)
     // -------------------------------------------------------------------------
 

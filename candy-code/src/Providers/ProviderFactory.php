@@ -12,6 +12,7 @@ use SugarCraft\Code\Providers\ToolCallParser\OpenAiArrayToolCallParser;
 use SugarCraft\Code\Providers\ToolCallParser\ToolCallParserInterface;
 use SugarCraft\Code\Providers\ThinkingCapability;
 use SugarCraft\Code\Support\Keychain;
+use SugarCraft\Core\Config\Interpolate;
 
 /**
  * Factory for creating provider instances from configuration arrays.
@@ -466,7 +467,9 @@ final readonly class ProviderFactory
      * the environment and the OS keychain.
      *
      * @param string|null $value The value to resolve
-     * @return string|null Resolved value or null if not set and no default
+     * @return string|null Resolved value; null only when $value was null — an
+     *         unset ${VAR} with no default resolves to the empty string,
+     *         never to null
      */
     public function resolveEnv(?string $value): ?string
     {
@@ -478,9 +481,10 @@ final readonly class ProviderFactory
         // C-SEC-8.e: ${keychain:<name>} reads one entry from the OS secret
         // store. The pass runs first and misses to '' — the same degradation
         // an unset ${VAR} takes below — so a bad entry costs a launch notice
-        // naming it, never the launch. The ${VAR} pattern below cannot lexically
-        // collide: `keychain:` is lowercase with a colon, which its [A-Z_]
-        // head never matches, so no env-var name is shadowed by this form.
+        // naming it, never the launch. The env pass cannot lexically
+        // collide: `keychain:` is lowercase with a colon, and the canonical
+        // expansion this reader selects is uppercase-alphabet only, so no
+        // env-var name is shadowed by this form.
         // The one accepted tradeoff of running first: a stored secret that
         // literally spells `${VAR}` text is still expanded by the env pass
         // below — stored API keys never carry that shape.
@@ -490,23 +494,12 @@ final readonly class ProviderFactory
             $value
         );
 
-        // Pattern: ${VAR} or ${VAR:-default}
-        return preg_replace_callback(
-            '/\$\{([A-Z_][A-Z0-9_]*)(?::-([^}]*))?\}/',
-            function (array $matches): string {
-                $varName = $matches[1];
-                $default = $matches[2] ?? null;
-
-                $envValue = getenv($varName);
-
-                if ($envValue === false || $envValue === '') {
-                    return $default ?? '';
-                }
-
-                return $envValue;
-            },
-            $value
-        );
+        // The env pass rides the canonical expansion now: uppercase names
+        // only, and `0` kept as a real answer — the two rules this reader
+        // has always run, relocated to sugar-core Config\Interpolate, not
+        // renegotiated. A preg that cannot run returns the value unchanged
+        // there; the hand-rolled copy had no honest answer for that.
+        return Interpolate::expand($value, upperCaseNamesOnly: true);
     }
 
     /**
