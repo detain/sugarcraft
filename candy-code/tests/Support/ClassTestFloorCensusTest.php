@@ -44,7 +44,16 @@ final class ClassTestFloorCensusTest extends TestCase
      *
      * @var list<string>
      */
-    private const UNCOVERED_ROSTER = [];
+    private const UNCOVERED_ROSTER = [
+        // Tui/MessagePicker/MessageRowItem (FIX-DRIFT-67, 2026-12-11): a
+        // three-method value shim (number/value/row) constructed only by
+        // MessagePicker itself. Its whole contract — the store position
+        // surviving the filter, the row shape riding the accept — is pinned
+        // end-to-end by PickerParityPinsTest, MessagePickerTest and
+        // MessagePickerWiringTest; a mirror test would re-assert the same
+        // wires the picker tests already own.
+        'Tui/MessagePicker/MessageRowItem',
+    ];
 
     public function testEveryClassWithPublicMethodsHasATestOrARosterRow(): void
     {
