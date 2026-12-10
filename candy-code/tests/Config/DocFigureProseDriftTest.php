@@ -7226,16 +7226,15 @@ final class DocFigureProseDriftTest extends TestCase
     }
 
     /**
-     * A moved class's LIBRARY-side source (P3-7 S4): prose pins that read the
-     * OAuth cluster now see sugar-mcp-client/src/.
-     */
-    /**
      * Which namespace a candy-code MCP server-half class name lives in today
      * (P3-7 S5): the streamable-HTTP and SSE transports moved to
      * sugar-mcp-client; everything else stayed with the factory. Probing the
      * RIGHT home first also keeps the class_exists autoload off the dead
      * path — a miss-side probe rides PHPUnit's warning channel, and this
      * guard's contract is a silent walk.
+     *
+     * A moved class's LIBRARY-side source (P3-7 S4): prose pins that read the
+     * OAuth cluster now see sugar-mcp-client/src/.
      */
     private static function serverClassNamespace(string $class): string
     {
