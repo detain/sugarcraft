@@ -58,17 +58,12 @@ final class AliasesTest extends TestCase
             'Graph/AxisPosition' => ['SugarCraft\\Dashboard\\Plot\\Graph\\AxisPosition', 'SugarCraft\\Charts\\Plot\\Graph\\AxisPosition'],
             'Graph/Graph' => ['SugarCraft\\Dashboard\\Plot\\Graph\\Graph', 'SugarCraft\\Charts\\Plot\\Graph\\Graph'],
             'Graph/GraphType' => ['SugarCraft\\Dashboard\\Plot\\Graph\\GraphType', 'SugarCraft\\Charts\\Plot\\Graph\\GraphType'],
-            'ProcRow/ProcColumns' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcColumns', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcColumns'],
-            'ProcRow/ProcGraphTracker' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcGraphTracker', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcGraphTracker'],
-            'ProcRow/ProcRow' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcRow', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcRow'],
-            'ProcRow/ProcRowComposer' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcRowComposer', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcRowComposer'],
-            'ProcRow/ProcRowPalette' => ['SugarCraft\\Dashboard\\Plot\\ProcRow\\ProcRowPalette', 'SugarCraft\\Charts\\Plot\\ProcRow\\ProcRowPalette'],
         ];
     }
 
     public function testProviderCoversEveryAbsorbedPlotClass(): void
     {
-        $this->assertCount(42, self::aliasProvider());
+        $this->assertCount(37, self::aliasProvider());
     }
 
     #[DataProvider('aliasProvider')]
