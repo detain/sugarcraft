@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'nada para guardar',
     'status.saved' => 'guardado ({count})',
     'status.removed' => 'removido ({count})',
+    'status.affected_one' => '1 linha afetada',
+    'status.affected' => '{count} linhas afetadas',
     'status.row_one' => '1 linha',
     'status.rows' => '{count} linhas',
     'status.page' => 'página {page} (linhas {first}–{last})',

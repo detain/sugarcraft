@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'rien à enregistrer',
     'status.saved' => 'enregistré ({count})',
     'status.removed' => 'supprimé ({count})',
+    'status.affected_one' => '1 ligne modifiée',
+    'status.affected' => '{count} lignes modifiées',
     'status.row_one' => '1 ligne',
     'status.rows' => '{count} lignes',
     'status.page' => 'page {page} (lignes {first}–{last})',

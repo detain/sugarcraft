@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'niente da salvare',
     'status.saved' => 'salvato ({count})',
     'status.removed' => 'rimosso ({count})',
+    'status.affected_one' => '1 riga interessata',
+    'status.affected' => '{count} righe interessate',
     'status.row_one' => '1 riga',
     'status.rows' => '{count} righe',
     'status.page' => 'pagina {page} (righe {first}–{last})',

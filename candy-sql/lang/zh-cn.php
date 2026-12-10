@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => '没有可保存的内容',
     'status.saved' => '已保存 ({count})',
     'status.removed' => '已移除 ({count})',
+    'status.affected_one' => '影响 1 行',
+    'status.affected' => '影响 {count} 行',
     'status.row_one' => '1 行',
     'status.rows' => '{count} 行',
     'status.page' => '第 {page} 页（行 {first}–{last}）',

@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => '저장할 내용이 없습니다',
     'status.saved' => '저장됨 ({count})',
     'status.removed' => '삭제됨 ({count})',
+    'status.affected_one' => '1개 행 수정됨',
+    'status.affected' => '{count}개 행 수정됨',
     'status.row_one' => '1개 행',
     'status.rows' => '{count}개 행',
     'status.page' => '{page}페이지 (행 {first}–{last})',

@@ -55,6 +55,7 @@ use SugarCraft\Sql\Db\DmlStatement;
 use SugarCraft\Sql\Db\Flavor;
 use SugarCraft\Sql\Db\MysqlDatabase;
 use SugarCraft\Sql\Db\PreviewQuery;
+use SugarCraft\Sql\Db\QueryResult;
 use SugarCraft\Sql\Db\Export\CsvExporter;
 use SugarCraft\Sql\Db\ReconnectException;
 use SugarCraft\Sql\App\AdminState;
@@ -1526,16 +1527,19 @@ final class App implements Model
                     'ui' => $this->ui->withError(Lang::t('status.conn_lost'))->withStatus(null),
                 ]);
             }
+            // P4-5: the answer is parsed once here; DML pseudo-answers carry an
+            // affected count instead of masquerading as a single result row.
+            $result = QueryResult::fromAnswer($rows);
             return $this->mutate([
                 'browse' => $this->browse
                     ->withSelectedTable(BrowseState::SENTINEL_QUERY)
-                    ->withRows($rows)
+                    ->withRows($result->rows)
                     ->withRowCursor(0)->withColCursor(0)
                     // Query results render through ResultTable (horizontal scroll,
                     // JSON pretty, styled NULL). Cleared again on table browse.
-                    ->withResultTable(ResultTable::fromRows($rows)),
+                    ->withResultTable(ResultTable::fromRows($result->rows)),
                 'query' => $query->withEditor($this->editor()->reset()),
-                'ui' => $this->ui->withError(null)->withStatus(self::rowsSummary(count($rows))),
+                'ui' => $this->ui->withError(null)->withStatus($result->summary()),
             ]);
         } catch (\PDOException | ReconnectException | StatementTimeoutException $e) {
             return $this->mutate([
@@ -2098,13 +2102,16 @@ final class App implements Model
                 'ui' => $this->ui->withError($msg->error)->withStatus(null)->withInFlight(null),
             ]);
         }
+        // P4-5: same typed ingestion as the sync leg, so a DML answer run on
+        // an async connection cannot report a false row count either.
+        $result = QueryResult::fromAnswer($msg->rows);
         return $this->mutate([
             'browse' => $this->browse
-                ->withRows($msg->rows)
+                ->withRows($result->rows)
                 ->withRowCursor(0)->withColCursor(0)
-                ->withResultTable(ResultTable::fromRows($msg->rows))
+                ->withResultTable(ResultTable::fromRows($result->rows))
                 ->withRowsLoading(false),
-            'ui' => $this->ui->withError(null)->withStatus(self::rowsSummary(count($msg->rows)))->withInFlight(null),
+            'ui' => $this->ui->withError(null)->withStatus($result->summary())->withInFlight(null),
         ]);
     }
 

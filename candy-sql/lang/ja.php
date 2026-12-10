@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => '保存するものがありません',
     'status.saved' => '保存しました ({count})',
     'status.removed' => '削除しました ({count})',
+    'status.affected_one' => '1 行が影響を受けました',
+    'status.affected' => '{count} 行が影響を受けました',
     'status.row_one' => '1 行',
     'status.rows' => '{count} 行',
     'status.page' => 'ページ {page} (行 {first}–{last})',

@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'niets om op te slaan',
     'status.saved' => 'opgeslagen ({count})',
     'status.removed' => 'verwijderd ({count})',
+    'status.affected_one' => '1 rij beïnvloed',
+    'status.affected' => '{count} rijen beïnvloed',
     'status.row_one' => '1 rij',
     'status.rows' => '{count} rijen',
     'status.page' => 'pagina {page} (rijen {first}–{last})',

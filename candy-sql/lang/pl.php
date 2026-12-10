@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'nic do zapisania',
     'status.saved' => 'zapisano ({count})',
     'status.removed' => 'usunięto ({count})',
+    'status.affected_one' => '1 wiersz zmieniony',
+    'status.affected' => '{count} wierszy zmienionych',
     'status.row_one' => '1 wiersz',
     'status.rows' => '{count} wierszy',
     'status.page' => 'strona {page} (wiersze {first}–{last})',

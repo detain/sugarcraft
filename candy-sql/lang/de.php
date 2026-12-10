@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'nichts zu speichern',
     'status.saved' => 'gespeichert ({count})',
     'status.removed' => 'entfernt ({count})',
+    'status.affected_one' => '1 Zeile betroffen',
+    'status.affected' => '{count} Zeilen betroffen',
     'status.row_one' => '1 Zeile',
     'status.rows' => '{count} Zeilen',
     'status.page' => 'Seite {page} (Zeilen {first}–{last})',

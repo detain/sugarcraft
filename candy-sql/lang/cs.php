@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'není co uložit',
     'status.saved' => 'uloženo ({count})',
     'status.removed' => 'odebráno ({count})',
+    'status.affected_one' => '1 řádek ovlivněn',
+    'status.affected' => '{count} řádků ovlivněno',
     'status.row_one' => '1 řádek',
     'status.rows' => '{count} řádků',
     'status.page' => 'strana {page} (řádky {first}–{last})',

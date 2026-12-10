@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'لا شيء للحفظ',
     'status.saved' => 'تم الحفظ ({count})',
     'status.removed' => 'تمت الإزالة ({count})',
+    'status.affected_one' => 'صف واحد متأثر',
+    'status.affected' => '{count} صفوف متأثرة',
     'status.row_one' => 'صف واحد',
     'status.rows' => '{count} صفوف',
     'status.page' => 'الصفحة {page} (الصفوف {first}–{last})',

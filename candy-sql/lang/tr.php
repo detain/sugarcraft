@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'kaydedilecek bir şey yok',
     'status.saved' => 'kaydedildi ({count})',
     'status.removed' => 'kaldırıldı ({count})',
+    'status.affected_one' => '1 satır etkilendi',
+    'status.affected' => '{count} satır etkilendi',
     'status.row_one' => '1 satır',
     'status.rows' => '{count} satır',
     'status.page' => 'sayfa {page} (satır {first}–{last})',

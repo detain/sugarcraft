@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'nada que guardar',
     'status.saved' => 'guardado ({count})',
     'status.removed' => 'eliminado ({count})',
+    'status.affected_one' => '1 fila afectada',
+    'status.affected' => '{count} filas afectadas',
     'status.row_one' => '1 fila',
     'status.rows' => '{count} filas',
     'status.page' => 'página {page} (filas {first}–{last})',

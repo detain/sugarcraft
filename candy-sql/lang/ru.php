@@ -142,6 +142,8 @@ return [
     'status.nothing_to_save' => 'нечего сохранять',
     'status.saved' => 'сохранено ({count})',
     'status.removed' => 'удалено ({count})',
+    'status.affected_one' => 'Затронута 1 строка',
+    'status.affected' => 'Затронуто {count} строк',
     'status.row_one' => '1 строка',
     'status.rows' => '{count} строк',
     'status.page' => 'страница {page} (строки {first}–{last})',
