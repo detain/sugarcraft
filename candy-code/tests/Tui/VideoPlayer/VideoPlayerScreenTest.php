@@ -30,7 +30,7 @@ use SugarCraft\Video\Render\RendererFactory;
  */
 final class VideoPlayerScreenTest extends TestCase
 {
-    private const CLIP = '/media/sess/clip.mp4';
+    private const SCRUB_CLIP = '/media/sess/clip.mp4';
 
     protected function setUp(): void
     {
@@ -44,7 +44,7 @@ final class VideoPlayerScreenTest extends TestCase
 
     public function testPreparingIsAPlaceholderThatClaimsNoPlayer(): void
     {
-        $screen = VideoPlayerScreen::preparing(self::CLIP, Mode::HalfBlock);
+        $screen = VideoPlayerScreen::preparing(self::SCRUB_CLIP, Mode::HalfBlock);
 
         self::assertSame(VideoPlayerScreen::STATE_PREPARING, $screen->state);
         self::assertNull($screen->player());
@@ -56,7 +56,7 @@ final class VideoPlayerScreenTest extends TestCase
 
     public function testReadyAbsorbsTheAnsweredPlayerAndKeepsTheMode(): void
     {
-        $screen = VideoPlayerScreen::preparing(self::CLIP, Mode::Kitty);
+        $screen = VideoPlayerScreen::preparing(self::SCRUB_CLIP, Mode::Kitty);
         [$player] = $this->vpScriptedPlayer();
 
         [$ready, $cmd] = $screen->update(new PlayerReadyMsg($player, null));
@@ -70,7 +70,7 @@ final class VideoPlayerScreenTest extends TestCase
 
     public function testFailedStateShowsTheBuildSentenceUntilClosed(): void
     {
-        $screen = VideoPlayerScreen::preparing(self::CLIP, Mode::HalfBlock);
+        $screen = VideoPlayerScreen::preparing(self::SCRUB_CLIP, Mode::HalfBlock);
         [$failed, $cmd] = $screen->update(new PlayerReadyMsg(null, 'ffprobe is dead'));
 
         self::assertNull($cmd);
@@ -106,7 +106,7 @@ final class VideoPlayerScreenTest extends TestCase
     public function testSpaceOnAPausedPlayerArmsItsTickThroughTheScreen(): void
     {
         $decoder = new VideoPlayerScriptedDecoder($this->vpSolidFrames(4, Mode::HalfBlock, false));
-        $paused = Player::fromDecoder($decoder, 8, 3, 10.0, Mode::HalfBlock, 4, self::CLIP, paused: true);
+        $paused = Player::fromDecoder($decoder, 8, 3, 10.0, Mode::HalfBlock, 4, self::SCRUB_CLIP, paused: true);
         $screen = $this->vpReady($paused);
 
         [, $cmd] = $screen->update(new KeyMsg(KeyType::Space, rune: ' '));
@@ -262,7 +262,7 @@ final class VideoPlayerScreenTest extends TestCase
     {
         $decoder = new VideoPlayerScriptedDecoder($this->vpSolidFrames(4, $mode, $png));
 
-        return [Player::fromDecoder($decoder, 8, 3, 10.0, $mode, 4, self::CLIP, paused: false), $decoder];
+        return [Player::fromDecoder($decoder, 8, 3, 10.0, $mode, 4, self::SCRUB_CLIP, paused: false), $decoder];
     }
 
     /**
@@ -290,6 +290,6 @@ final class VideoPlayerScreenTest extends TestCase
 
     private function vpReady(Player $player, Mode $mode = Mode::HalfBlock): VideoPlayerScreen
     {
-        return VideoPlayerScreen::ready(self::CLIP, $player, $mode);
+        return VideoPlayerScreen::ready(self::SCRUB_CLIP, $player, $mode);
     }
 }

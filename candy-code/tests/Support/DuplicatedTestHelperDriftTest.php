@@ -2878,6 +2878,8 @@ final class DuplicatedTestHelperDriftTest extends TestCase
         'RFC_POINT' => 'The three Web Push suites (subscription store, revoke rotation, credential prune) all use the one public P-256 point from the RFC 8291 sample: a published protocol test vector, not a per-suite identity, so a re-roll would move the trio together.',
         'RFC_AUTH' => 'The auth secret paired with RFC_POINT in the same RFC 8291 sample, shared by the same three Web Push suites for the same reason.',
         'REQUEST_TIMEOUT_SECONDS' => 'The two LSP stderr-drain suites (the idle-drain suite and the dispatch-pump suite) connect fixtures that never speak LSP, so the timeout bounds only disconnect()\'s unanswered shutdown request; one value keeps both rows short, and a change moves the pair together. The stdin-wedge suite\'s 10 s exchange budget is the drift polity.',
+        'PROMPTS' => 'The message-picker pair (the mouse-selection suite and the rows-answer-click suite) drive the same authored prompt corpus through two ingress shapes; the list is one statement about the fixture transcript both suites build, so a re-roll of the corpus moves the pair together (adjudicated 2026-12-11, chain-67 drift cure).',
+        'SCRUB_CLIP' => 'The video-player family (the scrub-mouse suite, the scripted-pty screen suite, the scrub-zones suite) points every driver at the one /media/sess/clip.mp4 fixture; the divergent CLIP spelling was renamed to agree per the first remedy the guard itself offers, so three identical pointers remain one statement about the fixture tree (adjudicated 2026-12-11, chain-67 drift cure).',
     ];
 
     /**
