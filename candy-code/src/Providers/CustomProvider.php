@@ -867,7 +867,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
      * where it sat - so a cancellation marker or compaction notice produced a
      * `system` row at index > 0, which the Qwen-family templates this class
      * is pointed at answer with HTTP 400 "System message must be at the
-     * beginning." (E-10), and a launch notice produced a SECOND leading
+     * beginning.", and a launch notice produced a SECOND leading
      * system row. Now the placement is
      * {@see SglangProvider::placeSystemRows()}'s, shared on purpose so the
      * two OpenAI-shaped self-hosted providers cannot disagree: one leading

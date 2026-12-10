@@ -945,7 +945,7 @@ trait AnthropicMessagesWire
     abstract public function supportsVision(): bool;
     /**
      * The using class answers for itself: PDFs ride the wire only for a
-     * document-capable model (C-TOOL-2). Both users already implement it
+     * document-capable model. Both users already implement it
      * from {@see \SugarCraft\Code\Providers\ProviderInterface}; the
      * declaration here exists so this trait's call is defined, exactly as
      * the vision hook above is for its own.
@@ -1191,7 +1191,7 @@ trait AnthropicMessagesWire
     /**
      * @param array<string, mixed> $data
      * @param array<string, mixed>|null $requestBody the body that produced
-     *                     $data — the pause_turn continuation (C-TOOL-2.c)
+     *                     $data — the pause_turn continuation
      *                     needs it to resend; only the native unary arm
      *                     passes it, every other caller (and the whole
      *                     pre-C-TOOL-2.c shape) reads the identical reply
@@ -1256,7 +1256,7 @@ trait AnthropicMessagesWire
             $continuations++;
         }
 
-        // The UI-only "Sources" line (C-TOOL-2.c): folded into `reasoning`,
+        // The UI-only "Sources" line: folded into `reasoning`,
         // the human ticker — never `content`, which replays to the model and
         // persists as the answer — and names the unpriced-search lower
         // bound exactly as the plan requires.
@@ -1292,7 +1292,7 @@ trait AnthropicMessagesWire
     /**
      * The error frame this method has always built for a 200-with-error
      * document, lifted so the pause continuation can carry the ALREADY-PAID
-     * usage of earlier legs onto it (C-TOOL-2.c). With no carried Usage the
+     * usage of earlier legs onto it. With no carried Usage the
      * frame is byte-identical to the pre-extraction shape.
      *
      * @param array<string, mixed> $data
@@ -1326,7 +1326,7 @@ trait AnthropicMessagesWire
     /**
      * ONE assistant message document parsed into its parts — the walk
      * {@see parseAnthropicResponse()} has always done, lifted so a paused
-     * turn's continuation legs parse through identical code (C-TOOL-2.c).
+     * turn's continuation legs parse through identical code.
      *
      * C-TOOL-2.c additions in the walk: a `web_search_tool_result` block
      * contributes its result URLs to `sources`; `server_tool_use` carries no
@@ -1409,7 +1409,7 @@ trait AnthropicMessagesWire
 
     /**
      * The `url` of every `web_search_result` item inside a
-     * `web_search_tool_result` block (C-TOOL-2.c). Non-string urls and
+     * `web_search_tool_result` block. Non-string urls and
      * foreign item shapes carry nothing — the harvest never has to succeed
      * for the reply itself to stand.
      *
@@ -2078,7 +2078,7 @@ trait AnthropicMessagesWire
         return null;
     }
     /**
-     * The frame a streamed server-search turn ends with (C-TOOL-2.c).
+     * The frame a streamed server-search turn ends with.
      *
      *  - Turn ended normally WITH results: a reasoning-only frame carrying
      *    the Sources notice. The search count already rode the terminal

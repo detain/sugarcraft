@@ -179,7 +179,7 @@ final class AttachmentEncoding
      * \SugarCraft\Code\Providers\Concerns\AnthropicMessagesWire} share it (it
      * replaced the inline array this leg used to hand-build — byte-identical
      * output), so a PDF entering through either door presents identically
-     * (C-TOOL-2).
+     *.
      *
      * @return array{type: string, title: string, source: array{type: string, media_type: string, data: string}}
      */
@@ -247,7 +247,7 @@ final class AttachmentEncoding
 
     /**
      * Bedrock Converse: a text block, then one `image` block per image, then
-     * one `document` block per carryable PDF (C-TOOL-2.e). The bytes go RAW -
+     * one `document` block per carryable PDF. The bytes go RAW -
      * the AWS SDK base64-encodes a blob member itself, so encoding here would
      * send the model base64 of base64.
      *

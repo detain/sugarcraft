@@ -129,8 +129,8 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     private \ArrayObject $cacheReportMemo;
 
     /**
-     * §Q8 (E-56): longest server-authored error text kept when it is lifted
-     * out of an error body for display. Measured SGLang bodies (E-40/E-10)
+     * §Q8: longest server-authored error text kept when it is lifted
+     * out of an error body for display. Measured SGLang bodies
      * are one short sentence, so this only exists to stop a pathological
      * server that echoes a whole request into `message` from walling the
      * Chat pane - the exact readability failure this extraction fixes.
@@ -353,7 +353,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * (qwen.md E-40). DeepSeek's {@see DEEPSEEK_V4_REASONING_EFFORT} value
      * `max` deliberately does NOT carry over - sglang's pydantic enum is
      * wider than the template's, so `max` passes validation and then 400s AT
-     * the template on every thinking-on request (E-41).
+     * the template on every thinking-on request.
      */
     private const QWEN3_NEXT_REASONING_EFFORT = 'xhigh';
 
@@ -362,7 +362,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * `max_req_input_len` from its own `/server_info`, read 2026-09-01
      * (qwen.md E-71). This is the field that actually rejects a request -
      * the server runs `allow_auto_truncate=false`, so an over-long input is
-     * a hard error, not a silent trim (E-71).
+     * a hard error, not a silent trim.
      *
      * A TRANSCRIBED CONSTANT, NOT A LIVE READ, and it decays the way
      * {@see DEEPSEEK_V4_CONTEXT_WINDOW}'s ancestors did: a redeploy under
@@ -391,7 +391,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * - 1,000,000: `context_length` the server publishes (YaRN 4.0 over the
      *   native 262,144; qwen.md E-71);
      * - 748,602: {@see QWEN3_NEXT_MAX_REQUEST_INPUT_LEN} - the ceiling the
-     *   scheduler enforces on ONE REQUEST'S INPUT (E-71), not the total
+     *   scheduler enforces on ONE REQUEST'S INPUT, not the total
      *   window. Which field, and why, is the argument
      *   {@see DEEPSEEK_V4_CONTEXT_WINDOW}'s docblock makes at length; it
      *   applies verbatim here.
@@ -404,7 +404,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *   request whose input sat at 748,602 could not generate anything.
      *
      * WHY CONSERVATIVE: with `allow_auto_truncate=false` an over-long
-     * request hard-errors (E-71), and every context tier in Chat is a
+     * request hard-errors, and every context tier in Chat is a
      * percentage of this number - erring LARGE turns reminder, compaction
      * and refusal OFF, which {@see ProviderInterface::contextWindow()} names
      * as the harmful direction (E-60 is exactly that tier math run with the
@@ -1135,7 +1135,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *   (qwen.md Q2): NOT the nominal 1,000,000 model length but the
      *   CONSERVATIVE effective-input cap `min(1_000_000, 748_602 − 4096)`,
      *   because `allow_auto_truncate=false` makes an over-long request a
-     *   hard error (E-71) - this arm rides under the enforced input ceiling
+     *   hard error - this arm rides under the enforced input ceiling
      *   so the tiers fire early rather than the server refusing the request.
      *   That constant's docblock is the long form of the arithmetic.
      * - {@see LEGACY_DEFAULT_CONTEXT_WINDOW} = 196,608 for everything else.
@@ -1342,7 +1342,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // The usage document from the §Q6 terminal frame, held (not
             // yielded) until the stream is drained, then emitted once as the
             // final chunk below. Last-write-wins on purpose: the protocol
-            // sends exactly one such frame (E-30), but a second - buggy or
+            // sends exactly one such frame, but a second - buggy or
             // keepalive-shaped - must not double-bill the turn, because
             // Runtime SUMS per-chunk usage across the stream. A local for the
             // same `final readonly class` reason as $toolCallBuffer above.
@@ -1514,7 +1514,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 throw ProviderStreamException::prematureEnd('SGLANG request failed: ');
             }
 
-            // §Q7 (E-32) + audit 15a A4: the silent-loss window. The
+            // §Q7 + audit 15a A4: the silent-loss window. The
             // structured path assembles only on `finish_reason: "tool_calls"`,
             // so a buffer still holding fragments here was never emitted.
             // Two kinds of end leave it that way:
@@ -1865,7 +1865,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // is REJECTED 400 by its pydantic model rather than ignored
             // (probed 2026-08-20). Qwen3.8's deployment DOES ship such a
             // template and reads effort there (qwen.md E-42), while its
-            // pydantic-side check is the noisy wider enum (E-41) — so Qwen
+            // pydantic-side check is the noisy wider enum — so Qwen
             // sends the sanitized value through kwargs instead and this
             // entry goes null, which the filter below turns into the key
             // being absent (qwen.md §Q4: never a template-invalid effort).
@@ -2064,12 +2064,12 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * THE MAPPING, each leg measured rather than guessed:
      * - `low`/`medium`/`xhigh` pass through — the template's whole set.
      * - `high`/`max` → `xhigh`, `minimal` → `low` — the wider pydantic names
-     *   keep their intent instead of 400-ing at the template (E-41); see
+     *   keep their intent instead of 400-ing at the template; see
      *   {@see QWEN3_NEXT_EFFORT_TEMPLATE_ALIASES} for the judgement.
      * - `none` → drop effort, emit `enable_thinking: false` (when thinking
      *   is on) — the template has no effort-word for "don't think";
      *   `enable_thinking:false` is its switch, and with thinking off the
-     *   effort check is skipped and reasoning comes back null (E-22). When
+     *   effort check is skipped and reasoning comes back null. When
      *   `$thinkingOn` is false the config/DTO already carries the false, so
      *   the sanitizer contributes nothing — same wire value, no redundant
      *   write through the middle layer.
@@ -2079,7 +2079,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *   leaves: fail-fast over a guaranteed template 400. Floats are the
      *   pydantic side-channel (`constrained-float`, measured 2026-08-20,
      *   top-level field only); under `chat_template_kwargs` they skip
-     *   pydantic and hit the template's string-compare raise (E-42), and no
+     *   pydantic and hit the template's string-compare raise, and no
      *   float→level mapping was ever measured, so refusing is the only
      *   honest option.
      *
@@ -2331,13 +2331,13 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * (`low`/`high`/`max`).
      *
      * `xhigh` for the Qwen3.8 family (qwen.md Q2): the chat template's own
-     * default and the top of ITS accepted set `xhigh|medium|low` (E-40).
+     * default and the top of ITS accepted set `xhigh|medium|low`.
      * DeepSeek's `max` does not carry over - it passes sglang's wider
      * pydantic enum and then 400s at the template on every thinking-on
-     * request (E-41), which is exactly what config.dev.json's old `"max"`
+     * request, which is exactly what config.dev.json's old `"max"`
      * walked into. Naming `xhigh` rather than omitting the field changes
      * nothing on the wire's BEHAVIOUR - the template applies `xhigh` when
-     * effort is absent (E-40) - but records the deployment's intent in the
+     * effort is absent - but records the deployment's intent in the
      * one tier every later request reads, and mirrors what Q1's config key
      * already pins explicitly. (Q4 moved this family's value from the
      * top-level field into `chat_template_kwargs`, where the template reads
@@ -2420,7 +2420,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * WHY the merge lives here and not beside the prompt prepend: the fix has
      * to cover requests with no systemPrompt at all - the title one-shot
      * (Chat.php :7490) sends a lone history SystemMessage with a null prompt,
-     * and notice storms (E-13) stack multiple history rows behind whatever
+     * and notice storms stack multiple history rows behind whatever
      * prompt exists. Both inputs are in hand only here, so this method is the
      * single collection point; buildParams() is its only caller with a prompt,
      * and complete()/completeStream() share buildParams(), so both wire paths
@@ -2434,9 +2434,9 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * request-level assembled prompt FIRST, then the history SystemMessages
      * that precede the first non-system row, non-empty contents joined with
      * "\n\n", empty-string rows dropped. That joiner and empty-drop rule
-     * conform to VertexProvider::systemInstruction() (E-11); candy-code
+     * conform to VertexProvider::systemInstruction(); candy-code
      * points its baseUrl straight at the server, so it cannot lean on
-     * opencode's out-of-band merge proxy (E-12).
+     * opencode's out-of-band merge proxy.
      *
      * IN PLACE, NOT HOISTED (step 1.A-1). Until 1.A-1 every history system
      * row was hoisted into that leading row, so each cancellation marker,
@@ -2531,7 +2531,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * happened, it changes only the bytes from its own position on. And it
      * cannot stay a `system` row there: the deployed Qwen template answers a
      * system row at index > 0 with HTTP 400 "System message must be at the
-     * beginning." (E-10), and templates that tolerate one render only
+     * beginning.", and templates that tolerate one render only
      * messages[0]'s system content — so a user-role notice, fenced and
      * labelled as the harness speaking, is the shape every template accepts
      * and renders.
@@ -2691,7 +2691,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         // well as for the two projections.
         $usage = $this->parseUsage(is_array($data['usage'] ?? null) ? $data['usage'] : []);
 
-        // §Q7 (E-32): `finish_reason` was read nowhere on the batch arm, so a
+        // §Q7: `finish_reason` was read nowhere on the batch arm, so a
         // response the server itself declared cut off (`length`/`abort` - the
         // TRUNCATED_FINISH_REASONS set, same list that flags the stream flush)
         // reached the tool layer indistinguishable from a clean one. The
@@ -2776,7 +2776,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * dropped by the delta gate) still described this file on 2026-09-02 and
      * no longer does. {@see completeStream()} now sends
      * `stream_options.include_usage` and accepts the one zero-choice
-     * `usage`-bearing frame that flag produces (E-30), parsing it through
+     * `usage`-bearing frame that flag produces, parsing it through
      * THIS method; the parsed total surfaces as the stream's terminal
      * chunk. What P4.S2 deferred is still deferred one layer up: only
      * `tokensUsed`/`costUsd` cross the `CompleteResponse` seam today — the
@@ -2818,7 +2818,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             self::usageInt($usage['completion_tokens'] ?? null),
             $cached,
             null, // no cache-creation field exists on this protocol - never invented
-            // §Q6 (E-31): the flat reasoning key this family reports on every
+            // §Q6: the flat reasoning key this family reports on every
             // usage document; unreported (null) on wires that omit it, never
             // coerced to a zero - same usageInt doctrine as every other field.
             self::usageInt($usage['reasoning_tokens'] ?? null),
@@ -3064,7 +3064,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         // ({@see \SugarCraft\Code\Runtime::runStreaming()}), not here.
         [$reasoning, $content] = $this->extractReasoning($delta);
 
-        // §Q9 (E-21/E-25/E-26): the Qwen-only content cosmetics, applied to the
+        // §Q9: the Qwen-only content cosmetics, applied to the
         // extracted text before it crosses the CompleteResponse seam. `$data['model']`
         // (the id the server used for THIS frame) decides family, so a DeepSeek
         // stream — even one that happens to share the SSE harness — is skipped in
@@ -3083,7 +3083,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * §Q9 (E-21/E-25/E-26) — cosmetic correctness of the Qwen content channel.
+     * §Q9 — cosmetic correctness of the Qwen content channel.
      * Both rules are FAMILY-SCOPED to Qwen so the DeepSeek batch and stream paths
      * stay byte-for-byte what they were (the spec's "avoid touching DeepSeek
      * behavior" clause): the guard returns the content untouched for any other
@@ -3101,7 +3101,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *      Gated on `$thinkingOn` as well as family: with `enable_thinking:false`
      *      E-22 measured the prefix simply never occurs, so trimming would be
      *      wrong (and a real leading-space answer would be mangled).
-     *  (b) E-24/E-26: a content that is nothing but whitespace arriving on a
+     *  (b): a content that is nothing but whitespace arriving on a
      *      `finish_reason:"tool_calls"` chunk is the model thinking out loud, not
      *      an answer, so emit nothing. Independent of `$thinkingOn` on purpose —
      *      the spec words (b) against the "(trimmed) content", and a whitespace-
@@ -3180,7 +3180,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *
      * FAMILY-AGNOSTIC BY CONSTRUCTION: this reads only the OpenAI-shaped
      * fragment buffer, which Qwen, DeepSeek, and MiniMax-structured streams
-     * all produce (E-26/E-32); no model predicate gates it, mirroring
+     * all produce; no model predicate gates it, mirroring
      * {@see malformedArgumentsWarning()}'s "diagnose, don't attribute"
      * stance. `matched_stop` values differ across the family (248046 vs 1)
      * and are never consulted here or by the flush guard.

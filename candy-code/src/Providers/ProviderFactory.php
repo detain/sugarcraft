@@ -1876,7 +1876,7 @@ final readonly class ProviderFactory
      * `served_model_name: "Qwen/Qwen3.8-Flash-Next-FP8"` with
      * `tool_call_parser: "qwen3_coder"`, so SGLang itself decodes the model's
      * `<tool_call><function=…>` markup and returns the standard OpenAI
-     * `tool_calls[]` array (measured on this family as qwen.md E-24/E-26:
+     * `tool_calls[]` array (measured on this family as qwen.md:
      * `arguments` a JSON string, streamed fragments keyed by `index`). The
      * array parser is the whole job; no Qwen textual fallback class is needed,
      * and DSML stays DeepSeek-only - a DSML envelope cannot appear in Qwen
