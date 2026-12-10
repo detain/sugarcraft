@@ -149,7 +149,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-11c-sql / -top / -codetime | MetricsColumn, candy-top Ipmi/Cpu charts, and codetime sparkline onto sugar-charts (3 steps) | one app lane each | P3-11, plus each app's earlier step | S each | OPEN |
 | P3-12 | sugar-dashboard retire and delegate (tables, markdown, diff, log, toast, modal, tree, palette, charts); façades kept; `JustifyContent` tests move | lib:sugar-dashboard | C1, P3-11c-dash, P3-4, P2-7a | L | OPEN |
 | P3-13a | sugar-fuzzy SmithWaterman buffers and traceback | lib:sugar-fuzzy | none | M | Status: DONE on master at 634df8fdf2d52d22ca5ba2c8599a74b06744007d (landed 2026-12-09 by P3-13a lander) |
-| P3-13b | sugar-gallery `PagedPosterGrid`, `SparseWindow`, injected cache, alias families | lib:sugar-gallery | none | M | OPEN |
+| P3-13b | sugar-gallery `PagedPosterGrid`, `SparseWindow`, injected cache, alias families | lib:sugar-gallery | none | M | DONE |
 
 ### 1e. New libraries and their docs (D9)
 
