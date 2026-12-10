@@ -109,7 +109,7 @@ them all.
 | MCP OAuth tokens | `~/.local/share/candy-code/mcp-auth.json` (`sugar-mcp-client/src/OAuthClientRegistration.php`, `defaultAuthFilePath()`) | Written at mode `0600` through an atomic rename, so no looser copy is ever on disk (`mutateAuthFile()` in the same file — P3-7 S4 moved the class into sugar-mcp-client). |
 | MCP trust pins | The MCP trust file | Hashes and display summaries only, at mode `0600` (`src/MCP/McpTrustPins.php:37`, `:197`). |
 | TUI error log | `~/.candy-code/logs/candy-code.log` | The directory is made `0700` and the file `0600` before the log is opened (`src/Diagnostics/TuiErrorLog.php:24-25`). |
-| Session transcripts | `~/.candy-code/session.db` | A plain SQLite database that candy-code does not encrypt. Anything the model saw in a session can be read back from it (`src/Cli/Bootstrap.php:10380`). |
+| Session transcripts | `~/.candy-code/session.db` | A plain SQLite database that candy-code does not encrypt. Anything the model saw in a session can be read back from it (`src/Cli/Bootstrap.php:10381`). |
 
 Do not store a key you cannot afford to rotate. If a key is exposed, revoke it at
 the provider, then remove it from `config.json`, or run `candy-code login` again

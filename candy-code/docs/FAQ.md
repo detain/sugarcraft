@@ -10,7 +10,7 @@ stops working, the symptom-first fixes are in
 ### Do I need an API key to try it?
 
 No. With no provider configured, the TUI and `-p` both answer from the offline
-`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2238-2250`).
+`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:1938-1943`).
 [TUTORIAL.md](TUTORIAL.md) walks that first run.
 
 ### Which providers can I use?
@@ -27,9 +27,9 @@ Every provider is built in `src/Providers/ProviderFactory.php`.
 No provider is selected for that run. `candy-code doctor` reports
 `WARN provider` in that state. The selection order is the environment variable
 first, then the provider saved by a previous model switch
-(`src/Cli/LaunchContext.php:2318-2330`). If `CANDY_CODE_PROVIDER` is set but the
+(`src/Cli/LaunchContext.php:2012-2024`). If `CANDY_CODE_PROVIDER` is set but the
 provider cannot be constructed, the run also falls back to echo
-(`src/Cli/LaunchContext.php:2238-2250`). `candy-code models` shows which provider
+(`src/Cli/LaunchContext.php:1938-1943`). `candy-code models` shows which provider
 the run selected.
 
 ### Where does my code go?
@@ -57,7 +57,7 @@ say who operates its endpoint, so do not use it for private code. The details ar
 
 Under `~/.candy-code/`. `config.json` holds settings and any saved key,
 `session.db` holds sessions, transcripts and checkpoints
-(`src/Cli/Bootstrap.php:10380`), and `logs/candy-code.log` holds the TUI's
+(`src/Cli/Bootstrap.php:10381`), and `logs/candy-code.log` holds the TUI's
 error log (`src/Diagnostics/TuiErrorLog.php:73`). Project settings live in
 `<project>/.candy-code/`.
 

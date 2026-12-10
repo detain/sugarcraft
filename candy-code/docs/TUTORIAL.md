@@ -30,10 +30,10 @@ candy-code
 
 With no provider configured, the TUI answers from the offline `EchoProvider`.
 `LaunchContext::provider()` falls back to it whenever a run has no provider, or
-the provider cannot be built (`src/Cli/LaunchContext.php:2238-2250`). Type
+the provider cannot be built (`src/Cli/LaunchContext.php:1938-1943`). Type
 `say hello` and press Enter. The reply is your own words quoted back, and
 nothing leaves the machine. `/exit` quits, and it still quits while a reply is
-streaming (`src/Host/TurnController.php:309-310`, `src/Chat.php:9605`).
+streaming (`src/Host/TurnController.php:309-310`, `src/Chat.php:9672`).
 
 On a machine where nothing is chosen or configured, a first-run wizard can open
 (its code is in `src/Tui/FirstRunWizard/`). If you skip it, the status line names
@@ -55,7 +55,7 @@ candy-code
 
 `candy-code models` lists every provider this install can select, with the model
 each one defaults to. The selected one is marked `*`. OpenAI defaults to
-`gpt-4o` (`src/Providers/ProviderFactory.php:580`), the same model `models`
+`gpt-4o` (`src/Providers/ProviderFactory.php:573`), the same model `models`
 prints for it; set `CANDY_CODE_MODEL` to override it.
 
 Exporting variables in every shell gets tedious. `candy-code login openai`
@@ -101,9 +101,9 @@ In `default` mode a `Write` waits for your reply. The keys are bound in
 | `y` | `Once` | Runs this one call. |
 | `a` | `Always` | Allows calls like this one for the rest of the session. |
 | `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1318-1320`). |
-| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3605`). |
-| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3575`, `src/Commands/KeyBindingRegistry.php:1328`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3588`, `src/Commands/KeyBindingRegistry.php:1329`). |
+| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3552`). |
+| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3522`, `src/Commands/KeyBindingRegistry.php:1328`). |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3535`, `src/Commands/KeyBindingRegistry.php:1329`). |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
 turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1132`).
@@ -193,7 +193,7 @@ env -i HOME="$(mktemp -d)" PATH="$PATH" candy-code -p "say hello" --output-forma
 
 The JSON envelope goes to stdout. Two lines go to stderr: a note that `-p` starts
 in `default` mode, and a notice that no provider is configured, so the answer is
-an echo (`src/Cli/LaunchContext.php:2238-2250`). The `session_id` differs on each run:
+an echo (`src/Cli/LaunchContext.php:1938-1943`). The `session_id` differs on each run:
 
 ```text
 {"schema":1,"result":"You said:\n\n> say hello","refusals":[],"session_id":"dd45608ae21ddba9"}
@@ -217,7 +217,7 @@ The JSON envelope is one document on the last line, with `schema: 1`
 | Path | What it holds |
 |---|---|
 | `~/.candy-code/config.json` | The user config. The CLI writes it, and `Bootstrap::userConfigPath()` names it (`src/Cli/Bootstrap.php:4192`). |
-| `~/.candy-code/session.db` | Sessions, transcripts and checkpoints (`src/Cli/Bootstrap.php:10380`). |
+| `~/.candy-code/session.db` | Sessions, transcripts and checkpoints (`src/Cli/Bootstrap.php:10381`). |
 | `~/.candy-code/logs/candy-code.log` | The TUI's private error log (`src/Diagnostics/TuiErrorLog.php:73`). |
 | `<project>/.candy-code/settings.json` | Project settings. They can only fill in what your own files leave unset. |
 
