@@ -168,7 +168,9 @@
             <li class="toc-h3"><a href="#taperecorder">TapeRecorder</a></li>
             <li class="toc-h3"><a href="#full-signature-table">Full signature table</a></li>
             <li class="toc-h3"><a href="#sugarcraft-testing">SugarCraft\Testing</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-testing-clock">SugarCraft\Testing\Clock</a></li>
             <li class="toc-h3"><a href="#sugarcraft-testing-concerns">SugarCraft\Testing\Concerns</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-testing-dispatch">SugarCraft\Testing\Dispatch</a></li>
             <li class="toc-h3"><a href="#sugarcraft-testing-graphics">SugarCraft\Testing\Graphics</a></li>
             <li class="toc-h3"><a href="#sugarcraft-testing-input">SugarCraft\Testing\Input</a></li>
             <li class="toc-h3"><a href="#sugarcraft-testing-snapshot">SugarCraft\Testing\Snapshot</a></li>
@@ -396,6 +398,8 @@ Assertions::assertGoldenAnsi($golden, $result-&gt;view);</code></pre>
 <tr><td><code>captureCmds(): self</code></td><td>Capture-only arm in one call: every cmd emitted during the run lands in the result&#039;s cmds list but nothing executes — the direct spelling of withRealCmdRunner(false), side-effect-free by construction.</td></tr>
 <tr><td><code>withCmdCapture(\Closure $onCmd): self</code></td><td>Capture without executing AND substitute each cmd&#039;s result, in one clone: the pair withFakeCmdRunner($onCmd) + withRealCmdRunner(false). The closure receives the cmd — and only the cmd; it must not invoke it, since nothing here executes — and returns the message to inject in place of whatever the real cmd would have produced.</td></tr>
 <tr><td><code>withFrameCapture(bool $capture = true): self</code></td><td>Control per-frame retention in TestResult::$frames.</td></tr>
+<tr><td><code>withFrameCap(int $maxFrames): self</code></td><td>Bound the frame list: keep at most the newest {maxFrames} rendered frames, counted into TestResult::$droppedFrames as older ones are evicted.</td></tr>
+<tr><td><code>withVirtualClock(VirtualClock $clock): self</code></td><td>Arm a VirtualClock so TickRequest delays are simulated instead of fired immediately.</td></tr>
 <tr><td><code>withWindowSize(int $cols, int $rows): self</code></td><td>Arm the startup WindowSizeMsg (dispatched before init(), like Program).</td></tr>
 <tr><td><code>withEnvironment(array $vars): self</code></td><td>Arm the startup EnvMsg (dispatched before init(), like Program).</td></tr>
 <tr><td><code>withColorProfile(ColorProfile $profile): self</code></td><td>Arm the startup ColorProfileMsg (dispatched before init(), like Program) — the message candy-top&#039;s color veto keys off.</td></tr>
@@ -407,10 +411,22 @@ Assertions::assertGoldenAnsi($golden, $result-&gt;view);</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public Model $model, public string $view, public array $cmds, public string $output, public array $frames = [], public int $droppedAfterStop = 0)</code></td><td></td></tr>
+<tr><td><code>__construct(public Model $model, public string $view, public array $cmds, public string $output, public array $frames = [], public int $droppedAfterStop = 0, public int $droppedFrames = 0)</code></td><td></td></tr>
 <tr><td><code>assertCmdCount(int $expected): void</code></td><td>Assert the exact number of commands was emitted.</td></tr>
 <tr><td><code>assertCmdContains(callable $filter, ?string $message = null): void</code></td><td>Assert that at least one command matches the given filter.</td></tr>
 <tr><td><code>assertNoCmds(): void</code></td><td>Assert that no commands were emitted.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-testing-clock">SugarCraft\Testing\Clock</h3>
+<h4 id="api-sugarcraft-testing-clock-virtualclock"><code>VirtualClock</code> <small>final class</small></h4>
+<p>A deterministic, advance-on-demand time source for simulated programs.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(float $startSeconds = 0.0): self</code></td><td>Factory — start at an instant (default: zero).</td></tr>
+<tr><td><code>now(): float</code></td><td>The current virtual instant, in seconds.</td></tr>
+<tr><td><code>advance(float $seconds): void</code></td><td>Move virtual time forward by a non-negative amount.</td></tr>
+<tr><td><code>advanceTo(float $instant): void</code></td><td>Jump virtual time to an exact instant, forward only.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-testing-concerns">SugarCraft\Testing\Concerns</h3>
@@ -418,6 +434,24 @@ Assertions::assertGoldenAnsi($golden, $result-&gt;view);</code></pre>
 <p>Runs a filesystem call and captures the diagnostic that call itself raised, instead of reading the process-global error_get_last().</p>
 <h4 id="api-sugarcraft-testing-concerns-temporarydirectorytrait"><code>TemporaryDirectoryTrait</code> <small>trait</small></h4>
 <p>Provides temporary directory setup and cleanup for tests.</p>
+<h3 id="sugarcraft-testing-dispatch">SugarCraft\Testing\Dispatch</h3>
+<h4 id="api-sugarcraft-testing-dispatch-dispatchfold"><code>DispatchFold</code> <small>final readonly class</small></h4>
+<p>The result of one DispatchReducer::fold() run: the finished model plus every command the fold caught, in emission order.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public Model $model, public array $cmds)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-testing-dispatch-dispatchreducer"><code>DispatchReducer</code> <small>final class</small></h4>
+<p>The canonical TEA dispatch fold: feed a list of messages to a Model, thread each update&#039;s returned model forward, and catch the commands — without running anything.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td>A fold is stateless — one instance safely folds any number of runs, but the ::new() factory mirrors the house construction idiom so the API never invites <code>new</code> of a eventually-final-with-seams class.</td></tr>
+<tr><td><code>fold(Model $model, iterable $messages, ?\Closure $onCmd = null): DispatchFold</code></td><td>Fold $messages into $model, capturing every command along the way.</td></tr>
+</tbody>
+</table>
 <h3 id="sugarcraft-testing-graphics">SugarCraft\Testing\Graphics</h3>
 <h4 id="api-sugarcraft-testing-graphics-decodelimits"><code>DecodeLimits</code> <small>final class</small></h4>
 <p>Decode budgets shared by the graphics stream decoders.</p>
