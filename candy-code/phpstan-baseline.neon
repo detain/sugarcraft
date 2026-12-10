@@ -1255,46 +1255,10 @@ parameters:
 			path: src/MCP/GitMcpServer.php
 
 		-
-			message: '#^Call to an undefined method GuzzleHttp\\Exception\\TransferException\:\:getHandlerContext\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/MCP/HttpMcpServer.php
-
-		-
-			message: '#^Property SugarCraft\\Code\\MCP\\HttpMcpServer\:\:\$retainedStreams is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: src/MCP/HttpMcpServer.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>value" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: src/MCP/Serve/McpServeRoster.php
-
-		-
-			message: '#^Method SugarCraft\\Code\\MCP\\SseMcpServer\:\:exchange\(\) never returns null so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: src/MCP/SseMcpServer.php
-
-		-
-			message: '#^Method SugarCraft\\Code\\MCP\\SseMcpServer\:\:readStreamChunk\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: src/MCP/SseMcpServer.php
-
-		-
-			message: '#^PHPDoc tag @return with type array\<string, mixed\> is incompatible with native type Psr\\Http\\Message\\ResponseInterface\.$#'
-			identifier: return.phpDocType
-			count: 1
-			path: src/MCP/SseMcpServer.php
-
-		-
-			message: '#^Property SugarCraft\\Code\\MCP\\SseMcpServer\:\:\$retainedSockets is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: src/MCP/SseMcpServer.php
 
 		-
 			message: '#^Match expression does not handle remaining value\: string$#'
