@@ -45,6 +45,15 @@ final class MultiPump
     private int $readBytes = 0;
 
     /**
+     * Bytes read from a master that never reached a sink: an EPIPE write
+     * failure or the final flush cutoff. Mirrors {@see PosixPump::$droppedBytes}
+     * and {@see ReactPump::$droppedBytes}; the accounting law is the same —
+     * at rest (every session done, nothing owed)
+     * `readBytes() === delivered + droppedBytes()`.
+     */
+    private int $droppedBytes = 0;
+
+    /**
      * Register a master / stdout-sink pair (and optional child handle)
      * for multiplexing. Returns a numeric session id that callers use
      * to {@see remove()} or look up the exit code in {@see run()}'s
@@ -102,6 +111,65 @@ final class MultiPump
     public function has(int $id): bool
     {
         return isset($this->sessions[$id]);
+    }
+
+    /**
+     * Cumulative bytes read from every managed master by the SYNC path
+     * ({@see run()} / {@see tick()}) since construction. run()'s deadline
+     * exception reports only the current call's share; this is the lifetime
+     * total the caller can diff across runs. Bytes owed in a pendingSink are
+     * already counted here (they were read); bytes that never reached a sink
+     * are additionally reported by {@see droppedBytes()}.
+     *
+     * Original work: no upstream counterpart.
+     */
+    public function readBytes(): int
+    {
+        return $this->readBytes;
+    }
+
+    /**
+     * Back-pressure leftovers: bytes already read from the master that sit
+     * in the per-session `pendingSink` awaiting a writable sink. With an id,
+     * that session's owed count; with null, the total across every session.
+     * Before this counter existed, bytes a sink could not yet take were
+     * visible only inside the multiplexer.
+     *
+     * Original work: no upstream counterpart.
+     *
+     * @throws \InvalidArgumentException when an explicit id is not registered
+     */
+    public function pendingBytes(?int $id = null): int
+    {
+        if ($id === null) {
+            $total = 0;
+            foreach ($this->sessions as $session) {
+                $total += \strlen($session->pendingSink);
+            }
+            return $total;
+        }
+        $session = $this->sessions[$id] ?? null;
+        if ($session === null) {
+            throw new \InvalidArgumentException(
+                "MultiPump::pendingBytes: no session {$id} registered"
+            );
+        }
+        return \strlen($session->pendingSink);
+    }
+
+    /**
+     * Bytes read from a master that never reached a sink: an EPIPE write
+     * failure (the reader vanished mid-run) or the final flush cutoff after
+     * the child exited. Same law as {@see PosixPump::droppedBytes()} and
+     * {@see ReactPump::droppedBytes()} — recorded output = delivered +
+     * dropped once every session is done and nothing is owed. The async
+     * path keeps its own count on each ReactPump this method cannot see.
+     *
+     * Original work: no upstream counterpart.
+     */
+    public function droppedBytes(): int
+    {
+        return $this->droppedBytes;
     }
 
     /**
@@ -289,7 +357,12 @@ final class MultiPump
                 && $now - $session->childExitedAt() > $session->opts->flushDeadlineSec
             ) {
                 if ($session->pendingSink !== '') {
-                    @\fwrite($session->stdoutSink, $session->pendingSink);
+                    // Whatever this last attempt could not push is gone for
+                    // good — the session marks done right after — so it is
+                    // counted dropped, not left owed.
+                    $owed = $session->pendingSink;
+                    $written = @\fwrite($session->stdoutSink, $owed);
+                    $this->droppedBytes += \strlen($owed) - \max(0, (int) $written);
                     $session->pendingSink = '';
                 }
                 $tail = $session->master->read($session->opts->chunkBytes, 0.01);
@@ -298,7 +371,8 @@ final class MultiPump
                     if ($session->opts->recorder !== null) {
                         $session->opts->recorder->recordOutput($tail);
                     }
-                    @\fwrite($session->stdoutSink, $tail);
+                    $written = @\fwrite($session->stdoutSink, $tail);
+                    $this->droppedBytes += \strlen($tail) - \max(0, (int) $written);
                 }
                 $session->markDone();
                 continue;
@@ -373,6 +447,7 @@ final class MultiPump
             if ($session !== null && $session->pendingSink !== '') {
                 $written = @\fwrite($session->stdoutSink, $session->pendingSink);
                 if ($written === false) {
+                    $this->droppedBytes += \strlen($session->pendingSink);
                     $session->pendingSink = '';
                     $session->markDone(); // sink reader is gone (M7 teardown)
                     continue;
@@ -425,6 +500,8 @@ final class MultiPump
         if ($written === false) {
             // The sink's reader is gone (EPIPE): tear this session down
             // instead of pumping the next session's bytes into nowhere.
+            // The whole chunk is read-but-undelivered — counted, not lost.
+            $this->droppedBytes += \strlen($bytes);
             $session->markDone();
             return;
         }
