@@ -101,6 +101,24 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
+     * Get the width to use for the sparkline.
+     *
+     * Identical semantics to the canonical SparklineScaling trait's helper;
+     * a class-level definition wins over the trait's, so behavior is byte
+     * preserved. Declaring it here (the in-house pattern Sparkline.php
+     * already uses) lets callers satisfy the AccessorDeprecationTest
+     * exemption for locally-defined names, which the guard's trait-adoption
+     * leg cannot read through the shared class_alias for the trait.
+     */
+    private function getWidth(): int
+    {
+        if ($this->width !== null && $this->width > 0) {
+            return $this->width;
+        }
+        return $this->widthConstraint ?? count($this->data);
+    }
+
+    /**
      * Render the bar sparkline as a string.
      */
     public function render(): string
