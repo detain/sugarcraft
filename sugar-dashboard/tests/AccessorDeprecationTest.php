@@ -55,12 +55,14 @@ use PHPUnit\Framework\TestCase;
  * as a regression pin so no pair can re-grow: the BC legs now assert
  * the forwarder is removed while the bare twin remains and answers,
  * the src/ census must find zero MARKED get*() forwarders, and the
- * README Accessor-deprecation table must be absent. The four non-get
- * deprecated holdovers (copyGrids, resetPreviousFrame, Stopwatch and
- * Timer withElapsed) retired in this same P3-12 pass; the string scans
+ * README Accessor-deprecation table must be absent. The non-get deprecated
+ * holdovers (copyGrids, Stopwatch and Timer withElapsed) retired in this
+ * same P3-12 pass; Chart::resetPreviousFrame left the roster with the
+ * 2026-12-10 owner ruling that deleted the no-op method itself
+ * (BC-disclosed, zero callers). The string scans
  * here stay get*-scoped on purpose, and
- * {@see self::testTheNonGetHoldoversAreGone()} below pins the four
- * absences semantically.
+ * {@see self::testTheNonGetHoldoversAreGone()} below pins the three
+ * remaining absences semantically.
  */
 final class AccessorDeprecationTest extends TestCase
 {
@@ -302,8 +304,8 @@ final class AccessorDeprecationTest extends TestCase
         }
         sort($found);
         // The 2.0 legacy-surface cleanup (lane C1) deleted every MARKED
-        // get*() forwarder; only the four non-get P3-12 holdovers still
-        // carry the REMOVED-IN marker, and this scan is get*-scoped.
+        // get*() forwarder; only the non-get P3-12 holdovers carried the
+        // REMOVED-IN marker outside this scan, and this scan is get*-scoped.
         $this->assertSame([], $found, 'no MARKED get*() forwarder may survive the 2.0 cleanup');
     }
 
@@ -435,8 +437,10 @@ final class AccessorDeprecationTest extends TestCase
     }
 
     /**
-     * Non-get retirement roster: the four holdovers this guard's header
-     * names, retired in the P3-12 pass. Pinned by reflection (method_exists
+     * Non-get retirement roster: the holdovers this guard's header
+     * names, retired in the P3-12 pass; the Chart::resetPreviousFrame leg
+     * was dropped with the 2026-12-10 owner-ruling deletion of the method
+     * itself (BC-disclosed, zero callers). Pinned by reflection (method_exists
      * on the class) rather than by the string scans above, so a respelled
      * or re-added forwarder cannot walk past the guard; the class_exists
      * legs are the anti-vacuity doors — a roster typo can never silently
@@ -448,7 +452,6 @@ final class AccessorDeprecationTest extends TestCase
     {
         return [
             'BrailleCanvas::copyGrids' => ['SugarCraft\Dashboard\Plot\Braille\BrailleCanvas', 'copyGrids'],
-            'Chart::resetPreviousFrame' => ['SugarCraft\Dashboard\Plot\Chart\Chart', 'resetPreviousFrame'],
             'Stopwatch::withElapsed' => [Stopwatch::class, 'withElapsed'],
             'Timer::withElapsed' => [Timer::class, 'withElapsed'],
         ];
