@@ -1067,7 +1067,7 @@ trait OpenAiResponsesWire
      */
     private static function sseLines(\Psr\Http\Message\StreamInterface $stream): \Generator
     {
-        // Line boundaries held across reads by sugar-mcp-client's Reader
+        // Line boundaries held across reads by sugar-async's JsonLines\Reader
         // (rider R17a): emit whole lines only, the tail of a partial event
         // waits for the next read and is never re-scanned.
         $reader = new Reader();
