@@ -56,6 +56,12 @@ use PHPUnit\Framework\TestCase;
  * cannot be kept alive by its own pin. Heredoc interpolation is outside the
  * pattern class (no cmd./media. heredoc exists today; one would land in the
  * dead census and be adjudicated when it appears).
+ * One acquittal reaches across a lib boundary: the OAuth loopback flow in
+ * sugar-mcp-client quotes cmd.mcp-auth.login.* copy into a host seam callback
+ * wired to Lang::t() at wiring time, so those keys are live but never appear
+ * inside the walked tree. They ride SIBLING_SEAM_CMD_MEDIA, re-measured from
+ * the sibling source by their own named-and-real test - declared roster plus
+ * live measurement, never silence.
  */
 final class CmdMediaLangCatalogueTest extends TestCase
 {
@@ -64,6 +70,7 @@ final class CmdMediaLangCatalogueTest extends TestCase
     private const BIN = __DIR__ . '/../../bin';
 
     private const ENGLISH = __DIR__ . '/../../lang/en.php';
+    private const SIBLING_OAUTH_LOOPBACK = __DIR__ . '/../../../sugar-mcp-client/src/OAuthLoopbackFlow.php';
 
     /**
      * Every cmd./media. entry lang/en.php defines that nothing in src/ or bin/
@@ -246,6 +253,27 @@ final class CmdMediaLangCatalogueTest extends TestCase
     ];
 
     /**
+     * cmd./media. keys that are LIVE but read outside src/ and bin/: the OAuth
+     * loopback flow in sugar-mcp-client quotes them into a host seam callback
+     * the app wires to Lang::t(), so the asks exist one lib boundary away from
+     * the walked tree. Re-measured from the sibling source by
+     * testTheSiblingSeamAcquittalsAreNamedAndReal; measured 2026-12-11.
+     *
+     * @var list<string>
+     */
+    private const SIBLING_SEAM_CMD_MEDIA = [
+        'cmd.mcp-auth.login.bind-failed',
+        'cmd.mcp-auth.login.client-id',
+        'cmd.mcp-auth.login.failed',
+        'cmd.mcp-auth.login.no-endpoints',
+        'cmd.mcp-auth.login.no-endpoints-hint',
+        'cmd.mcp-auth.login.nothing-stored',
+        'cmd.mcp-auth.login.open-url',
+        'cmd.mcp-auth.login.signed-in',
+        'cmd.mcp-auth.login.waiting',
+    ];
+
+    /**
      * The five dotted literals that share the catalogue's shape but name
      * something else. Pinned positives: the family rule must keep NOT
      * accusing them, and each must stay outside lang/en.php — if one ever
@@ -304,10 +332,11 @@ final class CmdMediaLangCatalogueTest extends TestCase
         $readByLiteral = self::cmdMediaLiteralsAcrossSources();
         $dynamic = self::dynamicKeyExpressionsAcrossSources();
         $roster = array_flip(self::KNOWN_UNREAD_CMD_MEDIA);
+        $seam = self::siblingSeamLoginKeys();
         $orphans = [];
         $acquittedNow = 0;
         foreach (array_keys(self::definedCmdMediaKeys()) as $key) {
-            if (isset($readByLiteral[$key]) || isset($roster[$key])) {
+            if (isset($readByLiteral[$key]) || isset($roster[$key]) || isset($seam[$key])) {
                 continue;
             }
             if (self::matchedByAny($key, $dynamic)) {
@@ -327,6 +356,7 @@ final class CmdMediaLangCatalogueTest extends TestCase
         $defined = self::definedCmdMediaKeys();
         $read = self::cmdMediaLiteralsAcrossSources();
         $dynamic = self::dynamicKeyExpressionsAcrossSources();
+        $seam = self::siblingSeamLoginKeys();
 
         $stale = [];
         $seen = [];
@@ -341,6 +371,10 @@ final class CmdMediaLangCatalogueTest extends TestCase
                 $stale[] = "{$row} - {$read[$row]} now asks for it; the row is dead weight";
                 continue;
             }
+            if (isset($seam[$row])) {
+                $stale[] = "{$row} - read through the sibling OAuth seam now; it belongs in SIBLING_SEAM_CMD_MEDIA, not the residue roster";
+                continue;
+            }
             if (self::matchedByAny($row, $dynamic)) {
                 $stale[] = "{$row} - a dynamic key expression now reaches it";
             }
@@ -349,7 +383,7 @@ final class CmdMediaLangCatalogueTest extends TestCase
 
         $unlisted = [];
         foreach (array_keys($defined) as $key) {
-            if (!isset($read[$key]) && !isset($seen[$key]) && !self::matchedByAny($key, $dynamic)) {
+            if (!isset($read[$key]) && !isset($seen[$key]) && !isset($seam[$key]) && !self::matchedByAny($key, $dynamic)) {
                 $unlisted[] = $key;
             }
         }
@@ -376,7 +410,51 @@ final class CmdMediaLangCatalogueTest extends TestCase
         self::assertSame(17, $acquitted, 'the dynamic-only acquitted population moved off 17 - re-derive this figure from the live census and the class docblock with it, never by bumping it blind');
     }
 
+    public function testTheSiblingSeamAcquittalsAreNamedAndReal(): void
+    {
+        $seam = array_keys(self::siblingSeamLoginKeys());
+        sort($seam);
+        $declared = self::SIBLING_SEAM_CMD_MEDIA;
+        sort($declared);
+        self::assertSame($seam, $declared, 'the sibling OAuth seam keys and the declared roster moved apart - re-derive from sugar-mcp-client/src/OAuthLoopbackFlow.php, never by hand');
+
+        $defined = self::definedCmdMediaKeys();
+        $read = self::cmdMediaLiteralsAcrossSources();
+        foreach ($seam as $key) {
+            self::assertArrayHasKey($key, $defined, "{$key} is quoted by the seam but lang/en.php no longer defines it");
+            self::assertArrayNotHasKey($key, $read, "{$key} became a whole src/ or bin/ literal - drop it from SIBLING_SEAM_CMD_MEDIA");
+        }
+
+        foreach (['cmd.mcp-auth.login.no-endpoints', 'cmd.mcp-auth.login.bind-failed', 'cmd.mcp-auth.login.signed-in', 'cmd.mcp-auth.login.nothing-stored'] as $key) {
+            self::assertTrue(\in_array($key, $seam, true), "{$key} is a named login-copy row and the seam measurement no longer carries it");
+        }
+    }
+
     // ── derivation ──────────────────────────────────────────────────────
+
+    /** @return array<string, true> every cmd.mcp-auth.login.* key the sibling seam quotes as a literal */
+    private static function siblingSeamLoginKeys(): array
+    {
+        if (!\file_exists(self::SIBLING_OAUTH_LOOPBACK)) {
+            self::fail('sibling seam source OAuthLoopbackFlow.php is absent - the acquittal roster cannot be re-measured');
+        }
+
+        $out = [];
+        foreach (\PhpToken::tokenize(\file_get_contents(self::SIBLING_OAUTH_LOOPBACK)) as $token) {
+            if ($token->id !== \T_CONSTANT_ENCAPSED_STRING) {
+                continue;
+            }
+            $value = $token->text;
+            if ('' !== $value && ("'" === $value[0] || '"' === $value[0])) {
+                $value = \substr($value, 1, -1);
+            }
+            if (1 === \preg_match('/^cmd\.mcp-auth\.login\.[A-Za-z0-9\-]+$/D', $value)) {
+                $out[$value] = true;
+            }
+        }
+
+        return $out;
+    }
 
     /** @return array<string, true> every cmd./media. key lang/en.php defines */
     private static function definedCmdMediaKeys(): array
