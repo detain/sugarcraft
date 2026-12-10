@@ -361,19 +361,19 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 </tbody>
 </table>
 <h4 id="api-sugarcraft-minesweeper-game"><code>Game</code> <small>final class</small></h4>
-<p>Minesweeper as a SugarCraft Model. Keys: - arrows / hjkl → move cursor - space / enter → reveal - f → toggle flag - c → chord - S → save the live game (single slot, 0600, under $XDG_CONFIG_HOME/candy-minesweeper/ when that env is set, else $HOME/.config/candy-minesweeper/) - L → load that save — works even after game over, so the player can step a lost board back to the saved one - r → restart - n → new-game picker: 1-4 start a preset, c opens the custom-board digit form, q/Esc walk back - q / esc / Ctrl+C → quit (q/Esc ask twice on a live unsaved board) Mouse: left-click reveals, right-click flags, middle-click chords.</p>
+<p>Minesweeper as a SugarCraft Model. Keys: - arrows / hjkl → move cursor - space / enter → reveal - f → toggle flag - c → chord - S → save the live game (single slot, 0600, under $XDG_CONFIG_HOME/candy-minesweeper/ when that env is set, else $HOME/.config/candy-minesweeper/) - L → load that save — works even after game over, so the player can step a lost board back to the saved one - r → restart - n → new-game picker: 1-4 start a preset, c opens the custom-board digit form, q/Esc walk back - q / esc / Ctrl+C → quit (q/Esc ask twice on a live unsaved board) - the movement/reveal/flag/chord/restart/difficulty/quit verbs answer to Keymap::MAP() and the player&#039;s keys.json (XDG_CONFIG_HOME/candy-minesweeper/); S, L, Ctrl+C and the picker/form editing are deliberately fixed outside that map Mouse: left-click reveals, right-click flags, middle-click chords.</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly Board $board, public readonly int $cursorX = 0, public readonly int $cursorY = 0, ?\Closure $rand = null, public readonly ?float $startedAt = null, public readonly ?int $elapsedSeconds = null, public readonly ?Stats $stats = null, public readonly ?string $statsPath = null, public readonly ?string $notice = null, public readonly bool $newBest = false, public readonly ?int $beatenRecord = null, public readonly int $frameCols = 80, public readonly int $frameRows = 24, public readonly bool $restoredGame = false, public readonly bool $dirty = false, public readonly bool $confirmQuit = false, public readonly bool $picking = false, public readonly ?CustomForm $form = null, public readonly ?float $lastClickAt = null, public readonly int $lastClickX = -1, public readonly int $lastClickY = -1)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly Board $board, public readonly int $cursorX = 0, public readonly int $cursorY = 0, ?\Closure $rand = null, public readonly ?float $startedAt = null, public readonly ?int $elapsedSeconds = null, public readonly ?Stats $stats = null, public readonly ?string $statsPath = null, public readonly ?string $notice = null, public readonly bool $newBest = false, public readonly ?int $beatenRecord = null, public readonly int $frameCols = 80, public readonly int $frameRows = 24, public readonly bool $restoredGame = false, public readonly bool $dirty = false, public readonly bool $confirmQuit = false, public readonly bool $picking = false, public readonly ?CustomForm $form = null, public readonly ?float $lastClickAt = null, public readonly int $lastClickX = -1, public readonly int $lastClickY = -1, ?KeyBindings $keys = null)</code></td><td></td></tr>
 <tr><td><code>requiredRows(): int</code></td><td>Terminal rows the current frame consumes: board height, the rounded border (2), the status line (1), the four-line help footer, and a spare line — plus one more while a toast rides above the status. Below this the board cannot be shown whole, and the game refuses rather than painting a clipped minefield.</td></tr>
 <tr><td><code>tooSmall(): bool</code></td><td>True when the live terminal cannot host the full frame.</td></tr>
 <tr><td><code>withFrame(int $cols, int $rows): self</code></td><td>Seed the live viewport at boot (the runtime then owns updates).</td></tr>
 <tr><td><code>withPicker(): self</code></td><td>Open the new-game picker overlay on this game&#039;s board: the opt-in <code>--pick</code> launch lands here, so the first frame is the same overlay <code>n</code> opens mid-game. The board underneath is the plain 10x10 default, which is also where q/Esc walk back to, so the picker is a door in front of the unchanged launch contract rather than a different one.</td></tr>
-<tr><td><code>static start(int $width = 10, int $height = 10, int $mines = 12, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null): self</code></td><td></td></tr>
-<tr><td><code>static withDifficulty(Difficulty $d, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null): self</code></td><td></td></tr>
-<tr><td><code>static withCustom(int $width, int $height, int $mines, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null): self</code></td><td>Convenience alias of start() for named-argument call sites (&quot;custom&quot; dimensions vs the preset ladder). Deliberately carries no validation of its own — callers coming from user input route through \SugarCraft\Minesweeper\Ui\CustomDifficulty::fromInput() first (the CLI does), which is what makes the alias safe to keep.</td></tr>
+<tr><td><code>static start(int $width = 10, int $height = 10, int $mines = 12, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self</code></td><td></td></tr>
+<tr><td><code>static withDifficulty(Difficulty $d, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self</code></td><td></td></tr>
+<tr><td><code>static withCustom(int $width, int $height, int $mines, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self</code></td><td>Convenience alias of start() for named-argument call sites (&quot;custom&quot; dimensions vs the preset ladder). Deliberately carries no validation of its own — callers coming from user input route through \SugarCraft\Minesweeper\Ui\CustomDifficulty::fromInput() first (the CLI does), which is what makes the alias safe to keep.</td></tr>
 <tr><td><code>difficulty(): ?Difficulty</code></td><td></td></tr>
 <tr><td><code>rand(): \Closure</code></td><td>The injected PRNG. Exposed because Board::reveal() takes the closure per call — a caller cloning a Game (or driving the Board directly, as the save round-trip pins do) must reuse this game&#039;s sequence rather than silently switching to <code>random_int</code>.</td></tr>
 <tr><td><code>stats(): Stats</code></td><td></td></tr>
@@ -432,6 +432,15 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 </tbody>
 </table>
 <h3 id="sugarcraft-minesweeper-support">SugarCraft\Minesweeper\Support</h3>
+<h4 id="api-sugarcraft-minesweeper-support-keymap"><code>Keymap</code> <small>final class</small></h4>
+<p>The game&#039;s remappable verb vocabulary (P4-3b).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static table(): KeyBindings</code></td><td>The shipped default registry (memoised — bind() validates every token, so building it can only succeed once, at first call).</td></tr>
+<tr><td><code>static load(?string $path): KeyBindings</code></td><td>The registry a session boots with: defaults when no slot is named (or it is simply absent/blank — the first-run shape), the user&#039;s overrides folded onto defaults otherwise. A broken slot THROWS rather than half-applying: an unusable keys.json must never silently strand a binding mid-map (the caller decides how loud to be — the bin warns on stderr and boots on table()).</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-minesweeper-support-requirements"><code>Requirements</code> <small>final class</small></h4>
 <p>Boot requirements as data (msw-23, finding candy-minesweeper-018). The app rides sugar-core&#039;s cell-width and i18n math, whose own manifest declares ext-intl + ext-mbstring (sugar-core/composer.json:34-35). The composer path enforces them transitively, but the advertised phar channel installs nothing through composer — without a preflight the first frame that measures a glyph would semi-die on an undefined-function Error laundered out of frozen vendor code.</p>
 <table class="api-table">
@@ -439,18 +448,6 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tbody>
 <tr><td><code>static firstMissing(array $loaded): ?string</code></td><td></td></tr>
 <tr><td><code>static refuseMessage(string $extension): string</code></td><td></td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-minesweeper-support-version"><code>Version</code> <small>final class</small></h4>
-<p>The version string this tool reports on <code>--version</code>.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static line(): string</code></td><td>The <code>--version</code> line: plain text, newline-terminated, produced by no state and no host probe — the flag must answer anywhere.</td></tr>
-<tr><td><code>static current(): string</code></td><td>The version this process reports: the archive stamp when running from a stamped phar, self::CURRENT everywhere else.</td></tr>
-<tr><td><code>static fromPharMetadata(string $path): ?string</code></td><td>The <code>version</code> a phar archive at $path was built to carry, or null when it names none (unreadable archive, wrong metadata shape, the <code>dev-build</code> sentinel, or an empty stamp). Every refusal is a null, never an exception — <code>--version</code> must answer on a machine whose phar cannot be opened.</td></tr>
-<tr><td><code>static versionFromMetadata(mixed $metadata): ?string</code></td><td>The judgement on the stamp itself, split out because the archive-open leg is unreachable from a suite that must not build phars: the release namespace strip, the <code>dev-build</code> refusal, and the wrong-type nulls are a pure function over what <code>getMetadata()</code> answers.</td></tr>
-<tr><td><code>static hostArchive(): string</code></td><td>The filesystem path of the phar this process was launched from, or &#039;&#039; when it was not launched from one — measured on candy-code&#039;s real builds and pinned by the bin autoload guard: inside archive-loaded code <code>Phar::running(false)</code> answers the archive path, while the stub context answers &#039;&#039; and there a &#039;.phar&#039;-suffixed <code>__DIR__</code> is the enclosing archive.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-minesweeper-ui">SugarCraft\Minesweeper\Ui</h3>
@@ -474,7 +471,8 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>static seeded(): self</code></td><td>Seed the form from CustomDifficulty::new() so the default shape is the one the validator itself proposes — Enter three times plays a board, matching the preset ladder&#039;s easiest rung.</td></tr>
 <tr><td><code>values(): array</code></td><td></td></tr>
 <tr><td><code>value(int $field): string</code></td><td></td></tr>
-<tr><td><code>withDigit(string $digit): self</code></td><td>Append a digit to the active field; past the field&#039;s cap the keypress is inert (see MAX_DIGITS). Any edit answers the refusal.</td></tr>
+<tr><td><code>validator(int $field): Validator</code></td><td>Per-field shape validators, built once from MAX_DIGITS: a draft is legal while it matches [0-9]{1,cap}. Pattern::validate() answers true exactly when the append would fit the cap — and, unlike the pre-fold length comparison, it checks the RESULT, so even a hypothetical multi-character paste (the keyboard path sends one char per press) can never overshoot.</td></tr>
+<tr><td><code>withDigit(string $digit): self</code></td><td>Append a digit to the active field; past the field&#039;s cap the keypress is inert (see MAX_DIGITS + validator()). Any edit answers the refusal — an inert press is not an edit and must not clear the blame line.</td></tr>
 <tr><td><code>withBackspace(): self</code></td><td>Delete the last digit of the active field; empty stays empty.</td></tr>
 <tr><td><code>advanced(): self</code></td><td>Enter/Tab: move to the next field; on the mines field there is no next — the caller submits. The refusal line clears with the move: it blamed a digit the player has now stepped away from.</td></tr>
 <tr><td><code>atSubmitField(): bool</code></td><td></td></tr>

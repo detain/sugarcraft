@@ -342,6 +342,17 @@ vendor/bin/candy-ssh-launcher --from-ssh-config --config ~/lab/ssh_config</code>
 <tr><td><code>withCommand(?string $command): self</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-sshlauncher-endpointitem"><code>EndpointItem</code> <small>final class</small></h4>
+<p>Carries an Endpoint through the QuickPick item pipeline (SSHLPICKER D12 leg, 2026-12-11): the model sees number + display value; the picker host reads the endpoint back off selected() at Enter.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly Endpoint $endpoint, private readonly int $number, private readonly string $value)</code></td><td></td></tr>
+<tr><td><code>number(): int</code></td><td></td></tr>
+<tr><td><code>value(): string</code></td><td></td></tr>
+<tr><td><code>endpoint(): Endpoint</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-sshlauncher-identitypath"><code>IdentityPath</code> <small>final class</small></h4>
 <p>Tilde expansion for identity-file paths, ONE implementation shared by both ingest paths (F-4, 2026-11-06).</p>
 <table class="api-table">

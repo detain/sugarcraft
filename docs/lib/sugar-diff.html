@@ -167,6 +167,7 @@
             <li class="toc-h3"><a href="#options">Options</a></li>
             <li class="toc-h3"><a href="#api-reference">API reference</a></li>
             <li class="toc-h3"><a href="#sugarcraft-diff">SugarCraft\Diff</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-diff-edit">SugarCraft\Diff\Edit</a></li>
             <li class="toc-h3"><a href="#sugarcraft-diff-reader">SugarCraft\Diff\Reader</a></li>
             <li class="toc-h3"><a href="#sugarcraft-diff-writer">SugarCraft\Diff\Writer</a></li>
             <li class="toc-h3"><a href="#styling-and-markers">Styling and markers</a></li>
@@ -315,14 +316,19 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <tr><td><code>hunkText(): string</code></td><td>Every hunk&#039;s <code>@@</code> header and body without the <code>--- +++</code> file headers.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-diff-diffalgorithm"><code>DiffAlgorithm</code> <small>enum</small></h4>
+<p>Which middle-alignment engine Diff::compute() runs after the common-prefix/suffix trim.</p>
+<p>Cases: <code>Lcs</code> · <code>Myers</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-diff-diffoptions"><code>DiffOptions</code> <small>final class</small></h4>
 <p>Immutable knob-set for Diff::compute() and the unified writer.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(): self</code></td><td>The faithful-port defaults: 3 context lines, exact comparison, plain headers.</td></tr>
+<tr><td><code>static new(): self</code></td><td>The faithful-port defaults: 3 context lines, exact comparison, plain headers, the bounded LCS table.</td></tr>
 <tr><td><code>withContextLines(int $lines): self</code></td><td>Unchanged-context window per hunk; negative requests clamp to 0.</td></tr>
 <tr><td><code>withMaxLcsCells(int $cells): self</code></td><td>LCS-table cell budget; negative requests clamp to 0 (always fall back).</td></tr>
+<tr><td><code>withAlgorithm(DiffAlgorithm $algorithm): self</code></td><td>Which engine aligns the trimmed middle. DiffAlgorithm::Lcs (the default) keeps the ported bounded-table contract, degraded block included; DiffAlgorithm::Myers always returns a shortest edit script and never sets Diff::$degraded, at the trace-memory cost documented on DiffAlgorithm. The choice changes nothing outside the middle alignment: trimming, grouping, headers, and annotation remain the shared machinery.</td></tr>
 <tr><td><code>withIgnoreWhitespace(bool $ignore = true): self</code></td><td>Treat lines equal when their whitespace-stripped forms match (emitted text keeps original bytes). &quot;Whitespace&quot; is every <code>\s</code> match — Unicode-aware on valid UTF-8 (NBSP and U+2028 fold away alongside CR), byte-wise ASCII whitespace only on the malformed-UTF-8 failover — so this is deliberately stronger than git&#039;s <code>--strip-trailing-cr</code>: a CRLF file compares equal to its LF form line by line, and interior runs of tabs/spaces vanish from the comparison (not from the output).</td></tr>
 <tr><td><code>withIgnoreCase(bool $ignore = true): self</code></td><td>Compare lines case-insensitively (emitted text keeps the old-side bytes).</td></tr>
 <tr><td><code>withNoNewlineAnnotation(bool $on = true): self</code></td><td>Annotate rows that sit at an unterminated end-of-file with <code>\ No newline at end of file</code>, and — with it on — treat a differing final-line terminator as a change: the boundary line renders GNU&#039;s <code>-c</code> / <code>+c</code> pair with the annotation under the unterminated side, <code>patch</code>-faithful (sugar-diff-022). Only meaningful for STRING sides of Diff::compute() — a <code>list&lt;string&gt;</code> side is always read as terminated (elements may not carry newlines at all), so no row on it can ever sit at an unterminated end and this annotation stays inert.</td></tr>
@@ -361,6 +367,156 @@ foreach (SideBySideFormat::rows($diff) as $row) {
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>marker(): string</code></td><td>The unified-format column-0 marker for this kind (<code>&#039; &#039;</code>, <code>&#039;-&#039;</code>, <code>&#039;+&#039;</code>).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-myers"><code>Myers</code> <small>final class</small></h4>
+<p>The exact greedy Myers walk, selected via DiffOptions::withAlgorithm().</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static kinds(array $aKeys, array $bKeys): string</code></td><td>Shortest edit script over two fingerprint key lists, as packed op bytes (one byte per emitted row, equal/delete/insert order along the path).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-patch"><code>Patch</code> <small>final class</small></h4>
+<p>A parsed unified diff, selectable per hunk.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromRaw(string|array $lines): self</code></td><td>Parse a raw unified diff (string or pre-split list of lines).</td></tr>
+<tr><td><code>hunks(): int</code></td><td>Number of hunks this patch carries.</td></tr>
+<tr><td><code>hunk(int $index): self</code></td><td>Select one hunk, carried with the file-header section it was parsed under.</td></tr>
+<tr><td><code>truncated(): bool</code></td><td>Whether the LAST hunk closed with declared counts still unspent.</td></tr>
+<tr><td><code>toPatch(): string</code></td><td>Render the (selected) hunks as a standalone patch.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-diff-edit">SugarCraft\Diff\Edit</h3>
+<h4 id="api-sugarcraft-diff-edit-blockanchormatcher"><code>BlockAnchorMatcher</code> <small>final class</small></h4>
+<p>Stage 5: a block of at least three lines found by its FIRST and LAST lines (whitespace-trimmed, exact), accepted when the lines between are alike enough — THRESHOLD, scored line by line with an edit distance.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
+<tr><td><code>static similarity(array $a, array $b, ?int &amp;$budget = null): float</code></td><td>Average per-line similarity of two runs of trimmed lines, over the longer run (a line with no partner scores 0). Two empty runs are identical.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-editmatch"><code>EditMatch</code> <small>final readonly class</small></h4>
+<p>What EditMatcher found for one <code>old_string</code>: which stage matched, the text to replace and what to replace it with (both as the FILE spells them, so a re-indented match carries the file&#039;s indentation), and how many times that text occurs.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public string $stage, public string $oldString, public string $newString, public int $count, public ?string $note = null, public ?int $offset = null, public ?string $refusal = null, public array $lines = [])</code></td><td></td></tr>
+<tr><td><code>isExact(): bool</code></td><td></td></tr>
+<tr><td><code>isRefused(): bool</code></td><td></td></tr>
+<tr><td><code>applyTo(string $content): string</code></td><td>$content with this match applied: by value for an exact match (every occurrence — the caller has already enforced uniqueness or <code>replace_all</code>), at $offset for a fuzzy one.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-editmatcher"><code>EditMatcher</code> <small>final class</small></h4>
+<p>Finds where an Edit&#039;s <code>old_string</code> lands in a file, one stage at a time, stopping at the first stage that finds it in exactly one place. The chain, strictest first:</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>stages(): array</code></td><td>The stage names in the order they run.</td></tr>
+<tr><td><code>match(string $content, string $old, string $new): ?EditMatch</code></td><td></td></tr>
+<tr><td><code>static isDisproportionateMatch(string $old, string $matched): bool</code></td><td>Whether a fuzzy match is too far from <code>old_string</code> to apply.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-exactmatcher"><code>ExactMatcher</code> <small>final class</small></h4>
+<p>Stage 1: the bytes exactly as given — every non-overlapping occurrence, the same count <code>substr_count()</code> reports. The only stage allowed more than one match, and then only under <code>replace_all</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-indentflexiblematcher"><code>IndentFlexibleMatcher</code> <small>final class</small></h4>
+<p>Stage 2, the roadmap&#039;s &quot;indentation-flexible&quot; stage (named <code>uniform-indent</code>): the same lines shifted by ONE indentation delta. <code>new_string</code> is re-indented by the same delta, so a model that misjudged the nesting depth of a block gets its edit instead of a wasted turn. A block that would need a different shift per line is left to the looser stages after it.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-indentshift"><code>IndentShift</code> <small>final class</small></h4>
+<p>Places <code>new_string</code> where a fuzzy stage matched <code>old_string</code>, in the file&#039;s own indentation and line endings.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static adapt(string $old, string $matched, string $new): ?array</code></td><td>$new adjusted from $old&#039;s spelling to $matched&#039;s, with a sentence saying what moved, or null when no consistent adjustment exists.</td></tr>
+<tr><td><code>static inheritEndings(string $fileBytes, string $replacement): string</code></td><td>$replacement with the FILE&#039;S line endings (ISS-062).</td></tr>
+<tr><td><code>static hasBom(string $bytes): bool</code></td><td>Whether $bytes opens with the UTF-8 byte order mark.</td></tr>
+<tr><td><code>static stripBom(string $bytes): string</code></td><td>$bytes without its leading UTF-8 BOM, or $bytes untouched when it carries none. The matching side of the BOM rule: an edit&#039;s offsets and a patch hunk&#039;s line-1 context are computed against the BODY, because no model spells the invisible mark inside <code>old_string</code> deliberately.</td></tr>
+<tr><td><code>static inheritBom(string $fileBytes, string $replacement): string</code></td><td>$replacement carrying $fileBytes&#039; UTF-8 BOM (roadmap C-TOOL-5).</td></tr>
+<tr><td><code>static normalizeEndings(string $fileBytes, string $assembled): string</code></td><td>The assembled-content sibling of inheritEndings() for callers whose replacement IS the whole file — a patched result, where the context lines necessarily repeat the file&#039;s own CRLF and the &quot;the model spelled it&quot; guard could never fire meaningfully. A purely CRLF file gets every bare <code>\n</code> of the assembly converted; every other file shape is returned untouched.</td></tr>
+<tr><td><code>static reindent(string $new, string $from, string $to): ?string</code></td><td>$new with $from swapped for $to at the head of every non-blank line, or null when a line does not start with $from.</td></tr>
+<tr><td><code>static describe(string $indent): string</code></td><td>&quot;no indentation&quot;, &quot;4 spaces&quot;, &quot;1 tab&quot;, &quot;2 spaces + 1 tab&quot;.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-lineindex"><code>LineIndex</code> <small>final readonly class</small></h4>
+<p>A file split into lines with each line&#039;s byte offset, plus the helpers the line-based MatchStages share: turning <code>old_string</code> into lines and a window of file lines back into a byte span.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static of(string $content): self</code></td><td></td></tr>
+<tr><td><code>count(): int</code></td><td></td></tr>
+<tr><td><code>span(int $first, int $last, bool $withNewline): array</code></td><td>The byte span of lines $first..$last inclusive: from the start of the first line to the end of the last one, its <code>\r</code> excluded, plus the <code>\n</code> that follows when $withNewline asks for it and the file has one.</td></tr>
+<tr><td><code>static needle(string $old): array</code></td><td><code>old_string</code> as lines, with the trailing newline (if any) noted rather than kept as an empty last line, so <code>&quot;a\nb\n&quot;</code> is the two lines it reads as.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-linetrimmedmatcher"><code>LineTrimmedMatcher</code> <small>final class</small></h4>
+<p>Stage 3: the same LINES, each compared with its leading and trailing whitespace ignored — the shape of an <code>old_string</code> whose indentation is off by a different amount on different lines, or that carries trailing spaces the file does not. The match is always whole lines, and <code>new_string</code> is placed at the file&#039;s indentation through IndentShift.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-linewindows"><code>LineWindows</code> <small>final class</small></h4>
+<p>The window search the line-based stages share: every run of file lines that equals <code>old_string</code>&#039;s lines once both sides pass through the same per-line normaliser, as whole-line spans with <code>new_string</code> placed by IndentShift.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static find(string $content, string $old, string $new, \Closure $normalise, string $what): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-matchcandidate"><code>MatchCandidate</code> <small>final readonly class</small></h4>
+<p>One place a MatchStage found <code>old_string</code>: the byte span in the file (<code>$offset</code>, <code>$length</code> — the FILE&#039;s spelling of the text), the replacement to put there, and an optional clause describing what the stage adjusted, for the Edit result.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public int $offset, public int $length, public string $newString, public ?string $detail = null)</code></td><td></td></tr>
+<tr><td><code>matchedIn(string $content): string</code></td><td>The matched text as it stands in $content.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-matchstage"><code>MatchStage</code> <small>interface</small></h4>
+<p>One stage of EditMatcher&#039;s chain: a way of finding where an Edit&#039;s <code>old_string</code> sits in a file when the bytes do not match as given.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td>The stage&#039;s name, as the Edit result reports it.</td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-unicodenormalisedmatcher"><code>UnicodeNormalisedMatcher</code> <small>final class</small></h4>
+<p>Stage 6, the last: both sides compared after mapping typographic look-alikes to one spelling — curly quotes to straight ones, en/em dashes and the minus sign to <code>-</code>, non-breaking and other fixed-width spaces to a space, <code>…</code> to <code>...</code> — and then Unicode NFKC compatibility normalisation (full-width forms, ligatures) where the intl extension is present.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-diff-edit-whitespacenormalisedmatcher"><code>WhitespaceNormalisedMatcher</code> <small>final class</small></h4>
+<p>Stage 4: runs of spaces and tabs INSIDE a line treated as one space — the shape of an <code>old_string</code> retyped with <code>foo(a, b)</code> for <code>foo(a, b)</code>, or with a tab where the file has spaces.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>find(string $content, string $old, string $new): array</code></td><td></td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-diff-reader">SugarCraft\Diff\Reader</h3>

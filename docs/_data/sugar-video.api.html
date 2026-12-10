@@ -49,6 +49,9 @@
 <tr><td><code>canSeekByTime(): bool</code></td><td>Ask whether time-seeking is supported HERE before doing it and taking a runtime throw (SV-M25/025 — candy-top&#039;s frame RPC is the motivating caller: it wants a yes/no, not an exception class to catch).</td></tr>
 <tr><td><code>seekToSeconds(float $sec): self</code></td><td>Seek to an absolute time in content seconds (clamped to [0, duration]).</td></tr>
 <tr><td><code>frameAt(float $sec): ?RgbFrame</code></td><td>Grab a single frame at $sec for a scrubber-hover thumbnail.</td></tr>
+<tr><td><code>withAsyncDecoder(?AsyncDecoder $decoder): self</code></td><td>Aim this player&#039;s off-loop thumbnail reader (P3-3).</td></tr>
+<tr><td><code>asyncThumbnail(float $sec): PromiseInterface</code></td><td>Promise-shaped twin of frameAt() (P3-3): the same frame, off the calling thread.</td></tr>
+<tr><td><code>frameAtCmd(float $sec): ?\Closure</code></td><td>The asyncThumbnail() read as a dispatchable command (P3-3), the shape a TEA host returns from update(): the promise resolves into a FrameReadyMsg folded by update(), which seeds the same memo frameAt() reads — so a scrub burst costs one async spawn, not one per event.</td></tr>
 <tr><td><code>stop(): void</code></td><td>Tear down playback: stop the audio companion and close the decoder (terminating its ffmpeg subprocess). Idempotent — safe to call more than once. A host screen calls this when leaving the player so no audio/video subprocess leaks across play → back.</td></tr>
 <tr><td><code>isStopped(): bool</code></td><td>Whether stop() has torn this player down (M15).</td></tr>
 <tr><td><code>pause(): self</code></td><td>Pause playback. Returns a new Player with paused=true.</td></tr>
@@ -142,6 +145,15 @@
 <tr><td><code>static setStillDecodeForTesting(?callable $decode): void</code></td><td>Test seam (same shape as the capability mock): scripted GD behaviour for decoding one ANMF still, so the build-variance fallback arm can be pinned on a host whose libwebp does not exhibit it. Null restores the live decode.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-video-decode-asyncdecoder"><code>AsyncDecoder</code> <small>final class</small></h4>
+<p>Promise-shaped one-frame decoder for out-of-loop thumbnail reads (P3-3).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(?LoopInterface $loop = null, ?\Closure $argvFactory = null, float $timeoutSeconds = self::TOTAL_BUDGET_SECONDS, float $idleSeconds = self::IDLE_BUDGET_SECONDS, int $cellPxW = 10, int $cellPxH = 20): self</code></td><td></td></tr>
+<tr><td><code>thumbnailAsync(string $source, int $cellsW, int $cellsH, float $fps, ?Mode $mode = null, float $sec = 0.0, array $headers = [], bool $hostRestricted = false): PromiseInterface</code></td><td>Decode the single frame at $sec from $source, off the calling thread.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-video-decode-decoder"><code>Decoder</code> <small>interface</small></h4>
 <p>Interface for video decoders that produce RgbFrame objects.</p>
 <table class="api-table">
@@ -220,6 +232,14 @@
 </tbody>
 </table>
 <h3>SugarCraft\Video\Msg</h3>
+<h4 id="api-sugarcraft-video-msg-framereadymsg"><code>FrameReadyMsg</code> <small>final class</small></h4>
+<p>The async thumbnail answer (P3-3): one requested second, one delivered frame — or null when any soft outcome refused it.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly float $sec, public readonly ?RgbFrame $frame)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-video-msg-resizerebuildmsg"><code>ResizeRebuildMsg</code> <small>final class</small></h4>
 <p>Deferred apply of a pending terminal resize .</p>
 <table class="api-table">

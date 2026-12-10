@@ -261,6 +261,17 @@
 <tr><td><code>isTerminated(): bool</code></td><td>Has the decoder reached its terminal state (violation, CLOSE, or the unsupported-data policy action)?</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-wsrpc-transport-framemachine"><code>FrameMachine</code> <small>final class</small></h4>
+<p>The RFC 6455 frame machine over an ALREADY-HANDSHAKED duplex stream.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly DuplexStreamInterface $stream, private readonly \Closure $isCurrent, private readonly \Closure $isWritingAllowed, private readonly \Closure $onPayload, private readonly \Closure $onBadFrame, private readonly \Closure $onStreamClosed, private readonly \Closure $onStreamFailed, private readonly \Closure $onServerClose, int $maxFrameBytes = self::DEFAULT_MAX_FRAME_BYTES, string $initialBytes = &#039;&#039;, ?\Closure $onMessage = null)</code></td><td></td></tr>
+<tr><td><code>static permissiveCloseChecker(): CloseFrameChecker</code></td><td>The close-code door: 1000-1014 except the spec&#039;s reserved trio, then whatever upstream accepts (its table predates 1012-1014).</td></tr>
+<tr><td><code>sendText(string $message): void</code></td><td>Write one text message onto the socket, framed and masked.</td></tr>
+<tr><td><code>sendClose(int $code, string $reason = &#039;&#039;): void</code></td><td>Echo a close and end the socket — the goodbye handshake, outbound.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-wsrpc-transport-handshake"><code>Handshake</code> <small>final class</small></h4>
 <p>Builds and validates the RFC 6455 §4.2.1 opening handshake, as pure string functions with no I/O — the transport wires them to a socket, tests wire them to fixtures.</p>
 <table class="api-table">

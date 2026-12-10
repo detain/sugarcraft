@@ -439,6 +439,8 @@ gravity (frames per row):
 <tbody>
 <tr><td><code>__construct(public readonly Board $board, public readonly Piece $piece, public readonly Bag $bag, public readonly Score $score, public readonly bool $over = false, public readonly bool $paused = false, public readonly ?Tetromino $hold = null, public readonly bool $canHold = true, public readonly int $lockDelayMs = 0, public readonly bool $gravityPending = false, public readonly bool $lastActionWasRotation = false, public readonly int $lockGeneration = 0, public readonly ?int $lockWindowGeneration = null, public readonly int $lockResets = 0, public readonly int $combo = 0, public readonly bool $backToBack = false, public readonly int $gravityChain = 0, public readonly int $frameCols = Renderer::NATURAL_COLS, public readonly int $frameRows = Renderer::NATURAL_ROWS, public readonly ?ColorProfile $colorProfile = null, public readonly ?string $overReason = null, public readonly ?string $lastAward = null, public readonly ?KeyBindings $bindings = null, public readonly ?Scores $scores = null, public readonly ?string $scoresPath = null, public readonly bool $newBest = false, public readonly bool $introPending = false, public readonly ?int $seed = null, public readonly bool $reproducible = false, public readonly ?\Closure $clockUs = null, public readonly bool $helpOpen = false, public readonly array $notices = [], public readonly ?string $armed = null)</code></td><td></td></tr>
 <tr><td><code>tooSmall(): bool</code></td><td>True when the live terminal cannot host the smallest honest frame (Renderer::MIN_COLS × Renderer::MIN_ROWS). Gameplay keeps its clock (the chain re-arms) but nothing steps: the renderer answers with a resize notice instead of a silently clipped board.</td></tr>
+<tr><td><code>static runningVersion(): string</code></td><td>The version string this process should report.</td></tr>
+<tr><td><code>static line(): string</code></td><td>The <code>--version</code> line, byte-identical to the pre-P3-8c copy.</td></tr>
 <tr><td><code>static start(?Bag $bag = null, ?KeyBindings $bindings = null, ?Scores $scores = null, ?string $scoresPath = null, bool $introPending = false, ?int $seed = null, bool $reproducible = false, ?\Closure $clockUs = null): self</code></td><td></td></tr>
 <tr><td><code>static startWithLockDelay(?Bag $bag = null, int $lockDelayMs = self::DEFAULT_LOCK_DELAY_MS, ?KeyBindings $bindings = null, ?Scores $scores = null, ?string $scoresPath = null, bool $introPending = false, ?int $seed = null, bool $reproducible = false, ?\Closure $clockUs = null): self</code></td><td>Start a new game with a real-time lock-delay window enabled.</td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
@@ -629,18 +631,6 @@ gravity (frames per row):
 <tr><td><code>beatsSoloBest(int $points): bool</code></td><td>True when $points beats every solo game settled so far.</td></tr>
 <tr><td><code>withVersusResult(bool $playerWon): self</code></td><td>Record one finished versus match from the local player&#039;s seat.</td></tr>
 <tr><td><code>withOnboarded(): self</code></td><td></td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-tetris-support-version"><code>Version</code> <small>final class</small></h4>
-<p>The version string this tool reports on <code>--version</code>.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static line(): string</code></td><td>The <code>--version</code> line: plain text, newline-terminated, produced by no state and no host probe — the flag must answer anywhere.</td></tr>
-<tr><td><code>static current(): string</code></td><td>The version this process reports: the archive stamp when running from a stamped phar, self::CURRENT everywhere else.</td></tr>
-<tr><td><code>static fromPharMetadata(string $path): ?string</code></td><td>The <code>version</code> a phar archive at $path was built to carry, or null when it names none (unreadable archive, wrong metadata shape, the <code>dev-build</code> sentinel, or an empty stamp). Every refusal is a null, never an exception — <code>--version</code> must answer on a machine whose phar cannot be opened.</td></tr>
-<tr><td><code>static versionFromMetadata(mixed $metadata): ?string</code></td><td>The judgement on the stamp itself, split out because the archive-open leg is unreachable from a suite that must not build phars: the release namespace strip, the <code>dev-build</code> refusal, and the wrong-type nulls are a pure function over what <code>getMetadata()</code> answers.</td></tr>
-<tr><td><code>static hostArchive(): string</code></td><td>The filesystem path of the phar this process was launched from, or &#039;&#039; when it was not launched from one — the two-identity law measured on candy-code&#039;s real builds and pinned by the bin autoload guard: inside archive-loaded code <code>Phar::running(false)</code> answers the archive path, while the stub context answers &#039;&#039; and there a &#039;.phar&#039;-suffixed <code>__DIR__</code> is the enclosing archive.</td></tr>
 </tbody>
 </table>
 
