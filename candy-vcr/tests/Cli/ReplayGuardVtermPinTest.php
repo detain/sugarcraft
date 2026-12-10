@@ -24,8 +24,8 @@ final class ReplayGuardVtermPinTest extends TestCase
 {
     public function testGuardConstantsStillEmitTheHistoricalBytes(): void
     {
-        self::assertSame("\x1b[?1049s", ReplayCommand::SCREEN_GUARD_SAVE);
-        self::assertSame("\x1b[?1049u\x1b[?25h\x1b[0m", ReplayCommand::SCREEN_GUARD_RESTORE);
+        self::assertSame("\x1b[?1049s", self::constValue(ReplayCommand::class, 'SCREEN_GUARD_SAVE'));
+        self::assertSame("\x1b[?1049u\x1b[?25h\x1b[0m", self::constValue(ReplayCommand::class, 'SCREEN_GUARD_RESTORE'));
     }
 
     public function testTheGuardConstantsAreDerivedFromTheVtermCatalog(): void
@@ -51,5 +51,18 @@ final class ReplayGuardVtermPinTest extends TestCase
         self::assertSame(1, $found, 'the ' . $constant . ' definition must exist in source');
 
         return $matches[0];
+    }
+
+    /**
+     * Reads a class constant through reflection so PHPStan cannot constant-
+     * fold it against the historical literal in the pin: these are golden
+     * byte pins and the comparison must stay a live runtime check.
+     */
+    private static function constValue(string $class, string $name): string
+    {
+        $value = (new \ReflectionClassConstant($class, $name))->getValue();
+        self::assertIsString($value);
+
+        return $value;
     }
 }
