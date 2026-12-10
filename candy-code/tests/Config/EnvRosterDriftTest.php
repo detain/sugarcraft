@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Config;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Config\Support\DocumentParagraphs;
 use SugarCraft\Code\Tests\Config\Support\EnvReadScanner;
+use SugarCraft\Clipboard\Chain;
 use SugarCraft\Core\Util\ColorProfile;
 
 /**
@@ -1503,6 +1504,10 @@ final class EnvRosterDriftTest extends TestCase
      * literals, which no call-shape scanner could follow), but it reddens the
      * moment a name is renamed or its last read deleted, which is the drift
      * class a roster like this can actually catch.
+     * One floor leg reaches across a lib boundary: the clipboard ladder moved to
+     * sugar-clipboard, so DISPLAY and WAYLAND_DISPLAY are quoted literals in that
+     * owner's Chain.php rather than under src/, and the floor folds that source in
+     * through reflection - a floor that follows the read, never silence.
      *
      * @var list<string>
      */
@@ -1547,7 +1552,7 @@ final class EnvRosterDriftTest extends TestCase
             . 'add them to OS_ENV_ROSTER deliberately, not silently',
         );
 
-        $literals = $this->srcStringLiterals();
+        $literals = array_merge($this->srcStringLiterals(), $this->clipboardLadderLiterals());
         $unseen = [];
         foreach ($pinned as $name) {
             if (!\in_array($name, $literals, true)) {
@@ -1823,6 +1828,32 @@ final class EnvRosterDriftTest extends TestCase
                     if ($value !== '' && preg_match('/^[A-Z][A-Z0-9_]*$/', $value) === 1) {
                         $found[$value] = true;
                     }
+                }
+            }
+        }
+
+        return array_keys($found);
+    }
+
+    /**
+     * The clipboard ladder env keys, harvested from the source that now owns
+     * the reads. Reflection resolves the file so the check works from any
+     * tree; a missing method reddens loudly instead of quietly emptying the
+     * floor.
+     *
+     * @return list<string>
+     */
+    private function clipboardLadderLiterals(): array
+    {
+        $file = (new \ReflectionMethod(Chain::class, 'snapshotEnvironment'))->getFileName();
+        $this->assertNotFalse($file, 'sugar-clipboard Chain::snapshotEnvironment does not resolve to a source file');
+
+        $found = [];
+        foreach (token_get_all((string) file_get_contents((string) $file)) as $token) {
+            if (\is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING) {
+                $value = trim($token[1], "\"'");
+                if ($value !== '' && preg_match('/^[A-Z][A-Z0-9_]*$/', $value) === 1) {
+                    $found[$value] = true;
                 }
             }
         }
