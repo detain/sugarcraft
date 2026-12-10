@@ -80,6 +80,7 @@ if ($archive !== '') {
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\{Program, ProgramOptions};
 use SugarCraft\Mail\Tui\ComposeModel;
+use SugarCraft\Mail\Support\OffLoopSender;
 use SugarCraft\Mail\{Email, Lang, Mailer, MailgunTransport, MissingTransportConfig, ResendTransport, SmtpTransport};
 
 // Guard: only auto-dispatch when this file IS the entry script. Embedded or
@@ -164,6 +165,17 @@ function main(array $argv): int
         // process environment — an OSC/BEL-bearing name would ride this
         // warning raw to the terminal. Sweep at the egress choke.
         fwrite(STDERR, Sanitize::untrusted('candy-mail: ' . Lang::t('cli.deprecated_env', ['old' => $legacyVar, 'new' => 'CANDY_MAIL_' . $suffix]) . "\n")); // @rename-keep
+    }
+
+    // `mail-send-child` is the off-loop send worker's machine verb (D11 A): the
+    // parent serializes the final Email plus the raw transport flags onto STDIN
+    // as JSON, this process performs the blocking dial, and the outcome crosses
+    // back as exit status with the transport name on STDOUT or the failure text
+    // on STDERR. Matched on the raw argv before parseArgs so none of the flag
+    // grammar (or its locale-pinned refusals) is disturbed; deliberately absent
+    // from help().
+    if (($argv[1] ?? '') === 'mail-send-child') {
+        return runMailSendChild();
     }
 
     // `candy-mail tui` (or a bare invocation on a terminal) opens the compose
@@ -362,15 +374,16 @@ function runTui(array $opts): int
         return 1;
     }
     $from = (string) ($opts['from'] ?? senderFromEnvironment());
-    $send = static function (Email $email) use ($opts): string {
+    // D11 A: the blocking dial leaves the UI event loop to a bounded child
+    // process (see {@see OffLoopSender}); the signature fold stays here so the
+    // child receives the final message exactly as the in-process path sent it.
+    $send = static function (Email $email) use ($opts): \React\Promise\PromiseInterface {
         $signature = $_ENV['CANDY_MAIL_SIGNATURE'] ?? \getenv('CANDY_MAIL_SIGNATURE', true);
         if (\is_string($signature) && $signature !== '') {
             $email = $email->withSignature($signature);
         }
-        $mailer = new Mailer(buildTransport($opts));
-        $mailer->send($email);
 
-        return $mailer->transportName();
+        return OffLoopSender::send($email, $opts);
     };
     $render = static fn (Email $email): string => (new SmtpTransport(host: 'localhost'))->buildMimeMessage($email);
 
@@ -384,10 +397,98 @@ function runTui(array $opts): int
         'replyto' => (string) ($opts['reply_to'] ?? ''),
         'html'    => (string) ($opts['html'] ?? ''),
         'attach'  => \implode(', ', $opts['attachments'] ?? []),
-    ]);
+    ], offLoop: true);
     (new Program($model, new ProgramOptions(useAltScreen: true)))->run();
 
     return 0;
+}
+
+/**
+ * The off-loop send worker (D11 A): rebuild the envelope STDIN carries, run
+ * the one blocking send, answer with the transport name.
+ *
+ * The envelope is our own serialization of an already-sanitized Email, so it
+ * is not untrusted input — but it still fails closed: any shape defect is a
+ * refusal (BAD-ENVELOPE on STDERR, exit 1), never a partial send. Transport
+ * configuration resolves through the very same buildTransport() the in-process
+ * path uses, with the CANDY_MAIL_* allowlist forwarded by the parent, so the
+ * child cannot dial a different endpoint than the parent would have.
+ */
+function runMailSendChild(): int
+{
+    $raw = \stream_get_contents(\STDIN);
+    if ($raw === false || $raw === '') {
+        return mailSendChildRefuse();
+    }
+
+    try {
+        $envelope = \json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    } catch (\Throwable) {
+        return mailSendChildRefuse();
+    }
+
+    if (!\is_array($envelope) || !isset($envelope['email'], $envelope['transport'])) {
+        return mailSendChildRefuse();
+    }
+    $email = $envelope['email'];
+    if (!\is_array($email) || !\is_array($envelope['transport'])) {
+        return mailSendChildRefuse();
+    }
+
+    $attachments = [];
+    foreach ((array) ($email['attachments'] ?? []) as $row) {
+        if (!\is_array($row) || !isset($row['filename'], $row['mimeType'], $row['content'])) {
+            return mailSendChildRefuse();
+        }
+        $bytes = \base64_decode((string) $row['content'], true);
+        if ($bytes === false) {
+            return mailSendChildRefuse();
+        }
+        $attachment = Attachment::fromContent($bytes, (string) $row['filename'], (string) $row['mimeType']);
+        $cid = $row['cid'] ?? null;
+        if (\is_string($cid) && $cid !== '') {
+            $attachment = $attachment->withCid($cid);
+        }
+        $attachments[] = $attachment;
+    }
+
+    $text = static fn (mixed $value): ?string => \is_string($value) && $value !== '' ? $value : null;
+
+    try {
+        $message = new Email(
+            from:        (array) ($email['from'] ?? []),
+            to:          (array) ($email['to'] ?? []),
+            subject:     $text($email['subject'] ?? null),
+            body:        $text($email['body'] ?? null),
+            cc:          (array) ($email['cc'] ?? []),
+            bcc:         (array) ($email['bcc'] ?? []),
+            htmlBody:    $text($email['htmlBody'] ?? null),
+            replyTo:     $text($email['replyTo'] ?? null),
+            attachments: $attachments,
+            signature:   $text($email['signature'] ?? null),
+            headers:     (array) ($email['headers'] ?? []),
+        );
+        $mailer = new Mailer(buildTransport($envelope['transport']));
+        $mailer->send($message);
+        \fwrite(\STDOUT, $mailer->transportName());
+    } catch (\Throwable $e) {
+        // One-hop text: the parent maps STDERR verbatim, so the message rides
+        // control-swept and unprefixed (the same bare-message law the CLI
+        // refusal path follows — double-prefixing would corrupt it).
+        \fwrite(\STDERR, OffLoopSender::sanitize($e->getMessage()));
+
+        return 1;
+    }
+
+    return 0;
+}
+
+/** Malformed envelope: a protocol refusal, not a transport failure. */
+function mailSendChildRefuse(): int
+{
+    \fwrite(\STDERR, "BAD-ENVELOPE\n");
+
+    return 1;
 }
 
 /**

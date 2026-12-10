@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Mail\Tui;
 
+use React\Promise\PromiseInterface;
+use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\KeyType;
@@ -27,7 +29,8 @@ use SugarCraft\Mail\Lang;
  * with no network: the bin passes a Mailer-backed sender, tests a recorder.
  *
  * Keys: Tab/Shift+Tab/Up/Down change field, Enter advances (newline in the
- * body), Ctrl+S sends, Ctrl+P toggles the offline MIME preview, Ctrl+U clears
+ * body), Ctrl+S sends (off the UI event loop through a bounded child
+ * process when wired to a mail transport), Ctrl+P toggles the offline MIME preview, Ctrl+U clears
  * the field, Ctrl+Q/Ctrl+C/Esc quit (twice when unsent edits exist).
  * Address fields take comma-separated lists; a display name containing a
  * comma is therefore not expressible here (use the CLI flags for that).
@@ -42,9 +45,11 @@ final class ComposeModel implements Model
     public const FIELDS = ['from', 'to', 'cc', 'bcc', 'replyto', 'subject', 'body', 'html', 'attach'];
 
     /**
-     * @param \Closure(Email): string      $send   delivers the message, returns the transport name
+     * @param \Closure(Email): string|PromiseInterface<?string> $send delivers the message,
+     *     returning the transport name directly or as a promise resolved off the loop
      * @param \Closure(Email): string      $render offline MIME text for the preview
      * @param array<string, TextBuffer>    $fields keyed by FIELDS names
+     * @param bool                         $offLoop set when $send may return a promise
      */
     private function __construct(
         private readonly \Closure $send,
@@ -59,22 +64,24 @@ final class ComposeModel implements Model
         public readonly bool $quitArmed = false,
         public readonly int $cols = 80,
         public readonly int $rows = 24,
+        public readonly bool $offLoop = false,
     ) {
     }
 
     /**
-     * @param \Closure(Email): string $send
-     * @param \Closure(Email): string $render
+     * @param \Closure(Email): string|PromiseInterface<?string> $send
+     * @param \Closure(Email): string $render offline MIME text for the preview
      * @param array<string, string>   $prefill field name => initial text
+     * @param bool                    $offLoop true when $send delivers through a child process
      */
-    public static function new(\Closure $send, \Closure $render, array $prefill = []): self
+    public static function new(\Closure $send, \Closure $render, array $prefill = [], bool $offLoop = false): self
     {
         $fields = [];
         foreach (self::FIELDS as $name) {
             $fields[$name] = TextBuffer::new($prefill[$name] ?? '', \in_array($name, self::MULTILINE, true));
         }
 
-        return new self($send, $render, $fields);
+        return new self($send, $render, $fields, offLoop: $offLoop);
     }
 
     public function init(): ?\Closure
@@ -243,13 +250,25 @@ final class ComposeModel implements Model
                 'statusIsError' => true, 'mode' => 'edit',
             ]), null];
         }
-        $send = $this->send;
-        $cmd  = static function () use ($send, $email): SendResultMsg {
+        $send   = $this->send;
+        $offLoop = $this->offLoop;
+        $cmd    = static function () use ($send, $email, $offLoop): Msg {
             try {
-                return new SendResultMsg(null, $send($email));
+                $result = $send($email);
             } catch (\Throwable $e) {
                 return new SendResultMsg($e->getMessage());
             }
+            if ($offLoop && $result instanceof PromiseInterface) {
+                // The child carries the dial; the settled outcome (or its
+                // failure text) re-enters update() as the very same
+                // SendResultMsg the synchronous seam produces.
+                return new AsyncCmd($result->then(
+                    static fn (?string $transport): SendResultMsg => new SendResultMsg(null, (string) $transport),
+                    static fn (\Throwable $e): SendResultMsg => new SendResultMsg($e->getMessage()),
+                ), null);
+            }
+
+            return new SendResultMsg(null, (string) $result);
         };
 
         return [$this->with(['mode' => 'sending', 'status' => Lang::t('tui.sending'), 'statusIsError' => false, 'quitArmed' => false]), $cmd];
