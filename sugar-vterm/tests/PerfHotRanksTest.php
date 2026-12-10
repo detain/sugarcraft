@@ -34,8 +34,16 @@ final class PerfHotRanksTest extends TestCase
 
         for ($i = 0; $i < 2000; $i++) {
             $push->invoke($handler, str_repeat('x', 1 + $i % 37));
+            // Reflection hands the ring back as mixed; its declared contract is
+            // list<string> (ScreenHandler::$replies). print_r(x, true) returns
+            // string input verbatim, so the summed lengths match strlen-exactly
+            // for every real entry while staying analysable from mixed.
+            $ringBytes = array_sum(array_map(
+                static fn(mixed $reply): int => strlen(print_r($reply, true)),
+                (array) $ring->getValue($handler),
+            ));
             self::assertSame(
-                array_sum(array_map('strlen', $ring->getValue($handler))),
+                $ringBytes,
                 $counter->getValue($handler),
                 'the counter must equal the summed ring length after every push (rank 75)'
             );

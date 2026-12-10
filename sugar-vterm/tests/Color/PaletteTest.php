@@ -97,6 +97,7 @@ final class PaletteTest extends TestCase
         self::assertSame(0xCD0000, self::sample()->entry(1), 'merge returned a new palette');
     }
 
+    /** @param array<int, int> $entries malformed VALUES, range-typed keys */
     #[DataProvider('badTableProvider')]
     public function testValidationFailsFastOnMalformedTables(array $entries): void
     {
@@ -104,7 +105,13 @@ final class PaletteTest extends TestCase
         Palette::new($entries);
     }
 
-    /** @return array<string, array{array<mixed>}> */
+    /**
+     * The malformed shapes are all index→RGB-typed tables whose VALUES break
+     * the range contract — the fast-fail under test is the range door, not a
+     * type door.
+     *
+     * @return array<string, array{array<int, int>}>
+     */
     public static function badTableProvider(): array
     {
         return [

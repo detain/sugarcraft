@@ -58,6 +58,8 @@ final class AltScreenTest extends TestCase
      * Reads a class constant through reflection so PHPStan cannot constant-
      * fold it against the historical literal in the pin: these are golden
      * byte pins and the comparison must stay a live runtime check.
+     *
+     * @param class-string $class
      */
     private static function constValue(string $class, string $name): string
     {

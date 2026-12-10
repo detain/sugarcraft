@@ -39,16 +39,16 @@ final class SgrApplyParamsTest extends TestCase
     public function testIndexedTrueColorAndColonForms(): void
     {
         $fg = Sgr::applyParams([38, 5, 197]);
-        self::assertTrue(Color::indexed256(197)->equals($fg->foreground));
+        self::assertTrue(Color::equalsOrBothNull(Color::indexed256(197), $fg->foreground));
 
         $rgb = Sgr::applyParams([38, 2, 1, 2, 3]);
-        self::assertTrue(Color::truecolor(1, 2, 3)->equals($rgb->foreground));
+        self::assertTrue(Color::equalsOrBothNull(Color::truecolor(1, 2, 3), $rgb->foreground));
 
         $colon = Sgr::applyParams([38, 2, 1, 2, 3], null, [false, true, false, false, false]);
-        self::assertTrue(Color::truecolor(1, 2, 3)->equals($colon->foreground));
+        self::assertTrue(Color::equalsOrBothNull(Color::truecolor(1, 2, 3), $colon->foreground));
 
         $bgColon = Sgr::applyParams([48, 5, 7], null, [false, true]);
-        self::assertTrue(Color::indexed256(7)->equals($bgColon->background));
+        self::assertTrue(Color::equalsOrBothNull(Color::indexed256(7), $bgColon->background));
     }
 
     public function testDefaultsClearColours(): void
@@ -57,10 +57,10 @@ final class SgrApplyParamsTest extends TestCase
         self::assertNotNull($painted->foreground);
         self::assertNotNull($painted->background);
         $fg39 = Sgr::applyParams([39], $painted);
-        self::assertTrue(Color::default()->equals($fg39->foreground), '39 resets to the default colour');
-        self::assertTrue($painted->background->equals($fg39->background), '39 clears only the foreground');
+        self::assertTrue(Color::equalsOrBothNull(Color::default(), $fg39->foreground), '39 resets to the default colour');
+        self::assertTrue(Color::equalsOrBothNull($painted->background, $fg39->background), '39 clears only the foreground');
         $bg49 = Sgr::applyParams([49], $painted);
-        self::assertTrue(Color::default()->equals($bg49->background));
+        self::assertTrue(Color::equalsOrBothNull(Color::default(), $bg49->background));
     }
 
     public function testUnderlineSubparamStyles(): void
