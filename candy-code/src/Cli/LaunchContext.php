@@ -85,19 +85,22 @@ final class LaunchContext
     // as under phpunit, the first door that runs mints the process's one
     // and only holder (no install runs from either yet). The root door
     // installLaunchOverrides() is the constructor-injection endgame the
-    // wave's L2-L4 lanes land: once a root installs a fresh holder before
-    // it applies flags, every later door lands on that holder. Either way
+    // wave's L2-L4 lanes left DISCLOSED-DEFERRED at L4 (plan :250,
+    // 2026-12-11): no root installs holders yet — the lazy ??= stays the
+    // whole mint path under bin and phpunit alike. Either way
     // the mint is once per process — so the test
     // contract above still holds verbatim: the state lives for the whole
     // process, nothing resets between tests, clear what you set. Families
     // Family B joined A on an injected holder at step L2 (plan :250): its
     // fifteen service memos ride {@see ServiceMemoShelf} behind ONE static
     // slot — the slot is what keeps the fork-time population equivalence
-    // those stores depend on. Family C remains process-global statics: its
-    // memoisation spans objects and must survive a root re-mint (the wave
-    // probe's 2026-12-10 verdict — family A is the one shelf whose readers
-    // all run THROUGH this class, so it could leave statics without dragging
-    // them along). Family D left the statics at step L3 (plan :250): its
+    // those stores depend on. Family C left the statics at step L4 (plan
+    // :250, 2026-12-11): its nine report ledgers ride {@see SkipAnnounceLedger}
+    // behind ONE static slot — the probe's survive-a-root-re-mint requirement
+    // is met by the one-slot shape (install before the collectors, or, as
+    // today, nobody installs at all: the dated bin deferral keeps the lazy
+    // mint the process's only holder). Family D left the statics at step L3
+    // (plan :250): its
     // fourteen freezes and the E-latch ride {@see TrustPolicyLedger} behind
     // ONE static slot — the same fork-safety shape family B proved at L2.
     // -----------------------------------------------------------------
@@ -182,6 +185,37 @@ final class LaunchContext
     public static function installTrustPolicy(TrustPolicyLedger $ledger): void
     {
         self::$trustPolicy = $ledger;
+    }
+
+    /** The holder family C's nine values ride (see the section below). */
+    private static ?SkipAnnounceLedger $skipAnnounce = null;
+
+    /**
+     * The skip-announce ledger behind the family-C doors: installed at the
+     * root via {@see installSkipAnnounce()} when one runs, lazily minted
+     * otherwise — never a per-test reset. Fork topology: the slot is process
+     * memory, so a child forked AFTER the parent collected notices sees that
+     * state at fork instant exactly as it saw the flat statics before the
+     * move, and copy-on-write keeps the child's later writes child-local —
+     * the whole family reaching the ledger through this one accessor is the
+     * migration's visibility-equivalence proof.
+     */
+    public static function skipAnnounce(): SkipAnnounceLedger
+    {
+        return self::$skipAnnounce ??= new SkipAnnounceLedger();
+    }
+
+    /**
+     * Replace the ledger for this process (the composition-root mint door).
+     * Every family-C door runs through {@see skipAnnounce()}, so an install
+     * before the collectors populate anything lands every later write on the
+     * fresh ledger atomically — and an install AFTER them would drop
+     * collected state, the hazard behind the bin seam's dated L4 deferral
+     * (plan :250): the lazy mint stays the process's only holder.
+     */
+    public static function installSkipAnnounce(SkipAnnounceLedger $ledger): void
+    {
+        self::$skipAnnounce = $ledger;
     }
 
     /**
@@ -1076,217 +1110,127 @@ final class LaunchContext
     // live here, so the "same skips must not print twice" ledger has
     // one named home. Accessors read; the extend/mark pair is the only
     // way in, mirroring exactly what the moved call sites did inline.
+    // Since L4 (2026-12-11, plan :250) the nine stores are ONE object
+    // behind ONE static slot — {@see SkipAnnounceLedger}, reached through
+    // {@see skipAnnounce()} — and the doors below forward. The one-slot
+    // shape is the fork-safety contract families B and D proved: a child
+    // forked after the parent collected sees the ledger at fork instant,
+    // copy-on-write keeps the child's later writes child-local — exactly
+    // what the flat statics did before the move.
     // ---------------------------------------------------------------
-
-    /**
-     * Every SKILL.md the launch's skill scan gave up on, keyed by path — the
-     * diagnostic {@see \SugarCraft\Code\Skills\SkillLoader::recordSkip()}
-     * keeps instead of writing to stderr, hoisted here so it survives past the
-     * manager that produced it. See {@see skillSkips()}.
-     *
-     * @var array<string, string>
-     */
-    private static array $skillSkips = [];
-    /**
-     * The subset of {@see $skillSkips} already put in front of the user — see
-     * {@see reportSkillSkips()}.
-     *
-     * @var array<string, true>
-     */
-    private static array $reportedSkillSkips = [];
-    /**
-     * Memory note files already put in front of the user as unreadable, keyed
-     * by path — see {@see reportMemorySkips()}. Process-wide for the reason
-     * {@see $reportedSkillSkips} is.
-     *
-     * @var array<string, true>
-     */
-    private static array $reportedMemorySkips = [];
-    /**
-     * Every `*.md` command file this process's command walks could not read,
-     * keyed by path (E172) — the `Bootstrap`-side twin of {@see $skillSkips},
-     * fed by {@see chat()} from {@see \SugarCraft\Code\Commands\CommandLoader::skippedFiles()}
-     * and surfaced by {@see reportCommandSkips()} as ONE aggregate row.
-     *
-     * HOISTED off the loader instance for the same reason {@see $skillSkips}
-     * is hoisted off the skill manager: the object that produced the
-     * diagnostic does not outlive the construction that ran it, and a
-     * diagnostic nothing can reach after the fact is the same as no
-     * diagnostic. PATH-KEYED, which is what makes
-     * {@see reportCommandSkips()}'s once-per-path reporting work across a
-     * process that builds more than one Chat.
-     *
-     * NOT a ninth feeder of {@see $projectTierRefusals}, deliberately: that
-     * collector's readers print one line per entry, and the whole point of
-     * this map is that command skips need a COUNT row instead (the per-entry
-     * flood argument runs on {@see LAUNCH_NOTICE_LIMIT}).
-     *
-     * @var array<string, string> sourcePath => why it was skipped
-     */
-    private static array $commandSkips = [];
-    /**
-     * The subset of {@see $commandSkips} already put in front of the user —
-     * process-scoped noise control, same contract as
-     * {@see $reportedSkillSkips}.
-     *
-     * @var array<string, true>
-     */
-    private static array $reportedCommandSkips = [];
-    /**
-     * Which built-ins this process's command walks replaced, keyed by command
-     * name (ISS-036) — the `Bootstrap`-side twin of {@see $commandSkips}, fed
-     * by {@see chat()} from {@see \SugarCraft\Code\Commands\CommandLoader::overrides()}
-     * and surfaced by {@see reportCommandOverrides()} as ONE aggregate row.
-     *
-     * The values are the loader's own per-override sentences — name, tier and
-     * winning path, already localized — so the aggregate carries the facts
-     * without a second render pass.
-     *
-     * @var array<string, string> commandName => announcement sentence
-     */
-    private static array $commandOverrides = [];
-    /**
-     * The subset of {@see $commandOverrides} already put in front of the user —
-     * process-scoped noise control, same contract as
-     * {@see $reportedCommandSkips}.
-     *
-     * @var array<string, true>
-     */
-    private static array $reportedCommandOverrides = [];
-    /**
-     * Frontmatter keys the launch's files declare and nothing acts on, per
-     * format ({@see \SugarCraft\Code\Support\FrontmatterKeyAudit::AGENT} …),
-     * keyed by an identity that includes where the file came from =>
-     * [display name, labels].
-     *
-     * Hoisted for {@see $commandSkips}'s reason — the registries and loaders
-     * that found them do not outlive the construction — and keyed per file so
-     * {@see reportIgnoredFrontmatter()} reports each one once per process.
-     * Fed by {@see agentPresets()}, {@see skillRegistry()} and {@see chat()}'s
-     * command and rule drain (X-37a).
-     *
-     * @var array<string, array<string, array{0: string, 1: list<string>}>>
-     */
-    private static array $ignoredFrontmatter = [];
-    /**
-     * The subset of {@see $ignoredFrontmatter} already reported, same keys.
-     *
-     * @var array<string, array<string, true>>
-     */
-    private static array $reportedIgnoredFrontmatter = [];
 
     /** The current skill-skip list, in scan order. */
     public static function skillSkips(): array
     {
-        return self::$skillSkips;
+        return self::skipAnnounce()->skillSkips();
     }
 
     /** Merge a later scan's findings without erasing an earlier one's. */
     public static function extendSkillSkips(array $found): void
     {
-        self::$skillSkips = [...self::$skillSkips, ...$found];
+        self::skipAnnounce()->extendSkillSkips($found);
     }
 
     /** The path-keyed reported ledger {@see Bootstrap::reportSkillSkips()} diffs against. */
     public static function reportedSkillSkips(): array
     {
-        return self::$reportedSkillSkips;
+        return self::skipAnnounce()->reportedSkillSkips();
     }
 
     /** Record one skill skip as put in front of the user. */
     public static function markSkillSkipReported(int|string $path): void
     {
-        self::$reportedSkillSkips[$path] = true;
+        self::skipAnnounce()->markSkillSkipReported($path);
     }
 
     /** The path-keyed ledger {@see Bootstrap::reportMemorySkips()} diffs against. */
     public static function reportedMemorySkips(): array
     {
-        return self::$reportedMemorySkips;
+        return self::skipAnnounce()->reportedMemorySkips();
     }
 
     /** Record one memory file as put in front of the user. */
     public static function markMemorySkipReported(int|string $path): void
     {
-        self::$reportedMemorySkips[$path] = true;
+        self::skipAnnounce()->markMemorySkipReported($path);
     }
 
     /** The current command-skip list, in scan order. */
     public static function commandSkips(): array
     {
-        return self::$commandSkips;
+        return self::skipAnnounce()->commandSkips();
     }
 
     /** Merge a later walk's skips without erasing an earlier one's. */
     public static function extendCommandSkips(array $found): void
     {
-        self::$commandSkips = [...self::$commandSkips, ...$found];
+        self::skipAnnounce()->extendCommandSkips($found);
     }
 
     /** The path-keyed ledger {@see Bootstrap::reportCommandSkips()} diffs against. */
     public static function reportedCommandSkips(): array
     {
-        return self::$reportedCommandSkips;
+        return self::skipAnnounce()->reportedCommandSkips();
     }
 
     /** Record one command skip as put in front of the user. */
     public static function markCommandSkipReported(int|string $path): void
     {
-        self::$reportedCommandSkips[$path] = true;
+        self::skipAnnounce()->markCommandSkipReported($path);
     }
 
     /** The current built-in-shadow announcement list. */
     public static function commandOverrides(): array
     {
-        return self::$commandOverrides;
+        return self::skipAnnounce()->commandOverrides();
     }
 
     /** Merge a later walk's overrides without erasing an earlier one's. */
     public static function extendCommandOverrides(array $found): void
     {
-        self::$commandOverrides = [...self::$commandOverrides, ...$found];
+        self::skipAnnounce()->extendCommandOverrides($found);
     }
 
     /** The name-keyed ledger {@see Bootstrap::reportCommandOverrides()} diffs against. */
     public static function reportedCommandOverrides(): array
     {
-        return self::$reportedCommandOverrides;
+        return self::skipAnnounce()->reportedCommandOverrides();
     }
 
     /** Record one override announcement as already made. */
     public static function markCommandOverrideReported(int|string $name): void
     {
-        self::$reportedCommandOverrides[$name] = true;
+        self::skipAnnounce()->markCommandOverrideReported($name);
     }
 
     /** The format-keyed frontmatter findings, whole, for the reporter's walk. */
     public static function ignoredFrontmatter(): array
     {
-        return self::$ignoredFrontmatter;
+        return self::skipAnnounce()->ignoredFrontmatter();
     }
 
     /** File one finding under its format and identity. */
     public static function putIgnoredFrontmatter(int|string $format, string $identity, array $row): void
     {
-        self::$ignoredFrontmatter[$format][$identity] = $row;
+        self::skipAnnounce()->putIgnoredFrontmatter($format, $identity, $row);
     }
 
     /** Whether this format+identity pair was already collected this process. */
     public static function hasIgnoredFrontmatter(int|string $format, string $identity): bool
     {
-        return isset(self::$ignoredFrontmatter[$format][$identity]);
+        return self::skipAnnounce()->hasIgnoredFrontmatter($format, $identity);
     }
 
     /** The per-format reported slice {@see Bootstrap::reportIgnoredFrontmatter()} diffs against. */
     public static function reportedIgnoredFrontmatterFor(int|string $format): array
     {
-        return self::$reportedIgnoredFrontmatter[$format] ?? [];
+        return self::skipAnnounce()->reportedIgnoredFrontmatterFor($format);
     }
 
     /** Record one frontmatter finding as put in front of the user. */
     public static function markIgnoredFrontmatterReported(int|string $format, string $identity): void
     {
-        self::$reportedIgnoredFrontmatter[$format][$identity] = true;
+        self::skipAnnounce()->markIgnoredFrontmatterReported($format, $identity);
     }
 
     // -----------------------------------------------------------------
