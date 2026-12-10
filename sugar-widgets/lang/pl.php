@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'Szerokość kolumny musi być >= 0',
     'tabs.bad_index'              => 'indeks zakładek poza zakresem',
     'tabs.neg_width'              => 'szerokość zakładek musi być >= 0',
     'tabs.neg_padding'            => 'dopełnienie etykiety zakładki musi być >= 0',
     'tabs.zone_key_empty'         => 'klucz strefy zakładki nie może być pusty',
     'tabs.close_glyph_empty'      => 'symbol zamknięcia zakładki nie może być pusty',
     'tabs.scroll_mark_empty'      => 'znacznik przewijania zakładki nie może być pusty',
-    'table.dim_nonneg'            => 'szerokość/wysokość tabeli musi być >= 0',
-    'table.page_size_nonneg'      => 'rozmiar strony musi być >= 0',
-    'table.set_columns_type'      => 'kolumny muszą być instancjami kolumny',
-    'table.sort_unknown_column'   => 'nie znaleziono kolumny sortowania: {column}',
     'progress.width_nonneg'       => 'szerokość postępu musi być >= 0',
     'tree.dim_nonneg'             => 'szerokość/wysokość drzewa musi być >= 0',
     'help.width_nonneg'           => 'szerokość pomocy musi być >= 0',

@@ -55,8 +55,8 @@ use SugarCraft\Style\Style;
  * - `PageUp` / `PageDown` : stride the visible window height
  *   (the whole list at height 0)
  *
- * Scroll position is silent by design, exactly as in {@see
- * \SugarCraft\Widgets\Table\Table}: the viewport is an offset/height
+ * Scroll position is silent by design, as in
+ the canonical data-table port}: the viewport is an offset/height
  * slice of the flattened visible rows with NO built-in indicator. The
  * intended pairing is the CANONICAL `SugarCraft\Forms\Scrollbar\Scrollbar`
  * (`::vertical()` fed a `ScrollbarState(total: visibleCount(), position:
@@ -310,7 +310,7 @@ final class Tree implements Model
      * Render window in cells; negatives throw. ZERO contract (W-35):
      * `width 0` = unbounded (labels are never truncated) and `height 0`
      * = ALL rows render — the same law as
-     * {@see \SugarCraft\Widgets\Table\Table::withSize()} (0 = unbounded).
+     * the canonical table port (0 = unbounded).
      * See the README dimension table.
      */
     public function withSize(int $width, int $height): self

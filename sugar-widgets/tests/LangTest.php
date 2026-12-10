@@ -59,14 +59,7 @@ final class LangTest extends TestCase
         $this->assertSame('timer duration must be >= 0', $result);
     }
 
-    public function testTranslateWithParameters(): void
-    {
-        $result = Lang::t('table.sort_unknown_column', ['column' => '42']);
-        $this->assertStringContainsString('42', $result);
-        $this->assertStringContainsString('sort column not found', $result);
-    }
-
-    public function testTranslateFallbackForUnknownKey(): void
+     public function testTranslateFallbackForUnknownKey(): void
     {
         $result = Lang::t('nonexistent.key');
         $this->assertSame('widgets.nonexistent.key', $result);
@@ -78,13 +71,7 @@ final class LangTest extends TestCase
         $this->assertSame('tab index out of range', $result);
     }
 
-    public function testTranslateTableKey(): void
-    {
-        $result = Lang::t('table.dim_nonneg');
-        $this->assertSame('table width/height must be >= 0', $result);
-    }
-
-    public function testTranslateHelpKey(): void
+     public function testTranslateHelpKey(): void
     {
         $result = Lang::t('help.width_nonneg');
         $this->assertSame('help width must be >= 0', $result);
@@ -163,29 +150,5 @@ final class LangTest extends TestCase
             $used,
             'the lang catalogue and the src request sites have diverged',
         );
-    }
-
-    /**
-     * M25: the {column} placeholder is interpolated into user-facing refusal
-     * text; a locale that translates it away would silently drop the column
-     * name from the error.
-     */
-    public function testPlaceholderSurvivesInEveryLocale(): void
-    {
-        $dir = __DIR__ . '/../lang';
-        foreach (glob("{$dir}/*.php") as $path) {
-            $body = require $path;
-            $this->assertStringContainsString(
-                '{column}',
-                $body['table.sort_unknown_column'],
-                'locale ' . basename($path, '.php') . ' dropped the {column} placeholder',
-            );
-        }
-    }
-
-    /** m11: withPageSize() refuses negatives with its own message, not the width/height one. */
-    public function testPageSizeKeyIsLive(): void
-    {
-        $this->assertSame('page size must be >= 0', Lang::t('table.page_size_nonneg'));
     }
 }

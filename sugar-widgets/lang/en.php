@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'column width must be >= 0',
     'tabs.bad_index'              => 'tab index out of range',
     'tabs.neg_width'              => 'tab width must be >= 0',
     'tabs.neg_padding'            => 'tab label padding must be >= 0',
     'tabs.zone_key_empty'         => 'tab zone key must not be empty',
     'tabs.close_glyph_empty'      => 'tab close glyph must not be empty',
     'tabs.scroll_mark_empty'      => 'tab scroll mark must not be empty',
-    'table.dim_nonneg'            => 'table width/height must be >= 0',
-    'table.page_size_nonneg'      => 'page size must be >= 0',
-    'table.set_columns_type'      => 'columns must be column instances',
-    'table.sort_unknown_column'   => 'sort column not found: {column}',
     'progress.width_nonneg'       => 'progress width must be >= 0',
     'tree.dim_nonneg'             => 'tree width/height must be >= 0',
     'help.width_nonneg'           => 'help width must be >= 0',

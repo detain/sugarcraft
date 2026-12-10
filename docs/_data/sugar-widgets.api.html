@@ -592,104 +592,6 @@
 <tr><td><code>__construct(public readonly int $id, public readonly int $epoch = 0)</code></td><td></td></tr>
 </tbody>
 </table>
-<h3>SugarCraft\Widgets\Table</h3>
-<h4 id="api-sugarcraft-widgets-table-column"><code>Column</code> <small>final class</small></h4>
-<p>Header column for Table::setColumns(). <code>$width = 0</code> lets the table auto-size the column to fit its widest cell; any positive value forces that cell width (truncating longer values).</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(public readonly string $title, public readonly int $width = 0)</code></td><td></td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-widgets-table-sortdirection"><code>SortDirection</code> <small>enum</small></h4>
-<p>Sort direction for a table column.</p>
-<p>Cases: <code>Asc</code> · <code>Desc</code></p>
-<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>toggle(): self</code></td><td>Return the opposite direction.</td></tr>
-<tr><td><code>marker(): string</code></td><td>The header glyph for this direction (M5 sort indicator). Mirrors charmbracelet/bubbles table&#039;s default arrow pair; U+2191/U+2193 are single-cell everywhere (Width::string = 1).</td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-widgets-table-sortstate"><code>SortState</code> <small>final readonly class</small></h4>
-<p>Immutable list of sort criteria — each entry is a (column index, direction) pair. Applied in order: first entry is primary sort, second is tiebreaker, etc.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(public array $criteria = [])</code></td><td></td></tr>
-<tr><td><code>withCriterion(int $column, SortDirection $direction): self</code></td><td>Add a new sort criterion at the end of the chain.</td></tr>
-<tr><td><code>static empty(): self</code></td><td>Return a new SortState with no sort criteria.</td></tr>
-<tr><td><code>withoutColumnsBeyond(int $columnCount): self</code></td><td>Drop criteria whose column index is out of range for a table that now has $columnCount columns (M4: setHeaders()/setColumns() replace the header vector, and a stale index silently sorts the wrong column — or none — once the table shrinks and later widens again).</td></tr>
-<tr><td><code>isEmpty(): bool</code></td><td></td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-widgets-table-styles"><code>Styles</code> <small>final class</small></h4>
-<p>Styles for Table: one slot per visible table element.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(?Style $header = null, ?Style $cell = null, ?Style $selected = null, ?Style $unfocusedSelection = null)</code></td><td></td></tr>
-</tbody>
-</table>
-<h4 id="api-sugarcraft-widgets-table-table"><code>Table</code> <small>final class</small></h4>
-<p>Selectable, scrollable data table.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>static new(array $headers = [], array $rows = [], int $width = 0, int $height = 10): self</code></td><td></td></tr>
-<tr><td><code>withColumns(array $columns): self</code></td><td>Replace headers + per-column explicit widths in one call. Each <code>Column</code> carries a title and an optional fixed width; passing <code>width=0</code> lets the column auto-size. Mirrors charmbracelet/bubbles <code>WithColumns</code>.</td></tr>
-<tr><td><code>setColumns(array $columns): self</code></td><td></td></tr>
-<tr><td><code>columns(): array</code></td><td></td></tr>
-<tr><td><code>init(): ?\Closure</code></td><td>Bubble-Tea Init — returns the bootstrap Cmd (cursor blink, first tick, etc.) or null.</td></tr>
-<tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
-<tr><td><code>view(): string</code></td><td>Render the component as a multi-line ANSI string.</td></tr>
-<tr><td><code>rowsList(): array</code></td><td>Read-only accessor for the rows. Mirrors charmbracelet/bubbles <code>Rows()</code>.</td></tr>
-<tr><td><code>headersList(): array</code></td><td>Read-only accessor for the headers.</td></tr>
-<tr><td><code>cursor(): int</code></td><td>Cursor position (0-indexed) within the visible (sorted → filtered) row projection. Mirrors charmbracelet/bubbles <code>Cursor()</code>.</td></tr>
-<tr><td><code>withCursor(int $row): self</code></td><td>Move the cursor to a specific row, clamped.</td></tr>
-<tr><td><code>setCursor(int $row): self</code></td><td></td></tr>
-<tr><td><code>withStyles(?Styles $styles): self</code></td><td>Apply the supplied Styles to header / cell / selected rendering. Pass null to fall back to the default reverse-video highlight + underlined header. Mirrors charmbracelet/bubbles <code>SetStyles</code>.</td></tr>
-<tr><td><code>withUnfocusedSelection(?Style $style): self</code></td><td>Set the muted style drawn on the cursor row while the table is blurred (W-15/017). Passing null restores the default dim. The loud <code>selected</code> invert remains the focused-only signal; partial Styles keep working — the slot rides the composed object.</td></tr>
-<tr><td><code>styles(): ?Styles</code></td><td></td></tr>
-<tr><td><code>styleFunc(?\Closure $fn): self</code></td><td>Per-cell styling callback. The closure receives <code>(int $row, int $col)</code> and returns the \SugarCraft\Style\Style to apply to that cell. The header row is reported as <code>$row === Table::HEADER_ROW</code>.</td></tr>
-<tr><td><code>getStyleFunc(): ?\Closure</code></td><td>Accessor for the styling callback. The bare name <code>styleFunc()</code> is taken by the fluent setter above (AGENTS factory/setter convention), so this getter keeps the <code>get</code> prefix to avoid a signature collision.</td></tr>
-<tr><td><code>selectedRow(): array</code></td><td></td></tr>
-<tr><td><code>index(): int</code></td><td>Cursor position (0-indexed) within the visible (sorted → filtered) row projection. Matches what <code>view()</code> highlights and what <code>selectedRow()</code> returns.</td></tr>
-<tr><td><code>focus(): self</code></td><td>Take focus; companion to blur() — a pure value verb.</td></tr>
-<tr><td><code>blur(): self</code></td><td>Release focus; companion to focus().</td></tr>
-<tr><td><code>withRows(array $rows): self</code></td><td></td></tr>
-<tr><td><code>setRows(array $rows): self</code></td><td></td></tr>
-<tr><td><code>withHeaders(array $headers): self</code></td><td></td></tr>
-<tr><td><code>setHeaders(array $headers): self</code></td><td></td></tr>
-<tr><td><code>withSize(int $width, int $height): self</code></td><td>Viewport in cells; negatives throw. Zero contracts (W-35): <code>width 0</code> = auto — each column takes the widest of its cells; <code>height 0</code> = unbounded: every row paints (the one law shared with \SugarCraft\Widgets\Tree\Tree::withSize() and Tabs width — 0 means auto/unbounded, negatives throw). The README dimension table enumerates every surface. The sane width minimum is (cols − 1) gutters plus at least one cell per column; below that the gutters collapse to &#039;&#039; so no rendered line ever exceeds the configured width (W-36/056).</td></tr>
-<tr><td><code>setSize(int $width, int $height): self</code></td><td></td></tr>
-<tr><td><code>gotoTop(): self</code></td><td>Move the cursor to row 0. Mirrors charmbracelet/bubbles <code>GotoTop</code>.</td></tr>
-<tr><td><code>gotoBottom(): self</code></td><td>Move the cursor to the last row. Mirrors charmbracelet/bubbles <code>GotoBottom</code>.</td></tr>
-<tr><td><code>moveUp(int $n = 1): self</code></td><td>Move cursor up <code>$n</code> rows. Default 1.</td></tr>
-<tr><td><code>moveDown(int $n = 1): self</code></td><td>Move cursor down <code>$n</code> rows.</td></tr>
-<tr><td><code>withSort(string $column, SortDirection $dir = SortDirection::Asc): self</code></td><td>Set the primary sort column and direction. Clears any prior sort chain.</td></tr>
-<tr><td><code>thenSortBy(string $column, SortDirection $dir = SortDirection::Asc): self</code></td><td>Add a secondary (or further) sort criterion. The chain is applied in order — first <code>withSort()</code> is primary, each <code>thenSortBy()</code> is a tiebreaker.</td></tr>
-<tr><td><code>clearSort(): self</code></td><td>Remove all sort criteria, restoring insertion order.</td></tr>
-<tr><td><code>withFilterable(bool $filterable): self</code></td><td>Enable or disable filtering. When enabled and $filter is non-empty, rows that don&#039;t match are hidden from the view.</td></tr>
-<tr><td><code>filterable(): bool</code></td><td></td></tr>
-<tr><td><code>withFilter(string $query): self</code></td><td>Set the filter query string. A non-empty string enables implicit case-insensitive substring matching across all visible columns. Use withFilterPredicate() to override with a custom callable.</td></tr>
-<tr><td><code>filter(): string</code></td><td></td></tr>
-<tr><td><code>withFilterPredicate(?\Closure $predicate): self</code></td><td>Provide a custom filter predicate. The callable receives a row (list&lt;string&gt;) and returns true to keep the row or false to hide it. Overrides the default substring-match behaviour when set. Pass null to restore the default.</td></tr>
-<tr><td><code>filterPredicate(): ?\Closure</code></td><td></td></tr>
-<tr><td><code>withPageSize(int $size): self</code></td><td>Set the number of rows displayed per page. When &gt; 0, the table is paginated and only rows for the current page are visible. When 0 (the default), all rows are shown (no pagination). The painted window never exceeds the height set via withSize() — with both set, effectively <code>min(pageSize, height)</code> rows render (page advance stays pageSize-sized); height 0 means auto/unbounded, so pageSize rules.</td></tr>
-<tr><td><code>pageSize(): int</code></td><td></td></tr>
-<tr><td><code>currentPage(): int</code></td><td></td></tr>
-<tr><td><code>paginator(): Paginator</code></td><td>Return a Paginator initialized with the current row state. The Paginator can drive page navigation; call withPage() to apply a new page to the table.</td></tr>
-<tr><td><code>withPage(int $page): self</code></td><td>Return a new Table with a different active page. The page is clamped to the valid range so this method is always safe to call.</td></tr>
-<tr><td><code>pageFirst(): self</code></td><td>Move the cursor to the FIRST row of the visible list (m15: the old body jumped to page 0 while the docblock claimed &quot;first row of the current page&quot; — one of the two had to be wrong; upstream Bubbles <code>GotoStart</code> means start-of-list, so the docblock was). With a page window set, the cursor&#039;s page follows automatically (M2).</td></tr>
-<tr><td><code>pageLast(): self</code></td><td>Move the cursor to the LAST row of the visible list (<code>GotoEnd</code>).</td></tr>
-<tr><td><code>nextPage(): self</code></td><td>Advance to the next page. No-op when already on the last page or when pagination is disabled.</td></tr>
-<tr><td><code>prevPage(): self</code></td><td>Go to the previous page. No-op when already on the first page or when pagination is disabled.</td></tr>
-<tr><td><code>sortState(): SortState</code></td><td></td></tr>
-<tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td></td></tr>
-</tbody>
-</table>
 <h3>SugarCraft\Widgets\Tabs</h3>
 <h4 id="api-sugarcraft-widgets-tabs-scrollwindow"><code>ScrollWindow</code> <small>enum</small></h4>
 <p>How a width-bounded Tabs bar picks the first tab of its scroll window (Tabs::withScrollWindow()).</p>
@@ -842,7 +744,7 @@
 <tr><td><code>focus(): self</code></td><td>Take focus.</td></tr>
 <tr><td><code>blur(): self</code></td><td>Release focus; companion to focus().</td></tr>
 <tr><td><code>setRoots(Node ...$roots): self</code></td><td>Replace the root list.</td></tr>
-<tr><td><code>withSize(int $width, int $height): self</code></td><td>Render window in cells; negatives throw. ZERO contract (W-35): <code>width 0</code> = unbounded (labels are never truncated) and <code>height 0</code> = ALL rows render — the same law as \SugarCraft\Widgets\Table\Table::withSize() (0 = unbounded). See the README dimension table.</td></tr>
+<tr><td><code>withSize(int $width, int $height): self</code></td><td>Render window in cells; negatives throw. ZERO contract (W-35): <code>width 0</code> = unbounded (labels are never truncated) and <code>height 0</code> = ALL rows render — the same law as the canonical table port (0 = unbounded). See the README dimension table.</td></tr>
 <tr><td><code>cursorUp(int $n = 1): self</code></td><td></td></tr>
 <tr><td><code>cursorDown(int $n = 1): self</code></td><td></td></tr>
 <tr><td><code>selectedNode(): ?Node</code></td><td>The Node the cursor is currently on, or null when the tree is empty.</td></tr>

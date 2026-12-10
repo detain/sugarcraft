@@ -13,10 +13,7 @@
 [![PHP](https://img.shields.io/badge/php-%E2%89%A58.3-8892bf.svg)](https://www.php.net/)
 <!-- BADGES:END -->
 
-
-![table](.vhs/table.gif)
-
-sugar-widgets — TUI components for PHP 8.3+: 15 first-party components (Table, Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button, Rule, Disclosure, CollapsibleList, Confirm, Menu), two btop-derived render helpers (`Input\TextEdit`, `Menu\OptionRow`), and the pure `Window::around` scroll-window helper — including the interactive `Tree` and per-cell `Table::styleFunc(...)`.
+sugar-widgets — TUI components for PHP 8.3+: 14 first-party components (Tabs, Tree, Progress, Paginator, Help, Key, Timer, Stopwatch, Button, Rule, Disclosure, CollapsibleList, Confirm, Menu), two btop-derived render helpers (`Input\TextEdit`, `Menu\OptionRow`), and the pure `Window::around` scroll-window helper — including the interactive `Tree`.
 
 ```sh
 composer require sugarcraft/sugar-widgets
@@ -30,12 +27,6 @@ siblings resolve from Packagist.
 > short forms still forward, one line each, and every one is dated for
 > removal at **2.0**: `Help` — `styles()` / `separator()` / `ellipsis()` /
 > `fullSeparator()` / `showAll()` / `width()`. New code: `withShowAll()` / `withWidth()` etc.
-> Likewise `Table`'s `set*` verbs — `setColumns()` / `setCursor()` /
-> `setRows()` / `setHeaders()` / `setSize()` — are dated BC aliases (they
-> always returned new instances; the `with*()` spellings are canonical),
-> and `Progress`, `Help` and `Tabs` have PRIVATE constructors: `::new()`
-> is the only door, and a direct `new Progress(...)` fails with PHP's
-> "Call to private ...::__construct()" Error. The `set*` removal: **2.0**.
 
 > `Help::getStyles()` and `Help::getWidth()` are deprecated BC accessors —
 > the house convention is bare accessors, and the property names are the
@@ -45,7 +36,7 @@ siblings resolve from Packagist.
 
 The table below lists the first-party components — Help, Key, Progress
 (includes the AnimatedProgress spring-variant), Timer, Stopwatch,
-Paginator, Tree, Table, Tabs, Disclosure, CollapsibleList, Confirm, Menu — plus the two btop-derived render helpers,
+Paginator, Tree, Tabs, Disclosure, CollapsibleList, Confirm, Menu — plus the two btop-derived render helpers,
 `Input\TextEdit` and `Menu\OptionRow`, and the `Window\Window` helper.
 The counted inventory lives once, in the intro at the top of this file.
 
@@ -66,9 +57,8 @@ The counted inventory lives once, in the intro at the top of this file.
 | `Disclosure\CollapsibleList` | A vertical stack of `Disclosure` items under one cursor; each item opens and closes on its own. `CollapsibleList::new($items)`, `focus()` / `blur()`; the list owns item focus and paints the item under the cursor focused only while the list is focused | `DisclosureToggledMsg` (carries the item index) |
 | `Confirm\Confirm` | Yes/no prompt with an optional typed confirmation word — a SugarCraft original (bubbles has no confirm; huh's form toggle is sugar-forms `Field\Confirm`). `Confirm::new($prompt)`, `withTypedConfirm($word)` (throws on a word that is empty once sanitized) / `withoutTypedConfirm()` / `withPrompt()` / `reset()`; `isConfirmed()` / `isCancelled()` / `isPending()` / `isRejected()`. With a word set, only the exact word (case-sensitive, untrimmed) submitted with Enter confirms; a wrong word stays pending with the text kept. Four opt-in modes, all off by default: **affirmative set** `withAffirmatives(['y', 'j'])` (the keys that confirm, matched case-insensitively and multibyte-safe; default `['y']`, which covers `Y`; throws on an empty set, a non-string key, a key longer than one character, or a whitespace key, since Space, Enter and Tab never arrive as character keys), **cancel on other key** `withCancelOnOtherKey()` (any non-affirmative key press cancels instead of staying pending, Ctrl+Y and Enter included), **no hint** `withHint(false)` (view() drops the ` [y/n]` suffix), and **silent resolution** `withResolvedCmd(false)` (the resolving key returns a null Cmd; read `answer()`: true, false, or null while pending). The first two apply to single-key mode only. Accessors `affirmatives()` / `cancelsOnOtherKey()` / `showsHint()` / `sendsResolvedCmd()`. A `with*()` setter on an answered prompt makes it pending again with no typed text. The prompt, word and typed keys are sanitized to one line | `ConfirmResolvedMsg` (via Cmd from the key that answers; none in silent-resolution mode) |
 | `Menu\Menu` | Keyboard menu over a tree of `Menu\MenuItem`s with cascades — a SugarCraft original (bubbles has no menu). `Menu::new($tree)` with `MenuItem::new($label, $id = null, $children = [])` entries (a non-`MenuItem` entry throws a `\TypeError`), `withItems()` (resets the cursor) / `withDropdown()`; `cursor()` (an immutable `Menu\MenuCursor` index path, no statics) / `depth()` / `isOpen()` / `level()` / `current()`. The default layout draws each open level as a column beside its parent row; `withDropdown()` draws the root as a one-line bar and the open cascade as a dropdown under its bar item. Labels are sanitized to one line. Row kinds: `MenuItem::separator()` (drawn as a rule) and `MenuItem::toggle($label, $id, $checked)` (drawn with a check column), plus `withEnabled(false)`; a separator or disabled row is never opened or chosen. Opt-in modes through `Menu::new($tree, $options)` / `withOptions()` with a `Menu\MenuOptions` (all off by default; see [Menu modes](#menu--opt-in-modes)) | `MenuSelectedMsg` (via Cmd from `Enter` on a leaf; carries the leaf id, label and index path, plus the root title and the toggled flag when those modes are on) |
-| `Paginator\Paginator` | Dot / arabic page indicator; nav gated on focus — `focus()` / `blur()` like the family; BLURRED by default (call `focus()` for key routing, as with Table/Tabs/Tree) | — |
+| `Paginator\Paginator` | Dot / arabic page indicator; nav gated on focus — `focus()` / `blur()` like the family; BLURRED by default (call `focus()` for key routing, as with Tabs/Tree) | — |
 | `Tree\Tree` | Interactive tree — cursor, expand/collapse, viewport scroll. Roots are `Tree\Node` values: `Node::branch($label, ...$children)` / `Node::leaf($label)`. Mind the raw constructor — its second parameter is `$value`, not children, so a 2-arg `new Node(...)` parks the child list in the value slot and renders flat; prefer the factories. Chrome glyphs and prefixes are immutable via `withStyle(...)`, checked at ingress; node labels are sanitised at RENDER (control characters stripped, `Sanitize::untrustedForMarkedFrames()` applied). | — |
-| `Table\Table` | Selectable data table with `Column` struct + nav + multi-column sort | — |
 | `Tabs\Tabs` | Tabbed panel — keyboard (`Tab`/`Shift+Tab`/`1-9`) + mouse navigation, wrap/clamp modes, scrollable overflow. Setter enforcement matches the vocabulary: `withActive()` throws `tabs.bad_index` out of range (an empty bar is a no-op) and `withWidth()` rejects negatives with `tabs.neg_width`; render-time clamping stays as a defensive belt, not a silent rewriter. Mouse *zones* are opt-in: labels are only advertised to `sugar-mouse` when you attach a supplied manager with `withZoneManager()` or a `Mark` with `withMark()` (passing `null` detaches either); until then, clicks find nothing. Zone ids are scoped per bar by `zoneKey`, so bars built with `new()` on one manager never answer each other's clicks. Bars that share a template share a key, so give each bar its own `withZoneKey()` (non-empty, unique per manager; an empty key throws). `withZoneKey()` also pins ids across frame rebuilds. A click on a zone activates that tab whether or not the bar is focused, and does not grant focus (keyboard input stays focus-gated). While focused, the active tab renders underlined; blurred it renders plain — the focus state is visible in the frame bytes, and forward selection scrolls the window by the minimum that reveals the new tab (no paging). Interactive bars: `Tabs::interactive($labels, $zones)` attaches a `Manager` or a manager-free sugar-mouse `Mark` in one call; `withBadge($i, '3')` draws a badge after a label (null removes it, `withBadgeStyle()` styles it); `withClosable()` draws a close affordance (`×`, `withCloseGlyph()` replaces it) whose click, or `ctrl+w` while focused, closes the tab and returns a `Cmd` carrying `TabClosedMsg` (index and label as they were); `closeTab($i)` and `moveTab($from, $to)` are the value verbs, and badges and the active tab follow their tab. Clicks route three ways, none focus-gated: `MsgZoneInBounds` through `update()` (Manager), `clickZone($id)` with the id a `Scanner` hit returns (Mark, ids `<zoneKey>tab-N` / `<zoneKey>close-N`), or `clickAt($col)` against `spans()`, the `TabSpan` list of each visible tab's bar-relative cells (`tabAt($col)` resolves one column). `withLabelPadding($left, $right)` sets the blank cells around each label (default 1 and 1; `withLabelPadding(0, 0)` draws bare labels, a negative value throws `tabs.neg_padding`), and spans, hit-tests and the scroll window measure the padded text. Chrome options, each defaulting to the frame above: `withDividerStyle($style)` draws the divider in its own style (null, the default, keeps the inactive style); `withScrollMarks($left, $right, $markStyle = null, $separatorAfterLeft = true, $separatorBeforeRight = true)` replaces the `…` marks drawn when tabs are scrolled off each side (the right one also ends a clipped line), styles them, with `$separatorAfterLeft = false` joins the first visible tab to the left mark without a divider, and with `$separatorBeforeRight = false` draws the right mark straight after the last visible tab (a clipped line then keeps no empty SGR pairs before it); a mark with no width throws `tabs.scroll_mark_empty`; `withScrollWindow(ScrollWindow::FirstKeepingActive)` scans from the first tab and shows the first run of tabs that keeps the active tab in view, instead of the default `ScrollWindow::Offset` sliding window | — |
 | `Input\TextEdit` | Inline single-line editor value object with an underline caret (no hardware cursor), grapheme-cluster caret, cell-budget windowing, digits-only mode — btop `Draw::TextEdit` | — |
 | `Menu\OptionRow` | Static renderer for btop's two-line options-menu row (bold centred name + `← value →` / `↵` line, live `TextEdit` while editing) | — |
@@ -82,7 +72,6 @@ The first-party widgets below decode these keys inside their own
 | Component | Keys |
 |---|---|
 | `Tabs` | `Tab`/`Shift+Tab` next/prev (wraps by default; `wrap:` construction flag switches to clamp), `1`–`9` direct jump to tab N, `ctrl+w` closes the active tab on a closable bar; only decoded while focused — the bindings are `TabsKeyMap` defaults and the map is replaceable |
-| `Table` | `↑`/`k`, `↓`/`j`, `Home`/`g`, `End`/`G`, `PageUp`/`PageDown` by `max(1, height)` rows — rows only, no vim letter bindings |
 | `Tree` | `↑`/`k`, `↓`/`j`, `Enter` toggles, `→`/`l` expands, `←`/`h` collapses, `g`/`G` jump, `Home`/`End` jump (same targets), `PageUp`/`PageDown` stride the visible height (whole list at height 0) |
 | `Disclosure` | `Enter`/`Space` toggles, `→`/`l` opens, `←`/`h` closes; only decoded while focused, key releases ignored |
 | `CollapsibleList` | `↑`/`k`, `↓`/`j` move the cursor (clamped, no wrap), `Home`/`g`, `End`/`G` jump, and the `Disclosure` keys act on the item under the cursor; only decoded while focused |
@@ -180,14 +169,13 @@ single detection point keeps every widget consistent.
 
 | Surface | Empty input renders |
 | --- | --- |
-| `Table::view()` | no columns → the empty string; columns present → header lines only, zero body rows |
 | `Tree::view()` | no roots (or all collapsed out of the window) → the empty string |
 | `Tabs::view()` | no labels → the empty string, or the `withPlaceholder($text)` text in the inactive style (clipped to the width) |
 | `Paginator::view()` | no pages (`perPage <= 0` or `totalItems <= 0`) → the empty string — a lone dot claiming a page that does not exist was the old bug |
 
 `Tabs` is the one surface with a placeholder hook: `withPlaceholder()`
 labels an empty bar, and its default (the empty string) keeps the blank
-frame. Table, Tree and Paginator do not signal emptiness — an invisible
+frame. Tree and Paginator do not signal emptiness — an invisible
 empty pane is the host's to detect and label (supply your own
 placeholder row in the data, or branch before calling `view()`).
 
@@ -199,9 +187,6 @@ surface below applies it next to its setter and is pinned by
 
 | Surface | `0` means |
 | --- | --- |
-| `Table::withSize()` width | auto — columns take their content width |
-| `Table::withSize()` height | unbounded — every row paints (`withPageSize()` still caps the window) |
-| `Table::withPageSize()` | pagination disabled — all rows are one page |
 | `Tree::withSize()` either axis | unbounded — all rows, no truncation |
 | `Tabs` `width:` / `withWidth()` | no clip — the full bar renders (`::new()` defaults to 0, like Table) |
 | `Rule::withLength()` | auto — `Rule::AUTO_LENGTH` (40) cells |
@@ -222,14 +207,14 @@ already carries the tick-arming capability, so nothing else needs to.
 | `AnimatedProgress` | `setPercent` / `incrPercent` / `decrPercent` / `jumpTo` / `with*` | `setPercentWithCmd` / `incrPercentWithCmd` / `decrPercentWithCmd`, `update()` |
 | `Timer` | `stop` / `reset` / `withInterval` | `start()` / `toggle()`, `update()` |
 | `Stopwatch` | `stop` / `reset` / `withInterval` | `start()` / `toggle()`, `update()` |
-| `Tabs` / `Table` / `Tree` | `focus` / `blur` / `with*` / cursor moves | `update()` |
+| `Tabs` / `Tree` | `focus` / `blur` / `with*` / cursor moves | `update()` |
 | `Paginator` | `with*` / `focus` / `blur` | `update()` (nav keys inert while blurred) |
 | `Help` | `with*` — not a `Model`; `update()`/`updateWithBinding()` are bespoke `self` verbs (rationale in its docblock) | — |
 | `HelpOverlay` | `withOpen` / `withHeight` / `scrollBy` / `scrollTo` / `with*` | `update()` |
 
 `AnimatedProgress` previously contradicted *itself* (`setPercent` array
 vs `jumpTo` self), and `focus()` wrapped an always-`null` command on
-Tabs/Table/Tree while `blur()` returned `self` — both are now resolved;
+Tabs/Tree while `blur()` returned `self` — both are now resolved;
 dropping the empty tuple from `focus()` carries zero lost capability
 (no in-repo consumer needed the null), and the old array flows migrate to
 the `*WithCmd` spellings. A static→animated drop-in that calls
@@ -318,185 +303,6 @@ echo $ti->view();
 // $ > Enter command… <   (the built-in '> ' prompt precedes the dim placeholder;
 //   once focused the placeholder is replaced by the reverse-video block cursor)
 ```
-
-## Table — multi-column sort
-
-```php
-use SugarCraft\Widgets\Table\{Table, SortDirection, SortState};
-
-// Primary sort by Name ascending
-$t = $table->withSort('Name');
-
-// Tiebreaker: Age descending
-$t = $table->thenSortBy('Age', SortDirection::Desc);
-
-// Reset to insertion order
-$t = $table->clearSort();
-
-// Inspect current sort criteria
-$state = $t->sortState(); // SortState
-foreach ($state->criteria as [$colIndex, $dir]) {
-    // $colIndex is an int, $dir is SortDirection::Asc or SortDirection::Desc
-}
-```
-
-### SortDirection enum
-
-| Case | Value | Description |
-|------|-------|-------------|
-| `SortDirection::Asc` | `'asc'` | Sort in ascending order |
-| `SortDirection::Desc` | `'desc'` | Sort in descending order |
-
-`SortDirection::toggle()` returns the opposite direction.
-`SortDirection::marker()` returns the header glyph (`↑` / `↓`).
-
-When a sort is active the header cell gains that marker (`Name ↑`), so
-the visible state matches `sortState()` — and when the selection cursor
-is on a row, `focused` state follows `focus()`/`blur()`.
-
-### SortState DTO
-
-Immutable list of sort criteria — each entry is a `(column index, direction)` pair. Applied in order: first entry is primary sort, second is tiebreaker, etc.
-
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `SortState::empty()` | `SortState` | Factory for no criteria |
-| `SortState::withCriterion(int $col, SortDirection $dir)` | `SortState` | Append a criterion |
-| `SortState::isEmpty()` | `bool` | True when no criteria are set |
-| `SortState::$criteria` | `list<array{0:int,1:SortDirection}>` | Raw criteria list |
-
-### Table sort builders
-
-| Method | Description |
-|--------|-------------|
-| `withSort(string $column, SortDirection $dir = SortDirection::Asc)` | Set primary sort — clears any prior sort chain |
-| `thenSortBy(string $column, SortDirection $dir = SortDirection::Asc)` | Add a secondary (or further) tiebreaker criterion |
-| `clearSort()` | Remove all sort criteria, restoring insertion order |
-| `sortState(): SortState` | Return the current sort criteria (readonly accessor) |
-
-Sorting throws `\InvalidArgumentException` when a column name is not
-found; the message comes from the `table.sort_unknown_column` locale key
-(English: `sort column not found: {column}`). See Localization below.
-
-## Table — filtering
-
-```php
-use SugarCraft\Widgets\Table\Table;
-
-// Enable the filter feature (opt-in)
-$t = $table->withFilterable(true);
-
-// Set a query string — default: case-insensitive substring match across every cell of every row
-$t = $table->withFilter('foo');
-
-// Custom filter: receives a row (list<string>), returns true to keep
-$t = $table->withFilterPredicate(fn(array $row): bool =>
-    str_contains(strtolower(implode("\t", $row)), 'foo')
-);
-
-// Inspect current filter state
-$isFilterable = $t->filterable();   // bool
-$query        = $t->filter();        // string
-$predicate    = $t->filterPredicate(); // ?Closure(list<string>): bool
-```
-
-When `withFilterPredicate()` is set, it overrides the default substring-match behaviour. Pass `null` to restore the default.
-
-### Table filter builders
-
-| Method | Description |
-|--------|-------------|
-| `withFilterable(bool $filterable)` | Enable or disable the filter feature |
-| `withFilter(string $query)` | Set the filter query string (non-empty enables filtering) |
-| `withFilterPredicate(?Closure(list<string>): bool $predicate)` | Custom filter callable — `null` restores the default |
-| `filterable(): bool` | Return whether filtering is enabled |
-| `filter(): string` | Return the current filter query string |
-| `filterPredicate(): ?Closure` | Return the current custom predicate |
-
-The default filter applies case-insensitive substring matching across every cell of every row (there is no column-visibility filtering — every cell participates).
-
-## Table — pagination
-
-```php
-use SugarCraft\Widgets\Table\Table;
-
-// Enable pagination: 10 rows per page
-$t = $table->withPageSize(10);
-
-// Navigate pages
-$t = $t->withPage(1);   // zero-based — go to page 1 (second page)
-$t = $t->nextPage();
-$t = $t->prevPage();
-$t = $t->pageFirst();
-$t = $t->pageLast();
-
-// Inspect pagination state
-$pageSize   = $t->pageSize();      // int — rows per page (0 = pagination disabled)
-$current   = $t->currentPage();   // int — zero-based current page
-$totalPages = $t->paginator()->totalPages();  // int — 1 when pagination is disabled and at least one row exists (empty table → 0)
-
-// Wire a Paginator to the table for UI rendering
-$paginator = $t->paginator();    // Paginator instance
-```
-
-### Table pagination builders
-
-| Method | Description |
-|--------|-------------|
-| `withPageSize(int $size)` | Set rows per page — `0` disables pagination; `≥1` enables it |
-| `withPage(int $page)` | Navigate to a zero-based page (clamps to valid range) |
-| `nextPage()` | Advance one page |
-| `prevPage()` | Retreat one page |
-| `pageFirst()` | Jump to the first page |
-| `pageLast()` | Jump to the last page |
-| `pageSize(): int` | Return rows per page (`0` = pagination off) |
-| `currentPage(): int` | Return the current zero-based page |
-| `paginator()->totalPages(): int` | Return the total page count (`1` when pagination is disabled and the table has at least one row; an empty table reports `0`) |
-| `paginator(): Paginator` | Return a `Paginator` instance wired to the table's current page state |
-
-Pagination works with sort and filter, but nothing "re-clamps to the page head". `withFilter()`, `withFilterPredicate()` and `withPageSize()` reclamp through `moveCursor()`, which preserves the cursor's row index (only bounding it to the surviving rows) and re-derives the page as `intdiv(cursor, pageSize)` — the visible page follows the cursor. Sorting (`withSort()`, `thenSortBy()`, `clearSort()`) never moves the cursor and never reclamps: the cursor keeps pointing at the same row index under the new ordering, and its page is recomputed from there.
-
-## Table — per-cell styles (`styleFunc`)
-
-`Table::styleFunc(?Closure $fn)` installs a per-cell composer,
-`fn(int $row, int $col): Style` (row `-1` is the header). Each returned
-style is merged *under* the row's own style via `Style::inherit()` — the
-selection inversion (and the header underline) therefore always survives
-the cell paint. Each cell still ends with its own `ESC[0m` terminator,
-and that reset only closes the cell's own attributes: it cannot clobber
-the row wrapper, so even an aggressive `styleFunc` output leaves a
-focused table rendering differently from an unfocused one.
-
-```php
-use SugarCraft\Widgets\Table\Table;
-use SugarCraft\Style\Style;
-use SugarCraft\Core\Util\Color;
-
-$table = Table::new(['Name', 'Status'], $rows)
-    ->styleFunc(static function (int $row, int $col) use ($rows): Style {
-        if ($col === 1 && $row >= 0 && $rows[$row][1] === 'FAIL') {
-            return Style::new()->foreground(Color::hex('#ff5555'));
-        }
-        return Style::new();
-    });
-
-[$focused, ] = $table->focus();   // red FAIL cells now ride UNDER the reverse cursor
-```
-
-The composer returns *style* only — colours and attributes, never cell
-text. A fixed TrueColor hex renders as authored on TrueColor hosts; to
-degrade gracefully on palettes that cannot carry it, follow the
-`Progress` precedent (detection itself is `Probe::colorProfile()` — see
-*Colour on constrained terminals* above): accept a
-`SugarCraft\Core\Util\ColorProfile`
-(Progress takes one as its constructor default `ColorProfile::TrueColor`
-and offers `withColorProfile()`) and choose the shades from the detected
-profile inside your closure.
-
-`getStyleFunc(): ?Closure` reads the seam back for host-side
-re-composition. Partial `Table\Styles` objects no longer delete the
-cursor either — unset slots fall back to the same defaults the
-no-styles path renders (header underline, selected reverse).
 
 ## Menu — opt-in modes
 
@@ -739,10 +545,6 @@ plain scripts that render and exit.
 ### Stopwatch
 
 ![stopwatch](.vhs/stopwatch.gif)
-
-### Table
-
-![table](.vhs/table.gif)
 
 ### Tabs
 

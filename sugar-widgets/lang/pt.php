@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'A largura da coluna tem de ser >= 0',
     'tabs.bad_index'              => 'índice de aba fora do intervalo',
     'tabs.neg_width'              => 'a largura das abas deve ser >= 0',
     'tabs.neg_padding'            => 'o preenchimento do rótulo da aba deve ser >= 0',
     'tabs.zone_key_empty'         => 'a chave de zona do separador não pode estar vazia',
     'tabs.close_glyph_empty'      => 'o símbolo de fechar separador não pode estar vazio',
     'tabs.scroll_mark_empty'      => 'a marca de deslocamento do separador não deve estar vazia',
-    'table.dim_nonneg'            => 'a largura/altura da tabela tem de ser >= 0',
-    'table.page_size_nonneg'      => 'o tamanho da página deve ser >= 0',
-    'table.set_columns_type'      => 'as colunas devem ser instâncias de coluna',
-    'table.sort_unknown_column'   => 'coluna de ordenação não encontrada: {column}',
     'progress.width_nonneg'       => 'a largura do progresso tem de ser >= 0',
     'tree.dim_nonneg'             => 'a largura/altura da árvore tem de ser >= 0',
     'help.width_nonneg'           => 'a largura da ajuda tem de ser >= 0',

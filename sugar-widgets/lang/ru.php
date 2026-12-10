@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'Ширина столбца должна быть >= 0',
     'tabs.bad_index'              => 'индекс вкладки вне диапазона',
     'tabs.neg_width'              => 'ширина вкладок должна быть >= 0',
     'tabs.neg_padding'            => 'отступ метки вкладки должен быть >= 0',
     'tabs.zone_key_empty'         => 'ключ зоны вкладки не должен быть пустым',
     'tabs.close_glyph_empty'      => 'символ закрытия вкладки не должен быть пустым',
     'tabs.scroll_mark_empty'      => 'метка прокрутки вкладки не должна быть пустой',
-    'table.dim_nonneg'            => 'ширина/высота таблицы должна быть >= 0',
-    'table.page_size_nonneg'      => 'размер страницы должен быть >= 0',
-    'table.set_columns_type'      => 'столбцы должны быть экземплярами столбца',
-    'table.sort_unknown_column'   => 'столбец сортировки не найден: {column}',
     'progress.width_nonneg'       => 'ширина прогресса должна быть >= 0',
     'tree.dim_nonneg'             => 'ширина/высота дерева должна быть >= 0',
     'help.width_nonneg'           => 'ширина справки должна быть >= 0',

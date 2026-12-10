@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'Sütun genişliği >= 0 olmalıdır',
     'tabs.bad_index'              => 'sekme indeksi aralık dışında',
     'tabs.neg_width'              => 'sekme genişliği >= 0 olmalıdır',
     'tabs.neg_padding'            => 'sekme etiketi dolgusu >= 0 olmalıdır',
     'tabs.zone_key_empty'         => 'sekme bölgesi anahtarı boş olamaz',
     'tabs.close_glyph_empty'      => 'sekme kapatma simgesi boş olamaz',
     'tabs.scroll_mark_empty'      => 'sekme kaydırma işareti boş olmamalıdır',
-    'table.dim_nonneg'            => 'tablo genişlik/yüksekliği >= 0 olmalıdır',
-    'table.page_size_nonneg'      => 'sayfa boyutu >= 0 olmalıdır',
-    'table.set_columns_type'      => 'sütunlar birer sütun örneği olmalı',
-    'table.sort_unknown_column'   => 'sıralama sütunu bulunamadı: {column}',
     'progress.width_nonneg'       => 'ilerleme genişliği >= 0 olmalıdır',
     'tree.dim_nonneg'             => 'ağaç genişlik/yüksekliği >= 0 olmalıdır',
     'help.width_nonneg'           => 'yardım genişliği >= 0 olmalıdır',

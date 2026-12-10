@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => '열 너비는 >= 0이어야 합니다',
     'tabs.bad_index'              => '탭 인덱스가 범위 밖입니다',
     'tabs.neg_width'              => '탭 너비는 >= 0 이어야 합니다',
     'tabs.neg_padding'            => '탭 레이블 여백은 >= 0 이어야 합니다',
     'tabs.zone_key_empty'         => '탭 영역 키는 비워 둘 수 없습니다',
     'tabs.close_glyph_empty'      => '탭 닫기 기호는 비워 둘 수 없습니다',
     'tabs.scroll_mark_empty'      => '탭 스크롤 표시는 비어 있으면 안 됩니다',
-    'table.dim_nonneg'            => '테이블 너비/높이는 >= 0이어야 합니다',
-    'table.page_size_nonneg'      => '페이지 크기는 >= 0 이어야 합니다',
-    'table.set_columns_type'      => '열은 열 인스턴스여야 합니다',
-    'table.sort_unknown_column'   => '정렬 열을 찾을 수 없습니다: {column}',
     'progress.width_nonneg'       => '진행률 너비는 >= 0이어야 합니다',
     'tree.dim_nonneg'             => '트리 너비/높이는 >= 0이어야 합니다',
     'help.width_nonneg'           => '도움말 너비는 >= 0이어야 합니다',

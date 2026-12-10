@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'La largeur de colonne doit être >= 0',
     'tabs.bad_index'              => 'index d\'onglet hors plage',
     'tabs.neg_width'              => 'la largeur des onglets doit être >= 0',
     'tabs.neg_padding'            => 'la marge de l\'étiquette d\'onglet doit être >= 0',
     'tabs.zone_key_empty'         => 'la clé de zone d\'onglet ne doit pas être vide',
     'tabs.close_glyph_empty'      => 'le symbole de fermeture d\'onglet ne doit pas être vide',
     'tabs.scroll_mark_empty'      => 'la marque de défilement d\'onglet ne doit pas être vide',
-    'table.dim_nonneg'            => 'la largeur/hauteur du tableau doit être >= 0',
-    'table.page_size_nonneg'      => 'la taille de page doit être >= 0',
-    'table.set_columns_type'      => 'les colonnes doivent être des instances de colonne',
-    'table.sort_unknown_column'   => 'colonne de tri introuvable : {column}',
     'progress.width_nonneg'       => 'la largeur de la progression doit être >= 0',
     'tree.dim_nonneg'             => 'la largeur/hauteur de l\'arbre doit être >= 0',
     'help.width_nonneg'           => 'la largeur de l\'aide doit être >= 0',

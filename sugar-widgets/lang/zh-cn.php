@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => '列宽必须 >= 0',
     'tabs.bad_index'              => '标签索引超出范围',
     'tabs.neg_width'              => '标签宽度必须 >= 0',
     'tabs.neg_padding'            => '标签文字内边距必须 >= 0',
     'tabs.zone_key_empty'         => '标签页区域键不能为空',
     'tabs.close_glyph_empty'      => '标签页关闭符号不能为空',
     'tabs.scroll_mark_empty'      => '标签滚动标记不能为空',
-    'table.dim_nonneg'            => '表格宽/高必须 >= 0',
-    'table.page_size_nonneg'      => '页面大小必须 >= 0',
-    'table.set_columns_type'      => '列必须是列实例',
-    'table.sort_unknown_column'   => '找不到排序列: {column}',
     'progress.width_nonneg'       => '进度条宽度必须 >= 0',
     'tree.dim_nonneg'             => '树宽/高必须 >= 0',
     'help.width_nonneg'           => '帮助宽度必须 >= 0',

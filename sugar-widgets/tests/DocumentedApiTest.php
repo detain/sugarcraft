@@ -32,10 +32,7 @@ final class DocumentedApiTest extends TestCase
         'Paginator'    => \SugarCraft\Widgets\Paginator\Paginator::class,
         'Progress'     => \SugarCraft\Widgets\Progress\Progress::class,
         'Rule'         => \SugarCraft\Widgets\Rule\Rule::class,
-        'SortDirection' => \SugarCraft\Widgets\Table\SortDirection::class,
-        'SortState'    => \SugarCraft\Widgets\Table\SortState::class,
         'Stopwatch'    => \SugarCraft\Widgets\Stopwatch\Stopwatch::class,
-        'Table'        => \SugarCraft\Widgets\Table\Table::class,
         'Tabs'         => \SugarCraft\Widgets\Tabs\Tabs::class,
         'TextEdit'     => \SugarCraft\Widgets\Input\TextEdit::class,
         'Timer'        => \SugarCraft\Widgets\Timer\Timer::class,
@@ -190,10 +187,6 @@ final class DocumentedApiTest extends TestCase
         self::assertTrue(method_exists(\SugarCraft\Widgets\Paginator\Paginator::class, 'withTotalPages'));
         self::assertTrue(method_exists(\SugarCraft\Widgets\Tabs\Tabs::class, 'withZoneManager'));
         self::assertTrue(method_exists(\SugarCraft\Widgets\Menu\OptionRow::class, 'renderRow'));
-        self::assertTrue(method_exists(\SugarCraft\Widgets\Table\Table::class, 'styleFunc'));
-        self::assertTrue(method_exists(\SugarCraft\Widgets\Table\Table::class, 'getStyleFunc'));
-        self::assertTrue(method_exists(\SugarCraft\Widgets\Table\SortDirection::class, 'toggle'));
-        self::assertTrue(method_exists(\SugarCraft\Widgets\Table\SortDirection::class, 'marker'));
     }
 
     public function testTickMessagesCarryTheDocumentedEpochSlot(): void

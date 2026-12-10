@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => '列幅は >= 0 である必要があります',
     'tabs.bad_index'              => 'タブインデックスが範囲外です',
     'tabs.neg_width'              => 'タブの幅は >= 0 である必要があります',
     'tabs.neg_padding'            => 'タブラベルの余白は >= 0 である必要があります',
     'tabs.zone_key_empty'         => 'タブのゾーンキーは空にできません',
     'tabs.close_glyph_empty'      => 'タブの閉じる記号は空にできません',
     'tabs.scroll_mark_empty'      => 'タブのスクロールマークは空にできません',
-    'table.dim_nonneg'            => 'テーブルの幅/高さは >= 0 である必要があります',
-    'table.page_size_nonneg'      => 'ページサイズは >= 0 である必要があります',
-    'table.set_columns_type'      => '列は列インスタンスである必要があります',
-    'table.sort_unknown_column'   => 'ソート列が見つかりません: {column}',
     'progress.width_nonneg'       => 'プログレスの幅は >= 0 である必要があります',
     'tree.dim_nonneg'             => 'ツリーの幅/高さは >= 0 である必要があります',
     'help.width_nonneg'           => 'ヘルプの幅は >= 0 である必要があります',

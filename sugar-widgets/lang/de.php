@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'Spaltenbreite muss >= 0 sein',
     'tabs.bad_index'              => 'Tabellenindex außerhalb des Bereichs',
     'tabs.neg_width'              => 'Tabs-Breite muss >= 0 sein',
     'tabs.neg_padding'            => 'Innenabstand der Tab-Beschriftung muss >= 0 sein',
     'tabs.zone_key_empty'         => 'Zonenschlüssel des Tabs darf nicht leer sein',
     'tabs.close_glyph_empty'      => 'Schließen-Symbol des Tabs darf nicht leer sein',
     'tabs.scroll_mark_empty'      => 'Scroll-Markierung des Tabs darf nicht leer sein',
-    'table.dim_nonneg'            => 'Tabellen-Breite/-Höhe muss >= 0 sein',
-    'table.page_size_nonneg'      => 'Seitengröße muss >= 0 sein',
-    'table.set_columns_type'      => 'Spalten müssen Spalten-Instanzen sein',
-    'table.sort_unknown_column'   => 'Sortierspalte nicht gefunden: {column}',
     'progress.width_nonneg'       => 'Fortschrittsbreite muss >= 0 sein',
     'tree.dim_nonneg'             => 'Tree-Breite/-Höhe muss >= 0 sein',
     'help.width_nonneg'           => 'Hilfebreite muss >= 0 sein',

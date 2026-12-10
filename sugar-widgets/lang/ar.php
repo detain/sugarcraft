@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'عرض العمود يجب أن يكون >= 0',
     'tabs.bad_index'              => 'مؤشر علامة التبويب خارج النطاق',
     'tabs.neg_width'              => 'عرض علامات التبويب يجب أن يكون >= 0',
     'tabs.neg_padding'            => 'حشوة تسمية علامة التبويب يجب أن تكون >= 0',
     'tabs.zone_key_empty'         => 'يجب ألا يكون مفتاح منطقة التبويب فارغًا',
     'tabs.close_glyph_empty'      => 'يجب ألا يكون رمز إغلاق التبويب فارغًا',
     'tabs.scroll_mark_empty'      => 'علامة تمرير علامة التبويب يجب ألا تكون فارغة',
-    'table.dim_nonneg'            => 'عرض/ارتفاع الجدول يجب أن يكون >= 0',
-    'table.page_size_nonneg'      => 'حجم الصفحة يجب أن يكون >= 0',
-    'table.set_columns_type'      => 'يجب أن تكون القيم مثيلات أعمدة',
-    'table.sort_unknown_column'   => 'عمود الترتيب غير موجود: {column}',
     'progress.width_nonneg'       => 'عرض التقدم يجب أن يكون >= 0',
     'tree.dim_nonneg'             => 'عرض/ارتفاع الشجرة يجب أن يكون >= 0',
     'help.width_nonneg'           => 'عرض المساعدة يجب أن يكون >= 0',

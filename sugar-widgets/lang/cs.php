@@ -9,17 +9,12 @@
 declare(strict_types=1);
 
 return [
-    'column.width_nonneg'         => 'Šířka sloupce musí být >= 0',
     'tabs.bad_index'              => 'index karty mimo rozsah',
     'tabs.neg_width'              => 'šířka karet musí být >= 0',
     'tabs.neg_padding'            => 'odsazení popisku karty musí být >= 0',
     'tabs.zone_key_empty'         => 'klíč zóny záložky nesmí být prázdný',
     'tabs.close_glyph_empty'      => 'symbol zavření záložky nesmí být prázdný',
     'tabs.scroll_mark_empty'      => 'značka posunu karty nesmí být prázdná',
-    'table.dim_nonneg'            => 'šířka/výška tabulky musí být >= 0',
-    'table.page_size_nonneg'      => 'velikost strany musí být >= 0',
-    'table.set_columns_type'      => 'sloupce musí být instance sloupce',
-    'table.sort_unknown_column'   => 'sloupec řazení nenalezen: {column}',
     'progress.width_nonneg'       => 'šířka pokroku musí být >= 0',
     'tree.dim_nonneg'             => 'šířka/výška stromu musí být >= 0',
     'help.width_nonneg'           => 'šířka nápovědy musí být >= 0',
