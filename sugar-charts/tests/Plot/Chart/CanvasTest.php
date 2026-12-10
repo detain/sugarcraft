@@ -104,7 +104,7 @@ final class CanvasTest extends TestCase
         $canvas = Canvas::new(10, 10)
             ->setPixel(5, 5, 'X');
 
-        $this->assertSame('X', $canvas->getPixel(5, 5));
+        $this->assertSame('X', $canvas->pixel(5, 5));
     }
 
     public function testSetPixelOutOfBoundsNoOp(): void
@@ -113,17 +113,17 @@ final class CanvasTest extends TestCase
         $changed = $canvas->setPixel(15, 15, 'X');
 
         // Should return same instance (no-op)
-        $this->assertNull($changed->getPixel(15, 15));
+        $this->assertNull($changed->pixel(15, 15));
     }
 
     public function testGetPixelOutOfBoundsReturnsNull(): void
     {
         $canvas = Canvas::new(10, 10);
 
-        $this->assertNull($canvas->getPixel(-1, 0));
-        $this->assertNull($canvas->getPixel(0, -1));
-        $this->assertNull($canvas->getPixel(10, 5));
-        $this->assertNull($canvas->getPixel(5, 10));
+        $this->assertNull($canvas->pixel(-1, 0));
+        $this->assertNull($canvas->pixel(0, -1));
+        $this->assertNull($canvas->pixel(10, 5));
+        $this->assertNull($canvas->pixel(5, 10));
     }
 
     public function testSetPixelWithColor(): void
@@ -131,7 +131,7 @@ final class CanvasTest extends TestCase
         $canvas = Canvas::new(10, 10)
             ->setPixel(5, 5, 'X', Color::hex('#FF0000'), Color::hex('#0000FF'));
 
-        $this->assertSame('X', $canvas->getPixel(5, 5));
+        $this->assertSame('X', $canvas->pixel(5, 5));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -145,7 +145,7 @@ final class CanvasTest extends TestCase
 
         // All pixels along the line should be set
         for ($x = 2; $x <= 7; $x++) {
-            $this->assertSame('█', $canvas->getPixel($x, 5));
+            $this->assertSame('█', $canvas->pixel($x, 5));
         }
     }
 
@@ -155,7 +155,7 @@ final class CanvasTest extends TestCase
             ->drawLine(7, 5, 2, '█');
 
         for ($x = 2; $x <= 7; $x++) {
-            $this->assertSame('█', $canvas->getPixel($x, 5));
+            $this->assertSame('█', $canvas->pixel($x, 5));
         }
     }
 
@@ -165,7 +165,7 @@ final class CanvasTest extends TestCase
             ->drawVLine(5, 2, 7, '█');
 
         for ($y = 2; $y <= 7; $y++) {
-            $this->assertSame('█', $canvas->getPixel(5, $y));
+            $this->assertSame('█', $canvas->pixel(5, $y));
         }
     }
 
@@ -180,18 +180,18 @@ final class CanvasTest extends TestCase
 
         // Top and bottom edges
         for ($x = 5; $x < 13; $x++) {
-            $this->assertSame('█', $canvas->getPixel($x, 3));
-            $this->assertSame('█', $canvas->getPixel($x, 6));
+            $this->assertSame('█', $canvas->pixel($x, 3));
+            $this->assertSame('█', $canvas->pixel($x, 6));
         }
 
         // Left and right edges
         for ($y = 3; $y <= 6; $y++) {
-            $this->assertSame('█', $canvas->getPixel(5, $y));
-            $this->assertSame('█', $canvas->getPixel(12, $y));
+            $this->assertSame('█', $canvas->pixel(5, $y));
+            $this->assertSame('█', $canvas->pixel(12, $y));
         }
 
         // Center should be empty
-        $this->assertNull($canvas->getPixel(8, 4));
+        $this->assertNull($canvas->pixel(8, 4));
     }
 
     public function testFillRect(): void
@@ -202,7 +202,7 @@ final class CanvasTest extends TestCase
         // Fill area should be filled
         for ($x = 5; $x < 9; $x++) {
             for ($y = 3; $y < 6; $y++) {
-                $this->assertSame('█', $canvas->getPixel($x, $y));
+                $this->assertSame('█', $canvas->pixel($x, $y));
             }
         }
     }
@@ -217,10 +217,10 @@ final class CanvasTest extends TestCase
             ->drawCircle(10, 10, 5, '█');
 
         // Outline-only circle: cardinal points are set, center is not
-        $this->assertSame('█', $canvas->getPixel(10, 5));
-        $this->assertSame('█', $canvas->getPixel(10, 15));
-        $this->assertSame('█', $canvas->getPixel(5, 10));
-        $this->assertSame('█', $canvas->getPixel(15, 10));
+        $this->assertSame('█', $canvas->pixel(10, 5));
+        $this->assertSame('█', $canvas->pixel(10, 15));
+        $this->assertSame('█', $canvas->pixel(5, 10));
+        $this->assertSame('█', $canvas->pixel(15, 10));
     }
 
     public function testDrawCircleZeroRadiusNoOp(): void
@@ -237,11 +237,11 @@ final class CanvasTest extends TestCase
             ->fillCircle(10, 10, 3, '█');
 
         // Center should be filled
-        $this->assertSame('█', $canvas->getPixel(10, 10));
-        $this->assertSame('█', $canvas->getPixel(9, 10));
-        $this->assertSame('█', $canvas->getPixel(11, 10));
-        $this->assertSame('█', $canvas->getPixel(10, 9));
-        $this->assertSame('█', $canvas->getPixel(10, 11));
+        $this->assertSame('█', $canvas->pixel(10, 10));
+        $this->assertSame('█', $canvas->pixel(9, 10));
+        $this->assertSame('█', $canvas->pixel(11, 10));
+        $this->assertSame('█', $canvas->pixel(10, 9));
+        $this->assertSame('█', $canvas->pixel(10, 11));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -253,11 +253,11 @@ final class CanvasTest extends TestCase
         $canvas = Canvas::new(20, 5)
             ->drawText(5, 2, 'Hello');
 
-        $this->assertSame('H', $canvas->getPixel(5, 2));
-        $this->assertSame('e', $canvas->getPixel(6, 2));
-        $this->assertSame('l', $canvas->getPixel(7, 2));
-        $this->assertSame('l', $canvas->getPixel(8, 2));
-        $this->assertSame('o', $canvas->getPixel(9, 2));
+        $this->assertSame('H', $canvas->pixel(5, 2));
+        $this->assertSame('e', $canvas->pixel(6, 2));
+        $this->assertSame('l', $canvas->pixel(7, 2));
+        $this->assertSame('l', $canvas->pixel(8, 2));
+        $this->assertSame('o', $canvas->pixel(9, 2));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -279,7 +279,7 @@ final class CanvasTest extends TestCase
             ->setPixel(5, 5, 'X')
             ->clear();
 
-        $this->assertNull($canvas->getPixel(5, 5));
+        $this->assertNull($canvas->pixel(5, 5));
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -221,15 +221,6 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::dataDimensions()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getDataDimensions(): array { return $this->dataDimensions(); }
-
-    /**
      * Get the minimum value in the data.
      */
     public function minValue(): float
@@ -244,15 +235,6 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::minValue()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getMinValue(): float { return $this->minValue(); }
-
-    /**
      * Get the maximum value in the data.
      */
     public function maxValue(): float
@@ -265,15 +247,6 @@ final class Heatmap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
         return $max === PHP_FLOAT_MIN ? 0.0 : $max;
     }
-
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::maxValue()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getMaxValue(): float { return $this->maxValue(); }
 
     // ─── Withers ──────────────────────────────────────────────────
 

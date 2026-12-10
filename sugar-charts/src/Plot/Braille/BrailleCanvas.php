@@ -271,15 +271,6 @@ final class BrailleCanvas implements SizedItem
     }
 
     /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::cell()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getCell(int $cellX, int $cellY): int { return $this->cell($cellX, $cellY); }
-
-    /**
      * Iterate over all cells that have dots set.
      *
      * Yields arrays of [cellX, cellY, bits, ?Color] for each cell
@@ -389,12 +380,4 @@ final class BrailleCanvas implements SizedItem
         return [$this->pixelWidth, $this->pixelHeight];
     }
 
-    /**
-     * BC forwarder for the pre-rename accessor name.
-     *
-     * @deprecated The `get`-prefixed form breaks the house bare-accessor
-     *     convention; kept only as a BC forwarder. Use
-     *     {@see self::pixelSize()} instead. REMOVED-IN: 2.0.0.
-     */
-    public function getPixelSize(): array { return $this->pixelSize(); }
 }

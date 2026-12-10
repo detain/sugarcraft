@@ -14,6 +14,11 @@ use SugarCraft\Charts\LineChart\LineChart;
 use SugarCraft\Charts\LineChart\TimeSeries;
 use SugarCraft\Charts\MarkLine;
 use SugarCraft\Charts\OHLC\OHLCChart;
+use SugarCraft\Charts\Plot\Braille\BrailleCanvas;
+use SugarCraft\Charts\Plot\Canvas\Canvas as PlotCanvas;
+use SugarCraft\Charts\Plot\Chart\Heatmap as PlotHeatmap;
+use SugarCraft\Charts\Plot\Chart\OHLCPoint;
+use SugarCraft\Charts\Plot\Chart\PartitionSegment;
 use SugarCraft\Charts\Plot\Foundation\Buffer;
 use SugarCraft\Charts\Plot\Foundation\Theme;
 use SugarCraft\Charts\Scatter\Scatter;
@@ -66,6 +71,20 @@ final class GetAliasWindowTest extends TestCase
             // dash alias-export shims now expose exactly this canonical surface.
             [Buffer::class, 'getCell'],
             [Theme::class, 'getName'],
+            // P3-11c-dash (2026-12-09): the final ten non-Foundation Plot get*
+            // forwarders retired as the dash Plot shims class_alias onto these
+            // canonical classes — the dash accessor-deprecation roster asserts
+            // them absent through the aliases, so they must stay gone.
+            [BrailleCanvas::class, 'getCell'],
+            [BrailleCanvas::class, 'getPixelSize'],
+            [PlotCanvas::class, 'getPixel'],
+            [OHLCPoint::class, 'getRange'],
+            [OHLCPoint::class, 'getBodySize'],
+            [PlotHeatmap::class, 'getDataDimensions'],
+            [PlotHeatmap::class, 'getMinValue'],
+            [PlotHeatmap::class, 'getMaxValue'],
+            [PartitionSegment::class, 'getTotalValue'],
+            [PartitionSegment::class, 'getDepth'],
         ];
     }
 

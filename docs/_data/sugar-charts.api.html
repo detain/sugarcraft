@@ -779,13 +779,11 @@
 <tr><td><code>setLine(int $x1, int $y1, int $x2, int $y2, ?\SugarCraft\Core\Util\Color $color = null): self</code></td><td>Draw a line from (x1,y1) to (x2,y2) using Bresenham&#039;s algorithm.</td></tr>
 <tr><td><code>clear(): self</code></td><td>Clear all dots from the canvas.</td></tr>
 <tr><td><code>cell(int $cellX, int $cellY): int</code></td><td>Get accumulated bits for a cell.</td></tr>
-<tr><td><code>getCell(int $cellX, int $cellY): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>cells(): \Generator</code></td><td>Iterate over all cells that have dots set.</td></tr>
 <tr><td><code>render(?ColorProfile $profile = null): string</code></td><td>Render the canvas as a string of braille characters.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Resize the canvas. UNIT CONTRACT (finding sugar-dashboard-186): the dimensions are PIXELS - Braille cells are 2 wide by 4 tall, so feeding innerSize() (which answers in CELLS) back in here grows the canvas 2x/4x per lap. The round-trip bridge is pixelSize().</td></tr>
 <tr><td><code>innerSize(): array</code></td><td></td></tr>
 <tr><td><code>pixelSize(): array</code></td><td></td></tr>
-<tr><td><code>getPixelSize(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-charts-plot-braille-braillematrix"><code>BrailleMatrix</code> <small>final class</small></h4>
@@ -851,7 +849,6 @@
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Set the allocated dimensions for this canvas.</td></tr>
 <tr><td><code>setPixel(int $x, int $y, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Set a single pixel.</td></tr>
 <tr><td><code>pixel(int $x, int $y): ?string</code></td><td>Get a pixel character at the given coordinates.</td></tr>
-<tr><td><code>getPixel(int $x, int $y): ?string</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>drawLine(int $x1, int $y, int $x2, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a horizontal line.</td></tr>
 <tr><td><code>drawVLine(int $x, int $y1, int $y2, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a vertical line.</td></tr>
 <tr><td><code>drawRect(int $x, int $y, int $w, int $h, string $char = &#039;█&#039;, ?Color $fg = null, ?Color $bg = null): self</code></td><td>Draw a rectangle outline.</td></tr>
@@ -1281,11 +1278,8 @@
 <tr><td><code>render(): string</code></td><td>Render the heat map.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this heat map.</td></tr>
 <tr><td><code>dataDimensions(): array</code></td><td>Get the dimensions of the data grid.</td></tr>
-<tr><td><code>getDataDimensions(): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>minValue(): float</code></td><td>Get the minimum value in the data.</td></tr>
-<tr><td><code>getMinValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>maxValue(): float</code></td><td>Get the maximum value in the data.</td></tr>
-<tr><td><code>getMaxValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>withLegend(bool $show): self</code></td><td>Show or hide the legend.</td></tr>
 <tr><td><code>withValues(bool $show): self</code></td><td>Show or hide cell values.</td></tr>
 <tr><td><code>withLowColor(?Color $color): self</code></td><td>Set the low (cold) color.</td></tr>
@@ -1363,9 +1357,7 @@
 <tr><td><code>static bearish(string $label, float $open, float $high, float $low, float $close): self</code></td><td></td></tr>
 <tr><td><code>isBullish(): bool</code></td><td></td></tr>
 <tr><td><code>range(): float</code></td><td></td></tr>
-<tr><td><code>getRange(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>bodySize(): float</code></td><td></td></tr>
-<tr><td><code>getBodySize(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-charts-plot-chart-partition"><code>Partition</code> <small>final class</small></h4>
@@ -1397,9 +1389,7 @@
 <tr><td><code>withChildren(array $children): self</code></td><td></td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td></td></tr>
 <tr><td><code>totalValue(): float</code></td><td></td></tr>
-<tr><td><code>getTotalValue(): float</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>depth(): int</code></td><td></td></tr>
-<tr><td><code>getDepth(): int</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-charts-plot-chart-priceaxisprojection"><code>PriceAxisProjection</code> <small>trait</small></h4>

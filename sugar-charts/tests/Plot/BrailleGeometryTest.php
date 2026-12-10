@@ -31,7 +31,7 @@ final class BrailleGeometryTest extends TestCase
         $canvas = $canvas->setLine(0, 0, 9, 3); // diagonal from top-left to bottom-right
 
         // At minimum, the cell at (0,0) should have bits set
-        $cellBits = $canvas->getCell(0, 0);
+        $cellBits = $canvas->cell(0, 0);
         $this->assertNotSame(0, $cellBits, 'Top-left cell should have bits set for diagonal');
 
         // Render should produce non-empty output with braille characters
@@ -49,13 +49,13 @@ final class BrailleGeometryTest extends TestCase
         $canvas = $canvas->setLine(0, 0, 79, 0);
 
         // First cell should have bits set (top row dots)
-        $cellBits = $canvas->getCell(0, 0);
+        $cellBits = $canvas->cell(0, 0);
         $this->assertNotSame(0, $cellBits, 'First cell should have bits for horizontal line');
 
         // Multiple cells should have bits along the line
         $anyBitsSet = false;
         for ($x = 0; $x < 40; $x++) {
-            if ($canvas->getCell($x, 0) !== 0) {
+            if ($canvas->cell($x, 0) !== 0) {
                 $anyBitsSet = true;
                 break;
             }
@@ -73,7 +73,7 @@ final class BrailleGeometryTest extends TestCase
         $canvas = $canvas->setLine(0, 0, 0, 31);
 
         // First column should have bits set
-        $cellBits = $canvas->getCell(0, 0);
+        $cellBits = $canvas->cell(0, 0);
         $this->assertNotSame(0, $cellBits, 'First cell should have bits for vertical line');
     }
 
@@ -91,7 +91,7 @@ final class BrailleGeometryTest extends TestCase
         $canvas = BrailleCanvas::new(4, 4);
         $canvas = $canvas->setPoint(0, 0);
 
-        $cellBits = $canvas->getCell(0, 0);
+        $cellBits = $canvas->cell(0, 0);
         $this->assertNotSame(0, $cellBits, 'Cell should have bits set for point at origin');
 
         // Verify the bits are in valid braille range
@@ -109,7 +109,7 @@ final class BrailleGeometryTest extends TestCase
 
         // Point at (1,0) - top-right pixel of cell (0,0)
         $canvas1 = $canvas->setPoint(1, 0);
-        $this->assertSame(0x08, $canvas1->getCell(0, 0) & 0x08, 'Pixel (1,0) should set top-right dot');
+        $this->assertSame(0x08, $canvas1->cell(0, 0) & 0x08, 'Pixel (1,0) should set top-right dot');
 
         // Point at (0,2) - middle-left pixel of cell (0,0)
         $canvas2 = $canvas->setPoint(0, 2);
@@ -117,7 +117,7 @@ final class BrailleGeometryTest extends TestCase
         // braille cell is dot 3 = bit 0x04; the old 0x02 pin encoded the
         // doubled eight-row table that made lower-half pixels carry the
         // wrong cell's dots.
-        $this->assertSame(0x04, $canvas2->getCell(0, 0) & 0x04, 'Pixel (0,2) should set the third-row left dot');
+        $this->assertSame(0x04, $canvas2->cell(0, 0) & 0x04, 'Pixel (0,2) should set the third-row left dot');
     }
 
     /**
@@ -129,7 +129,7 @@ final class BrailleGeometryTest extends TestCase
         $canvas = $canvas->setPoint(0, 0);  // top-left (0x01)
         $canvas = $canvas->setPoint(1, 0);  // top-right (0x08)
 
-        $bits = $canvas->getCell(0, 0);
+        $bits = $canvas->cell(0, 0);
         // Both dots should be set
         $this->assertSame(0x09, $bits, 'Both top-left and top-right dots should be set');
     }
@@ -147,13 +147,13 @@ final class BrailleGeometryTest extends TestCase
         $canvas = $canvas->setPoint(0, 0);
 
         // Verify point was set
-        $this->assertNotSame(0, $canvas->getCell(0, 0));
+        $this->assertNotSame(0, $canvas->cell(0, 0));
 
         // Clear the canvas
         $canvas = $canvas->clear();
 
         // All cells should be zero
-        $this->assertSame(0, $canvas->getCell(0, 0), 'Cell should be empty after clear');
+        $this->assertSame(0, $canvas->cell(0, 0), 'Cell should be empty after clear');
 
         // Render should produce empty/whitespace output
         $rendered = $canvas->render();
@@ -178,20 +178,20 @@ final class BrailleGeometryTest extends TestCase
         $canvas = $canvas->setPoint(0, 10);  // y == height is out of bounds
 
         // All cells should still be zero
-        $this->assertSame(0, $canvas->getCell(0, 0));
+        $this->assertSame(0, $canvas->cell(0, 0));
     }
 
     /**
-     * Test: getCell returns 0 for out-of-bounds coordinates.
+     * Test: cell() returns 0 for out-of-bounds coordinates.
      */
     public function testGetCellOutOfBoundsReturnsZero(): void
     {
         $canvas = BrailleCanvas::new(10, 10);
 
-        $this->assertSame(0, $canvas->getCell(-1, 0));
-        $this->assertSame(0, $canvas->getCell(0, -1));
-        $this->assertSame(0, $canvas->getCell(10, 0));
-        $this->assertSame(0, $canvas->getCell(0, 10));
+        $this->assertSame(0, $canvas->cell(-1, 0));
+        $this->assertSame(0, $canvas->cell(0, -1));
+        $this->assertSame(0, $canvas->cell(10, 0));
+        $this->assertSame(0, $canvas->cell(0, 10));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -260,7 +260,7 @@ final class BrailleGeometryTest extends TestCase
     {
         $canvas = BrailleCanvas::new(80, 24);
 
-        [$pixelWidth, $pixelHeight] = $canvas->getPixelSize();
+        [$pixelWidth, $pixelHeight] = $canvas->pixelSize();
         $this->assertSame(80, $pixelWidth);
         $this->assertSame(24, $pixelHeight);
     }

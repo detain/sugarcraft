@@ -58,14 +58,14 @@ final class OHLCTest extends TestCase
     {
         $point = new OHLCPoint('AAPL', 150.0, 155.0, 149.0, 153.0);
 
-        $this->assertSame(6.0, $point->getRange());
+        $this->assertSame(6.0, $point->range());
     }
 
     public function testOHLCPointGetBodySize(): void
     {
         $point = new OHLCPoint('AAPL', 150.0, 155.0, 149.0, 153.0);
 
-        $this->assertSame(3.0, $point->getBodySize());
+        $this->assertSame(3.0, $point->bodySize());
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -34,7 +34,7 @@ final class BrailleCanvasTest extends TestCase
     public function testConstructorSetsPixelDimensions(): void
     {
         $canvas = BrailleCanvas::new(80, 24);
-        [$w, $h] = $canvas->getPixelSize();
+        [$w, $h] = $canvas->pixelSize();
 
         $this->assertSame(80, $w);
         $this->assertSame(24, $h);
@@ -62,7 +62,7 @@ final class BrailleCanvasTest extends TestCase
 
         $this->assertNotSame($canvas, $updated);
         // Original unchanged
-        $this->assertSame(0, $canvas->getCell(0, 0));
+        $this->assertSame(0, $canvas->cell(0, 0));
     }
 
     public function testSetPointOutOfBoundsNoOp(): void
@@ -88,7 +88,7 @@ final class BrailleCanvasTest extends TestCase
         $updated = $canvas->setPoint(0, 0);
 
         // Cell (0,0) should now have bits
-        $this->assertNotSame(0, $updated->getCell(0, 0));
+        $this->assertNotSame(0, $updated->cell(0, 0));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -139,7 +139,7 @@ final class BrailleCanvasTest extends TestCase
         $updated = $canvas->setLine(0, 0, 4, 0);
 
         // Should have set cells along the line
-        $this->assertNotSame(0, $updated->getCell(0, 0));
+        $this->assertNotSame(0, $updated->cell(0, 0));
     }
 
     public function testSetLineVertical(): void
@@ -149,7 +149,7 @@ final class BrailleCanvasTest extends TestCase
         $updated = $canvas->setLine(2, 0, 2, 8);
 
         // Should have cells set along the vertical
-        $bits = $updated->getCell(1, 0); // x=2 -> cellX=1
+        $bits = $updated->cell(1, 0); // x=2 -> cellX=1
         $this->assertNotSame(0, $bits);
     }
 
@@ -165,10 +165,10 @@ final class BrailleCanvasTest extends TestCase
         $updated = $canvas->setLine(0, 0, 8, 8);
 
         // Should have cells set along the diagonal
-        $this->assertNotSame(0, $updated->getCell(0, 0));
+        $this->assertNotSame(0, $updated->cell(0, 0));
 
         // Check intermediate point at cell (1,0) where pixel (2,2) lands
-        $bits = $updated->getCell(1, 0);
+        $bits = $updated->cell(1, 0);
         $this->assertNotSame(0, $bits);
     }
 
@@ -191,7 +191,7 @@ final class BrailleCanvasTest extends TestCase
         $canvas = $canvas->setPoint(0, 0);
         $cleared = $canvas->clear();
 
-        $this->assertSame(0, $cleared->getCell(0, 0));
+        $this->assertSame(0, $cleared->cell(0, 0));
     }
 
     public function testClearThenSetPoint(): void
@@ -201,11 +201,11 @@ final class BrailleCanvasTest extends TestCase
         $canvas = $canvas->setPoint(1, 0);
         $cleared = $canvas->clear();
 
-        $this->assertSame(0, $cleared->getCell(0, 0));
+        $this->assertSame(0, $cleared->cell(0, 0));
 
         // Now set a new point on cleared canvas
         $newCanvas = $cleared->setPoint(5, 5);
-        $this->assertNotSame(0, $newCanvas->getCell(2, 1)); // x=5->cellX=2, y=5->cellY=1
+        $this->assertNotSame(0, $newCanvas->cell(2, 1)); // x=5->cellX=2, y=5->cellY=1
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -275,7 +275,7 @@ final class BrailleCanvasTest extends TestCase
         $canvas = $canvas->setPoint(1, 0); // dot at (1,0) = bit 0x08
 
         // Cell should have combined bits
-        $bits = $canvas->getCell(0, 0);
+        $bits = $canvas->cell(0, 0);
         $this->assertSame(0x01 | 0x08, $bits);
     }
 
@@ -287,7 +287,7 @@ final class BrailleCanvasTest extends TestCase
         $canvas = $canvas->setPoint(0, 2); // bit 0x04 (dot 3)
         $canvas = $canvas->setPoint(0, 3); // bit 0x40 (dot 7)
 
-        $bits = $canvas->getCell(0, 0);
+        $bits = $canvas->cell(0, 0);
         // Standard braille: a full left column of one cell carries dots
         // 1+2+3+7 (finding sugar-dashboard-076: the doubling table used to
         // fold rows 0/1 and 2/3 onto the SAME dots, so this accumulated to
@@ -306,8 +306,8 @@ final class BrailleCanvasTest extends TestCase
             $canvas = $canvas->setPoint(0, $y);
         }
 
-        $this->assertSame(0x47, $canvas->getCell(0, 0), 'upper cell carries dots 1+2+3+7');
-        $this->assertSame(0x47, $canvas->getCell(0, 1), 'lower cell carries the same full column');
+        $this->assertSame(0x47, $canvas->cell(0, 0), 'upper cell carries dots 1+2+3+7');
+        $this->assertSame(0x47, $canvas->cell(0, 1), 'lower cell carries the same full column');
     }
 
     public function testColoredAndPlainCanvasesPaintTheSameCells(): void
@@ -331,9 +331,9 @@ final class BrailleCanvasTest extends TestCase
     {
         $canvas = BrailleCanvas::new(10, 10);
 
-        $this->assertSame(0, $canvas->getCell(-1, 0));
-        $this->assertSame(0, $canvas->getCell(0, -1));
-        $this->assertSame(0, $canvas->getCell(100, 100));
+        $this->assertSame(0, $canvas->cell(-1, 0));
+        $this->assertSame(0, $canvas->cell(0, -1));
+        $this->assertSame(0, $canvas->cell(100, 100));
     }
 
     public function testMultipleSetPointDifferentCellsIndependent(): void
@@ -343,11 +343,11 @@ final class BrailleCanvasTest extends TestCase
         $canvas = $canvas->setPoint(4, 0); // cell (2,0) - different cell
 
         // cell (0,0) should have bits
-        $this->assertNotSame(0, $canvas->getCell(0, 0));
+        $this->assertNotSame(0, $canvas->cell(0, 0));
         // cell (1,0) should be empty
-        $this->assertSame(0, $canvas->getCell(1, 0));
+        $this->assertSame(0, $canvas->cell(1, 0));
         // cell (2,0) should have bits
-        $this->assertNotSame(0, $canvas->getCell(2, 0));
+        $this->assertNotSame(0, $canvas->cell(2, 0));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -367,7 +367,7 @@ final class BrailleCanvasTest extends TestCase
         $canvas = BrailleCanvas::new(10, 10);
         $resized = $canvas->setSize(20, 20);
 
-        [$w, $h] = $resized->getPixelSize();
+        [$w, $h] = $resized->pixelSize();
         $this->assertSame(20, $w);
         $this->assertSame(20, $h);
     }
