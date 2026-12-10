@@ -60,11 +60,27 @@ final class UndoStack
      */
     public static function new(int $limit = self::DEFAULT_LIMIT): self
     {
+        return self::seeded([], [], $limit);
+    }
+
+    /**
+     * A stack whose lanes start filled (P4-6a, for adapters like candy-git's
+     * HistoryManager that hand their lane views back in when rebuilding).
+     * The shared cap/eviction law applies to both seeds: an over-long seed
+     * keeps its NEWEST entries, exactly as a pushed lane would.
+     *
+     * @param list<mixed> $undo  Oldest first; the last element is undone next.
+     * @param list<mixed> $redo  Oldest first; the last element is redone next.
+     *
+     * @throws \InvalidArgumentException when $limit is below 1
+     */
+    public static function seeded(array $undo, array $redo, int $limit = self::DEFAULT_LIMIT): self
+    {
         if ($limit < 1) {
             throw new \InvalidArgumentException("UndoStack limit must be at least 1, got {$limit}");
         }
 
-        return new self([], [], $limit);
+        return new self(self::trimmed($undo, $limit), self::trimmed($redo, $limit), $limit);
     }
 
     /**

@@ -1601,6 +1601,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(int $limit = self::DEFAULT_LIMIT): self</code></td><td>An empty stack.</td></tr>
+<tr><td><code>static seeded(array $undo, array $redo, int $limit = self::DEFAULT_LIMIT): self</code></td><td>A stack whose lanes start filled (P4-6a, for adapters like candy-git&#039;s HistoryManager that hand their lane views back in when rebuilding). The shared cap/eviction law applies to both seeds: an over-long seed keeps its NEWEST entries, exactly as a pushed lane would.</td></tr>
 <tr><td><code>push(mixed $entry): self</code></td><td>Record a new action. Clears the redo lane.</td></tr>
 <tr><td><code>undo(): array</code></td><td>Step back one action.</td></tr>
 <tr><td><code>redo(): array</code></td><td>Step forward one action that was previously undone.</td></tr>

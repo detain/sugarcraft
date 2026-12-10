@@ -200,4 +200,40 @@ final class UndoStackTest extends TestCase
         $this->assertFalse($undone->canUndo());
         $this->assertTrue($undone->canRedo());
     }
+
+    public function testSeededKeepsBothLanesInOrder(): void
+    {
+        $stack = UndoStack::seeded(['a', 'b'], ['c']);
+
+        $this->assertSame(['a', 'b'], $stack->undo);
+        $this->assertSame(['c'], $stack->redo);
+        $this->assertSame('b', $stack->undo()['entry']);
+        $this->assertSame('c', $stack->redo()['entry']);
+    }
+
+    public function testSeededAppliesTheCapToBothLanes(): void
+    {
+        $stack = UndoStack::seeded(['a', 'b', 'c'], ['x', 'y', 'z'], 2);
+
+        $this->assertSame(['b', 'c'], $stack->undo);
+        $this->assertSame(['y', 'z'], $stack->redo);
+        $this->assertSame(2, $stack->limit);
+    }
+
+    public function testSeededRejectsALimitBelowOne(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('UndoStack limit must be at least 1, got 0');
+
+        UndoStack::seeded([], [], 0);
+    }
+
+    public function testNewIsTheEmptySeededShortcut(): void
+    {
+        $stack = UndoStack::new(7);
+
+        $this->assertSame([], $stack->undo);
+        $this->assertSame([], $stack->redo);
+        $this->assertSame(7, $stack->limit);
+    }
 }
