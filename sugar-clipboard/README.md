@@ -5,7 +5,9 @@ OSC 52 — the terminal escape sequence that asks the emulator to set its
 clipboard, so a copy works over SSH and inside multiplexers when the terminal
 allows it — with terminal-capability gating and a bounded fallback chain to
 native clipboard tools (`pbcopy`, `wl-copy`, `xclip`, `tmux load-buffer`, and
-friends) when OSC 52 is not credible.
+friends) when OSC 52 is not credible. Reading goes the other way: `Paste`
+plans the image-paste ladder (`pngpaste`, `wl-paste`, `xclip`) that a
+screenshot tool's bytes can come back through.
 
 > Original work. There is no upstream port, so no `Mirrors charmbracelet/...`
 > citation applies. The lineage this library converges is first-party:
@@ -58,6 +60,14 @@ frame, which `Clipboard::parse($frame)` decodes into
 `Clipboard::answer($text)` builds the reply frame body for a terminal or
 multiplexer that serves reads.
 
+For image reads, `Paste::plan($osFamily, $environment, $locate)` answers the
+ladder — `pngpaste {dest}`, then `wl-paste --no-newline --type image/png`,
+then `xclip -selection clipboard -target image/png -out`, whichever the probe
+locates. It is a plan only: the caller spawns it, pointing stdout at the
+destination file for the arms without `{dest}`. There is deliberately no tmux
+arm (tmux buffers carry text) and no Windows arm (a PNG read there needs
+inline C# — a shell, which is the one mechanism the argv-only law forbids).
+
 ## API
 
 | Type | Role |
@@ -67,6 +77,7 @@ multiplexer that serves reads.
 | `Terminal` | OSC 52 capability detection from the environment |
 | `Support` | `Accepted` / `Conditional` / `Refused` / `Unknown`; `credible()` is true only for `Accepted` |
 | `Chain` | native-tool fallback law: plan, bound, never throw |
+| `Paste` | image-paste ladder: plan only — argv rows, two handoff shapes, never a spawn (static) |
 | `Attempt` | one fallback outcome: `mechanism()`, `argv()`, `succeeded()` |
 | `Outcome` | what `write()` produced: bytes, clipping, support, attempts |
 | `Fallback` | `Always` / `WhenUnsupported` (default) / `Never` |
