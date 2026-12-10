@@ -181,7 +181,16 @@ final class TapeToGif
      * atomically. {@see render()} feeds it a compiled tape; {@see
      * renderCassette()} feeds it a loaded recording.
      *
-     * @param array<string, mixed> $options
+     * @param array{
+     *   fps?: float,
+     *   theme?: string,
+     *   fontSize?: int,
+     *   fontFamily?: string,
+     *   strict?: bool,
+     *   maxFrames?: int,
+     *   maxRuntimeSeconds?: float,
+     *   onProgress?: callable(int, int, int): void,
+     * } $options
      */
     private function encodeCassetteFrames(
         Cassette $cassette,
@@ -369,7 +378,18 @@ final class TapeToGif
      * `clip.gif`); the GIF-suffix rewrite law of {@see render()} still
      * applies to any explicit output.
      *
-     * @param array<string, mixed> $options
+     * @param array{
+     *   fps?: float,
+     *   theme?: string,
+     *   fontSize?: int,
+     *   fontFamily?: string,
+     *   strict?: bool,
+     *   maxFrames?: int,
+     *   maxRuntimeSeconds?: float,
+     *   shell?: string|null,
+     *   exec?: bool,
+     *   onProgress?: callable(int, int, int): void,
+     * } $options
      */
     public function renderCassette(string $cassettePath, ?string $outputPath = null, array $options = []): string
     {
