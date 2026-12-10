@@ -114,8 +114,8 @@ The phlix rows P1-4c, P1-6c, P1-11c, P1-12c and P1-13c-phlix are folded into the
 | P3-1 | sugar-vterm alt screen, DEC mode table, DCS, `Sgr::applyParams`, perf ranks 75 to 77 | lib:sugar-vterm | none | L | OPEN |
 Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-12-09 by P3-1 lander)
 | P3-1c-codeshot | codeshot SGR and colour tables onto vterm | app:candy-codeshot | P3-1 | S | LANDED 2026-12-10 dfdc168e07 (chain-23, 3 picks) |
-| P3-1c-pty | sugar-pty `Output/*` merged into vterm `Sgr`, then removed | lib:sugar-pty | P3-1, P1-8-REST (same lane) | S | OPEN |
-| P3-1c-vcr | vcr alt screen via vterm | app:candy-vcr | P3-1 | S | OPEN |
+| P3-1c-pty | sugar-pty `Output/*` merged into vterm `Sgr`, then removed | lib:sugar-pty | P3-1, P1-8-REST (same lane) | S | DONE 2026-12-10 (chain-35 picks b1c8d09ad9/db138ec999; Output SGR copies retired onto vterm Sgr canonical, r1 APPROVE 0C/0M/0m/1n) |
+| P3-1c-vcr | vcr alt screen via vterm | app:candy-vcr | P3-1 | S | DONE 2026-12-10 (chain-35 picks ae7215729e/c2fdd8c9d7/aa0c1aa1fa/197bf61ddf; option-(a) widened scope: vterm emit-side AltScreen catalog + vcr derive, r1 APPROVE 0C/0M/1m) |
 | P3-2 | sugar-animation `GifEncoder` with frame differencing; renderer allocations | lib:sugar-animation | none | L | LANDED 2026-12-10 6ce28d1936 (chain-21, 7 picks) |
 | P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | DONE on master at 84feca50f9 (landed 2026-12-09, chain-29; picks 77caf4195d,0dac19bda8,84feca50f9 from lane range 3ade451638..07a02064c0; verdict /tmp/opencode/P3-2c-gifview/REVIEW-07a02064.md APPROVE 0 0 0 0) |
 | P3-2c-vcr | vcr `PhpGifEncoder` replaced | app:candy-vcr | P3-2, P3-1c-vcr | S | OPEN |
@@ -167,7 +167,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 |---|---|---|---|---|---|
 | P4-1 | candy-scriptui on forms multi-select, sugar-cli, Help, PharVersion | app:candy-scriptui | P2-6, P1-7c-scriptui, P3-8 | M | OPEN |
 | P4-2 | candy-mail send off the loop via ChildRun (D11 A), argv to sugar-cli, `ComposeModel::with` | app:candy-mail | none | M | OPEN |
-| P4-3a | tetris keymap file, packed board, help from bindings | app:candy-tetris | P3-8c-tetris | S | OPEN |
+| P4-3a | tetris keymap file, packed board, help from bindings | app:candy-tetris | P3-8c-tetris | S | DONE 2026-12-10 (keymap+help-from-bindings legs landed 10428ba10-era, chain-20 rebase of TET-LOCALES wave; packed-board residual landed P4-3a-res chain-35 picks 5d5abb3080/82be81dc8d, r1 APPROVE 0C/0M) |
 | P4-3b | minesweeper keymap, `CustomForm` onto forms, wrap | app:candy-minesweeper | P2-6, P3-8c-minesweeper | M | OPEN |
 | P4-3c | flappy keymap, wrap | app:candy-flappy | P3-8c-flappy | S | OPEN |
 | P4-3d | gifview argv, watch interval on ASYNC-FW | app:candy-gifview | P3-2c-gifview, P3-8c-gifview, ASYNC-FW | S | DONE 2026-12-10 (chain-33 picks 806cbb49d7/2073186ac5/bfc2e68c83/8d86a931c8; r1 APPROVE 0C/0M/2m/2n) |
