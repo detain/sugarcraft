@@ -308,7 +308,7 @@ $git = new Git(getcwd());
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly GitDriver $git, public readonly array $status = [], public readonly array $branches = [], public readonly array $log = [], public readonly string $branchSummary = &#039;&#039;, public readonly Pane $pane = Pane::Status, public readonly int $statusCursor = 0, public readonly int $branchesCursor = 0, public readonly int $logCursor = 0, public readonly int $logDepth = self::LOG_CHUNK, public readonly ?string $error = null, public readonly bool $showHelp = false, public readonly int $helpScroll = 0, public readonly bool $collectingCommit = false, public readonly bool $commitGpgSigns = false, public readonly bool $hooksAnnounced = false, public readonly string $commitMessage = &#039;&#039;, public readonly bool $commitAmend = false, public readonly ?DiffViewer $diffViewer = null, public readonly bool $collectingBranchName = false, public readonly string $branchName = &#039;&#039;, public readonly ?string $successMessage = null, public readonly ?string $notice = null, public readonly bool $collectingMergeTarget = false, public readonly string $mergeTarget = &#039;&#039;, public readonly bool $showRebaseMenu = false, public readonly string $rebaseMenuKind = &#039;rebase&#039;, public readonly ?string $pendingConfirm = null, public readonly ?Confirm $confirmWidget = null, public readonly ?HistoryManager $history = null, public readonly ?StashManager $stashManager = null, public readonly bool $collectingStash = false, public readonly string $stashMessage = &#039;&#039;, public readonly bool $stashUntracked = false, public readonly bool $stashFiltering = false, public readonly string $stashFilterQuery = &#039;&#039;, public readonly ?CherryPick $cherryPick = null, public readonly ?Worktrees $worktrees = null, public readonly ?InteractiveRebase $interactiveRebase = null, public readonly ?string $pendingBranchBase = null, public readonly ?int $width = null, public readonly ?int $height = null)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly GitDriver $git, public readonly array $status = [], public readonly array $branches = [], public readonly array $log = [], public readonly string $branchSummary = &#039;&#039;, public readonly Pane $pane = Pane::Status, public readonly int $statusCursor = 0, public readonly int $branchesCursor = 0, public readonly int $logCursor = 0, public readonly int $logDepth = self::LOG_CHUNK, public readonly ?string $error = null, public readonly bool $showHelp = false, public readonly int $helpScroll = 0, public readonly bool $collectingCommit = false, public readonly bool $commitGpgSigns = false, public readonly bool $hooksAnnounced = false, public readonly string $commitMessage = &#039;&#039;, public readonly bool $commitAmend = false, public readonly ?DiffViewer $diffViewer = null, public readonly bool $collectingBranchName = false, public readonly string $branchName = &#039;&#039;, public readonly ?string $successMessage = null, public readonly ?string $notice = null, public readonly bool $collectingMergeTarget = false, public readonly string $mergeTarget = &#039;&#039;, public readonly bool $showRebaseMenu = false, public readonly string $rebaseMenuKind = &#039;rebase&#039;, public readonly ?string $pendingConfirm = null, public readonly ?Confirm $confirmWidget = null, public readonly ?HistoryManager $history = null, public readonly ?StashManager $stashManager = null, public readonly bool $collectingStash = false, public readonly string $stashMessage = &#039;&#039;, public readonly bool $stashUntracked = false, public readonly bool $stashFiltering = false, public readonly string $stashFilterQuery = &#039;&#039;, public readonly ?CherryPick $cherryPick = null, public readonly ?Worktrees $worktrees = null, public readonly ?InteractiveRebase $interactiveRebase = null, public readonly ?string $pendingBranchBase = null, public readonly ?int $width = null, public readonly ?int $height = null, public readonly int $refreshGeneration = 0, public readonly int $refreshArrivals = 0, public readonly bool $refreshSawFailure = false)</code></td><td></td></tr>
 <tr><td><code>static start(GitDriver $git): self</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
@@ -329,7 +329,16 @@ $git = new Git(getcwd());
 <tr><td><code>logSubjectWidth(): int</code></td><td>Log-subject budget: pane width minus padding (2) and the short-sha + 2-space gap (8).</td></tr>
 <tr><td><code>isTyping(): bool</code></td><td>Whether a text-collection buffer currently owns the keyboard: in these states printable keys belong to the buffer, and global quit keys that collide with letters (q) must not fire. Escape/Ctrl+C still cancel via the global chain — only the letter collision is gated.</td></tr>
 <tr><td><code>refresh(): self</code></td><td></td></tr>
+<tr><td><code>refreshAsync(): array</code></td><td>Refreshes over the event loop instead of on the call stack (P4-6a, the row&#039;s &#039;refresh on ASYNC-FW&#039; seat). The three reads launch together via sugar-async&#039;s ChildRun and arrive as generation-tagged messages, so a wedged git status can no longer freeze the frame between keystrokes. A superseded refresh&#039;s late arrivals are dropped, matching the last-write-wins of the synchronous path.</td></tr>
 <tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-git-branchesloaded"><code>BranchesLoaded</code> <small>final class</small></h4>
+<p>Async refresh arrival (P4-6a): the parsed branch rows from the loop-side branchesPromise, byte-identical to the synchronous branches() output.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $rows, public readonly int $generation)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-cherrypick"><code>CherryPick</code> <small>final readonly class</small></h4>
@@ -385,6 +394,9 @@ $git = new Git(getcwd());
 <tr><td><code>static isBareRepository(string $cwd): bool</code></td><td>Bare repos answer <code>rev-parse --is-bare-repository</code> with <code>true</code>. They have no work tree, so every status-pane verb (stage, discard, stash) is meaningless here — the launcher refuses one instead of booting a TUI whose whole first pane would error.</td></tr>
 <tr><td><code>branches(): array</code></td><td></td></tr>
 <tr><td><code>log(int $limit = 25): array</code></td><td></td></tr>
+<tr><td><code>statusPromise(): PromiseInterface</code></td><td>Async refresh read lanes (P4-6a). Each mirrors its synchronous twin&#039;s argv, budget, and parse EXACTLY — only the waiting moves to the loop. The GitDriver interface stays untouched on purpose: these form a candy-git-internal seam the App takes when its driver is a real Git; test doubles keep answering the synchronous contract unchanged.</td></tr>
+<tr><td><code>branchesPromise(): PromiseInterface</code></td><td></td></tr>
+<tr><td><code>logPromise(int $limit = 25): PromiseInterface</code></td><td></td></tr>
 <tr><td><code>commitGpgSigns(): bool</code></td><td>Does committing here go through GPG (and therefore gpg-agent&#039;s pinentry)? True when <code>commit.gpgsign</code> resolves true and <code>gpg.format</code> is not ssh: SSH-format signing rides the ssh-agent socket the user already unlocked, while classic GPG prompts on /dev/tty - an input channel candy-git&#039;s stdin isolation cannot fence (candy-git-054). Exit-code probes, never run(): &quot;key not set&quot; is the common case.</td></tr>
 <tr><td><code>stage(string $path): void</code></td><td></td></tr>
 <tr><td><code>unstage(string $path): void</code></td><td></td></tr>
@@ -526,7 +538,7 @@ $git = new Git(getcwd());
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public array $undoStack = [], public array $redoStack = [])</code></td><td></td></tr>
+<tr><td><code>__construct(array $undoEntries = [], array $redoEntries = [])</code></td><td></td></tr>
 <tr><td><code>push(HistoryEntry $entry): self</code></td><td>Push a new entry onto the history. Clears the redo stack. Returns a NEW HistoryManager with the entry added, oldest-dropped once the lane exceeds MAX_HISTORY.</td></tr>
 <tr><td><code>undo(): array</code></td><td>Pop and return the most recent entry for undo, or null if empty. The popped entry is moved to the redo stack. Returns BOTH the popped entry AND the new manager.</td></tr>
 <tr><td><code>redo(): array</code></td><td>Pop and return the most recent entry for redo, or null if empty. The popped entry is moved back to the undo stack. Returns BOTH the popped entry AND the new manager.</td></tr>
@@ -551,14 +563,33 @@ $git = new Git(getcwd());
 </table>
 <h4 id="api-sugarcraft-git-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for candy-git.</p>
+<h4 id="api-sugarcraft-git-logloaded"><code>LogLoaded</code> <small>final class</small></h4>
+<p>Async refresh arrival (P4-6a): the parsed log rows from the loop-side logPromise, byte-identical to the synchronous log() output (empty rows when the repository still has no commits).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $rows, public readonly int $generation)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-git-pane"><code>Pane</code> <small>enum</small></h4>
-<p>Which pane has focus. The Tab key cycles forward through them. Every pane carries the row cursor and viewport movement; the status pane is the one that takes file-line actions (stage/unstage/discard/diff) and the branches pane the one that takes branch actions (Space checkout, D delete, w worktrees overlay), while the log pane opens commit details and acts on the commit under the cursor (candy-git-015). Repo-wide verbs — commit, amend, new branch, merge, cherry-pick, rebase, undo/redo — dispatch regardless of which pane holds focus.</p>
+<p>Which pane has focus. The Tab key cycles forward through them and Shift-Tab walks them back; the order lives in PaneRing, this enum is the vocabulary. Every pane carries the row cursor and viewport movement; the status pane is the one that takes file-line actions (stage/unstage/discard/diff) and the branches pane the one that takes branch actions (Space checkout, D delete, w worktrees overlay), while the log pane opens commit details and acts on the commit under the cursor (candy-git-015). Repo-wide verbs — commit, amend, new branch, merge, cherry-pick, rebase, undo/redo — dispatch regardless of which pane holds focus.</p>
 <p>Cases: <code>Status</code> · <code>Branches</code> · <code>Log</code></p>
 <p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>next(): self</code></td><td></td></tr>
+<tr><td><code>previous(): self</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-git-panering"><code>PaneRing</code> <small>final class</small></h4>
+<p>The pane cycling order, expressed once as a sugar-focus ring (P4-6a).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static ring(): FocusRing</code></td><td></td></tr>
+<tr><td><code>static next(Pane $pane): Pane</code></td><td></td></tr>
+<tr><td><code>static previous(Pane $pane): Pane</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-platform"><code>Platform</code> <small>final class</small></h4>
@@ -585,6 +616,8 @@ $git = new Git(getcwd());
 <tbody>
 <tr><td><code>static childEnv(?array $inherit = null): array</code></td><td>Environment handed to every child: the parent&#039;s environment plus git-specific overrides. Each override closes a real way a repo- or user-controlled setting could block or hijack a synchronous git call made from inside the TUI:</td></tr>
 <tr><td><code>static run(array $argv, ?string $stdin = null, float $timeout = 30.0, ?Platform $platform = null): array</code></td><td></td></tr>
+<tr><td><code>static launchRead(array $argv, float $timeout, ?Platform $platform = null): PromiseInterface</code></td><td>Launches one child over the event loop and resolves the pinned legacy six-key result shape when it settles (P4-6a, the async refresh lane).</td></tr>
+<tr><td><code>static fromChildResult(ChildResult $result): array</code></td><td>The pinned legacy six-key result shape, derived from a ChildResult. Callers read stdout/stderr/exit/timedOut/interrupted/truncated without ever seeing the async vocabulary; the async legs will hand their promises&#039; results through the SAME adapter, so both lanes answer alike.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-rebaseaction"><code>RebaseAction</code> <small>enum</small></h4>
@@ -600,12 +633,21 @@ $git = new Git(getcwd());
 <tr><td><code>withAction(RebaseAction $action): self</code></td><td>Return a new RebaseCommit with a different action.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-git-refreshfailed"><code>RefreshFailed</code> <small>final class</small></h4>
+<p>Async refresh arrival (P4-6a): one read lane refused. The message is the already-localized RuntimeException text the synchronous refresh() catch would have surfaced, so the error line reads the same on both paths.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $message, public readonly int $generation)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-git-renderer"><code>Renderer</code> <small>final class</small></h4>
 <p>Pure view function. Renders three panes side-by-side; the focused pane gets a brighter border accent plus a self::FOCUS_MARKER text prefix on its title, so focus never rides the color channel alone.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static render(App $a): string</code></td><td></td></tr>
+<tr><td><code>static hitTest(App $a, int $x, int $y): ?array</code></td><td>Maps a pointer press to the pane (and row) under it (P4-6a, the row&#039;s mouse D23 click-to-select seat). The geometry is recomputed from the SAME budgets and windowing the paint path uses — statusBodyRows(), branchesBodyRows(), logBodyRows() and rowWindow() — so the hit test agrees with what the user actually sees. It runs once per click, never during painting.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-stashentry"><code>StashEntry</code> <small>final readonly class</small></h4>
@@ -630,6 +672,14 @@ $git = new Git(getcwd());
 <tr><td><code>fuzzyFilter(string $query): self</code></td><td>Filter stashes using fuzzy search on message and branch fields.</td></tr>
 <tr><td><code>current(): ?StashEntry</code></td><td>The currently selected stash entry, or null if list is empty.</td></tr>
 <tr><td><code>count(): int</code></td><td>Number of stashes in the list.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-git-statusloaded"><code>StatusLoaded</code> <small>final class</small></h4>
+<p>Async refresh arrival (P4-6a): the parsed status rows, including the branch_summary pseudo-row, exactly as the synchronous lane produces them; the App splits and clamps on arrival, mirroring refresh().</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $rows, public readonly int $generation)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-terminalgate"><code>TerminalGate</code> <small>final class</small></h4>
