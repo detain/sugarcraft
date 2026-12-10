@@ -408,7 +408,15 @@ final class TtyStreamArgumentCensusTest extends TestCase
         // no Termios is injected and no mode switch is made, so restore() never runs
         // over descriptor 0. The roster is a set, compared as one, and a row that no
         // longer matches a site is itself a failure (a stale adjudication).
-        $adjudicated = ['sugar-input/src/Driver/SignalResizeDriver.php: constant:STDOUT'];
+        $adjudicated = [
+            'sugar-input/src/Driver/SignalResizeDriver.php: constant:STDOUT',
+            // sugar-quickpick's ttySize() builds new Tty(\STDIN) to call size()
+            // (a TIOCGWINSZ ioctl) inside a try/catch that answers 80x24: no Termios
+            // is injected and no mode switch is made, so restore() never runs over
+            // descriptor 0 there.
+            'sugar-quickpick/src/QuickPick.php: constant:\\STDIN',
+        ];
+
         $unadjudicated = array_values(array_diff($constants, $adjudicated));
         self::assertSame([], array_values(array_diff($adjudicated, $constants)), 'an adjudicated sibling constant site is gone - delete its row');
         $constants = $unadjudicated;

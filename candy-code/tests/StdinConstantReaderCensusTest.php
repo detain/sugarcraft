@@ -217,6 +217,12 @@ use PHPUnit\Framework\TestCase;
  *    check on the resolved stream and not a check at the call a reader
  *    notices first; delete the sentence and the next person to touch this
  *    method reintroduces the half-fix.
+ *  - `sugar-quickpick/src/QuickPick.php` — DEGRADES. The site is `ttySize()`'s
+ *    size probe only: `(new Tty(\STDIN))->size()` — a TIOCGWINSZ ioctl, never a
+ *    read. A closed descriptor 0 answers through Tty's fallback ladder, and the
+ *    whole call rides a `catch (\Throwable)` that lands the file's own 80x24 net.
+ *    No Termios is injected at the site, so the guard's blocking-restore hazard
+ *    never applies here either.
  *  - `sugar-core/src/Util/Tty/EnvDetect.php` — WAS THE UNTHRESHOLDED SITE;
  *    NOW GUARDED AND STILL DORMANT IN PRODUCTION. WHAT THIS ROW SAID: "WOULD
  *    THROW, AND IS DORMANT. `isConsoleStdin()` is a bare
@@ -392,6 +398,12 @@ final class StdinConstantReaderCensusTest extends TestCase
         // uri compare (the ctor's is_resource() guard throws first, and a closed
         // stdin yields no console reader), so it degrades by refusal, not by read.
         'sugar-input/src/Driver/StreamInputDriver.php' => ['php://stdin'],
+        // sugar-quickpick's ttySize() names \STDIN for a TIOCGWINSZ size probe
+        // -- (new Tty(\STDIN))->size() -- inside a try/catch(\Throwable) that answers
+        // 80x24. A closed descriptor 0 is answered by Tty's own fallback ladder or by
+        // the catch; it never reads, never blocks, and the site injects no Termios,
+        // so no raw mode is ever set or restored over fd 0 here. DEGRADES.
+        'sugar-quickpick/src/QuickPick.php' => ['STDIN'],
         'candy-code/src/Agents/ProcessExecutor.php' => ['STDIN'],
         // §7 closeout (C-TUI waves): the alternate-screen probe. stream_isatty
         // on a CLOSED descriptor 0 answers false — the safe direction, and the
