@@ -119,7 +119,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P3-2 | sugar-animation `GifEncoder` with frame differencing; renderer allocations | lib:sugar-animation | none | L | LANDED 2026-12-10 6ce28d1936 (chain-21, 7 picks) |
 | P3-2c-gifview | gifview on GifEncoder, watch interval | app:candy-gifview | P3-2 | S | DONE on master at 84feca50f9 (landed 2026-12-09, chain-29; picks 77caf4195d,0dac19bda8,84feca50f9 from lane range 3ade451638..07a02064c0; verdict /tmp/opencode/P3-2c-gifview/REVIEW-07a02064.md APPROVE 0 0 0 0) |
 | P3-2c-vcr | vcr `PhpGifEncoder` replaced | app:candy-vcr | P3-2, P3-1c-vcr | S | OPEN |
-| P3-3 | sugar-video `renderDirect` via `GraphicsFrameSession`, `frameAtCmd`, async decoder | lib:sugar-video | none (P1-13 done) | M | OPEN |
+| P3-3 | sugar-video `renderDirect` via `GraphicsFrameSession`, `frameAtCmd`, async decoder | lib:sugar-video | none (P1-13 done) | M | DONE 2026-12-10 (renderDirect leg CLOSED-BY 12497deff4; async decoder and frameAtCmd legs landed; docj report-only README and MATCHUPS rows stand uncured) |
 | P3-4 | sugar-diff Myers, `DiffPainter`, `Patch`, `EditMatcher` | lib:sugar-diff | none | L | DONE on master at 661a4bb4ba (landed 2026-12-09). Erratum 2026-12-10 (chain-21, adjudicated): `Intraline` is NOT-A-STEP — sugar-diff/README.md:150 records no Intraline surface and /tmp/opencode/P3-4/REVIEW-65fd786a.md:37 judged it not a separate deliverable; dropped from this row's scope. EditMatcher leg landed 2026-12-10 as P3-4b (791a74576e, chain-21, sub-step of this row). DiffPainter consumer legs stay open: see P3-4c-cc1 (:124) and P3-4c-cc2 (:125). |
 | P3-4c-cc1 | candy-code `Tools/Concerns/BuildsUnifiedDiff.php`, `Tools/Edit/*Matcher.php`, `PatchParser` | cc-1 (Tools) | P3-4 | M | OPEN |
 | P3-4c-cc2 | candy-code `Tui/Renderer.php` diff rows, `Tui/DiffGutter.php` onto DiffPainter | **cc-2h** | P3-4, CC2-CHAT | M | OPEN (DiffPainter landing deferred; chain-21 note 2026-12-10) |
@@ -166,7 +166,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | ID | Scope | Lanes | Prereqs (still open) | Size | Status |
 |---|---|---|---|---|---|
 | P4-1 | candy-scriptui on forms multi-select, sugar-cli, Help, PharVersion | app:candy-scriptui | P2-6, P1-7c-scriptui, P3-8 | M | OPEN |
-| P4-2 | candy-mail send off the loop via ChildRun (D11 A), argv to sugar-cli, `ComposeModel::with` | app:candy-mail | none | M | OPEN |
+| P4-2 | candy-mail send off the loop via ChildRun (D11 A), argv to sugar-cli, `ComposeModel::with` | app:candy-mail | none | M | DONE 2026-12-10 (argv-to-sugar-cli leg kept as documented seam: sugar-cli UsageError cannot express the localized hint, repeatable-list, dash-tail or CM-15 parse-time validation through consumption-only use; future sugar-cli feature candidate; reviewer MINOR-1) |
 | P4-3a | tetris keymap file, packed board, help from bindings | app:candy-tetris | P3-8c-tetris | S | DONE 2026-12-10 (keymap+help-from-bindings legs landed 10428ba10-era, chain-20 rebase of TET-LOCALES wave; packed-board residual landed P4-3a-res chain-35 picks 5d5abb3080/82be81dc8d, r1 APPROVE 0C/0M) |
 | P4-3b | minesweeper keymap, `CustomForm` onto forms, wrap | app:candy-minesweeper | P2-6, P3-8c-minesweeper | M | OPEN |
 | P4-3c | flappy keymap, wrap | app:candy-flappy | P3-8c-flappy | S | DONE 2026-12-10 (P4-3c LANDED chain-36 2026-12-10 — r1 APPROVE 0C/0M/1m/2n; chain-36 picks 2f4ad7badc/51f4a206cb/667f547161; flappy keymap table with user overrides, notices fold through Width::wrapWords) |
