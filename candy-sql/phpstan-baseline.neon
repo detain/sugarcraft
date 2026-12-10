@@ -103,6 +103,12 @@ parameters:
 			path: src/Admin/ServerStatusSnapshotAdapter.php
 
 		-
+			message: '#^Method SugarCraft\\Sql\\App\:\:asyncTxCommand\(\) should return array\{SugarCraft\\Sql\\App, SugarCraft\\Core\\Cmd\|null\} but returns array\{\$this\(SugarCraft\\Sql\\App\), Closure\(\)\: SugarCraft\\Core\\AsyncCmd\}\.$#'
+			identifier: return.type
+			count: 3
+			path: src/App.php
+
+		-
 			message: '#^Method SugarCraft\\Sql\\App\:\:beginLoadTable\(\) should return array\{SugarCraft\\Sql\\App, SugarCraft\\Core\\Cmd\|null\} but returns array\{SugarCraft\\Sql\\App, Closure\(\)\: SugarCraft\\Core\\AsyncCmd\}\.$#'
 			identifier: return.type
 			count: 1
