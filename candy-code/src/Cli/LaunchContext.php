@@ -80,10 +80,14 @@ final class LaunchContext
     // here: they ride the per-launch {@see LaunchOverrides} holder reached
     // through launchOverrides(). The doors below keep their static shape
     // (the registration seam and Bootstrap's thin delegates are unchanged
-    // from the caller's seat), but the STATE is holder-owned: the
-    // composition root installs a fresh holder per process via
-    // installLaunchOverrides(); where no root runs (phpunit), the accessor
-    // lazily mints the process's one and only holder — so the test
+    // from the caller's seat), but the STATE is holder-owned: the lazy
+    // accessor is today's whole mint path — under bin/candy-code exactly
+    // as under phpunit, the first door that runs mints the process's one
+    // and only holder (no install runs from either yet). The root door
+    // installLaunchOverrides() is the constructor-injection endgame the
+    // wave's L2-L4 lanes land: once a root installs a fresh holder before
+    // it applies flags, every later door lands on that holder. Either way
+    // the mint is once per process — so the test
     // contract above still holds verbatim: the state lives for the whole
     // process, nothing resets between tests, clear what you set. Families
     // B, C and D remain process-global statics: their memoisation spans
