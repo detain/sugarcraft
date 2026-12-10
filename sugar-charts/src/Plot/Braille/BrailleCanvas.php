@@ -66,29 +66,6 @@ final class BrailleCanvas implements SizedItem
         $this->colors = array_fill(0, $this->cellHeight, array_fill(0, $this->cellWidth, null));
     }
 
-    private static int $gridFullCopies = 0;
-
-    /** @internal Test seam: full-grid copies performed (finding sugar-dashboard-078). */
-    public static function gridFullCopies(): int
-    {
-        return self::$gridFullCopies;
-    }
-
-    /**
-     * Deep-copy every grid row of this canvas - the O(area) operation the
-     * findings counted PER DOT.
-     *
-     * @deprecated The paint path uses shallow clones with copy-on-write
-     *     row writes instead; retained only as the honest counter target
-     *     for the regression pins. REMOVED-IN: 2.0.0.
-     */
-    private function copyGrids(): void
-    {
-        self::$gridFullCopies++;
-        $this->cells = array_map(static fn(array $row): array => [...$row], $this->cells);
-        $this->colors = array_map(static fn(array $row): array => [...$row], $this->colors);
-    }
-
     public static function new(int $pixelWidth, int $pixelHeight): self
     {
         return new self($pixelWidth, $pixelHeight);

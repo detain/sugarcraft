@@ -378,9 +378,42 @@ final class BrailleCanvasTest extends TestCase
 
     public function testFullGridCopiesStayZeroThroughPaintStorm(): void
     {
-        $before = BrailleCanvas::gridFullCopies();
+        // The copyGrids() deep-copy helper and its @internal gridFullCopies()
+        // counter seam were retired under the 2026-12-10 owner ruling
+        // (DASH-CURE-A row 1): the helper had zero callers and existed only to
+        // be counted. The per-frame raster law (finding sugar-dashboard-078,
+        // D-83) keeps its teeth, pinned two ways that respelling cannot walk
+        // past - a structural scan of the paint path's own source, and the
+        // behavioral isolation arms at the bottom.
+        $this->assertFalse(
+            method_exists(BrailleCanvas::class, 'copyGrids'),
+            'the deep-copy helper must stay retired',
+        );
 
-        $canvas = BrailleCanvas::new(50, 30);
+        $source = (string) file_get_contents(__DIR__ . '/../../../src/Plot/Braille/BrailleCanvas.php');
+        foreach (['setPoint', 'setLine', 'paintPoint'] as $paintMethod) {
+            $body = $this->methodBodySlice($source, $paintMethod);
+            // Anti-vacuity: a renamed paint path must not skip the scan.
+            $this->assertNotSame('', $body, "paint-path method {$paintMethod}() vanished from the source");
+            $this->assertSame(
+                0,
+                preg_match('/->(?:cells|colors)\s*=/', $body),
+                "{$paintMethod}() must never reassign a whole grid",
+            );
+            $this->assertStringNotContainsString(
+                'array_map(',
+                $body,
+                "{$paintMethod}() must not re-introduce a whole-grid map-copy",
+            );
+            $this->assertStringNotContainsString(
+                '[...$',
+                $body,
+                "{$paintMethod}() must not re-introduce a row-spread copy",
+            );
+        }
+
+        $start = BrailleCanvas::new(50, 30);
+        $canvas = $start;
         for ($i = 0; $i < 200; $i++) {
             $canvas = $canvas->setPoint($i % 50, intdiv($i, 50) * 4, null);
         }
@@ -389,9 +422,50 @@ final class BrailleCanvasTest extends TestCase
 
         // The old shape copied BOTH grids per point: ~350 lines worth of
         // O(points x grid) traffic. The COW paint path makes ZERO full-grid
-        // copies - the counter stays flat no matter how many points land.
-        $this->assertSame($before, BrailleCanvas::gridFullCopies(), 'painting must never trigger full-grid copies');
+        // copies, and now proves it by shape and by behavior instead of by
+        // a counter that nothing else could trip.
         $this->assertNotSame('', $canvas->render(), 'storm actually painted');
+
+        // Behavioral independence: the storm's root stayed untouched, and two
+        // siblings painted from the same canvas cannot bleed into each other -
+        // exactly what the shallow clone + row-scoped copy-on-write promises.
+        $this->assertSame(0, $start->cell(0, 0), 'painted clone must never write back into its lineage');
+        $left = $start->setPoint(2, 2);
+        $right = $start->setPoint(46, 26);
+        $this->assertNotSame(0, $left->cell(1, 0), 'left sibling keeps its own dot');
+        $this->assertSame(0, $left->cell(23, 6), 'right sibling cannot bleed into the left');
+        $this->assertSame(0, $right->cell(1, 0), 'left sibling cannot bleed into the right');
+    }
+
+    /**
+     * Slice one method's body (outer braces stripped) out of the class
+     * source by brace balance. Answers '' when the name is absent or the
+     * braces never close - callers assert, so the scan can never go quiet.
+     */
+    private function methodBodySlice(string $source, string $method): string
+    {
+        $signature = strpos($source, "function {$method}(");
+        if ($signature === false) {
+            return '';
+        }
+        $open = strpos($source, '{', $signature);
+        if ($open === false) {
+            return '';
+        }
+
+        $depth = 0;
+        for ($i = $open; $i < \strlen($source); $i++) {
+            if ($source[$i] === '{') {
+                $depth++;
+            } elseif ($source[$i] === '}') {
+                $depth--;
+                if ($depth === 0) {
+                    return substr($source, $open + 1, $i - $open - 1);
+                }
+            }
+        }
+
+        return '';
     }
 
     public function testSetLinePaintsTheSameCellsAsTheEquivalentPointChain(): void
