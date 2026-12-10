@@ -31,6 +31,12 @@ use SugarCraft\Code\Workflows\WorkflowTask;
  */
 final class StagePresetEffortTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace = []; // PS-PROBE temporary
+    }
+
     // ------------------------------------------------------------------ loader
 
     public function testTheLoaderReadsPresetAndEffortOnEveryTaskSurface(): void
@@ -148,6 +154,10 @@ final class StagePresetEffortTest extends TestCase
 
         $result = $workflows->runFromPhp(self::oneStage(Tasks::agent('label')->prompt('review it')->preset('reviewer')));
 
+        $trace = \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace; // PS-PROBE temporary
+        \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace = [];
+        self::fail('PS-PROBE-TRACE[' . __FUNCTION__ . '] ' . \implode(' ;; ', $trace));
+
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
         self::assertSame(['Read'], self::wire($provider, 0));
         self::assertSame('high', $provider->requests[0]->reasoningEffort);
@@ -164,6 +174,10 @@ final class StagePresetEffortTest extends TestCase
             Tasks::agent('x')->prompt('p')->preset('reviewer')->tools(['Bash'])->effort('low'),
         ));
 
+        $trace = \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace; // PS-PROBE temporary
+        \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace = [];
+        self::fail('PS-PROBE-TRACE[' . __FUNCTION__ . '] ' . \implode(' ;; ', $trace));
+
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
         self::assertSame(['Bash'], self::wire($provider, 0));
         self::assertSame('low', $provider->requests[0]->reasoningEffort);
@@ -178,6 +192,10 @@ final class StagePresetEffortTest extends TestCase
             ->stage('one', Tasks::agent('x')->prompt('p')->effort('medium'))
             ->stage('two', Tasks::agent('x')->prompt('q'))
             ->build());
+
+        $trace = \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace; // PS-PROBE temporary
+        \SugarCraft\Code\Agents\EngineExecutor::$psProbeTrace = [];
+        self::fail('PS-PROBE-TRACE[' . __FUNCTION__ . '] ' . \implode(' ;; ', $trace));
 
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
         self::assertSame('medium', $provider->requests[0]->reasoningEffort);
