@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use SugarCraft\Diff\Diff;
+use SugarCraft\Diff\DiffOptions;
+use SugarCraft\Diff\Writer\UnifiedFormat;
 use SugarCraft\Git\Lang;
 
 /**
@@ -557,43 +560,46 @@ final class Git implements GitDriver
         // Fresh stat every call: the TUI is one long-lived process, and a
         // chmod from another terminal must not read stale (candy-git-035).
         clearstatcache(true, $file);
-        $lines = is_file($file) ? file($file) : false;
-        if ($lines === false) {
+        $content = is_file($file) ? file_get_contents($file) : false;
+        if ($content === false) {
             throw new \RuntimeException(Lang::t('git.untracked_missing', ['path' => $path]));
         }
 
         $mode = (fileperms($file) & 0o111) !== 0 ? '100755' : '100644';
-        $out  = [
+        // The creation envelope is git's own vocabulary with no emitter in
+        // the writer library; the patch body below rides it.
+        $out = [
             'diff --git a/' . $path . ' b/' . $path,
             'new file mode ' . $mode,
-            '--- /dev/null',
-            '+++ b/' . $path,
         ];
 
-        foreach ($lines as $line) {
-            if (str_contains($line, "\0")) {
-                // Same sentence git prints for a new binary file; no
-                // hunk means the viewer offers nothing to stage.
-                $out[] = 'Binary files /dev/null and b/' . $path . ' differ';
+        if (str_contains($content, "\0")) {
+            // Same sentence git prints for a new binary file; no
+            // hunk means the viewer offers nothing to stage.
+            $out[] = 'Binary files /dev/null and b/' . $path . ' differ';
 
-                return $out;
-            }
+            return $out;
         }
 
-        if ($lines === []) {
-            return $out; // empty file: git lists the creation, no @@ block
+        if ($content === '') {
+            // empty file: git lists the creation, no @@ block; the writer
+            // emits its /dev/null labels only when there is a change.
+            return [...$out, '--- /dev/null', '+++ b/' . $path];
         }
 
-        $out[]    = '@@ -0,0 +1,' . count($lines) . ' @@';
-        $last     = count($lines) - 1;
-        foreach ($lines as $i => $line) {
-            $out[] = '+' . rtrim($line, "\r\n");
-            if ($i === $last && !str_ends_with($line, "\n")) {
-                $out[] = '\\ No newline at end of file';
-            }
-        }
+        // Fold P3-4c-git L4: the label rows, the counted hunk header (GNU
+        // elides a count of one) and the unterminated-EOF annotation all
+        // come from sugar-diff's writer — two latent divergences from real
+        // git (the printed `,1` and the trimmed carriage returns) were
+        // pinned away by the oracle tests; a path carrying control bytes
+        // now ships C-quoted so it cannot forge its own +--+/+++ rows.
+        $patch = UnifiedFormat::write(
+            Diff::compute('', $content, DiffOptions::new()->withNoNewlineAnnotation()->withDevNullOnEmptySide()),
+            $path,
+            $path,
+        );
 
-        return $out;
+        return [...$out, ...explode("\n", rtrim($patch, "\n"))];
     }
 
     /**

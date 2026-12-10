@@ -88,6 +88,49 @@ final class UntrackedDiffIntegrationTest extends TestCase
         );
     }
 
+    /**
+     * P3-4c-git fold L4 divergence one: GNU elides a count of one, so a
+     * single-line creation's hunk header reads `@@ -0,0 +1 @@` - the old
+     * hand-rolled count interpolation printed `+1,1`. The oracle is git's
+     * own bytes; the reference keeps CRs intact because git keeps them
+     * inside the row bytes (only the LF terminates a row), so the raw
+     * text is split without any trailing-whitespace trim.
+     */
+    public function testASingleLineCreationCarriesTheElidedHunkRange(): void
+    {
+        file_put_contents($this->cwd . '/lonely.txt', "one\n");
+
+        $mine = $this->git->untrackedDiff('lonely.txt');
+
+        $reference = array_values(array_filter(
+            explode("\n", $this->raw('diff', '--no-index', '--', '/dev/null', 'lonely.txt')),
+            static fn (string $l): bool => !str_starts_with($l, 'index ') && $l !== '',
+        ));
+
+        $this->assertContains('@@ -0,0 +1 @@', $mine, 'a count of one is elided, GNU-shaped');
+        $this->assertSame($reference, $mine);
+    }
+
+    /**
+     * P3-4c-git fold L4 divergence two: a CRLF file's added rows keep
+     * their carriage returns (the row terminator is the LF only) - the
+     * old hand-rolled tail trim chopped them off, so a staged blob lost
+     * the CRs of the file on disk. The oracle is git's own bytes.
+     */
+    public function testACrlfUntrackedFileKeepsItsCarriageReturns(): void
+    {
+        file_put_contents($this->cwd . '/crlf.txt', "one\r\ntwo\r\n");
+
+        $mine = $this->git->untrackedDiff('crlf.txt');
+
+        $reference = array_values(array_filter(
+            explode("\n", $this->raw('diff', '--no-index', '--', '/dev/null', 'crlf.txt')),
+            static fn (string $l): bool => !str_starts_with($l, 'index ') && $l !== '',
+        ));
+
+        $this->assertSame($reference, $mine);
+    }
+
     public function testDeleteUntrackedRemovesTheBytesAndRefusesTheSecondPress(): void
     {
         $file = $this->cwd . '/doomed.txt';
