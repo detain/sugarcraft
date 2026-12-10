@@ -237,4 +237,21 @@ final class KeyMap implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return $this->on($key, $action);
     }
+
+    /**
+     * Dispatch a decoded core key message through handle().
+     *
+     * The convenience half of the Key::fromKeyMsg bridge (D6, plan
+     * :214): a host holding a Core\Msg\KeyMsg no longer hand-rolls
+     * the char-vs-named decode before consulting the map. Resolution
+     * semantics are exactly handle()'s — first registration per
+     * combination wins, globals catch what specific chords miss, and
+     * the unhandled leg hands back the map itself in slot zero.
+     *
+     * @return array{0:Item,1:bool}
+     */
+    public function handleKeyMsg(\SugarCraft\Core\Msg\KeyMsg $msg): array
+    {
+        return $this->handle(Key::fromKeyMsg($msg));
+    }
 }
