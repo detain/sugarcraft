@@ -526,8 +526,6 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             foreach ([$detachEvents, $detachClose, $detachCancel] as $detach) {
                 if ($detach instanceof \Closure) {
                     $detach();
-                } elseif ($detach instanceof \SugarCraft\Async\Subscription) {
-                    $detach->unsubscribe();
                 }
             }
             if ($softTimer instanceof TimerInterface) {
@@ -781,11 +779,16 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         });
 
         if ($cancellation !== null) {
-            $detachCancel = $cancellation->onCancel(static function () use ($withdraw, &$cancelRequested, $finish): void {
+            // onCancel() hands back a Subscription; wrapping it as a closure
+            // here keeps every detach handle one uniform shape for $finish.
+            $cancelSubscription = $cancellation->onCancel(static function () use ($withdraw, &$cancelRequested, $finish): void {
                 $cancelRequested = true;
                 $withdraw();
                 $finish(null, new \RuntimeException('cancelled'));
             });
+            $detachCancel = static function () use ($cancelSubscription): void {
+                $cancelSubscription->unsubscribe();
+            };
             $softTimer = $loop->addPeriodicTimer(self::SOFT_CANCEL_POLL_SECONDS, static function () use ($cancellation, $host, &$turnId, &$softSent, &$softTimer, $loop): void {
                 if ($softSent || !$cancellation->isSoftCancelled() || $cancellation->isCancelled() || $turnId === null) {
                     return;
