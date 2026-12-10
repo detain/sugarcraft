@@ -1113,7 +1113,7 @@ must send the token first, and from then on the socket carries the same
 `candy-code.v1` JSON-RPC, WebSocket-framed. On the gateway side that framing is
 `sugar-ws-rpc`'s `Transport\FrameMachine`: one machine per wiring, guarded by the
 wiring's epoch so a dead socket's late events cannot reach a host that has already
-reconnected (ISS-114), a close checker that accepts the server's 1012-1014, pings
+reconnected, a close checker that accepts the server's 1012-1014, pings
 answered with pongs, and a server close echoed with its code. The malformed-frame
 latch — one warning per stream — and what a drop means for the session stay in
 `Host\RemoteSessionHost` itself. The child stops when its stdin
