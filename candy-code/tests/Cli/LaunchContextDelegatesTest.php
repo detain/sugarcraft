@@ -9,6 +9,7 @@ use ReflectionMethod;
 use ReflectionProperty;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\LaunchOverrides;
 
 /**
  * The v4 S1b parity pin: Bootstrap's composition-root surface still exists,
@@ -25,9 +26,10 @@ use SugarCraft\Code\Cli\LaunchContext;
  * red HERE, without depending on any consumer scenario still existing.
  *
  * THE FAMILY-A ROUNDTRIPS REST WHAT THEY TOUCHED through the public writers
- * (snapshot, write, assert, finally-restore) — these nine stores are live
- * process state other tests read, and this file has no licence to leave a
- * probe value behind. The shutdown managers are NEVER invoked: they arm real
+ * (snapshot, write, assert, finally-restore) — these stores are live
+ * process state other tests read (family A rides the process's
+ * {@see LaunchOverrides} holder, D22 plan :250), and this file has no
+ * licence to leave a probe value behind. The shutdown managers are NEVER invoked: they arm real
  * signal/pcntl hooks; existence, visibility, and signature equality are the
  * whole of what a delegate owes.
  */
@@ -52,8 +54,10 @@ final class LaunchContextDelegatesTest extends TestCase
 
     /**
      * The empty-string normalisation family: writers that fold '' to null
-     * ("the flag was absent") — the fold must live in LaunchContext's store
-     * method, not in a Bootstrap body that could drift from it.
+     * ("the flag was absent") — the fold must live in the store method the
+     * door writes (since D22 :250 that is the LaunchOverrides setter
+     * LaunchContext::useX() forwards to; the door adds nothing), never in a
+     * Bootstrap body that could drift from it.
      *
      * @return array<string, array{0: string, 1: string}>
      */
@@ -160,13 +164,21 @@ final class LaunchContextDelegatesTest extends TestCase
         self::assertSame('void', (string) $old->getReturnType());
     }
 
-    /** @return array<string, array{0: string}> */
+    /**
+     * Families B, C and D — the memoised stores. Their props stay private
+     * process-global statics on LaunchContext (the sentence this provider
+     * exists to police), because their memos span objects and must survive a
+     * root re-mint. FAMILY A LEFT THIS PROVIDER AT THE D22 SPLIT (plan
+     * :250): the fourteen launch-override props are not statics at all any
+     * more — they ride the injected holder, and
+     * {@see self::testAFamilyAStoreLivesOnTheHolderBehindTheStaticDoor()}
+     * polices their NEW shape instead.
+     *
+     * @return array<string, array{0: string}>
+     */
     public static function migratedStores(): iterable
     {
         foreach ([
-            // family A — launch wiring
-            'configPathOverride', 'modelOverride', 'tuiErrorLog', 'sessionLaunchMode', 'sessionLaunchTarget',
-            'promptHistoryPath', 'permissionModeOverride', 'maxCostOverride', 'maxTurnsOverride',
             // family B — service memos
             'mcpClients', 'mcpToolShapes', 'mcpConfigDigests', 'mcpShutdownRegistered', 'lspClients',
             'lspShutdownRegistered', 'readLedgers', 'shellsShutdownRegistered', 'shellRegistries',
@@ -195,6 +207,70 @@ final class LaunchContextDelegatesTest extends TestCase
         self::assertFalse(property_exists(Bootstrap::class, $name),
             "Bootstrap::\${$name} came BACK after the v4 S1b split; if a store legitimately belongs there, this test "
             . "and LaunchContext must both lose the row in the same commit");
+    }
+
+    /**
+     * Family A — the launch-override shelf, ALL FOURTEEN names, context-owned
+     * since the D22 split (plan :250). The polarity is the design, not a
+     * widening: these props must NOT be static on LaunchContext (the
+     * memoised families above keep :193's static mandate precisely because
+     * they are not this family), must not be on Bootstrap, and on the holder
+     * they are private, per-object state.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function familyAStores(): iterable
+    {
+        foreach ([
+            'configPathOverride', 'modelOverride', 'agentPresetOverride', 'tuiErrorLog',
+            'sessionLaunchMode', 'sessionLaunchTarget', 'sessionLaunchPresetId', 'incognito',
+            'restricted', 'safeMode', 'promptHistoryPath', 'permissionModeOverride',
+            'maxCostOverride', 'maxTurnsOverride',
+        ] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    /**
+     * @dataProvider familyAStores
+     */
+    public function testAFamilyAStoreLivesOnTheHolderBehindTheStaticDoor(string $name): void
+    {
+        self::assertFalse(property_exists(LaunchContext::class, $name),
+            "LaunchContext::\${$name} came BACK — family A is context-owned since D22 (plan :250); "
+            . 'the door keeps its static shape, the STATE rides the holder');
+        $prop = new ReflectionProperty(LaunchOverrides::class, $name);
+        self::assertTrue($prop->isPrivate(),
+            "LaunchOverrides::\${$name} must stay private — accessors are the surface");
+        self::assertFalse($prop->isStatic(),
+            "LaunchOverrides::\${$name} became static — the holder is per-object by design (D22 :250)");
+        self::assertFalse(property_exists(Bootstrap::class, $name),
+            "Bootstrap::\${$name} exists — the split's one-store rule holds for family A too");
+    }
+
+    /**
+     * ANTI-RESURRECTION ABSENCE PIN (template: DockGeometryParityTest's
+     * retired-static scan): none of the fourteen family-A names may return
+     * to LaunchContext.php as a static property declaration. Reads the file
+     * text the way the retired-frame pin reads its host: a matching
+     * `private static ... $name = ...` line is a violation no matter the
+     * type or comment around it. The holder-own lines carry no `static` in
+     * front of the name, so the pin stays clean while the doors ride.
+     */
+    public function testTheFamilyAPropsStayRetiredOnLaunchContext(): void
+    {
+        $source = (string) file_get_contents(
+            (string) (new \ReflectionClass(LaunchContext::class))->getFileName(),
+        );
+        $violations = [];
+        foreach (self::familyAStores() as [$name]) {
+            if (preg_match('/(?:private|protected|public)\s+static\s+(?:\??[\w\\\\]+\s+)?\$' . preg_quote($name, '/') . '\s*[=;]/', $source) === 1) {
+                $violations[] = $name;
+            }
+        }
+        self::assertSame([], $violations,
+            'family A props must stay context-owned (D22, plan :250) — a static declaration '
+            . 'resurfaced in LaunchContext.php for: ' . implode(', ', $violations));
     }
 
     public function testTheTwoInventoryPinnedStoresRemainOnBootstrap(): void

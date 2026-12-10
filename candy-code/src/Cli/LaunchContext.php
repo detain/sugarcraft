@@ -73,120 +73,55 @@ use SugarCraft\Code\Tools\Tool;
 final class LaunchContext
 {
 
-    /**
-     * The config FILE `--config` named, or null to discover
-     * `~/.candy-code/config.json` — see {@see useConfigPath()}.
-     */
-    private static ?string $configPathOverride = null;
+    // -----------------------------------------------------------------
+    // Family A — the launch-override shelf, MOVED (D22, plan :250).
+    //
+    // The fourteen launch-override values do not live as static fields
+    // here: they ride the per-launch {@see LaunchOverrides} holder reached
+    // through launchOverrides(). The doors below keep their static shape
+    // (the registration seam and Bootstrap's thin delegates are unchanged
+    // from the caller's seat), but the STATE is holder-owned: the
+    // composition root installs a fresh holder per process via
+    // installLaunchOverrides(); where no root runs (phpunit), the accessor
+    // lazily mints the process's one and only holder — so the test
+    // contract above still holds verbatim: the state lives for the whole
+    // process, nothing resets between tests, clear what you set. Families
+    // B, C and D remain process-global statics: their memoisation spans
+    // objects and must survive a root re-mint (the wave probe's 2026-12-10
+    // verdict — family A is the one shelf whose readers all run THROUGH
+    // this class, so it could leave statics without dragging them along).
+    // -----------------------------------------------------------------
+
+    /** The holder family A's fourteen values ride (see the section above). */
+    private static ?LaunchOverrides $launchOverrides = null;
 
     /**
-     * The model `--model` named, or null to fall back to `$CANDY_CODE_MODEL`
-     * and then the provider default — see {@see useModel()}.
+     * The process's launch-override holder: installed at the root via
+     * {@see installLaunchOverrides()} when one runs, lazily minted
+     * otherwise — never a per-test reset.
      */
-    private static ?string $modelOverride = null;
+    public static function launchOverrides(): LaunchOverrides
+    {
+        return self::$launchOverrides ??= new LaunchOverrides();
+    }
 
     /**
-     * The agent preset `--agent` named, or null for the plain launch
-     * default (C3, RS-AGENT). Stored RAW, like {@see $modelOverride}: a
-     * name that matches no roster entry is judged at launch by the ONE
-     * primary-agent switch {@see \SugarCraft\Code\Chat} travels
-     * (`switchPrimaryAgent`), which answers an unknown preset with a
-     * transcript refusal row exactly as `/agent use <name>` does
-     * mid-session — the flag applies that switch, it mints no second one.
+     * Replace the holder for this process (the composition-root mint door).
+     * Every family-A door runs through {@see launchOverrides()}, so an
+     * install before any flag is applied lands every later write on the
+     * fresh holder atomically.
      */
-    private static ?string $agentPresetOverride = null;
-
-    /**
-     * Where `bin/candy-code`'s `TuiErrorLog::install()` sent `error_log()` for
-     * this TUI run, or null when it left the operator's own destination in
-     * place — see {@see useTuiErrorLog()}.
-     */
-    private static ?string $tuiErrorLog = null;
-
-    /**
-     * Which session a TUI launch opens — see {@see useSessionLaunch()}.
-     * 'new' (the default), 'continue', or 'resume'.
-     */
-    private static string $sessionLaunchMode = 'new';
-
-    /** The id or name `--resume` named; null with 'resume' opens the picker. */
-    private static ?string $sessionLaunchTarget = null;
-
-    /**
-     * D1 (RS-DRIVER a): the 16-hex session id `--session-id` pre-allocated,
-     * or null. The same process-wide seam and clear-what-you-set contract as
-     * the launch-mode pair above: {@see Bootstrap::openSession()} reads it on
-     * the new-session leg and {@see Bootstrap::sessionLaunchError()} collides
-     * it against the store before anyone launches. The parser has already
-     * refused the flag beside `--continue`/`--resume`/`--incognito`, so it can
-     * only ever apply to a fresh row.
-     */
-    private static ?string $sessionLaunchPresetId = null;
-
-    /**
-     * C-SES-7.c: whether this launch keeps NOTHING. `--incognito` registers
-     * it here so every session-opening surface — `chat()`, the `-p` funnel,
-     * and {@see Bootstrap::openSession()} itself — reads one static instead
-     * of threading a flag through each call site. Same clear-what-you-set
-     * contract as the launch mode above it.
-     */
-    private static bool $incognito = false;
-
-    /**
-     * C-SEC-7.b: whether this launch is RESTRICTED — the code-running tools
-     * are dropped from the model-facing set at
-     * {@see \SugarCraft\Code\Cli\Bootstrap::filterToolSet()}, the one funnel
-     * every launch path's tool set passes through. Registered once from
-     * `--restricted` like the incognito static above it, because the drop
-     * must answer on EVERY backend build (main chat, sub-agents, `-p`) and
-     * threading a param through each builder is how one of them gets
-     * forgotten.
-     */
-    private static bool $restricted = false;
-
-    /**
-     * C-SEC-7.b: whether this launch is in SAFE MODE — the process behaves
-     * as if nothing were trusted, whatever the trust lists say. Read at the
-     * four places trust can enter a process: the trusted-roots funnel,
-     * {@see \SugarCraft\Code\Cli\Bootstrap::bundles()}, and the foreign
-     * skills/commands/presets discovery. Deliberately a launch static rather
-     * than a permission mode: a mode can be switched mid-session from the
-     * TUI, and trust memos frozen at first read would outlive the switch.
-     */
-    private static bool $safeMode = false;
-
-    /**
-     * Where the ↑/↓ prompt history lives, when something other than
-     * `~/.candy-code/prompt_history.jsonl` — see {@see pinPromptHistoryPath()}.
-     */
-    private static ?string $promptHistoryPath = null;
-
-    /**
-     * The RAW, UNVALIDATED string `--permission-mode` named, or null when the
-     * flag was absent — see {@see usePermissionMode()} for why it is stored
-     * unvalidated.
-     */
-    private static ?string $permissionModeOverride = null;
-
-    /**
-     * The RAW, UNVALIDATED string `--max-cost` named, or null when the flag
-     * was absent — see {@see useMaxCost()} for why it is stored unvalidated.
-     */
-    private static ?string $maxCostOverride = null;
-
-    /**
-     * The RAW string `--max-turns` named, or null. Registered here, judged in
-     * this resolver region — the flag exists only to speak into
-     * {@see Bootstrap::resolvedMaxToolSteps()}. {@see useMaxTurns()} for why it is
-     * stored RAW; {@see Bootstrap::maxTurns()} for the judgment.
-     */
-    private static ?string $maxTurnsOverride = null;
+    public static function installLaunchOverrides(LaunchOverrides $overrides): void
+    {
+        self::$launchOverrides = $overrides;
+    }
 
     /**
      * Point every reader of the per-user `config.json` at $path instead of the
      * discovered `~/.candy-code/config.json` — what `--config <path>` does.
      *
-     * PROCESS-WIDE STATIC, not a parameter, because this class is a static
+     * PROCESS-WIDE STATE — carried on the launch-override holder this door
+     * writes, not a parameter, because this class is a static
      * facade whose config readers sit five and six calls below the two entry
      * points `bin/candy-code` calls ({@see Bootstrap::app()} and, through
      * {@see NonInteractive::run()}, {@see Bootstrap::backend()}): threading a path
@@ -208,19 +143,19 @@ final class LaunchContext
      */
     public static function useConfigPath(?string $path): void
     {
-        self::$configPathOverride = $path;
+        self::launchOverrides()->setConfigPath($path);
     }
 
     /**
      * Register `--model <name>` for this process.
      *
-     * A PROCESS-WIDE STATIC for the same reason {@see useConfigPath()} is one,
+     * PROCESS-WIDE STATE for the same reason {@see useConfigPath()} is one,
      * and deliberately following that precedent rather than inventing a third
      * mechanism: `bin/candy-code` has THREE dispatch paths — `Subcommands`,
      * `NonInteractive::run()` and `Program`/{@see Bootstrap::app()} — and only the last
      * goes through {@see Bootstrap::chat()}. A flag threaded as a parameter into `chat()`
      * would silently do nothing for `candy-code -p "..."`, which enters at
-     * {@see Bootstrap::backend()}/{@see Bootstrap::backendFor()} instead. One static registered
+     * {@see Bootstrap::backend()}/{@see Bootstrap::backendFor()} instead. One value registered on the holder
      * before either dispatch is read identically by all three.
      *
      * WHAT `--model` MEANS, because the surrounding code disagrees with itself
@@ -240,7 +175,7 @@ final class LaunchContext
      *
      * ## TEST ISOLATION — read this before calling either setter from a test
      *
-     * This static and {@see usePermissionMode()}'s LIVE FOR THE WHOLE PROCESS
+     * These holder-riding values — this one and {@see usePermissionMode()}'s — LIVE FOR THE WHOLE PROCESS
      * and are NOT reset between test cases or between test classes. A class
      * that sets one and does not clear it decides the launch of every test that
      * runs after it, in any file, for the rest of the suite.
@@ -251,7 +186,7 @@ final class LaunchContext
      * `BootstrapLayeredSettingsTest` each clear in their own `tearDown()`.
      * Generalising the reset was considered and declined: it would mean a
      * shared trait or a suite-wide hook that, to be coherent, would have to
-     * take over `useConfigPath()` too — a new mechanism for three statics whose
+     * take over `useConfigPath()` too — a new mechanism for three registered values whose
      * existing convention already works and is followed everywhere it applies.
      *
      * **So the convention is the contract: clear what you set.**
@@ -261,7 +196,7 @@ final class LaunchContext
      */
     public static function useModel(?string $model): void
     {
-        self::$modelOverride = ($model === null || $model === '') ? null : $model;
+        self::launchOverrides()->setModel($model);
     }
 
     /**
@@ -277,7 +212,7 @@ final class LaunchContext
      */
     public static function useTuiErrorLog(?string $destination): void
     {
-        self::$tuiErrorLog = ($destination === null || $destination === '') ? null : $destination;
+        self::launchOverrides()->setTuiErrorLog($destination);
     }
 
     /**
@@ -293,19 +228,18 @@ final class LaunchContext
      */
     public static function useSessionLaunch(bool $continue, bool $resume = false, ?string $target = null): void
     {
-        self::$sessionLaunchMode = $resume ? 'resume' : ($continue ? 'continue' : 'new');
-        self::$sessionLaunchTarget = $resume && $target !== null && $target !== '' ? $target : null;
+        self::launchOverrides()->setSessionLaunch($continue, $resume, $target);
     }
 
     /**
      * Register the id `--session-id` pre-allocated — D1 (RS-DRIVER a). The
      * same clear-as-set contract as {@see useSessionLaunch()}: passing null
-     * (no flag) clears the static, so bin's registration and the `-p`
+     * (no flag) clears the registered id, so bin's registration and the `-p`
      * funnel's idempotent re-registration agree on every answer.
      */
     public static function useSessionLaunchPresetId(?string $sessionId): void
     {
-        self::$sessionLaunchPresetId = $sessionId;
+        self::launchOverrides()->setSessionLaunchPresetId($sessionId);
     }
 
     /**
@@ -316,7 +250,7 @@ final class LaunchContext
      */
     public static function useIncognito(bool $incognito): void
     {
-        self::$incognito = $incognito;
+        self::launchOverrides()->setIncognito($incognito);
     }
 
     /**
@@ -327,7 +261,7 @@ final class LaunchContext
      */
     public static function useRestricted(bool $restricted): void
     {
-        self::$restricted = $restricted;
+        self::launchOverrides()->setRestricted($restricted);
     }
 
     /**
@@ -336,7 +270,7 @@ final class LaunchContext
      */
     public static function useSafeMode(bool $safeMode): void
     {
-        self::$safeMode = $safeMode;
+        self::launchOverrides()->setSafeMode($safeMode);
     }
 
     /**
@@ -347,12 +281,12 @@ final class LaunchContext
      */
     public static function pinPromptHistoryPath(?string $path): void
     {
-        self::$promptHistoryPath = $path;
+        self::launchOverrides()->setPromptHistoryPath($path);
     }
 
     /**
      * Register `--permission-mode <mode>` for this process. See
-     * {@see useModel()} for why this is a static rather than a parameter.
+     * {@see useModel()} for why this rides the holder rather than a parameter.
      *
      * STORED RAW AND VALIDATED LATER, on purpose. {@see Bootstrap::permissionModeFrom()}
      * THROWS {@see PermissionConfigException} for a value that is not a mode,
@@ -373,12 +307,12 @@ final class LaunchContext
      */
     public static function usePermissionMode(?string $mode): void
     {
-        self::$permissionModeOverride = ($mode === null || $mode === '') ? null : $mode;
+        self::launchOverrides()->setPermissionMode($mode);
     }
 
     /**
      * Register `--max-cost <usd>` for this process. See {@see useModel()} for
-     * why this is a static rather than a parameter, and
+     * why this rides the holder rather than a parameter, and
      * {@see usePermissionMode()} for why it is stored RAW: the number is
      * judged by {@see Bootstrap::maxCostUsd()}, which throws
      * {@see PermissionConfigException} inside `bin/candy-code`'s dispatch
@@ -389,12 +323,12 @@ final class LaunchContext
      */
     public static function useMaxCost(?string $maxCost): void
     {
-        self::$maxCostOverride = ($maxCost === null || $maxCost === '') ? null : $maxCost;
+        self::launchOverrides()->setMaxCost($maxCost);
     }
 
     /**
      * Register `--max-turns <n>` for this process. See {@see useMaxCost()}
-     * for why this is a static storing the RAW value: the number is judged
+     * for why this stores the RAW value on the holder: the number is judged
      * by {@see Bootstrap::maxTurns()}, which throws {@see PermissionConfigException}
      * where the dispatch can catch it — one-shot runs in
      * {@see NonInteractive::run()}'s own pre-flight try, the TUI through the
@@ -404,12 +338,12 @@ final class LaunchContext
      */
     public static function useMaxTurns(?string $maxTurns): void
     {
-        self::$maxTurnsOverride = ($maxTurns === null || $maxTurns === '') ? null : $maxTurns;
+        self::launchOverrides()->setMaxTurns($maxTurns);
     }
 
     /**
      * Register `--agent <name>` for this process. See {@see useModel()} for
-     * why this is a static rather than a threaded parameter, and for the
+     * why this rides the holder rather than a threaded parameter, and for the
      * clear-what-you-set contract this honours: null (and the empty string)
      * clear the preset as surely as they set one, so an in-process relaunch
      * cannot inherit an earlier launch's verdict. The name is NOT judged
@@ -418,7 +352,7 @@ final class LaunchContext
      */
     public static function useAgentPreset(?string $name): void
     {
-        self::$agentPresetOverride = ($name === null || $name === '') ? null : $name;
+        self::launchOverrides()->setAgentPreset($name);
     }
 
 
@@ -427,73 +361,73 @@ final class LaunchContext
     /** The config FILE `--config` named; null means discover. */
     public static function configPathOverride(): ?string
     {
-        return self::$configPathOverride;
+        return self::launchOverrides()->configPathOverride();
     }
 
     /** The model `--model` named; null means fall back. */
     public static function modelOverride(): ?string
     {
-        return self::$modelOverride;
+        return self::launchOverrides()->modelOverride();
     }
 
     /** The agent preset `--agent` named; null means the plain launch default. */
     public static function agentPresetOverride(): ?string
     {
-        return self::$agentPresetOverride;
+        return self::launchOverrides()->agentPresetOverride();
     }
 
     /** Where the TUI's `error_log` redirect landed; null means untouched. */
     public static function tuiErrorLog(): ?string
     {
-        return self::$tuiErrorLog;
+        return self::launchOverrides()->tuiErrorLog();
     }
 
     /** 'new' (the default), 'continue', or 'resume'. */
     public static function sessionLaunchMode(): string
     {
-        return self::$sessionLaunchMode;
+        return self::launchOverrides()->sessionLaunchMode();
     }
 
     /** The id or name `--resume` named; null with 'resume' opens the picker. */
     public static function sessionLaunchTarget(): ?string
     {
-        return self::$sessionLaunchTarget;
+        return self::launchOverrides()->sessionLaunchTarget();
     }
 
     /** The id `--session-id` pre-allocated (D1, RS-DRIVER a); null with no flag. */
     public static function sessionLaunchPresetId(): ?string
     {
-        return self::$sessionLaunchPresetId;
+        return self::launchOverrides()->sessionLaunchPresetId();
     }
 
     /** Whether this launch keeps nothing ({@see useIncognito()}, C-SES-7.c). */
     public static function incognito(): bool
     {
-        return self::$incognito;
+        return self::launchOverrides()->incognito();
     }
 
     /** Whether this launch cannot run code ({@see useRestricted()}, C-SEC-7.b). */
     public static function restricted(): bool
     {
-        return self::$restricted;
+        return self::launchOverrides()->restricted();
     }
 
     /** Whether this launch ignores all trust ({@see useSafeMode()}, C-SEC-7.b). */
     public static function safeMode(): bool
     {
-        return self::$safeMode;
+        return self::launchOverrides()->safeMode();
     }
 
     /** Where the ↑/↓ prompt history lives when the default is overridden. */
     public static function promptHistoryPath(): ?string
     {
-        return self::$promptHistoryPath;
+        return self::launchOverrides()->promptHistoryPath();
     }
 
     /** The RAW `--permission-mode` string; validation defers to the gate. */
     public static function permissionModeOverride(): ?string
     {
-        return self::$permissionModeOverride;
+        return self::launchOverrides()->permissionModeOverride();
     }
 
     /**
@@ -513,11 +447,13 @@ final class LaunchContext
     public static function settingsFlags(): array
     {
         $flags = [];
-        if (self::$permissionModeOverride !== null) {
-            $flags['--permission-mode'] = self::$permissionModeOverride;
+        $permissionMode = self::permissionModeOverride();
+        if ($permissionMode !== null) {
+            $flags['--permission-mode'] = $permissionMode;
         }
-        if (self::$modelOverride !== null) {
-            $flags['--model'] = self::$modelOverride;
+        $model = self::modelOverride();
+        if ($model !== null) {
+            $flags['--model'] = $model;
         }
 
         return $flags;
@@ -548,13 +484,13 @@ final class LaunchContext
     /** The RAW `--max-cost` string; judgment defers to the resolver. */
     public static function maxCostOverride(): ?string
     {
-        return self::$maxCostOverride;
+        return self::launchOverrides()->maxCostOverride();
     }
 
     /** The RAW `--max-turns` string; judgment defers to the resolver. */
     public static function maxTurnsOverride(): ?string
     {
-        return self::$maxTurnsOverride;
+        return self::launchOverrides()->maxTurnsOverride();
     }
     // -----------------------------------------------------------------
     // Family B — service-memo stores (moved verbatim from Bootstrap in

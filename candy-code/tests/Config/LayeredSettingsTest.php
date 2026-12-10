@@ -41,7 +41,7 @@ final class LayeredSettingsTest extends TestCase
         // sibling test's leftover override — or the suite-pinned HOME's real
         // config.json — can never leak rows into the exact counts below; the
         // branch short-circuits when the explicit path IS the audited one.
-        $this->savedConfigOverride = (new \ReflectionProperty(LaunchContext::class, 'configPathOverride'))->getValue(); // W7-D: store moved to LaunchContext
+        $this->savedConfigOverride = LaunchContext::configPathOverride(); // D22 :250: the store rode here as a static until family A moved to the LaunchOverrides holder; the reader is the seam now
         Bootstrap::useConfigPath($this->userDir . '/config.json');
     }
 
