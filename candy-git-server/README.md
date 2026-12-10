@@ -37,14 +37,16 @@ do `--daemon`/`--pid-file`:
 
 ```console
 $ candy-git-server serve
-candy-git-server: 'serve' refuses to start: the ssh and git listeners are not wired yet, only 'serve --http' runs (see the README, Known gaps)
+candy-git-server: 'serve' refuses to start: the embedded ssh and git listeners are not wired yet; only 'serve --http' and 'serve --ssh' run (see the README, Known gaps)
 $ echo $?
 1
 ```
 
 The bare command refuses loudly (non-zero exit, honest stderr) rather than
-printing a startup banner while serving nothing — the ssh and git-daemon
-transports remain unwired libraries. On the live listener
+printing a startup banner while serving nothing — no embedded ssh or
+git-daemon listener ships; the SSH path is the `serve --ssh` dispatcher,
+which binds nothing and rides the host's sshd instead (SSH Access below).
+On the live listener
 push is served: authorization runs before a single ref byte or pack body
 is touched, and hook declines ride back in-band in the report-status
 stream. The live HTTP listener forks one worker per connection by default
@@ -111,9 +113,9 @@ at startup. Every served request spawns bounded, reaped `git` children.
 **What does not exist:** any TUI (there is no terminal UI of any kind); a
 listener on `:23231`/`:23232`/`:9418` by default (`serve --http` binds only
 the address you pass it); a git-daemon transport that completes fetches
-(advertisement only) or takes pushes (refused by design); a shipped SSH
-host wiring (the `ForceCommand` dispatcher works end-to-end once your
-sshd routes git commands into it — the deployment recipe is open work).
+(advertisement only) or takes pushes (refused by design); an embedded SSH
+server of its own (the shipped `serve --ssh` dispatcher rides *your* sshd —
+the `Match`/`ForceCommand` recipe lives in the SSH Access section below).
 `Clipboard/Osc52.php` is a standalone OSC 52 encoder with zero consumers —
 it was written for a TUI that was never built.
 
@@ -253,7 +255,7 @@ nothing.
 |---|---|---|
 | `name` | yes | the example script only — identity string |
 | `log_format` | yes | **dead** |
-| `ssh.listen_addr`, `ssh.public_url`, `ssh.key_path`, `ssh.client_key_path`, `ssh.max_timeout`, `ssh.idle_timeout` | yes | **dead** (the SSH host wiring that would use them is unwired scaffold) |
+| `ssh.listen_addr`, `ssh.public_url`, `ssh.key_path`, `ssh.client_key_path`, `ssh.max_timeout`, `ssh.idle_timeout` | yes | **dead** (`serve --ssh` reads none of them — the absent embedded listener would use them; identity and key arrive via sshd's `SSH_USER`/`SSH_AUTH_INFO_0`) |
 | `git.listen_addr` | yes | `GitDaemon::serve()`/`serveAsync()` bind |
 | `git.max_timeout` | yes | smart-HTTP stateless git-child deadline |
 | `git.idle_timeout` | yes | `GitDaemon` idle connection timer |
@@ -356,18 +358,42 @@ convenience for trials, not a deploy location — set a real data path in
 production. CLI message locale comes from `CANDY_GIT_SERVER_LANG`
 (unknown values fall through to English).
 
-## SSH Access (not shipped)
+## SSH Access (the `serve --ssh` dispatcher)
 
-No SSH server is wired. `SSH\SSHServer` is a `ForceCommand`-style
-git-shell gate: it parses a single
-`git-upload-pack`/`git-receive-pack <repo>` request, validates the repo name
-and the provided SSH public key against a `User`, and dispatches to
-`Git\UploadPack`/`Git\ReceivePack`, which delegate to the real git
-services over a bounded stdio pump. It does not implement the SSH wire
-protocol — it expects to run under the host's OpenSSH daemon via
-`ForceCommand`, and that deployment recipe is not shipped here (Known
-gaps); once wired through host sshd, clone and push both work
+The SSH transport ships as `bin/candy-git-server serve --ssh`: a
+`ForceCommand` dispatcher, not a daemon. It binds no socket and runs no
+event loop — the repo hosts no SSH server and does not implement the SSH
+wire protocol. Your own sshd authenticates the connection and routes one
+forced command into a foreground child over inherited STDIN/STDOUT; the
+child reads the identity sshd exports (`SSH_USER`, or `USER` as fallback,
+`SSH_ORIGINAL_COMMAND`, and the presented key from `SSH_AUTH_INFO_0` with
+`ExposeAuthInfo` — the README recipe names it), then hands
+`(stream, username, command, publicKey)` to `SSH\SSHServer::handleConnection()`,
+which parses a single `git-upload-pack`/`git-receive-pack <repo>` request,
+validates the repo name and the key against a `User`, and dispatches to
+`Git\UploadPack`/`Git\ReceivePack` — the real git services over a bounded
+stdio pump. An interactive shell (an empty `SSH_ORIGINAL_COMMAND`) is
+refused, never served: the binary is a git gate, not a login shell (see
+Known gaps). Once your sshd is wired as below, clone and push both work
 end-to-end over the dispatcher.
+
+Wire it with a `Match` block in sshd config:
+
+```text
+# /etc/ssh/sshd_config (drop-in)
+Match User git
+    ForceCommand /srv/candy-git-server/bin/candy-git-server serve --ssh
+    ExposeAuthInfo yes
+```
+
+Accounts and their keys live in the server's own store, not in anyone's
+`authorized_keys` — sshd's account authentication stays yours to arrange;
+the git-layer key check consults what `user add`/`user key` persisted:
+
+```console
+$ candy-git-server --config /srv/candy-git-server/config.yaml user add alice
+$ candy-git-server --config /srv/candy-git-server/config.yaml user key alice alice_keys.pub
+```
 
 One behavior to know before you wire it: an authenticated **admin**
 pushing to a repo that is not in the jail yet does not get a refusal —
@@ -842,10 +868,13 @@ everywhere, and the extension manifest. What remains open:
    refuses `git-receive-pack` outright; want/have negotiation and pack
    transfer over `git://` (stateless-rpc relay per connection) is open
    work.
-2. **No shipped SSH deployment.** The `ForceCommand` dispatcher and its
-   delegated git services work end-to-end over inherited stdio, but the
-   sshd `command=` wiring recipe (and account key provisioning into
-   `authorized_keys` semantics) is operator work not documented here yet.
+2. **No embedded SSH listener.** The `serve --ssh` `ForceCommand`
+   dispatcher ships and its sshd wiring recipe (and account key
+   provisioning through `user add`/`user key`) is documented in the SSH
+   Access section above; what does not ship is a listener of our own —
+   nothing binds `:23231`, no `ssh.*` config key is consulted, the repo
+   hosts no sshd, and an interactive shell request (no
+   `SSH_ORIGINAL_COMMAND`) is refused rather than served.
 3. **No process manager.** `serve --http` is one foreground process:
    `Jobs\MirrorPuller` has no built-in host (call `runOnce()` from cron
    or `attach()` to your loop), and `StatsServer` does not start with the

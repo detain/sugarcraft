@@ -207,7 +207,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">candy-git-server is a self-hostable Git server in PHP 8.3+. It is a port of parts of charmbracelet/soft-serve. The smart-HTTP transport is live: <code>serve --http</code> runs a listener that real <code>git clone</code>, <code>git fetch</code> and authenticated <code>git push</code> work against, with the Git LFS batch and object routes beside it. The SSH and git-daemon transports exist as classes that a host has to wire up. There is no terminal UI.</p>
+<p class="lede" style="margin-top: 28px;">candy-git-server is a self-hostable Git server in PHP 8.3+. It is a port of parts of charmbracelet/soft-serve. The smart-HTTP transport is live: <code>serve --http</code> runs a listener that real <code>git clone</code>, <code>git fetch</code> and authenticated <code>git push</code> work against, with the Git LFS batch and object routes beside it. The SSH transport ships as the <code>serve --ssh</code> <code>ForceCommand</code> dispatcher — host sshd routes git commands into it (sshd recipe in the README); the git-daemon transport remains a class a host can wire up. There is no terminal UI.</p>
 
     <h2 id="install" style="margin-top: 40px;">Install</h2>
     <pre class="code"><code class="language-shell">composer require sugarcraft/candy-git-server
@@ -916,9 +916,9 @@ stats:
     <tr><td><code>--config F</code></td><td>The YAML config, whose directory is the data path.</td><td>defaults applied</td></tr>
     <tr><td><code>--daemon</code>, <code>--pid-file</code>, <code>--verbose</code></td><td>Refused on this path, because the listener always stays in the foreground.</td><td>n/a</td></tr>
     </table>
-    <p>The bare command <code>serve</code> refuses with exit 1 and an honest message, because the SSH and git-daemon transports are not wired. The exit codes are <code>0</code> for success and graceful shutdown, and <code>1</code> for any refusal. A refusal covers a bad flag, a bind failure, an unknown user or repo, an existing admin, a corrupt store and a bare <code>serve</code>.</p>
+    <p>The bare command <code>serve</code> refuses with exit 1 and an honest message, because no embedded ssh or git-daemon listener ships (<code>serve --ssh</code> rides host sshd instead; <code>GitDaemon</code> stays a library-level class). The exit codes are <code>0</code> for success and graceful shutdown, and <code>1</code> for any refusal. A refusal covers a bad flag, a bind failure, an unknown user or repo, an existing admin, a corrupt store and a bare <code>serve</code>.</p>
     <pre class="code"><code class="language-shell">candy-git-server serve
-candy-git-server: 'serve' refuses to start: the ssh and git listeners are not wired yet, only 'serve --http' runs (see the README, Known gaps)
+candy-git-server: 'serve' refuses to start: the embedded ssh and git listeners are not wired yet; only 'serve --http' and 'serve --ssh' run (see the README, Known gaps)
 $ echo $?
 1</code></pre>
 
@@ -1010,7 +1010,7 @@ php examples/repo.php &lt; /dev/null</code></pre>
 
     <h2 id="changelog-and-versioning" style="margin-top: 40px;">Changelog and versioning</h2>
     <p>The version is the <code>VERSION</code> constant in <code>bin/candy-git-server</code>, <code>0.1.0</code>. Inside a phar, the build stamp replaces it, as <code>Support\Version::resolve()</code> reads it. The package was published as <code>sugarcraft/candy-serve</code> until the 2026-10 rename, and its namespace moved from <code>SugarCraft\Serve\</code> to <code>SugarCraft\GitServer\</code>. The <code>CANDY_SERVE_*</code> environment names still work through <code>LegacyEnv</code>, with a stderr notice. Known gaps are listed in the README, and they are the authority on what is not yet built.</p>
-    <p>The gaps in short. <code>git://</code> completes no fetch past the advertisement, no shipped SSH deployment recipe exists, nothing starts the mirror job or the stats endpoint on its own, and there is no TLS termination. Locale coverage is machine-assisted and not reviewed by a native speaker.</p>
+    <p>The gaps in short. <code>git://</code> completes no fetch past the advertisement, no embedded SSH listener exists (the <code>serve --ssh</code> dispatcher ships and the sshd recipe is documented), nothing starts the mirror job or the stats endpoint on its own, and there is no TLS termination. Locale coverage is machine-assisted and not reviewed by a native speaker.</p>
 
     <h2 id="related" style="margin-top: 40px;">Related</h2>
     <ul>
