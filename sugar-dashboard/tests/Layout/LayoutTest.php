@@ -8,7 +8,7 @@ use SugarCraft\Dashboard\Layout\Layout;
 use SugarCraft\Dashboard\Layout\LayoutDirection;
 use SugarCraft\Dashboard\Layout\LayoutItem;
 use SugarCraft\Dashboard\Components\Card\Text;
-use SugarCraft\Dashboard\Plot\Chart\Bar;
+use SugarCraft\Charts\Plot\Chart\Bar;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Dashboard\Layout\HAlign;

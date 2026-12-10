@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Tests\Grid;
 
-use SugarCraft\Dashboard\Plot\Chart\Bar;
-use SugarCraft\Dashboard\Layout\HAlign;
+use SugarCraft\Charts\Plot\Chart\Bar;
+use SugarCraft\Charts\Plot\Layout\HAlign;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Dashboard\Foundation\Theme;

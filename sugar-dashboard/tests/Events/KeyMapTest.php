@@ -8,7 +8,7 @@ use SugarCraft\Dashboard\Keys\Key;
 use SugarCraft\Dashboard\Keys\KeyAction;
 use SugarCraft\Dashboard\Keys\KeyMap;
 use SugarCraft\Dashboard\Components\Card\Text;
-use SugarCraft\Dashboard\Plot\Chart\Bar;
+use SugarCraft\Charts\Plot\Chart\Bar;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use PHPUnit\Framework\TestCase;

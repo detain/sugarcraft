@@ -401,7 +401,7 @@ function synthesizeNamed(ReflectionNamedType $type, string $paramName, int $dept
 function synthesizeList(string $paramName): string
 {
     if (str_contains($paramName, 'point') || str_contains($paramName, 'series')) {
-        return '[\SugarCraft\Dashboard\Plot\Chart\ChartDataPoint::new("Jan", 10), \SugarCraft\Dashboard\Plot\Chart\ChartDataPoint::new("Feb", 25), \SugarCraft\Dashboard\Plot\Chart\ChartDataPoint::new("Mar", 18)]';
+        return '[\SugarCraft\Charts\Plot\Chart\ChartDataPoint::new("Jan", 10), \SugarCraft\Charts\Plot\Chart\ChartDataPoint::new("Feb", 25), \SugarCraft\Charts\Plot\Chart\ChartDataPoint::new("Mar", 18)]';
     }
     if (str_contains($paramName, 'key')) {
         return '["ctrl", "s"]';

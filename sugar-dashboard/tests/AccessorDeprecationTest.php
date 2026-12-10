@@ -39,11 +39,11 @@ use SugarCraft\Dashboard\Layout\Boxer\Node;
 use SugarCraft\Dashboard\Layout\FocusManager;
 use SugarCraft\Dashboard\Layout\Tile\BaseTile;
 use SugarCraft\Dashboard\Layout\Tile\Tile;
-use SugarCraft\Dashboard\Plot\Braille\BrailleCanvas;
-use SugarCraft\Dashboard\Plot\Canvas\Canvas;
-use SugarCraft\Dashboard\Plot\Chart\Heatmap;
-use SugarCraft\Dashboard\Plot\Chart\OHLCPoint;
-use SugarCraft\Dashboard\Plot\Chart\PartitionSegment;
+use SugarCraft\Charts\Plot\Braille\BrailleCanvas;
+use SugarCraft\Charts\Plot\Canvas\Canvas;
+use SugarCraft\Charts\Plot\Chart\Heatmap;
+use SugarCraft\Charts\Plot\Chart\OHLCPoint;
+use SugarCraft\Charts\Plot\Chart\PartitionSegment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

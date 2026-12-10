@@ -6,7 +6,7 @@ namespace SugarCraft\Dashboard\Tests\Layout;
 
 use SugarCraft\Dashboard\Layout\Screen;
 use SugarCraft\Dashboard\Components\Card\Text;
-use SugarCraft\Dashboard\Plot\Chart\Bar;
+use SugarCraft\Charts\Plot\Chart\Bar;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use PHPUnit\Framework\TestCase;

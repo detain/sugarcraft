@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
-use SugarCraft\Dashboard\Plot\Plot;
+use SugarCraft\Charts\Plot\Plot;
 
 /**
  * plot-braille.php — Side-by-side comparison of the Plot marker modes.

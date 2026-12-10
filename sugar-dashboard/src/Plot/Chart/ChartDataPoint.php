@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Plot\Chart;
 
 /**
- * Data point for charts.
+ * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
+ *             sugar-dashboard now consumes the canonical classes. The alias keeps old
+ *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
+ *             names {@see SugarCraft\Charts\Plot\Chart\ChartDataPoint}. Removal at 2.0.
  */
-final readonly class ChartDataPoint
-{
-    public function __construct(
-        public string $label,
-        public float $value,
-    ) {}
-}
+class_alias(\SugarCraft\Charts\Plot\Chart\ChartDataPoint::class, 'SugarCraft\Dashboard\Plot\Chart\ChartDataPoint');

@@ -11,10 +11,10 @@ use SugarCraft\Dashboard\Foundation\ColorMode;
 use SugarCraft\Dashboard\Foundation\Style;
 use SugarCraft\Dashboard\Foundation\Theme;
 use SugarCraft\Dashboard\Output\RenderBar;
-use SugarCraft\Dashboard\Plot\Braille\BrailleCanvas;
-use SugarCraft\Dashboard\Plot\Braille\DualSampleGraph;
-use SugarCraft\Dashboard\Plot\ProcRow\ProcRow;
-use SugarCraft\Dashboard\Plot\ProcRow\ProcRowComposer;
+use SugarCraft\Charts\Plot\Braille\BrailleCanvas;
+use SugarCraft\Charts\Plot\Braille\DualSampleGraph;
+use SugarCraft\Charts\Plot\ProcRow\ProcRow;
+use SugarCraft\Charts\Plot\ProcRow\ProcRowComposer;
 
 /**
  * Finding M-7 split-brain keystone, second half: ColorMode::use() must win

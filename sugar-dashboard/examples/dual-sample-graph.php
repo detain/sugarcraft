@@ -4,8 +4,8 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
-use SugarCraft\Dashboard\Plot\Braille\DualSampleGraph;
-use SugarCraft\Dashboard\Plot\Chart\Meter;
+use SugarCraft\Charts\Plot\Braille\DualSampleGraph;
+use SugarCraft\Charts\Plot\Chart\Meter;
 
 /**
  * dual-sample-graph.php — btop-style history graphs and meters.

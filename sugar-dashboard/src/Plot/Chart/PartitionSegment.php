@@ -4,52 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Chart;
 
-use SugarCraft\Core\Util\Color;
-
-final class PartitionSegment
-{
-    /** @var list<PartitionSegment> */
-    public array $children = [];
-
-    public function __construct(
-        public readonly string $id,
-        public readonly string $label,
-        public readonly float $value,
-        public readonly ?Color $color = null,
-    ) {}
-
-    /**
-     * @param list<PartitionSegment> $children
-     */
-    public function withChildren(array $children): self
-    {
-        $clone = clone $this;
-        $clone->children = $children;
-        return $clone;
-    }
-
-    public function withColor(?Color $color): self
-    {
-        $clone = new self($this->id, $this->label, $this->value, $color);
-        $clone->children = $this->children;
-        return $clone;
-    }
-
-    public function totalValue(): float
-    {
-        $total = $this->value;
-        foreach ($this->children as $child) {
-            $total += $child->totalValue();
-        }
-        return $total;
-    }
-
-    public function depth(): int
-    {
-        $maxChildDepth = 0;
-        foreach ($this->children as $child) {
-            $maxChildDepth = max($maxChildDepth, $child->depth());
-        }
-        return 1 + $maxChildDepth;
-    }
-}
+/**
+ * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
+ *             sugar-dashboard now consumes the canonical classes. The alias keeps old
+ *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
+ *             names {@see SugarCraft\Charts\Plot\Chart\PartitionSegment}. Removal at 2.0.
+ */
+class_alias(\SugarCraft\Charts\Plot\Chart\PartitionSegment::class, 'SugarCraft\Dashboard\Plot\Chart\PartitionSegment');

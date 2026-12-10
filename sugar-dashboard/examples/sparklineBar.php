@@ -2,8 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
-use SugarCraft\Dashboard\Plot\Chart\SparklineBar;
-use SugarCraft\Dashboard\Plot\Chart\ChartDataPoint;
+use SugarCraft\Charts\Plot\Chart\SparklineBar;
+use SugarCraft\Charts\Plot\Chart\ChartDataPoint;
 use SugarCraft\Dashboard\Layout\Grid\Options;
 use SugarCraft\Dashboard\Layout\Grid\ItemOptions;
 

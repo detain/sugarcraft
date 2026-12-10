@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
-use SugarCraft\Dashboard\Plot\Chart\Donut;
+use SugarCraft\Charts\Plot\Chart\Donut;
 
 // Wireframe donut: rim runes, one radial divider per segment boundary, hub.
 // Shape-only, so it reads on colourless terminals; assign setSize()'s clone

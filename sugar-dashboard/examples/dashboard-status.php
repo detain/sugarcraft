@@ -5,7 +5,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 use SugarCraft\Dashboard\Layout\Grid\StackedGrid;
 use SugarCraft\Dashboard\Layout\Grid\Options;
 use SugarCraft\Dashboard\Layout\Grid\ItemOptions;
-use SugarCraft\Dashboard\Plot\Chart\{Progress,ProgressRing,Gauge};
+use SugarCraft\Charts\Plot\Chart\{Progress,ProgressRing,Gauge};
 use SugarCraft\Dashboard\Layout\{VStack,HStack,Frame};
 use SugarCraft\Dashboard\Components\Card\{Text,Card};
 use SugarCraft\Dashboard\Components\Feedback\{Spinner,Skeleton};

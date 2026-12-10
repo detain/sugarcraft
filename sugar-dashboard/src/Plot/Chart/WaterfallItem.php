@@ -4,34 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Chart;
 
-use SugarCraft\Core\Util\Color;
-
-final class WaterfallItem
-{
-    public function __construct(
-        public readonly string $label,
-        public readonly float $value,
-        public readonly WaterfallBarType $type = WaterfallBarType::Positive,
-        public readonly ?Color $color = null,
-    ) {}
-
-    public static function positive(string $label, float $value): self
-    {
-        return new self($label, $value, WaterfallBarType::Positive);
-    }
-
-    public static function negative(string $label, float $value): self
-    {
-        return new self($label, $value, WaterfallBarType::Negative);
-    }
-
-    public static function total(string $label, float $value): self
-    {
-        return new self($label, $value, WaterfallBarType::Total);
-    }
-
-    public static function subtotal(string $label, float $value): self
-    {
-        return new self($label, $value, WaterfallBarType::Subtotal);
-    }
-}
+/**
+ * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
+ *             sugar-dashboard now consumes the canonical classes. The alias keeps old
+ *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
+ *             names {@see SugarCraft\Charts\Plot\Chart\WaterfallItem}. Removal at 2.0.
+ */
+class_alias(\SugarCraft\Charts\Plot\Chart\WaterfallItem::class, 'SugarCraft\Dashboard\Plot\Chart\WaterfallItem');

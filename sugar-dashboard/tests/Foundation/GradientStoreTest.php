@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Tests\Foundation;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Dashboard\Foundation\GradientStore;
-use SugarCraft\Dashboard\Plot\Gradient101;
+use SugarCraft\Charts\Plot\Gradient101;
 
 final class GradientStoreTest extends TestCase
 {

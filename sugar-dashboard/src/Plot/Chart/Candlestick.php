@@ -4,31 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Chart;
 
-use SugarCraft\Core\Util\Color;
-
-final class Candlestick
-{
-    public function __construct(
-        public readonly string $label,
-        public readonly float $open,
-        public readonly float $high,
-        public readonly float $low,
-        public readonly float $close,
-        public readonly ?Color $color = null,
-    ) {}
-
-    public static function bullish(string $label, float $open, float $high, float $low, float $close): self
-    {
-        return new self($label, $open, $high, $low, $close, Color::hex('#A6E3A1'));
-    }
-
-    public static function bearish(string $label, float $open, float $high, float $low, float $close): self
-    {
-        return new self($label, $open, $high, $low, $close, Color::hex('#F38BA8'));
-    }
-
-    public function isBullish(): bool
-    {
-        return $this->close >= $this->open;
-    }
-}
+/**
+ * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
+ *             sugar-dashboard now consumes the canonical classes. The alias keeps old
+ *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
+ *             names {@see SugarCraft\Charts\Plot\Chart\Candlestick}. Removal at 2.0.
+ */
+class_alias(\SugarCraft\Charts\Plot\Chart\Candlestick::class, 'SugarCraft\Dashboard\Plot\Chart\Candlestick');

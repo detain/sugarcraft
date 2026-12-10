@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
-use SugarCraft\Dashboard\Plot\Chart\WordCloud;
+use SugarCraft\Charts\Plot\Chart\WordCloud;
 
 // Word cloud - WordCloud::new() wants {word, weight} shapes, not bare
 // strings; shuffle is off so the demo (and its golden) stay deterministic

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
-use SugarCraft\Dashboard\Plot\Chart\Sparkline;
+use SugarCraft\Charts\Plot\Chart\Sparkline;
 
 // Sparkline chart - the plot-family Sparkline is push-based: width first,
 // data via pushAll() (a list<float> never enters its ctor; see the class docblock)
