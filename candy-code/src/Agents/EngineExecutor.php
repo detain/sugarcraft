@@ -54,8 +54,6 @@ use SugarCraft\Code\Usage;
  */
 final class EngineExecutor implements ForksAskFreeAgents
 {
-    /** PS-PROBE (temporary, 8.4 CI hunt): trace rows consumed by StagePresetEffortTest; never read in production. */
-    public static array $psProbeTrace = [];
     /**
      * Step cap for an agent that declares no `maxTurns`.
      *
@@ -507,10 +505,6 @@ final class EngineExecutor implements ForksAskFreeAgents
         // the field; on one that does not, the run still runs and says so in
         // a bracketed note (the output tail, or the live stream for a schema
         // run) instead of pretending. Null: never touched.
-        \error_log('PS-PROBE pre pid=' . \getmypid() . ' agent=' . (string) ($agent->agent->name ?? 'anon') . ' id=' . $agent->id . ' task=' . \substr(\str_replace(["\r", "\n"], ' ', $agent->task), 0, 48) . ' gate=' . ($agent->effort === null ? 'skip' : 'enter') . ' effort=' . ($agent->effort?->value ?? 'null') . ' engine=' . \var_export($engine->reasoningEffort(), true) . ' eid=' . \spl_object_id($engine));
-        if (\count(self::$psProbeTrace) < 64) {
-            self::$psProbeTrace[] = 'PRE pid=' . \getmypid() . ' id=' . $agent->id . ' agent=' . (string) ($agent->agent->name ?? 'anon') . ' gate=' . ($agent->effort === null ? 'skip' : 'enter') . ' eff=' . ($agent->effort?->value ?? 'null') . ' eng=' . \var_export($engine->reasoningEffort(), true) . ' eid=' . \spl_object_id($engine);
-        }
         if ($agent->effort !== null) {
             $engine = $engine->withReasoningEffort($agent->effort->value);
             if (!$engine->honoursReasoningEffort()) {
@@ -520,10 +514,6 @@ final class EngineExecutor implements ForksAskFreeAgents
                     $engine->provider()->name(),
                 );
             }
-        }
-        \error_log('PS-PROBE post pid=' . \getmypid() . ' agent=' . (string) ($agent->agent->name ?? 'anon') . ' id=' . $agent->id . ' task=' . \substr(\str_replace(["\r", "\n"], ' ', $agent->task), 0, 48) . ' engine=' . \var_export($engine->reasoningEffort(), true) . ' eid=' . \spl_object_id($engine) . ' honours=' . ($engine->honoursReasoningEffort() ? '1' : '0') . ' provider=' . $engine->provider()->name());
-        if (\count(self::$psProbeTrace) < 64) {
-            self::$psProbeTrace[] = 'POST pid=' . \getmypid() . ' id=' . $agent->id . ' agent=' . (string) ($agent->agent->name ?? 'anon') . ' eng=' . \var_export($engine->reasoningEffort(), true) . ' eid=' . \spl_object_id($engine) . ' hon=' . ($engine->honoursReasoningEffort() ? '1' : '0');
         }
 
         // G2: re-jail the engine's tool set onto the stage's worktree —
