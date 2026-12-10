@@ -127,7 +127,7 @@ candy-ssh-launcher [--config <path>] [--ssh <path>] [--from-ssh-config] [--list]
 | `-v`, `--version` | Print `candy-ssh-launcher <version>` and exit `0` — reads no config, touches no terminal. Inside a phar artifact the printed value is the tag stamped into the archive at build time, which beats the constant compiled into a checkout (see [Single-file artifact](#single-file-artifact)). |
 | `--` | End of options — remaining arguments are ignored (the terminator ends option parsing; it does not introduce the positional). |
 
-Unrecognized flags, a second bare positional, and options given without their value exit `2` and name the offending argument. Flags that take no value ignore a glued `=value` portion: `--list=x` behaves as `--list`, and `-h=junk` prints help.
+Unrecognized flags, a second bare positional, options given without their value, a value flag given twice (`--config a --config b`), and a glued `=value` on a valueless flag (`--list=true`, `--from-ssh-config=1`) exit `2` and name the offending argument. Help and version keep their exemption in every glued form: `-h=junk` and `--version=x` still print help and the version and exit `0` (the strictness on valueless flags landed 2026-12-11 in SSHLPICKER; before it, a glued value on `--list`/`--from-ssh-config` was silently discarded and a repeated `--config`/`--ssh` silently last-won).
 
 ### Exit codes
 

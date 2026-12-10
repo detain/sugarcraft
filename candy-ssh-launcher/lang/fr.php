@@ -48,6 +48,8 @@ return [
     'cli.cancelled'     => 'candy-ssh-launcher : annulé.',
     'cli.ssh_not_executable' => 'candy-ssh-launcher : binaire ssh introuvable ou non exécutable : {bin} — passez --ssh <chemin> si ssh se trouve ailleurs',
     'cli.missing_value'  => 'candy-ssh-launcher : {arg} nécessite une valeur',
+    'cli.duplicate_arg'   => 'candy-ssh-launcher: {arg} donné deux fois — la dernière valeur l’emporterait en silence',
+    'cli.unexpected_value' => 'candy-ssh-launcher: {arg} n’accepte pas de valeur',
     'cli.no_endpoints'   => 'candy-ssh-launcher : aucun endpoint dans {path}',
     'cli.not_a_terminal' => 'le sélecteur nécessite un terminal interactif : stdin et stdout doivent être des TTY. Utilisez --list pour une sortie lisible par machine.',
     'cli.config_unowned'   => 'candy-ssh-launcher : configuration refusée, appartenant à un autre utilisateur : {path} — la configuration est une entrée de confiance ; voir Sécurité dans le README.',

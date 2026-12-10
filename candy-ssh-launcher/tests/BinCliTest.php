@@ -606,6 +606,50 @@ final class BinCliTest extends TestCase
         $this->assertStringContainsString('no config', $err);
     }
 
+    public function testDuplicateConfigFlagIsRefused(): void
+    {
+        // SSHLPICKER argv leg: `--config a --config b` used to last-win in
+        // silence. It names the flag, not the token — the repeat is the problem.
+        [$code, , $err] = $this->runBin(['--config', 'a.yml', '--config', 'b.yml']);
+
+        $this->assertSame(2, $code, 'stderr: ' . $err);
+        $this->assertStringContainsString('--config', $err);
+    }
+
+    public function testDuplicateSshFlagIsRefusedEvenInGluedForm(): void
+    {
+        [$code, , $err] = $this->runBin(['--ssh', '/bin/ssh', '--ssh=/bin/other']);
+
+        $this->assertSame(2, $code, 'stderr: ' . $err);
+        $this->assertStringContainsString('--ssh', $err);
+    }
+
+    public function testGluedValueOnListIsRefused(): void
+    {
+        // A glued value on a valueless flag goes nowhere — refuse it loudly.
+        [$code, , $err] = $this->runBin(['--list=true']);
+
+        $this->assertSame(2, $code, 'stderr: ' . $err);
+        $this->assertStringContainsString('--list=true', $err);
+    }
+
+    public function testGluedValueOnFromSshConfigIsRefused(): void
+    {
+        [$code, , $err] = $this->runBin(['--from-ssh-config=1']);
+
+        $this->assertSame(2, $code, 'stderr: ' . $err);
+        $this->assertStringContainsString('--from-ssh-config=1', $err);
+    }
+
+    public function testGluedVersionFormKeepsItsExitZeroExemption(): void
+    {
+        // BC pin: help and version win before any strictness leg can fire.
+        [$code, $out] = $this->runBin(['--version=anything']);
+
+        $this->assertSame(0, $code, 'stdout: ' . $out);
+        $this->assertStringContainsString('candy-ssh-launcher', $out);
+    }
+
     public function testShortHelpFlagExitsZero(): void
     {
         [$code, $out] = $this->runBin(['-h']);

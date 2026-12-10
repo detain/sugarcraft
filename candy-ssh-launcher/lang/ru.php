@@ -46,6 +46,8 @@ return [
     'cli.cancelled'     => 'candy-ssh-launcher: отменено.',
     'cli.ssh_not_executable' => 'candy-ssh-launcher: бинарный файл ssh не найден или не является исполняемым: {bin} — передайте --ssh <путь>, если ssh находится в другом месте',
     'cli.missing_value'  => 'candy-ssh-launcher: {arg} требует значение',
+    'cli.duplicate_arg'   => 'candy-ssh-launcher: {arg} указан дважды — последнее значение молча победило бы',
+    'cli.unexpected_value' => 'candy-ssh-launcher: {arg} не принимает значение',
     'cli.no_endpoints'   => 'candy-ssh-launcher: нет эндпоинтов в {path}',
     'cli.not_a_terminal' => 'для выбора требуется интерактивный терминал: stdin и stdout должны быть TTY. Используйте --list для машинного вывода.',
     'cli.config_unowned'   => 'candy-ssh-launcher: отклонена конфигурация, принадлежащая другому пользователю: {path} — конфигурации являются доверенными данными; см. раздел Security в README.',

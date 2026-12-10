@@ -46,6 +46,8 @@ return [
     'cli.cancelled'     => 'candy-ssh-launcher: 취소됨.',
     'cli.ssh_not_executable' => 'candy-ssh-launcher: ssh 바이너리를 찾을 수 없거나 실행할 수 없습니다: {bin} — ssh가 다른 경로에 있으면 --ssh <경로>를 전달하세요',
     'cli.missing_value'  => 'candy-ssh-launcher: {arg} 값이 필요합니다',
+    'cli.duplicate_arg'   => 'candy-ssh-launcher: {arg}이(가) 두 번 지정되었습니다 — 나중 값이 조용히 우선됩니다',
+    'cli.unexpected_value' => 'candy-ssh-launcher: {arg}는 값을 받지 않습니다',
     'cli.no_endpoints'   => 'candy-ssh-launcher: {path}에 엔드포인트 없음',
     'cli.not_a_terminal' => '픽커에는 대화형 터미널이 필요합니다 — stdin과 stdout은 TTY여야 합니다. 기계 가독 출력에는 --list를 사용하십시오.',
     'cli.config_unowned'   => 'candy-ssh-launcher: 다른 사용자가 소유한 구성은 거부합니다: {path} — 구성은 신뢰되는 입력입니다. README의 Security를 참조하세요.',

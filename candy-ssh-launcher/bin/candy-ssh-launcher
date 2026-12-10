@@ -110,6 +110,10 @@ T::setLocale(T::detect());
 // endpoint name, a second one is refused as an unknown argument, and
 // anything after a bare `--` is ignored (the terminator stays a
 // terminator — it ends option parsing, it does not introduce positionals).
+// Since SSHLPICKER the loop is strict in two more shapes: a value flag
+// given twice (`--config a --config b`) and a glued value on a valueless
+// flag (`--list=true`) are both refused with exit 2 — help and version
+// keep their win-before-fail exemption in every glued form.
 $fail = static function (string $message, int $code): never {
     fwrite(STDERR, $message . "\n");
     exit($code);
@@ -120,6 +124,7 @@ $sshBin = ''; // resolved after parsing: --ssh > SSH_LAUNCHER_SSH > candidates >
 $wantList = false;
 $wantName = ''; // -027: first bare positional — exact-unique match dispatches directly
 $wantFromSshConfig = false; // -024: import the list from an OpenSSH config, not a wishlist file
+$seenValueFlags = []; // SSHLPICKER argv leg: a value flag seen twice is a contradiction, not an override
 
 // OpenSSH StrictModes precedent (carried from -023): a config nobody named
 // is judged by ownership and mode — both the wishlist ladder and the default
@@ -188,11 +193,19 @@ for ($i = 0; $i < $count; $i++) {
     }
 
     if ($name === '--list') {
+        if ($eq !== false) {
+            // SSHLPICKER argv leg: a glued value on a valueless flag goes
+            // nowhere — refusing beats silently discarding what the user typed.
+            $fail(Lang::t('cli.unexpected_value', ['arg' => Sanitize::untrusted($token)]), 2);
+        }
         $wantList = true;
         continue;
     }
 
     if ($name === '--from-ssh-config') {
+        if ($eq !== false) {
+            $fail(Lang::t('cli.unexpected_value', ['arg' => Sanitize::untrusted($token)]), 2);
+        }
         $wantFromSshConfig = true;
         continue;
     }
@@ -202,6 +215,14 @@ for ($i = 0; $i < $count; $i++) {
         // user sees exactly what the program choked on.
         $fail(Lang::t('cli.unknown_arg', ['arg' => Sanitize::untrusted($token)]), 2);
     }
+
+    if (isset($seenValueFlags[$name])) {
+        // SSHLPICKER argv leg: `--config a --config b` used to last-win in
+        // silence, dropping the first path. Name the flag, not the token —
+        // the repeat itself is the problem.
+        $fail(Lang::t('cli.duplicate_arg', ['arg' => Sanitize::untrusted($name)]), 2);
+    }
+    $seenValueFlags[$name] = true;
 
     if ($eq !== false) {
         $value = substr($token, $eq + 1);

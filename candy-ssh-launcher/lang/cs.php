@@ -46,6 +46,8 @@ return [
     'cli.cancelled'     => 'candy-ssh-launcher: zrušeno.',
     'cli.ssh_not_executable' => 'candy-ssh-launcher: binární soubor ssh nenalezen nebo není spustitelný: {bin} — zadejte --ssh <cesta>, pokud je ssh jinde',
     'cli.missing_value'  => 'candy-ssh-launcher: {arg} vyžaduje hodnotu',
+    'cli.duplicate_arg'   => 'candy-ssh-launcher: {arg} zadán dvakrát — pozdější hodnota by tiše zvítězila',
+    'cli.unexpected_value' => 'candy-ssh-launcher: {arg} nepřijímá hodnotu',
     'cli.no_endpoints'   => 'candy-ssh-launcher: žádné endpointy v {path}',
     'cli.not_a_terminal' => 'výběr vyžaduje interaktivní terminál — stdin a stdout musí být TTY. Pro strojově čitelný výstup použijte --list.',
     'cli.config_unowned'   => 'candy-ssh-launcher: zamítnuta konfigurace patřící jinému uživateli: {path} — konfigurace jsou důvěryhodný vstup; viz Security v README.',

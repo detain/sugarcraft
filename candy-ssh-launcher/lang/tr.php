@@ -46,6 +46,8 @@ return [
     'cli.cancelled'     => 'candy-ssh-launcher: iptal edildi.',
     'cli.ssh_not_executable' => 'candy-ssh-launcher: ssh ikilisi bulunamadı veya çalıştırılabilir değil: {bin} — ssh başka bir konumdaysa --ssh <yol> iletin',
     'cli.missing_value'  => 'candy-ssh-launcher: {arg} bir değer gerektirir',
+    'cli.duplicate_arg'   => 'candy-ssh-launcher: {arg} iki kez verildi — sonraki değer sessizce kazanırdı',
+    'cli.unexpected_value' => 'candy-ssh-launcher: {arg} değer almaz',
     'cli.no_endpoints'   => 'candy-ssh-launcher: {path} içinde uç nokta yok',
     'cli.not_a_terminal' => 'seçici etkileşimli bir terminal gerektirir — stdin ve stdout birer TTY olmalıdır. Makinece okunabilir çıktı için --list kullanın.',
     'cli.config_unowned'   => 'candy-ssh-launcher: başka bir kullanıcının sahip olduğu yapılandırma reddedildi: {path} — yapılandırmalar güvenilen girdidir; README içindeki Güvenlik bölümüne bakın.',

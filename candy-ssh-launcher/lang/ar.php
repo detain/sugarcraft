@@ -46,6 +46,8 @@ return [
     'cli.cancelled'     => 'candy-ssh-launcher: تم الإلغاء.',
     'cli.ssh_not_executable' => "candy-ssh-launcher: ثنائي ssh غير موجود أو غير قابل للتنفيذ: \u{2066}{bin}\u{2069} — مرّر \u{2066}--ssh <مسار>\u{2069} لتحديد ثنائي ssh",
     'cli.missing_value'  => "candy-ssh-launcher: \u{2066}{arg}\u{2069} يتطلب قيمة",
+    'cli.duplicate_arg'   => "candy-ssh-launcher: تم إعطاء \u{2066}{arg}\u{2069} مرتين — ستتغلب القيمة الأخيرة بصمت",
+    'cli.unexpected_value' => "candy-ssh-launcher: \u{2066}{arg}\u{2069} لا يأخذ قيمة",
     'cli.no_endpoints'   => "candy-ssh-launcher: لا توجد نقاط نهاية في \u{2066}{path}\u{2069}",
     'cli.not_a_terminal' => 'يحتاج المحدد إلى طرفية تفاعلية؛ يجب أن يكون stdin وstdout من نوع TTY. استخدم --list للحصول على مخرج قابل للقراءة آليًا.',
     'cli.config_unowned'   => "candy-ssh-launcher: رفض تكوين يملكه مستخدم آخر: \u{2066}{path}\u{2069} — التكوينات مصدر موثوق؛ انظر Security في README.",

@@ -46,6 +46,8 @@ return [
     'cli.cancelled'            => 'candy-ssh-launcher：キャンセルされました。',
     'cli.ssh_not_executable' => 'candy-ssh-launcher：ssh バイナリが見つからないか実行できません：{bin} — ssh が別の場所にある場合は --ssh <パス> を指定してください',
     'cli.missing_value'  => 'candy-ssh-launcher：{arg} には値が必要です',
+    'cli.duplicate_arg'   => 'candy-ssh-launcher: {arg} が2回指定されました — 後の値が黙って優先されます',
+    'cli.unexpected_value' => 'candy-ssh-launcher: {arg} は値を受け取りません',
     'cli.no_endpoints'   => 'candy-ssh-launcher：{path} にエンドポイントがありません',
     'cli.not_a_terminal' => 'ピッカーには対話型ターミナルが必要です — stdin と stdout は TTY である必要があります。機械可読の出力には --list を使用してください。',
     'cli.config_unowned'   => 'candy-ssh-launcher：他のユーザーが所有する設定は拒否します — {path}。設定は信頼される入力です（README の Security 参照）。',
