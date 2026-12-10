@@ -1410,7 +1410,7 @@ only through the settings layers like every other key.
 PHP `^8.3`. Beyond the SDKs (`openai-php/client`, `guzzlehttp/guzzle`,
 `aws/aws-sdk-php`, `google/cloud-ai-platform`, `symfony/yaml`,
 `react/promise`, and `react/http`, `react/socket` and `ratchet/rfc6455` for
-`candy-code serve`'s HTTP + WebSocket transport), twenty-five SugarCraft siblings: `sugar-core` (the MVC-style runtime —
+`candy-code serve`'s HTTP + WebSocket transport), twenty-eight SugarCraft siblings: `sugar-core` (the MVC-style runtime —
 `Program`, `Model`, `Cmd`), `sugar-forms`, `sugar-widgets` (the tab strips
 the settings editor and the media form render through), `sugar-style` (styles),
 `sugar-markdown`, `sugar-fuzzy`, `sugar-overlay`, `sugar-mcp-client` (stdio MCP transport),
@@ -1429,7 +1429,11 @@ the settings editor and the media form render through), `sugar-style` (styles),
 and the launch-time update notice), `sugar-plugins` (the plugin contracts, host
 services and prompt fence the plugin bundles run against),
 `sugar-serve-protocol` (the `candy-code.v1` wire contract that `candy-code serve`
-and its clients share) and `sugar-colorprofile` (the detection chain
+and its clients share), `sugar-clipboard` (the system clipboard `Support\SystemClipboard`
+reads and writes through), `sugar-ws-rpc` (the JSON-RPC-over-WebSocket envelope
+`Host\RemoteSessionHost` frames its calls with), `sugar-quickpick` (the picker
+model the history-search and message-rewind overlays filter through) and
+`sugar-colorprofile` (the detection chain
 sugar-core's `ColorProfile::detect()` hands off to when it is installed, so
 it is required although `src/` never names it).
 
