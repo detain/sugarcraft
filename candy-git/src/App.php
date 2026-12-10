@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use React\Promise\PromiseInterface;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Model;
@@ -38,6 +39,9 @@ final class App implements Model
 
     /** Commits fetched per deepening page of the Log pane (candy-git-100). */
     private const LOG_CHUNK = 20;
+
+    /** How many read lanes one async refresh launches (P4-6a). */
+    private const REFRESH_LANES = 3;
 
     /**
      * @param list<array<string,mixed>> $status
@@ -153,6 +157,12 @@ final class App implements Model
         public readonly ?int $width = null,
         /** Terminal height in rows, from the latest WindowSizeMsg (null until first resize). */
         public readonly ?int $height = null,
+        /** Monotonic id of the in-flight async refresh; late arrivals from older ones are dropped (P4-6a). */
+        public readonly int $refreshGeneration = 0,
+        /** Lanes of the current generation that have reported (P4-6a trio-completion banner rule). */
+        public readonly int $refreshArrivals = 0,
+        /** Whether any lane of the current generation reported a failure (P4-6a). */
+        public readonly bool $refreshSawFailure = false,
     ) {}
 
     public static function start(GitDriver $git): self
@@ -184,6 +194,63 @@ final class App implements Model
             Style::setDefaultProfile($msg->profile);
 
             return [$this, null];
+        }
+        // Async refresh arrivals (P4-6a). Each lane answers for its own pane;
+        // the banner clears only when all three lanes of the current
+        // generation have reported and none of them failed — the synchronous
+        // refresh() had that all-or-nothing shape by construction, this keeps
+        // its observable contract while letting partial data paint (disclosed
+        // improvement over the sync path, which showed nothing on any failure).
+        if ($msg instanceof StatusLoaded || $msg instanceof BranchesLoaded || $msg instanceof LogLoaded || $msg instanceof RefreshFailed) {
+            if ($msg->generation !== $this->refreshGeneration) {
+                return [$this, null];
+            }
+
+            $app = $this->withAll(
+                refreshArrivals: $this->refreshArrivals + 1,
+                refreshSawFailure: $this->refreshSawFailure || $msg instanceof RefreshFailed,
+                error: $this->error,
+            );
+
+            if ($msg instanceof StatusLoaded) {
+                $summary = '';
+                $rows    = [];
+                foreach ($msg->rows as $row) {
+                    if (isset($row['branch_summary'])) {
+                        $summary = $row['branch_summary'];
+                        continue;
+                    }
+                    $rows[] = $row;
+                }
+                $app = $app->withAll(
+                    status: $rows,
+                    branchSummary: $summary,
+                    statusCursor: min($this->statusCursor, max(0, count($rows) - 1)),
+                    error: $app->error,
+                );
+            } elseif ($msg instanceof BranchesLoaded) {
+                $app = $app->withAll(
+                    branches: $msg->rows,
+                    branchesCursor: min($this->branchesCursor, max(0, count($msg->rows) - 1)),
+                    error: $app->error,
+                );
+            } elseif ($msg instanceof LogLoaded) {
+                $app = $app->withAll(
+                    log: $msg->rows,
+                    logCursor: min($this->logCursor, max(0, count($msg->rows) - 1)),
+                    error: $app->error,
+                );
+            }
+
+            if ($msg instanceof RefreshFailed) {
+                return [$app->withError($msg->message), null];
+            }
+
+            if ($app->refreshArrivals >= self::REFRESH_LANES && !$app->refreshSawFailure) {
+                return [$app->withAll(error: null), null];
+            }
+
+            return [$app, null];
         }
         if ($msg instanceof KeyMsg === false) {
             return [$this, null];
@@ -609,7 +676,7 @@ final class App implements Model
             return [$this->withPane($this->pane->next()), null];
         }
         if ($msg->type === KeyType::Char && $msg->rune === 'R') {
-            return [$this->refresh(), null];
+            return $this->refreshAsync();
         }
         if ($msg->type === KeyType::Up
             || ($msg->type === KeyType::Char && $msg->rune === 'k')) {
@@ -1126,6 +1193,46 @@ final class App implements Model
         }
     }
 
+    /**
+     * Refreshes over the event loop instead of on the call stack (P4-6a, the
+     * row's 'refresh on ASYNC-FW' seat). The three reads launch together via
+     * sugar-async's ChildRun and arrive as generation-tagged messages, so a
+     * wedged git status can no longer freeze the frame between keystrokes.
+     * A superseded refresh's late arrivals are dropped, matching the
+     * last-write-wins of the synchronous path.
+     *
+     * Scope, disclosed: boot and the roughly twenty-five mutating legs keep
+     * calling the synchronous refresh() — their forks already ride mutation
+     * feedback, and App::start answers with a model, not a command. Widening
+     * them is a separate seat. Test doubles that are not the real Git driver
+     * (FixtureGit) keep the synchronous contract through the same front door.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    public function refreshAsync(): array
+    {
+        if (!$this->git instanceof Git) {
+            return [$this->refresh(), null];
+        }
+
+        $generation = $this->refreshGeneration + 1;
+
+        return [$this->withAll(refreshGeneration: $generation, refreshArrivals: 0, refreshSawFailure: false), Cmd::batch(
+            Cmd::promise(fn (): PromiseInterface => $this->git->statusPromise()->then(
+                static fn (array $rows): Msg => new StatusLoaded($rows, $generation),
+                static fn (\Throwable $error): Msg => new RefreshFailed($error->getMessage(), $generation),
+            )),
+            Cmd::promise(fn (): PromiseInterface => $this->git->branchesPromise()->then(
+                static fn (array $rows): Msg => new BranchesLoaded($rows, $generation),
+                static fn (\Throwable $error): Msg => new RefreshFailed($error->getMessage(), $generation),
+            )),
+            Cmd::promise(fn (): PromiseInterface => $this->git->logPromise($this->logDepth)->then(
+                static fn (array $rows): Msg => new LogLoaded($rows, $generation),
+                static fn (\Throwable $error): Msg => new RefreshFailed($error->getMessage(), $generation),
+            )),
+        )];
+    }
+
     private function withShowHelp(bool $v): self
     {
         // Either transition resets the window: help opens at its top and a
@@ -1181,6 +1288,9 @@ final class App implements Model
         ?int $branchesCursor = null,
         ?int $logCursor = null,
         ?int $logDepth = null,
+        ?int $refreshGeneration = null,
+        ?int $refreshArrivals = null,
+        ?bool $refreshSawFailure = null,
         ?string $error = null,
         ?bool $showHelp = null,
         ?int $helpScroll = null,
@@ -1276,6 +1386,9 @@ final class App implements Model
             pendingBranchBase: $pendingBranchBaseSet ? $pendingBranchBase : ($pendingBranchBase ?? $this->pendingBranchBase),
             width: $width ?? $this->width,
             height: $height ?? $this->height,
+            refreshGeneration: $refreshGeneration ?? $this->refreshGeneration,
+            refreshArrivals: $refreshArrivals ?? $this->refreshArrivals,
+            refreshSawFailure: $refreshSawFailure ?? $this->refreshSawFailure,
         );
     }
 

@@ -148,25 +148,10 @@ final class Process
             return self::runPolled($argv, $stdin, $timeout, $platform);
         }
 
-        // With no stdin payload the child still must NOT inherit our stdin:
-        // the TUI leaves the terminal in raw mode, so an inherited fd 0 lets a
-        // child (git's credential or editor machinery, say) read — and steal
-        // — the user's keystrokes. ChildRun always spawns with its own stdin
-        // spec (a pipe the parent closes at once for a null payload), so the
-        // immediate-EOF guarantee is the library's, not a /dev/null path here.
+        // Child tuning lives in one builder shared with launchRead() — see
+        // childRun() for the immediate-EOF and kill-grace rationale.
         try {
-            $result = ChildRun::new($argv)
-                ->withTimeout($timeout > 0 ? $timeout : self::UNBOUNDED_SECONDS)
-                ->withMaxBytes(self::MAX_CAPTURE)
-                ->withEnv(self::childEnv())
-                ->withStdin($stdin)
-                // candy-git's TERM window is deliberately WIDER than the
-                // library default (2.0s here vs BoundedShutdown's 1.0s): the
-                // grace-escalation pins own that budget, so it rides the
-                // builder explicitly instead of silently drifting on the
-                // default. The KILL rung stays the library's by reference.
-                ->withKillGrace(self::TERMINATE_GRACE_SECONDS, BoundedShutdown::KILL_GRACE_SECONDS)
-                ->run();
+            $result = self::childRun($argv, $timeout, $stdin)->run();
         } catch (\RuntimeException $e) {
             // Only ChildRun's could-not-start lane is a spawn failure; a throw
             // out of the pump phase already ran the child through the ladder
@@ -189,13 +174,14 @@ final class Process
      * Launches one child over the event loop and resolves the pinned legacy
      * six-key result shape when it settles (P4-6a, the async refresh lane).
      *
-     * Mirrors run() exactly in CHILD TUNING — same capture cap, same child
-     * environment, same bounded-shutdown ladder, same deadline semantics —
-     * so a read launched this way observes the same child the synchronous
-     * path would. The difference is only WHERE the waiting happens: on the
-     * loop instead of on this call stack. Launch failures reject with the
-     * same spawn-failure RuntimeException run() throws (identical contract;
-     * no caller maps a spawn failure to a result array on either path).
+     * Shares run()'s child tuning through the one childRun() builder — same
+     * capture cap, same child environment, same bounded-shutdown ladder,
+     * same deadline semantics — so a read launched this way observes the
+     * same child the synchronous path would. The difference is only WHERE
+     * the waiting happens: on the loop instead of on this call stack.
+     * Launch failures reject with the same spawn-failure RuntimeException
+     * run() throws (identical contract; no caller maps a spawn failure to a
+     * result array on either path).
      *
      * POSIX launches through ChildRun::launch(); Windows resolves the
      * synchronous polled runner inside this call (disclosed: the polled
@@ -217,12 +203,7 @@ final class Process
         }
 
         try {
-            $pending = ChildRun::new($argv)
-                ->withTimeout($timeout > 0 ? $timeout : self::UNBOUNDED_SECONDS)
-                ->withMaxBytes(self::MAX_CAPTURE)
-                ->withEnv(self::childEnv())
-                ->withKillGrace(self::TERMINATE_GRACE_SECONDS, BoundedShutdown::KILL_GRACE_SECONDS)
-                ->launch(Loop::get());
+            $pending = self::childRun($argv, $timeout, null)->launch(Loop::get());
         } catch (\RuntimeException $error) {
             if (!str_starts_with($error->getMessage(), 'ChildRun: could not start ')) {
                 throw $error;
@@ -235,6 +216,36 @@ final class Process
             /** @return array{stdout:string,stderr:string,timedOut:bool,interrupted:bool,truncated:bool,exit:int} */
             static fn (ChildResult $result): array => self::fromChildResult($result),
         );
+    }
+
+    /**
+     * THE single POSIX child-tuning point (P4-6a fold): the synchronous run()
+     * and the loop-side launchRead() build identical children through this
+     * one builder, so the deadline semantics, capture cap, scrubbed child
+     * environment, immediate-EOF stdin, and kill ladder can never drift
+     * between the two lanes. GitHardeningTest pins that this is the only
+     * ChildRun::new site in the file.
+     *
+     * With no stdin payload the child still must NOT inherit our stdin:
+     * the TUI leaves the terminal in raw mode, so an inherited fd 0 lets a
+     * child (git's credential or editor machinery, say) read — and steal
+     * — the user's keystrokes. ChildRun always spawns with its own stdin
+     * spec (a pipe the parent closes at once for a null payload), so the
+     * immediate-EOF guarantee is the library's, not a /dev/null path here.
+     *
+     * candy-git's TERM window is deliberately WIDER than the library default
+     * (2.0s here vs BoundedShutdown's 1.0s): the grace-escalation pins own
+     * that budget, so it rides the builder explicitly instead of silently
+     * drifting on the default. The KILL rung stays the library's by reference.
+     */
+    private static function childRun(array $argv, float $timeout, ?string $stdin): ChildRun
+    {
+        return ChildRun::new($argv)
+            ->withTimeout($timeout > 0 ? $timeout : self::UNBOUNDED_SECONDS)
+            ->withMaxBytes(self::MAX_CAPTURE)
+            ->withEnv(self::childEnv())
+            ->withStdin($stdin)
+            ->withKillGrace(self::TERMINATE_GRACE_SECONDS, BoundedShutdown::KILL_GRACE_SECONDS);
     }
 
     /**
