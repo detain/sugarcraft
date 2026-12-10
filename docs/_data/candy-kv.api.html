@@ -6,7 +6,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(string $path, string $name, bool $create = true)</code></td><td></td></tr>
+<tr><td><code>__construct(string $path, string $name, bool $create = true, ?ValueCipher $cipher = null)</code></td><td></td></tr>
 <tr><td><code>get(string $key): ?Entry</code></td><td>Get a single entry by key. Returns null if not found or if the entry has expired.</td></tr>
 <tr><td><code>raw(string $key): ?Entry</code></td><td>Get a single entry by key, bypassing TTL / expiry filter. Returns null if not found.</td></tr>
 <tr><td><code>set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry</code></td><td>Set a value, creating or overwriting the entry.</td></tr>
@@ -17,7 +17,9 @@
 <tr><td><code>pruneExpired(): int</code></td><td>Physically remove every already-expired entry.</td></tr>
 <tr><td><code>allKeys(): array</code></td><td>Return all non-expired keys in this database.</td></tr>
 <tr><td><code>static listDatabases(string $dataDir): array</code></td><td>Get all database names from the config directory.</td></tr>
-<tr><td><code>transaction(callable $fn, bool $write = true): mixed</code></td><td>Execute a callback inside an atomic SQLite transaction.</td></tr>
+<tr><td><code>encryptionCensus(): array</code></td><td>Count sealed vs plaintext rows WITHOUT TTL filtering — the migration census. Expired-but-still-stored rows are counted because a later sealPlaintextRows() pass seals them too; the point of the census is bytes on disk, not visibility.</td></tr>
+<tr><td><code>sealPlaintextRows(): array</code></td><td>One-shot loud migration: re-seal every plaintext row in this file.</td></tr>
+<tr><td><code>transaction(callable $fn, bool $write = true): mixed</code></td><td></td></tr>
 <tr><td><code>close(): void</code></td><td>Close the database connection.</td></tr>
 </tbody>
 </table>
@@ -40,7 +42,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(?string $dataDir = null, string $defaultDb = &#039;default&#039;)</code></td><td>Create a new Store handle.</td></tr>
+<tr><td><code>__construct(?string $dataDir = null, string $defaultDb = &#039;default&#039;, string $encryption = &#039;off&#039;, ?string $cipherKeyEntry = null, ?callable $secretResolver = null)</code></td><td>Create a new Store handle.</td></tr>
 <tr><td><code>set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry</code></td><td>Set a value.</td></tr>
 <tr><td><code>setWithTtl(string $key, mixed $value, int $ttlSeconds): void</code></td><td>Set a value that automatically expires after $ttlSeconds.</td></tr>
 <tr><td><code>get(string $key, string $fallback = &#039;&#039;): string</code></td><td>Get a value by key.</td></tr>
@@ -60,6 +62,9 @@
 <tr><td><code>deleteDatabase(string $dbName): bool</code></td><td>Delete an entire database (all its entries).</td></tr>
 <tr><td><code>dataDir(): string</code></td><td>Get the data directory path.</td></tr>
 <tr><td><code>defaultDatabase(): string</code></td><td>Get the default database name.</td></tr>
+<tr><td><code>encryptionMode(): string</code></td><td>Which at-rest encryption mode this handle was created with.</td></tr>
+<tr><td><code>encryptionCensus(string $dbName): array</code></td><td>Bytes-on-disk census for one database: sealed envelopes vs plaintext rows, expired rows included (it counts what is STORED, not what is live). A database that has never been written censuses as zeros.</td></tr>
+<tr><td><code>encryptDatabase(string $dbName): array</code></td><td>Opt-in migration: seal every plaintext row in one database in place, through the codec (never around it). Idempotent — already-sealed rows are counted skipped, never re-wrapped. Requires &#039;auto&#039; mode and a resolvable secret; a missing secret aborts loudly rather than leaving a half-sealed database (see Database::sealPlaintextRows()).</td></tr>
 <tr><td><code>transaction(string $dbName, callable $fn): mixed</code></td><td>Execute a callback inside an atomic transaction on a named database.</td></tr>
 <tr><td><code>static splitKey(string $key, string $defaultDb): array</code></td><td>The key-spelling law as a pure function: split an import/export key into [database, entry key] using the same rightmost-unescaped-&#039;@&#039; rule Store::set() routes by. Importers derive their per-database transaction roster through HERE, so a key spelled <code>a\@b</code> (a literal at-sign) can never be misread as naming a second database — the naive strrpos() version of this walk used to route <code>{&quot;k@x&quot;:5,...}</code> imports through a roster that silently missed <code>x</code>.</td></tr>
 <tr><td><code>static hasRawGlob(string $key): bool</code></td><td>kv-043: true when $key carries a <code>*</code> or <code>?</code> byte that is NOT spelled with the pattern engine&#039;s escape. Same single-backslash lookback the &#039;@&#039; split applies — the grammar has no <code>\\</code> self-escape (kv-007), so &quot;escaped&quot; always means &quot;one backslash immediately before it&quot;.</td></tr>
@@ -174,6 +179,18 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static inRange(int $seconds): bool</code></td><td>True when $seconds is a storable positive TTL inside the horizon.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-kv-support-valuecipher"><code>ValueCipher</code> <small>final class</small></h4>
+<p>At-rest envelope codec for candy-kv values, keyed through the shared sugar-core \SugarCraft\Core\Util\SecretStore (P4-8 encryption residual, Board-2 ruling (a): &quot;kv at-rest encryption via SecretStore&quot;).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(\Closure $keyProvider, ?\Closure $encryptor = null, ?\Closure $decryptor = null)</code></td><td></td></tr>
+<tr><td><code>static cryptoAvailable(): bool</code></td><td>Whether this process can seal at all: ext-openssl must be loaded.</td></tr>
+<tr><td><code>static isEnvelope(string $value): bool</code></td><td>True when the stored text has the complete envelope shape: prefix + non-empty strict base64, nothing else. Unanchored fragments, padding placed wrong, or non-alphabet bytes all answer false — they are plaintext by law and stay untouched.</td></tr>
+<tr><td><code>seal(string $database, string $key, string $value, bool $binary): string</code></td><td>Seal one stored-form value for ($database, $key); $binary is the row&#039;s own binary flag, carried inside the envelope so open() can restore it.</td></tr>
+<tr><td><code>open(string $database, string $key, string $envelope): array</code></td><td>Open one envelope row for ($database, $key); returns [restoredValue, restoredBinaryFlag].</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-kv-support-version"><code>Version</code> <small>final class</small></h4>

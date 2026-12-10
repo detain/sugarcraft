@@ -134,6 +134,7 @@ candy-kv delete <key> [--dry-run]                             # exact key or glo
 candy-kv list-dbs                                             # databases present in the dir
 candy-kv delete-db <name>                                     # remove one database file (and its sidecars)
 candy-kv prune [--db NAME|--all]                              # remove expired residue (default db, unless routed)
+candy-kv encrypt [--dry-run] [--yes] [--db NAME|--all]            # seal plaintext values in place (opt-in; see At-rest encryption)
 candy-kv import <json|yaml|yml> <path> [--no-atomic] [--if-exists=MODE] [--max-bytes=N]  # path=- reads STDIN
 candy-kv export <json|yaml|yml> [db] [pattern]
 candy-kv --help    # or: -h, help
@@ -158,6 +159,11 @@ candy-kv --version
 - `prune` sweeps the default database; `--db NAME` routes the sweep, `key@db`
   positional is the same routing in suffix spelling, and `--all` walks every
   listed database, printing the per-database counts.
+- `encrypt` is the opt-in sealing migration: bare (or `--dry-run`) counts what
+  would be sealed and writes nothing, `--yes` applies it (idempotent - sealed
+  rows are counted skipped), `--db NAME`/`key@db`/`--all` route exactly like
+  `prune`. Write-time sealing is opted into with `CANDY_KV_ENCRYPTION=auto`
+  (see At-rest encryption).
 - `delete-db <name>` removes one database (plus its sidecars). A typo'd name
   is reported with `did you mean` hints over the databases that exist.
 - `import --if-exists` chooses the clobber policy for keys already stored:
@@ -452,7 +458,7 @@ takes an explicit database name.
 
 | Method | Purpose |
 |---|---|
-| `__construct(?string $dataDir = null, string $defaultDb = 'default')` | Optional data dir (else `resolveDataDir()`); touches nothing on disk — databases open on first use |
+| `__construct(?string $dataDir = null, string $defaultDb = 'default', string $encryption = 'off', ?string $cipherKeyEntry = null, ?callable $secretResolver = null)` | Optional data dir (else `resolveDataDir()`); touches nothing on disk — databases open on first use. `'encryption'` accepts `'off'`/`'auto'` (anything else refuses); `auto` seals values at rest with a key from sugar-core `SecretStore` (see At-rest encryption); `$cipherKeyEntry`/`$secretResolver` override the key lookup (tests inject fakes) |
 | `resolveDataDir(): string` (static) | `XDG_CONFIG_HOME/skate` → `$HOME/.config/skate` → passwd home; refuses relative env values; throws when no home exists |
 | `const DEFAULT_SUBDIR` | `.config/skate` — the directory segment under the home (historical name, see Data directory) |
 | `set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry` | Store a value; `$binary` base64-wraps it; TTL in whole seconds (the CLI auto-detects what this parameter forces). A `ttlSeconds <= 0` stores a **forever** entry — expiry arms only above zero — the deliberate opposite of `setWithTtl` below, where the same bound stores nothing |
@@ -475,6 +481,9 @@ takes an explicit database name.
 | `sanitizeForTty(string $text): string` (static) | Control-char scrub used for terminal printing (the CLI's lossy `list` preview; exact bytes always come from `get`/`rawValue()`) |
 | `splitKey(string $key, string $defaultDb): array{0:string,1:string}` (static) | The escape-aware `@` routing law, public |
 | `dataDir(): string` / `defaultDatabase(): string` | Accessors |
+| `encryptionMode(): string` | Which mode the handle was built with (`'off'`/`'auto'`) |
+| `encryptionCensus(string $dbName): array{sealed: int, plaintext: int}` | Counts STORED bytes (expired rows included) — the dry-run view of what sealing would do |
+| `encryptDatabase(string $dbName): array{sealed: int, skipped: int}` | In-place sealing migration; idempotent (sealed rows count as skipped); throws while off or without a secret |
 
 ### Entry / Database
 
@@ -496,8 +505,10 @@ share the case-sensitive, character-wise semantics of exact ones.
 
 ## Privacy & file modes
 
-- Values are stored **unencrypted** — SQLite is a container, not a vault. The
-  token example above is readable with `sqlite3` or any text editor.
+- Values are stored **unencrypted by default** — SQLite is a container, not a
+  vault. The token example above is readable with `sqlite3` or any text editor.
+  Opt-in at-rest sealing exists (see At-rest encryption); until it is on, every
+  value lands as plaintext.
 - A fresh database file is born under the process umask — SQLite offers no
   creation mode — and only schema pages are written at that mode before the
   file is tightened. On open, the file and its `*-wal` / `*-shm` sidecars are
@@ -523,6 +534,59 @@ share the case-sensitive, character-wise semantics of exact ones.
   first). Copying only `*.db` under WAL can lose the most recent writes.
   `deleteDatabase()` reports failure (returns `false`) when a sidecar could
   not be removed — a surviving `-wal` can still hold recoverable rows.
+
+## At-rest encryption (opt-in)
+
+Encryption is **off by default**: an existing store is byte-identical until
+you deliberately opt in. Two surfaces exist — write-time sealing (every new
+value lands sealed) and the `encrypt` verb (seals what is already stored).
+
+**The key lives in the OS key store, never in a file candy-kv writes.**
+Register one under service `candy-kv`, entry `values`:
+
+```bash
+secret-tool store --label='candy-kv' service candy-kv account values   # Linux (libsecret)
+security add-generic-password -s candy-kv -a values -w                 # macOS
+```
+
+(The pair is the sugar-core `Util\SecretStore` lookup; `Store` accepts a
+`$cipherKeyEntry` override if you want a different entry name.)
+
+**Envelope.** A sealed value is `KVENC1:` + base64(`nonce ‖ ciphertext ‖ tag`)
+— AES-256-GCM with a fresh 12-byte random nonce per write. The data key is
+`SHA-256(secret)`; the additional-authenticated-data binds the database name
+AND the key name, so a row moved by raw SQL into another database or under
+another key fails authentication loudly instead of decrypting into a foreign
+slot. The binary flag rides inside the envelope while the row's column keeps
+the caller's flag; reads cross-check the two and refuse mismatched rows.
+
+**Write-time sealing.** `CANDY_KV_ENCRYPTION=auto candy-kv set ...` opts the
+CLI in (library: `new Store(encryption: 'auto')`). Reads, listings, globs,
+imports and exports all open envelopes transparently whenever the secret is
+available.
+
+**Fail-soft on availability, never silent.** If no secret resolves (or this
+PHP lacks ext-openssl), sealing is unavailable: writes continue in plaintext
+and ONE announcement per process reaches stderr —
+`candy-kv: encrypting values is unavailable (…); continuing in plaintext.`
+A quiet downgrade would misrepresent what is on disk. The `encrypt` verb is
+stricter: it refuses outright (exit 1) until a secret exists, so a
+half-migrated database cannot happen by accident.
+
+**Migration.** `candy-kv encrypt` previews counts per database and writes
+nothing; `candy-kv encrypt --yes` seals in place. Idempotent: already-sealed
+rows are counted skipped, plaintext rows sealed — including stored-but-expired
+ones (the census counts bytes on disk, not visibility).
+
+**Envelope detection is unconditional.** A text value whose bytes match the
+exact `KVENC1:` + strict-base64 envelope shape is treated as sealed even in
+mode `off` — reading it fails loud (no secret configured) rather than echo
+back envelope bytes as content. Do not hand-author values in that shape.
+
+**Losing the key loses the values.** There is no recovery path, no backdoor
+reset. Export a plaintext backup (`candy-kv export json -`) before the first
+`--yes` if the data matters that much. Sealed rows on a box without the same
+secret are honest read errors, not corrupt files.
 
 ## Data directory
 

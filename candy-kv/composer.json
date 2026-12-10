@@ -37,7 +37,8 @@
         "symfony/yaml": "^6.0||^7.0"
     },
     "suggest": {
-        "symfony/yaml": "^6.0||^7.0 — used for YAML import/export when installed; without it candy-kv uses its own flat YAML dialect"
+        "symfony/yaml": "^6.0||^7.0 — used for YAML import/export when installed; without it candy-kv uses its own flat YAML dialect",
+        "ext-openssl": "Required to seal values at rest (encryption mode auto and the encrypt verb)"
     },
     "autoload": {
         "psr-4": {
