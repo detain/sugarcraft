@@ -408,6 +408,14 @@ final class DocumentationFidelityTest extends TestCase
 
     public function testClicolorIsConsultedAndTheRosterSaysHowItRanks(): void
     {
+        // Install-dependent by design (dated triage note, 2026-12-11): this
+        // is core's Util\ColorProfile, whose detect() delegates to
+        // sugar-colorprofile's DetectionChain behind a class_exists guard
+        // (P1-10a). A vendor tree whose installed siblings predate that
+        // delegation answers every case Ascii and reddens the Ansi256 leg
+        // below while the promise itself stands — refresh linked vendors
+        // (scripts/refresh-deps.php --mode=linked) before doubting this
+        // test; CI installs the chain, so the test is not lying.
         self::assertSame(ColorProfile::Ascii, ColorProfile::detect(['TERM' => 'xterm-256color', 'CLICOLOR' => '0']));
         self::assertSame(ColorProfile::Ansi256, ColorProfile::detect(['TERM' => 'xterm-256color', 'CLICOLOR' => '1']));
         self::assertSame(ColorProfile::TrueColor, ColorProfile::detect(['CLICOLOR' => '0', 'CLICOLOR_FORCE' => '1']), 'force outranks CLICOLOR=0');
