@@ -51,6 +51,18 @@ final class GdRasterizer implements Rasterizer
      */
     private bool $cacheDisabled = false;
 
+    /**
+     * Decorative canvas bands requested via {@see withCanvasInset()} (P4-9a):
+     * the margin paints an outer band (marginFill colour when set, else the
+     * theme background) and the padding an inner band always painted with the
+     * theme background, exactly like upstream vhs grows the output image.
+     * Both default to 0 so a rasterizer nobody inset stays byte-identical to
+     * the pre-inset pipeline.
+     */
+    private int $marginPx = 0;
+    private int $paddingPx = 0;
+    private ?int $marginFillRgb = null;
+
     public function __construct(
         private int $fontSize = self::DEFAULT_FONT_SIZE,
         private string $fontFamily = self::DEFAULT_FONT_FAMILY,
@@ -63,6 +75,11 @@ final class GdRasterizer implements Rasterizer
     {
         $clone = new self($this->fontSize, $this->fontFamily, $theme);
         $clone->cacheDisabled = $this->cacheDisabled;
+        // P4-9a: canvas framing carries across derived instances too, so the
+        // with* setters commute in any order.
+        $clone->marginPx = $this->marginPx;
+        $clone->paddingPx = $this->paddingPx;
+        $clone->marginFillRgb = $this->marginFillRgb;
         return $clone;
     }
 
@@ -74,6 +91,29 @@ final class GdRasterizer implements Rasterizer
             $this->theme,
         );
         $clone->cacheDisabled = $this->cacheDisabled;
+        // P4-9a: canvas framing carries across derived instances too, so the
+        // with* setters commute in any order.
+        $clone->marginPx = $this->marginPx;
+        $clone->paddingPx = $this->paddingPx;
+        $clone->marginFillRgb = $this->marginFillRgb;
+        return $clone;
+    }
+
+    /**
+     * Ask for the decorative bands around the grid (P4-9a): `Set Margin`
+     * paints the outer band in marginFill (null: the theme background) and
+     * `Set Padding` the inner band always in the theme background. Immutable,
+     * in the withTheme/withFont clone idiom; the glyph cache is unaffected by
+     * insets — tiles never learn about canvas position — so nothing else
+     * carries over. Zero on both axes keeps every frame byte-identical.
+     */
+    public function withCanvasInset(int $marginPx, int $paddingPx, ?int $marginFillRgb = null): self
+    {
+        $clone = new self($this->fontSize, $this->fontFamily, $this->theme);
+        $clone->cacheDisabled = $this->cacheDisabled;
+        $clone->marginPx = max(0, $marginPx);
+        $clone->paddingPx = max(0, $paddingPx);
+        $clone->marginFillRgb = $marginFillRgb;
         return $clone;
     }
 
@@ -109,13 +149,16 @@ final class GdRasterizer implements Rasterizer
         $cols = $grid->cols;
         $rows = $grid->rows;
 
-        $width = $cols * $cellW;
-        $height = $rows * $cellH;
+        $inset = $this->marginPx + $this->paddingPx;
+        $width = $cols * $cellW + 2 * $inset;
+        $height = $rows * $cellH + 2 * $inset;
 
         // Finding 011 (defensive backstop): the header door caps grids at
         // CassetteHeader::MAX_COLS_ROWS, but rasterize() is public — a direct
         // caller with a hand-built oversized Snapshot must be refused before
-        // imagecreatetruecolor is asked for the allocation, not after.
+        // imagecreatetruecolor is asked for the allocation, not after. The
+        // check runs on the GROWN canvas, so a tape that pads or margins its
+        // way past the ceiling is refused by the same door (P4-9a).
         $maxPx = CassetteHeader::MAX_COLS_ROWS * 512;
         if ($width < 1 || $height < 1 || $width > $maxPx || $height > $maxPx) {
             throw new \RuntimeException(
@@ -131,7 +174,31 @@ final class GdRasterizer implements Rasterizer
         imagealphablending($canvas, false);
 
         $defaultBgColor = $this->allocateColor($canvas, $this->theme->defaultBg);
-        imagefilledrectangle($canvas, 0, 0, $width - 1, $height - 1, $defaultBgColor);
+        if ($this->marginPx > 0 && $this->marginFillRgb !== null) {
+            // P4-9a: the margin paints its requested colour as an outer band;
+            // the padding band and content area behind it stay on the theme
+            // background, so the inner rect gets painted explicitly. Without
+            // a margin fill (or with a zero-width margin) the canvas is one
+            // flat background — the pre-inset byte path, structurally intact.
+            imagefilledrectangle(
+                $canvas,
+                0,
+                0,
+                $width - 1,
+                $height - 1,
+                $this->allocateRgb($canvas, $this->marginFillRgb),
+            );
+            imagefilledrectangle(
+                $canvas,
+                $this->marginPx,
+                $this->marginPx,
+                $width - 1 - $this->marginPx,
+                $height - 1 - $this->marginPx,
+                $defaultBgColor,
+            );
+        } else {
+            imagefilledrectangle($canvas, 0, 0, $width - 1, $height - 1, $defaultBgColor);
+        }
 
         $glyphs = $this->getGlyphs($cellW, $cellH, $fonts);
 
@@ -174,8 +241,8 @@ final class GdRasterizer implements Rasterizer
                     $tile = $glyphs->tile($cell->char, $fg, $bg, $style['bold'], $style['italic'], $style['underline'], $fgRgb, $bgRgb);
                 }
 
-                $dx = $col * $cellW;
-                $dy = $row * $cellH;
+                $dx = $inset + $col * $cellW;
+                $dy = $inset + $row * $cellH;
                 imagecopy($canvas, $tile, $dx, $dy, 0, 0, imagesx($tile), imagesy($tile));
 
                 $col += $isWide ? 2 : 1;
@@ -242,8 +309,11 @@ final class GdRasterizer implements Rasterizer
         }
 
         $cell = $grid->cell($row, $col);
-        $x = $col * $cellW;
-        $y = $row * $cellH;
+        // P4-9a: the cursor box lives inside the same inset frame the tile
+        // walk paints into — offset it by the bands it (and the glyphs)
+        // share. Shape math below is inset-agnostic.
+        $x = $this->marginPx + $this->paddingPx + $col * $cellW;
+        $y = $this->marginPx + $this->paddingPx + $row * $cellH;
 
         // VCR-S42: a wide glyph's head owns the next column too (its
         // continuation tail) — the real terminal inverts the whole two-cell

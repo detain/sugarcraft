@@ -49,6 +49,15 @@ final class ImagickRasterizer implements Rasterizer
 
     private bool $cacheDisabled = false;
 
+    /**
+     * P4-9a: canvas insets from Set Margin/Padding (MarginFill exact rgb,
+     * null = theme background). Both bands stay zero unless the tape sets
+     * them, keeping the default canvas byte-identical.
+     */
+    private int $marginPx = 0;
+    private int $paddingPx = 0;
+    private ?int $marginFillRgb = null;
+
     public function __construct(
         private int $fontSize = 14,
         private string $fontFamily = 'JetBrainsMono',
@@ -76,6 +85,11 @@ final class ImagickRasterizer implements Rasterizer
         $clone->tileCacheFingerprint = $this->tileCacheFingerprint;
         $clone->hits = $this->hits;
         $clone->misses = $this->misses;
+        // P4-9a: canvas framing carries across derived instances too, so the
+        // with* setters commute in any order.
+        $clone->marginPx = $this->marginPx;
+        $clone->paddingPx = $this->paddingPx;
+        $clone->marginFillRgb = $this->marginFillRgb;
         return $clone;
     }
 
@@ -97,6 +111,38 @@ final class ImagickRasterizer implements Rasterizer
         $clone->tileCacheFingerprint = $this->tileCacheFingerprint;
         $clone->hits = $this->hits;
         $clone->misses = $this->misses;
+        // P4-9a: canvas framing carries across derived instances too, so the
+        // with* setters commute in any order.
+        $clone->marginPx = $this->marginPx;
+        $clone->paddingPx = $this->paddingPx;
+        $clone->marginFillRgb = $this->marginFillRgb;
+        return $clone;
+    }
+
+    /**
+     * P4-9a: grow the canvas by a Set Margin outer band (optionally its own
+     * colour) and a Set Padding inner band (always the theme background).
+     * Insets never touch tile pixels, so the whole tile cache carries —
+     * only the canvas framing changes. Zero insets keep the byte-identical
+     * default canvas.
+     */
+    public function withCanvasInset(int $marginPx, int $paddingPx, ?int $marginFillRgb = null): self
+    {
+        $clone = new self(
+            $this->fontSize,
+            $this->fontFamily,
+            $this->theme,
+        );
+        $clone->cacheDisabled = $this->cacheDisabled;
+        foreach ($this->tileCache as $key => $tile) {
+            $clone->tileCache[$key] = clone $tile;
+        }
+        $clone->tileCacheFingerprint = $this->tileCacheFingerprint;
+        $clone->hits = $this->hits;
+        $clone->misses = $this->misses;
+        $clone->marginPx = max(0, $marginPx);
+        $clone->paddingPx = max(0, $paddingPx);
+        $clone->marginFillRgb = $marginFillRgb;
         return $clone;
     }
 
@@ -127,14 +173,40 @@ final class ImagickRasterizer implements Rasterizer
         $cols = $grid->cols;
         $rows = $grid->rows;
 
-        $width = $cols * $cellW;
-        $height = $rows * $cellH;
+        // P4-9a: the Set Margin/Padding bands grow the canvas on all four
+        // sides; the grid walks the grown frame from its inset origin.
+        $inset = $this->marginPx + $this->paddingPx;
+        $width = $cols * $cellW + 2 * $inset;
+        $height = $rows * $cellH + 2 * $inset;
 
         $this->maybeInvalidateCache($cellW, $cellH);
 
         $imagick = new \Imagick();
-        $imagick->newImage($width, $height, new \ImagickPixel($this->indexToHex($this->theme->defaultBg)));
+        $imagick->newImage(
+            $width,
+            $height,
+            new \ImagickPixel(
+                $this->marginPx > 0 && $this->marginFillRgb !== null
+                    ? $this->hexFromRgb($this->marginFillRgb)
+                    : $this->indexToHex($this->theme->defaultBg),
+            ),
+        );
         $imagick->setImageFormat('png');
+        if ($this->marginPx > 0 && $this->marginFillRgb !== null) {
+            // The fill paints the whole grown canvas; the inner rectangle
+            // puts the theme background back under the grid so only the
+            // outer band stays tinted.
+            $band = new \ImagickDraw();
+            $band->setFillColor(new \ImagickPixel($this->indexToHex($this->theme->defaultBg)));
+            $band->rectangle(
+                $this->marginPx,
+                $this->marginPx,
+                $width - 1 - $this->marginPx,
+                $height - 1 - $this->marginPx,
+            );
+            $imagick->drawImage($band);
+            $band->clear();
+        }
 
         for ($row = 0; $row < $rows; $row++) {
             $col = 0;
@@ -155,7 +227,7 @@ final class ImagickRasterizer implements Rasterizer
                 $isWide = $col + 1 < $cols && $grid->cell($row, $col + 1)->continuation;
 
                 $tile = $this->getTile($cell, $cellW, $cellH, $fonts, $isWide ? $cellW * 2 : $cellW, $isWide);
-                $imagick->compositeImage($tile, \Imagick::COMPOSITE_OVER, $col * $cellW, $row * $cellH);
+                $imagick->compositeImage($tile, \Imagick::COMPOSITE_OVER, $inset + $col * $cellW, $inset + $row * $cellH);
 
                 $col += $isWide ? 2 : 1;
             }
@@ -338,8 +410,10 @@ final class ImagickRasterizer implements Rasterizer
         }
 
         $cell = $grid->cell($row, $col);
-        $x = $col * $cellW;
-        $y = $row * $cellH;
+        // P4-9a: the cursor box lives inside the same inset frame as the
+        // glyph grid. Shape math below is inset-agnostic.
+        $x = $this->marginPx + $this->paddingPx + $col * $cellW;
+        $y = $this->marginPx + $this->paddingPx + $row * $cellH;
 
         // VCR-S42: the cursor sits on a wide-cell head — a 2-cell glyph's
         // head is followed by its continuation tail in the grid, and a real

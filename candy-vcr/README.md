@@ -775,7 +775,7 @@ allowlist; unknown keys raise a `ParseError`:
 | `Width` / `Height` | Output IMAGE size in PIXELS (VHS semantics; defaults 1200 / 600). Stored on `CassetteHeader::$widthPx` / `$heightPx`; the terminal `cols` / `rows` are DERIVED from these via the font cell size. |
 | `TypingSpeed` | Inter-character delay for `Type` runs. Accepts `<n>ms` / `<n>s` / `<n>m`. |
 | `FontFamily` | TTF family name (resolved by `FontLoader`). |
-| `Padding` / `Margin` | Reserved for the rasterizer; accepted but not yet enforced. |
+| `Padding` / `Margin` | Enforced since P4-9a: `Set Margin n` grows the GIF canvas by `n` pixels on every side (an outer band), and `Set Padding n` adds an inner band that always stays the theme background; `Set MarginFill #rgb` / `#rrggbb` tints ONLY the outer band (anything else warns and falls back to the theme background). Insets are a render-time canvas property — recorded cassettes carry no framing, and zero insets keep every frame byte-identical. |
 | `PlaybackSpeed` | Speed multiplier (e.g. 2.0 = 2x speed, 0.5 = half speed). Applied in FrameStream during rendering. |
 | `Shell` | Opt into exec mode: run the typed commands in this shell under a real PTY and capture the program output into the frames (see [Exec mode](#exec-mode--rendering-program-output-set-shell)). Surfaced via `Compiler::shell()`; absence keeps the byte-identical echo path. |
 

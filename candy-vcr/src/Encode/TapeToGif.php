@@ -631,14 +631,26 @@ final class TapeToGif
      * Create a themed rasterizer, applying both font and theme settings.
      * The chained withFont()->withTheme() approach forces a cache rebuild
      * for the new font, which is correct behavior.
+     *
+     * P4-9a: the compile-inset knobs ride the same choke. The compiler has
+     * already run by the time this is called (render() compiles first), so
+     * margin()/padding()/marginFill() reflect the tape's own Set directives;
+     * both rasterizers are no-ops at zero insets, keeping the default canvas
+     * byte-identical. Rasterizers without an inset door pass through.
      */
     private function themedRasterizerWithFonts(Theme $theme, string $fontFamily, int $fontSize): Rasterizer
     {
         if ($this->rasterizer instanceof GdRasterizer) {
-            return $this->rasterizer->withFont($fontFamily, $fontSize)->withTheme($theme);
+            return $this->rasterizer
+                ->withFont($fontFamily, $fontSize)
+                ->withTheme($theme)
+                ->withCanvasInset($this->compiler->margin(), $this->compiler->padding(), $this->compiler->marginFill());
         }
         if ($this->rasterizer instanceof ImagickRasterizer) {
-            return $this->rasterizer->withFont($fontFamily, $fontSize)->withTheme($theme);
+            return $this->rasterizer
+                ->withFont($fontFamily, $fontSize)
+                ->withTheme($theme)
+                ->withCanvasInset($this->compiler->margin(), $this->compiler->padding(), $this->compiler->marginFill());
         }
         return $this->rasterizer;
     }

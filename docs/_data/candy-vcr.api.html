@@ -295,7 +295,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vcr-encode-phpgifencoder"><code>PhpGifEncoder</code> <small>final class</small></h4>
-<p>Pure-PHP GIF encoder fallback.</p>
+<p>PHP GIF encoder: app-side adapter over the canonical sugar-animation encoder.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -652,6 +652,7 @@
 <tr><td><code>__construct(private int $fontSize = self::DEFAULT_FONT_SIZE, private string $fontFamily = self::DEFAULT_FONT_FAMILY, ?Theme $theme = null)</code></td><td></td></tr>
 <tr><td><code>withTheme(Theme $theme): self</code></td><td></td></tr>
 <tr><td><code>withFont(string $fontFamily, ?int $fontSize = null): self</code></td><td></td></tr>
+<tr><td><code>withCanvasInset(int $marginPx, int $paddingPx, ?int $marginFillRgb = null): self</code></td><td>Ask for the decorative bands around the grid (P4-9a): <code>Set Margin</code> paints the outer band in marginFill (null: the theme background) and <code>Set Padding</code> the inner band always in the theme background. Immutable, in the withTheme/withFont clone idiom; the glyph cache is unaffected by insets — tiles never learn about canvas position — so nothing else carries over. Zero on both axes keeps every frame byte-identical.</td></tr>
 <tr><td><code>setCacheDisabled(bool $disabled): void</code></td><td>Toggle the persistent Glyphs cache for benchmarking. Not part of the public Rasterizer contract — callers use this to measure the cache&#039;s impact via scripts/bench-glyph-cache.php.</td></tr>
 <tr><td><code>cacheStats(): array</code></td><td></td></tr>
 <tr><td><code>rasterize(Snapshot $snapshot, int $cellW, int $cellH, ?FontLoader $fonts = null, bool $renderCursor = true): \GdImage</code></td><td></td></tr>
@@ -684,6 +685,7 @@
 <tr><td><code>__destruct()</code></td><td></td></tr>
 <tr><td><code>withTheme(Theme $theme): self</code></td><td></td></tr>
 <tr><td><code>withFont(string $fontFamily, ?int $fontSize = null): self</code></td><td></td></tr>
+<tr><td><code>withCanvasInset(int $marginPx, int $paddingPx, ?int $marginFillRgb = null): self</code></td><td>P4-9a: grow the canvas by a Set Margin outer band (optionally its own colour) and a Set Padding inner band (always the theme background). Insets never touch tile pixels, so the whole tile cache carries — only the canvas framing changes. Zero insets keep the byte-identical default canvas.</td></tr>
 <tr><td><code>setCacheDisabled(bool $disabled): void</code></td><td>Toggle the persistent tile cache for benchmarking.</td></tr>
 <tr><td><code>cacheStats(): array</code></td><td></td></tr>
 <tr><td><code>rasterize(Snapshot $snapshot, int $cellW, int $cellH, ?FontLoader $fonts = null, bool $renderCursor = true): \Imagick</code></td><td></td></tr>
@@ -791,6 +793,9 @@
 <tr><td><code>warnings(): array</code></td><td>Non-fatal diagnostics from the most recent compile() — currently unresolvable / out-of-base Source includes skipped under non-strict mode. Empty when the tape compiled cleanly or ran under strict mode (which throws on the first such problem instead of collecting).</td></tr>
 <tr><td><code>droppedDiagnostics(): array</code></td><td>Content-losing diagnostics from the most recent compile() (see recordDropped()). Under strict mode the run aborts at the first one; a non-strict compile finishes and carries every drop here.</td></tr>
 <tr><td><code>framerate(): ?float</code></td><td>The tape&#039;s <code>Set Framerate</code> if it carried one (finding 008&#039;s honoured key), null when the tape stayed silent so the caller&#039;s own default keeps its seat.</td></tr>
+<tr><td><code>padding(): int</code></td><td>Band pixels requested by the tape&#039;s <code>Set Padding</code> (0 when it sets none). Render-only, like shell(); consumed by the GIF pipeline&#039;s canvas inset. Reflects the most recent compile() call.</td></tr>
+<tr><td><code>margin(): int</code></td><td>Band pixels requested by the tape&#039;s <code>Set Margin</code> (0 when it sets none). Reflects the most recent compile() call.</td></tr>
+<tr><td><code>marginFill(): ?int</code></td><td>The tape&#039;s <code>Set MarginFill</code> colour as an exact 24-bit value, or null when the tape set none — meaning the margin band paints with the theme&#039;s default background. Reflects the most recent compile() call.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-vcr-tape-decompiler"><code>Decompiler</code> <small>final class</small></h4>
