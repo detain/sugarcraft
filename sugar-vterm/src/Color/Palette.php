@@ -90,7 +90,11 @@ final readonly class Palette
         return new self(self::validated($delta, 'delta') + $this->entries);
     }
 
-    /** The raw index → RGB map (a copy; the palette itself never mutates). */
+    /**
+     * The raw index → RGB map (a copy; the palette itself never mutates).
+     *
+     * @return array<int, int> index (0..255) → RGB (0xRRGGBB)
+     */
     public function entries(): array
     {
         return $this->entries;

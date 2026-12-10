@@ -814,6 +814,9 @@ final class CsiHandlerImpl implements CsiHandler
      */
     public ?\Closure $onDcs = null;
 
+    /**
+     * @param list<int> $params the DCS parameter bytes as the parser flattens them
+     */
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
     {
         $hook = $this->onDcs;
