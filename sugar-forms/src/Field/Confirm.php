@@ -22,7 +22,7 @@ use SugarCraft\Forms\Validator\Validator;
 /**
  * Yes / No question. The user toggles the answer with `←/→`, `h/l`, `y` /
  * `n`, or `Tab` — with the honest caveat that `Tab` is the qualified one:
- * `consumes()` never claims it, so under the default KeyMap Tab is routed
+ * `consumes()` never claims it, so under the default FormKeyMap Tab is routed
  * to navigation at the form door and the toggle arm below is unreachable
  * (the README row carries the same sentence — this docblock used to
  * advertise the bare promise, the divergence SF-26 closed). The arm fires

@@ -80,7 +80,7 @@ final class Form implements Model
         public readonly int $width = 0,
         public readonly int $height = 0,
         public readonly int $timeoutMs = 0,
-        public readonly ?KeyMap $keyMap = null,
+        public readonly ?FormKeyMap $keyMap = null,
         public readonly ?array $constraints = null,
         /**
          * SF-20 (sugar-forms-020) submit-gate flight state: an Enter that
@@ -274,20 +274,20 @@ final class Form implements Model
     }
 
     /**
-     * Replace the form's {@see KeyMap} — the bindings for next / prev /
-     * submit / abort. Pass null to fall back to {@see KeyMap::new()}.
+     * Replace the form's {@see FormKeyMap} — the bindings for next / prev /
+     * submit / abort. Pass null to fall back to {@see FormKeyMap::new()}.
      *
      * Mirrors upstream charmbracelet/huh #272 ("Overriding KeyMaps and
      * KeyBinds"). Use to rebind nav keys without forking the runtime —
      * e.g. swap Tab for `j` / `k`, or add Ctrl-Enter as a submit shortcut.
      *
-     * @param KeyMap|null $keyMap pass null to reset to the default key map
+     * @param FormKeyMap|null $keyMap pass null to reset to the default key map
      *                            (E736 4.6: null-to-reset is the contract —
      *                            the set-sentinel distinguishes "cleared"
      *                            from "never configured", both resolving to
-     *                            {@see KeyMap::new()} via {@see activeKeyMap()})
+     *                            {@see FormKeyMap::new()} via {@see activeKeyMap()})
      */
-    public function withKeyMap(?KeyMap $keyMap): self
+    public function withKeyMap(?FormKeyMap $keyMap): self
     {
         return $this->mutate(keyMap: $keyMap, keyMapSet: true);
     }
@@ -312,9 +312,9 @@ final class Form implements Model
     }
 
     /** Resolved keymap — the configured override if set, else the default. */
-    public function activeKeyMap(): KeyMap
+    public function activeKeyMap(): FormKeyMap
     {
-        return $this->keyMap ?? KeyMap::new();
+        return $this->keyMap ?? FormKeyMap::new();
     }
 
     // Short-form aliases.
@@ -326,7 +326,7 @@ final class Form implements Model
     public function width(int $cells): self        { return $this->withWidth($cells); }
     public function height(int $rows): self        { return $this->withHeight($rows); }
     public function timeout(int $ms): self         { return $this->withTimeout($ms); }
-    public function keyMap(?KeyMap $keyMap): self  { return $this->withKeyMap($keyMap); }
+    public function keyMap(?FormKeyMap $keyMap): self  { return $this->withKeyMap($keyMap); }
     /** @param list<Constraint>|null $constraints */
     public function constraints(?array $constraints): self { return $this->withConstraints($constraints); }
     public function focus(string $key): self          { return $this->withFocus($key); }
@@ -1751,7 +1751,7 @@ final class Form implements Model
         ?int $width = null,
         ?int $height = null,
         ?int $timeoutMs = null,
-        ?KeyMap $keyMap = null, bool $keyMapSet = false,
+        ?FormKeyMap $keyMap = null, bool $keyMapSet = false,
         ?array $constraints = null, bool $constraintsSet = false,
         ?bool $asyncValidating = null,
         ?array $asyncErrors = null,

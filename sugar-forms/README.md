@@ -27,7 +27,7 @@ SugarForms owns the full primitive + form surface:
   `FilePicker`, `Cursor`, `Scrollbar`, `Spinner`.
 - **Form engine** — `Field` interface + `Field\{Input,Text,Confirm,Select,
   MultiSelect,Note,FilePicker,Date,Slider,Color,NumberField,RadioPills}`,
-  `Form`, `Group`, `KeyMap`, `Theme`,
+  `Form`, `Group`, `FormKeyMap`, `Theme`,
   `Fuzzy\FuzzyMatcher`, and `Validator\{Required,Email,MinLength,MaxLength,Pattern}`.
 
 `sugar-widgets` (`SugarCraft\Widgets\*`) exposes these classes as thin
@@ -178,7 +178,7 @@ decoded to `Tab` with `shift: true`; `Alt+Tab` remains an accepted
 alias), `Enter` advances focus on non-final fields and submits on the last
 interactive field, `Esc` / `Ctrl+C`
 aborts. Skippable fields (e.g. plain `Note`s) are passed over silently.
-The bindings live in a {@see \SugarCraft\Forms\KeyMap} — pass your own
+The bindings live in a {@see \SugarCraft\Forms\FormKeyMap} — pass your own
 via `Form::withKeyMap()` and {@see \SugarCraft\Forms\Form::keyBinds()}
 renders the active set, never the defaults. `keyBinds()` also appends an
 advisory `enter` row spelling out that split role, and every label it
@@ -187,7 +187,7 @@ locale, the keys column stays the physical spelling.
 
 #### Keyboard & wire shapes
 
-- **Form-level chords** come from the active KeyMap (defaults: tab,
+- **Form-level chords** come from the active FormKeyMap (defaults: tab,
   shift+tab — with alt+tab kept as a legacy alias entry — enter, esc and
   ctrl+c; `keyBinds()` renders the live set, see `Form::withKeyMap()`).
 - **Wire spellings:** Shift+Tab arrives on the wire as the two-byte CSI Z
@@ -246,7 +246,7 @@ Form::groups(
 | `withShowErrors(bool)` | False suppresses the inline `! error` row (and its `? ` help line) that every field with an active verdict prints in its `view()` — since SF-24 that covers the whole selectable roster, not just the text surfaces, and the same row in the accessible view; the error summary block from `withErrorSummary()` is a separate composer and stays rendered. |
 | `withWidth(int)`, `withHeight(int)` | Pin the rendered geometry. Width is a ceiling: it threads into the width-aware fields (Input/Text/NumberField/Select/MultiSelect/Slider/RadioPills — each keeps its own narrower budget where set) and clips the form's own chrome; Confirm, Note, Date, Color and FilePicker render at natural width. Height stays advisory. |
 | `withTimeout(int $ms)` | Stores a wall-clock budget (ms) for the host runtime to consult; the `Form` model itself starts no timer. |
-| `withKeyMap(?KeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form. |
+| `withKeyMap(?FormKeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form. |
 | `validateAll(): array<string,string>` | Run all field validators and return `[fieldKey => errorMessage]` for fields that failed. Use at the Program-run boundary (once the `Program` ends) to collect cross-field validation failures that cannot be expressed per-field. |
 
 ### Reading values after submit
@@ -578,7 +578,7 @@ sugar-forms is built on six shared sibling packages:
 
 - **[sugar-core](https://github.com/sugarcraft/sugar-core)** — the Model–Update–View
   runtime and message vocabulary (`Msg`, `Cmd`, `AsyncCmd`) that `Form` and every
-  field ride (`src/Form.php`, `src/KeyMap.php`, `src/Lang.php`, the cursor layer).
+  field ride (`src/Form.php`, `src/FormKeyMap.php`, `src/Lang.php`, the cursor layer).
 - **[sugar-style](https://github.com/sugarcraft/sugar-style)** — declarative `Style`
   primitives; `Theme`, the cursor blink and the text widgets render through them.
 - **[sugar-cellbuffer](https://github.com/sugarcraft/sugar-cellbuffer)** — Cell-grid model + `Buffer::toAnsi()` for

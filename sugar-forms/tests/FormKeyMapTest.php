@@ -11,17 +11,17 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Forms\Field\Confirm;
 use SugarCraft\Forms\Field\Input;
 use SugarCraft\Forms\Form;
-use SugarCraft\Forms\KeyMap;
+use SugarCraft\Forms\FormKeyMap;
 
 /**
- * Tests for {@see KeyMap} + {@see Form::withKeyMap()} — mirrors upstream
+ * Tests for {@see FormKeyMap} + {@see Form::withKeyMap()} — mirrors upstream
  * charmbracelet/huh #272 ("Overriding KeyMaps and KeyBinds").
  */
-final class KeyMapTest extends TestCase
+final class FormKeyMapTest extends TestCase
 {
     public function testDefaultKeyMapMatchesHuhStyleBindings(): void
     {
-        $km = KeyMap::new();
+        $km = FormKeyMap::new();
         $this->assertTrue($km->isNext(new KeyMsg(KeyType::Tab)));
         $this->assertTrue($km->isNext(new KeyMsg(KeyType::Down)));
         // The canonical retreat is Shift+Tab — on the wire that is CSI 'Z',
@@ -40,7 +40,7 @@ final class KeyMapTest extends TestCase
         // Form::update() consults `next` before `prev`; the default next-Tab
         // entry pins shift:false so a Shift+Tab message can never be judged
         // an advance (SF-1 order guard).
-        $km = KeyMap::new();
+        $km = FormKeyMap::new();
         $shiftTab = new KeyMsg(KeyType::Tab, shift: true);
         $this->assertFalse($km->isNext($shiftTab));
         $this->assertTrue($km->isPrev($shiftTab));
@@ -70,7 +70,7 @@ final class KeyMapTest extends TestCase
 
     public function testLabelsForDefaultBindings(): void
     {
-        $km = KeyMap::new();
+        $km = FormKeyMap::new();
         $this->assertSame(['tab', '↓'], $km->labelsFor('next'));
         $this->assertSame(['shift+tab', 'alt+tab', '↑'], $km->labelsFor('prev'));
         $this->assertSame(['enter'], $km->labelsFor('submit'));
@@ -80,14 +80,14 @@ final class KeyMapTest extends TestCase
     public function testLabelsForRejectsUnknownBinding(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        KeyMap::new()->labelsFor('nope');
+        FormKeyMap::new()->labelsFor('nope');
     }
 
     public function testKeyBindsDeriveFromActiveKeyMap(): void
     {
         // m21: the help rows describe the map the form actually uses —
         // before SF-1 they were hardcoded strings.
-        $custom = KeyMap::new()
+        $custom = FormKeyMap::new()
             ->withNext([['type' => KeyType::Char, 'rune' => 'j']])
             ->withAbort([['type' => KeyType::Char, 'rune' => 'q']]);
         $form = Form::new(Input::new('a')->title('A'))->withKeyMap($custom);
@@ -103,14 +103,14 @@ final class KeyMapTest extends TestCase
 
     public function testDefaultDoesNotMatchUnboundKeys(): void
     {
-        $km = KeyMap::new();
+        $km = FormKeyMap::new();
         $this->assertFalse($km->isNext(new KeyMsg(KeyType::Char, 'j')));
         $this->assertFalse($km->isAbort(new KeyMsg(KeyType::Char, 'q')));
     }
 
     public function testWithNextReplacesNextBindings(): void
     {
-        $km = KeyMap::new()->withNext([
+        $km = FormKeyMap::new()->withNext([
             ['type' => KeyType::Char, 'rune' => 'j'],
         ]);
         $this->assertTrue($km->isNext(new KeyMsg(KeyType::Char, 'j')));
@@ -129,7 +129,7 @@ final class KeyMapTest extends TestCase
 
     public function testFormWithCustomKeyMapHonorsTheOverride(): void
     {
-        $custom = KeyMap::new()->withNext([
+        $custom = FormKeyMap::new()->withNext([
             ['type' => KeyType::Char, 'rune' => 'j'],
         ]);
         $form = Form::new(Input::new('a')->title('A'), Confirm::new('b')->title('B'))
@@ -148,7 +148,7 @@ final class KeyMapTest extends TestCase
 
     public function testWithKeyMapNullRevertsToDefault(): void
     {
-        $custom = KeyMap::new()->withNext([
+        $custom = FormKeyMap::new()->withNext([
             ['type' => KeyType::Char, 'rune' => 'j'],
         ]);
         $form = Form::new(Input::new('a')->title('A'), Confirm::new('b')->title('B'))
@@ -163,13 +163,13 @@ final class KeyMapTest extends TestCase
     public function testActiveKeyMapReturnsDefaultWhenNoneSet(): void
     {
         $form = Form::new(Input::new('a')->title('A'));
-        $this->assertInstanceOf(KeyMap::class, $form->activeKeyMap());
+        $this->assertInstanceOf(FormKeyMap::class, $form->activeKeyMap());
         $this->assertTrue($form->activeKeyMap()->isNext(new KeyMsg(KeyType::Tab)));
     }
 
     public function testCustomAbortKeyAborts(): void
     {
-        $custom = KeyMap::new()->withAbort([
+        $custom = FormKeyMap::new()->withAbort([
             ['type' => KeyType::Char, 'rune' => 'q'],
         ]);
         $form = Form::new(Input::new('a')->title('A'))->withKeyMap($custom);
@@ -181,7 +181,7 @@ final class KeyMapTest extends TestCase
     public function testKeyMapIgnoresModifierMismatch(): void
     {
         // Default abort: Ctrl-c only — bare 'c' should not abort.
-        $km = KeyMap::new();
+        $km = FormKeyMap::new();
         $this->assertFalse($km->isAbort(new KeyMsg(KeyType::Char, 'c'))); // no ctrl
         $this->assertTrue($km->isAbort(new KeyMsg(KeyType::Char, 'c', ctrl: true)));
     }

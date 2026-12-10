@@ -162,7 +162,7 @@ final class ColorTest extends TestCase
         $this->assertNull($cmd);
     }
 
-    public function testConsumesOnlyWhatTheDefaultKeyMapBinds(): void
+    public function testConsumesOnlyWhatTheDefaultFormKeyMapBinds(): void
     {
         [$c, ] = Color::new('fg')->focus();
         $this->assertTrue($c->consumes(new KeyMsg(KeyType::Up)));

@@ -10,10 +10,10 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Forms\Field\Confirm;
 use SugarCraft\Forms\Field\Input;
 use SugarCraft\Forms\Form;
-use SugarCraft\Forms\KeyMap;
+use SugarCraft\Forms\FormKeyMap;
 
 /**
- * SF-5 (M17): navigation keys bound in the KeyMap are eaten at the FORM
+ * SF-5 (M17): navigation keys bound in the FormKeyMap are eaten at the FORM
  * door before the focused field ever sees them. Form::update() consults
  * each field's consumes() claim first — only fields that claim a message
  * receive it ahead of the navigation match; everything else goes through
@@ -22,7 +22,7 @@ use SugarCraft\Forms\KeyMap;
  *
  * These pins hold that dispatch law from both polarities with the
  * Confirm Tab-toggle arm (E736 F3) as the witness: under the default
- * KeyMap Tab navigates and never reaches the arm; under a map that frees
+ * FormKeyMap Tab navigates and never reaches the arm; under a map that frees
  * Tab from navigation the same key reaches the field and toggles.
  */
 final class FormKeyDispatchTest extends TestCase
@@ -43,7 +43,7 @@ final class FormKeyDispatchTest extends TestCase
 
     public function testFreedKeysReachTheFieldArms(): void
     {
-        $keyMap = KeyMap::new()
+        $keyMap = FormKeyMap::new()
             ->withNext([['type' => KeyType::Down]])
             ->withPrev([['type' => KeyType::Up]]);
         $form = Form::new(Confirm::new('c'), Input::new('next'))

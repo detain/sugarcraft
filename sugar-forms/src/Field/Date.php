@@ -40,12 +40,12 @@ use SugarCraft\Forms\Validator\Validator;
  *                                                         arrows only:
  *                                                         they collide
  *                                                         with the default
- *                                                         KeyMap's form
+ *                                                         FormKeyMap's form
  *                                                         navigation,
  *                                                         while the k/j
  *                                                         chars need no
  *                                                         claim — the
- *                                                         default KeyMap
+ *                                                         default FormKeyMap
  *                                                         binds no chars,
  *                                                         so they reach
  *                                                         update()
@@ -300,7 +300,7 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
     public function skippable(): bool        { return false; }
 
     /**
-     * The default KeyMap binds Up/Down to form navigation; like
+     * The default FormKeyMap binds Up/Down to form navigation; like
      * {@see Select} in list mode the picker claims exactly those while
      * focused (every other binding — arrows are its only collision) and
      * Tab keeps leaving the field.

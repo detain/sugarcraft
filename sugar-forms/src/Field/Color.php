@@ -45,9 +45,9 @@ use SugarCraft\Forms\Lang;
  *   <- / ->          green column   h / l
  *   Up / Down        blue row       k / j   (the field consumes the
  *                                            arrows only — they collide
- *                                            with the default KeyMap's
+ *                                            with the default FormKeyMap's
  *                                            form nav; the k/j chars need
- *                                            no claim, the default KeyMap
+ *                                            no claim, the default FormKeyMap
  *                                            binds no chars, so they
  *                                            reach update() unclaimed —
  *                                            the {@see Select} list-mode
@@ -243,7 +243,7 @@ final class Color implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratab
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool        { return false; }
 
-    /** Claims only what the default KeyMap would otherwise steal (see {@see Select}). */
+    /** Claims only what the default FormKeyMap would otherwise steal (see {@see Select}). */
     public function consumes(Msg $msg): bool
     {
         if ($this->isReadonly()) {

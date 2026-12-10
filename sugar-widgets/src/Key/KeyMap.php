@@ -9,9 +9,9 @@ namespace SugarCraft\Widgets\Key;
  * render it.
  *
  * The name is this lib's help-collection contract. It is NOT the
- * sugar-forms submit/abort chords class also called KeyMap (that one
- * lives in `SugarCraft\Forms\...`), and the Tabs component's
- * implementation is {@see \SugarCraft\Widgets\Tabs\TabsKeyMap}.
+ * sugar-forms submit/abort chords class (renamed KeyMap -> FormKeyMap
+ * on 2026-12-12; it lives in `SugarCraft\Forms\...`), and the Tabs
+ * component's implementation is {@see \SugarCraft\Widgets\Tabs\TabsKeyMap}.
  *
  * - {@see shortHelp()} returns the bindings shown on the inline help row.
  * - {@see fullHelp()} returns columns of bindings shown when the help

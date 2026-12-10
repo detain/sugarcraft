@@ -54,7 +54,7 @@ $best  = $matcher-&gt;matchAll('py', ['Python', 'PHP', 'Ruby'])[0]; // MatchResu
     <h3 style="margin-top: 32px;">What's in the box</h3>
     <div class="feature-grid">
       <div class="feature"><strong>Input primitives</strong><span>TextInput, TextArea, ItemList, Viewport, FilePicker, Cursor, Scrollbar, Spinner.</span></div>
-      <div class="feature"><strong>Form engine</strong><span>Field interface + Field\{Input, Text, Confirm, Select, MultiSelect, Note, FilePicker, Date, Slider, Color, NumberField, RadioPills\}, Form, Group, KeyMap, Theme.</span></div>
+      <div class="feature"><strong>Form engine</strong><span>Field interface + Field\{Input, Text, Confirm, Select, MultiSelect, Note, FilePicker, Date, Slider, Color, NumberField, RadioPills\}, Form, Group, FormKeyMap, Theme.</span></div>
       <div class="feature"><strong>Hidden fields &amp; groups</strong><span><code>Form</code> honors <code>Field::isHidden()</code> in values, errors, validation, navigation, submit and view; focus never rests on a hidden field and fully hidden groups are skipped. A <code>Group::withHideFunc()</code> predicate sees the same view <code>values()</code> returns — the visible fields of every visible earlier group.</span></div>
       <div class="feature"><strong>Bounded editing</strong><span>TextInput / TextArea clip a paste or insert to the remaining <code>charLimit</code> budget; TextArea counts newlines against it, while TextInput strips them at insert — a single-line field cannot represent them. TextArea pans to keep the cursor row visible.</span></div>
       <div class="feature"><strong>Validation</strong><span>Attach validators with <code>->withValidator(Validator | \Closure)</code> — a closure returns null to pass or an error string to block submit; Input chains multiple attachments in order. The predicate form <code>->withValidation(callable $predicate, string $errorMessage)</code> (Input and Text) takes a boolean instead: true passes. These contracts are not interchangeable — a hypothetical <code>withValidate</code> that returned null/error string renamed to <code>withValidation</code> would INVERT the return semantics (null/string vs bool). Five built-in validators: <code>Required</code>, <code>Email</code>, <code>MinLength</code>, <code>MaxLength</code>, <code>Pattern</code>. Cross-field validation via <code>Form::validateAll(): array&lt;string,string&gt;</code> after submit. Enable error summary with <code>Form::withErrorSummary(true)</code> to show all errors at once.</span></div>
@@ -67,7 +67,7 @@ $best  = $matcher-&gt;matchAll('py', ['Python', 'PHP', 'Ruby'])[0]; // MatchResu
       <div class="feature"><strong>Seven themes</strong><span>ansi (default), plain, charm, dracula, catppuccin, base16, base. Fields are themed end to end: <code>Form::view()</code> threads the theme into every field body (titles, cursor surface, options, inline errors). Summary block and per-field bullet ride the <code>Theme-&gt;errorSummary</code> / <code>Theme-&gt;errorSummaryItem</code> slot pair.</span></div>
       <div class="feature"><strong>Tab nav</strong><span>Tab / Shift+Tab between fields, Enter on the last submits, Esc / Ctrl+C aborts.</span></div>
       <div class="feature"><strong>Read at the run boundary</strong><span><code>$form->values()</code> or typed accessors <code>string()</code> / <code>int()</code> / <code>bool()</code> / <code>array()</code> / <code>get(string $key, mixed $default = null)</code> once the Program ends — no submit-hook callback API exists.</span></div>
-      <div class="feature"><strong>Form-level KeyMap</strong><span><code>Form::withKeyMap(?KeyMap)</code> rebinds Next / Prev / Submit / Abort per form.</span></div>
+      <div class="feature"><strong>Form-level FormKeyMap</strong><span><code>Form::withKeyMap(?FormKeyMap)</code> rebinds Next / Prev / Submit / Abort per form.</span></div>
       <div class="feature"><strong>ActionSpinner</strong><span>Fork-isolated spinner action (<code>ActionSpinner</code>) with a bounded runtime ceiling — the long-running spin primitive folded in from the retired prompt façade.</span></div>
     </div>
 
@@ -101,7 +101,7 @@ $best  = $matcher-&gt;matchAll('py', ['Python', 'PHP', 'Ruby'])[0]; // MatchResu
 <tr><td>Form</td><td>get(key, default = null)</td><td>Value of one field, or the fallback when the key is absent</td></tr>
 <tr><td>Form</td><td>validateAll()</td><td>Run all field validators, return [fieldKey => errorMessage]</td></tr>
 <tr><td>Form</td><td>withErrorSummary(bool)</td><td>Show all current validation errors at once, without waiting for submit</td></tr>
-<tr><td>Form</td><td>withKeyMap(?KeyMap)</td><td>Rebind Next / Prev / Submit / Abort per form</td></tr>
+<tr><td>Form</td><td>withKeyMap(?FormKeyMap)</td><td>Rebind Next / Prev / Submit / Abort per form</td></tr>
 <tr><td>Group</td><td>new(Field ...$fields) / withHideFunc(?\Closure(array): bool)</td><td>A page of fields; the predicate receives the visible values collected before this group</td></tr>
 <tr><td>Field\Input</td><td>new(string)</td><td>Create a text input field</td></tr>
 <tr><td>Field\Input</td><td>withFuzzySuggestions(list)</td><td>Filter suggestions by fuzzy match score</td></tr>
@@ -131,21 +131,21 @@ $best  = $matcher-&gt;matchAll('py', ['Python', 'PHP', 'Ruby'])[0]; // MatchResu
       <li><code>Form::withShowErrors(bool)</code>: bool, default <code>true</code>. Paints each field's inline error.</li>
       <li><code>Form::withErrorSummary(bool)</code>: bool, default <code>false</code>. Lists every current validation error at once as soon as a visible field fails, with no submit needed.</li>
       <li><code>Form::withTheme(Theme)</code>: <code>Theme</code>, default <code>Theme::ansi()</code>. Sets the palette every field is painted with.</li>
-      <li><code>Form::withKeyMap(?KeyMap)</code>: <code>?KeyMap</code>, default <code>null</code>, which uses <code>KeyMap::new()</code>. Rebinds Next, Prev, Submit and Abort.</li>
+      <li><code>Form::withKeyMap(?FormKeyMap)</code>: <code>?FormKeyMap</code>, default <code>null</code>, which uses <code>FormKeyMap::new()</code>. Rebinds Next, Prev, Submit and Abort.</li>
       <li><code>TextInput::charLimit(int)</code>: int, default <code>4096</code>. Bounds a paste or insert to this many characters. <code>0</code> turns the bound off.</li>
       <li><code>withAsyncSuggestions(callable, int $debounceMs)</code>: int, default <code>150</code>. Milliseconds to wait after the last keystroke before a suggestion fetch starts.</li>
       <li><code>withAsyncSuggestions(..., ?float $fetchTimeoutSeconds)</code>: ?float, default <code>null</code>. Wall-clock ceiling per fetch. <code>null</code> adds no timeout.</li>
     </ul>
 
     <h3 style="margin-top: 32px;">Keys</h3>
-    <p>The default <code>KeyMap::new()</code> binds the following keys.</p>
+    <p>The default <code>FormKeyMap::new()</code> binds the following keys.</p>
     <ul>
       <li>Next: <code>Tab</code>, <code>↓</code></li>
       <li>Prev: <code>Shift+Tab</code>, <code>Alt+Tab</code>, <code>↑</code></li>
       <li>Submit: <code>Enter</code></li>
       <li>Abort: <code>Esc</code>, <code>Ctrl+C</code></li>
     </ul>
-    <p><code>MultiSelect</code> adds <code>j</code> and <code>k</code> for cursor movement and <code>Space</code> to toggle an option. <code>KeyMap::withNext()</code>, <code>withPrev()</code>, <code>withSubmit()</code> and <code>withAbort()</code> each replace one binding list, and <code>Form::withKeyMap()</code> installs the result. Passing <code>null</code> restores the defaults.</p>
+    <p><code>MultiSelect</code> adds <code>j</code> and <code>k</code> for cursor movement and <code>Space</code> to toggle an option. <code>FormKeyMap::withNext()</code>, <code>withPrev()</code>, <code>withSubmit()</code> and <code>withAbort()</code> each replace one binding list, and <code>Form::withKeyMap()</code> installs the result. Passing <code>null</code> restores the defaults.</p>
 
     <h3 style="margin-top: 32px;">Theming</h3>
     <p>Seven presets are available as static factories on <code>Theme</code>: <code>ansi()</code> (the default), <code>plain()</code>, <code>charm()</code>, <code>dracula()</code>, <code>catppuccin()</code>, <code>base16()</code> and <code>base()</code>. <code>Theme::catalog()</code> returns their names. Apply one with <code>Form::withTheme()</code>:</p>

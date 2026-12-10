@@ -193,7 +193,7 @@ final class DateTest extends TestCase
     public function testConsumesExactlyTheBoundNavigationKeys(): void
     {
         [$f, ] = Date::new('d')->focus();
-        $this->assertTrue($f->consumes(new KeyMsg(KeyType::Up)), 'Up is bound by the default KeyMap — claim it');
+        $this->assertTrue($f->consumes(new KeyMsg(KeyType::Up)), 'Up is bound by the default FormKeyMap — claim it');
         $this->assertTrue($f->consumes(new KeyMsg(KeyType::Down)));
         $this->assertFalse($f->consumes(new KeyMsg(KeyType::Tab)), 'Tab must keep leaving the field');
         $this->assertFalse($f->consumes(new KeyMsg(KeyType::Enter)), 'Enter stays the Form submit key');

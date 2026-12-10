@@ -13,7 +13,7 @@ use SugarCraft\Core\Msg\KeyMsg;
  *
  * Mirrors the long-requested upstream charmbracelet/huh #272
  * ("Overriding KeyMaps and KeyBinds"). Construct via the named-args
- * constructor (with sensible defaults from {@see KeyMap::new()})
+ * constructor (with sensible defaults from {@see FormKeyMap::new()})
  * and pass to {@see Form::withKeyMap()}.
  *
  * Every binding is a list of `KeyMsg`-shaped predicates: each entry
@@ -31,7 +31,7 @@ use SugarCraft\Core\Msg\KeyMsg;
  * `submit` on the last field, so users can rebind both to the same
  * key (e.g. Enter advances on every field, submits on the last).
  */
-final class KeyMap
+final class FormKeyMap
 {
     /**
      * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $next   Move focus to the next field.

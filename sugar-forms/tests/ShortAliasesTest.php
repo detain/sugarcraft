@@ -19,7 +19,7 @@ use SugarCraft\Forms\Form;
 use SugarCraft\Forms\TextArea\TextArea as TextAreaWidget;
 use SugarCraft\Forms\TextInput\TextInput as TextInputWidget;
 use SugarCraft\Forms\Group;
-use SugarCraft\Forms\KeyMap;
+use SugarCraft\Forms\FormKeyMap;
 use SugarCraft\Forms\TextInput\ValidateOn;
 use SugarCraft\Forms\Validator\Required;
 
@@ -258,8 +258,8 @@ final class ShortAliasesTest extends TestCase
     public function testFormNewShortFormsRouteLikeLongForms(): void
     {
         $base = Form::new(Input::new('a'), Input::new('b'));
-        $long  = $base->withKeyMap(KeyMap::new());
-        $short = $base->keyMap(KeyMap::new());
+        $long  = $base->withKeyMap(FormKeyMap::new());
+        $short = $base->keyMap(FormKeyMap::new());
         $this->assertSame(
             $long->activeKeyMap()->labelsFor('submit'),
             $short->activeKeyMap()->labelsFor('submit'),

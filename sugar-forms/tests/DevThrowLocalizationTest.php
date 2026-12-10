@@ -6,7 +6,7 @@ namespace SugarCraft\Forms\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\I18n\T;
-use SugarCraft\Forms\KeyMap;
+use SugarCraft\Forms\FormKeyMap;
 use SugarCraft\Forms\Lang;
 use SugarCraft\Forms\TextInput\TextInput;
 use SugarCraft\Forms\Validator\Pattern;
@@ -14,7 +14,7 @@ use SugarCraft\Forms\Validator\Pattern;
 /**
  * SF-56 (sugar-forms-089/-090): the four dev-facing throw stragglers joined
  * the catalogue so the lib's boundary-localization policy is coherent —
- * KeyMap::labelsFor(), TextInput::withRestrict()/withMask() and the Pattern
+ * FormKeyMap::labelsFor(), TextInput::withRestrict()/withMask() and the Pattern
  * ctor now ride Lang::t. Each leg pins BOTH halves: the default-locale bytes
  * are identical to the pre-catalogue literals (zero-regression), and a
  * switched locale re-colors the message (proof the site consults the
@@ -88,7 +88,7 @@ final class DevThrowLocalizationTest extends TestCase
     {
         try {
             match ($key) {
-                'keys.unknown_binding' => KeyMap::new()->labelsFor('nope'),
+                'keys.unknown_binding' => FormKeyMap::new()->labelsFor('nope'),
                 'input.bad_restrict' => TextInput::new()->withRestrict('('),
                 'input.bad_mask'     => TextInput::new()->withMask('('),
                 'validator.bad_regex' => new Pattern('('),
