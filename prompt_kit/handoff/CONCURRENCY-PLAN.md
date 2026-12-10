@@ -249,7 +249,7 @@ phlix.
 | P5-4 | candy-git interactive rebase execution | app:candy-git | P4-6a | L | OPEN |
 | P5-5 | `Cli/LaunchContext.php` 53 statics injected (D22) | cc-5 and cc-2h (candy-code wide) | every CC2-* and CC5-* step | L | OPEN |
 | P5-6 | sugar-testing virtual clock, shared dispatch reducer, bounded frame capture | lib:sugar-testing | none (C8 done) | M | 🟢 CLOSED-at-60P 2026-12-10 (TESTING-VC r1 APPROVE 0 0 0 1) — VirtualClock+withVirtualClock armed-tick scheduling, DispatchReducer/DispatchFold canonical fold, withFrameCap keep-newest-N + TestResult::droppedFrames; sugar-testing 431T/1278A/0F/0E/2S; consumer migrations deliberately future rows (chain-60P: picks 2f6e537702→4d1b97e45c, 7ea2e973f4→4184df3211, 794062d03a→46c74936e7, bf9738e30f→738f303a64, patch-ids SAME) |
-| P5-7 | sugar-dashboard input model (D6) | lib:sugar-dashboard | P3-12 | L | OPEN |
+| P5-7 | sugar-dashboard input model (D6) | lib:sugar-dashboard | P3-12 | L | P5-7 LANDED 2026-12-10 chain-60U (owner ruling :252 'P5-7 sugar-dashboard input-model (D6) = FUND NOW'; picks from tmp/DASH-INPUT 21178df8bf, base c2244c09e3): honest scope — KeyMsg decode + display-canon + KeyMap bridge + intent-only InputModel/InputAction + hint/help/status rendering LANDED; KeyRegistry DORMANT per :105; mouse routed P4-6/P4-12/P4-13 (honest residual); gen-api rider carried at weld. +32T/+96A lib-local (dash 6443T/25484A/5D standing floor). Review DASH-INPUT-r1 NEEDS-FIX 0 1 0 0 (sole MAJOR gen-api = welder rider, cured at weld; no product change). |
 
 ### 1i. Phase 6 build-outs (42 steps, all L, lane = lib:<slug>)
 
