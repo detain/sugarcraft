@@ -179,7 +179,7 @@ Status: DONE on master at 2b2de1fc0d8b7796317fd8d60ac6d94ee53227db (landed 2026-
 | P4-6b | candy-git-server transports (D15 flipped to finish), config keys, WorkerFork, auth ledger per-peer files (D20 ledger half) | app:candy-git-server | P3-6c-gitserver | L | OPEN |
 | P4-7 | candy-files copy off the loop, pane relist, UndoStack, FilePicker convergence (D27), subscriptions on ASYNC-FW | app:candy-files | ASYNC-FW, P2-6 | L | OPEN |
 | P4-8 | candy-kv argv, YAML onto sugar-codec, encryption via `Util/SecretStore`, stdin | app:candy-kv | NL-codec | M | OPEN |
-| P4-9a | candy-vcr GIF, directives, tile cache | app:candy-vcr | P3-2c-vcr | M | OPEN |
+| P4-9a | candy-vcr GIF, directives, tile cache | app:candy-vcr | P3-2c-vcr | M | LANDED 2026-12-11 chain-44 tip=7295517dd385a3d6760b6adb2c3e94ffc6a2e05b |
 | P4-9b | candy-codeshot PNG parity, argv | app:candy-codeshot | P3-1c-codeshot | M | OPEN |
 | P4-9c | candy-codetime stall fix, milestones, argv | app:candy-codetime | P3-9c-codetime, P3-11c-codetime | M | OPEN |
 | P4-9d | candy-mdview search, TOC, watch on ASYNC-FW, keys | app:candy-mdview | ASYNC-FW | M | OPEN |
