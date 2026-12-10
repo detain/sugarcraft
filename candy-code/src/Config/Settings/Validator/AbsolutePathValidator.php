@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Config\Settings\Validator;
 
 use SugarCraft\Code\Config\Settings\SettingValidator;
+use SugarCraft\Forms\Validator\Pattern;
 
 /**
  * An absolute or `~/`-rooted path — or, for a list key, a list of them.
@@ -13,11 +14,21 @@ use SugarCraft\Code\Config\Settings\SettingValidator;
  * every repository the CLI is ever run from, which is why
  * `Bootstrap::trustedProjectRoots()` refuses one at launch. Refusing it here
  * too keeps a UI from writing the entry the launch would then report.
+ *
+ * The shape probe runs on the sugar-forms {@see Pattern} validator (CC4-VALID),
+ * so this grammar check shares the forms ReDoS-budgeted preg pipeline instead
+ * of opening its own unbounded match.
  */
 final class AbsolutePathValidator implements SettingValidator
 {
+    /** Anchor-only grammar: rooted at the filesystem or at the operator's home. */
+    public const SHAPE_PATTERN = '/^(?:\/|~\/)/';
+
+    private readonly Pattern $shape;
+
     private function __construct()
     {
+        $this->shape = new Pattern(self::SHAPE_PATTERN);
     }
 
     public static function new(): self
@@ -32,7 +43,9 @@ final class AbsolutePathValidator implements SettingValidator
         }
 
         foreach (\is_array($value) ? $value : [$value] as $entry) {
-            if (!\is_string($entry) || !(str_starts_with($entry, '/') || str_starts_with($entry, '~/'))) {
+            // The empty-string guard stays: the forms Pattern contract short-circuits
+            // '' to true, and this seat has refused '' since it landed ('' is not absolute).
+            if (!\is_string($entry) || $entry === '' || $this->shape->validate($entry) !== true) {
                 return 'must be an absolute (or ~/-rooted) path';
             }
         }
