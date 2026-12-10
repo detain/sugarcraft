@@ -260,8 +260,19 @@ final class NonInteractiveMentionsTest extends TestCase
 
     /**
      * C-AGT-4.d: the real `-p` run (not just the helper) carries the roster
-     * into its armed scanner — site one of the design. The run is left on the
-     * ambient HOME exactly like the neighbouring `run()` pins.
+     * into its armed scanner — site one of the design.
+     *
+     * The run is pinned to an OWNED sandbox HOME (dated 2026-12-11): this was
+     * the only `run()` pin left on the ambient HOME, and ambient HOME is a
+     * security input, not a fixture. A world-writable HOME — exactly what
+     * `HOME=/tmp` inside a container hands every test — makes
+     * Bootstrap::trustedConfigDirPath() refuse, the launch drops its user
+     * scope, and the project-tier roster is withheld BY DESIGN, so this
+     * mention would arm nothing and the assertion below would fail with
+     * size 0 vs 1. Bundled behind an 8.4 container run, that read as a
+     * version/order defect (POLLUTE-DIAG record). The trusted shape is
+     * pinned here; the hostile shape and its non-stickiness are pinned by
+     * the two methods that follow.
      */
     public function testRunResolvesATypedAgentMentionThroughTheLaunchRoster(): void
     {
@@ -287,6 +298,7 @@ final class NonInteractiveMentionsTest extends TestCase
             $this->root . '/.claude/agents/run-probe.md',
             "---\nname: sc-run-agent\ndescription: A run probe.\n---\n\nPROMPT BODY.\n",
         );
+        $home = $this->useHomeSandbox($this->root . '/probe-home');
         try {
             ob_start();
             $code = NonInteractive::run(
@@ -295,15 +307,137 @@ final class NonInteractiveMentionsTest extends TestCase
             );
             ob_end_clean();
         } finally {
+            $this->restoreHomeSandbox();
             unlink($this->root . '/.claude/agents/run-probe.md');
             rmdir($this->root . '/.claude/agents');
             rmdir($this->root . '/.claude');
+            exec('rm -rf ' . escapeshellarg($home));
         }
 
         $this->assertSame(NonInteractive::EXIT_OK, $code);
         $this->assertCount(1, $backend->seen[0]->attachments, 'the launch roster answers the mention the way the TUI\'s does');
         $this->assertSame('@agent:sc-run-agent', $backend->seen[0]->attachments[0]->path);
         $this->assertStringContainsString('via the Task tool', $backend->seen[0]->attachments[0]->data);
+    }
+
+    /**
+     * POLLUTE-DIAG polarity pin (dated 2026-12-11): the refusal the docblock
+     * above describes is DOCUMENTED behaviour, not an accident waiting to
+     * drift. A world-writable HOME cannot be established as the process's own
+     * (HomeDirectory::owned), trustedConfigDirPath() refuses, the launch scope
+     * drops the user tier, and the project-tier roster is withheld — the run
+     * still COMPLETES, with the mention unarmed. Same input as the trusted pin
+     * above, opposite HOME, so only the trust answer differs. If the gate
+     * ever arms on an unestablishable home, this reddens; if it ever turns
+     * the degradation into a failed exit, this reddens too.
+     */
+    public function testRunOnAHostileHomeWithholdsTheLaunchRosterAndStillCompletes(): void
+    {
+        $backend = new class implements Backend {
+            /** @var list<Message> */
+            public array $seen = [];
+
+            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            {
+                $this->seen = $history;
+
+                return Message::assistant('ok');
+            }
+
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            {
+                return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
+            }
+        };
+
+        mkdir($this->root . '/.claude/agents', 0755, true);
+        file_put_contents(
+            $this->root . '/.claude/agents/run-probe.md',
+            "---\nname: sc-run-agent\ndescription: A run probe.\n---\n\nPROMPT BODY.\n",
+        );
+        $home = $this->useHomeSandbox($this->root . '/hostile-home');
+        chmod($home, 0777);
+        try {
+            ob_start();
+            $code = NonInteractive::run(
+                ArgvParser::parse(['candy-code', '--root', $this->root, '-p', 'use @agent:sc-run-agent']),
+                $backend,
+            );
+            ob_end_clean();
+        } finally {
+            $this->restoreHomeSandbox();
+            chmod($home, 0700);
+            exec('rm -rf ' . escapeshellarg($home));
+            unlink($this->root . '/.claude/agents/run-probe.md');
+            rmdir($this->root . '/.claude/agents');
+            rmdir($this->root . '/.claude');
+        }
+
+        $this->assertSame(NonInteractive::EXIT_OK, $code, 'the refusal degrades the roster, never the exit shape');
+        $this->assertCount(0, $backend->seen[0]->attachments, 'an unestablishable home arms no project-tier roster');
+    }
+
+    /**
+     * POLLUTE-DIAG cross-launch pin (dated 2026-12-11): the half the
+     * order-pollution misdiagnosis actually asked for — determinism WITHOUT
+     * reordering files. Within ONE process, a hostile-HOME run that arms
+     * nothing must not memoise the refusal for the next launch: a
+     * trusted-HOME run immediately after re-arms the very same mention. If
+     * the memo shelf ever caches a scope decision across launches (in either
+     * direction), the second assertion reddens.
+     */
+    public function testAHostileRunDoesNotKeepATrustedRunFromReArmingTheRoster(): void
+    {
+        $backend = new class implements Backend {
+            /** @var list<Message> */
+            public array $seen = [];
+
+            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            {
+                $this->seen = $history;
+
+                return Message::assistant('ok');
+            }
+
+            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            {
+                return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
+            }
+        };
+
+        mkdir($this->root . '/.claude/agents', 0755, true);
+        file_put_contents(
+            $this->root . '/.claude/agents/run-probe.md',
+            "---\nname: sc-run-agent\ndescription: A run probe.\n---\n\nPROMPT BODY.\n",
+        );
+        $hostile = $this->useHomeSandbox($this->root . '/hostile-home');
+        chmod($hostile, 0777);
+        $argv = ArgvParser::parse(['candy-code', '--root', $this->root, '-p', 'use @agent:sc-run-agent']);
+        try {
+            ob_start();
+            $hostileCode = NonInteractive::run($argv, $backend);
+            ob_end_clean();
+            $this->restoreHomeSandbox();
+            $this->assertSame(NonInteractive::EXIT_OK, $hostileCode);
+            $this->assertCount(0, $backend->seen[0]->attachments, 'the hostile launch arms nothing on its own');
+
+            $backend->seen = [];
+            $trusted = $this->useHomeSandbox($this->root . '/trusted-home');
+            ob_start();
+            $trustedCode = NonInteractive::run($argv, $backend);
+            ob_end_clean();
+        } finally {
+            $this->restoreHomeSandbox();
+            chmod($hostile, 0700);
+            exec('rm -rf ' . escapeshellarg($hostile) . ' ' . escapeshellarg($trusted ?? $hostile));
+            unlink($this->root . '/.claude/agents/run-probe.md');
+            rmdir($this->root . '/.claude/agents');
+            rmdir($this->root . '/.claude');
+        }
+
+        $this->assertSame(NonInteractive::EXIT_OK, $trustedCode);
+        $this->assertCount(1, $backend->seen[0]->attachments, 'the refusal is not sticky across launches');
+        $this->assertSame('@agent:sc-run-agent', $backend->seen[0]->attachments[0]->path);
     }
 
     private function plantResourceClient(string $root): void
