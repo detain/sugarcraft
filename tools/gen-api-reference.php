@@ -174,13 +174,29 @@ final class ApiReference
 
     /**
      * What a published summary must not contain: audit and tracker IDs (sc-23, DX-05,
-     * sugar-core-024, lib-reviews-1102, the audit 15b-28 and audit 032 or audit R2 forms), the
-     * sweep/plan families (C-TOOL-6.e and siblings, C-SEC-3.b, C-AGT-4.b, C-CTX-1, GAP-PRM-15,
-     * SF-14, round-3, and bare two-plus-digit E IDs such as E646 — the open-brace/plus lookbehind
-     * keeps U+E000 and \x{E000} PUA prose legal), and the ansicode.txt
-     * citation, a file this repo does not carry. See refuseInternalReferences().
+     * sugar-core-024, lib-reviews-1102, the audit 15b-28 and audit 032 or audit R2 forms), and the ansicode.txt
+     * citation, a file this repo does not carry. See refuseInternalReferences(). From 2026-12-10
+     * the sweep/plan families in TRACKER_FAMILIES are refused on top of these arms, but only for
+     * the slugs listed in WIDENED_GUARD_SLUGS; every other slug keeps exactly this narrow guard.
      */
-    private const INTERNAL_REFERENCE = '~\b(?:sc|DX|sugar-core)-\d+\b|\blib-reviews-\d+\b|\b\d+b-\d+\b|\bansicode\.txt\b|\b[Aa]udits?\s+(?:[A-Za-z][A-Za-z-]*-)?[A-Za-z]?\d+[a-z]?(?:-\d+)?\b|\bC-(?:TOOL|SEC|AGT|CTX)-\d+(?:\.\w+)?|\bGAP-[A-Z]+-\d+(?:\/\d+)*|\bSF-\d+\b|\bround-\d+\b|(?<![{+])\bE\d{2,}\b~';
+    private const INTERNAL_REFERENCE = '~\b(?:sc|DX|sugar-core)-\d+\b|\blib-reviews-\d+\b|\b\d+b-\d+\b|\bansicode\.txt\b|\b[Aa]udits?\s+(?:[A-Za-z][A-Za-z-]*-)?[A-Za-z]?\d+[a-z]?(?:-\d+)?\b~';
+
+    /**
+     * The sweep/plan ID families refused in widened-guard slugs: C-TOOL-6.e and siblings,
+     * C-SEC-3.b, C-AGT-4.b, C-CTX-1, GAP-PRM-15, SF-14, round-3, and bare two-plus-digit E IDs
+     * such as E646 — the open-brace/plus lookbehind keeps U+E000 and \x{E000} PUA prose legal.
+     */
+    private const TRACKER_FAMILIES = '~\bC-(?:TOOL|SEC|AGT|CTX)-\d+(?:\.\w+)?|\bGAP-[A-Z]+-\d+(?:\/\d+)*|\bSF-\d+\b|\bround-\d+\b|(?<![{+])\bE\d{2,}\b~';
+
+    /**
+     * Slugs whose published summaries were scrubbed of TRACKER_FAMILIES, so the widened guard
+     * polices them (SUMMARY-SCRUB, 2026-12-10). Foreign enablement awaits a cross-lib scrub
+     * wave: the then-current tally lives in the durable record
+     * forensics/SWEEP-1212-EXTRA/SUMMARY-SCRUB/FOREIGN-REFUSALS.tsv (166 family tokens across
+     * 14 libs — sugar-forms 91, sugar-image 16, the rest 1-6 each; a candy-top 'E12' hardware
+     * model number shows the bare-E family's false-positive cost before a foreign lib scrubs).
+     */
+    private const WIDENED_GUARD_SLUGS = ['candy-code'];
 
     /**
      * An `@internal` that reached a published summary. A summary is the first paragraph, and it
@@ -398,7 +414,7 @@ final class ApiReference
                 continue;
             }
             $methods = self::withInheritedMethods($index, $type['fqn'], $slug);
-            self::refuseInternalReferences($type['fqn'], $type['summary'], $methods);
+            self::refuseInternalReferences($type['fqn'], $type['summary'], $methods, $slug);
             $types[] = [
                 'fqn' => $type['fqn'],
                 'short' => $type['short'],
@@ -1345,18 +1361,24 @@ final class ApiReference
      *
      * @param list<array{name: string, signature: string, summary: string}> $methods
      */
-    private static function refuseInternalReferences(string $fqn, string $summary, array $methods): void
+    private static function refuseInternalReferences(string $fqn, string $summary, array $methods, string $slug): void
     {
         $texts = [$summary];
         foreach ($methods as $method) {
             $texts[] = $method['summary'];
         }
+        $patterns = [self::INTERNAL_REFERENCE];
+        if (in_array($slug, self::WIDENED_GUARD_SLUGS, true)) {
+            $patterns[] = self::TRACKER_FAMILIES;
+        }
         foreach ($texts as $text) {
-            if (preg_match(self::INTERNAL_REFERENCE, $text, $hit) === 1) {
-                throw new \RuntimeException(
-                    "gen-api-reference: the published PHPDoc of $fqn carries the internal reference '{$hit[0]}'; "
-                    . 'rewrite that docblock so the page does not print it'
-                );
+            foreach ($patterns as $pattern) {
+                if (preg_match($pattern, $text, $hit) === 1) {
+                    throw new \RuntimeException(
+                        "gen-api-reference: the published PHPDoc of $fqn carries the internal reference '{$hit[0]}'; "
+                        . 'rewrite that docblock so the page does not print it'
+                    );
+                }
             }
             if (preg_match(self::BARE_INTERNAL_TAG, $text, $hit) === 1) {
                 throw new \RuntimeException(
