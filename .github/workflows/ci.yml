@@ -1317,4 +1317,4 @@ jobs:
       - name: Run PHPStan
         env:
           MAT_LIB: ${{ matrix.lib }}
-        run: php "$MAT_LIB/vendor/bin/phpstan" analyse --level=5 --no-progress -c "$MAT_LIB/phpstan.neon"
+        run: php "$MAT_LIB/vendor/bin/phpstan" analyse --no-progress -c "$MAT_LIB/phpstan.neon"
