@@ -268,7 +268,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $stateFile, private readonly int $capacity, private readonly int $refillSeconds, ?callable $clock = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $ledgerDir, private readonly int $capacity, private readonly int $refillSeconds, ?callable $clock = null, private readonly string $legacyStateFile = &#039;&#039;)</code></td><td></td></tr>
 <tr><td><code>charge(string $peer, string $username): ?int</code></td><td>Charge one authentication attempt against the peer AND username buckets. Returns null when the attempt may proceed (tokens were consumed), or the seconds the client must wait when either bucket is empty — in which case nothing was consumed and nothing hashed.</td></tr>
 <tr><td><code>refund(string $peer, string $username): void</code></td><td>Give the token back after a verify actually succeeded: correct credentials must never drain a bucket, or a long clone session (which re-sends Basic auth per request) would rate-limit itself. A verify that succeeded but yields no identity (deactivated account) also counts as honest work paid for, and refunds.</td></tr>
 </tbody>
