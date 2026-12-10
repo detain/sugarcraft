@@ -57,8 +57,10 @@ use PHPUnit\Framework\TestCase;
  * the src/ census must find zero MARKED get*() forwarders, and the
  * README Accessor-deprecation table must be absent. The four non-get
  * deprecated holdovers (copyGrids, resetPreviousFrame, Stopwatch and
- * Timer withElapsed) belong to the P3-12 pass, not to this guard —
- * the scans here stay get*-scoped on purpose.
+ * Timer withElapsed) retired in this same P3-12 pass; the string scans
+ * here stay get*-scoped on purpose, and
+ * {@see self::testTheNonGetHoldoversAreGone()} below pins the four
+ * absences semantically.
  */
 final class AccessorDeprecationTest extends TestCase
 {
@@ -430,6 +432,36 @@ final class AccessorDeprecationTest extends TestCase
             }
         }
         $this->assertSame([], $violations, 'public get*() accessors escaped the deprecation sweep');
+    }
+
+    /**
+     * Non-get retirement roster: the four holdovers this guard's header
+     * names, retired in the P3-12 pass. Pinned by reflection (method_exists
+     * on the class) rather than by the string scans above, so a respelled
+     * or re-added forwarder cannot walk past the guard; the class_exists
+     * legs are the anti-vacuity doors — a roster typo can never silently
+     * skip its test.
+     *
+     * @return array<string, array{0: class-string, 1: string}>
+     */
+    public static function nonGetRetirements(): array
+    {
+        return [
+            'BrailleCanvas::copyGrids' => ['SugarCraft\Dashboard\Plot\Braille\BrailleCanvas', 'copyGrids'],
+            'Chart::resetPreviousFrame' => ['SugarCraft\Dashboard\Plot\Chart\Chart', 'resetPreviousFrame'],
+            'Stopwatch::withElapsed' => [Stopwatch::class, 'withElapsed'],
+            'Timer::withElapsed' => [Timer::class, 'withElapsed'],
+        ];
+    }
+
+    #[DataProvider('nonGetRetirements')]
+    public function testTheNonGetHoldoversAreGone(string $class, string $method): void
+    {
+        $this->assertTrue(class_exists($class), "rostered class {$class} must exist");
+        $this->assertFalse(
+            method_exists($class, $method),
+            "retired non-get holdover {$class}::{$method}() is back",
+        );
     }
 
     /**

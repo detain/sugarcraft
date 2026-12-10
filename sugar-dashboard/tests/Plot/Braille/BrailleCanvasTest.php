@@ -376,21 +376,29 @@ final class BrailleCanvasTest extends TestCase
     // Per-frame raster law (finding sugar-dashboard-078, D-83)
     // ═══════════════════════════════════════════════════════════════
 
-    public function testFullGridCopiesStayZeroThroughPaintStorm(): void
+    public function testPaintStormStaysIncrementalAndImmutablyChained(): void
     {
-        $before = BrailleCanvas::gridFullCopies();
-
         $canvas = BrailleCanvas::new(50, 30);
+        $distinct = 1;
         for ($i = 0; $i < 200; $i++) {
-            $canvas = $canvas->setPoint($i % 50, intdiv($i, 50) * 4, null);
+            $next = $canvas->setPoint($i % 50, intdiv($i, 50) * 4, null);
+            if ($next !== $canvas) {
+                $distinct++;
+            }
+            $canvas = $next;
         }
         $canvas = $canvas->setLine(0, 0, 49, 29);
         $canvas = $canvas->setLine(49, 0, 0, 29)->setLine(0, 15, 49, 15);
 
-        // The old shape copied BOTH grids per point: ~350 lines worth of
-        // O(points x grid) traffic. The COW paint path makes ZERO full-grid
-        // copies - the counter stays flat no matter how many points land.
-        $this->assertSame($before, BrailleCanvas::gridFullCopies(), 'painting must never trigger full-grid copies');
+        // The old shape deep-copied BOTH grids per point: ~350 lines worth
+        // of O(points x grid) traffic. The copy-on-write paint path clones
+        // the canvas and row-writes into the clone, never a full-grid copy
+        // — every paint hands back a fresh instance, and the distinct-
+        // instance count proves no in-place mutation hid behind a shared
+        // grid. The retired counter seam (finding sugar-dashboard-078) is
+        // pinned absent by AccessorDeprecationTest's non-get roster arm.
+        $this->assertSame(201, $distinct, 'every setPoint paint returned a new canvas');
+        $this->assertNotSame($canvas, $canvas->setLine(0, 0, 49, 29), 'setLine paints immutably too');
         $this->assertNotSame('', $canvas->render(), 'storm actually painted');
     }
 

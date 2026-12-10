@@ -124,8 +124,10 @@ final class Stopwatch implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * Set the elapsed time in MILLISECONDS.
      *
      * The unit is in the name because finding sugar-dashboard-180 caught
-     * a 1000x trap: `Timer::withElapsedSeconds()` counts SECONDS under
-     * the same bare name. Pass milliseconds here.
+     * a 1000x trap between the widgets' unit-less `withElapsed()`
+     * spellings — both forwarders retired in the P3-12 pass, so each
+     * setter carries its own unit: milliseconds here, seconds on
+     * {@see Timer::withElapsedSeconds()}.
      */
     public function withElapsedMillis(int $milliseconds): self
     {
