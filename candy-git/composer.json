@@ -31,6 +31,7 @@
         "sugarcraft/sugar-colorprofile": "dev-master",
         "sugarcraft/sugar-async": "dev-master",
         "sugarcraft/sugar-core": "dev-master",
+        "sugarcraft/sugar-diff": "dev-master",
         "sugarcraft/sugar-style": "dev-master",
         "sugarcraft/sugar-fuzzy": "dev-master",
         "sugarcraft/sugar-widgets": "dev-master"

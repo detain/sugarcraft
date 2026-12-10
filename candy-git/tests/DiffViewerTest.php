@@ -268,4 +268,32 @@ final class DiffViewerTest extends TestCase
         $this->assertTrue($headerless->partialTail, 'a notice-only blob is still a partial capture');
         $this->assertTrue($headerless->withHunkIndex(5)->partialTail);
     }
+
+    /**
+     * P3-4c-git fold: the hunk grammar is UnifiedScan::isHunkHeader(), so a
+     * row that merely BEGINS with '@@' — a capture truncated mid-header, or
+     * a diff of a diff — no longer mints a fake hunk cursor position. The
+     * retired str_starts_with('@@') scan counted both rows below as hunks.
+     */
+    public function testADegenerateDoubleAtRowIsNotAHunkStart(): void
+    {
+        $lines = [
+            '@@ -1,3 +1,4',
+            '@@junk',
+            '@@ -1,3 +1,4 @@ ctx',
+            '-line 1',
+            '+line 1 modified',
+            ' context',
+        ];
+
+        $dv = DiffViewer::fromRawDiff('src/A.php', $lines);
+        $this->assertSame([2], $dv->hunkStarts, 'only the well-formed header opens a hunk');
+        $this->assertSame(['@@ -1,3 +1,4', '@@junk'], $dv->header);
+        $this->assertSame(2, $dv->hunkCursor);
+        $this->assertSame(1, $dv->hunkCount());
+
+        $commit = DiffViewer::fromCommitDetails('sha', $lines);
+        $this->assertSame([2], $commit->hunkStarts, 'both factories share the one scan');
+        $this->assertSame(1, $commit->hunkCount());
+    }
 }

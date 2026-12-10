@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use SugarCraft\Diff\Reader\UnifiedScan;
+
 /**
  * Immutable value object representing a file's unified diff with an
  * interactive hunk cursor.
@@ -56,6 +58,37 @@ final readonly class DiffViewer
     ) {}
 
     /**
+     * The single hunk scan shared by both factories: the line indices where
+     * hunks begin, and the file-header lines before the first of them. The
+     * hunk grammar is the library's — {@see UnifiedScan::isHunkHeader()}
+     * declares a header as `@@ -a[,b] +c[,d] @@`, so a stray content line
+     * that merely starts with `@@` (a truncated capture cut mid-header, a
+     * diff of a diff) no longer mints a fake hunk cursor position
+     * (P3-4c-git fold of the hand-rolled bare-`@@`-prefix scan pair this
+     * replaced).
+     *
+     * @param list<string> $lines
+     *
+     * @return array{list<int>, list<string>} [hunkStarts, header]
+     */
+    private static function scanForHunks(array $lines): array
+    {
+        $hunkStarts = [];
+        $header = [];
+        $inHeader = true;
+        foreach ($lines as $i => $line) {
+            if (UnifiedScan::isHunkHeader($line) === true) {
+                $inHeader = false;
+                $hunkStarts[] = $i;
+            } elseif ($inHeader === true) {
+                $header[] = $line;
+            }
+        }
+
+        return [$hunkStarts, $header];
+    }
+
+    /**
      * Build the read-only commit display from `git show --stat --format=full
      * --patch --no-color` output (candy-git-015). The @@ scan still runs: the
      * patch half of the blob carries hunks, and j/k navigation stays honest
@@ -65,17 +98,7 @@ final readonly class DiffViewer
      */
     public static function fromCommitDetails(string $sha, array $lines): self
     {
-        $hunkStarts = [];
-        $header = [];
-        $inHeader = true;
-        foreach ($lines as $i => $line) {
-            if (str_starts_with($line, '@@') === true) {
-                $inHeader = false;
-                $hunkStarts[] = $i;
-            } elseif ($inHeader === true) {
-                $header[] = $line;
-            }
-        }
+        [$hunkStarts, $header] = self::scanForHunks($lines);
         $cursor = $hunkStarts[0] ?? 0;
 
         return new self(
@@ -107,17 +130,7 @@ final readonly class DiffViewer
             $partialTail = true;
         }
 
-        $hunkStarts = [];
-        $header = [];
-        $inHeader = true;
-        foreach ($lines as $i => $line) {
-            if (str_starts_with($line, '@@') === true) {
-                $inHeader = false;
-                $hunkStarts[] = $i;
-            } elseif ($inHeader === true) {
-                $header[] = $line;
-            }
-        }
+        [$hunkStarts, $header] = self::scanForHunks($lines);
         // Default cursor to first hunk, or 0 if no hunks
         $cursor = $hunkStarts[0] ?? 0;
 

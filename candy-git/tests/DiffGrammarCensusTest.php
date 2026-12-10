@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Git\Tests;
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Regrowth pin for the P3-4c-git fold. The unified-diff grammar — hunk
+ * header shape, file-header classification, empty-side patch assembly —
+ * lives in sugar-diff ({@see \SugarCraft\Diff\Reader\UnifiedScan},
+ * {@see \SugarCraft\Diff\Patch}, {@see \SugarCraft\Diff\Writer\UnifiedFormat}).
+ * Each shape this app used to hand-roll is retired here so it cannot
+ * silently return: a source-slice over the folded seat asserts the exact
+ * bytes of the retired scan/assembly are gone and the library delegation
+ * stands.
+ */
+final class DiffGrammarCensusTest extends TestCase
+{
+    /** @var array<string, string> folded seats, package-root relative */
+    private const FOLD_TARGETS = [
+        'hunkScan' => 'src/DiffViewer.php',
+    ];
+
+    public function testTheViewerDelegatesItsHunkGrammarToTheLibrary(): void
+    {
+        $source = $this->readTarget('hunkScan');
+
+        $this->assertSame(
+            2,
+            substr_count($source, 'self::scanForHunks($lines)'),
+            'both DiffViewer factories must share the one scan',
+        );
+        $this->assertSame(
+            1,
+            substr_count($source, 'UnifiedScan::isHunkHeader($line)'),
+            'the shared scan must declare hunks through the library grammar',
+        );
+        $this->assertStringNotContainsString(
+            "str_starts_with(\$line, '@@')",
+            $source,
+            'the retired bare-@@-prefix predicate must not regrow',
+        );
+    }
+
+    private function readTarget(string $key): string
+    {
+        $file = dirname(__DIR__) . '/' . self::FOLD_TARGETS[$key];
+        $source = file_get_contents($file);
+        $this->assertIsString($source, $file . ' must be readable');
+
+        return $source;
+    }
+}
