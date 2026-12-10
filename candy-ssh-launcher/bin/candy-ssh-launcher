@@ -50,6 +50,7 @@ declare(strict_types=1);
 
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Core\Util\Tty;
 use SugarCraft\SshLauncher\Config;
 use SugarCraft\SshLauncher\Endpoint;
 use SugarCraft\SshLauncher\Lang;
@@ -415,8 +416,11 @@ if ($pick === null) {
     // and a stdout redirect paints raw cursor escape bytes into the wire. The
     // interactive path therefore requires both ends to be TTYs; the --list,
     // --help and --version legs above (and -027's exact-name dispatch)
-    // deliberately stay pipe-safe.
-    if (!stream_isatty(STDIN) || !stream_isatty(STDOUT)) {
+    // deliberately stay pipe-safe. sugar-core's Tty facade owns the verdict
+    // (P4-11 leg 4): on POSIX its isTty() is byte-identical to stream_isatty
+    // on the same handle, and on native Windows it additionally requires a
+    // real console mode — strictly no more permissive than the raw call.
+    if (!(new Tty(STDIN))->isTty() || !(new Tty(STDOUT))->isTty()) {
         $fail(Lang::t('cli.not_a_terminal'), 2);
     }
     $pick = (new Picker())->pick($pool);
