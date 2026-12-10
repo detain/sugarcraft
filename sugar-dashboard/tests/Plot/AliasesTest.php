@@ -25,24 +25,18 @@ final class AliasesTest extends TestCase
             'Braille/Bresenham' => ['SugarCraft\\Dashboard\\Plot\\Braille\\Bresenham', 'SugarCraft\\Charts\\Plot\\Braille\\Bresenham'],
             'Chart/Area' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Area', 'SugarCraft\\Charts\\Plot\\Chart\\Area'],
             'Chart/AreaChart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\AreaChart', 'SugarCraft\\Charts\\Plot\\Chart\\AreaChart'],
-            'Chart/AreaPoint' => ['SugarCraft\\Dashboard\\Plot\\Chart\\AreaPoint', 'SugarCraft\\Charts\\Plot\\Chart\\AreaPoint'],
             'Chart/AxisLabelFormatter' => ['SugarCraft\\Dashboard\\Plot\\Chart\\AxisLabelFormatter', 'SugarCraft\\Charts\\Plot\\Chart\\AxisLabelFormatter'],
             'Chart/Bar' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Bar', 'SugarCraft\\Charts\\Plot\\Chart\\Bar'],
             'Chart/Bubble' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Bubble', 'SugarCraft\\Charts\\Plot\\Chart\\Bubble'],
-            'Chart/BubblePoint' => ['SugarCraft\\Dashboard\\Plot\\Chart\\BubblePoint', 'SugarCraft\\Charts\\Plot\\Chart\\BubblePoint'],
-            'Chart/Candlestick' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Candlestick', 'SugarCraft\\Charts\\Plot\\Chart\\Candlestick'],
             'Chart/CandlestickChart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\CandlestickChart', 'SugarCraft\\Charts\\Plot\\Chart\\CandlestickChart'],
             'Chart/Chart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Chart', 'SugarCraft\\Charts\\Plot\\Chart\\Chart'],
             'Chart/ChartBorderStyle' => ['SugarCraft\\Dashboard\\Plot\\Chart\\ChartBorderStyle', 'SugarCraft\\Charts\\Plot\\Chart\\ChartBorderStyle'],
-            'Chart/ChartDataPoint' => ['SugarCraft\\Dashboard\\Plot\\Chart\\ChartDataPoint', 'SugarCraft\\Charts\\Plot\\Chart\\ChartDataPoint'],
             'Chart/ChartGridGeometry' => ['SugarCraft\\Dashboard\\Plot\\Chart\\ChartGridGeometry', 'SugarCraft\\Charts\\Plot\\Chart\\ChartGridGeometry'],
-            'Chart/ChartRenderContext' => ['SugarCraft\\Dashboard\\Plot\\Chart\\ChartRenderContext', 'SugarCraft\\Charts\\Plot\\Chart\\ChartRenderContext'],
             'Chart/ChartType' => ['SugarCraft\\Dashboard\\Plot\\Chart\\ChartType', 'SugarCraft\\Charts\\Plot\\Chart\\ChartType'],
             'Chart/Donut' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Donut', 'SugarCraft\\Charts\\Plot\\Chart\\Donut'],
             'Chart/DotMatrix' => ['SugarCraft\\Dashboard\\Plot\\Chart\\DotMatrix', 'SugarCraft\\Charts\\Plot\\Chart\\DotMatrix'],
             'Chart/Funnel' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Funnel', 'SugarCraft\\Charts\\Plot\\Chart\\Funnel'],
             'Chart/FunnelChart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\FunnelChart', 'SugarCraft\\Charts\\Plot\\Chart\\FunnelChart'],
-            'Chart/FunnelStage' => ['SugarCraft\\Dashboard\\Plot\\Chart\\FunnelStage', 'SugarCraft\\Charts\\Plot\\Chart\\FunnelStage'],
             'Chart/Gauge' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Gauge', 'SugarCraft\\Charts\\Plot\\Chart\\Gauge'],
             'Chart/GaugeChart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\GaugeChart', 'SugarCraft\\Charts\\Plot\\Chart\\GaugeChart'],
             'Chart/GaugeCircle' => ['SugarCraft\\Dashboard\\Plot\\Chart\\GaugeCircle', 'SugarCraft\\Charts\\Plot\\Chart\\GaugeCircle'],
@@ -52,21 +46,14 @@ final class AliasesTest extends TestCase
             'Chart/HeatmapColorScale' => ['SugarCraft\\Dashboard\\Plot\\Chart\\HeatmapColorScale', 'SugarCraft\\Charts\\Plot\\Chart\\HeatmapColorScale'],
             'Chart/Meter' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Meter', 'SugarCraft\\Charts\\Plot\\Chart\\Meter'],
             'Chart/OHLC' => ['SugarCraft\\Dashboard\\Plot\\Chart\\OHLC', 'SugarCraft\\Charts\\Plot\\Chart\\OHLC'],
-            'Chart/OHLCPoint' => ['SugarCraft\\Dashboard\\Plot\\Chart\\OHLCPoint', 'SugarCraft\\Charts\\Plot\\Chart\\OHLCPoint'],
             'Chart/Partition' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Partition', 'SugarCraft\\Charts\\Plot\\Chart\\Partition'],
-            'Chart/PartitionSegment' => ['SugarCraft\\Dashboard\\Plot\\Chart\\PartitionSegment', 'SugarCraft\\Charts\\Plot\\Chart\\PartitionSegment'],
             'Chart/PriceAxisProjection' => ['SugarCraft\\Dashboard\\Plot\\Chart\\PriceAxisProjection', 'SugarCraft\\Charts\\Plot\\Chart\\PriceAxisProjection'],
             'Chart/Progress' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Progress', 'SugarCraft\\Charts\\Plot\\Chart\\Progress'],
             'Chart/ProgressRing' => ['SugarCraft\\Dashboard\\Plot\\Chart\\ProgressRing', 'SugarCraft\\Charts\\Plot\\Chart\\ProgressRing'],
             'Chart/RadarChart' => ['SugarCraft\\Dashboard\\Plot\\Chart\\RadarChart', 'SugarCraft\\Charts\\Plot\\Chart\\RadarChart'],
-            'Chart/SparkArea' => ['SugarCraft\\Dashboard\\Plot\\Chart\\SparkArea', 'SugarCraft\\Charts\\Plot\\Chart\\SparkArea'],
-            'Chart/Sparkline' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Sparkline', 'SugarCraft\\Charts\\Plot\\Chart\\Sparkline'],
-            'Chart/SparklineArea' => ['SugarCraft\\Dashboard\\Plot\\Chart\\SparklineArea', 'SugarCraft\\Charts\\Plot\\Chart\\SparklineArea'],
-            'Chart/SparklineBar' => ['SugarCraft\\Dashboard\\Plot\\Chart\\SparklineBar', 'SugarCraft\\Charts\\Plot\\Chart\\SparklineBar'],
             'Chart/SparklineScaling' => ['SugarCraft\\Dashboard\\Plot\\Chart\\SparklineScaling', 'SugarCraft\\Charts\\Plot\\Chart\\SparklineScaling'],
             'Chart/Waterfall' => ['SugarCraft\\Dashboard\\Plot\\Chart\\Waterfall', 'SugarCraft\\Charts\\Plot\\Chart\\Waterfall'],
             'Chart/WaterfallBarType' => ['SugarCraft\\Dashboard\\Plot\\Chart\\WaterfallBarType', 'SugarCraft\\Charts\\Plot\\Chart\\WaterfallBarType'],
-            'Chart/WaterfallItem' => ['SugarCraft\\Dashboard\\Plot\\Chart\\WaterfallItem', 'SugarCraft\\Charts\\Plot\\Chart\\WaterfallItem'],
             'Chart/WordCloud' => ['SugarCraft\\Dashboard\\Plot\\Chart\\WordCloud', 'SugarCraft\\Charts\\Plot\\Chart\\WordCloud'],
             'Graph/AxisPosition' => ['SugarCraft\\Dashboard\\Plot\\Graph\\AxisPosition', 'SugarCraft\\Charts\\Plot\\Graph\\AxisPosition'],
             'Graph/Graph' => ['SugarCraft\\Dashboard\\Plot\\Graph\\Graph', 'SugarCraft\\Charts\\Plot\\Graph\\Graph'],
@@ -81,7 +68,7 @@ final class AliasesTest extends TestCase
 
     public function testProviderCoversEveryAbsorbedPlotClass(): void
     {
-        $this->assertCount(55, self::aliasProvider());
+        $this->assertCount(42, self::aliasProvider());
     }
 
     #[DataProvider('aliasProvider')]

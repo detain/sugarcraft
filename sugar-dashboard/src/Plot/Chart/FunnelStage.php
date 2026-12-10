@@ -3,11 +3,34 @@
 declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Chart;
+/**
+ * Rematerialized per P4-era fusion reversal (owner ruling halt-4 2026-12-10):
+ * was a class_alias shim to SugarCraft\Charts\Plot\Chart\FunnelStage, now a real Dashboard type
+ * mirroring the current canonical implementation, behavior-identical.
+ */
+
+use SugarCraft\Core\Util\Color;
 
 /**
- * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
- *             sugar-dashboard now consumes the canonical classes. The alias keeps old
- *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
- *             names {@see SugarCraft\Charts\Plot\Chart\FunnelStage}. Removal at 2.0.
+ * A stage in a funnel chart.
  */
-class_alias(\SugarCraft\Charts\Plot\Chart\FunnelStage::class, 'SugarCraft\Dashboard\Plot\Chart\FunnelStage');
+final readonly class FunnelStage
+{
+    public function __construct(
+        public string $label,
+        public float $value,
+        public ?Color $color = null,
+    ) {}
+
+    /**
+     * Create a copy with a different color.
+     */
+    public function withColor(?Color $color): self
+    {
+        return new FunnelStage(
+            $this->label,
+            $this->value,
+            $color,
+        );
+    }
+}

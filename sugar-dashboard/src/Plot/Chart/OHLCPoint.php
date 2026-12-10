@@ -3,11 +3,48 @@
 declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Chart;
-
 /**
- * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
- *             sugar-dashboard now consumes the canonical classes. The alias keeps old
- *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
- *             names {@see SugarCraft\Charts\Plot\Chart\OHLCPoint}. Removal at 2.0.
+ * Rematerialized per P4-era fusion reversal (owner ruling halt-4 2026-12-10):
+ * was a class_alias shim to SugarCraft\Charts\Plot\Chart\OHLCPoint, now a real Dashboard type
+ * mirroring the current canonical implementation, behavior-identical.
  */
-class_alias(\SugarCraft\Charts\Plot\Chart\OHLCPoint::class, 'SugarCraft\Dashboard\Plot\Chart\OHLCPoint');
+
+use SugarCraft\Core\Util\Color;
+
+final readonly class OHLCPoint
+{
+    public function __construct(
+        public string $label,
+        public float $open,
+        public float $high,
+        public float $low,
+        public float $close,
+        public ?Color $color = null,
+    ) {}
+
+    public static function bullish(string $label, float $open, float $high, float $low, float $close): self
+    {
+        return new self($label, $open, $high, $low, $close, Color::hex('#A6E3A1'));
+    }
+
+    public static function bearish(string $label, float $open, float $high, float $low, float $close): self
+    {
+        return new self($label, $open, $high, $low, $close, Color::hex('#F38BA8'));
+    }
+
+    public function isBullish(): bool
+    {
+        return $this->close >= $this->open;
+    }
+
+    public function range(): float
+    {
+        return $this->high - $this->low;
+    }
+
+    public function bodySize(): float
+    {
+        return abs($this->close - $this->open);
+    }
+
+}

@@ -3,11 +3,17 @@
 declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Plot\Chart;
-
 /**
- * @deprecated The whole Plot family was absorbed by sugar-charts (P3-11, 2026-12-09);
- *             sugar-dashboard now consumes the canonical classes. The alias keeps old
- *             `use SugarCraft\Dashboard\Plot\...` lines resolving unchanged; new code
- *             names {@see SugarCraft\Charts\Plot\Chart\AreaPoint}. Removal at 2.0.
+ * Rematerialized per P4-era fusion reversal (owner ruling halt-4 2026-12-10):
+ * was a class_alias shim to SugarCraft\Charts\Plot\Chart\AreaPoint, now a real Dashboard type
+ * mirroring the current canonical implementation, behavior-identical.
  */
-class_alias(\SugarCraft\Charts\Plot\Chart\AreaPoint::class, 'SugarCraft\Dashboard\Plot\Chart\AreaPoint');
+
+final readonly class AreaPoint
+{
+    public function __construct(
+        public string $label,
+        public float $value,
+        public ?float $y0 = null,
+    ) {}
+}
