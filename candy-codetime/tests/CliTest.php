@@ -6,7 +6,7 @@ namespace SugarCraft\CodeTime\Tests;
 
 use SugarCraft\CodeTime\Tests\Support\DrainPipes;
 use PHPUnit\Framework\TestCase;
-use SugarCraft\CodeTime\Ignore\SugarTrackIgnore;
+use SugarCraft\CodeTime\Ignore\IgnoreFile;
 use SugarCraft\CodeTime\Support\Version;
 
 /**
@@ -119,9 +119,9 @@ final class CliTest extends TestCase
         ];
     }
 
-    // --- SugarTrackIgnore wiring --------------------------------------------
+    // --- IgnoreFile wiring --------------------------------------------------
 
-    public function testPushSkipsFileMatchingSugarTrackIgnore(): void
+    public function testPushSkipsFileMatchingIgnoreFile(): void
     {
         file_put_contents($this->workDir . '/.sugartrackignore', "*.log\n");
 
@@ -195,7 +195,7 @@ final class CliTest extends TestCase
     {
         file_put_contents(
             $this->workDir . '/.sugartrackignore',
-            str_repeat('#', SugarTrackIgnore::MAX_IGNORE_BYTES + 1),
+            str_repeat('#', IgnoreFile::MAX_IGNORE_BYTES + 1),
         );
 
         $res = $this->runCli(['push', 'proj', 'php', 'main.php']);
@@ -860,9 +860,13 @@ final class CliTest extends TestCase
         );
         chmod($shim, 0755);
         file_put_contents($this->workDir . '/.sugartrackignore', "*.log\n");
+        // P3-9c: the ignore engine is scoped to the rule file's directory
+        // (git semantics), so the skipped file lives under the work directory
+        // the ignore file governs — the old hand-rolled matcher also matched
+        // any absolute path by suffix, which it must no longer do.
         $res = $this->runHook($shim, '/home/dev/myproj/src/Main.php', 'myproj', 'php');
         $this->assertSame(0, $res['exit'], $res['stdout'] . $res['stderr']);
-        $skipped = $this->runHook($shim, '/home/dev/myproj/scratch.log', 'myproj', 'php');
+        $skipped = $this->runHook($shim, $this->workDir . '/scratch.log', 'myproj', 'php');
         $this->assertSame(0, $skipped['exit'], $skipped['stdout'] . $skipped['stderr']);
         $export = $this->runCli(['export', 'json', '2']);
         $this->assertSame(0, $export['exit'], $export['stderr']);
@@ -1114,7 +1118,7 @@ final class CliTest extends TestCase
     public function testAnOversizedAllowFileTakesTheSameConfigDoorWithTheAllowNoun(): void
     {
         $star = chr(42);
-        file_put_contents($this->workDir . '/.sugartrackallow', str_repeat($star, SugarTrackIgnore::MAX_IGNORE_BYTES + 1));
+        file_put_contents($this->workDir . '/.sugartrackallow', str_repeat($star, IgnoreFile::MAX_IGNORE_BYTES + 1));
         $res = $this->runCli(['push', 'proj', 'php', $this->workDir . '/main.php']);
         self::assertSame(1, $res['exit'], $res['stderr']);
         self::assertStringContainsString('allow file', $res['stderr']);
@@ -1126,7 +1130,7 @@ final class CliTest extends TestCase
     public function testTheBatchRowHitByARuleSizeRefusalIsNamedAndCounted(): void
     {
         $star = chr(42);
-        file_put_contents($this->workDir . '/.sugartrackignore', str_repeat($star, SugarTrackIgnore::MAX_IGNORE_BYTES + 1));
+        file_put_contents($this->workDir . '/.sugartrackignore', str_repeat($star, IgnoreFile::MAX_IGNORE_BYTES + 1));
         $row = json_encode(['time' => time(), 'project' => 'p', 'language' => 'php', 'file' => $this->workDir . '/a.php', 'duration' => 60]);
         $res = $this->runCli(['push', '--'], $this->workDir, ['CANDY_CODETIME_DIR' => $this->dataDir], $row . "\n");
         self::assertSame(1, $res['exit'], $res['stderr']);

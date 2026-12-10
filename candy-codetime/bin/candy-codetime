@@ -50,7 +50,7 @@ use SugarCraft\CodeTime\Export\IcalExporter;
 use SugarCraft\CodeTime\Export\JsonExporter;
 use SugarCraft\CodeTime\Heartbeat;
 use SugarCraft\CodeTime\Ignore\IgnoreFileTooLargeException;
-use SugarCraft\CodeTime\Ignore\SugarTrackIgnore;
+use SugarCraft\CodeTime\Ignore\IgnoreFile;
 use SugarCraft\CodeTime\Lang;
 use SugarCraft\CodeTime\Report\GapsReport;
 use SugarCraft\CodeTime\Stats;
@@ -442,10 +442,10 @@ if ($cmd === 'push') {
         $candidates[] = dirname($file) . '/.sugartrackignore';
         foreach ($candidates as $candidate) {
             if (is_file($candidate)) {
-                return [SugarTrackIgnore::load($candidate), $candidate];
+                return [IgnoreFile::load($candidate), $candidate];
             }
         }
-        return [new SugarTrackIgnore([]), ''];
+        return [IgnoreFile::empty(), ''];
     };
 
     // CT-S38 (finding 045): the companion control to the deny file. A path
@@ -453,7 +453,7 @@ if ($cmd === 'push') {
     // consulted for it — first-match precedence to the allow side, upstream
     // .takatrack parity. The same candidate order and the same parse law
     // (size refusal, fail-closed unreadable) apply through load().
-    $allowFor = static function (string $file, string|false|null $cwd): ?SugarTrackIgnore {
+    $allowFor = static function (string $file, string|false|null $cwd): ?IgnoreFile {
         $candidates = [];
         if ($cwd !== false && $cwd !== null) {
             $candidates[] = $cwd . '/.sugartrackallow';
@@ -461,7 +461,7 @@ if ($cmd === 'push') {
         $candidates[] = dirname($file) . '/.sugartrackallow';
         foreach ($candidates as $candidate) {
             if (is_file($candidate)) {
-                return SugarTrackIgnore::load($candidate, 'allow file');
+                return IgnoreFile::load($candidate, 'allow file');
             }
         }
         return null;
@@ -517,7 +517,7 @@ if ($cmd === 'push') {
         $ignorePath = '';
         try {
             $allow = $allowFor($file, $cwd);
-            if ($allow === null || !$allow->isAllowed($file)) {
+            if ($allow === null || !$allow->matches($file, $cwd)) {
                 [$ignore, $ignorePath] = $ignoreFor($file, $cwd);
             }
         } catch (IgnoreFileTooLargeException $e) {
@@ -528,7 +528,7 @@ if ($cmd === 'push') {
         } catch (\Throwable $e) {
             $storageError($e);
         }
-        if ($ignore !== null && $ignore->isIgnored($file)) {
+        if ($ignore !== null && $ignore->matches($file, $cwd)) {
             // A repo can ship its own ".sugartrackignore", so its patterns are
             // untrusted input to the tracking tool. When the loaded file carries
             // a wildcard-only pattern it zeroes the project's ENTIRE recorded
@@ -628,7 +628,7 @@ if ($cmd === 'push') {
         $ignorePath = '';
         try {
             $allow = $allowFor($row['file'], $cwd);
-            if ($allow === null || !$allow->isAllowed($row['file'])) {
+            if ($allow === null || !$allow->matches($row['file'], $cwd)) {
                 [$ignore, $ignorePath] = $ignoreFor($row['file'], $cwd);
             }
         } catch (IgnoreFileTooLargeException $e) {
@@ -642,7 +642,7 @@ if ($cmd === 'push') {
         } catch (\Throwable $e) {
             $storageError($e);
         }
-        if ($ignore !== null && $ignore->isIgnored($row['file'])) {
+        if ($ignore !== null && $ignore->matches($row['file'], $cwd)) {
             if ($ignore->hasWholesalePattern()) {
                 fwrite(STDERR, Lang::t('cli.push_ignored_wholesale', [
                     'file'        => Sanitize::untrusted($row['file']),

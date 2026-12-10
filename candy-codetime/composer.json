@@ -33,7 +33,8 @@
         "sugarcraft/sugar-async": "dev-master",
         "sugarcraft/sugar-core": "dev-master",
         "sugarcraft/sugar-style": "dev-master",
-        "sugarcraft/sugar-charts": "dev-master"
+        "sugarcraft/sugar-charts": "dev-master",
+        "sugarcraft/sugar-ignore": "dev-master"
     },
     "suggest": {
         "ext-sqlite3": "Enables the optional --backend=sqlite storage backend (the default file backend needs no extension)"
