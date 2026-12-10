@@ -174,10 +174,13 @@ final class ApiReference
 
     /**
      * What a published summary must not contain: audit and tracker IDs (sc-23, DX-05,
-     * sugar-core-024, lib-reviews-1102, the audit 15b-28 and audit 032 or audit R2 forms), and the ansicode.txt
+     * sugar-core-024, lib-reviews-1102, the audit 15b-28 and audit 032 or audit R2 forms), the
+     * sweep/plan families (C-TOOL-6.e and siblings, C-SEC-3.b, C-AGT-4.b, C-CTX-1, GAP-PRM-15,
+     * SF-14, round-3, and bare two-plus-digit E IDs such as E646 — the open-brace/plus lookbehind
+     * keeps U+E000 and \x{E000} PUA prose legal), and the ansicode.txt
      * citation, a file this repo does not carry. See refuseInternalReferences().
      */
-    private const INTERNAL_REFERENCE = '~\b(?:sc|DX|sugar-core)-\d+\b|\blib-reviews-\d+\b|\b\d+b-\d+\b|\bansicode\.txt\b|\b[Aa]udits?\s+(?:[A-Za-z][A-Za-z-]*-)?[A-Za-z]?\d+[a-z]?(?:-\d+)?\b~';
+    private const INTERNAL_REFERENCE = '~\b(?:sc|DX|sugar-core)-\d+\b|\blib-reviews-\d+\b|\b\d+b-\d+\b|\bansicode\.txt\b|\b[Aa]udits?\s+(?:[A-Za-z][A-Za-z-]*-)?[A-Za-z]?\d+[a-z]?(?:-\d+)?\b|\bC-(?:TOOL|SEC|AGT|CTX)-\d+(?:\.\w+)?|\bGAP-[A-Z]+-\d+(?:\/\d+)*|\bSF-\d+\b|\bround-\d+\b|(?<![{+])\bE\d{2,}\b~';
 
     /**
      * An `@internal` that reached a published summary. A summary is the first paragraph, and it
