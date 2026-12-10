@@ -914,16 +914,4 @@ final class Chart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         return Buffer::fromGrid($width, $height, $cells);
     }
-
-    /**
-     * @deprecated Since sugar-dashboard 1.x (finding sugar-dashboard-192,
-     *     D-98): frame state is confined to the caller-threaded
-     *     ChartRenderContext, so render() always emits a full frame and the
-     *     reset contract is trivially satisfied. Kept as an honest no-op for
-     *     existing streaming hosts. REMOVED-IN: 2.0.0.
-     */
-    public function resetPreviousFrame(): void
-    {
-        // Confined state: there is no stored frame to reset.
-    }
 }
