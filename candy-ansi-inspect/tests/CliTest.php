@@ -420,20 +420,33 @@ final class CliTest extends TestCase
         $this->assertStringContainsString('red', $stdout);
     }
 
-    public function testSecondNamedSourceRefusesInsteadOfInspectingOnlyTheFirst(): void
+    public function testSecondNamedSourceIsReportedAfterTheFirst(): void
     {
-        // Finding 021 / contract "exactly one source": two operands used to
-        // silently ignore the second — a half-done report. Now: usage on
-        // stderr, exit 1. Flags around a single operand stay legal.
+        // P4-9e bulk print lifts the single-source deferral: every named file
+        // is reported, in argument order, each under a `==> path <==` header
+        // on stdout. The finding-021 bug class (silently dropping a second
+        // operand) is cured by REPORTING it — not by refusing both. One
+        // operand stays exactly the old byte-identical report: no header.
         $dir = sys_get_temp_dir() . '/aip41-' . bin2hex(random_bytes(6));
         mkdir($dir, 0o777, true);
         file_put_contents($dir . '/a.txt', "\x1b[31ma\x1b[0m");
         file_put_contents($dir . '/b.txt', "\x1b[32mb\x1b[0m");
 
         [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/a.txt', $dir . '/b.txt']);
-        $this->assertSame(1, $code, $stderr);
-        $this->assertStringContainsString('candy-ansi-inspect', $stderr);
-        $this->assertSame('', $stdout);
+        $this->assertSame(0, $code, $stderr);
+        $this->assertSame(
+            "==> {$dir}/a.txt <==\n"
+            . "ESC[31m  SGR foreground red\na\nESC[0m  SGR reset\n"
+            . "==> {$dir}/b.txt <==\n"
+            . "ESC[32m  SGR foreground green\nb\nESC[0m  SGR reset",
+            rtrim($stdout, "\n"),
+        );
+
+        // Polarity: a single named source carries no bulk header at all.
+        [$code, $single, $stderrB] = self::runCliWithStdin('', [$dir . '/a.txt']);
+        $this->assertSame(0, $code, $stderrB);
+        $this->assertStringNotContainsString('==>', $single);
+        $this->assertSame("ESC[31m  SGR foreground red\na\nESC[0m  SGR reset", rtrim($single, "\n"));
 
         // Polarity: one source plus a trailing flag still reports.
         [$code, $out] = self::runCliWithStdin('', [$dir . '/a.txt', '--json']);
@@ -443,6 +456,148 @@ final class CliTest extends TestCase
         unlink($dir . '/a.txt');
         unlink($dir . '/b.txt');
         rmdir($dir);
+    }
+
+    public function testBulkRefusesTheWholeRunWhenAnyNamedSourceIsUnreadable(): void
+    {
+        // Nothing streams before every operand has passed the readability
+        // gate: a partial batch is the half-done report finding 021 warns
+        // about, wearing the opposite costume.
+        $dir = sys_get_temp_dir() . '/aip41g-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o777, true);
+        file_put_contents($dir . '/a.txt', "\x1b[31ma\x1b[0m");
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/a.txt', $dir . '/missing.txt']);
+        $this->assertSame(1, $code, $stderr);
+        $this->assertSame('', $stdout, 'a refused bulk run reports nothing');
+        $this->assertStringContainsString('cannot read', $stderr);
+        $this->assertStringContainsString('missing.txt', $stderr);
+
+        // The FIRST offender in argument order gets named.
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/nope.txt', $dir . '/a.txt']);
+        $this->assertSame(1, $code, $stderr);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString('nope.txt', $stderr);
+
+        unlink($dir . '/a.txt');
+        rmdir($dir);
+    }
+
+    public function testEmptyStringOperandAmongBulkFilesRefusesTheWholeRun(): void
+    {
+        // `""` names the source as the empty string — never a file, and the
+        // bulk gate refuses the whole run (finding 012 polarity, per operand).
+        $dir = sys_get_temp_dir() . '/aip41e-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o777, true);
+        file_put_contents($dir . '/a.txt', "\x1b[31ma\x1b[0m");
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', ['', $dir . '/a.txt']);
+        $this->assertSame(1, $code, $stderr);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString('cannot read', $stderr);
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/a.txt', '']);
+        $this->assertSame(1, $code, $stderr);
+        $this->assertSame('', $stdout);
+
+        unlink($dir . '/a.txt');
+        rmdir($dir);
+    }
+
+    public function testDuplicateNamedSourceIsReportedOncePerOccurrence(): void
+    {
+        // Honest arithmetic: the caller asked twice, the batch answers twice.
+        $dir = sys_get_temp_dir() . '/aip41d-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o777, true);
+        file_put_contents($dir . '/a.txt', "\x1b[31ma\x1b[0m");
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/a.txt', $dir . '/a.txt']);
+        $this->assertSame(0, $code, $stderr);
+        $this->assertSame(2, substr_count($stdout, '==> '));
+
+        unlink($dir . '/a.txt');
+        rmdir($dir);
+    }
+
+    public function testBulkJsonGroupsSegmentsPerFileInArgumentOrder(): void
+    {
+        $dir = sys_get_temp_dir() . '/aip41j-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o777, true);
+        file_put_contents($dir . '/a.txt', "\x1b[31ma\x1b[0m");
+        file_put_contents($dir . '/b.txt', "\x1b[32mb\x1b[0m");
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/a.txt', $dir . '/b.txt', '--json']);
+        $this->assertSame(0, $code, $stderr);
+        $decoded = json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($decoded);
+        $this->assertSame([$dir . '/a.txt', $dir . '/b.txt'], array_column($decoded, 'file'));
+        $this->assertContains('a', array_column($decoded[0]['segments'], 'content'));
+        $this->assertContains('b', array_column($decoded[1]['segments'], 'content'));
+        // Segment entries keep the shipped shape.
+        $this->assertSame(['type', 'content', 'description', 'byteOffset'], array_keys($decoded[0]['segments'][0]));
+
+        // Polarity: a single named file under --json keeps the FLAT legacy
+        // array — no grouping object, byte-identical to the old arm.
+        [$code, $flat, $stderrB] = self::runCliWithStdin('', [$dir . '/a.txt', '--json']);
+        $this->assertSame(0, $code, $stderrB);
+        $decoded = json_decode($flat, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayNotHasKey('file', $decoded[0]);
+        $this->assertContains('a', array_column($decoded, 'content'));
+
+        unlink($dir . '/a.txt');
+        unlink($dir . '/b.txt');
+        rmdir($dir);
+    }
+
+    public function testBulkOffsetsRestartAtZeroForEverySource(): void
+    {
+        // `--show-offsets` is the offset into THE SOURCE stream; per file that
+        // is 0 again, and the header is what disambiguates the runs.
+        $dir = sys_get_temp_dir() . '/aip41o-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o777, true);
+        file_put_contents($dir . '/a.txt', "\x1b[31mA");
+        file_put_contents($dir . '/b.txt', "\x1b[32mB");
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$dir . '/a.txt', $dir . '/b.txt', '--show-offsets']);
+        $this->assertSame(0, $code, $stderr);
+        $this->assertSame(
+            "==> {$dir}/a.txt <==\n"
+            . "@0  ESC[31m  SGR foreground red\n@5  A\n"
+            . "==> {$dir}/b.txt <==\n"
+            . "@0  ESC[32m  SGR foreground green\n@5  B",
+            rtrim($stdout, "\n"),
+        );
+
+        unlink($dir . '/a.txt');
+        unlink($dir . '/b.txt');
+        rmdir($dir);
+    }
+
+    public function testBulkHeaderTokenizesControlBytesInPathNames(): void
+    {
+        // A header is tool-printed chrome: a path carrying control bytes is
+        // rendered by the SAME tokenizer the refusal uses (finding 026's
+        // rule, now covering the bulk header), so a hostile name cannot
+        // inject escape sequences into the report stream.
+        $dir = sys_get_temp_dir() . '/aip41t-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o777, true);
+        $evil = $dir . "/a\x1bb.txt";
+        file_put_contents($evil, 'a');
+
+        [$code, $stdout, $stderr] = self::runCliWithStdin('', [$evil, $evil]);
+        $this->assertSame(0, $code, $stderr);
+        $this->assertStringNotContainsString("\x1b", $stdout);
+        $this->assertSame(2, substr_count($stdout, '==> '));
+
+        unlink($evil);
+        rmdir($dir);
+    }
+
+    public function testUsageAnnouncesTheBulkOperandForm(): void
+    {
+        [$code, $stdout, $stderr] = self::runCli('--help');
+        $this->assertSame(0, $code, $stderr);
+        $this->assertStringContainsString('candy-ansi-inspect [file]...', $stdout);
     }
 
     public function testMissingAutoloadRefusesByNameInsteadOfFatalling(): void

@@ -112,19 +112,36 @@ scripters:
 | Situation                                            | Prints   | Stream | Exit status             |
 |------------------------------------------------------|----------|--------|-------------------------|
 | Readable file argument or piped stdin                | report   | stdout | **0**                   |
+| Several readable files named (bulk)                  | headers + reports, in argument order | stdout | **0** |
+| Several files named, any of them unreadable          | refusal of the first offender | stderr | **1**       |
 | `--help` or `-h` (an explicit request)               | usage    | stdout | **0**                   |
 | `--version` (archive stamp, or `dev-master` in source) | version line | stdout | **0**               |
 | Exec mode (`-- cmd [args…]`)                         | report   | stdout | the child's exit status |
 | No source named: no operand *and* stdin is a terminal | usage   | stderr | **1**                   |
-| More than one source named (contract: exactly one)   | usage    | stderr | **1**                   |
 | Operand is not a readable regular file               | refusal  | stderr | **1**                   |
 
 "`-h`/`--help` prints on stdout" is checked before any path is considered, so
 the flag can never be swallowed by the file gate. Only a terminal stdin counts
-as "no source" — a pipe is always a source, empty or not. Exactly one source is
-the contract: naming two files is refused with usage rather than reporting the
-first and silently dropping the rest (flags may appear on either side of the
-one operand). The file gate asks
+as "no source" — a pipe is always a source, empty or not. Naming several files
+is a BULK run (P4-9e): each file reports in argument order inside one
+invocation, and with more than one file each report opens under a header line
+
+```text
+==> path <==
+```
+
+(the GNU `tail` convention, identical in every locale — it is format chrome,
+not prose). The path inside the header is tokenized by the same sanitizer the
+refusal uses, so a hostile filename cannot inject escape sequences into the
+report stream. Nothing is reported until every named operand has passed the
+readability gate: one unreadable name refuses the whole run (that first
+offender, exit 1) rather than streaming a partial batch. A single named file
+keeps its byte-exact old report — no header at all. Duplicate names are
+reported once per occurrence. Under `--show-offsets`, offsets restart at zero
+for each source; under `--json`, a multi-file run emits one array of
+`{"file": …, "segments": […]}` objects in argument order, while a single file
+or stdin keeps the flat segments array. Flags may appear on either side of the
+operands. The file gate asks
 "is this a readable regular file", not "can we fake an empty report": bad paths
 exit **1** with the refusal on stderr, never a PHP warning followed by a
 misleading zero. The refusal
