@@ -50,8 +50,10 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static useClock(?\Closure $clock): void</code></td><td>CF-55: pin the double-click clock (tests); null restores microtime().</td></tr>
-<tr><td><code>__construct(public readonly Pane $left, public readonly Pane $right, public readonly int $activeIdx = 0, public readonly string $status = &#039;&#039;, public readonly ConfirmState $confirm = ConfirmState::None, ?\Closure $lister = null, public readonly ?string $searchQuery = null, public readonly array $searchResults = [], public readonly int $searchCursor = 0, public readonly array $searchResultDirs = [], public readonly bool $searchRecursive = false, public readonly array $tabs = [], public readonly int $tabIndex = 0, public readonly array $undoStack = [], public readonly array $redoStack = [], public readonly ?string $pendingOpDest = null, public readonly ?string $pendingOpType = null, public readonly ?string $inputBuffer = null, public readonly int $termCols = 0, public readonly int $termRows = 0, public readonly int $copyBatchesInFlight = 0, public readonly bool $quitArmed = false, public readonly bool $helpMode = false, public readonly array $dirMarks = [], public readonly ?\Closure $listerInvalidator = null, public readonly ?array $infoLines = null, public readonly ?array $lastClick = null, public readonly ?array $yank = null, public readonly ?array $pasteSrc = null, public readonly array $bookmarks = [], public readonly ?int $bookmarkCursor = null, public readonly ?array $viewer = null)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly Pane $left, public readonly Pane $right, public readonly int $activeIdx = 0, public readonly string $status = &#039;&#039;, public readonly ConfirmState $confirm = ConfirmState::None, ?\Closure $lister = null, public readonly ?string $searchQuery = null, public readonly array $searchResults = [], public readonly int $searchCursor = 0, public readonly array $searchResultDirs = [], public readonly bool $searchRecursive = false, public readonly array $tabs = [], public readonly int $tabIndex = 0, public readonly array $undoStack = [], public readonly array $redoStack = [], public readonly ?string $pendingOpDest = null, public readonly ?string $pendingOpType = null, public readonly ?string $inputBuffer = null, public readonly int $termCols = 0, public readonly int $termRows = 0, public readonly int $copyBatchesInFlight = 0, public readonly bool $quitArmed = false, public readonly bool $helpMode = false, public readonly array $dirMarks = [], public readonly ?\Closure $listerInvalidator = null, public readonly ?array $infoLines = null, public readonly ?array $lastClick = null, public readonly ?array $yank = null, public readonly ?array $pasteSrc = null, public readonly array $bookmarks = [], public readonly ?int $bookmarkCursor = null, public readonly ?array $viewer = null, public readonly ?DirectoryWatch $dirWatch = null)</code></td><td></td></tr>
 <tr><td><code>static start(string $leftCwd, string $rightCwd, ?\Closure $lister = null): self</code></td><td></td></tr>
+<tr><td><code>withDirectoryWatch(float $minSeconds = 1.0, float $maxSeconds = 60.0, float $factor = 2.0, ?DirectoryWatch $watch = null): self</code></td><td>Arm a manual-mode directory watch over the open viewer&#039;s file.</td></tr>
+<tr><td><code>directoryWatch(): ?DirectoryWatch</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>static builder(): ManagerBuilder</code></td><td>Create a Manager via a fluent builder.</td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
@@ -181,6 +183,8 @@
 <tr><td><code>__construct(public string $srcDir, public string $dstDir, public array $okNames, public ?array $okDstNames, public int $errors, public int $skipped, public int $overwrote, public ?string $errorReason = null)</code></td><td>CF-40: the payload used to be the full absolute source =&gt; destination map of the ok-set — retained on the undo stack for the life of the session. The legs are homogeneous (one source dir, one destination dir), so the message now carries the compact spelling: the two directories plus the ok-set&#039;s leg names in schedule order.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-files-msg-directorywatchtickmsg"><code>DirectoryWatchTickMsg</code> <small>final readonly class</small></h4>
+<p>Fired once per polling generation of an armed directory watch.</p>
 <h4 id="api-sugarcraft-files-msg-searchdonemsg"><code>SearchDoneMsg</code> <small>final readonly class</small></h4>
 <p>Message broadcast when a recursive search walk (CF-17) completes.</p>
 <table class="api-table">
@@ -243,6 +247,19 @@
 <tr><td><code>static path(?array $env = null): string</code></td><td></td></tr>
 <tr><td><code>static load(?string $file = null): array</code></td><td></td></tr>
 <tr><td><code>static save(array $paths, ?string $file = null): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-files-support-directorywatch"><code>DirectoryWatch</code> <small>final class</small></h4>
+<p>One manual-mode directory-watch generation over a set of directories.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(float $minSeconds = 1.0, float $maxSeconds = 60.0, float $factor = 2.0, array $paths = []): self</code></td><td></td></tr>
+<tr><td><code>over(array $paths): self</code></td><td>Re-home this generation onto a (possibly drifted) path set.</td></tr>
+<tr><td><code>sweep(): array</code></td><td>Pump one polling generation and drain its change report.</td></tr>
+<tr><td><code>currentDelaySeconds(): float</code></td><td>Seconds to wait before the next sweep (the backoff ladder&#039;s rung).</td></tr>
+<tr><td><code>stop(): void</code></td><td>Dispose the generation; idempotent, irreversible.</td></tr>
+<tr><td><code>isStopped(): bool</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-files-support-glyphset"><code>GlyphSet</code> <small>final class</small></h4>
