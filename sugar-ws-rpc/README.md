@@ -170,7 +170,7 @@ BINARY closes 1003, malformed UTF-8 closes 1007, oversize messages close
 | --- | --- |
 | `SugarCraft\WsRpc` | `WsUrl`, `TransportException`, `HandshakeException`, `ConnectionClosedException`, `ReconnectInProgressException`, `RequestTimedOutException` |
 | `…\Protocol` | `JsonRpc` codec, `Request`, `RpcResponse`, `Inbound`, `RpcError`, `ErrorCode` |
-| `…\Transport` | `TransportInterface`, `TransportConfig`, `WebSocketTransport`, `InMemoryTransport`, `Handshake`, `HandshakeOutcome`, `Frame`, `FrameDecoder` |
+| `…\Transport` | `TransportInterface`, `TransportConfig`, `WebSocketTransport`, `InMemoryTransport`, `Handshake`, `HandshakeOutcome`, `Frame`, `FrameDecoder`, `FrameMachine` |
 | `…\Client` | `RpcClient`, `ClientOptions`, `CallResult`, `BatchCall`, `BatchResults`, `PendingCalls`, `RequestIdSequence` |
 
 ## Testing
