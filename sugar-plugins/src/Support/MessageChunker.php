@@ -195,8 +195,10 @@ final class MessageChunker
 
     /**
      * The original greedy cut: quadratic, since each piece re-measures and
-     * re-slices the remaining body. The window is a per-character width
-     * walk, which degenerates to $room directly under a codepoint measure.
+     * re-slices the remaining body. The window is per-currency, exactly as
+     * each bundle shipped it before the engine moved here: the codepoint
+     * measure (Teams) cut at the raw $room slice, and only the UTF-16
+     * measure (Discord) walked widths character by character.
      *
      * @param callable(string):int $measure
      *
@@ -205,10 +207,19 @@ final class MessageChunker
     public static function wordSplitOriginal(string $line, int $limit, callable $measure): array
     {
         $room = \max(16, $limit - 16); // headroom for the fence decoration
+        // The once-probed currency discriminator, same as wordSplitSinglePass.
+        // Under a codepoint measure the walk does NOT degenerate to $room on
+        // invalid UTF-8 (mb_str_split glues stray bytes into 2-width pseudo-
+        // characters mb_substr reads differently), and the Teams original
+        // never walked — so on that door the slice stays raw. Dated 2026-12-12
+        // [FIX-MSTCH]: the P4-10C dedupe had applied the walk to both.
+        $astralWidth = $measure("\u{1F600}") === 2 ? 2 : 1;
         $pieces = [];
         $body = $line;
         while ($measure($body) > $room) {
-            $window = self::unitsWindow($body, $room, $measure);
+            $window = $astralWidth === 1
+                ? $room
+                : self::unitsWindow($body, $room, $measure);
             $cut = \mb_strrpos(\mb_substr($body, 0, $window), ' ');
             $cut = $cut === false ? $window : $cut + 1;
             $pieces[] = \rtrim(\mb_substr($body, 0, $cut));

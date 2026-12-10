@@ -327,7 +327,17 @@ final class MessageChunkerTest extends TestCase
      * a per-character width walk: in codepoint currency every width is 1, so
      * the walk degenerates to the Teams oracle's raw $room; in UTF-16 units
      * it reproduces the Discord oracle's astral-aware window exactly. This is
-     * the quadratic walk the single pass must match, per currency.
+     * the quadratic walk the single pass must match — per platform, not one
+     * shape for both currencies: Teams' original sliced the raw $room
+     * characters; Discord's original walked widths character by character
+     * (astral-aware). The walk degenerates to the raw slice under a
+     * codepoint measure ONLY on valid UTF-8 — on stray bytes mb_str_split
+     * glues 2-width pseudo-characters — so the invalid-UTF-8 differential
+     * must carry each platform's real window or it compares the engine
+     * against itself instead of against its original. Dated 2026-12-12
+     * [FIX-MSTCH]: this oracle walked for both currencies and stayed green
+     * over the dedupe that moved the Teams invalid cut; the bundle suites
+     * caught that.
      *
      * @param self::UTF16|self::CODEPOINTS $currency
      * @return list<string>
@@ -336,17 +346,22 @@ final class MessageChunkerTest extends TestCase
     {
         $measure = self::measure($currency);
         $room = max(16, $limit - 16);
+        $astralWidth = $measure("\u{1F600}") === 2 ? 2 : 1;
         $pieces = [];
         while ($measure($body) > $room) {
-            $window = 0;
-            $units = 0;
-            foreach (mb_str_split($body, 1, 'UTF-8') as $character) {
-                $width = $measure($character);
-                if ($units + $width > $room) {
-                    break;
+            if ($astralWidth === 1) {
+                $window = $room; // Teams' original: the raw slice
+            } else {
+                $window = 0;
+                $units = 0;
+                foreach (mb_str_split($body, 1, 'UTF-8') as $character) {
+                    $width = $measure($character);
+                    if ($units + $width > $room) {
+                        break;
+                    }
+                    $units += $width;
+                    $window++;
                 }
-                $units += $width;
-                $window++;
             }
             $cut = mb_strrpos(mb_substr($body, 0, $window, 'UTF-8'), ' ', 0, 'UTF-8');
             $cut = $cut === false ? $window : $cut + 1;
