@@ -6,6 +6,7 @@ namespace SugarCraft\Git\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Git\Git;
+use SugarCraft\Git\Platform;
 use SugarCraft\Git\Process;
 use SugarCraft\Git\Tests\Concerns\RecursiveDirCleanup;
 
@@ -1016,6 +1017,33 @@ final class GitHardeningTest extends TestCase
             $expected,
             $parse->invoke(null, $singleField),
             'single-field shape must record the filter lane too - dropping it is the m23 fail-open',
+        );
+    }
+
+    public function testPlatformSpawnsOnlyThroughTheLibraryAndWalksPosixThroughLocator(): void
+    {
+        // P4-6a structural law: after the unification Platform carries no
+        // raw spawn site at all (the killers' probes ride ChildRun), and
+        // the POSIX path walk defers to the shared Locator authority. The
+        // Windows walk staying app-local is pinned by ProcessTest's
+        // simulation legs, not by anything asserted here.
+        $src = (string) file_get_contents(
+            (new \ReflectionClass(Platform::class))->getFileName(),
+        );
+
+        self::assertSame(
+            0,
+            substr_count($src, '@proc_open('),
+            'no raw spawn left in Platform - the library ladder owns every child',
+        );
+        self::assertSame(
+            1,
+            substr_count($src, 'ChildRun::new('),
+            'runBounded is the single library spawn at this seam',
+        );
+        self::assertTrue(
+            str_contains($src, 'Locator::search('),
+            'the POSIX resolution walk must defer to sugar-core Locator',
         );
     }
 }

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Git;
 
+use SugarCraft\Async\ChildRun;
+use SugarCraft\Core\Util\Executable\Locator;
+
 /**
  * The OS seam under {@see Process}: every place the subprocess runner differs
  * between POSIX and Windows is answered here, and nowhere else.
@@ -172,24 +175,23 @@ final class Platform
      */
     private static function runBounded(array $argv, float $bound = self::KILLER_BOUND_SECONDS): bool
     {
-        $proc = @proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        if (!is_resource($proc)) {
+        // Unified onto sugar-async ChildRun (P4-6a, 2026-12-11): the kill
+        // steps are the only consumer, and the legacy shape they need is
+        // exactly 'exit 0 within a bound, output discarded, never a blocking
+        // read, false on spawn failure'. The library ladder owns the term
+        // budget now; withMaxBytes(0) reproduces 'discard its output' and a
+        // null stdin payload gives the child immediate EOF on a closed pipe,
+        // same as the old manual fclose.
+        try {
+            return ChildRun::new($argv)
+                ->withTimeout($bound)
+                ->withMaxBytes(0)
+                ->withStdin(null)
+                ->run()
+                ->succeeded();
+        } catch (\RuntimeException) {
             return false;
         }
-        fclose($pipes[0]);
-        $drained = \SugarCraft\Core\Util\Proc\WindowsPipes::drainUntilExit(
-            [1 => $pipes[1], 2 => $pipes[2]],
-            \SugarCraft\Core\Util\Proc\WindowsPipes::runningProbe($proc),
-            microtime(true) + $bound,
-            0,
-        );
-        if ($drained['timedOut']) {
-            proc_terminate($proc);
-        }
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-
-        return proc_close($proc) === 0;
     }
 
     /** The host platform. */
@@ -241,6 +243,23 @@ final class Platform
         if ($path === '' && $this->windows) {
             $path = (string) getenv('PATH');
         }
+        if ($path === '') {
+            return null;
+        }
+
+        // Unified onto the shared Locator law (P4-6a, 2026-12-11): the POSIX
+        // answer now defers to the one tree-wide resolution authority rather
+        // than a sixth copy of the same walk - ':' split, empty element
+        // skipped, rtrim + separator join, exact name only, the mode-bit law.
+        // The Windows branch stays app-local on purpose: the simulation pins
+        // (and the real hosts this seam exists for) need the fixed
+        // .exe/.cmd/.bat/.com append order and the backslash join answered
+        // independent of the host, while Locator derives separator and
+        // extensions from the host it runs on.
+        if (!$this->windows && DIRECTORY_SEPARATOR !== '\\') {
+            return Locator::search($name, $path);
+        }
+
         $suffixes = $this->windows ? ['.exe', '.cmd', '.bat', '.com'] : [''];
         foreach (explode($this->windows ? ';' : ':', $path) as $dir) {
             if ($dir === '') {
