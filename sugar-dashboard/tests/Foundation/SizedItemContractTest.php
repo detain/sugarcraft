@@ -94,7 +94,24 @@ final class SizedItemContractTest extends TestCase
                 }
             }
         }
-        self::assertGreaterThan(180, $checked, 'the in-tree SizedItem population should not shrink');
+        // DATED RE-PIN 2026-12-10 — owner ruling on the sugar-dashboard halt
+        // board, row 3 (SizedItemContractTest): "DATED RE-PIN floor 180 -> live
+        // truth 157 WITH named delta explanation in the guard comment (ceiling-
+        // silence satisfied by owner adjudication; this is the ONLY sanctioned
+        // guard edit — the 23-name delta came from the P3-11-era get*-retirement
+        // waves)". Disk-derived composition of that delta (re-derived at tip
+        // 2e7255a4e5 against b91c706d0e, where the live count was 187): 34
+        // concrete innerSize declarers in src/ became class_alias shims onto
+        // the canonical sugar-charts copies (P3-11c-dash 020cc067bc Plot-family
+        // shims + trim mirrors; P3-12 56775333c4 Foundation identity fusion per
+        // owner GAP-2 ruling), offset by 4 new declarers from D-70 e3d1133ab5
+        // (Components/Modal Confirm/List/Multiselect/Progress). 187 - 34 + 4 =
+        // 157. The walk sees only in-tree declarations; the fused classes still
+        // carry the contract in sugar-charts, policed by that lib's own suites.
+        // The floor is now TIGHT at live truth: any declarer removed from
+        // src/ without a same-pass contract note trips this arm. Do NOT
+        // re-widen — re-derive the live count and adjudicate instead.
+        self::assertGreaterThanOrEqual(157, $checked, 'the in-tree SizedItem population should not shrink');
     }
 
     public function testAThirdPartySizerWithoutGetInnerSizeDoesNotFatalInVStack(): void
