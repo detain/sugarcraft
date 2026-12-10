@@ -109,13 +109,16 @@ final class FsMethods
      *
      * Git-backed roots answer through {@see MentionIndex} itself — the same
      * memoized listing and the same fuzzy ranking the TUI popup shows, so the
-     * two surfaces cannot drift on what `@srch` floats. A root with no git
-     * listing (not a repo, or git refusing) falls back to a bounded walk of
-     * the directory tree: candidates pre-filtered to a case-insensitive
-     * substring of the partial — the one stated divergence, a subsequence
-     * the matcher would have taken but the substring screen never surfaced.
-     * Every path the answer carries is workspace-relative, so nothing here
-     * can name a location outside the root.
+     * two surfaces cannot drift on what `@srch` floats. A git listing is
+     * whatever git tracks, hidden included, so those roots answer the same way
+     * in both modes. A non-git root answers from that memo only while
+     * showHidden is off — there the memo holds the bounded walk's
+     * dotfile-skipped listing; a showHidden request against such a root
+     * consults the walk directly instead. That live leg pre-filters
+     * candidates to a case-insensitive substring of the partial — the one
+     * stated divergence, a subsequence the matcher would have taken but the
+     * substring screen never surfaced. Every path the answer carries is
+     * workspace-relative, so nothing here can name a location outside the root.
      *
      * @return array<string, mixed>
      *
@@ -126,12 +129,17 @@ final class FsMethods
         $root = FilesMethods::root($call);
         $query = \trim($params->optionalString('query', 4096) ?? '');
         $limit = $params->int('limit', self::SEARCH_DEFAULT_LIMIT, 1, self::SEARCH_MAX_LIMIT);
+        $showHidden = $params->bool('showHidden');
 
-        if (MentionIndex::files($root) !== []) {
+        // A git listing is whatever git tracks, hidden included, so git-backed
+        // roots answer from the index in both modes. A non-git root's memo is
+        // the walk's dotfile-skipped listing — fit for the popup, not for a
+        // showHidden request, which falls through to the live walk below.
+        if (MentionIndex::files($root) !== [] && (!$showHidden || MentionIndex::gitBacked($root))) {
             $ranked = array_column(MentionIndex::rank($query, $root, $limit + 1), 'path');
         } else {
             $ranked = array_column(
-                MentionIndex::rankPaths($query, self::walk($root, $query, $params->bool('showHidden')), $limit + 1),
+                MentionIndex::rankPaths($query, self::walk($root, $query, $showHidden), $limit + 1),
                 'path',
             );
         }

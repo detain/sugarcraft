@@ -22,7 +22,8 @@ use SugarCraft\Fuzzy\ScoringProfile;
  * calls {@see self::forget()} as its first act (C-WEB-1.c), so files a turn
  * wrote — by Write, ApplyPatch or Bash — are listed at the next `@` popup, in
  * the TUI and over serve alike (the server's `fs.search` answers through this
- * same memo). What stays stale until that close is a file created while a
+ * same memo, except for a showHidden request against a non-git root — that one
+ * consults a live walk, because the memo's stand-in listing skips dotfiles). What stays stale until that close is a file created while a
  * turn is still open (the user's own edits, say); the memo is process-wide,
  * so the refresh costs one re-list per root per turn end — the same bounded
  * `git ls-files` as a session's first `@`. The unique-prefix completion in
@@ -34,7 +35,10 @@ use SugarCraft\Fuzzy\ScoringProfile;
  * root-relative regular files, dotfiles skipped, arriving through the same
  * sort-and-cap tail the git listing uses — so the popup works outside git
  * too, with the 20,000-entry walk ceiling governing before
- * {@see self::MAX_INDEXED_FILES} can.
+ * {@see self::MAX_INDEXED_FILES} can. The popup reads that dotfile-skipped
+ * listing in both modes; fs.search reads it only while showHidden is off, and
+ * answers a showHidden request against a non-git root from the live walk
+ * instead ({@see self::gitBacked()}, CC4-REST f1, 2026-12-11).
  *
  * Ranking is the already-depended sugar-fuzzy Smith-Waterman matcher, with
  * the basename scored FIRST and the full path second: typing `@in` floats
@@ -99,6 +103,9 @@ final class MentionIndex
     /** @var array<string, list<array{path: string, subject: string, indices: list<int>, score: int}>> memo of {@see self::rank()}, keyed by root . "\0" . query, each entry at most RANK_MEMO_TOP_ROWS rows */
     private static array $rankMemo = [];
 
+    /** @var array<string, bool> which canonical roots the cold discovery answered from git's own listing (true) rather than the bounded walk stand-in (false) */
+    private static array $gitSourceMemo = [];
+
     private static ?SmithWatermanMatcher $matcher = null;
 
     private function __construct()
@@ -139,6 +146,27 @@ final class MentionIndex
         }
 
         self::listingOf($key);
+    }
+
+    /**
+     * Whether {@see self::files()} holds a git listing for this root (true) or
+     * the bounded walk stand-in (false; also the answer for a root that does
+     * not resolve). Warms the memo the way {@see self::files()} does.
+     *
+     * The server's fs.search gates its index diversion on this: a showHidden
+     * request served from a walk-derived listing would silently drop dotfiles,
+     * because the stand-in skipped them (MAJOR-1 cure, CC4-REST f1, 2026-12-11).
+     */
+    public static function gitBacked(string $root): bool
+    {
+        $key = realpath($root);
+        if ($key === false || !is_dir($key)) {
+            return false;
+        }
+
+        self::listingOf($key);
+
+        return self::$gitSourceMemo[$key] ?? false;
     }
 
     /**
@@ -587,7 +615,7 @@ final class MentionIndex
      * {@see \SugarCraft\Code\Host\TurnRunner::complete()} at every turn end
      * (C-WEB-1.c) — that is what makes a file the turn wrote visible to the
      * next `@` without a restart — and tests use it as the process-wide reset
-     * around their own fixtures. The per-root arm drops ALL THREE memos: a
+     * around their own fixtures. The per-root arm drops ALL FOUR memos: a
      * root that was primed and then deleted no longer resolves, and its
      * entries still answer to the caller's canonical string (rank() keys its
      * memo the same `realpath ?: $root` way), so the drop stays total
@@ -599,13 +627,14 @@ final class MentionIndex
             self::$filesMemo = [];
             self::$lowerMemo = [];
             self::$rankMemo = [];
+            self::$gitSourceMemo = [];
             self::$matcher = null;
 
             return;
         }
 
         $key = realpath($root) ?: $root;
-        unset(self::$filesMemo[$key], self::$lowerMemo[$key]);
+        unset(self::$filesMemo[$key], self::$lowerMemo[$key], self::$gitSourceMemo[$key]);
         foreach (array_keys(self::$rankMemo) as $memoKey) {
             if (str_starts_with($memoKey, $key . "\0")) {
                 unset(self::$rankMemo[$memoKey]);
@@ -624,7 +653,10 @@ final class MentionIndex
      * bounded too (TUI-1, round 2). A root that git REFUSES is not an error
      * either (CC4-REST, 2026-12-11): the bounded {@see WorkspaceWalk} listing
      * stands in, and the popup shows what the walk can reach — regular files,
-     * dotfiles skipped, the walk's own 20,000-entry ceiling first.
+     * dotfiles skipped, the walk's own 20,000-entry ceiling first. The server's
+     * fs.search reads that dotfile-skipped stand-in only while showHidden is
+     * off; a showHidden request against such a root walks live instead, told
+     * apart by the source recorded below ({@see self::gitBacked()}).
      *
      * @return list<string>
      */
@@ -644,8 +676,13 @@ final class MentionIndex
             // (CC4-REST rank 43 era, 2026-12-11) — root-relative regular
             // files, dotfiles skipped — and the SAME tail below gives it the
             // listing order discipline rank()'s head and tie-break lean on.
+            // The source is recorded below so fs.search can tell this
+            // dotfile-skipped stand-in from a git listing and answer
+            // showHidden from a live walk (CC4-REST f1, 2026-12-11).
             $paths = WorkspaceWalk::listing($rootReal, false);
         }
+
+        self::$gitSourceMemo[$rootReal] = $listing['ok'];
 
         $paths = array_values(array_unique($paths));
         sort($paths, SORT_STRING);
