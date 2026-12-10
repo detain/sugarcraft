@@ -21,6 +21,8 @@ final class OffLoopSenderTest extends TestCase
     /**
      * Drives the shared loop until the send promise settles, then returns the
      * resolved transport name or rethrows the rejection.
+     *
+     * @param \React\Promise\PromiseInterface<string> $promise resolves with the transport name (the send() contract)
      */
     private function settle(\React\Promise\PromiseInterface $promise): string
     {

@@ -34,6 +34,9 @@ final class OffLoopSender
      * @param array<string, mixed>       $opts parsed transport flags (same shape buildTransport reads)
      * @param \React\EventLoop\LoopInterface|null $loop event loop, defaults to the shared one
      * @param list<string>|null          $argvOverride test seam for hermetic child stubs
+     * @return PromiseInterface<string>  resolves with the transport name — map()
+     *   trims the child's STDOUT to exactly that string, so the promise carries
+     *   no payload type beyond it (every other settle path throws instead).
      */
     public static function send(Email $email, array $opts, ?LoopInterface $loop = null, ?array $argvOverride = null): PromiseInterface
     {
