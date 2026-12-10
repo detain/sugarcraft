@@ -207,7 +207,7 @@ Every type below is declared in `sugar-charts` under `SugarCraft\Charts\...`; th
 | `SugarCraft\Charts\Plot\Chart\SparkArea` | Spark area chart | `new(array $values)`, `withHeight()`, `withColor()`, `withShowMinMax()`, `withGradient()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/spark-area.gif) |
 | `SugarCraft\Charts\Plot\Chart\FunnelChart` | Conversion funnel: tapering stage bars with per-stage values and percentages | `new(array $stages)`, `withHorizontal()`, `withShowValues()` (default **on** — pass `false` to opt out), `withShowPercentages()` (default **on** — pass `false` to opt out), `setSize()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/funnel-chart.gif) |
 | `SugarCraft\Charts\Plot\Chart\Funnel` | Funnel visualization component | | |
-| `SugarCraft\Charts\Plot\Chart\Meter` | Analog meter — now with btop's one-row position-colored `■` bar (value redundancy aid — see **Value redundancy** above) | `withGradient(stops, positionWise)`, `withGlyph()`, `withInvert()`, `withMeterBg()`, `memoStats()`, `resetMemo()` |
+| `SugarCraft\Charts\Plot\Chart\Meter` | Analog meter — now with btop's one-row position-colored `■` bar (value redundancy aid — see **Value redundancy** above) | `withGradient(stops, positionWise)`, `withGlyph()`, `withInvert()`, `withMeterBg()`, `memoStats()`, `resetMemo()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/meter.gif) |
 | `SugarCraft\Charts\Plot\Chart\OHLC` | Open-High-Low-Close data | | |
 | `SugarCraft\Charts\Plot\Chart\OHLCPoint` | OHLC data point | | |
 | `SugarCraft\Charts\Plot\Chart\Waterfall` | Waterfall chart | | |
