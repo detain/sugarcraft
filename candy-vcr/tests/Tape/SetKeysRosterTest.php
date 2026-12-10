@@ -72,7 +72,10 @@ final class SetKeysRosterTest extends TestCase
 
     public function testUnenforcedKeysWarnInsteadOfVanishing(): void
     {
-        foreach (['LetterSpacing', 'LineHeight', 'LoopOffset', 'MarginFill', 'CursorBlink', 'BorderRadius', 'WindowBar', 'WindowBarSize', 'WaitPattern', 'WaitTimeout', 'Padding', 'Margin'] as $key) {
+        // P4-9a: 'Padding', 'Margin' and 'MarginFill' left this list — they are
+        // ENFORCED now (canvas insets); this roster is exactly the keys whose
+        // EFFECT the renderer still declines to carry.
+        foreach (['LetterSpacing', 'LineHeight', 'LoopOffset', 'CursorBlink', 'BorderRadius', 'WindowBar', 'WindowBarSize', 'WaitPattern', 'WaitTimeout'] as $key) {
             $compiler = new Compiler();
             $ast = (new Parser())->parse((new Lexer())->tokenize("Set {$key} 2\n"));
             $compiler->compile($ast, '/set-keys.tape');

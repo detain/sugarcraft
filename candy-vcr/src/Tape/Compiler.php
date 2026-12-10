@@ -139,6 +139,18 @@ final class Compiler
     private ?float $framerate = null;
 
     /**
+     * Decorative bands requested by `Set Padding` / `Set Margin` / `Set MarginFill`
+     * (P4-9a): enforced at rasterization time as canvas insets around the terminal
+     * grid, exactly like upstream vhs grows the output image. Render-only — the
+     * {@see outputPath()} idiom, not a serialized header field — because the cassette
+     * format transports grid and palette, not visual framing. 0/0/null (the defaults)
+     * keep every render byte-identical to the pre-inset pipeline.
+     */
+    private int $paddingPx = 0;
+    private int $marginPx = 0;
+    private ?int $marginFillRgb = null;
+
+    /**
      * The content-LOSING subset of warnings (S09 / finding 024): ParseError
      * drops, unencodable Type chars, skipped cycles / depth overruns and
      * subinclude errors — every directive that did not reach the cassette.
@@ -304,6 +316,9 @@ final class Compiler
         $this->warnings = [];
         $this->droppedDiagnostics = [];
         $this->framerate = null;
+        $this->paddingPx = 0;
+        $this->marginPx = 0;
+        $this->marginFillRgb = null;
         $this->pendingAlt = false;
         $this->pendingShift = false;
     }
@@ -466,10 +481,18 @@ final class Compiler
             // The one output-cadence knob upstream exposes: honoured through
             // TapeToGif's fps resolution (CLI --fps still wins). Finding 008.
             'Framerate' => $this->framerate = $this->parseFramerate($node->value),
+            // P4-9a: the decorative bands are ENFORCED (canvas insets at rasterize
+            // time — see the $paddingPx docblock). Parsing keeps the same door
+            // discipline as the dimension knobs: garbage names itself and keeps the
+            // previous value; an over-capacity band throws in BOTH modes, because
+            // refusing the allocation is memory safety, not a tape-grammar opinion.
+            'Padding' => $this->paddingPx = $this->parseCanvasInset('Padding', $node->value) ?? $this->paddingPx,
+            'Margin' => $this->marginPx = $this->parseCanvasInset('Margin', $node->value) ?? $this->marginPx,
+            'MarginFill' => $this->marginFillRgb = $this->parseMarginFill($node->value) ?? $this->marginFillRgb,
             // Accepted but not enforced by this renderer: named on every
             // compile (finding 008's never-silence law), never a ParseError —
             // these are upstream-legal directives, their EFFECT is the delta.
-            'Padding', 'Margin', 'LetterSpacing', 'LineHeight', 'LoopOffset', 'MarginFill',
+            'LetterSpacing', 'LineHeight', 'LoopOffset',
             'CursorBlink', 'BorderRadius', 'WindowBar', 'WindowBarSize', 'WaitPattern', 'WaitTimeout'
                 => $this->recordAcceptedNotEnforced($node->key, $node->value),
             default => null,
@@ -556,6 +579,52 @@ final class Compiler
     }
 
     /**
+     * `Set Padding`/`Set Margin` (P4-9a): the digits-only door is spelled like
+     * {@see parseDimension()}, but zero is a LEGAL band (it means none) — the
+     * legacy 0-as-1px floor would invent a one-pixel border here, so this door
+     * does not clamp upward. An over-capacity band throws in BOTH modes for the
+     * same reason the size knobs give: the bands inflate the allocation, and
+     * refusing is a memory-safety door, not a tape-grammar opinion.
+     */
+    private function parseCanvasInset(string $key, string $value): ?int
+    {
+        $raw = trim($value, " \t\n\r\0\x0B'\"");
+        if (!preg_match('/^\d+$/', $raw)) {
+            $this->reportCompileProblem("Unparseable Set {$key} value '{$raw}' — using the previous band");
+            return null;
+        }
+        $n = (int) $raw;
+        if ($n > CassetteHeader::MAX_DIM_PX) {
+            throw new \RuntimeException(
+                "Set {$key} {$n} exceeds the " . CassetteHeader::MAX_DIM_PX . "-pixel limit — refusing to allocate",
+            );
+        }
+        return $n;
+    }
+
+    /**
+     * `Set MarginFill <#rgb|#rrggbb>` (P4-9a): the margin band's exact colour.
+     * Same hex grammar the inline theme parser honours — three-digit forms
+     * expand per character — with the leading '#' optional both ways. Anything
+     * else names itself and leaves the band on the theme background: upstream's
+     * CSS colour names are not part of this renderer's vocabulary, so there is
+     * nothing to guess from.
+     */
+    private function parseMarginFill(string $value): ?int
+    {
+        $hex = ltrim(trim($value, " \t\n\r\0\x0B'\""), '#');
+        if (strlen($hex) === 3) {
+            $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+        }
+        if (strlen($hex) !== 6 || preg_match('/^[0-9a-fA-F]{6}$/', $hex) !== 1) {
+            $this->reportCompileProblem("Unparseable Set MarginFill value '{$value}' — using the theme background");
+            return null;
+        }
+
+        return (int) hexdec($hex);
+    }
+
+    /**
      * The tape's `Set Framerate` if it carried one (finding 008's honoured
      * key), null when the tape stayed silent so the caller's own default
      * keeps its seat.
@@ -563,6 +632,35 @@ final class Compiler
     public function framerate(): ?float
     {
         return $this->framerate;
+    }
+
+    /**
+     * Band pixels requested by the tape's `Set Padding` (0 when it sets none).
+     * Render-only, like {@see shell()}; consumed by the GIF pipeline's canvas
+     * inset. Reflects the most recent compile() call.
+     */
+    public function padding(): int
+    {
+        return $this->paddingPx;
+    }
+
+    /**
+     * Band pixels requested by the tape's `Set Margin` (0 when it sets none).
+     * Reflects the most recent compile() call.
+     */
+    public function margin(): int
+    {
+        return $this->marginPx;
+    }
+
+    /**
+     * The tape's `Set MarginFill` colour as an exact 24-bit value, or null when
+     * the tape set none — meaning the margin band paints with the theme's
+     * default background. Reflects the most recent compile() call.
+     */
+    public function marginFill(): ?int
+    {
+        return $this->marginFillRgb;
     }
 
     private function parseTypingSpeed(string $value): float
