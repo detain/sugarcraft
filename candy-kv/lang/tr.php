@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => '{count} süresi dolmuş kayıt kaldırıldı.',
     'cli.pruned_one'             => '1 süresi dolmuş kayıt kaldırıldı.',
     'cli.pruned_none'            => 'Kaldırılacak süresi dolmuş kayıt yok.',
+    'cli.encrypt_no_key'         => 'Sistem anahtar deposunda candy-kv şifreleme sırrı yok; kaydetmek için README dosyasına bakın.',
+    'cli.encrypt_no_openssl'     => 'Bu PHP OpenSSL desteğine sahip değil, değerler mühürlenemez.',
+    'cli.sealed_none'            => 'Mühürlenecek düz metin kayıt yok.',
+    'cli.sealed_one'             => '1 kayıt mühürlendi.',
+    'cli.sealed_n'               => '{count} kayıt mühürlendi.',
+    'cli.would_seal_one'         => '1 kayıt mühürlenecek.',
+    'cli.would_seal_n'           => '{count} kayıt mühürlenecek.',
+    'cli.already_sealed_one'     => 'Zaten mühürlü: 1 kayıt.',
+    'cli.already_sealed_n'       => 'Zaten mühürlü: {count} kayıt.',
+
 ];

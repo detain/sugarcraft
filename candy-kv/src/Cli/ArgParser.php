@@ -504,6 +504,90 @@ final class ArgParser
     }
 
     /**
+     * Options for `encrypt`, the loud opt-in migration verb.
+     *
+     * Bare `encrypt` (or an explicit --dry-run) only reports what would be
+     * sealed; --yes is the only spelling that rewrites anything. The two
+     * doors are mutually exclusive so a scripted `--dry-run --yes` can
+     * never silently pick a side.
+     *
+     * @return array{db: string|null, all: bool, dryRun: bool, confirmed: bool}
+     * @throws \InvalidArgumentException on unknown flags, both-forms scope,
+     *         --dry-run with --yes, or surplus positionals.
+     */
+    public static function encrypt(array $argv, int $offset): array
+    {
+        [$tokens, $tail] = self::splitPositional($argv, $offset);
+        $db = null;
+        $all = false;
+        $dryRun = false;
+        $confirmed = false;
+        $out = [];
+
+        $p = 0;
+        $count = count($tokens);
+        while ($p < $count) {
+            $arg = $tokens[$p];
+            if ($arg === '--all') {
+                $all = true;
+            } elseif ($arg === '--dry-run') {
+                $dryRun = true;
+            } elseif ($arg === '--yes') {
+                $confirmed = true;
+            } elseif (str_starts_with($arg, '--db=')) {
+                $db = substr($arg, strlen('--db='));
+            } elseif ($arg === '--db') {
+                $next = $tokens[$p + 1] ?? null;
+                if ($next === null) {
+                    throw new \InvalidArgumentException('Option --db requires a value.');
+                }
+                $p++;
+                $db = $next;
+            } elseif (self::isOptionLike($arg)) {
+                throw self::unknownOption($arg, 'encrypt', $argv);
+            } else {
+                $out[] = $arg;
+            }
+            $p++;
+        }
+        $out = array_merge($out, $tail);
+
+        self::refuseSurplus($out, 1, 'encrypt');
+
+        // The lone positional names its database with the SAME escape-aware
+        // '@' law prune() routes by; a bare key is not a database name.
+        $fromPositional = null;
+        if (count($out) === 1) {
+            $routed = Store::splitKey($out[0], '')[0];
+            if ($routed === '') {
+                throw new \InvalidArgumentException(
+                    'encrypt positional must name a database (key@db); use plain "encrypt" for the default database.'
+                );
+            }
+            $fromPositional = $routed;
+        }
+
+        if ($fromPositional !== null && $db !== null) {
+            throw new \InvalidArgumentException(
+                'encrypt names its database twice: a --db option and a key@db positional.'
+            );
+        }
+        if ($all && ($db !== null || $fromPositional !== null)) {
+            throw new \InvalidArgumentException('encrypt takes either --all or one named database, not both.');
+        }
+        if ($dryRun && $confirmed) {
+            throw new \InvalidArgumentException('encrypt takes either --dry-run or --yes, not both.');
+        }
+
+        return [
+            'db' => $db ?? $fromPositional,
+            'all' => $all,
+            'dryRun' => !$confirmed,
+            'confirmed' => $confirmed,
+        ];
+    }
+
+    /**
      * Refuse every token following a verb that takes no options and no
      * positionals (`list-dbs`, the `--version` diagnostic).
      *

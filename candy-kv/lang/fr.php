@@ -38,4 +38,14 @@ return [
     'cli.pruned_n'               => '{count} entrées expirées supprimées.',
     'cli.pruned_one'             => '1 entrée expirée supprimée.',
     'cli.pruned_none'            => 'Aucune entrée expirée à supprimer.',
+    'cli.encrypt_no_key'         => 'Aucun secret de chiffrement candy-kv disponible dans le trousseau du système ; voir le README pour en enregistrer un.',
+    'cli.encrypt_no_openssl'     => 'Ce PHP ne prend pas en charge OpenSSL, les valeurs ne peuvent pas être scellées.',
+    'cli.sealed_none'            => 'Aucune entrée en clair à sceller.',
+    'cli.sealed_one'             => '1 entrée scellée.',
+    'cli.sealed_n'               => '{count} entrées scellées.',
+    'cli.would_seal_one'         => 'Scellerait 1 entrée.',
+    'cli.would_seal_n'           => 'Scellerait {count} entrées.',
+    'cli.already_sealed_one'     => 'Déjà scellée : 1 entrée.',
+    'cli.already_sealed_n'       => 'Déjà scellées : {count} entrées.',
+
 ];

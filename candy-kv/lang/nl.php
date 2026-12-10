@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => '{count} verlopen items verwijderd.',
     'cli.pruned_one'             => '1 verlopen item verwijderd.',
     'cli.pruned_none'            => 'Geen verlopen items om te verwijderen.',
+    'cli.encrypt_no_key'         => 'Geen candy-kv-versleutelingssleutel beschikbaar in de OS-sleutelbos; zie de README om er een op te slaan.',
+    'cli.encrypt_no_openssl'     => 'Deze PHP heeft geen OpenSSL-ondersteuning, waarden kunnen niet worden verzegeld.',
+    'cli.sealed_none'            => 'Geen platte-tekstvermeldingen om te verzegelen.',
+    'cli.sealed_one'             => '1 vermelding verzegeld.',
+    'cli.sealed_n'               => '{count} vermeldingen verzegeld.',
+    'cli.would_seal_one'         => 'Zou 1 vermelding verzegelen.',
+    'cli.would_seal_n'           => 'Zou {count} vermeldingen verzegelen.',
+    'cli.already_sealed_one'     => 'Al verzegeld: 1 vermelding.',
+    'cli.already_sealed_n'       => 'Al verzegeld: {count} vermeldingen.',
+
 ];

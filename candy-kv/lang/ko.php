@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => '만료된 항목 {count}개를 제거했습니다.',
     'cli.pruned_one'             => '만료된 항목 1개를 제거했습니다.',
     'cli.pruned_none'            => '제거할 만료된 항목이 없습니다.',
+    'cli.encrypt_no_key'         => 'OS 키 저장소에 candy-kv 암호화 시크릿이 없습니다. 저장 방법은 README를 참조하세요.',
+    'cli.encrypt_no_openssl'     => '이 PHP는 OpenSSL을 지원하지 않아 값을 봉인할 수 없습니다.',
+    'cli.sealed_none'            => '봉인할 평문 항목이 없습니다.',
+    'cli.sealed_one'             => '항목 1개를 봉인했습니다.',
+    'cli.sealed_n'               => '항목 {count}개를 봉인했습니다.',
+    'cli.would_seal_one'         => '항목 1개를 봉인합니다(미리보기).',
+    'cli.would_seal_n'           => '항목 {count}개를 봉인합니다(미리보기).',
+    'cli.already_sealed_one'     => '이미 봉인됨: 1개.',
+    'cli.already_sealed_n'       => '이미 봉인됨: {count}개.',
+
 ];

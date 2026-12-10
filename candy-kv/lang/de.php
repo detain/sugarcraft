@@ -38,4 +38,14 @@ return [
     'cli.pruned_n'               => '{count} abgelaufene Einträge entfernt.',
     'cli.pruned_one'             => '1 abgelaufener Eintrag entfernt.',
     'cli.pruned_none'            => 'Keine abgelaufenen Einträge zum Entfernen.',
+    'cli.encrypt_no_key'         => 'Kein candy-kv-Verschlüsselungsgeheimnis im OS-Schlüsselbund verfügbar; siehe README zum Ablegen.',
+    'cli.encrypt_no_openssl'     => 'Dieses PHP unterstützt kein OpenSSL, Werte können nicht versiegelt werden.',
+    'cli.sealed_none'            => 'Keine Klartext-Einträge zum Versiegeln.',
+    'cli.sealed_one'             => '1 Eintrag versiegelt.',
+    'cli.sealed_n'               => '{count} Einträge versiegelt.',
+    'cli.would_seal_one'         => 'Würde 1 Eintrag versiegeln.',
+    'cli.would_seal_n'           => 'Würde {count} Einträge versiegeln.',
+    'cli.already_sealed_one'     => 'Bereits versiegelt: 1 Eintrag.',
+    'cli.already_sealed_n'       => 'Bereits versiegelt: {count} Einträge.',
+
 ];

@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => 'Rimosse {count} voci scadute.',
     'cli.pruned_one'             => 'Rimossa 1 voce scaduta.',
     'cli.pruned_none'            => 'Nessuna voce scaduta da rimuovere.',
+    'cli.encrypt_no_key'         => 'Nessun segreto di cifratura candy-kv disponibile nel portachiavi di sistema; vedi il README per salvarne uno.',
+    'cli.encrypt_no_openssl'     => 'Questo PHP non supporta OpenSSL, i valori non possono essere sigillati.',
+    'cli.sealed_none'            => 'Nessuna voce in chiaro da sigillare.',
+    'cli.sealed_one'             => '1 voce sigillata.',
+    'cli.sealed_n'               => '{count} voci sigillate.',
+    'cli.would_seal_one'         => 'Sigillerebbe 1 voce.',
+    'cli.would_seal_n'           => 'Sigillerebbe {count} voci.',
+    'cli.already_sealed_one'     => 'Già sigillata: 1 voce.',
+    'cli.already_sealed_n'       => 'Già sigillate: {count} voci.',
+
 ];

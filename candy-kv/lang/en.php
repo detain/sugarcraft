@@ -38,4 +38,14 @@ return [
     'cli.pruned_n'               => 'Removed {count} expired entries.',
     'cli.pruned_one'             => 'Removed 1 expired entry.',
     'cli.pruned_none'            => 'No expired entries to remove.',
+    'cli.encrypt_no_key'         => 'No candy-kv encryption secret is available from the OS key store; see the README for storing one.',
+    'cli.encrypt_no_openssl'     => 'This PHP has no OpenSSL support, so values cannot be sealed.',
+    'cli.sealed_none'            => 'No plaintext entries to seal.',
+    'cli.sealed_one'             => 'Sealed 1 entry.',
+    'cli.sealed_n'               => 'Sealed {count} entries.',
+    'cli.would_seal_one'         => 'Would seal 1 entry.',
+    'cli.would_seal_n'           => 'Would seal {count} entries.',
+    'cli.already_sealed_one'     => 'Already sealed: 1 entry.',
+    'cli.already_sealed_n'       => 'Already sealed: {count} entries.',
+
 ];

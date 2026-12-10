@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => '已移除 {count} 个过期条目。',
     'cli.pruned_one'             => '已移除 1 个过期条目。',
     'cli.pruned_none'            => '没有需要移除的过期条目。',
+    'cli.encrypt_no_key'         => '系统密钥库中没有可用的 candy-kv 加密密钥；请参阅 README 了解如何存储。',
+    'cli.encrypt_no_openssl'     => '此 PHP 不支持 OpenSSL，无法封存值。',
+    'cli.sealed_none'            => '没有需要封存的明文条目。',
+    'cli.sealed_one'             => '已封存 1 个条目。',
+    'cli.sealed_n'               => '已封存 {count} 个条目。',
+    'cli.would_seal_one'         => '将封存 1 个条目。',
+    'cli.would_seal_n'           => '将封存 {count} 个条目。',
+    'cli.already_sealed_one'     => '此前已封存：1 个条目。',
+    'cli.already_sealed_n'       => '此前已封存：{count} 个条目。',
+
 ];

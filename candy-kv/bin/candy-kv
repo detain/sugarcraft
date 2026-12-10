@@ -76,6 +76,7 @@ namespace SugarCraft\Kv;
 })();
 
 use SugarCraft\Core\I18n\T;
+use SugarCraft\Core\Util\SecretStore;
 use SugarCraft\Kv\Cli\ArgParser;
 use SugarCraft\Kv\Cli\ImportCommand;
 use SugarCraft\Kv\Cli\ExportCommand;
@@ -83,6 +84,7 @@ use SugarCraft\Kv\Lang;
 use SugarCraft\Kv\Store;
 use SugarCraft\Kv\Support\PluralChooser;
 use SugarCraft\Kv\Support\SizeCap;
+use SugarCraft\Kv\Support\ValueCipher;
 use SugarCraft\Kv\Support\Version;
 
 // Locale wiring: honour LC_ALL/LC_MESSAGES/LANG like every translated lib.
@@ -124,7 +126,7 @@ switch ($argv[1]) {
         help($bin);
         exit(0);
 }
-if (!in_array($argv[1], ['set', 'get', 'list', 'delete', 'list-dbs', 'delete-db', 'prune', 'import', 'export'], true)) {
+if (!in_array($argv[1], ['set', 'get', 'list', 'delete', 'list-dbs', 'delete-db', 'prune', 'import', 'export', 'encrypt'], true)) {
     fwrite(STDERR, Lang::t('cli.unknown_command', ['cmd' => Store::sanitizeForTty($argv[1])]) . "\n");
     help($bin);
     exit(2);
@@ -144,8 +146,22 @@ foreach (['sqlite3', 'mbstring'] as $requiredExtension) {
     }
 }
 
-$store = new Store();
 $cmd = $argv[1];
+$encryptionMode = 'off';
+$encryptionEnv = \getenv('CANDY_KV_ENCRYPTION');
+if ($encryptionEnv !== false && $encryptionEnv !== '' && $encryptionEnv !== 'off') {
+    if ($encryptionEnv === 'auto') {
+        $encryptionMode = 'auto';
+    } else {
+        fwrite(STDERR, 'candy-kv: ignoring CANDY_KV_ENCRYPTION="' . Store::sanitizeForTty($encryptionEnv) . '"; expected "auto".\n');
+    }
+}
+if ($cmd === 'encrypt') {
+    // The migration verb opts itself in: sealing must not depend on the
+    // caller also remembering the environment spelling.
+    $encryptionMode = 'auto';
+}
+$store = new Store(encryption: $encryptionMode);
 
 // Exit-code contract:
 //   2  usage error — bad/missing flag or argument, unknown command
@@ -399,6 +415,71 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         }
         break;
 
+    // P4-8 residual: the loud opt-in at-rest sealing migration.
+    case 'encrypt':
+            $opts = ArgParser::encrypt($argv, 2);
+            if (!ValueCipher::cryptoAvailable()) {
+                fwrite(STDERR, Lang::t('cli.encrypt_no_openssl') . "\n");
+                exit(1);
+            }
+            if (SecretStore::lookup(ValueCipher::SERVICE, ValueCipher::DEFAULT_ENTRY) === null) {
+                fwrite(STDERR, Lang::t('cli.encrypt_no_key') . "\n");
+                exit(1);
+            }
+            $present = $store->listDatabases();
+            $targets = $opts['all'] ? $present : [$opts['db'] ?? $store->defaultDatabase()];
+            if (!$opts['all'] && $opts['db'] !== null
+                && !\in_array($opts['db'], $present, true) && !$store->isReservedDatabase($opts['db'])) {
+                fwrite(STDERR, 'Database ' . Store::sanitizeForTty($opts['db']) . ' does not exist.'
+                    . ($present === [] ? '' : ' Known: ' . Store::sanitizeForTty(implode(', ', $present))) . "\n");
+                exit(1);
+            }
+            if ($opts['dryRun']) {
+                // Loud by default: bare encrypt lands here and rewrites
+                // nothing. Per-database lines mirror prune's --all shape.
+                $pending = 0;
+                foreach ($targets as $dbName) {
+                    $plaintext = $store->encryptionCensus($dbName)['plaintext'];
+                    $pending += $plaintext;
+                    if ($opts['all'] && $plaintext > 0) {
+                        echo PluralChooser::t('would_seal', $plaintext)
+                            . ' (' . Store::sanitizeForTty($dbName) . ")\n";
+                    }
+                }
+                if ($pending === 0) {
+                    echo Lang::t('cli.sealed_none') . "\n";
+                    break;
+                }
+                if (!$opts['all']) {
+                    echo PluralChooser::t('would_seal', $pending)
+                        . ($opts['db'] !== null ? ' (' . Store::sanitizeForTty($opts['db']) . ')' : '') . "\n";
+                }
+                break;
+            }
+            $sealed = 0;
+            $skipped = 0;
+            foreach ($targets as $dbName) {
+                $result = $store->encryptDatabase($dbName);
+                $sealed += $result['sealed'];
+                $skipped += $result['skipped'];
+                if ($opts['all'] && $result['sealed'] > 0) {
+                    echo PluralChooser::t('sealed', $result['sealed'])
+                        . ' (' . Store::sanitizeForTty($dbName) . ")\n";
+                }
+            }
+            if ($sealed === 0) {
+                echo Lang::t('cli.sealed_none') . "\n";
+                break;
+            }
+            if (!$opts['all']) {
+                echo PluralChooser::t('sealed', $sealed)
+                    . ($opts['db'] !== null ? ' (' . Store::sanitizeForTty($opts['db']) . ')' : '') . "\n";
+            }
+            if ($skipped > 0) {
+                echo PluralChooser::t('already_sealed', $skipped) . "\n";
+            }
+            break;
+
     // Mirrors charmbracelet/skate.list-dbs
     case 'list-dbs':
         // Takes no arguments: junk tokens must fold into the exit-2 usage
@@ -539,6 +620,8 @@ function help(string $bin): void
       {$bin} prune [--db NAME|--all]
                                       Remove expired entries: the default db,
                                       one named db, or every db (--all).
+      {$bin} encrypt [--dry-run] [--yes] [--db NAME|--all]
+                                      Seal plaintext values in place (opt-in at-rest encryption).
       {$bin} import <format> <path> [--no-atomic] [--if-exists=MODE] [--max-bytes=N]
                                       Import entries (json|yaml|yml, path=- for stdin)
       {$bin} export <format> [db] [pattern]
@@ -574,6 +657,8 @@ function help(string $bin): void
                                       database instead of the default.
       --all                           `prune`: sweep every database in the
                                       store (the list `list-dbs` shows).
+      --yes                           `encrypt`: rewrite rows for real; bare
+                                      encrypt only previews the count.
       --                              End option processing; later tokens are
                                       data (`set backup -- --ttl=60` stores
                                       the literal value --ttl=60).
@@ -594,6 +679,13 @@ function help(string $bin): void
       E.g. {$bin} get token@passwords
       A literal @ in a key is spelled \\@ (never "a@b@c").
       list accepts the database bare: {$bin} list '@notes' lists notes.db.
+
+    Encryption:
+      encrypt --yes seals every plaintext value in place as a KVENC1:
+      envelope (AES-256-GCM); the key lives in the OS secret service under
+      the name candy-kv, never in a file candy-kv writes. Setting
+      CANDY_KV_ENCRYPTION=auto seals every new write too. Losing the secret
+      means losing sealed values — there is no recovery path around it.
 
     Output discipline:
       get    exact stored bytes, no added newline.

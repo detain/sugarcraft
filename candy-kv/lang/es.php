@@ -38,4 +38,14 @@ return [
     'cli.pruned_n'               => '{count} entradas caducadas eliminadas.',
     'cli.pruned_one'             => '1 entrada caducada eliminada.',
     'cli.pruned_none'            => 'No hay entradas caducadas que eliminar.',
+    'cli.encrypt_no_key'         => 'No hay ningún secreto de cifrado de candy-kv en el llavero del sistema; consulta el README para guardar uno.',
+    'cli.encrypt_no_openssl'     => 'Este PHP no admite OpenSSL, los valores no pueden sellarse.',
+    'cli.sealed_none'            => 'No hay entradas en texto claro que sellar.',
+    'cli.sealed_one'             => '1 entrada sellada.',
+    'cli.sealed_n'               => '{count} entradas selladas.',
+    'cli.would_seal_one'         => 'Se sellaría 1 entrada.',
+    'cli.would_seal_n'           => 'Se sellarían {count} entradas.',
+    'cli.already_sealed_one'     => 'Ya sellada: 1 entrada.',
+    'cli.already_sealed_n'       => 'Ya selladas: {count} entradas.',
+
 ];

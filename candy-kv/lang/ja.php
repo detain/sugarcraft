@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => '期限切れの {count} 件を削除しました。',
     'cli.pruned_one'             => '期限切れの 1 件を削除しました。',
     'cli.pruned_none'            => '削除対象の期限切れエントリはありません。',
+    'cli.encrypt_no_key'         => 'OSキーストアに candy-kv の暗号化シークレットがありません。保存方法は README を参照してください。',
+    'cli.encrypt_no_openssl'     => 'この PHP は OpenSSL をサポートしていないため、値を封緘できません。',
+    'cli.sealed_none'            => '封緘対象の平文エントリはありません。',
+    'cli.sealed_one'             => '1 件のエントリを封緘しました。',
+    'cli.sealed_n'               => '{count} 件のエントリを封緘しました。',
+    'cli.would_seal_one'         => '1 件のエントリを封緘する予定です。',
+    'cli.would_seal_n'           => '{count} 件のエントリを封緘する予定です。',
+    'cli.already_sealed_one'     => 'すでに封緘済み: 1 件。',
+    'cli.already_sealed_n'       => 'すでに封緘済み: {count} 件。',
+
 ];

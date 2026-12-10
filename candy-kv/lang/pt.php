@@ -36,4 +36,14 @@ return [
     'cli.pruned_n'               => '{count} entradas expiradas removidas.',
     'cli.pruned_one'             => '1 entrada expirada removida.',
     'cli.pruned_none'            => 'Nenhuma entrada expirada para remover.',
+    'cli.encrypt_no_key'         => 'Nenhuma senha de criptografia candy-kv disponível no chaveiro do sistema; veja o README para armazenar uma.',
+    'cli.encrypt_no_openssl'     => 'Este PHP não tem suporte a OpenSSL, os valores não podem ser selados.',
+    'cli.sealed_none'            => 'Nenhuma entrada em texto claro para selar.',
+    'cli.sealed_one'             => '1 entrada selada.',
+    'cli.sealed_n'               => '{count} entradas seladas.',
+    'cli.would_seal_one'         => 'Selaria 1 entrada.',
+    'cli.would_seal_n'           => 'Selaria {count} entradas.',
+    'cli.already_sealed_one'     => 'Já selada: 1 entrada.',
+    'cli.already_sealed_n'       => 'Já seladas: {count} entradas.',
+
 ];
