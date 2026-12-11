@@ -972,12 +972,13 @@ reason (not just the first one per process), and
 
 ## Shared foundations
 
-sugar-pty builds on two sibling libraries for input/output escape-sequence handling:
+sugar-pty builds on sugar-input for input decoding; output escape-sequence
+inspection is consumer-side, not a sugar-pty dependency:
 
 - **[sugar-input](https://github.com/detain/sugarcraft/tree/master/sugar-input)** — `EscapeDecoder` consumes raw bytes from the PTY master and emits keyboard/mouse/osc events. The pty-read loop feeds `MasterPty::read()` chunks through this
 lib's `PtyInputDecoder`, which drives `EscapeDecoder`; there is no
 private arrow-key or Ctrl-key buffering.
-- **[sugar-ansi-parser](https://github.com/detain/sugarcraft/tree/master/sugar-ansi-parser)** — `Parser` handles ANSI escape sequences in PTY output when inspection is needed (cursor-position reports, SGR state, OSC strings). PTY output that only needs pass-through to the terminal skips this layer entirely.
+- **[sugar-ansi-parser](https://github.com/detain/sugarcraft/tree/master/sugar-ansi-parser)** — no longer a sugar-pty dependency (2026-12-11: the require was pruned as unreferenced by `src/`). `Parser` remains the canonical ANSI output-inspection layer in the ecosystem; consumers that need cursor-position reports, SGR state, or OSC strings depend on `sugarcraft/sugar-ansi-parser` themselves rather than through this package. PTY output that only needs pass-through to the terminal skips the parser entirely.
 
 ## Security and trust boundaries
 
