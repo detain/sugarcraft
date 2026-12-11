@@ -37,13 +37,16 @@ final class PlotImportCensusTest extends TestCase
      * Files still allowed to import from sugar-dashboard: the Foundation
      * alias window only. Each row is a dated adjudication, not a deferred TODO.
      *
+     * 2026-12-10 (TCGUARD): pruned the stale src/Panel/Net/NetPanel.php and
+     * src/Theme/ThemeConfig.php rows — commit 5d1c5caa0a moved both src seats
+     * to the canonical Charts namespace and the census never followed. The
+     * window shrank deliberately, exactly as the law below intends.
+     *
      * @var array<string,string>
      */
     private const FOUNDATION_ALIAS_ROSTER = [
-        'src/Panel/Net/NetPanel.php' => '2026-12-09: Foundation NetAutoScale is a class_alias to canonical Charts; alias-layer removal is P3-12 scope.',
-        'src/Theme/ThemeConfig.php' => '2026-12-09: Foundation GradientStore is a class_alias to canonical Charts; alias-layer removal is P3-12 scope.',
-        'tests/Panel/Net/NetPanelTest.php' => '2026-12-09: follows its src seat through the same alias window.',
-        'tests/Theme/ThemeConfigTest.php' => '2026-12-09: follows its src seat through the same alias window.',
+        'tests/Panel/Net/NetPanelTest.php' => '2026-12-09: follows its src seat through the same alias window. 2026-12-10 TCGUARD: the src seat moved to canonical Charts at 5d1c5caa0a, so this test is now the last NetAutoScale user in the window until P3-12 removes the alias layer.',
+        'tests/Theme/ThemeConfigTest.php' => '2026-12-09: follows its src seat through the same alias window. 2026-12-10 TCGUARD: the src seat moved to canonical Charts at 5d1c5caa0a, so this test is now the last GradientStore user in the window until P3-12 removes the alias layer.',
     ];
 
     public function testTheLegacyPlotCopyPathIsGoneFromEveryFile(): void
