@@ -290,13 +290,15 @@ final class TransientFailureTest extends TestCase
 
     public function testOpenAiErrorExceptionIsClassifiedOnItsStatus(): void
     {
+        // openai-php 0.22 ctor: arg #2 is a ResponseInterface carrying the status
+        // (was an int statusCode in 0.10.x); the classifier still reads getStatusCode().
         $overloaded = new ErrorException(
             ['message' => 'overloaded', 'type' => 'server_error', 'code' => null],
-            503,
+            new Response(503),
         );
         $badKey = new ErrorException(
             ['message' => 'invalid api key', 'type' => 'invalid_request_error', 'code' => null],
-            401,
+            new Response(401),
         );
 
         $this->assertTrue(TransientFailure::isTransient($overloaded));

@@ -140,11 +140,13 @@ final class ContextOverflowClassificationTest extends TestCase
 
     public function testOpenAiErrorExceptionIsClassifiedOnStatusAndCode(): void
     {
+        // openai-php 0.22 ctor: arg #2 is a ResponseInterface carrying the status
+        // (was an int statusCode in 0.10.x); the classifier still reads getStatusCode()/getErrorCode().
         $overflow = new ErrorException(
             ['message' => 'Please reduce the length of the messages.', 'type' => 'invalid_request_error', 'code' => 'context_length_exceeded'],
-            400,
+            new Response(400),
         );
-        $badKey = new ErrorException(['message' => 'invalid api key', 'type' => 'invalid_request_error', 'code' => null], 401);
+        $badKey = new ErrorException(['message' => 'invalid api key', 'type' => 'invalid_request_error', 'code' => null], new Response(401));
 
         self::assertTrue(ContextOverflow::matches($overflow));
         self::assertFalse(ContextOverflow::matches($badKey));
