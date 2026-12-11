@@ -453,15 +453,24 @@ final class DescriptorInheritanceGuardTest extends TestCase
      * rots, and a message naming the wrong window sends the next reader after
      * the wrong cause. Rule 4's shape, one level down from line numbers.
      *
-     * WHY 40 AND NOT MORE. The probe OPENS a descriptor per fd it tests, so
-     * the ceiling is also a cost. Sampled during a full suite run the process
-     * held nothing above the teens, so 40 is roughly double the observed high
-     * water mark - loose enough not to be luck, cheap enough to run per test.
-     * If the marker ever lands above it the first assertion below reds, which
-     * is why that message names the window rather than only the two causes it
-     * used to offer.
+     * WHY THE CEILING IS 128 (was 40). The probe OPENS a descriptor per fd it
+     * tests (closing each before the next), so the ceiling is a per-fd cost, not
+     * an accumulation. Sampled during a full plain-phpunit suite run the process
+     * held nothing above the teens, and 40 was roughly double that water mark.
+     * It reds under the CI topology it actually runs in: CI executes this file
+     * inside paratest wrapper workers (scripts/paratest-worker-prelude.php),
+     * whose persistent control handle and per-file pipes push the next free fd
+     * past 40 - witnessed on run 48725341998 at head c1ea815949, a chain whose
+     * diff touched zero candy-code files, and reproduced deterministically in
+     * this worktree by occupying the low descriptor numbers first: the marker
+     * then lands outside the whole window the child searches and the premise pin
+     * below reds with exactly the CI shape. 128 is past any accumulation either
+     * topology reaches and the every-named control child still holds far fewer
+     * descriptors than any runner's limit. If the marker ever lands above THIS
+     * number the first assertion below reds, which is why that message names the
+     * window rather than only the two causes it used to offer.
      */
-    private const PROBE_FD_CEILING = 40;
+    private const PROBE_FD_CEILING = 128;
 
     /**
      * Exposed spawns in reachable SIBLING libraries. E418.
