@@ -56,7 +56,7 @@ use SugarCraft\Tetris\VsGame;
         try {
             // Magic-bytes probe: loadPhar answers true only for real
             // archives; on a plain checkout file it THROWS PharException
-            // ("__HALT_COMPILER(); not found") — that refusal is the
+            // (the "missing-halt-compiler" PharException) — that refusal is the
             // expected composer-mode answer, swallowed here.
             if (@\Phar::loadPhar(__FILE__, 'candy-tetris') === true) {
                 $archive = 'phar://' . __FILE__;
