@@ -355,6 +355,22 @@ jobs:
             read -r -a libs <<<"$libs_str"
           fi
 
+          # A changed-only run with zero affected libs leaves libs empty — and
+          # GNU xargs (no -r) runs its command ONCE even on an empty input
+          # file, so a zero-row plan invoked push_one with an empty spec:
+          # IFS='|' read then blanked all five fields and
+          # push_url="$base/$lib.git" formed "/.git" — three doomed retries
+          # and a red job whose failure line named no lib (sync run
+          # 48758936438, job 149895713081). Bail as a clean no-op: nothing to
+          # split, nothing to push, no Packagist ping for zero published libs.
+          # The non-empty path is byte-behaved identically — the guard is
+          # false at >=1 lib. force_all's empty list stays fatal above: broken
+          # discovery is not a zero-change run.
+          if [ "${#libs[@]}" -eq 0 ]; then
+            echo "affected set is empty — nothing to split-push; clean no-op"
+            exit 0
+          fi
+
           # RT-27: the publish wave was fully serial — one blocking force-push
           # plus one blocking (--max-time 20) Packagist ping per lib, across
           # ~60 independent repos; a degraded packagist.org taxed the publish
