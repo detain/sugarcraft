@@ -1048,6 +1048,19 @@ jobs:
       max-parallel: 10
       matrix:
         lib: ${{ fromJSON(needs.build-matrix.outputs.coverage_libs) }}
+        # sugar-jwt is a placeholder lib (from the NL-CODEC+JWT+DOC-LATE
+        # bundle): sugar-jwt/src ships only .gitkeep, so its phpunit.xml
+        # <source><include> filter matches zero files and phpunit exits 1
+        # with "Configured filter does not match any files, code coverage
+        # will not be processed" — the deterministic Coverage · sugar-jwt
+        # red (job 149785190949; same red at chain-78 run 48701777858).
+        # The `test` job still runs the sugar-jwt suite; only the coverage
+        # leg is moot while src/ is empty. codecov.yml deliberately keeps
+        # the sugar-jwt flag and component so the first real src/ file
+        # re-arms coverage end-to-end. REPEAL: drop this exclusion once
+        # sugar-jwt/src carries PHP files (2026-12-11, JWT-COV-FIX).
+        exclude:
+          - lib: sugar-jwt
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
