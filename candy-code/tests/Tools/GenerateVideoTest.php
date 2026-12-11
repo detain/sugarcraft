@@ -175,44 +175,72 @@ final class GenerateVideoTest extends TestCase
     public function testASidecarHoleCannotStrandTheNextGenerationOutOfAdjacency(): void
     {
         $params = ['prompt' => 'p', 'fps' => 16, 'seed' => 7];
+        $fixture = $this->gvFixture('jobs-done-b64'); // decoded once — per-attempt fixture asserts would ride the wobble
+
+        // ASSERT-STAB: the re-cut loop is probe-only — it records each
+        // attempt's facts without asserting. The crossed-second retry used
+        // to fire its full assertion set every extra attempt (the load-
+        // dependent GenerateVideoTest wobble class), so the pins below
+        // run exactly ONCE against the first witnessed collision.
+        $firstError = false;
+        $firstContent = '';
+        $firstVideos = [];
+        $firstSidecars = [];
+        $secondError = false;
+        $secondContent = '';
+        $finalVideos = [];
+        $finalSidecars = [];
+        $clean = false;
 
         for ($attempt = 0; $attempt < 30; $attempt++) {
             $root = \sys_get_temp_dir() . '/gv-carry-' . \uniqid('r', true);
             $this->mediaRoot = $root;
             $before = \date('H-i-s');
 
-            $first = $this->gvTool($this->gvServer([$this->gvFixture('jobs-done-b64')]))->execute($params);
-            self::assertFalse($first->isError(), $first->content());
+            $first = $this->gvTool($this->gvServer([$fixture]))->execute($params);
+            $firstError = $first->isError();
+            $firstContent = $first->content();
 
-            $videos = glob($root . '/main/' . \chr(42) . '.mp4');
-            $sidecars = glob($root . '/main/' . \chr(42) . '.json');
-            self::assertCount(1, $videos);
-            self::assertCount(1, $sidecars);
-            unlink((string) $sidecars[0]); // punch the hole in the json namespace
+            $videos = glob($root . '/main/' . \chr(42) . '.mp4') ?: [];
+            $sidecars = glob($root . '/main/' . \chr(42) . '.json') ?: [];
+            $firstVideos = $videos;
+            $firstSidecars = $sidecars;
+            if ($sidecars !== []) {
+                unlink((string) $sidecars[0]); // punch the hole in the json namespace
+            }
 
-            $second = $this->gvTool($this->gvServer([$this->gvFixture('jobs-done-b64')]))->execute($params);
-            self::assertFalse($second->isError(), $second->content());
+            $second = $this->gvTool($this->gvServer([$fixture]))->execute($params);
+            $secondError = $second->isError();
+            $secondContent = $second->content();
             $after = \date('H-i-s');
 
-            if ($before !== $after) {
+            if ($before !== $after && !$firstError && !$secondError) {
                 $this->rrmdir($root); // different name bodies — no collision to pin this round
                 continue;
             }
 
-            $videos = glob($root . '/main/' . \chr(42) . '.mp4');
-            $sidecars = glob($root . '/main/' . \chr(42) . '.json');
-            self::assertCount(2, $videos, 'the second generation ticks past the taken mp4 name');
-            self::assertCount(1, $sidecars, 'the json namespace must not refill its stale hole');
-            self::assertSame(
-                basename((string) $videos[1], '.mp4') . '.json',
-                basename((string) $sidecars[0]),
-                "R12-m2: the sidecar carries the video's number — adjacency survives a deleted sibling",
-            );
-
-            return;
+            $finalVideos = glob($root . '/main/' . \chr(42) . '.mp4') ?: [];
+            $finalSidecars = glob($root . '/main/' . \chr(42) . '.json') ?: [];
+            $clean = true;
+            break;
         }
 
-        self::fail('30 back-to-back generations all crossed a wall-clock second boundary');
+        if (!$clean) {
+            self::fail('30 back-to-back generations all crossed a wall-clock second boundary');
+        }
+
+        self::assertFalse($firstError, $firstContent);
+        self::assertCount(1, $firstVideos);
+        self::assertCount(1, $firstSidecars);
+        self::assertFalse($secondError, $secondContent);
+        self::assertCount(2, $finalVideos, 'the second generation ticks past the taken mp4 name');
+        self::assertCount(1, $finalSidecars, 'the json namespace must not refill its stale hole');
+        self::assertSame(
+            \basename((string) $finalVideos[1], '.mp4') . '.json',
+            \basename((string) $finalSidecars[0]),
+            "R12-m2: the sidecar carries the video's number — adjacency survives a deleted sibling",
+        );
+        $this->rrmdir($this->mediaRoot);
     }
 
     public function testLadderSnapsUpBeforeTheWireAndSaysSoAfterwards(): void

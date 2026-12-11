@@ -779,18 +779,29 @@ final class LspConnectionForkSafetyTest extends TestCase
         return $wrapper::class;
     }
 
+    /**
+     * ASSERT-STAB: fail-fast throw, not an assertion — this helper runs
+     * inside waitFor() polling closures, and assertion counts on a poll
+     * path move with load (the CI wobbler class). A null here means the
+     * probe never launched: an immediate loud error is the honest signal.
+     */
     private function connection(): LspConnection
     {
-        self::assertNotNull($this->connection);
+        $connection = $this->connection;
+        if ($connection === null) {
+            throw new \RuntimeException('the probe connection was never launched — no state to read');
+        }
 
-        return $this->connection;
+        return $connection;
     }
 
     /** What the last holder left in the connection's shared state file. */
     private function sharedState(): LspExchangeState
     {
         $lock = (new \ReflectionProperty(LspConnection::class, 'lock'))->getValue($this->connection());
-        self::assertInstanceOf(LspExchangeLock::class, $lock);
+        if (!$lock instanceof LspExchangeLock) {
+            throw new \RuntimeException('the connection lock is not an LspExchangeLock — shared state is unreachable');
+        }
 
         return $lock->load();
     }
@@ -812,11 +823,17 @@ final class LspConnectionForkSafetyTest extends TestCase
         }
     }
 
-    /** Are the child's stdout bytes currently sitting unread in the pipe? */
+    /**
+     * Are the child's stdout bytes currently sitting unread in the pipe?
+     * ASSERT-STAB: probe-only (no assertions) — it is called from waitFor()
+     * closures, so any assertion here would ride the poll-count wobble.
+     */
     private function stdoutHasBytes(): bool
     {
         $pipes = (new \ReflectionProperty(LspConnection::class, 'pipes'))->getValue($this->connection());
-        self::assertIsArray($pipes);
+        if (!is_array($pipes)) {
+            throw new \RuntimeException('the connection pipes are gone — byte accounting is meaningless');
+        }
         $read = [$pipes[1]];
         $write = $except = null;
 
