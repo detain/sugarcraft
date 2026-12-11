@@ -209,19 +209,12 @@ final class ShellsCommandTest extends TestCase
         // exit file — awaitGroupDeath confirms group death only — so a
         // one-shot read can catch the row between those two moments under
         // co-shard starvation (CI job 149875150923, 8.4 ParaTest K=4 leg).
-        // Poll the registry's own answer with a generous bound, the same
-        // lesson RELAY_ATTACH_POLL_TICKS documents up top: the bound (10 s)
-        // dwarfs the worst-case ladder (TERM 2 s + KILL 2 s), so a child that
-        // genuinely never settles still reddens at the assert below.
-        $deadline = microtime(true) + 10.0;
-        do {
-            $row = $registry->status($id, 'session-A');
-            if ($row !== null && $row['state'] !== 'running') {
-                break;
-            }
-            usleep(50_000);
-        } while (microtime(true) < $deadline);
-        self::assertNotNull($row);
+        // waitForSettled() is this file's own bounded-poll idiom: 200 ticks
+        // x 50 ms, the same generous 10 s bound RELAY_ATTACH_POLL_TICKS
+        // reasons about up top (it dwarfs the worst-case ladder of TERM 2 s +
+        // KILL 2 s), so a child that genuinely never settles still reddens —
+        // loudly, by name, from inside the helper, never silently.
+        $row = $this->waitForSettled($registry, $id, 'session-A');
         self::assertSame('finished', $row['state'], 'the ladder settled the child inside the command');
 
         // Stopping the settled row again is a no-op success, not a refusal.
