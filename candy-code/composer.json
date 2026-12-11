@@ -41,7 +41,7 @@
         "react/http": "^1.11",
         "react/socket": "^1.16",
         "ratchet/rfc6455": "^0.4",
-        "openai-php/client": "^0.10",
+        "openai-php/client": "^0.22",
         "guzzlehttp/guzzle": "^7.12.1",
         "aws/aws-sdk-php": "^3.300",
         "google/cloud-ai-platform": "^1.0",
