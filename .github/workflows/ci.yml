@@ -682,7 +682,7 @@ jobs:
 
       # sugar-video's FfmpegDecoderTest raises honestly when ffmpeg is absent
       # (tests/FfmpegDecoderTest.php — the pinned absence-law), but the suite's
-      # 14 real decode legs are environment-gated and were running vacuously:
+      # 14 real decode legs are environment-gated and were erroring loudly:
       # ubuntu-latest ships no ffmpeg (PD84-PROBE; CI-REWATCH-82 row 7, the
       # three sugar-video FAILURE jobs were 'not found on this host' noise on
       # the ungated legs). Installing the binary converts those legs to first-
@@ -1166,7 +1166,7 @@ jobs:
 
       # Same ffmpeg law as the test job (see the Install step there): without
       # the binary on ubuntu-latest, sugar-video's 14 environment-gated decode
-      # legs report green while asserting nothing (PD84-PROBE; CI-REWATCH-82
+      # legs were erroring loudly with a RuntimeException (PD84-PROBE; CI-REWATCH-82
       # row 7). The coverage cell runs the same serial phpunit for non-candy-
       # code libs, so it needs the binary installed before that step too.
       - name: Install ffmpeg (sugar-video)
