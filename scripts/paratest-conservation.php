@@ -10,9 +10,12 @@ declare(strict_types=1);
  * exit:  0 PASS, 1 FAIL (a total differs), 2 input it cannot read
  *
  * The rule is the one scripts/parallel-tests.sh --against-json applies to its
- * shard logs: tests, assertions, failures and skipped must equal the figure,
- * and errors must be 0. Skipped is counted as <testcase><skipped/> elements,
- * as that script counts it.
+ * shard logs: tests, failures and skipped must equal the figure and errors
+ * must be 0 — those axes stay EXACT — while assertions must equal it within
+ * ASSERTION_TOLERANCE, the owner-rulled band below. A within-band assertion
+ * delta is still printed (the delta line plus a loud tolerance line), never
+ * silent. Skipped is counted as <testcase><skipped/> elements, as that script
+ * counts it.
  *
  * WHAT IT CATCHES UNDER PARATEST. Every test file runs (a file missing from
  * the durations table is queued first, as if slow), so this no longer guards
@@ -30,6 +33,30 @@ if ($argc !== 3) {
     \fwrite(\STDERR, "usage: php scripts/paratest-conservation.php <junit.xml> <suite-figure.json>\n");
     exit(2);
 }
+
+/**
+ * OWNER RULING 2026-12-11 "pin widening" (question q_s75myk81). CI-topology
+ * runs lose a small, DETERMINISTIC number of assertions against a locally
+ * derived pin: the candy-code ParaTest legs measured -41 three times
+ * byte-identical, and the K=4 coverage shards -13 twice, with the suites
+ * genuinely passing (CI-REWATCH-80, real-red #2 class). The assertion axis
+ * alone gets this bound; tests, failures, errors and skipped stay exact-gated
+ * by owner constraint, and a within-band delta is printed, never swallowed.
+ *
+ * WHY 250, FLAT. The observed legitimate losses are absolute (topology-fixed),
+ * not proportional to suite size, so a flat band is the honest shape — the
+ * brief's max(250, 0.05% of pinned) guidance was adjudicated down to its
+ * floor by this lane: 400 at today's 800,842 pin would let a single dropped
+ * mid-size test file (hundreds of assertions) slip, and any future need to
+ * widen is a finding to re-open with the owner, not a silent ratchet.
+ * 250 dominates the worst observed delta (-41) by >6x
+ * and the coverage delta (-13) by >19x, while staying 6.6x under the
+ * 1,657-assertion drift class this pin exists to catch. scripts/parallel-tests.sh
+ * --against-json carries the identical band (its embedded check cannot require
+ * this file, so the value is duplicated deliberately — change both together).
+ */
+const ASSERTION_TOLERANCE = 250;
+
 [, $junitPath, $figurePath] = $argv;
 
 $fail = static function (string $message): never {
@@ -93,8 +120,20 @@ $run = [
 );
 \printf("delta:  tests=%+d assertions=%+d\n", $run['tests'] - $figure['tests'], $run['assertions'] - $figure['assertions']);
 
+$assertionDelta = $run['assertions'] - $figure['assertions'];
+$assertionsWithinBand = \abs($assertionDelta) <= ASSERTION_TOLERANCE;
+if ($assertionDelta !== 0 && $assertionsWithinBand) {
+    \printf(
+        "ASSERTION DELTA WITHIN OWNER-RULED TOLERANCE: measured=%d pinned=%d delta=%+d tol=%d (owner ruling 2026-12-11 pin-widening q_s75myk81)\n",
+        $run['assertions'],
+        $figure['assertions'],
+        $assertionDelta,
+        ASSERTION_TOLERANCE,
+    );
+}
+
 $ok = $run['tests'] === $figure['tests']
-    && $run['assertions'] === $figure['assertions']
+    && $assertionsWithinBand
     && $run['failures'] === $figure['failures']
     && $run['skipped'] === $figure['skipped']
     && $run['errors'] === 0;

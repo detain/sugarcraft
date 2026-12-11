@@ -344,9 +344,13 @@ for ($i=0;$i<$K;$i++){
 printf("shards: tests=%d assertions=%d errors=%d failures=%d skipped=%d sumTime=%.1fs\n",$sum["tests"],$sum["assertions"],$sum["errors"],$sum["failures"],$sum["skipped"],$sum["time"]);
 printf("figure: tests=%d assertions=%d errors=0 failures=%d skipped=%d  (%s)\n",$fig["tests"],$fig["assertions"],$fig["failures"],$fig["skipped"],$figFile);
 printf("delta:  tests=%+d assertions=%+d\n",$sum["tests"]-$fig["tests"],$sum["assertions"]-$fig["assertions"]);
+$tol = 250; // OWNER RULING 2026-12-11 pin-widening (q_s75myk81): assertion axis ONLY, same flat band as scripts/paratest-conservation.php ASSERTION_TOLERANCE — see the header rationale there; observed CI losses -41 paratest / -13 coverage shards, deterministic; tests/skipped/failures/errors stay exact and the --junit baseline check above stays strict; duplicated here because php -r cannot require the other file; change both together.
+$adelta = $sum["assertions"]-$fig["assertions"];
+$aslack = abs($adelta) <= $tol;
+if ($adelta !== 0 && $aslack) printf("ASSERTION DELTA WITHIN OWNER-RULED TOLERANCE: measured=%d pinned=%d delta=%+d tol=%d (owner ruling 2026-12-11 pin-widening q_s75myk81)\n",$sum["assertions"],$fig["assertions"],$adelta,$tol);
 $ok = $sum["tests"]==$fig["tests"] && $sum["skipped"]==$fig["skipped"]
     && $sum["errors"]==0 && $sum["failures"]==$fig["failures"]
-    && $sum["assertions"]==$fig["assertions"];
+    && $aslack;
 printf("CONSERVATION: %s\n", $ok?"PASS":"FAIL");
 exit($ok?0:1);
 ' "$OUT" "$K" "$AGAINST_JSON" || FAILED=1

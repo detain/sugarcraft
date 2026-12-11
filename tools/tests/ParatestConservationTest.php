@@ -17,7 +17,10 @@ use PHPUnit\Framework\TestCase;
  * otherwise surface as a wrong verdict after a 15-minute CI wall, or as no
  * verdict at all. Every exit path is pinned here against fixture logs: a
  * matching run passes, each kind of miss fails, and input it cannot read is
- * exit 2, never a pass.
+ * exit 2, never a pass. The assertion axis carries the owner-rulled 250 band
+ * (2026-12-11 pin-widening q_s75myk81): a within-band miss passes LOUDLY —
+ * the tolerance line naming the ruling is asserted — while a beyond-band miss
+ * fails; tests, failures, skipped and errors stay exact-gated.
  *
  * @internal
  */
@@ -37,12 +40,29 @@ final class ParatestConservationTest extends TestCase
         }
     }
 
-    public function testATreeThatMatchesTheFigurePasses(): void
+    public function testARunThatMatchesOrSitsWithinTheOwnerBandPasses(): void
     {
         [$code, $out] = $this->check($this->junit(tests: 3, assertions: 7, failures: 1, skippedElements: 1), $this->figure(3, 7, 1, 1));
 
         $this->assertSame(0, $code, $out);
         $this->assertStringContainsString('CONSERVATION: PASS', $out);
+        $this->assertStringNotContainsString('WITHIN OWNER-RULED TOLERANCE', $out, 'the exact-match case keeps the classic output shape');
+
+        // OWNER RULING 2026-12-11 pin-widening (q_s75myk81). The CI-observed
+        // -41 assertion loss passes, but only LOUD: the tolerance line naming
+        // the ruling must be on the output.
+        [$code, $out] = $this->check($this->junit(tests: 3, assertions: 7), $this->figure(3, 48, 0, 0));
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('delta:  tests=+0 assertions=-41', $out);
+        $this->assertStringContainsString('ASSERTION DELTA WITHIN OWNER-RULED TOLERANCE: measured=7 pinned=48 delta=-41 tol=250', $out);
+        $this->assertStringContainsString('CONSERVATION: PASS', $out);
+
+        // Band edge, inclusive: |delta| exactly 250 is inside the owner's band.
+        [$code, $out] = $this->check($this->junit(tests: 3, assertions: 7), $this->figure(3, 257, 0, 0));
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('ASSERTION DELTA WITHIN OWNER-RULED TOLERANCE: measured=7 pinned=257 delta=-250 tol=250', $out);
     }
 
     public function testARunThatLostATestFails(): void
@@ -58,7 +78,10 @@ final class ParatestConservationTest extends TestCase
     {
         $junit = $this->junit(tests: 3, assertions: 7, failures: 1, skippedElements: 1);
         foreach ([
-            'assertions' => $this->figure(3, 8, 1, 1),
+            // 258, not 8: the owner band (2026-12-11 pin-widening q_s75myk81)
+            // forgives |delta| <= 250 on the assertion axis, so the miss must
+            // clear the band by one to prove the axis still fails on its own.
+            'assertions' => $this->figure(3, 258, 1, 1),
             'failures' => $this->figure(3, 7, 0, 1),
             'skipped' => $this->figure(3, 7, 1, 0),
         ] as $total => $figure) {
