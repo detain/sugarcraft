@@ -187,11 +187,19 @@ final class ParallelShardTuningTest extends TestCase
         $this->assertGreaterThan(0.0, $bucket, 'a zero max bucket makes every comparison below vacuous');
 
         // The step invocations the pins claim to describe.
+        // Chain-83 re-pin: the test-job step now forwards `--display-deprecations`
+        // to PHPUnit through paratest.sh's passthrough, so the tail reads
+        // `--timeout N \` + `-- --display-deprecations || RC` (the `--` placement is
+        // semantically required by the forwarding; the guard follows the code, not
+        // the other way round — BinDocTruth A12 precedent). The shape stays EXACT
+        // on purpose: a future tail change must force a conscious re-pin, never a
+        // silently tolerant wildcard.
         $this->assertSame(
             1,
-            \preg_match('/--timeout (\d+) \|\| RC/', $ci, $m1),
-            'the test-job step no longer ends its shard run with `--timeout N || RC` — the pin '
-            . 'cannot vouch for a step shape it cannot find',
+            \preg_match('/--timeout (\d+) \\\\\n\s*-- --display-deprecations \|\| RC/', $ci, $m1),
+            'the test-job step no longer wraps its shard run with `--timeout N \` then the '
+            . '`-- --display-deprecations` passthrough and `|| RC` — the pin cannot vouch '
+            . 'for a step shape it cannot find',
         );
         $this->assertSame(
             1,
