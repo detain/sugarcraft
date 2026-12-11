@@ -70,9 +70,9 @@ final class ByteAssertion implements Assertion
             if (substr_compare($a, $b, $off, $size) === 0) {
                 continue;
             }
-            for ($i = $off; $i < $off + $size; $i++) {
-                if ($a[$i] !== $b[$i]) {
-                    return $i;
+            for ($rel = 0; $rel < $size; $rel++) {
+                if ($a[$off + $rel] !== $b[$off + $rel]) {
+                    return $off + $rel;
                 }
             }
             // substr_compare just said this slice differs, so the walk must
