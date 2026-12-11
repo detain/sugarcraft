@@ -248,6 +248,21 @@ jobs:
           ref: ${{ needs.detect.outputs.sha }}
           fetch-depth: 0
 
+      - name: Attach HEAD to the tested commit
+        # build-phar's integrity preflight (Guard 2) refuses to bake an
+        # artifact that cannot be attributed to a named ref, and a raw-SHA
+        # checkout (the tested commit above) lands HEAD detached — which
+        # failed every matrix cell from the pipeline's first run.
+        # Re-attaching the SAME commit under a branch name keeps the bytes,
+        # the dev-<short-sha> stamp and the tag-at-SHA publish semantics
+        # identical while satisfying the door honestly; this is the exact
+        # remedy the guard's own error text prescribes and the pattern the
+        # release pipelines already carry (release-phar.yml and siblings'
+        # "Attach HEAD to the tag" step).
+        run: |
+          set -euo pipefail
+          git checkout -B phar-build HEAD
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
