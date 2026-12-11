@@ -635,12 +635,12 @@ final class NonInteractiveProviderFailureTest extends TestCase
             {
             }
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken));
             }
@@ -654,12 +654,12 @@ final class NonInteractiveProviderFailureTest extends TestCase
             {
             }
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 throw new \RuntimeException($this->message);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException($this->message));
             }

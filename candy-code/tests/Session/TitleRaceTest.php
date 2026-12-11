@@ -147,12 +147,12 @@ final class TitleRaceTest extends TestCase
         return new class ($reply) implements Backend {
             public function __construct(private readonly string $reply) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\resolve(Message::assistant($this->reply)->withUsage(Usage::new(12, 0.001)));
             }

@@ -74,7 +74,7 @@ final class AgentWorkerPoolTest extends TestCase
     /**
      * Helper: create a SubAgent with a unique ID.
      */
-    private function makeAgent(string $id = null, string $name = 'TestAgent'): SubAgent
+    private function makeAgent(?string $id = null, string $name = 'TestAgent'): SubAgent
     {
         static $counter = 0;
 

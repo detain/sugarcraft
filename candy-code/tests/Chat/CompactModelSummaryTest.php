@@ -82,14 +82,14 @@ final class CompactModelSummaryTest extends TestCase
         return new class ($reply, $seen) implements Backend {
             public function __construct(private readonly string $reply, private mixed &$seen) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->seen = $history;
 
@@ -104,12 +104,12 @@ final class CompactModelSummaryTest extends TestCase
         return new class ($why) implements Backend {
             public function __construct(private readonly string $why) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 throw new \RuntimeException($this->why);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException($this->why));
             }

@@ -179,14 +179,14 @@ final class SessionChangeResetsTest extends TestCase
                 return $this->window;
             }
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant('ok');
             }
 
             public function completeAsync(
                 array $history,
-                callable $onToken = null,
+                ?callable $onToken = null,
                 ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): PromiseInterface {

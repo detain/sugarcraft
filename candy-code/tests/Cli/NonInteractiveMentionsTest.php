@@ -100,14 +100,14 @@ final class NonInteractiveMentionsTest extends TestCase
             /** @var list<Message> */
             public array $seen = [];
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant('ok');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }
@@ -139,14 +139,14 @@ final class NonInteractiveMentionsTest extends TestCase
             /** @var list<Message> */
             public array $seen = [];
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant('ok');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }
@@ -181,14 +181,14 @@ final class NonInteractiveMentionsTest extends TestCase
             /** @var list<Message> */
             public array $seen = [];
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant('ok');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }
@@ -280,14 +280,14 @@ final class NonInteractiveMentionsTest extends TestCase
             /** @var list<Message> */
             public array $seen = [];
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant('ok');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }
@@ -337,14 +337,14 @@ final class NonInteractiveMentionsTest extends TestCase
             /** @var list<Message> */
             public array $seen = [];
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant('ok');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }
@@ -392,14 +392,14 @@ final class NonInteractiveMentionsTest extends TestCase
             /** @var list<Message> */
             public array $seen = [];
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
                 return Message::assistant('ok');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }

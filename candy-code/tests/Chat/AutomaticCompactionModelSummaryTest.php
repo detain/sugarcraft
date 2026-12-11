@@ -1890,7 +1890,7 @@ final class RecordingTurnBackend implements Backend, ReportsContextWindow
         return $this->seen[count($this->seen) - 1] ?? [];
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->seen[] = $history;
 
@@ -1899,7 +1899,7 @@ final class RecordingTurnBackend implements Backend, ReportsContextWindow
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -1921,7 +1921,7 @@ final class CountingSummaryBackend implements Backend
         return $this->reply;
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
 
@@ -1930,7 +1930,7 @@ final class CountingSummaryBackend implements Backend
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -1951,7 +1951,7 @@ final class BillingSummaryBackend implements Backend
 
     public function __construct(private readonly string $reply, private readonly float $costUsd) {}
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
 
@@ -1960,7 +1960,7 @@ final class BillingSummaryBackend implements Backend
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -1975,14 +1975,14 @@ final class FailingSummaryBackend implements Backend
 {
     public function __construct(private readonly string $why) {}
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         throw new \RuntimeException($this->why);
     }
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -2008,7 +2008,7 @@ final class TokenPollingSummaryBackend implements Backend
 
     public function __construct(private readonly string $reply, private readonly float $costUsd) {}
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
 
@@ -2017,7 +2017,7 @@ final class TokenPollingSummaryBackend implements Backend
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {

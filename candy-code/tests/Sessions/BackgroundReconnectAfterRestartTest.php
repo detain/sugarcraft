@@ -400,12 +400,12 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
             task: 'count things',
         );
         $backend = new class implements Backend {
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant('counted')->withUsage(Usage::new(totalTokens: 1500, costUsd: 0.0025));
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 throw new \LogicException('not used by the background runner');
             }

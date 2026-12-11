@@ -319,14 +319,14 @@ final class StaleFingerprintTurnBackend implements Backend, ReportsContextWindow
         return $this->window;
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         return Message::assistant($this->reply);
     }
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -343,7 +343,7 @@ final class StaleFingerprintSummaryBackend implements Backend
     {
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
 
@@ -352,7 +352,7 @@ final class StaleFingerprintSummaryBackend implements Backend
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {

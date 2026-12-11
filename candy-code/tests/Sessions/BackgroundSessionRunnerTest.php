@@ -1446,7 +1446,7 @@ final class FakeRunnerBackend implements Backend
         private readonly array $events = [],
     ) {}
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->history = $history;
         $this->sawEventObserver = $onEvent !== null;
@@ -1470,7 +1470,7 @@ final class FakeRunnerBackend implements Backend
         return Message::assistant($this->reply);
     }
 
-    public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         throw new \LogicException('not used by the background runner');
     }

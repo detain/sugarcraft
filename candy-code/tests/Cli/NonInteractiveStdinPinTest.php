@@ -311,7 +311,7 @@ final class NonInteractiveStdinPinTest extends TestCase
             /** @param list<Message>|null $seen */
             public function __construct(private ?array &$seen) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->seen = $history;
 
@@ -320,7 +320,7 @@ final class NonInteractiveStdinPinTest extends TestCase
 
             public function completeAsync(
                 array $history,
-                callable $onToken = null,
+                ?callable $onToken = null,
                 ?CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): \React\Promise\PromiseInterface {

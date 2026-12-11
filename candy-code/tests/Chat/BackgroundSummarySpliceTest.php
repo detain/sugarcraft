@@ -329,7 +329,7 @@ final class SpliceTurnBackend implements Backend, ReportsContextWindow
         return $this->window;
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
         $this->lastHistory = $history;
@@ -339,7 +339,7 @@ final class SpliceTurnBackend implements Backend, ReportsContextWindow
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -365,7 +365,7 @@ final class SpliceSummaryBackend implements Backend, SummarisesWithCache
     {
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
         $this->seen = $history;
@@ -375,7 +375,7 @@ final class SpliceSummaryBackend implements Backend, SummarisesWithCache
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {

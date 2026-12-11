@@ -720,7 +720,7 @@ final class ChatTest extends TestCase
         $tokens = [];
         $chat = new Chat(
             backend: new class implements \SugarCraft\Code\Backend {
-                public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+                public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
                 {
                     if ($onToken !== null) {
                         $onToken('token1');
@@ -729,7 +729,7 @@ final class ChatTest extends TestCase
                     }
                     return \SugarCraft\Code\Message::assistant('streaming reply');
                 }
-                public function completeAsync(array $history, callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+                public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
                 {
                     return new \React\Promise\Promise(function (callable $resolve, callable $reject) use ($history, $onToken): void {
                         try {
@@ -759,11 +759,11 @@ final class ChatTest extends TestCase
         $callbackReceived = null;
         $chat = new Chat(
             backend: new class implements \SugarCraft\Code\Backend {
-                public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+                public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
                 {
                     return \SugarCraft\Code\Message::assistant('reply');
                 }
-                public function completeAsync(array $history, callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+                public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
                 {
                     return new \React\Promise\Promise(function (callable $resolve, callable $reject) use ($history, $onToken): void {
                         try {
@@ -3356,12 +3356,12 @@ final class ChatTest extends TestCase
                 $this->deferred = new \React\Promise\Deferred();
             }
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant('');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->emit = $onEvent === null ? null : \Closure::fromCallable($onEvent);
 
@@ -3386,7 +3386,7 @@ final class ChatTest extends TestCase
                 private ?\Throwable $failure,
             ) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 foreach ($this->events as $event) {
                     if ($onEvent !== null) {
@@ -3400,7 +3400,7 @@ final class ChatTest extends TestCase
                 return $this->reply ?? Message::assistant('');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return new Promise(function (callable $resolve, callable $reject) use ($history, $onToken, $onEvent): void {
                     try {
@@ -4222,12 +4222,12 @@ final class ChatTest extends TestCase
         return new class ($reply) implements Backend {
             public function __construct(private readonly string $reply) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\resolve(Message::assistant($this->reply));
             }
@@ -4338,12 +4338,12 @@ final class ChatTest extends TestCase
 
             public function __construct(private readonly string $reply) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 $this->asked[] = $history;
 
@@ -4611,12 +4611,12 @@ final class ChatTest extends TestCase
     {
         $store = $this->titleStore('sess-fail');
         $failing = new class implements Backend {
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 throw new \RuntimeException('small model unavailable');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException('small model unavailable'));
             }

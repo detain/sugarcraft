@@ -935,7 +935,7 @@ final class NonInteractiveRefusalDocumentTest extends TestCase
                 private readonly ?\Throwable $throw,
             ) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 foreach ($this->outcomes as $i => $outcome) {
                     [$name, $text, $isError] = $outcome;
@@ -962,7 +962,7 @@ final class NonInteractiveRefusalDocumentTest extends TestCase
                 return Message::assistant('the answer');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken, $onEvent));
             }

@@ -767,7 +767,7 @@ final class BudgetCommandTest extends TestCase
                 private readonly string $reply,
             ) {}
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->calls++;
 
@@ -776,7 +776,7 @@ final class BudgetCommandTest extends TestCase
 
             public function completeAsync(
                 array $history,
-                callable $onToken = null,
+                ?callable $onToken = null,
                 ?\SugarCraft\Async\CancellationSource $cancellation = null,
                 ?callable $onEvent = null,
             ): \React\Promise\PromiseInterface {

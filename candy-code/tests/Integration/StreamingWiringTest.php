@@ -886,7 +886,7 @@ final class ChunkedBackend implements Backend
         private readonly ?string $failWith = null,
     ) {}
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         foreach ($this->chunks as $chunk) {
             if ($onToken !== null) {
@@ -901,7 +901,7 @@ final class ChunkedBackend implements Backend
         return Message::assistant(implode('', $this->chunks));
     }
 
-    public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
+    public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): PromiseInterface
     {
         // Text first, exactly as a streaming provider delivers it...
         foreach ($this->chunks as $chunk) {

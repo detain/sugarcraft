@@ -75,7 +75,7 @@ final class NonInteractiveAskUserTest extends TestCase
         self::assertSame($plain, NonInteractive::withoutInteractiveUser($plain), 'nothing to close, nothing rebuilt');
 
         $other = new class implements Backend {
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant('');
             }

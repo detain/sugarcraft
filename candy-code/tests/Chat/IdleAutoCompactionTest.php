@@ -564,14 +564,14 @@ final class IdleTurnSpy implements Backend, ReportsContextWindow
         return 88_000;
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         return Message::assistant('idle reply');
     }
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {
@@ -588,7 +588,7 @@ final class IdleSummarySpy implements Backend
     {
     }
 
-    public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+    public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
     {
         $this->calls++;
 
@@ -597,7 +597,7 @@ final class IdleSummarySpy implements Backend
 
     public function completeAsync(
         array $history,
-        callable $onToken = null,
+        ?callable $onToken = null,
         ?CancellationSource $cancellation = null,
         ?callable $onEvent = null,
     ): PromiseInterface {

@@ -71,12 +71,12 @@ final class NonInteractiveTest extends TestCase
         $threw = NonInteractive::run(
             ArgvParser::parse(['candy-code', '-p', 'hi']),
             new class implements Backend {
-                public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+                public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
                 {
                     throw new \RuntimeException('cURL error 7');
                 }
 
-                public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+                public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
                 {
                     return \React\Promise\reject(new \RuntimeException('cURL error 7'));
                 }
@@ -93,14 +93,14 @@ final class NonInteractiveTest extends TestCase
         $backend = new class implements Backend {
             public bool $called = false;
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 $this->called = true;
 
                 return Message::assistant('should not run');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken));
             }
@@ -196,12 +196,12 @@ final class NonInteractiveTest extends TestCase
     {
         $args = ArgvParser::parse(['candy-code', '-p', 'boom']);
         $backend = new class implements Backend {
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 throw new \RuntimeException('backend unavailable');
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException('backend unavailable'));
             }
@@ -405,12 +405,12 @@ final class NonInteractiveTest extends TestCase
         // exception message, and a 500 from a proxy is routinely not UTF-8.
         $args = ArgvParser::parse(['candy-code', '-p', 'hi']);
         $backend = new class implements Backend {
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 throw new \RuntimeException("HTTP 500 Response body: \xC3\x28\xFF binary");
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\reject(new \RuntimeException('unused'));
             }
@@ -436,12 +436,12 @@ final class NonInteractiveTest extends TestCase
             {
             }
 
-            public function complete(array $history, callable $onToken = null, ?callable $onEvent = null): Message
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
             {
                 return Message::assistant($this->reply);
             }
 
-            public function completeAsync(array $history, callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
             {
                 return \React\Promise\resolve($this->complete($history, $onToken));
             }

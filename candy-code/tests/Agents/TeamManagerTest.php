@@ -763,7 +763,7 @@ final class TeamManagerTest extends TestCase
     // Helper methods
     // -------------------------------------------------------------------------
 
-    private function createTeamManager(string $basePath = null): TeamManager
+    private function createTeamManager(?string $basePath = null): TeamManager
     {
         if ($basePath === null) {
             $this->tempDir = $this->createTempDir();
