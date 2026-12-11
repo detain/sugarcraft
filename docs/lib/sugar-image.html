@@ -728,9 +728,11 @@ $ansi = $mosaic->render($image, 60);      // explicit width wins; height from as
 <tbody>
 <tr><td><code>static decode(string $bytes, int $maxPixels = self::MAX_PIXELS): ?RawRgba</code></td><td>Decode the base image of a PNG stream to straight-alpha RGBA8.</td></tr>
 <tr><td><code>static verify(string $bytes, int $maxPixels = self::MAX_PIXELS): void</code></td><td>Check a PNG stream end to end without building any pixels.</td></tr>
-<tr><td><code>static verifyStream($handle, int $maxPixels = self::MAX_PIXELS): void</code></td><td>verify() a PNG read from a seekable stream, from its start, with the same checks, ceilings and exceptions. Only one slice of the file is held at a time, so a file too large to read into memory is still checked; each chunk is read twice, once for its CRC and once for its image data.</td></tr>
+<tr><td><code>static verifyStream($handle, int $maxPixels = self::MAX_PIXELS, ?\Closure $interrupted = null): void</code></td><td>verify() a PNG read from a seekable stream, from its start, with the same checks, ceilings and exceptions. Only one slice of the file is held at a time, so a file too large to read into memory is still checked; each chunk is read twice, once for its CRC and once for its image data. With $interrupted given, the probe and the process&#039;s own signal handlers are consulted between image-data slices, and a signal that arrives mid-attach refuses the verify at the next slice boundary (PngVerifyInterrupted) instead of letting the decode run to the end of the stream in silence.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-image-pngverifyinterrupted"><code>PngVerifyInterrupted</code> <small>final class</small></h4>
+<p>The refusal of a streamed PNG verify whose image-data attach was torn down because a signal arrived while it was still running.</p>
 <h4 id="api-sugarcraft-image-precomputedimage"><code>PrecomputedImage</code> <small>final class</small></h4>
 <p>A precomputed rendered image — holds the encoded ANSI bytes and the target cell dimensions so the caller knows the layout.</p>
 <table class="api-table">
