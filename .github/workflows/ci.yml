@@ -673,7 +673,8 @@ jobs:
           bash scripts/paratest.sh -p "$K" \
             --durations scripts/parallel-tests-durations.tsv \
             --against-json candy-code/tests/Config/Support/suite-figure.json \
-            --out "$OUT" --print-failures --timeout 2400 || RC=$?
+            --out "$OUT" --print-failures --timeout 2400 \
+            -- --display-deprecations || RC=$?
           if [ "$RC" -ne 0 ]; then
             echo "ParaTest run failed rc=$RC (failure details and the conservation verdict are printed above)"
             exit "$RC"
