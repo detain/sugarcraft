@@ -132,7 +132,7 @@ Names below: `$system` is a `Contract\PtySystem` from
 
 Names below are relative to `SugarCraft\Pty`: contracts in `SugarCraft\Pty\Contract`,
 POSIX machinery in `SugarCraft\Pty\Posix`, the Windows backend in
-`SugarCraft\Pty\Windows`, codecs in `SugarCraft\Pty\Input` / `SugarCraft\Pty\Output`,
+`SugarCraft\Pty\Windows`, input codecs in `SugarCraft\Pty\Input` (the former `SugarCraft\Pty\Output` SGR codecs were retired onto sugar-vterm's canonical `Sgr::applyParams` — see the `AnsiOutputParser` + `SgrHandler` section below) *(dated 2026-12-11 DOCS-1: dead-namespace cure — src/Output no longer exists; the canonical walk lives at sugar-vterm/src/Sgr/Sgr.php `applyParams`)*,
 exceptions at the package root.
 
 | Call | What it does |
