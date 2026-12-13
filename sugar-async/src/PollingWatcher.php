@@ -25,7 +25,7 @@ use React\EventLoop\TimerInterface;
  * exponential by the shared factor.
  *
  * Cadence is an OPT-IN per watcher — never a global timer, never a
- * wall-clock deadline on a consumer path (E646 governs model-serving
+ * wall-clock deadline on a consumer path (the timeout ban governs model-serving
  * paths; a filesystem poll ceiling is the bounded-cadence class this lib
  * already ships in {@see Poll} and {@see Backoff}).
  *

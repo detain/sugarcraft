@@ -21,7 +21,7 @@ final class Pending
      * Announce slowness without interrupting the wait. If $promise is still
      * pending after $seconds, $onPending runs ONCE (a "taking longer than
      * expected" spinner hint). The returned promise tracks the inner one —
-     * the notice neither cancels nor abandons the work, and the E646 rule
+     * the notice neither cancels nor abandons the work, and the timeout-ban rule
      * holds: this is an advisory tick, never a wall-clock killer of
      * user-paced operations. A hook that throws is logged, never propagated.
      *
