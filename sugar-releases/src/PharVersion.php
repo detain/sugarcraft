@@ -26,6 +26,18 @@ namespace SugarCraft\Releases;
  * {@see line()} — with the archive resolved by {@see hostArchive()} or
  * pinned by {@see withPharPath()}.
  *
+ * Stamp-grammar asymmetry, stated once (G5-F3): the {@see DEV} grammar here
+ * is the NARROW one — 7-to-40 hex — and it is the truth for what the build
+ * gate may stamp, because `tools/build-phar.php` validates stamps against
+ * exactly this rule. The dev-stamp READERS are deliberately wider at 4-to-40
+ * hex ({@see Version::devShaOf()} in this lib, and the per-host
+ * `Support/Version.php` copies that predate P3-8c — including
+ * `candy-code/src/Support/Version.php`): read tolerance for hand-stamped or
+ * short-truncated archives, not a claim that the gate ever writes a 4-to-6
+ * hex stamp. The roles are single-owned each — one stamping grammar, one
+ * reading grammar — and the adjudication lives in `docs/engine-parity.md`
+ * row 12.
+ *
  * Mirrors the fleet stamping contract in `.github/workflows/phar-latest.yml`
  * and `release-app-phar.yml`; the ordering half ({@see parse()},
  * {@see compare()}) is the shared truth {@see Version::compare()} delegates
