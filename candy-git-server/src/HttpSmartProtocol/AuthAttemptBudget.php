@@ -357,9 +357,9 @@ final class AuthAttemptBudget
      * is re-keyed through the same bucketKeys() digest the new layout
      * uses — and a legacy key whose shape cannot be trusted (a hand-edited
      * traversal attempt, say) is dropped rather than reached through
-     * fileFor(). Entries are only written if the new file is still absent
-     * (a concurrent worker may have charged the bucket already — last
-     * writer wins is the advisory posture either way), and the legacy file
+     * fileFor(). Entries are adopted under the same per-bucket LOCK_EX the
+     * live writers hold (audit-1213 G9-F1: a bare publish could land over a
+     * charge made after the pre-check), and the legacy file
      * is unlinked under its own lock so a straggling old-binary worker's
      * write is harmless (worst case: a bucket refills slightly early,
      * which the fail-open math already tolerates).
@@ -398,10 +398,22 @@ final class AuthAttemptBudget
                 if (!\is_dir($dir) && !@\mkdir($dir, 0700, true) && !\is_dir($dir)) {
                     continue;
                 }
-                $written = @\file_put_contents($path, '[' . $entry[0] . ',' . $entry[1] . ']');
-                if ($written !== false) {
-                    @\chmod($path, 0600);
+                // audit-1213 G9-F1: publish through the house writer under
+                // the per-bucket exclusive lock — the same discipline
+                // transact()/writeBucket() hold. A bare unlocked one-shot
+                // write here could clobber a charge that landed after the
+                // pre-check above (lost-update in the adoption window).
+                $bucket = @\fopen($path, 'c+');
+                if ($bucket === false) {
+                    continue; // fail-open: this bucket simply stays fresh
                 }
+                if (@\flock($bucket, \LOCK_EX)) {
+                    if ($this->readBucket($bucket) === null) {
+                        $this->writeBucket($bucket, $path, $entry);
+                    }
+                    @\flock($bucket, \LOCK_UN);
+                }
+                @\fclose($bucket);
             }
             @\unlink($this->legacyStateFile);
         } finally {

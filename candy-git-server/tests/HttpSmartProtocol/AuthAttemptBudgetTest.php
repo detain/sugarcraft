@@ -301,6 +301,57 @@ final class AuthAttemptBudgetTest extends TestCase
         self::assertNull($budget->charge('p', 'u'), 'an unreadable legacy ledger must allow, never lock out');
     }
 
+    public function testLegacyAdoptionPublishesUnderThePerBucketLock(): void
+    {
+        // audit-1213 G9-F1: a functional test cannot interleave a live
+        // charge between migration's pre-check and its publish, so the lock
+        // discipline is pinned STRUCTURALLY — slice the method body and
+        // require the house writer under LOCK_EX, in order, with the bare
+        // publish gone. This also stays red if the unlocked shape is ever
+        // re-spread back into migrateLegacy.
+        $reflection = new \ReflectionMethod(AuthAttemptBudget::class, 'migrateLegacy');
+        $lines = \file((string) $reflection->getFileName());
+        $body = \implode('', \array_slice(
+            (array) $lines,
+            (int) $reflection->getStartLine() - 1,
+            (int) $reflection->getEndLine() - (int) $reflection->getStartLine() + 1
+        ));
+
+        self::assertStringNotContainsString('file_put_contents', $body, 'adoption must never publish through a bare unlocked write');
+
+        $lockAt = \strpos($body, 'flock($bucket, \LOCK_EX)');
+        $checkAt = \strpos($body, '$this->readBucket($bucket)');
+        $writeAt = \strpos($body, '$this->writeBucket($bucket, $path, $entry)');
+        self::assertSame(1, \substr_count($body, 'flock($bucket, \LOCK_EX)'));
+        self::assertSame(1, \substr_count($body, '$this->writeBucket($bucket, $path, $entry)'));
+        self::assertIsInt($lockAt);
+        self::assertIsInt($checkAt);
+        self::assertIsInt($writeAt);
+        self::assertLessThan($checkAt, $lockAt, 'the live-state re-check must happen under the lock');
+        self::assertLessThan($writeAt, $checkAt, 'only a bucket still empty under the lock may be adopted into');
+    }
+
+    public function testAdoptionKeepsLiveBucketState(): void
+    {
+        // audit-1213 G9-F1 companion: when the legacy file names a bucket
+        // whose per-bucket ledger already carries charges, adoption must
+        // preserve the live state (skip, never re-publish) and still retire
+        // the legacy file.
+        $legacy = $this->dir . '/' . AuthAttemptBudget::LEGACY_FILE_NAME;
+        \file_put_contents($legacy, \json_encode([
+            'peer:old-peer' => [0.0, $this->now],
+        ]));
+        $path = $this->bucketPath('peer', 'old-peer');
+        \mkdir(\dirname($path), 0700, true);
+        \file_put_contents($path, \json_encode([1.0, $this->now]));
+
+        $budget = new AuthAttemptBudget($this->ledgerDir(), 2, 60, fn (): float => $this->now, $legacy);
+
+        self::assertNull($budget->charge('old-peer', 'old-user'), 'a live 1-token bucket must survive adoption');
+        self::assertSame(30, $budget->charge('old-peer', 'old-user'));
+        self::assertFileDoesNotExist($legacy, 'adoption still consumes the legacy file');
+    }
+
     private function removeDirectory(string $dir): void
     {
         if (!\is_dir($dir)) {
