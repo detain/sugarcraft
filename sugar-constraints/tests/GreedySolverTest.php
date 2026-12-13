@@ -812,12 +812,12 @@ final class GreedySolverTest extends TestCase
         $this->assertSame(90, $rects[0]->width + $rects[1]->width + $rects[2]->width);
     }
 
-    // ── Pure Ratio (the value the old CassowarySolver simplex returned 0 for) ─
+    // ── Pure Ratio (the value the pre-re-arm CassowarySolver simplex returned 0 for) ─
 
     /**
-     * Ratio distributes correctly through GreedySolver. The deprecated
-     * CassowarySolver now delegates here, so this is also the value its old
-     * broken simplex (which returned 0) now yields.
+     * Ratio distributes correctly through GreedySolver. The CassowarySolver
+     * simplex was re-armed (2026-12) with a real two-phase solver; its own
+     * Ratio pins live in CassowarySolverTest.
      */
     public function testPureRatioDistributesCorrectly(): void
     {

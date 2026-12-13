@@ -44,8 +44,9 @@ use SugarCraft\Constraints\Region;
  *    (testUnderconstrainedFixedLayoutKeepsItsGap); and the Max-clamp reclaim,
  *    all-zero-weight Fill, and compat off-grid shapes are carried point-exact
  *    by testNamedExceptionsOffTheTilingLaw. Nothing else may break the sum.
- *  - Same input → same output for every case swept (determinism), and the
- *    deprecated CassowarySolver delegates byte-identically.
+ *  - Same input → same output for every case swept (determinism); the
+ *    CassowarySolver simplex holds the law too and is swept beside it
+ *    (recorded GreedySolver policy divergences: CassowarySolverTest).
  */
 final class WidthSumInvariantSweepTest extends TestCase
 {
@@ -366,16 +367,27 @@ final class WidthSumInvariantSweepTest extends TestCase
         $this->assertSame([2, 5], $this->widthsOf($round, [new Ratio(1, 4), new Fill(1)], 7));
     }
 
-    public function testDeprecatedCassowaryPathDelegatesByteIdentical(): void
+    /**
+     * The real simplex (owner ruling 2026-12-13: feature, not shim) honours
+     * the tiling law itself — every fraction set plus a Fill tiles the full
+     * span at every width — and is deterministic. Byte-equality with
+     * GreedySolver is NOT the contract: over-constrained widths degrade via
+     * the simplex's cheapest-deviation vertex where GreedySolver truncates
+     * proportionally (e.g. mixed at w=4: [2,1,1,0] vs [4,0,0,0]).
+     * CassowarySolverTest pins those divergences as recorded policy
+     * differences.
+     */
+    public function testCassowaryPathHoldsTheTilingLawAndIsDeterministic(): void
     {
-        $greedy = GreedySolver::new();
         $cassowary = new CassowarySolver();
         foreach (self::fractionSets() as $name => $base) {
             for ($width = 1; $width <= 200; $width++) {
                 $constraints = [...array_values($base), new Fill(1)];
-                $expected = $greedy->solve(Region::fromSize($width, 5), Direction::Horizontal, $constraints);
                 $actual = self::cassowarySolve($cassowary, Region::fromSize($width, 5), Direction::Horizontal, $constraints);
-                $this->assertEquals($expected, $actual, "delegation drifted for $name at w=$width");
+                $again = self::cassowarySolve($cassowary, Region::fromSize($width, 5), Direction::Horizontal, $constraints);
+                $sum = array_sum(array_map(static fn (Region $r): int => $r->width, $actual));
+                $this->assertSame($width, $sum, "$name at w=$width must tile the span");
+                $this->assertEquals($actual, $again, "$name at w=$width must be deterministic");
             }
         }
     }

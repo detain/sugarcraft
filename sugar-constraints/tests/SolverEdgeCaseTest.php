@@ -17,13 +17,15 @@ use SugarCraft\Constraints\Region;
  * retired-simplex era enumerated that the compat/min-share/default suites do
  * not yet pin — Max-at-available-space boundary, Fill weight overflow
  * (PHP_INT_MAX), mixed Percentage+Min tiling, Length-only slack behaviour, plus
- * the interface and direct-construction back-compat promises.
+ * the interface and direct-construction back-compat promises. (CassowarySolver
+ * is a real two-phase simplex again as of the 2026-12 re-arm ruling; the
+ * era-history phrasing stays in the scenario names for provenance.)
  */
 final class SolverEdgeCaseTest extends TestCase
 {
     /**
-     * Run the deprecated Cassowary path with its E_USER_DEPRECATED swallowed so
-     * result assertions stay clean under failOnWarning.
+     * Run the Cassowary path; the real simplex raises no notices, but the
+     * E_USER_DEPRECATED swallow stays as belt-and-braces under failOnWarning.
      *
      * @param list<Constraint> $constraints
      * @return list<Region>
@@ -77,11 +79,14 @@ final class SolverEdgeCaseTest extends TestCase
         }
     }
 
-    public function testDirectConstructionOfDeprecatedSolverKeepsWorking(): void
+    public function testDirectConstructionStillSolves(): void
     {
         // CassowarySolver's class docblock promises legacy `new CassowarySolver()`
         // call-sites keep working; pin construction AND a real solve() through
-        // that bare entry point (not just the factories).
+        // that bare entry point (not just the factories). For this pure
+        // Percentage+Min set the simplex's vertex coincides with GreedySolver's
+        // ladder answer [30,70] — the equivalence holds here even though
+        // policy divergences are recorded in CassowarySolverTest.
         $solver = new CassowarySolver();
         $this->assertInstanceOf(LayoutSolver::class, $solver);
 
@@ -92,8 +97,9 @@ final class SolverEdgeCaseTest extends TestCase
         $this->assertEquals(
             $expected,
             $this->cassowarySolve($region, Direction::Horizontal, $constraints),
-            'bare-constructor Cassowary solve must stay bit-equivalent to GreedySolver'
+            'bare-constructor Cassowary solve must stay equivalent to GreedySolver on this set'
         );
+        $this->assertSame([30, 70], array_map(static fn(Region $r): int => $r->width, $expected));
     }
 
     // ── 6.1 scenario: mixed Percentage + Min ─────────────────────────────

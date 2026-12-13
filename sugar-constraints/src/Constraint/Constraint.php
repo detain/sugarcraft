@@ -11,8 +11,9 @@ namespace SugarCraft\Constraints\Constraint;
  * in this namespace (Length, Percentage, Min, Max, Ratio, Fill) and each has a
  * value-refusing constructor.
  *
- * Mirrors ratatui's `Constraint` enum — solved by {@see GreedySolver}; the
- * deprecated {@see CassowarySolver} is a shim that delegates to it.
+ * Mirrors ratatui's `Constraint` enum — solved by {@see GreedySolver}
+ * (the default) or by {@see CassowarySolver}, a real two-phase simplex
+ * re-armed as a solver option per the 2026-12 owner ruling.
  */
 abstract class Constraint
 {

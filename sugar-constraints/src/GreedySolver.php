@@ -17,7 +17,7 @@ use SugarCraft\Constraints\Region;
 /**
  * The package's solver: maps a Region plus a list of constraints to a list of
  * sub-regions, ratatui-inspired but greedy rather than linear-programming
- * (the retired simplex prototype never converged — see {@see CassowarySolver}).
+ * (the alternative two-phase simplex lives in {@see CassowarySolver}).
  *
  * Algorithm:
  *  1. Compute Percentage and Ratio against total area → absolute sizes.
@@ -98,8 +98,8 @@ final class GreedySolver implements LayoutSolver
      * @param int  $reserveLead       fixed cells reserved before the first region — models a leading margin
      *                                outside the content span (sugar-panels border pad).
      *
-     * Public (not private) because sugar-style's SolverFactory and
-     * CassowarySolver already construct this via `new GreedySolver()`; the
+     * Public (not private) because sugar-style's SolverFactory already
+     * constructs this via `new GreedySolver()`; the
      * defaults preserve that legacy zero-arg call byte-for-byte. Prefer the
      * ::new()/::greedy()/::compat() factories for new code.
      */

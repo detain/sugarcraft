@@ -101,7 +101,7 @@ Direction (enum)                 canonical split axis for the whole stack: Horiz
                                  other(). sugar-style's Layout consumes this enum (its own copy was removed).
 LayoutSolver (interface)         one method: solve(Region, Direction, list<Constraint>)
   └─ GreedySolver (final)        the supported solver
-  └─ CassowarySolver (final)     deprecated shim — warns and delegates to GreedySolver
+  └─ CassowarySolver (final)     real two-phase simplex — the alternative solver option
 Constraint (abstract class)      lives in the Constraint\ namespace, factories on Constraint
   └─ Length / Min / Max / Fill / Percentage / Ratio
 Region                           x/y/width/height box — solver input AND output
@@ -193,7 +193,7 @@ region at its full base size instead (the layout runs off-grid).
 | `new GreedySolver(bool $roundSplit = false, bool $remainderToLast = false, bool $truncateOverflow = true, int $minShare = 0, int $reserveGap = 0, int $reserveLead = 0)` | public six-named-arg constructor — a supported entry point (sugar-style's `SolverFactory` and `CassowarySolver` construct through it; the zero-arg call preserves the legacy defaults byte-for-byte). Negative `$minShare`/`$reserveGap`/`$reserveLead` throw `InvalidArgumentException`; all six fields are public readonly, so the resolved policy reads back off the instance |
 | `->withMinShare(int $cells = 1, int $reserveGap = 0, int $reserveLead = 0)` | sequential "reserve ≥N cells (columns on the horizontal axis, rows on the vertical) per unplaced region" floor over Fill weights — reproduces sugar-panels's non-flex `distribute()` byte-for-byte. While engaged the floor ignores the compat knobs, so the mutator resets `roundSplit=false` + `remainderToLast=true` (the mode's truth) and leaves `truncateOverflow` alone; `GreedySolver::minShareFloor()` is the dedicated construction door with the same truth. It is its own proportional path: a set containing anything that is not `Fill` is refused with `InvalidArgumentException` ("Min-share floor supports only Fill constraints (proportional split); got …") on both axes |
 | `GreedySolver::solveStatic(Region $area, Direction $dir, array $constraints)` | legacy no-instance entry for the pre-immutable default policy. Argument order matches `solve()` (reordered 2026-11 — repo grep found no external positional callers of the old transposed order); prefer an instance for the compat() toggles. |
-| `CassowarySolver::new()/cassowary()` | deprecated shim — `solve()` emits `E_USER_DEPRECATED` on EVERY call and delegates wholly to `GreedySolver` (sugar-style's factory latches its own selection notice once per process; the shim's per-solve loudness is deliberate and cross-pinned) |
+| `CassowarySolver::new()/cassowary()` | the alternative solver: a real two-phase simplex (Bland's rule, largest-remainder integerisation) re-armed per the 2026-12 owner ruling — a feature, not a shim. Policy divergences from `GreedySolver` are pinned in `tests/CassowarySolverTest.php` |
 
 The compat knobs exist for one reason: `sugar-panels` retired its hand-rolled
 distribution helpers against this package while keeping its golden frames
@@ -205,11 +205,22 @@ zero divergences. New code should use
 the default policy — compat mode exists to reproduce a specific history, not
 as a general recommendation.
 
-`CassowarySolver`'s Big-M simplex never converged (it hit the 1000-pivot cap
-on every call, including trivial layouts, and silently returned wrong state;
-its Ratio path returned 0). The simplex was deleted rather than rewritten:
-the shim keeps the class name alive for straggling callers and warns them on
-every `solve()`.
+`CassowarySolver`'s original Big-M simplex never converged (it hit the
+1000-pivot cap on every call, including trivial layouts, and silently
+returned wrong state; its Ratio path returned 0). It was rewritten from
+scratch as a two-phase simplex: phase 1 drives structural artificials to zero
+(no silent partial state — non-convergence now throws loudly at a pivot cap),
+phase 2 minimises the tiling objective with Bland's anti-cycling rule, and the
+rational vertex is integerised with largest-remainder distribution. The
+objective encodes Min floors and Max caps as REQUIRED-cost rows, Length /
+Percentage / Ratio targets as PREFERENCE-cost soft rows, Fill as a shared
+free splitter, and the untiled gap as the cheapest variable — so every
+constraint family the interface documents is now solved by real linear
+programming. It stays a deliberate OPT-IN: GreedySolver remains the default,
+and recorded policy divergences (degenerate all-Min slack settling at a
+simplex vertex instead of the greedy proportional split, over-constrained sets
+degrading via the cheapest-deviation vertex, no Max-reclaim inflation ladder)
+are pinned in `tests/CassowarySolverTest.php`.
 
 ## Tiling guarantee — and its five carve-outs
 

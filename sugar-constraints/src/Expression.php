@@ -18,13 +18,12 @@ namespace SugarCraft\Constraints;
  * `constant()` (PHP forbids a static and an instance method sharing one) is
  * now `ofConstant()`, matching the house factory vocabulary.
  *
- * No solver in this package consumes it any more: the Big-M simplex that built
- * its tableau rows from these expressions was retired (see
- * {@see CassowarySolver}), and {@see GreedySolver} works in integer cells, not
- * linear terms. It is kept as a self-contained, fully tested value object
- * rather than deleted, but it is NOT part of sugar-constraints's supported surface —
- * {@see LayoutSolver} is the only public contract — so no downstream lib should
- * start depending on it.
+ * {@see CassowarySolver} consumes it: every LP row of the two-phase simplex is
+ * encoded as one Expression before tableau assembly, so the frozen VO finally
+ * has its owner-ruling consumer back (2026-12: "Expression stays with it").
+ * {@see GreedySolver} still works in integer cells, not linear terms. It stays
+ * NOT part of sugar-constraints's supported surface — {@see LayoutSolver} is
+ * the only public contract — so no downstream lib should depend on it.
  *
  * @internal
  */

@@ -1,6 +1,6 @@
 {
     "name": "sugarcraft/sugar-constraints",
-    "description": "Constraint-based greedy layout solver for terminal grids (deprecated Cassowary shim retained for compatibility)",
+    "description": "Constraint-based layout solver for terminal grids (greedy default, real Cassowary two-phase simplex option)",
     "type": "library",
     "license": "MIT",
     "keywords": [

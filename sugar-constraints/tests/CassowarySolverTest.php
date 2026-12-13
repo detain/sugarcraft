@@ -4,209 +4,268 @@ declare(strict_types=1);
 
 namespace SugarCraft\Constraints\Tests;
 
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 use SugarCraft\Constraints\CassowarySolver;
 use SugarCraft\Constraints\Constraint\Constraint;
+use SugarCraft\Constraints\Constraint\Fill;
+use SugarCraft\Constraints\Constraint\Length;
+use SugarCraft\Constraints\Constraint\Max;
+use SugarCraft\Constraints\Constraint\Min;
+use SugarCraft\Constraints\Constraint\Percentage;
+use SugarCraft\Constraints\Constraint\Ratio;
 use SugarCraft\Constraints\Direction;
-use SugarCraft\Constraints\GreedySolver;
 use SugarCraft\Constraints\LayoutSolver;
 use SugarCraft\Constraints\Region;
 
 /**
- * CassowarySolver is hard-deprecated: its Big-M simplex never converged, so
- * `solve()` now emits E_USER_DEPRECATED and delegates wholly to GreedySolver.
- *
- * These tests pin (a) that the deprecation fires and (b) that the delegated
- * output is bit-equivalent to calling GreedySolver directly — which is also the
- * fix for the old Ratio-returns-0 bug.
+ * Pins the real two-phase simplex (owner ruling 2026-12-13: Cassowary is a
+ * feature, not a shim). Convergence, determinism, the documented interface
+ * exceptions, and the recorded divergences from {@see
+ * \SugarCraft\Constraints\GreedySolver}'s proportional policies.
  */
 final class CassowarySolverTest extends TestCase
 {
-    /**
-     * Call CassowarySolver::solve() with the E_USER_DEPRECATED swallowed, so
-     * assertions about the *result* stay clean under failOnWarning. The
-     * separate {@see testSolveEmitsDeprecation} verifies the notice itself.
-     *
-     * @param list<Constraint> $constraints
-     * @return list<Region>
-     */
-    private function cassowarySolve(Region $region, Direction $dir, array $constraints): array
-    {
-        set_error_handler(static fn(): bool => true, E_USER_DEPRECATED);
-        try {
-            return (CassowarySolver::new())->solve($region, $dir, $constraints);
-        } finally {
-            restore_error_handler();
-        }
-    }
-
-    // ── LayoutSolver interface + factories ──────────────────────────────────
-
-    public function testSolverImplementsLayoutSolver(): void
+    public function testImplementsLayoutSolver(): void
     {
         $this->assertInstanceOf(LayoutSolver::class, CassowarySolver::new());
     }
 
-    public function testFactoryMethods(): void
+    public function testNamedFactoryReturnsSelf(): void
     {
         $this->assertInstanceOf(CassowarySolver::class, CassowarySolver::cassowary());
-        $this->assertInstanceOf(CassowarySolver::class, CassowarySolver::new());
+        $this->assertInstanceOf(CassowarySolver::class, new CassowarySolver());
     }
 
-    // ── Deprecation notice ──────────────────────────────────────────────────
-
-    /**
-     * solve() must emit exactly one E_USER_DEPRECATED naming the replacement.
-     */
-    public function testSolveEmitsDeprecation(): void
+    public function testSolveEmitsNoDeprecation(): void
     {
-        $captured = [];
-        set_error_handler(static function (int $errno, string $errstr) use (&$captured): bool {
-            $captured[] = [$errno, $errstr];
-            return true;
-        }, E_USER_DEPRECATED);
+        // The owner ruling retired the shim; the env-var ROUTE deprecation
+        // lives in sugar-style's SolverFactory, not here.
+        $notices = [];
+        set_error_handler(
+            /** @return true */
+            static function (int $errno, string $message) use (&$notices): bool {
+                if ($errno === E_USER_DEPRECATED) {
+                    $notices[] = $message;
+                }
+                return true;
+            }
+        );
         try {
-            (CassowarySolver::new())->solve(
-                new Region(0, 0, 100, 24),
-                Direction::Horizontal,
-                [Constraint::length(50)]
-            );
+            $solver = new CassowarySolver();
+            $solver->solve(Region::fromSize(100, 24), Direction::Horizontal, [new Length(20)]);
+            $solver->solve(Region::fromSize(100, 24), Direction::Horizontal, [new Fill(1)]);
         } finally {
             restore_error_handler();
         }
-
-        $this->assertCount(1, $captured, 'solve() must emit exactly one deprecation');
-        $this->assertSame(E_USER_DEPRECATED, $captured[0][0]);
-        $this->assertStringContainsStringIgnoringCase('deprecated', $captured[0][1]);
-        $this->assertStringContainsString('GreedySolver', $captured[0][1]);
+        $this->assertSame([], $notices, 'the real simplex must never warn');
     }
 
     /**
-     * The deprecation must not be `@`-suppressed: under `@`, PHP masks
-     * error_reporting() for the duration of the call, so the default handler
-     * never shows the notice and a host handler that honours
-     * error_reporting() (the documented idiom) drops it too.
+     * @return array<string, array{0: Region, 1: Direction, 2: list<Constraint>, 3: list<int>}>
      */
-    public function testDeprecationIsNotSilencedByTheErrorControlOperator(): void
-    {
-        $reportable = [];
-        $previousLevel = error_reporting(E_ALL);
-        set_error_handler(static function (int $errno) use (&$reportable): bool {
-            $reportable[] = (error_reporting() & $errno) !== 0;
-            return true;
-        }, E_USER_DEPRECATED);
-        try {
-            (CassowarySolver::new())->solve(
-                new Region(0, 0, 100, 24),
-                Direction::Horizontal,
-                [Constraint::length(50)]
-            );
-        } finally {
-            restore_error_handler();
-            error_reporting($previousLevel);
-        }
-
-        $this->assertSame([true], $reportable);
-    }
-
-    // ── Delegation is bit-equivalent to GreedySolver ────────────────────────
-
-    /**
-     * For every constraint mix, CassowarySolver::solve() must return exactly
-     * what GreedySolver::solve() returns — the delegation is total.
-     *
-     * @dataProvider delegationProvider
-     * @param list<Constraint> $constraints
-     */
-    public function testSolveDelegatesToGreedyBitEquivalent(
-        Region $region,
-        Direction $dir,
-        array $constraints,
-    ): void {
-        $actual = $this->cassowarySolve($region, $dir, $constraints);
-        $expected = (GreedySolver::new())->solve($region, $dir, $constraints);
-
-        $this->assertEquals($expected, $actual);
-    }
-
-    /** @return array<string, array{Region, Direction, list<Constraint>}> */
-    public static function delegationProvider(): array
+    public static function tilingProvider(): array
     {
         return [
-            'empty' => [new Region(0, 0, 100, 24), Direction::Horizontal, []],
-            'pure length h' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::length(20), Constraint::length(30), Constraint::length(25)],
-            ],
-            'length + fill h' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::length(20), Constraint::fill(1)],
-            ],
-            'three fills h' => [
-                new Region(0, 0, 90, 24), Direction::Horizontal,
-                [Constraint::fill(), Constraint::fill(), Constraint::fill()],
-            ],
-            'percentage h' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::percentage(30), Constraint::percentage(70)],
-            ],
-            // Previously the simplex Ratio path returned 0; delegation fixes it.
-            'ratio h (fixes ratio bug)' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::ratio(1, 2), Constraint::ratio(1, 2)],
-            ],
-            'min h' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::min(20), Constraint::min(30)],
-            ],
-            'max h' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::length(20), Constraint::max(30)],
-            ],
-            'mixed length/min/fill h' => [
-                new Region(0, 0, 100, 24), Direction::Horizontal,
-                [Constraint::length(20), Constraint::min(10), Constraint::fill(1)],
-            ],
-            'pure length v' => [
-                new Region(0, 0, 80, 30), Direction::Vertical,
-                [Constraint::length(3), Constraint::length(10), Constraint::length(1)],
-            ],
-            'length + fill v' => [
-                new Region(0, 0, 80, 50), Direction::Vertical,
-                [Constraint::length(10), Constraint::fill(1)],
-            ],
-            'non-zero origin h' => [
-                new Region(5, 7, 100, 24), Direction::Horizontal,
-                [Constraint::length(20), Constraint::min(10), Constraint::fill(1)],
-            ],
+            'empty constraints' => [Region::fromSize(100, 24), Direction::Horizontal, [], []],
+            'pure lengths horizontal' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Length(20), new Length(30), new Length(25)], [20, 30, 25]],
+            'length + fill' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Length(20), new Fill(1)], [20, 80]],
+            'three equal fills' => [Region::fromSize(90, 24), Direction::Horizontal,
+                [new Fill(1), new Fill(1), new Fill(1)], [30, 30, 30]],
+            'weighted fills split by largest remainder' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Fill(2), new Fill(1)], [67, 33]],
+            'percentage pair' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Percentage(30), new Percentage(70)], [30, 70]],
+            'ratio halves' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Ratio(1, 2), new Ratio(1, 2)], [50, 50]],
+            'ratio third with fill absorbs remainder' => [Region::fromSize(30, 24), Direction::Horizontal,
+                [new Ratio(1, 3), new Fill(1)], [10, 20]],
+            'length under max cap' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Length(20), new Max(30)], [20, 30]],
+            'length min fill' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Length(20), new Min(10), new Fill(1)], [20, 10, 70]],
+            'min floors with fill absorbs remainder' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Min(10), new Min(20), new Fill(1)], [10, 20, 70]],
+            'min floor grows to cap' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Min(30), new Max(40)], [60, 40]],
+            'percentage with min no fill tiles the row' => [Region::fromSize(100, 24), Direction::Horizontal,
+                [new Percentage(30), new Min(10)], [30, 70]],
+            'thirds with fill remainder' => [Region::fromSize(100, 5), Direction::Horizontal,
+                [new Ratio(1, 3), new Ratio(1, 3), new Ratio(1, 3), new Fill(1)], [33, 33, 33, 1]],
+            'thirds odd width' => [Region::fromSize(101, 5), Direction::Horizontal,
+                [new Ratio(1, 3), new Ratio(1, 3), new Ratio(1, 3), new Fill(1)], [33, 33, 33, 2]],
+            'pure lengths vertical' => [Region::fromSize(80, 30), Direction::Vertical,
+                [new Length(3), new Length(10), new Length(1)], [3, 10, 1]],
+            'length fill vertical' => [Region::fromSize(80, 50), Direction::Vertical,
+                [new Length(10), new Fill(1)], [10, 40]],
         ];
     }
 
     /**
-     * Ratio through the deprecated shim now distributes correctly (delegation
-     * fix), instead of the old simplex's 0. Pins the concrete widths.
+     * @param list<Constraint> $constraints
+     * @param list<int> $expected
      */
-    public function testRatioDelegationDistributesCorrectly(): void
+    #[DataProvider('tilingProvider')]
+    public function testSolveTilesAsDocumented(Region $region, Direction $dir, array $constraints, array $expected): void
     {
-        $rects = $this->cassowarySolve(
-            new Region(0, 0, 100, 24),
-            Direction::Horizontal,
-            [Constraint::ratio(1, 2), Constraint::ratio(1, 2)]
-        );
-
-        $this->assertCount(2, $rects);
-        $this->assertSame(50, $rects[0]->width);
-        $this->assertSame(50, $rects[1]->width);
+        $solver = CassowarySolver::new();
+        $regions = $solver->solve($region, $dir, $constraints);
+        $axis = $dir === Direction::Horizontal ? 'width' : 'height';
+        $this->assertCount(count($expected), $regions);
+        foreach ($regions as $index => $r) {
+            $this->assertSame($expected[$index], $r->{$axis}, "index {$index}");
+        }
     }
 
-    /**
-     * Empty constraint list still delegates cleanly to an empty result.
-     */
-    public function testEmptyConstraintsDelegate(): void
+    public function testMaxOnlyShortfallStaysUntiled(): void
     {
-        $this->assertSame(
-            [],
-            $this->cassowarySolve(new Region(0, 0, 100, 24), Direction::Horizontal, [])
+        // Documented interface exception 5: [Max(40), Max(40)] in 100 tiles
+        // 40/40 and leaves 20 cells untiled.
+        $regions = CassowarySolver::new()->solve(
+            Region::fromSize(100, 24),
+            Direction::Horizontal,
+            [new Max(40), new Max(40)]
         );
+        $this->assertSame([40, 40], array_map(static fn (Region $r): int => $r->width, $regions));
+    }
+
+    public function testUnderconstrainedLeavesTrailingGap(): void
+    {
+        // Documented interface exception 1: pure Length underfills — nothing
+        // may inflate the fixed row to absorb the surplus.
+        $regions = CassowarySolver::new()->solve(
+            Region::fromSize(100, 24),
+            Direction::Horizontal,
+            [new Length(10)]
+        );
+        $this->assertCount(1, $regions);
+        $this->assertSame(10, $regions[0]->width);
+    }
+
+    public function testMaxReclaimHandbackIsNotMirrored(): void
+    {
+        // Recorded divergence: GreedySolver's ladder step 6 lets a Length
+        // inflate when the set carries a Max and no Min/Fill ([length(10),
+        // max(5)]@100 -> [95, 5]). The simplex keeps Length at its preference
+        // and leaves the surplus untiled ([10, 5]) — the row is never
+        // overfilled either way; select GreedySolver when handback matters.
+        $regions = CassowarySolver::new()->solve(
+            Region::fromSize(100, 24),
+            Direction::Horizontal,
+            [new Length(10), new Max(5)]
+        );
+        $this->assertSame([10, 5], array_map(static fn (Region $r): int => $r->width, $regions));
+    }
+
+    public function testDegenerateMinOnlyGrowthSettlesAtASimplexVertex(): void
+    {
+        // Recorded divergence: GreedySolver splits the 50 surplus cells
+        // proportionally (40/60); the simplex sees every split as the same
+        // epsilon growth cost and settles at a Bland vertex instead. The
+        // width-sum invariant still holds (70+30 == 100).
+        $regions = CassowarySolver::new()->solve(
+            Region::fromSize(100, 24),
+            Direction::Horizontal,
+            [new Min(20), new Min(30)]
+        );
+        $widths = array_map(static fn (Region $r): int => $r->width, $regions);
+        $this->assertSame([70, 30], $widths);
+        $this->assertSame(100, array_sum($widths));
+    }
+
+    public function testDeterministicAcrossRuns(): void
+    {
+        $solver = CassowarySolver::new();
+        $constraints = [new Min(20), new Min(30), new Max(40), new Fill(2), new Percentage(10)];
+        $first = $solver->solve(Region::fromSize(100, 24), Direction::Horizontal, $constraints);
+        $second = $solver->solve(Region::fromSize(100, 24), Direction::Horizontal, $constraints);
+        $this->assertEquals($first, $second);
+    }
+
+    public function testCompositionPreservesOriginAndCumulativeOffset(): void
+    {
+        $regions = CassowarySolver::new()->solve(
+            new Region(5, 7, 100, 24),
+            Direction::Horizontal,
+            [new Length(20), new Min(10), new Fill(1)]
+        );
+        $this->assertEquals(
+            [new Region(5, 7, 20, 24), new Region(25, 7, 10, 24), new Region(35, 7, 70, 24)],
+            $regions
+        );
+    }
+
+    public function testVerticalCompositionPreservesOriginAndCumulativeOffset(): void
+    {
+        $regions = CassowarySolver::new()->solve(
+            new Region(3, 4, 80, 50),
+            Direction::Vertical,
+            [new Length(10), new Fill(1)]
+        );
+        $this->assertEquals(
+            [new Region(3, 4, 80, 10), new Region(3, 14, 80, 40)],
+            $regions
+        );
+    }
+
+    public function testZeroWeightFillsCollapse(): void
+    {
+        // Documented interface exception 3: zero-total-elastic leaves slack
+        // untiled (no positive-weight absorber exists).
+        $regions = CassowarySolver::new()->solve(
+            Region::fromSize(100, 24),
+            Direction::Horizontal,
+            [new Fill(0), new Fill(0)]
+        );
+        $this->assertSame([0, 0], array_map(static fn (Region $r): int => $r->width, $regions));
+    }
+
+    public function testRejectsKeyedArray(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Constraints must be a list');
+        CassowarySolver::new()->solve(Region::fromSize(100, 24), Direction::Horizontal, ['a' => new Length(10)]);
+    }
+
+    public function testRejectsUnsupportedConstraintType(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported constraint type at index 0');
+        /** @phpstan-ignore-next-line intentional wrong type for the guard */
+        CassowarySolver::new()->solve(Region::fromSize(100, 24), Direction::Horizontal, [new stdClass()]);
+    }
+
+    public function testPivotCapGuardIsDefined(): void
+    {
+        $reflection = new \ReflectionClass(CassowarySolver::class);
+        $this->assertTrue($reflection->hasConstant('PIVOT_CAP_FACTOR'));
+        $this->assertGreaterThan(0, (int) $reflection->getConstant('PIVOT_CAP_FACTOR'));
+    }
+
+    public function testOverconstrainedRowneverOverfills(): void
+    {
+        // Hard invariant across widths: the row never returns more cells than
+        // it has. Over-constrained widths tile fully by truncating the
+        // cheapest deviation set; widths beyond the combined preference total
+        // stay under-constrained (documented gap exception 1 — fixed rows
+        // never inflate to absorb surplus).
+        $solver = CassowarySolver::new();
+        foreach ([10, 11, 50, 99, 100, 120, 121, 137] as $width) {
+            $regions = $solver->solve(
+                Region::fromSize($width, 5),
+                Direction::Horizontal,
+                [new Length(60), new Length(60)]
+            );
+            $sum = array_sum(array_map(static fn (Region $r): int => $r->width, $regions));
+            $this->assertLessThanOrEqual($width, $sum, "width {$width}");
+            $this->assertSame(min($width, 120), $sum, "width {$width}");
+            foreach ($regions as $r) {
+                $this->assertLessThanOrEqual(60, $r->width, "width {$width} caps fixed rows at preference");
+            }
+        }
     }
 }
