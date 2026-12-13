@@ -46,6 +46,10 @@ final class InMemoryBackend implements Backend
      * @var array<string,int>
      */
     private array $histogramSeen = [];
+    /** Per-series reservoir of retained summary samples (mirrors $histograms). */
+    private array $summaries = [];
+    /** Total observations seen per summary key (not just the stored sample). */
+    private array $summarySeen = [];
     /** @var array<string,float> */
     private array $upDownCounters = [];
     /** @var array<string,float> */
@@ -123,6 +127,8 @@ final class InMemoryBackend implements Backend
             $this->gauges[$key],
             $this->histograms[$key],
             $this->histogramSeen[$key],
+            $this->summaries[$key],
+            $this->summarySeen[$key],
             $this->upDownCounters[$key],
             $this->asyncCounters[$key],
             $this->asyncGauges[$key],
@@ -146,14 +152,34 @@ final class InMemoryBackend implements Backend
 
     public function histogram(string $name, float $value, array $tags = []): void
     {
+        $this->reservoirObserve($this->histograms, $this->histogramSeen, $name, $value, $tags);
+    }
+
+    /**
+     * Summary observations share the histogram's Algorithm R reservoir: the
+     * storage shape (bounded sample list + total-observed counter) is exactly
+     * what a client-side quantile needs, and carrying a near-identical second
+     * body would be the twin-copy this house folds away.
+     */
+    public function summary(string $name, float $value, array $tags = []): void
+    {
+        $this->reservoirObserve($this->summaries, $this->summarySeen, $name, $value, $tags);
+    }
+
+    /**
+     * @param array<string,list<float>> $store
+     * @param array<string,int>         $seenMap
+     */
+    private function reservoirObserve(array &$store, array &$seenMap, string $name, float $value, array $tags): void
+    {
         $key = $this->key($name, $tags);
         $this->retainSeries($key);
-        $seen = ($this->histogramSeen[$key] ?? 0) + 1;
-        $this->histogramSeen[$key] = $seen;
+        $seen = ($seenMap[$key] ?? 0) + 1;
+        $seenMap[$key] = $seen;
 
         if ($seen <= $this->maxSamplesPerKey) {
             // Reservoir not yet full: keep every sample in arrival order.
-            $this->histograms[$key][] = $value;
+            $store[$key][] = $value;
             return;
         }
 
@@ -169,7 +195,7 @@ final class InMemoryBackend implements Backend
         // testPostCapReservoirDrawStaysInBoundsAndKeepsReplacing.
         $j = mt_rand(0, $seen - 1);
         if ($j < $this->maxSamplesPerKey) {
-            $this->histograms[$key][$j] = $value;
+            $store[$key][$j] = $value;
         }
     }
 
@@ -212,6 +238,8 @@ final class InMemoryBackend implements Backend
     public function gauges(): array { return $this->gauges; }
     /** @return array<string,list<float>> */
     public function histograms(): array { return $this->histograms; }
+    public function summaries(): array { return $this->summaries; }
+    public function summarySeen(): array { return $this->summarySeen; }
     /** @return array<string,float> */
     public function upDownCounters(): array { return $this->upDownCounters; }
     /** @return array<string,float> */
@@ -245,6 +273,7 @@ final class InMemoryBackend implements Backend
             'counter' => $this->counters,
             'gauge' => $this->gauges,
             'histogram' => $this->histograms,
+            'summary' => $this->summaries,
             'upDownCounter' => $this->upDownCounters,
             'asyncCounter' => $this->asyncCounters,
             'asyncGauge' => $this->asyncGauges,
@@ -255,7 +284,7 @@ final class InMemoryBackend implements Backend
                     'name' => $name,
                     'kind' => $kind,
                     'tags' => $tags,
-                    'value' => $kind === 'histogram'
+                    'value' => $kind === 'histogram' || $kind === 'summary'
                         ? array_sum($sample)
                         : (float) $sample,
                 ];
@@ -409,6 +438,8 @@ final class InMemoryBackend implements Backend
         $this->gauges = [];
         $this->histograms = [];
         $this->histogramSeen = [];
+        $this->summaries = [];
+        $this->summarySeen = [];
         $this->upDownCounters = [];
         $this->asyncCounters = [];
         $this->asyncGauges = [];

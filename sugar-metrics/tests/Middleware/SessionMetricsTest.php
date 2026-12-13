@@ -228,6 +228,7 @@ final class SessionMetricsTest extends TestCase
             }
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -260,6 +261,7 @@ final class SessionMetricsTest extends TestCase
             {
                 throw new \RuntimeException('histogram fails');
             }
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -277,6 +279,7 @@ final class SessionMetricsTest extends TestCase
             }
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -307,6 +310,7 @@ final class SessionMetricsTest extends TestCase
             }
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}

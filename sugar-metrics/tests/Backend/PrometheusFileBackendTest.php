@@ -740,8 +740,12 @@ final class PrometheusFileBackendTest extends TestCase
         $body = implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
 
         self::assertStringContainsString('$splits = [];', $body, 'the split map must be render-scoped, never a property memo');
-        self::assertSame(6, substr_count($body, '($splits[$key] ??= self::splitKey($key))[0]'), 'all six guard loops must read through the shared split map');
-        self::assertSame(6, substr_count($body, '[$name, $labels] = $splits[$key] ?? self::splitKey($key);'), 'all six emit loops must reuse the split computed by the guard pass');
+        // BO #26 (2026-12-13): the summary kind joins the guard pass with
+        // three split-map loops (familyKindNames histograms, familyKindNames
+        // summaries, summaries-vs-clash) and the emit pass with one — the
+        // tripwire counts flip WITH the loops, never apart from them.
+        self::assertSame(9, substr_count($body, '($splits[$key] ??= self::splitKey($key))[0]'), 'all nine guard loops must read through the shared split map');
+        self::assertSame(7, substr_count($body, '[$name, $labels] = $splits[$key] ?? self::splitKey($key);'), 'all seven emit loops must reuse the split computed by the guard pass');
         self::assertStringNotContainsString('self::splitKey($key)[0]', $body, 'the per-pass double split this finding removed must not return');
     }
 

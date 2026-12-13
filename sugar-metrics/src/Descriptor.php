@@ -23,7 +23,8 @@ final class Descriptor
      * @param non-empty-string                           $name      Fully-qualified metric name.
      * @param non-empty-string                           $help      Human-readable description.
      * @param 'counter'|'gauge'|'histogram'|'summary'   $type      Prometheus metric type.
-     *                                                                      "summary" emits a TYPE header only (quantiles / exemplars unsupported).
+     *                                                                      "summary" renders quantile / _sum / _count lines via
+     *                                                                      PrometheusFileBackend::summary() (exemplars unsupported).
      * @param list<non-empty-string>                     $labelKeys Ordered list of label names for this metric.
      */
     /**

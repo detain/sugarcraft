@@ -42,6 +42,7 @@ final class MultiBackend implements Backend
     private const OP_COUNTER = 'counter';
     private const OP_GAUGE = 'gauge';
     private const OP_HISTOGRAM = 'histogram';
+    private const OP_SUMMARY = 'summary';
     private const OP_UP_DOWN_COUNTER = 'upDownCounter';
     private const OP_ASYNC_COUNTER = 'asyncCounter';
     private const OP_ASYNC_GAUGE = 'asyncGauge';
@@ -105,6 +106,11 @@ final class MultiBackend implements Backend
     public function histogram(string $name, float $value, array $tags = []): void
     {
         $this->fanout(self::OP_HISTOGRAM, [$name, $value, $tags]);
+    }
+
+    public function summary(string $name, float $value, array $tags = []): void
+    {
+        $this->fanout(self::OP_SUMMARY, [$name, $value, $tags]);
     }
 
     public function upDownCounter(string $name, float $amount, array $tags = []): void
@@ -191,6 +197,7 @@ final class MultiBackend implements Backend
             self::OP_COUNTER => $b->counter($args[0], $args[1], $args[2]),
             self::OP_GAUGE => $b->gauge($args[0], $args[1], $args[2]),
             self::OP_HISTOGRAM => $b->histogram($args[0], $args[1], $args[2]),
+            self::OP_SUMMARY => $b->summary($args[0], $args[1], $args[2]),
             self::OP_UP_DOWN_COUNTER => $b->upDownCounter($args[0], $args[1], $args[2]),
             self::OP_ASYNC_COUNTER => $b->asyncCounter($args[0], $args[1], $args[2]),
             self::OP_ASYNC_GAUGE => $b->asyncGauge($args[0], $args[1], $args[2]),

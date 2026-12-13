@@ -54,6 +54,18 @@ interface Backend
     public function histogram(string $name, float $value, array $tags = []): void;
 
     /**
+     * Record a single sample for a summary (client-side quantile family).
+     *
+     * Unlike a histogram the backend keeps the raw observations (bounded by
+     * an internal reservoir where the dialect renders quantiles), so the
+     * caller never supplies bucket boundaries. Backends whose wire has no
+     * summary shape transport the sample under their closest verb.
+     *
+     * @param array<string,string> $tags
+     */
+    public function summary(string $name, float $value, array $tags = []): void;
+
+    /**
      * Add a positive or negative increment to a synchronous up-down counter.
      *
      * @param array<string,string> $tags

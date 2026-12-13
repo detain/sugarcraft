@@ -242,6 +242,22 @@ final class Registry
     }
 
     /**
+     * Record one summary observation (client-side quantile family).
+     * There is deliberately no negative guard here the histogram has:
+     * a summary's sum and quantiles stay meaningful for signed samples
+     * (temperature offsets, latency deltas against a baseline), so the
+     * histogram's below-every-bucket argument does not apply.
+     *
+     * @param array<string,string> $tags
+     */
+    public function summary(string $name, float $value, array $tags = []): void
+    {
+        $merged = $this->mergeTags($tags);
+        $this->backend->summary($name, $value, $merged);
+        $this->trackCardinality($name, $merged, $tags === []);
+    }
+
+    /**
      * @param array<string,string> $tags
      */
     private function refuseNegative(string $name, float $value, string $kind): void
@@ -321,6 +337,16 @@ final class Registry
     public function newHistogram(string $name, string $help = '', array $tags = []): Instrument\Histogram
     {
         return new Instrument\Histogram($this, $name, $help, $tags);
+    }
+
+    /**
+     * Factory: create a new Summary instrument for repeated observe() calls.
+     *
+     * @param array<string,string> $tags Static tags applied on every observe() call.
+     */
+    public function newSummary(string $name, string $help = '', array $tags = []): Instrument\Summary
+    {
+        return new Instrument\Summary($this, $name, $help, $tags);
     }
 
     /**

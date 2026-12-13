@@ -147,6 +147,10 @@ final class StatsdBackend implements Backend
     public function counter(string $name, float $value, array $tags = []): void       { $this->send($name, $value, 'c', $tags); }
     public function gauge(string $name, float $value, array $tags = []): void         { $this->send($name, $value, 'g', $tags); }
     public function histogram(string $name, float $value, array $tags = []): void       { $this->send($name, $value, 'h', $tags); }
+    // StatsD has no summary token; a summary observation is just another sample,
+    // so it rides the histogram verb ('h'). DogStatsD's vendor-specific '|d' is
+    // deliberately not used: plain 'h' is understood by every targeted collector.
+    public function summary(string $name, float $value, array $tags = []): void         { $this->send($name, $value, 'h', $tags); }
     public function upDownCounter(string $name, float $amount, array $tags = []): void
     {
         // StatsD up/down counters require signed-delta gauge format: name:+1|g / name:-1|g

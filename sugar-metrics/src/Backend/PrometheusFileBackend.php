@@ -38,10 +38,13 @@ use SugarCraft\Metrics\Util;
  * to know whether flush succeeded, call it explicitly and catch
  * the RuntimeException.
  *
- * **summary descriptors**: the "summary" TYPE is accepted and emits
- * a `# HELP` / `# TYPE` header, but quantile lines and exemplars
- * are not rendered (no `observe()` path exists for summary in this
- * library). This is consistent with the OpenTelemetry API shape.
+ * **summaries**: {@see summary()} records client-side samples and the
+ * exposition renders `name{quantile="…"}` lines plus `name_sum` /
+ * `name_count` from a bounded reservoir (Algorithm R over
+ * {@see self::SUMMARY_MAX_SAMPLES} samples — quantiles are
+ * approximations; a histogram gives exact bucket edges). Exemplars
+ * remain unsupported; a `summary` Descriptor without samples still
+ * emits only its `# HELP` / `# TYPE` header.
  *
  * Collision guards: distinct raw inputs that sanitize to the same name
  * or the same label set are refused loudly, never merged — a silent
@@ -85,6 +88,12 @@ final class PrometheusFileBackend implements Backend
     /** Classic Prometheus histogram bucket boundaries. */
     public const DEFAULT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0];
 
+    /** Quantile labels every rendered summary series carries (classic Prometheus trio). */
+    public const DEFAULT_QUANTILES = [0.5, 0.9, 0.99];
+
+    /** Per-series cap on raw samples kept for summary quantile estimation (reservoir size). */
+    public const SUMMARY_MAX_SAMPLES = 1024;
+
     /** NUL byte separator between metric name and label block. Chosen because it cannot appear in sanitized Prometheus metric names. */
     private const KEY_SEPARATOR = "\0";
 
@@ -111,6 +120,8 @@ final class PrometheusFileBackend implements Backend
     private array $gauges = [];
     /** @var array<string,array{count:int,sum:float,buckets:array<string,int>}> */
     private array $histograms = [];
+    /** @var array<string,array{count:int,sum:float,samples:list<float>}> */
+    private array $summaries = [];
     /** @var array<string,float> */
     private array $upDownCounters = [];
     /** @var array<string,float> */
@@ -127,6 +138,8 @@ final class PrometheusFileBackend implements Backend
     private array $dirtyGauges = [];
     /** @var array<string,bool> Dirty flags per histogram key. */
     private array $dirtyHistograms = [];
+    /** @var array<string,bool> Dirty flags per summary key. */
+    private array $dirtySummaries = [];
     /** @var array<string,bool> Dirty flags per up-down-counter key. */
     private array $dirtyUpDownCounters = [];
     /** @var array<string,bool> Dirty flags per async-counter key. */
@@ -286,6 +299,77 @@ final class PrometheusFileBackend implements Backend
         $h['buckets']['+Inf']++;
         $this->histograms[$key] = $h;
         $this->dirtyHistograms[$key] = true;
+    }
+
+    public function summary(string $name, float $value, array $tags = []): void
+    {
+        // The quantile lines carry a reserved `quantile` label; a caller tag
+        // that sanitizes to it would forge a duplicate inside one braces block
+        // (some parsers take the LAST occurrence), so refuse at the gate — the
+        // same posture as histogram()'s reserved-`le` door (sugar-metrics-054).
+        foreach ($tags as $k => $_) {
+            if (($this->labelTokens[(string) $k] ??= self::sanitizeKey((string) $k)) === 'quantile') {
+                throw new \RuntimeException(Lang::t('prom.summary_reserved_label', ['name' => Util::displaySafe($name)]));
+            }
+        }
+        $key = $this->key($name, $tags);
+        $this->refuseKindSwitch($key, 'summary', $this->summaries);
+        if (!isset($this->summaries[$key])) {
+            $this->ensureSpace($this->summaries, $this->dirtySummaries, $key);
+        }
+        $s = $this->summaries[$key] ?? ['count' => 0, 'sum' => 0.0, 'samples' => []];
+        $s['count']++;
+        $s['sum'] += $value;
+        // Memory stays bounded per series: count and sum stay exact, raw
+        // samples ride an Algorithm R reservoir capped at
+        // SUMMARY_MAX_SAMPLES — each observation past the cap replaces a
+        // uniform-random slot with probability cap/count, so the reservoir is
+        // a uniform random subsample of the stream and rendered quantiles are
+        // approximations (exact tails are what histograms are for).
+        // mt_rand rather than random_int: no engine rebinding per observation
+        // (same rationale as InMemoryBackend's reservoir).
+        if ($s['count'] <= self::SUMMARY_MAX_SAMPLES) {
+            $s['samples'][] = $value;
+        } else {
+            $j = mt_rand(0, $s['count'] - 1);
+            if ($j < self::SUMMARY_MAX_SAMPLES) {
+                $s['samples'][$j] = $value;
+            }
+        }
+        $this->summaries[$key] = $s;
+        $this->dirtySummaries[$key] = true;
+    }
+
+    /**
+     * Nearest-rank quantiles over a copy of a reservoir.
+     *
+     * Returns VALUES POSITIONALLY aligned with {@see self::DEFAULT_QUANTILES}
+     * — float keys would silently truncate to int 0, so nothing here is ever
+     * indexed by the quantile itself. Sorting is explicit: the answer never
+     * depends on arrival order, which keeps pins deterministic under the
+     * reservoir's random replacement.
+     *
+     * @param list<float> $samples
+     * @return list<float>
+     */
+    private static function quantilesFrom(array $samples): array
+    {
+        sort($samples);
+        $n = count($samples);
+        $out = [];
+        foreach (self::DEFAULT_QUANTILES as $q) {
+            $rank = (int) ceil($q * $n);
+            $out[] = $samples[max(1, min($n, $rank)) - 1];
+        }
+        return $out;
+    }
+
+    /**
+     * Locale-independent wire label for a quantile (0.5 => "0.5", 0.99 => "0.99").
+     */
+    private static function quantileLabel(float $q): string
+    {
+        return rtrim(rtrim(number_format($q, 2, '.', ''), '0'), '.');
     }
 
     /** Returns a fresh zeroed bucket array for use in new histogram series. */
@@ -487,12 +571,42 @@ final class PrometheusFileBackend implements Backend
         foreach ($this->gauges as $key => $_) {
             $nonHistogramKindNames[($splits[$key] ??= self::splitKey($key))[0]] = 'gauge';
         }
+        // Histograms and summaries both declare a family under its BASE name
+        // while emitting only derived lines, so neither enters
+        // $nonHistogramKindNames; each is cross-checked against every other
+        // kind's family name (and against each other) below.
+        $familyKindNames = [];
+        foreach ($this->histograms as $key => $_) {
+            $familyKindNames[($splits[$key] ??= self::splitKey($key))[0]] = 'histogram';
+        }
+        foreach ($this->summaries as $key => $_) {
+            $familyKindNames[($splits[$key] ??= self::splitKey($key))[0]] = 'summary';
+        }
         foreach ($this->histograms as $key => $_) {
             $family = ($splits[$key] ??= self::splitKey($key))[0];
             if (isset($nonHistogramKindNames[$family])) {
                 throw new \RuntimeException(Lang::t('prom.two_kinds', [
-                    'name' => Util::displaySafe($family),
-                    'kind' => $nonHistogramKindNames[$family],
+                    'name'  => Util::displaySafe($family),
+                    'first' => 'histogram',
+                    'kind'  => $nonHistogramKindNames[$family],
+                ]));
+            }
+            if (($familyKindNames[$family] ?? null) === 'summary') {
+                throw new \RuntimeException(Lang::t('prom.two_kinds', [
+                    'name'  => Util::displaySafe($family),
+                    'first' => 'histogram',
+                    'kind'  => 'summary',
+                ]));
+            }
+        }
+        foreach ($this->summaries as $key => $_) {
+            $family = ($splits[$key] ??= self::splitKey($key))[0];
+            $clash = $nonHistogramKindNames[$family] ?? ($familyKindNames[$family] ?? null);
+            if ($clash !== null && $clash !== 'summary') {
+                throw new \RuntimeException(Lang::t('prom.two_kinds', [
+                    'name'  => Util::displaySafe($family),
+                    'first' => 'summary',
+                    'kind'  => $clash,
                 ]));
             }
         }
@@ -561,9 +675,9 @@ final class PrometheusFileBackend implements Backend
             // is about identities across the whole exposition, so cached
             // bytes still participate in the collision scan.
             foreach ($this->buckets as $b) {
-                $guard($name . '_bucket', self::buildBucketLabels($labels, (string) $b));
+                $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', (string) $b));
             }
-            $guard($name . '_bucket', self::buildBucketLabels($labels, '+Inf'));
+            $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', '+Inf'));
             $guard($name . '_count', $labels);
             $guard($name . '_sum', $labels);
             if (isset($this->dirtyHistograms[$key]) || !isset($this->renderCache[$key])) {
@@ -572,16 +686,41 @@ final class PrometheusFileBackend implements Backend
                 // in histogram() plus the duplicate-series guard above keep
                 // the derived family names from racing real metrics.
                 foreach ($this->buckets as $b) {
-                    $bucketLabels = self::buildBucketLabels($labels, (string) $b);
+                    $bucketLabels = self::buildLabelAppended($labels, 'le', (string) $b);
                     $block .= "{$name}_bucket" . $bucketLabels . ' ' . $h['buckets'][(string) $b] . "\n";
                 }
-                $infLabels = self::buildBucketLabels($labels, '+Inf');
+                $infLabels = self::buildLabelAppended($labels, 'le', '+Inf');
                 $block .= "{$name}_bucket" . $infLabels . ' ' . $h['buckets']['+Inf'] . "\n";
                 $block .= "{$name}_count{$labels} {$h['count']}\n";
                 $block .= "{$name}_sum{$labels} " . self::fmt($h['sum']) . "\n";
                 $this->renderCache[$key] = $block;
             }
             $body .= $this->headerFor($name, 'histogram') . $this->renderCache[$key];
+        }
+        foreach ($this->summaries as $key => $s) {
+            [$name, $labels] = $splits[$key] ?? self::splitKey($key);
+            // Quantile lines carry a derived identity through the same
+            // duplicate-series guard the histogram buckets use; the
+            // reserved-`quantile` refusal in summary() keeps caller tags
+            // from racing them, and the pre-scan above keeps the family
+            // name from racing any other kind.
+            foreach (self::DEFAULT_QUANTILES as $q) {
+                $guard($name, self::buildLabelAppended($labels, 'quantile', self::quantileLabel($q)));
+            }
+            $guard($name . '_count', $labels);
+            $guard($name . '_sum', $labels);
+            if (isset($this->dirtySummaries[$key]) || !isset($this->renderCache[$key])) {
+                $block = '';
+                $quantiles = self::quantilesFrom($s['samples']);
+                foreach (self::DEFAULT_QUANTILES as $i => $q) {
+                    $quantileLabels = self::buildLabelAppended($labels, 'quantile', self::quantileLabel($q));
+                    $block .= $name . $quantileLabels . ' ' . self::fmt($quantiles[$i]) . "\n";
+                }
+                $block .= "{$name}_count{$labels} {$s['count']}\n";
+                $block .= "{$name}_sum{$labels} " . self::fmt($s['sum']) . "\n";
+                $this->renderCache[$key] = $block;
+            }
+            $body .= $this->headerFor($name, 'summary') . $this->renderCache[$key];
         }
 
         // --- Un-sampled descriptors: declare families the file does not
@@ -615,6 +754,7 @@ final class PrometheusFileBackend implements Backend
             && $this->dirtyCounters === []
             && $this->dirtyGauges === []
             && $this->dirtyHistograms === []
+            && $this->dirtySummaries === []
             && $this->dirtyUpDownCounters === []
             && $this->dirtyAsyncCounters === []
             && $this->dirtyAsyncGauges === []) {
@@ -711,6 +851,7 @@ final class PrometheusFileBackend implements Backend
         $this->dirtyCounters = [];
         $this->dirtyGauges = [];
         $this->dirtyHistograms = [];
+        $this->dirtySummaries = [];
         $this->dirtyUpDownCounters = [];
         $this->dirtyAsyncCounters = [];
         $this->dirtyAsyncGauges = [];
@@ -781,6 +922,7 @@ final class PrometheusFileBackend implements Backend
             $this->counters[$key], $this->dirtyCounters[$key],
             $this->gauges[$key], $this->dirtyGauges[$key],
             $this->histograms[$key], $this->dirtyHistograms[$key],
+            $this->summaries[$key], $this->dirtySummaries[$key],
             $this->upDownCounters[$key], $this->dirtyUpDownCounters[$key],
             $this->asyncCounters[$key], $this->dirtyAsyncCounters[$key],
             $this->asyncGauges[$key], $this->dirtyAsyncGauges[$key],
@@ -810,12 +952,14 @@ final class PrometheusFileBackend implements Backend
         $this->counters = [];
         $this->gauges = [];
         $this->histograms = [];
+        $this->summaries = [];
         $this->upDownCounters = [];
         $this->asyncCounters = [];
         $this->asyncGauges = [];
         $this->dirtyCounters = [];
         $this->dirtyGauges = [];
         $this->dirtyHistograms = [];
+        $this->dirtySummaries = [];
         $this->dirtyUpDownCounters = [];
         $this->dirtyAsyncCounters = [];
         $this->dirtyAsyncGauges = [];
@@ -863,6 +1007,7 @@ final class PrometheusFileBackend implements Backend
             'counter'         => $this->counters,
             'gauge'           => $this->gauges,
             'histogram'       => $this->histograms,
+            'summary'         => $this->summaries,
             'up/down counter' => $this->upDownCounters,
             'async counter'   => $this->asyncCounters,
             'async gauge'     => $this->asyncGauges,
@@ -1104,16 +1249,17 @@ final class PrometheusFileBackend implements Backend
      * boundary (1.0 → "1"), which matches the DEFAULT_BUCKETS goldens and
      * avoids ini-locale decimal separators (strval is locale-independent).
      *
-     * @param string $labels Empty string '' or a label block like '{foo="bar"}'
-     * @param string $le     The bucket upper bound, e.g. '1.0' or '+Inf'
+     * @param string $labels    Empty string '' or a label block like '{foo="bar"}'
+     * @param string $labelName The label to append, e.g. 'le' or 'quantile'
+     * @param string $value     The label value, e.g. '1.0', '+Inf' or '0.99'
      */
-    private static function buildBucketLabels(string $labels, string $le): string
+    private static function buildLabelAppended(string $labels, string $labelName, string $value): string
     {
         if ($labels === '') {
-            return '{le="' . $le . '"}';
+            return '{' . $labelName . '="' . $value . '"}';
         }
-        // Strip trailing '}' and append the le label.
-        return substr($labels, 0, -1) . ',le="' . $le . '"}';
+        // Strip trailing '}' and append the extra label.
+        return substr($labels, 0, -1) . ',' . $labelName . '="' . $value . '"}';
     }
 
     /**

@@ -19,6 +19,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $name, float $value, array $tags = []): void {}
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -33,6 +34,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $name, float $value, array $tags = []): void {}
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -86,6 +88,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $name, float $value, array $tags = []): void {}
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -123,6 +126,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('first child fails'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void {}
             public function histogram(string $_name, float $_value, array $_tags = []): void {}
+            public function summary(string $_name, float $_value, array $_tags = []): void {}
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void {}
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void {}
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void {}
@@ -150,6 +154,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $name, float $value, array $tags = []): void {}
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -163,6 +168,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $name, float $value, array $tags = []): void {}
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -189,6 +195,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $name, float $value, array $tags = []): void {}
             public function gauge(string $name, float $value, array $tags = []): void {}
             public function histogram(string $name, float $value, array $tags = []): void {}
+            public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
             public function asyncGauge(string $name, float $value, array $tags = []): void {}
@@ -261,6 +268,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function histogram(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
+            public function summary(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
@@ -295,6 +303,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('first'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('second'); }
             public function histogram(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('third'); }
+            public function summary(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('third'); }
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
@@ -319,6 +328,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function histogram(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
+            public function summary(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
@@ -349,6 +359,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function histogram(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
+            public function summary(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
@@ -378,6 +389,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function histogram(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
+            public function summary(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
@@ -407,6 +419,7 @@ final class MultiBackendTest extends TestCase
             public function counter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function gauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function histogram(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
+            public function summary(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function upDownCounter(string $_name, float $_amount, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncCounter(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
             public function asyncGauge(string $_name, float $_value, array $_tags = []): void { throw new \RuntimeException('always fails'); }
