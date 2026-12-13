@@ -8,7 +8,7 @@ use SugarCraft\SshServer\Context;
 use SugarCraft\SshServer\Session;
 
 /**
- * QUARANTINED EXAMPLE — demo wiring only, never for production use.
+ * MINIMAL WIRING EXAMPLE — demo dispatch only, not a SFTP server.
  *
  * Stub demonstrating {@see SubsystemHandler} wiring for the SFTP
  * subsystem.
@@ -16,10 +16,10 @@ use SugarCraft\SshServer\Session;
  * This is NOT a real SFTP implementation — it shows how a handler is
  * registered and invoked, and its {@see wasCalled()} accessor exists
  * purely so {@see \SugarCraft\SshServer\Tests\Middleware\SubsystemTest} can
- * observe dispatch. A production implementation would speak
- * the SFTP protocol over the session's stdin/stdout after this
- * handler is called; swapping one in means implementing
- * SubsystemHandler yourself, not extending this class.
+ * observe dispatch. The production SFTP handler is {@see Sftp}, which
+ * speaks the protocol over the session's stdin/stdout; for any other
+ * subsystem, implement SubsystemHandler yourself — this class is not
+ * a base class to extend.
  *
  * Wiring example:
  * ```php

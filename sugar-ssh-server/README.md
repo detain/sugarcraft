@@ -359,7 +359,7 @@ named above import one level deeper
 (`use SugarCraft\SshServer\Middleware\Auth\PasswordAuth;`).
 That holds wherever this README names them bare. The `Subsystem` section
 below already spells its sub-namespace explicitly
-(`Middleware\Subsystem\SftpStub`); this note closes the gap for the Auth
+(`Middleware\Subsystem\Sftp`); this note closes the gap for the Auth
 suite once, rather than parenthetically at every appearance.
 
 | Middleware           | Transport       | Purpose                                                                                              |
@@ -945,9 +945,10 @@ enforcement survives transitively) and `ext-pcntl` (which the default
 transport needs to fork and reap the session child), and lists no
 `ext-ssh2` — an earlier revision
 suggested it for a "Ssh2 client middleware (forwarding, sftp helpers)" that
-was never built. There is no outbound client here, no port forwarding, and no
-SFTP server: `SftpStub` is a wiring example, quarantined only by its own docblock, and the
-subsystem middleware only routes a named subsystem to whatever handler you
+was never built. There is no outbound client here and no port forwarding.
+There is an SFTP server: `Middleware\Subsystem\Sftp` speaks protocol v3 over
+the session's stdin/stdout, and the subsystem middleware routes a named
+subsystem to whatever handler you
 register. [Subsystem middleware](#subsystem-middleware-inprocesstransport)
 records what that does and does not buy you.
 
@@ -1153,14 +1154,15 @@ are terminal by design.
 |-------|---------|
 | `Subsystem` | Middleware — parses `subsystem <name>`, dispatches to registered handler |
 | `SubsystemHandler` | Interface — implement `handle(Context, Session): void` for a named subsystem |
-| `SftpStub` | Example impl — stub demonstrating wiring; not a real SFTP server |
+| `Sftp` | Real SFTP protocol v3 subsystem handler — file operations over the session's stdin/stdout |
+| `SftpStub` | Example impl — minimal `SubsystemHandler` used to observe dispatch; `Sftp` is the production one |
 
 ```php
 use SugarCraft\SshServer\Middleware\Subsystem;
-use SugarCraft\SshServer\Middleware\Subsystem\SftpStub;
+use SugarCraft\SshServer\Middleware\Subsystem\Sftp;
 
 $subsystem = new Subsystem();
-$subsystem->register('sftp', new SftpStub());
+$subsystem->register('sftp', new Sftp());
 
 exit(Server::new()
     ->use(Logger::toFile('/var/log/wish.jsonl'))
@@ -1172,9 +1174,14 @@ exit(Server::new()
     ->serve());
 ```
 
-A production SFTP implementation would implement `SubsystemHandler` to speak
-the SFTP protocol over the session's stdin/stdout after `Subsystem`
-extracts the name and dispatches.
+`Sftp` is that protocol implementation: the draft-03 operation set
+(open/read/write/close, directories, stat family, rename, links,
+realpath) answered over the session's stdin/stdout, with the same
+privilege model as OpenSSH's `sftp-server` — registering the name hands
+the session user's filesystem to that user, which is what SFTP is for;
+not registering it keeps `subsystem sftp` falling through to `Spawn`.
+Any other named subsystem is yours to add: implement `SubsystemHandler`
+and `register()` the name.
 
 ## Status
 

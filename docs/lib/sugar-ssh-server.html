@@ -292,7 +292,8 @@ exit(Server::new()
 <tr><td>KeyboardInteractive</td><td>new(list&lt;array{prompt:string,echo?:bool}|string&gt;, ?callable $validate = null, string $name = '', string $instruction = '', $stdout = null, $stdin = null, $stderr = null)</td><td>A bare-string element is a challenge with <code>echo: true</code>; any other shape is refused with <code>InvalidArgumentException</code>. Prints each prompt (and the literal <code>echo</code> flag) to the supervisor's STDOUT and reads a line back from STDIN. That is the whole mechanism: it is <strong>not</strong> RFC 4256 — no SSH messages are involved, and under <code>HostSshdTransport</code> you get sshd's own keyboard-interactive instead. Echo is a label, not terminal state: input is not hidden (the exchange announces that once when any prompt asks for silence), each answer is capped at <code>MAX_RESPONSE_BYTES</code>, there is no built-in deadline, and without <code>$validate</code> any answer passes.</td></tr>
 <tr><td>Subsystem</td><td>new()</td><td>Terminal — parses <code>subsystem &lt;name&gt;</code> from <code>Session::command</code>, dispatches to registered SubsystemHandler; non-subsystem requests pass through to <code>$next</code></td></tr>
 <tr><td>SubsystemHandler</td><td>handle(Context, Session): void</td><td>Interface — implement to handle a named subsystem request</td></tr>
-<tr><td>SftpStub</td><td>new()</td><td>Example <code>SubsystemHandler</code> impl — stub demonstrating wiring; not a real SFTP server</td></tr>
+<tr><td>Sftp</td><td>new(?$stdin = null, ?$stdout = null, int $maxPacketBytes = self::MAX_PACKET_BYTES)</td><td>Real SFTP protocol v3 handler — speaks the draft-03 operation set over the session's stdin/stdout; register as the <code>sftp</code> subsystem</td></tr>
+<tr><td>SftpStub</td><td>new()</td><td>Example <code>SubsystemHandler</code> impl — minimal wiring demo; <code>Sftp</code> is the production handler</td></tr>
 <tr><td>RateLimit</td><td>new(string $statePath, int $burst = 5, float $ratePerSec = 0.5, $stderr = null, bool $failClosed = false, ?int $userBurst = null, ?float $userRatePerSec = null)</td><td>Per-IP token bucket (optionally a second per-username bucket). State publishes through an atomic rename behind an exclusive lock on a stable <code>&lt;state-path&gt;.lock</code> sidecar; idle refilled buckets are pruned on every publish. A state error <strong>fails open</strong> unless <code>failClosed: true</code>. <code>penalize()</code> exists but nothing calls it — wire it yourself after a failed login.</td></tr>
 <tr><td>Logger</td><td>new(string|resource|null) · <code>auto()</code> · <code>toFile()</code> · <code>toStream()</code> · <code>toStderr()</code> · <code>target()</code></td><td>One-line JSON session records. Sink resolution: <code>$SSH_SERVER_LOG</code> when set, else stderr — which under <code>ForceCommand</code> is the connecting client's channel, not journald. Files created here are <code>0600</code>; an existing file keeps its mode.</td></tr>
 <tr><td>Keepalive</td><td>new(int $intervalSeconds = 60)</td><td>When the pump loop idles past the interval, writes a NUL byte to the <em>child's</em> stdin through the PTY master. It is not an SSH-level keepalive: it is a no-op under <code>HostSshdTransport</code> (sshd's own <code>ClientAliveInterval</code> covers that path), and a raw-mode TUI never echoes it, so nothing reaches the wire. Use it to keep a NAT mapping warm in front of a line-oriented shell, not to detect a dead client.</td></tr>
@@ -702,8 +703,17 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h3 id="sugarcraft-sshserver-middleware-subsystem">SugarCraft\SshServer\Middleware\Subsystem</h3>
+<h4 id="api-sugarcraft-sshserver-middleware-subsystem-sftp"><code>Sftp</code> <small>final class</small></h4>
+<p>A real SFTP protocol version 3 subsystem handler.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(mixed $stdin = null, mixed $stdout = null, int $maxPacketBytes = self::MAX_PACKET_BYTES)</code></td><td></td></tr>
+<tr><td><code>handle(Context $ctx, Session $session): void</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-sshserver-middleware-subsystem-sftpstub"><code>SftpStub</code> <small>final class</small></h4>
-<p>QUARANTINED EXAMPLE — demo wiring only, never for production use.</p>
+<p>MINIMAL WIRING EXAMPLE — demo dispatch only, not a SFTP server.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
