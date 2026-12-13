@@ -103,7 +103,7 @@ final class PumpOptions
      * keeps its buffers — exactly like the stdin-EOF grace expiry, the
      * caller inspects the return contract (-1 = still-running) and decides.
      *
-     * E717. The bound exists for non-interactive consumers (supervisors,
+     * The bound exists for non-interactive consumers (supervisors,
      * harnesses, batch record/replay); an interactive PTY session has no
      * legitimate total deadline and must leave this null.
      *
@@ -177,7 +177,7 @@ final class PumpOptions
      * child that is still writing is drained to the end instead of being
      * left blocked on a full PTY. A child that never stops writing (`yes`)
      * then keeps the run going until it exits, EPIPE, or a caller bound
-     * (E717) fires.
+     * fires.
      *
      * False: the grace runs from the EOF and only stdin progress (a queued
      * remainder or the VEOF reaching the master) restarts it, so the run
@@ -354,7 +354,7 @@ final class PumpOptions
     }
 
     /**
-     * Attach (or detach) the optional pump-loop caller-bound (E717).
+     * Attach (or detach) the optional pump-loop caller-bound.
      * Returns a new {@see PumpOptions} — never mutates `$this`.
      *
      * @param int<1, max>|null $v microseconds from loop start; null = unbounded

@@ -178,7 +178,7 @@ final class MultiPump
      * exit code (null when there was no child or the child had not
      * captured an exit code at teardown).
      *
-     * ## Caller-bounding contract (E717)
+     * ## Caller-bounding contract
      *
      * Carries no internal deadline unless one is passed; callers MUST
      * bound. With both deadlines null the loop only finishes once every

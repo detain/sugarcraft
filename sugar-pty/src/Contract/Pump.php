@@ -29,7 +29,7 @@ interface Pump
      * supervisors can enforce kill-on-STDIN-EOF policy without the pump
      * holding them hostage.
      *
-     * CONTRACT (E717): a loop built on run() carries no internal
+     * CONTRACT: a loop built on run() carries no internal
      * deadline; callers MUST bound. Every condition above is
      * event-driven, so a live-but-silent child with an open, silent
      * STDIN spins forever — by design (an interactive PTY has no

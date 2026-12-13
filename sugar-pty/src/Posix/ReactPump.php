@@ -38,7 +38,7 @@ use SugarCraft\Pty\PtyException;
  * (stdin EOF grace elapsed, stdout EPIPE, or {@see stop()}) — the caller
  * must kill + wait(), same as the sync pump.
  *
- * Caller-bounding contract (E717): the pump carries no internal deadline;
+ * Caller-bounding contract: the pump carries no internal deadline;
  * callers MUST bound. start() itself never blocks — control stays with the
  * caller — but the returned promise settles only on an event: bind it with
  * {@see stop()} / promise cancellation (the caller-flag exit), or with the
@@ -204,7 +204,7 @@ final class ReactPump
     private bool $sawIo = false;
 
     /**
-     * Absolute wall-clock deadline for the E717 caller-bound, computed once
+     * Absolute wall-clock deadline for the caller-bound, computed once
      * in start() from {@see PumpOptions::$pumpDeadlineUs}. Null = unbounded
      * (the default, and the correct shape for an interactive session — the
      * pump carries no internal deadline; callers MUST bound).
@@ -659,7 +659,7 @@ final class ReactPump
             return;
         }
 
-        // E717 caller-bound: opt-in deadline checked once per poll tick
+        // Caller-bound: opt-in deadline checked once per poll tick
         // (cadence = selectTimeoutUs, so overshoot is at most one tick).
         // Expiry funnels through finish() — the same teardown every other
         // exit path uses, so the loop registrations can never leak — and

@@ -22,7 +22,7 @@ use SugarCraft\Pty\PumpOptions;
  * @see creack/pty.Pump
  * @see portable-pty.Pump
  *
- * ## Caller-bounding contract (E717)
+ * ## Caller-bounding contract
  *
  * A loop built on this pump carries no internal deadline; callers MUST
  * bound it. The exit conditions are all EVENT-driven — child exit, STDOUT
@@ -147,7 +147,7 @@ final class PosixPump implements PumpContract
      *
      * Carries no internal deadline unless `$exitDeadlineSec` is given;
      * callers MUST bound — see the class docblock "Caller-bounding contract
-     * (E717)". When {@see PumpOptions::$pumpDeadlineUs} is set it acts as a
+     * ". When {@see PumpOptions::$pumpDeadlineUs} is set it acts as a
      * fourth, caller-supplied exit condition checked once per loop
      * iteration; expiry never kills the child and never closes the master.
      *
@@ -282,7 +282,7 @@ final class PosixPump implements PumpContract
      *    only the stdin writes count. Not an exit condition at all when
      *    `$exitDeadlineAt` is set,
      *  - the optional caller-bound {@see PumpOptions::$pumpDeadlineUs}
-     *    has lapsed (E717 — off by default; the loop itself carries no
+     *    has lapsed (off by default; the loop itself carries no
      *    internal deadline and would otherwise spin while a silent child
      *    stays alive),
      *  - `$exitDeadlineAt` has lapsed with the child alive; reported by
@@ -312,7 +312,7 @@ final class PosixPump implements PumpContract
         // only stdin progress restarts it.
         $outputCounts = $opts->outputRestartsEofGrace;
 
-        // E717 caller-supplied bound: absolute wall-clock deadline computed
+        // Caller-supplied bound: absolute wall-clock deadline computed
         // once, checked at the top of every iteration. Overshoot is bounded
         // by one select tick (<= selectTimeoutUs). Expiry is an exit
         // condition, NOT a kill: flushMaster still runs so already-produced

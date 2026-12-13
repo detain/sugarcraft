@@ -173,7 +173,7 @@ trait ChildPollTrait
     /**
      * @see creack/pty.Cmd.Wait()
      *
-     * CONTRACT (E717): waitpid semantics — the poll loop below carries
+     * CONTRACT: waitpid semantics — the poll loop below carries
      * no internal deadline; callers MUST bound. It exits only when the
      * child is reaped, so a child that never exits pins the caller
      * forever, exactly like an unbounded pump loop. The bounded
