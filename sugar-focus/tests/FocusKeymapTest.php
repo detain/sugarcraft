@@ -1,0 +1,388 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Focus\Tests;
+
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Focus\FocusKeymap;
+use SugarCraft\Focus\FocusRing;
+
+use function json_decode;
+use function json_encode;
+
+final class FocusKeymapTest extends TestCase
+{
+    public function testNewMapIsEmpty(): void
+    {
+        $map = FocusKeymap::new();
+
+        self::assertTrue($map->isEmpty());
+        self::assertSame(0, $map->count());
+        self::assertSame([], $map->regions());
+        self::assertSame(0, $map->totalBindings());
+    }
+
+    public function testOfRegistersRegionsInOrder(): void
+    {
+        $map = FocusKeymap::of('editor', 'preview', 'log');
+
+        self::assertSame(['editor', 'preview', 'log'], $map->regions());
+        self::assertSame(3, $map->count());
+        self::assertFalse($map->isEmpty());
+        self::assertSame(0, $map->totalBindings());
+    }
+
+    public function testOfRefusesAnEmptyRegionList(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('FocusKeymap::of() requires at least one region; use new() for an empty map.');
+
+        FocusKeymap::of();
+    }
+
+    public function testOfRefusesRepeatedRegions(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A region can only be registered once.');
+
+        FocusKeymap::of('editor', 'editor');
+    }
+
+    public function testAddRegionSeedsEmptyTablesAndKeepsOrder(): void
+    {
+        $map = FocusKeymap::new()
+            ->addRegion('editor')
+            ->addRegion('preview', 'log');
+
+        self::assertSame(['editor', 'preview', 'log'], $map->regions());
+        self::assertSame([], $map->keysFor('editor'));
+        self::assertSame([], $map->bindingsFor('editor'));
+        self::assertNull($map->actionFor('editor', 'tab'));
+    }
+
+    public function testAddRegionRefusesEmptyName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A region name cannot be empty.');
+
+        FocusKeymap::new()->addRegion('');
+    }
+
+    public function testAddRegionRefusesDuplicateName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A region can only be registered once.');
+
+        FocusKeymap::of('editor')->addRegion('editor');
+    }
+
+    public function testRemoveRegionForgetsItsBindingsAndKeepsOrder(): void
+    {
+        $map = FocusKeymap::of('editor', 'preview', 'log')
+            ->bind('preview', 'j', 'scrollDown');
+
+        $after = $map->removeRegion('preview');
+
+        self::assertSame(['editor', 'log'], $after->regions());
+        self::assertFalse($after->hasRegion('preview'));
+        self::assertNull($after->actionFor('preview', 'j'));
+        self::assertSame(2, $after->count());
+    }
+
+    public function testRemoveRegionRefusesUnknown(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The region is not registered in this keymap.');
+
+        FocusKeymap::of('editor')->removeRegion('ghost');
+    }
+
+    public function testBindStoresAndRoutes(): void
+    {
+        $map = FocusKeymap::of('editor')->bind('editor', 'tab', 'submit');
+
+        self::assertSame('submit', $map->actionFor('editor', 'tab'));
+        self::assertTrue($map->isBound('editor', 'tab'));
+        self::assertSame(['tab'], $map->keysFor('editor'));
+        self::assertSame(['tab' => 'submit'], $map->bindingsFor('editor'));
+        self::assertSame(1, $map->totalBindings());
+    }
+
+    public function testBindingTheSameActionAgainIsTheSameMap(): void
+    {
+        $map = FocusKeymap::of('editor')->bind('editor', 'tab', 'submit');
+        $again = $map->bind('editor', 'tab', 'submit');
+
+        self::assertSame($map, $again);
+
+        $changed = $map->bind('editor', 'tab', 'insertTab');
+        self::assertNotSame($map, $changed);
+        self::assertSame('submit', $map->actionFor('editor', 'tab'));
+        self::assertSame('insertTab', $changed->actionFor('editor', 'tab'));
+    }
+
+    public function testBindRefusesUnknownRegion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The region is not registered in this keymap.');
+
+        FocusKeymap::of('editor')->bind('ghost', 'tab', 'submit');
+    }
+
+    public function testBindRefusesEmptyKey(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A keymap binding needs a non-empty key.');
+
+        FocusKeymap::of('editor')->bind('editor', '', 'submit');
+    }
+
+    public function testBindRefusesEmptyAction(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A keymap binding needs a non-empty action.');
+
+        FocusKeymap::of('editor')->bind('editor', 'tab', '');
+    }
+
+    public function testUnbindClearsOneKey(): void
+    {
+        $map = FocusKeymap::of('editor')
+            ->bind('editor', 'tab', 'submit')
+            ->bind('editor', 'enter', 'newline');
+
+        $after = $map->unbind('editor', 'tab');
+
+        self::assertNull($after->actionFor('editor', 'tab'));
+        self::assertSame('newline', $after->actionFor('editor', 'enter'));
+        self::assertSame(['enter'], $after->keysFor('editor'));
+        self::assertSame(1, $after->totalBindings());
+    }
+
+    public function testUnbindOfAnUnboundKeyIsTheSameMap(): void
+    {
+        $map = FocusKeymap::of('editor')->bind('editor', 'tab', 'submit');
+
+        self::assertSame($map, $map->unbind('editor', 'enter'));
+    }
+
+    public function testUnbindRefusesUnknownRegion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The region is not registered in this keymap.');
+
+        FocusKeymap::of('editor')->unbind('ghost', 'tab');
+    }
+
+    public function testReplaceSwapsTheWholeTableAndLeavesOtherRegions(): void
+    {
+        $map = FocusKeymap::of('editor', 'preview')
+            ->bind('editor', 'tab', 'submit')
+            ->bind('preview', 'j', 'scrollDown');
+
+        $after = $map->replace('editor', ['ctrl+s' => 'save', 'ctrl+q' => 'quit']);
+
+        self::assertNull($after->actionFor('editor', 'tab'));
+        self::assertSame('save', $after->actionFor('editor', 'ctrl+s'));
+        self::assertSame('scrollDown', $after->actionFor('preview', 'j'));
+        self::assertSame(3, $after->totalBindings());
+    }
+
+    public function testReplaceWithAnEmptyTableClearsTheRegion(): void
+    {
+        $map = FocusKeymap::of('editor')->bind('editor', 'tab', 'submit');
+        $after = $map->replace('editor', []);
+
+        self::assertTrue($after->hasRegion('editor'));
+        self::assertSame([], $after->keysFor('editor'));
+        self::assertSame(0, $after->totalBindings());
+    }
+
+    public function testReplaceRefusesUnknownRegion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The region is not registered in this keymap.');
+
+        FocusKeymap::of('editor')->replace('ghost', ['tab' => 'submit']);
+    }
+
+    public function testReplaceRefusesAMalformedTable(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Bindings must be an associative array of non-empty keys to non-empty actions.');
+
+        FocusKeymap::of('editor')->replace('editor', ['tab' => true]);
+    }
+
+    public function testMergeOverlaysOneRegionWithoutDisturbingOthers(): void
+    {
+        $map = FocusKeymap::of('editor', 'dialog')
+            ->bind('editor', 'tab', 'submit')
+            ->bind('dialog', 'esc', 'cancel');
+
+        $after = $map->mergeRegionBindings('dialog', ['esc' => 'close', 'enter' => 'confirm']);
+
+        self::assertSame('close', $after->actionFor('dialog', 'esc'));
+        self::assertSame('confirm', $after->actionFor('dialog', 'enter'));
+        self::assertSame('submit', $after->actionFor('editor', 'tab'));
+        self::assertSame(3, $after->totalBindings());
+    }
+
+    public function testQueriesAnswerAboutUnknownRegionsInsteadOfBlaming(): void
+    {
+        $map = FocusKeymap::of('editor');
+
+        self::assertNull($map->actionFor('ghost', 'tab'));
+        self::assertFalse($map->isBound('ghost', 'tab'));
+        self::assertSame([], $map->keysFor('ghost'));
+        self::assertSame([], $map->bindingsFor('ghost'));
+    }
+
+    public function testDigitStringKeysRoundTripThroughEveryDoor(): void
+    {
+        $map = FocusKeymap::of('editor')->bind('editor', '5', 'gotoLine');
+
+        self::assertSame(['5'], $map->keysFor('editor'));
+        self::assertSame('gotoLine', $map->actionFor('editor', '5'));
+        self::assertSame(['5' => 'gotoLine'], $map->bindingsFor('editor'));
+
+        // PHP array-key coercion stores the digit-string name as int 5;
+        // both spellings find the same action, and the JSON round-trip
+        // (object keys are strings) resolves identically.
+        self::assertTrue($map->isBound('editor', '5'));
+
+        $round = FocusKeymap::fromJson(json_encode($map, JSON_THROW_ON_ERROR));
+        self::assertNotNull($round);
+        self::assertSame(['5'], $round->keysFor('editor'));
+        self::assertSame('gotoLine', $round->actionFor('editor', '5'));
+    }
+
+    public function testJsonRoundTripPreservesRegionsAndBindings(): void
+    {
+        $map = FocusKeymap::of('editor', 'preview')
+            ->bind('editor', 'tab', 'submit')
+            ->bind('preview', 'j', 'scrollDown');
+
+        $text = json_encode($map, JSON_THROW_ON_ERROR);
+        $decoded = FocusKeymap::fromJson($text);
+
+        self::assertNotNull($decoded);
+        self::assertSame($map->regions(), $decoded->regions());
+        self::assertSame('submit', $decoded->actionFor('editor', 'tab'));
+        self::assertSame('scrollDown', $decoded->actionFor('preview', 'j'));
+        self::assertSame(2, $decoded->totalBindings());
+    }
+
+    public function testFromJsonNullOnUnparseableText(): void
+    {
+        self::assertNull(FocusKeymap::fromJson('not json at all {'));
+    }
+
+    public function testFromJsonThrowsOnWellFormedCorruption(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The snapshot binds keys for a region its list does not name.');
+
+        FocusKeymap::fromJson('{"regions":["a"],"bindings":{"b":{"k":"v"}}}');
+    }
+
+    public function testRestoreRejectsAnOutOfOrderRegionList(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The snapshot regions must be an ordered list of names.');
+
+        FocusKeymap::restore(['regions' => ['a', 2 => 'c']]);
+    }
+
+    public function testRestoreAcceptsIntRegionNamesAndBindingsWithoutAList(): void
+    {
+        $map = FocusKeymap::restore(['regions' => [5]]);
+
+        self::assertSame(['5'], $map->regions());
+        self::assertTrue($map->hasRegion('5'));
+
+        $bound = FocusKeymap::restore(['regions' => ['editor'], 'bindings' => ['editor' => ['tab' => 'submit']]]);
+        self::assertSame('submit', $bound->actionFor('editor', 'tab'));
+    }
+
+    public function testRestoreValidatesActionStrings(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Every snapshot binding needs a non-empty string action.');
+
+        FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => ['k' => 1]]]);
+    }
+
+    public function testForgedNamesNeverReachExceptionMessages(): void
+    {
+        $forged = "\x1b[2NmALICE\x07";
+
+        try {
+            FocusKeymap::of('editor')->bind('ghost' . $forged, 'tab', 'submit');
+            self::fail('expected an unknown-region refusal');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('The region is not registered in this keymap.', $e->getMessage());
+        }
+
+        try {
+            FocusKeymap::of('editor')->addRegion($forged, $forged);
+            self::fail('expected a duplicate-region refusal');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('A region can only be registered once.', $e->getMessage());
+        }
+    }
+
+    public function testTheRingJoinRoutesKeysThroughCurrentFocus(): void
+    {
+        $ring = FocusRing::of('editor', 'preview');
+        $keys = FocusKeymap::of(...$ring->enabledIds())
+            ->bind('editor', 'tab', 'submit')
+            ->bind('preview', 'tab', 'toggle');
+
+        self::assertSame('submit', $keys->actionFor((string) $ring->current(), 'tab'));
+
+        $moved = $ring->next();
+        self::assertSame('preview', $moved->current());
+        self::assertSame('toggle', $keys->actionFor((string) $moved->current(), 'tab'));
+    }
+
+    public function testTheModalRitualNeedsNoKeymapUndo(): void
+    {
+        $ring = FocusRing::of('editor', 'preview');
+        $keys = FocusKeymap::of('editor', 'preview', 'dialog')
+            ->bind('editor', 'esc', 'quit')
+            ->bind('dialog', 'esc', 'close');
+
+        // Open the dialog: the ring traps, the keymap routes by region —
+        // editor's esc was never touched, so closing needs no restoration.
+        $trapped = $ring->disable('editor', 'preview')->register('dialog')->focus('dialog');
+        self::assertSame('close', $keys->actionFor((string) $trapped->current(), 'esc'));
+        self::assertSame('quit', $keys->actionFor('editor', 'esc'));
+
+        $closed = $trapped->enable('editor', 'preview')->unregister('dialog')->focus('editor');
+        self::assertSame('quit', $keys->actionFor((string) $closed->current(), 'esc'));
+    }
+
+    public function testRestoreOfASerializedEmptyMapRoundTrips(): void
+    {
+        $map = FocusKeymap::of('editor', 'preview');
+
+        $decoded = FocusKeymap::restore(json_decode(json_encode($map, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
+
+        self::assertSame($map->regions(), $decoded->regions());
+        self::assertSame(0, $decoded->totalBindings());
+    }
+
+    public function testTotalBindingsCountsAcrossRegions(): void
+    {
+        $map = FocusKeymap::of('a', 'b')
+            ->bind('a', 'x', '1')
+            ->bind('a', 'y', '2')
+            ->bind('b', 'x', '3');
+
+        self::assertSame(3, $map->totalBindings());
+        self::assertSame(2, $map->count());
+    }
+}

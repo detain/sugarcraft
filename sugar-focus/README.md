@@ -276,6 +276,52 @@ keyboard-accessibility pattern itself: the disabled set *is* the focus order
 (WCAG 2.4.3 *Focus Order*), and a ring-driven text marker is how focus stays
 perceivable (2.4.7 *Focus Visible*).
 
+## Keymaps per region
+
+The ring decides *where* focus is; `FocusKeymap` decides what a key *does*
+there. It is keyed by the same region ids, so routing a key is one lookup fed
+by the ring:
+
+```php
+use SugarCraft\Focus\FocusKeymap;
+
+$keys = FocusKeymap::of(...$ring->enabledIds())
+    ->bind('editor', 'tab', 'insertTab')
+    ->bind('editor', 'ctrl+s', 'save')
+    ->bind('preview', 'tab', 'toggleWrap');
+
+$action = $keys->actionFor((string) $ring->current(), 'tab'); // per-region meaning
+```
+
+Keys are opaque strings — sugar-input enum names, normalized `ctrl+k`
+spellings, literal bytes; the host's vocabulary, never a wire format invented
+here. Actions are opaque too: the keymap only *names* what a key means, and
+the host dispatches on the returned string.
+
+Mutations demand their target (binding into an unregistered region throws);
+queries answer about what is (`actionFor()` reports `null` for both an unknown
+region and an unbound key). Like the ring, the map is immutable, and no-ops
+return `$this`: re-binding a key to the action it already names, or clearing
+an unbound key, costs nothing and moves nothing — so hosts can compare with
+`===` to learn whether anything changed.
+
+The modal ritual from above gets its missing half: a dialog is simply a
+dialog *region*, its keys laid down with `mergeRegionBindings()` when it opens
+(overlaying that region only — background keys were never touched, so closing
+needs no undo), while the ring's disabled wall gates where keys may land:
+
+```php
+$keys = $keys->mergeRegionBindings('dialog', [
+    'esc'   => 'dismissDialog',
+    'enter' => 'confirmDialog',
+]);
+```
+
+`of()`, `addRegion()`/`removeRegion()`, `bind()`/`unbind()`/`replace()`,
+`actionFor()`/`isBound()`/`keysFor()`/`bindingsFor()`, and the
+`jsonSerialize()`/`restore()`/`fromJson()` snapshot pair are the surface; the
+API table below is the full contract.
+
 ## API
 
 | Method | Description |
@@ -311,6 +357,29 @@ perceivable (2.4.7 *Focus Visible*).
 | `getIterator(): Traversable<int, string>` | `foreach` support — every registered id in traversal order. |
 | `jsonSerialize(): array` | `['ids' => …, 'focused' => …, 'index' => …, 'disabled' => …]` snapshot for `json_encode()`; `restore()` reads it back. |
 
+### Keymap API
+
+| Method | Description |
+|---|---|
+| `FocusKeymap::new(): self` | An empty map — the seed before `addRegion()` calls. |
+| `FocusKeymap::of(string ...$regions): self` | A map with regions but no bindings (the usual join: `of(...$ring->enabledIds())`). Throws on an empty list (`new()` is the honest empty map) or a repeated name. |
+| `FocusKeymap::restore(array $snapshot): self` | Inverse of `jsonSerialize()`; every listed region gets a (possibly empty) table, `bindings` optional. Malformed shapes throw with fixed messages — no caller data ever appears in one. |
+| `FocusKeymap::fromJson(string $json): ?self` | Parse-or-null wrapper over `restore()`: unparseable text answers **null** (disk rot); well-formed-but-corrupt still **throws** (producer bug, not rot). |
+| `addRegion(string ...$regions): self` | Register regions (empty or repeated names throw). Bindings live under them, so they come first. |
+| `removeRegion(string ...$regions): self` | Forget regions and everything bound under them (unknown names throw). |
+| `bind(string $region, string $key, string $action): self` | Bind a key within one registered region. Re-binding the same action returns `$this` (identity no-op). |
+| `unbind(string $region, string $key): self` | Drop one binding; an unbound key is an identity no-op, an unknown region throws. |
+| `replace(string $region, array $bindings): self` | Wholesale swap of one region's table (locale rebinds, external stores). |
+| `mergeRegionBindings(string $region, array $additional): self` | Overlay one region's table — the modal ritual's key half: dialog keys land on the dialog region, background regions untouched. |
+| `actionFor(string $region, string $key): ?string` | The routing answer: the bound action, or `null` for an unknown region or unbound key. Queries report, they do not blame. |
+| `isBound(string $region, string $key): bool` | Whether a key names an action in a region. |
+| `keysFor(string $region): list<string>` | The region's keys in binding order (digit-string names come back as strings; the array-key coercion runs identically on lookup). |
+| `bindingsFor(string $region): array<string, string>` | The region's whole table, key names cast to strings. |
+| `regions(): list<string>` / `hasRegion(string $region): bool` / `regionSet(): array<string, true>` | Registration reads; `regions()` preserves registration order. |
+| `totalBindings(): int` | Every binding across every region (the modal count a key-hint painter checks). |
+| `count(): int` / `isEmpty(): bool` | Region count (`Countable`) and the empty check. |
+| `jsonSerialize(): array` | `['regions' => …, 'bindings' => …]` snapshot for `json_encode()`; `restore()` reads it back. |
+
 ## License
 
 MIT © Joe Huss
@@ -325,7 +394,9 @@ analogies).
 
 Used by: sugar-dashboard's `Layout\FocusManager` (imports
 `SugarCraft\Focus\FocusRing`) and candy-code's `Tui\Pane` tab cycle — the ring
-is the shared keyboard-focus primitive under both TUIs.
+is the shared keyboard-focus primitive under both TUIs. The companion
+`FocusKeymap` routes keys through whatever region the ring currently holds —
+same ids key both surfaces, and neither invents a meaning for the other's.
 
 Runnable example: [`examples/focus-ring.php`](https://github.com/sugarcraft/sugar-focus/blob/master/examples/focus-ring.php) — run it with `php examples/focus-ring.php`; with no TTY it draws one frame and exits 0. The shipped demo lays out for roughly 70 columns or wider; narrower terminals wrap the panel rows, and the full repaint means the next keystroke self-heals the frame.
 
