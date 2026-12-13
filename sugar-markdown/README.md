@@ -293,6 +293,23 @@ $writer->feed("first section proven\n");
 $writer->close();
 ```
 
+### Reflow: re-wrap without re-parse
+
+`Reflow` is the same parse-once pair packaged for the resize case: parse
+a document once, then render the held tree at any wrap width. The parsed
+`Document` is re-read on every render (the renderer is immutable, so each
+width is a `withWordWrap()` clone), and the output is byte-identical to a
+fresh full-pipeline `renderSection()` at the same width — no
+re-tokenisation, no second scrub.
+
+```php
+use SugarCraft\Markdown\{Reflow, Renderer};
+
+$reflow = Reflow::parse("# Resizing\n\nprose that re-wraps on demand", new Renderer());
+echo $reflow->renderAt(80);
+echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
+```
+
 ## Resource limits (hostile input)
 
 - Block nesting is capped at `Renderer::MAX_NESTED_BLOCK_DEPTH` (32).
@@ -619,7 +636,9 @@ once.
   `renderParsedSection()` pair behind the streaming family is
   `@internal`), `write()` (render into a stream resource), `writer()`
   / `Writer::toPath()` / `Writer::toStream()` (push side), `StreamSink`
-  (the sink both share).
+  (the sink both share), `Reflow::parse()` + `renderAt()` (wrap-width
+  reflow of a held parse tree — the public door onto the same
+  `@internal` pair).
 - Readback: `defersStreaming()` tells buffered from streaming regime.
   `Theme::byName()` returns `?Theme` — null on an unknown name, which
   then lands silently on `ansi()` through `new Renderer($theme)`; for
