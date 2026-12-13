@@ -344,6 +344,25 @@ absent or was elided away. Like the deprecated `setFocusedIndex()` they retune t
 place and return `$this`; `withFocusedIndex()` is the immutable twin. Focus
 stays intent until a render reflects it.
 
+The chords themselves ship as data: `NavKeyMap` binds the four movement
+actions (`focusFirst`, `focusPrevious`, `focusNext`, `focusLast`) to chord
+lists — the defaults are the bare `Home` / `←` / `→` / `End` keys, chosen
+printable-free so no keystroke is ever stolen from a field. `match()` is the
+single dispatch choke (first action in roster order wins); `withAction()`,
+`withActions()` and `withoutAction()` rebuild immutably, an omitted modifier
+in a chord is a wildcard, and an explicit `'ctrl' => false` refuses the
+chorded form. `Breadcrumb::handleKey(KeyMsg)` consults the bar's map and
+routes a matched chord to exactly the intent methods above — it answers
+whether the CHORD was claimed, not whether anything moved (a clamped
+End-at-End is still handled; an unrendered bar still claims). A key the map
+does not bind returns `false` for the host's own fall-through; unbound
+actions are refused, so a map that binds nothing claims nothing. Swap
+vocabulary with `withNavKeyMap()` (`null` restores the defaults) and render
+legends from `keyHelp()` — one row per bound chord, spelling => purpose,
+the same keymap-as-data contract the datepicker ships: the widget never
+paints its own help. The map is lib-local by design — a widget must not
+register into (and clobber) a host's global `KeyBindings` registry.
+
 ## Accessibility & terminals
 
 **Screen readers and elision.** The `…` marker is not decoration — on the

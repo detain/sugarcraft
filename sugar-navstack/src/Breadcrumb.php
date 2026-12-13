@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\NavStack;
 
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\Scanner;
@@ -107,6 +108,71 @@ final class Breadcrumb
      */
     private ?\WeakReference $stampedStack = null;
     private int $stampedGeneration = 0;
+
+    /**
+     * The bar's keyboard surface: an immutable lib-local {@see NavKeyMap},
+     * minted lazily on first read. Kept beside (not inside) the settings
+     * and frame VOs because the map is navigation behavior, not painted
+     * geometry or layout chrome. Clones may share the object — it is
+     * immutable, and `with*()` swaps the reference, never edits it.
+     */
+    private ?NavKeyMap $navKeyMap = null;
+
+    /**
+     * The active key map, minting the shipped defaults on first read.
+     * A bar built via `withNavKeyMap()` holds the host's map; a `null`
+     * resets back to defaults through the same lazy door.
+     */
+    private function keyMap(): NavKeyMap
+    {
+        return $this->navKeyMap ??= NavKeyMap::new();
+    }
+
+    /** The bindings this bar answers to — the host-readable map object. */
+    public function navKeyMap(): NavKeyMap
+    {
+        return $this->keyMap();
+    }
+
+    /**
+     * Canonical binding swap: returns a NEW bar carrying `$map` (null =
+     * the shipped defaults). The receiver is untouched — the focus and
+     * movement family below stays the in-place intent channel, while
+     * configuration changes ride the with*() law like every other seat.
+     */
+    public function withNavKeyMap(?NavKeyMap $map): self
+    {
+        $new = $this->copy();
+        $new->navKeyMap = $map;
+        return $new;
+    }
+
+    /**
+     * Keyboard integration: translate a key through the active map and
+     * run the matched focus intent. Returns true when the chord matched
+     * (the movement itself may clamp silently on an empty visible set —
+     * the same law the direct focus* calls follow), false when unclaimed
+     * so the host can fall through.
+     */
+    public function handleKey(KeyMsg $msg): bool
+    {
+        switch ($this->keyMap()->match($msg)) {
+            case NavKeyMap::FOCUS_FIRST:
+                $this->focusFirst();
+                return true;
+            case NavKeyMap::FOCUS_LAST:
+                $this->focusLast();
+                return true;
+            case NavKeyMap::FOCUS_NEXT:
+                $this->focusNext();
+                return true;
+            case NavKeyMap::FOCUS_PREVIOUS:
+                $this->focusPrevious();
+                return true;
+            default:
+                return false;
+        }
+    }
 
     /** The bar's settings object, minting the shipped defaults on first read. */
     private function settings(): BreadcrumbSettings
@@ -996,6 +1062,19 @@ final class Breadcrumb
             $wrapped[] = $this->marker->wrap($settings->zonePrefix . '-' . ($stackOffset + $i), $content);
         }
         return \implode('', $wrapped);
+    }
+
+    /**
+     * The map's help surface as data — key spelling => purpose, one row
+     * per bound chord (the datepicker `Model::keymap()` precedent). The
+     * bar deliberately ships no rendered help overlay; hosts compose
+     * their own legend from this.
+     *
+     * @return array<string,string>
+     */
+    public function keyHelp(): array
+    {
+        return $this->navKeyMap()->help();
     }
 
     /** Visible cell width — delegates to sugar-core's grapheme-aware util. */
