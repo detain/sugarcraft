@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\McpClient;
 
 /**
- * RFC 7636 Proof Key for Code Exchange (PKCE) primitives for the E701
+ * RFC 7636 Proof Key for Code Exchange (PKCE) primitives for the
  * authorization-code login.
  *
  * The verifier is high-entropy randomness only this process ever sees; the

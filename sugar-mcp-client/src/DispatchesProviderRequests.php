@@ -149,7 +149,7 @@ trait DispatchesProviderRequests
 
     /**
      * MCP-1 wire half. Same gates as the tools/list walk, same per-call
-     * ceiling as callTool (`toolOptions()` — E646 keeps the bound per-request,
+     * ceiling as callTool (`toolOptions()` — the timeout ban keeps the bound per-request,
      * never blanket), on the session-recovering `request()` leg because these
      * calls arrive long after the handshake, when the session may have
      * expired.

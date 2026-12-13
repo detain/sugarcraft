@@ -85,7 +85,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     /**
      * ISS-042 family: the per-`tools/call` ceiling on the REPLY WAIT — the
      * same 120 s the stdio and http arms answer with, resolved by
-     * {@see McpClient::buildServer()} from the entry's `toolTimeout`. E646
+     * {@see McpClient::buildServer()} from the entry's `toolTimeout`. The timeout ban
      * keeps it a per-call IO ceiling: it bounds waiting for one reply, never
      * a blanket timeout across the session, and the persistent GET is
      * deliberately UNTIMEOUTED between exchanges (a stream that goes quiet
@@ -506,7 +506,7 @@ final class SseMcpServer implements McpServer, McpResourceProvider, McpPromptPro
     /**
      * Headers for every message this transport sends: configured statics plus
      * the stored OAuth bearer when one exists for the configured URL, static
-     * `Authorization` winning over the store — the E695 precedence and the
+     * `Authorization` winning over the store — the stored-token precedence and the
      * per-request refresh consult, same law as {@see HttpMcpServer} carries.
      * The store is keyed on the CONFIGURED URL, never on the server-published
      * target: the origin lock already guarantees the two agree in scheme,

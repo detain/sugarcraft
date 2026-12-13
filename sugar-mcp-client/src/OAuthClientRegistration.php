@@ -66,7 +66,7 @@ final class OAuthClientRegistration
      * @param string $registrationUrl The server's dynamic client registration endpoint
      * @param string $clientName Human-readable name for this client
      * @param array<string, string> $scopes Requested OAuth scopes
-     * @param list<string>|null $redirectUris Loopback callback URIs for the E701
+     * @param list<string>|null $redirectUris Loopback callback URIs for the
      *                                        authorization-code login, known only AFTER
      *                                        the ephemeral socket is bound. NULL keeps
      *                                        today's out-of-band list byte-stable — the
@@ -222,7 +222,7 @@ final class OAuthClientRegistration
     }
 
     /**
-     * E701: exchange an authorization code (plus the PKCE verifier that
+     * Exchange an authorization code (plus the PKCE verifier that
      * produced the challenge the authorize URL carried) for tokens.
      *
      * The response validation mirrors {@see fetchToken()} exactly: an
@@ -446,7 +446,7 @@ final class OAuthClientRegistration
         }
 
         if ($entry->expiresAt !== null && $entry->expiresAt - time() < self::TOKEN_EXPIRY_BUFFER_SECONDS) {
-            // E701 DEFECT FIX: an authorization-code entry with no
+            // DEFECT FIX: an authorization-code entry with no
             // refresh_token (legal — RFC 6749 makes the field optional)
             // used to reach refreshToken() here with '' as the token,
             // turning every request inside the buffer window into a doomed
@@ -481,7 +481,7 @@ final class OAuthClientRegistration
     public function getValidAuth(string $serverUrl, string $tokenUrl): ?AuthEntry { return $this->validAuth($serverUrl, $tokenUrl); }
 
     /**
-     * E695: the server-keyed read path for request-time attachment.
+     * The server-keyed read path for request-time attachment.
      *
      * Loads the stored entry for a server URL and hands it to
      * {@see validAuth()} using the token endpoint that entry PERSISTS — so a caller holding only the server URL (an

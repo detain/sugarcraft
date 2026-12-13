@@ -284,7 +284,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
      * real server. The guard that actually catches a broken server is the
      * repeated-cursor refusal below — this one catches the adversarial shape
      * of a server inventing a fresh cursor forever, which would otherwise
-     * spin the handshake (and, since start() holds no deadline by E646
+     * spin the handshake (and, since start() holds no deadline by the timeout ban
      * design, spin it until the transport's own exchange budget says stop).
      */
     private const MAX_TOOL_PAGES = 32;
@@ -338,7 +338,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
     }
 
     /**
-     * E698: for an HTTP server, "up" IS {@see $initialized} — the handshake
+     * For an HTTP server, "up" IS {@see $initialized} — the handshake
      * completed and the tool list was cached, and {@see stop()} has not ended
      * the session since. There is no process to lose and no persistent
      * connection to drop; each call is its own request, so this answers "did
@@ -855,7 +855,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
     }
 
     /**
-     * E695: the request headers for THIS request — the configured statics,
+     * The request headers for THIS request — the configured statics,
      * plus the stored OAuth bearer token when one exists for this server URL.
      *
      * WHY PER-REQUEST and not snapshotted at construction: {@see

@@ -6,7 +6,7 @@ namespace SugarCraft\McpClient;
 
 
 /**
- * E701: the interactive OAuth authorization-code login with PKCE (RFC 8252
+ * The interactive OAuth authorization-code login with PKCE (RFC 8252
  * loopback + RFC 7636).
  *
  * The whole flow lives in `candy-code mcp auth login` — a plain CLI command
@@ -43,7 +43,7 @@ namespace SugarCraft\McpClient;
 final class OAuthLoopbackFlow
 {
     /**
-     * Default wait budget in seconds. RATIONALE (backlog E646): this bounds a
+     * Default wait budget in seconds. RATIONALE (the timeout ban): this bounds a
      * human, cancellable prompt, NOT a provider request, so it is a plain
      * stream_select deadline and deliberately not a React timer.
      */
