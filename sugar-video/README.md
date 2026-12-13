@@ -595,6 +595,11 @@ video file (mp4/gif/avi/webm)
 - **Audio:** `AudioPlayer` shells out to `ffplay` (`-nodisp -autoexit`) or
   `mpv` (`--no-video --really-quiet`, plus `--start=…s` on a banked resume)
   as the audio output companion; the Player's own (monotonic) clock stays master (audio may drift; it is never the pacing source).
+  `AudioPlayer` takes an optional `onExit` callback (constructor tail): it fires
+  once per real spawn the first time the child's OWN termination is sighted
+  (inside `isPlaying()`, SV-L49/049), with the code `proc_close` would answer —
+  the auto-advance seam for the UI. Parent-initiated `stop()`/`pause()` closes
+  never fire it; a respawn re-arms the notice.
 
 ## Prior art
 

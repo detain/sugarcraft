@@ -62,6 +62,16 @@ class AudioPlayer
      *                            {@see \SugarCraft\Video\Decode\FfmpegDecoder::open()}
      *                            validates them, and dropped (with a log line) for
      *                            a local path, where there is no request to ride on.
+     * @param (\Closure(int):void)|null $onExit Natural-exit notice, fired at
+     *                            most once per real spawn the first time the
+     *                            child's OWN termination is observed (the
+     *                            SV-L49/049 sighting inside isPlaying()), with
+     *                            the code the child died with — the seam an
+     *                            auto-advance UI needs. Parent-initiated
+     *                            pause()/stop() closes never fire it; a respawn
+     *                            re-arms it, and a throwing callback cannot
+     *                            cause a second fire (the notice is marked
+     *                            before it is delivered).
      */
     public function __construct(
         private readonly string $videoPath,
@@ -70,6 +80,7 @@ class AudioPlayer
         array $headers = [],
         private bool $muted = false,
         private readonly bool $hostRestricted = false,
+        private readonly ?\Closure $onExit = null,
     ) {
         $this->seekMs = $startMs ?? 0;
 
@@ -183,6 +194,14 @@ class AudioPlayer
      * clears it — the running child has not terminated yet.
      */
     private ?int $exitCode = null;
+
+    /**
+     * Whether the onExit seam has already reported the CURRENT child. Set
+     * before the callback runs, so a throwing callback cannot re-arm the
+     * notice for a later poll; cleared on every real spawn in start(), so
+     * each child of a restart chain earns its own notice.
+     */
+    private bool $exitNoticeSent = false;
 
     /**
      * Strip the userinfo segment — everything from `scheme://` up to the LAST `@`
@@ -341,6 +360,8 @@ class AudioPlayer
         // to the last one. Clearing here is what lets exitCode() answer
         // null-then-final-code across a resume, never a replayed stale.
         $this->exitCode = null;
+        // The fresh child earns its own exit notice, same as its own status.
+        $this->exitNoticeSent = false;
         // No pipe cleanup needed — file sinks open no parent-side pipes.
     }
 
@@ -604,6 +625,7 @@ class AudioPlayer
         // is what keeps exitCode() from replaying a stale code from the
         // previous pause/resume generation after a natural death.
         $this->exitCode = (int) ($status['exitcode'] ?? -1);
+        $this->fireOnExit($this->exitCode);
 
         return false;
     }
@@ -682,5 +704,20 @@ class AudioPlayer
     public function exitCode(): ?int
     {
         return $this->exitCode;
+    }
+
+    /**
+     * Deliver a naturally-observed child exit through the onExit seam, once
+     * per spawn. Marking BEFORE invoking means a throwing callback cannot
+     * re-arm the notice for a later poll.
+     */
+    private function fireOnExit(int $code): void
+    {
+        if ($this->onExit === null || $this->exitNoticeSent) {
+            return;
+        }
+
+        $this->exitNoticeSent = true;
+        ($this->onExit)($code);
     }
 }

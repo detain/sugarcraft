@@ -6,7 +6,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $videoPath, private readonly ?int $startMs = null, private readonly ?\Closure $clock = null, array $headers = [], private bool $muted = false, private readonly bool $hostRestricted = false)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $videoPath, private readonly ?int $startMs = null, private readonly ?\Closure $clock = null, array $headers = [], private bool $muted = false, private readonly bool $hostRestricted = false, private readonly ?\Closure $onExit = null)</code></td><td></td></tr>
 <tr><td><code>static setRestartIntervalForTesting(?float $seconds): void</code></td><td></td></tr>
 <tr><td><code>static redactCredentials(string $source): string</code></td><td>Strip the userinfo segment — everything from <code>scheme://</code> up to the LAST <code>@</code> before the first path separator — from a source before it is interpolated into a log line.</td></tr>
 <tr><td><code>start(): void</code></td><td>Spawn the audio subprocess (ffplay or mpv) if a suitable binary is available on this host.</td></tr>
