@@ -2541,7 +2541,7 @@ final class Player implements Model
         }
 
         // No outer wall-clock on the command itself: the budgets live in the
-        // decode child (AsyncDecoder idle/total, E646 — signal/exit-driven),
+        // decode child (AsyncDecoder idle/total, timeout ban — signal/exit-driven),
         // and a second ceiling outside it would only desync the two clocks.
         return Cmd::promise(fn (): PromiseInterface => $this->asyncThumbnail($sec));
     }

@@ -671,7 +671,7 @@ final class FfmpegDecoder implements Decoder
     /**
      * @inheritDoc
      *
-     * E366: the teardown used to be a bare `proc_close()` — which WAITS, so
+     * Bounded-reap law: the teardown used to be a bare `proc_close()` — which WAITS, so
      * an ffmpeg that never exits (wedged network read, stuck encoder) took
      * the caller down with it. The parent-side pipes are closed first,
      * because that is the polite exit for a stream decoder: ffmpeg dies on
@@ -993,7 +993,7 @@ final class FfmpegDecoder implements Decoder
     }
 
     /**
-     * E366 backstop: a decoder that merely goes out of scope does not wait
+     * Bounded-reap backstop: a decoder that merely goes out of scope does not wait
      * for its child — PHP's resource destructor abandons a RUNNING one to
      * init with every inherited descriptor. close() is idempotent, so an
      * explicit call before teardown still wins; this covers the path where

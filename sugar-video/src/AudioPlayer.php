@@ -350,7 +350,7 @@ class AudioPlayer
      * Safe to call even if the process has already exited.
      *
      * WHAT THIS USED TO BE: `proc_terminate()` then `proc_close()` with no
-     * escalation between them. E366 measured that pair: it blocks —
+     * escalation between them. The bounded-reap audit measured that pair: it blocks —
      * `proc_close()` waits — so a player that ignores SIGTERM pinned the
      * caller's shutdown indefinitely. The canonical ladder in
      * {@see BoundedShutdown} escalates TERM→9 and confirms the exit, so the
@@ -516,7 +516,7 @@ class AudioPlayer
     }
 
     /**
-     * E366's other measured half: a handle that simply goes out of scope
+     * The bounded-reap audit's other measured half: a handle that simply goes out of scope
      * does NOT wait for its child — PHP's resource destructor reaps an
      * already-exited child and ABANDONS a live one, reparenting an ffplay
      * to init with every inherited descriptor still open. stop() is

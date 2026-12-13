@@ -31,7 +31,7 @@ use function React\Promise\resolve;
  * {@see RgbFrame} product, but drives the child through sugar-async's
  * {@see ChildRun} so nothing blocks the loop: callers get a promise.
  *
- * E646 note, spelled because it is the one law this class brushes: the budgets
+ * Timeout-ban note, spelled because it is the one law this class brushes: the budgets
  * bind a THROWAWAY DECODE CHILD, never a model path. The idle budget
  * ({@see ChildRun::withIdleTimeout()}, re-armed on every output chunk) is the
  * twin of FfmpegDecoder's per-fill deadline; the total budget is the twin of
