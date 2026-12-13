@@ -30,9 +30,10 @@ SugarForms owns the full primitive + form surface:
   `Form`, `Group`, `FormKeyMap`, `Theme`,
   `Fuzzy\FuzzyMatcher`, and `Validator\{Required,Email,MinLength,MaxLength,Pattern}`.
 
-`sugar-widgets` (`SugarCraft\Widgets\*`) exposes these classes as thin
-`class_alias` shims pointing back here, so existing imports keep working
-while the canonical implementation lives in `SugarCraft\Forms\*`.
+`sugar-widgets` (`SugarCraft\Widgets\*`) once re-exported these classes as
+thin `class_alias` shims; that façade surface was deleted without backward
+compatibility (sugar-widgets 6ee1ed5c5e, P2-6, 2026-12-09) — import the
+canonical `SugarCraft\Forms\*` names.
 
 ## Quickstart
 
