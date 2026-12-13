@@ -104,6 +104,7 @@ final class SelfUpdate
      */
     public static function source(?string $publicKey = null): ReleaseSource
     {
+        // Trust posture (PLAN-AUDIT-1213 G5-F2, 2026-12-13): the library default ReleaseSource::new() is KEYLESS — unsigned install — and candy-code is never exposed to that default because the chain below binds ->withPublicKey().
         return ReleaseSource::new('detain/sugarcraft', 'candy-code')
             ->withComposerPackage('sugarcraft/candy-code')
             ->withPublicKey($publicKey ?? self::PUBLIC_KEY_BASE64);
