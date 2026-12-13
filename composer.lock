@@ -1634,20 +1634,20 @@
         },
         {
             "name": "openai-php/client",
-            "version": "v0.10.3",
+            "version": "v0.22.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/openai-php/client.git",
-                "reference": "4a565d145e0fb3ea1baba8fffe39d86c56b6dc2c"
+                "reference": "23e1da353c02a39be03980ae968fba802cf70555"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/openai-php/client/zipball/4a565d145e0fb3ea1baba8fffe39d86c56b6dc2c",
-                "reference": "4a565d145e0fb3ea1baba8fffe39d86c56b6dc2c",
+                "url": "https://api.github.com/repos/openai-php/client/zipball/23e1da353c02a39be03980ae968fba802cf70555",
+                "reference": "23e1da353c02a39be03980ae968fba802cf70555",
                 "shasum": ""
             },
             "require": {
-                "php": "^8.1.0",
+                "php": "^8.2.0",
                 "php-http/discovery": "^1.20.0",
                 "php-http/multipart-stream-builder": "^1.4.2",
                 "psr/http-client": "^1.0.3",
@@ -1656,16 +1656,16 @@
                 "psr/http-message": "^1.1.0|^2.0.0"
             },
             "require-dev": {
-                "guzzlehttp/guzzle": "^7.9.2",
-                "guzzlehttp/psr7": "^2.7.0",
-                "laravel/pint": "^1.18.1",
+                "guzzlehttp/guzzle": "^7.10.0",
+                "guzzlehttp/psr7": "^2.8.0",
+                "laravel/pint": "^1.25.1",
                 "mockery/mockery": "^1.6.12",
-                "nunomaduro/collision": "^7.11.0|^8.5.0",
-                "pestphp/pest": "^2.36.0|^3.5.0",
-                "pestphp/pest-plugin-arch": "^2.7|^3.0",
-                "pestphp/pest-plugin-type-coverage": "^2.8.7|^3.1.0",
-                "phpstan/phpstan": "^1.12.7",
-                "symfony/var-dumper": "^6.4.11|^7.1.5"
+                "nunomaduro/collision": "^8.8.3",
+                "pestphp/pest": "^3.8.2|^4.1.4",
+                "pestphp/pest-plugin-arch": "^3.1.1|^4.0.0",
+                "pestphp/pest-plugin-type-coverage": "^3.5.1|^4.0.0",
+                "phpstan/phpstan": "^1.12.32",
+                "symfony/var-dumper": "^7.3.5"
             },
             "type": "library",
             "autoload": {
@@ -1705,7 +1705,7 @@
             ],
             "support": {
                 "issues": "https://github.com/openai-php/client/issues",
-                "source": "https://github.com/openai-php/client/tree/v0.10.3"
+                "source": "https://github.com/openai-php/client/tree/v0.22.0"
             },
             "funding": [
                 {
@@ -1721,20 +1721,20 @@
                     "type": "github"
                 }
             ],
-            "time": "2024-11-12T20:51:16+00:00"
+            "time": "2026-10-31T15:12:58+00:00"
         },
         {
             "name": "php-http/discovery",
-            "version": "1.20.0",
+            "version": "1.21.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-http/discovery.git",
-                "reference": "82fe4c73ef3363caed49ff8dd1539ba06044910d"
+                "reference": "ada129ac8a187eadcd9ebaaa48ff6f989bd179f6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-http/discovery/zipball/82fe4c73ef3363caed49ff8dd1539ba06044910d",
-                "reference": "82fe4c73ef3363caed49ff8dd1539ba06044910d",
+                "url": "https://api.github.com/repos/php-http/discovery/zipball/ada129ac8a187eadcd9ebaaa48ff6f989bd179f6",
+                "reference": "ada129ac8a187eadcd9ebaaa48ff6f989bd179f6",
                 "shasum": ""
             },
             "require": {
@@ -1754,12 +1754,11 @@
             },
             "require-dev": {
                 "composer/composer": "^1.0.2|^2.0",
-                "graham-campbell/phpspec-skip-example-extension": "^5.0",
                 "php-http/httplug": "^1.0 || ^2.0",
                 "php-http/message-factory": "^1.0",
-                "phpspec/phpspec": "^5.1 || ^6.1 || ^7.3",
+                "phpspec/phpspec": "^5.1 || ^6.1 || ^7.3 || ^8.0",
                 "sebastian/comparator": "^3.0.5 || ^4.0.8",
-                "symfony/phpunit-bridge": "^6.4.4 || ^7.0.1"
+                "symfony/phpunit-bridge": "^6.4.4 || ^7.0.1 || ^8.0"
             },
             "type": "composer-plugin",
             "extra": {
@@ -1798,9 +1797,9 @@
             ],
             "support": {
                 "issues": "https://github.com/php-http/discovery/issues",
-                "source": "https://github.com/php-http/discovery/tree/1.20.0"
+                "source": "https://github.com/php-http/discovery/tree/1.21.0"
             },
-            "time": "2024-10-02T11:20:13+00:00"
+            "time": "2026-11-29T13:21:59+00:00"
         },
         {
             "name": "php-http/multipart-stream-builder",
@@ -2119,16 +2118,16 @@
         },
         {
             "name": "psr/http-message",
-            "version": "1.1",
+            "version": "2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-fig/http-message.git",
-                "reference": "cb6ce4845ce34a8ad9e68117c10ee90a29919eba"
+                "reference": "402d35bcb92c70c026d1a6a9883f06b2ead23d71"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-fig/http-message/zipball/cb6ce4845ce34a8ad9e68117c10ee90a29919eba",
-                "reference": "cb6ce4845ce34a8ad9e68117c10ee90a29919eba",
+                "url": "https://api.github.com/repos/php-fig/http-message/zipball/402d35bcb92c70c026d1a6a9883f06b2ead23d71",
+                "reference": "402d35bcb92c70c026d1a6a9883f06b2ead23d71",
                 "shasum": ""
             },
             "require": {
@@ -2137,7 +2136,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-master": "1.1.x-dev"
+                    "dev-master": "2.0.x-dev"
                 }
             },
             "autoload": {
@@ -2152,7 +2151,7 @@
             "authors": [
                 {
                     "name": "PHP-FIG",
-                    "homepage": "http://www.php-fig.org/"
+                    "homepage": "https://www.php-fig.org/"
                 }
             ],
             "description": "Common interface for HTTP messages",
@@ -2166,9 +2165,9 @@
                 "response"
             ],
             "support": {
-                "source": "https://github.com/php-fig/http-message/tree/1.1"
+                "source": "https://github.com/php-fig/http-message/tree/2.0"
             },
-            "time": "2023-04-04T09:50:52+00:00"
+            "time": "2023-04-04T09:54:51+00:00"
         },
         {
             "name": "psr/log",
@@ -2828,30 +2827,30 @@
         },
         {
             "name": "react/http",
-            "version": "v1.11.1",
+            "version": "v1.12.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/reactphp/http.git",
-                "reference": "e5b8eb2654dec6cbbc692a39f05ea4ecd40c8cc1"
+                "reference": "37f13159cdcaf2b1387020751aa1ae1882477f78"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/reactphp/http/zipball/e5b8eb2654dec6cbbc692a39f05ea4ecd40c8cc1",
-                "reference": "e5b8eb2654dec6cbbc692a39f05ea4ecd40c8cc1",
+                "url": "https://api.github.com/repos/reactphp/http/zipball/37f13159cdcaf2b1387020751aa1ae1882477f78",
+                "reference": "37f13159cdcaf2b1387020751aa1ae1882477f78",
                 "shasum": ""
             },
             "require": {
                 "evenement/evenement": "^3.0 || ^2.0 || ^1.0",
                 "fig/http-message-util": "^1.1",
                 "php": ">=5.3.0",
-                "psr/http-message": "^1.0",
+                "psr/http-message": "^2.0 || ^1.0",
                 "react/event-loop": "^1.2",
                 "react/promise": "^3.2 || ^2.3 || ^1.2.1",
                 "react/socket": "^1.16",
                 "react/stream": "^1.4"
             },
             "require-dev": {
-                "clue/http-proxy-react": "^1.8",
+                "clue/http-proxy-react": "^1.10",
                 "clue/reactphp-ssh-proxy": "^1.4",
                 "clue/socks-react": "^1.4",
                 "phpunit/phpunit": "^9.6 || ^8.5 || ^5.7 || ^4.8.36",
@@ -2863,7 +2862,10 @@
             "autoload": {
                 "psr-4": {
                     "React\\Http\\": "src/"
-                }
+                },
+                "exclude-from-classmap": [
+                    "src/**.v2.php"
+                ]
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
@@ -2907,7 +2909,7 @@
             ],
             "support": {
                 "issues": "https://github.com/reactphp/http/issues",
-                "source": "https://github.com/reactphp/http/tree/v1.11.1"
+                "source": "https://github.com/reactphp/http/tree/v1.12.0"
             },
             "funding": [
                 {
@@ -2915,7 +2917,7 @@
                     "type": "open_collective"
                 }
             ],
-            "time": "2026-09-09T07:08:28+00:00"
+            "time": "2026-11-03T06:18:33+00:00"
         },
         {
             "name": "react/mysql",
@@ -3495,7 +3497,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-code",
-                "reference": "e7b0dad962d36799872bcdc32c76facf8737f380"
+                "reference": "bd707bd55e2d50f0c95cfa3efb72b33dc215f035"
             },
             "require": {
                 "aws/aws-sdk-php": "^3.300",
@@ -3505,7 +3507,7 @@
                 "ext-sqlite3": "*",
                 "google/cloud-ai-platform": "^1.0",
                 "guzzlehttp/guzzle": "^7.12.1",
-                "openai-php/client": "^0.10",
+                "openai-php/client": "^0.22",
                 "php": "^8.3",
                 "ratchet/rfc6455": "^0.4",
                 "react/http": "^1.11",
@@ -3514,6 +3516,7 @@
                 "sugarcraft/sugar-ansi-parser": "@dev",
                 "sugarcraft/sugar-async": "@dev",
                 "sugarcraft/sugar-cli": "@dev",
+                "sugarcraft/sugar-clipboard": "@dev",
                 "sugarcraft/sugar-colorprofile": "@dev",
                 "sugarcraft/sugar-constraints": "@dev",
                 "sugarcraft/sugar-core": "@dev",
@@ -3530,12 +3533,14 @@
                 "sugarcraft/sugar-overlay": "@dev",
                 "sugarcraft/sugar-plugins": "@dev",
                 "sugarcraft/sugar-pty": "@dev",
+                "sugarcraft/sugar-quickpick": "@dev",
                 "sugarcraft/sugar-releases": "@dev",
                 "sugarcraft/sugar-serve-protocol": "@dev",
                 "sugarcraft/sugar-style": "@dev",
                 "sugarcraft/sugar-toast": "@dev",
                 "sugarcraft/sugar-video": "@dev",
                 "sugarcraft/sugar-widgets": "@dev",
+                "sugarcraft/sugar-ws-rpc": "@dev",
                 "symfony/yaml": "^7.4"
             },
             "require-dev": {
@@ -3709,13 +3714,14 @@
             "dist": {
                 "type": "path",
                 "url": "candy-codeshot",
-                "reference": "63695a7f71c5098f07d3d9bebaad259bc2677049"
+                "reference": "4a5923b91f2730af9c497e27a2d37fe59ea4f79f"
             },
             "require": {
                 "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-ansi-parser": "dev-master",
-                "sugarcraft/sugar-core": "dev-master"
+                "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-vterm": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
@@ -3774,13 +3780,14 @@
             "dist": {
                 "type": "path",
                 "url": "candy-codetime",
-                "reference": "b057e0f075c2cbfb83a943c7360861af0b3bd32f"
+                "reference": "68de3d95dbae36b3633895d528216db0d09b2ac7"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-charts": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-ignore": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
@@ -3904,13 +3911,15 @@
             "dist": {
                 "type": "path",
                 "url": "candy-files",
-                "reference": "495b30e1459cb01da79097a83948ebcd9a86db41"
+                "reference": "03d054a626463c420d5f5e6a792c2044344dd92d"
             },
             "require": {
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
+                "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-forms": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
                 "sugarcraft/sugar-style": "dev-master",
                 "sugarcraft/sugar-widgets": "dev-master"
@@ -3976,7 +3985,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-flappy",
-                "reference": "73de2eec3330eb2f7654ddeb247558cd3f41eeea"
+                "reference": "732d6031ffc0ca8b04d609d1f13d1ca1a358bc8f"
             },
             "require": {
                 "ext-intl": "*",
@@ -3984,6 +3993,7 @@
                 "php": "^8.3",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-releases": "dev-master",
                 "sugarcraft/sugar-spring": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
@@ -4049,13 +4059,16 @@
             "dist": {
                 "type": "path",
                 "url": "candy-gifview",
-                "reference": "14f99721c3f99b18f3c8dc7252ac819e4aaf4c22"
+                "reference": "45cb08170aa6ca5a92d801a06fc7bb77d604719b"
             },
             "require": {
                 "ext-gd": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-animation": "dev-master",
-                "sugarcraft/sugar-core": "dev-master"
+                "sugarcraft/sugar-async": "dev-master",
+                "sugarcraft/sugar-cli": "dev-master",
+                "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-releases": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5",
@@ -4112,15 +4125,18 @@
             "dist": {
                 "type": "path",
                 "url": "candy-git",
-                "reference": "9489f7fea575c441654caf196bdc18a261d64b7f"
+                "reference": "d66f8a10ff72f225f3c6e5220094bc5aeb82afe9"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-diff": "dev-master",
+                "sugarcraft/sugar-focus": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
-                "sugarcraft/sugar-style": "dev-master"
+                "sugarcraft/sugar-style": "dev-master",
+                "sugarcraft/sugar-widgets": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.0"
@@ -4181,7 +4197,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-git-server",
-                "reference": "abca2a4a89086e07fde1fb14b39d0d7adf3452ba"
+                "reference": "8a36b47ed3e24f54e7bc2eeb36c406645a6e1932"
             },
             "require": {
                 "ext-hash": "*",
@@ -4192,6 +4208,7 @@
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-metrics": "dev-master",
                 "symfony/yaml": "^6.4 || ^7.0"
             },
             "require-dev": {
@@ -4253,14 +4270,16 @@
             "dist": {
                 "type": "path",
                 "url": "candy-image",
-                "reference": "c3a71bac7ccdf9f13a6735978f997365f4c3b075"
+                "reference": "0873718a06fea113f7c0e2838d87aa662b2abf95"
             },
             "require": {
                 "ext-gd": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-animation": "dev-master",
+                "sugarcraft/sugar-cli": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-image": "dev-master"
+                "sugarcraft/sugar-image": "dev-master",
+                "sugarcraft/sugar-releases": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
@@ -4319,12 +4338,13 @@
             "dist": {
                 "type": "path",
                 "url": "candy-kv",
-                "reference": "390c7695a810fa5a5661ae5e077a4b9aedaeb460"
+                "reference": "1c2929e170339497d889922f50af653c547b1ca9"
             },
             "require": {
                 "ext-mbstring": "*",
                 "ext-sqlite3": "*",
                 "php": "^8.3",
+                "sugarcraft/sugar-codec": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master"
             },
@@ -4333,6 +4353,7 @@
                 "symfony/yaml": "^6.0||^7.0"
             },
             "suggest": {
+                "ext-openssl": "Required to seal values at rest (encryption mode auto and the encrypt verb)",
                 "symfony/yaml": "^6.0||^7.0 — used for YAML import/export when installed; without it candy-kv uses its own flat YAML dialect"
             },
             "bin": [
@@ -4385,7 +4406,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-mail",
-                "reference": "ce1b98c4cda822f9fe84b8e3ff08441fa5d4764e"
+                "reference": "9268790875f51baecfbaa29a848c80019b8a4ac5"
             },
             "require": {
                 "php": "^8.3",
@@ -4399,7 +4420,6 @@
             },
             "suggest": {
                 "ext-curl": "Required by the Resend and Mailgun API transports (ResendTransport, MailgunTransport); direct SMTP works without it",
-                "ext-fileinfo": "Enables automatic MIME type detection for attachments created from file paths",
                 "ext-openssl": "Required for STARTTLS and implicit-TLS SMTP connections"
             },
             "bin": [
@@ -4521,7 +4541,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-minesweeper",
-                "reference": "47598d662fafcb4ddaab459fecb5eae7d1817caa"
+                "reference": "16878d3db8c8a9022f131980a0c2a82002037852"
             },
             "require": {
                 "ext-intl": "*",
@@ -4530,7 +4550,9 @@
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-forms": "dev-master",
                 "sugarcraft/sugar-mouse": "dev-master",
+                "sugarcraft/sugar-releases": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
@@ -4544,7 +4566,8 @@
             "extra": {
                 "sugarcraft": {
                     "deferred-wiring": {
-                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept)."
+                        "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept).",
+                        "sugarcraft/sugar-releases": "2026-12-11 PATHREPO-r1: bin/candy-minesweeper's --version arm is a PRODUCTION consumer of SugarCraft\\Releases\\PharVersion (import :85, call :186), and tools/build-phar.php refuses to bake when vendor/sugarcraft/sugar-releases is absent under the release workflow's --no-dev install, so the require must stay in production. The --unused scan walks only src/ (the guard's bin/ blind spot), which is why the dep surfaces as a prune candidate despite its shipped consumer; hand-confirmed KEEP per the guard's own candidates-need-confirmation rule."
                     }
                 }
             },
@@ -4658,12 +4681,13 @@
             "dist": {
                 "type": "path",
                 "url": "candy-scriptui",
-                "reference": "e26ac7cb817ffc85a16b6ab9b555d76f91cd1246"
+                "reference": "134fd1e95dffcd89481e1814fbad34ba2b5d5f12"
             },
             "require": {
                 "ext-mbstring": "*",
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
+                "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-forms": "dev-master",
@@ -4837,14 +4861,16 @@
             "dist": {
                 "type": "path",
                 "url": "candy-ssh-launcher",
-                "reference": "de7746d35a48ae2e2adf071995b9dfa3eff603e9"
+                "reference": "70d32a7930517463ff0a645be92342d73831901a"
             },
             "require": {
                 "ext-pcntl": "*",
                 "php": "^8.3",
+                "sugarcraft/sugar-codec": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-fuzzy": "dev-master"
+                "sugarcraft/sugar-fuzzy": "dev-master",
+                "sugarcraft/sugar-quickpick": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
@@ -4972,7 +4998,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-tetris",
-                "reference": "2decbf3d3d134fe7f3151577b675cae6caa29991"
+                "reference": "dab2051ddb5166ce7657d4277dba9729ae5e7197"
             },
             "require": {
                 "ext-intl": "*",
@@ -4981,6 +5007,7 @@
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
+                "sugarcraft/sugar-releases": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
@@ -5045,7 +5072,7 @@
             "dist": {
                 "type": "path",
                 "url": "candy-top",
-                "reference": "3fee68fd9300e7bf53f4dcec457482cf8f57598e"
+                "reference": "b5be33e6171e32735fe3ca85cd419a8fb4c26c9b"
             },
             "require": {
                 "guzzlehttp/guzzle": "^7.12.1",
@@ -5053,15 +5080,16 @@
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-animation": "@dev",
+                "sugarcraft/sugar-charts": "@dev",
                 "sugarcraft/sugar-colorprofile": "@dev",
                 "sugarcraft/sugar-core": "@dev",
-                "sugarcraft/sugar-dashboard": "@dev",
                 "sugarcraft/sugar-style": "@dev",
                 "sugarcraft/sugar-widgets": "@dev"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.1",
                 "phpunit/phpunit": "^10.5",
+                "sugarcraft/sugar-dashboard": "@dev",
                 "sugarcraft/sugar-pty": "@dev",
                 "sugarcraft/sugar-testing": "@dev"
             },
@@ -5135,11 +5163,12 @@
             "dist": {
                 "type": "path",
                 "url": "candy-vcr",
-                "reference": "5ec0d06c1992736da8a777e24c3e26f74f386096"
+                "reference": "84152daddb3944299a0cf493c5d89b27c048a4c2"
             },
             "require": {
                 "ext-mbstring": "*",
                 "php": "^8.3",
+                "sugarcraft/sugar-animation": "dev-master",
                 "sugarcraft/sugar-ansi-parser": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-pty": "dev-master",
@@ -5665,13 +5694,19 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-codec",
-                "reference": "446798ad7d77692a4c8e0b9ed1a37da029eb3b55"
+                "reference": "820d02c80a45a5c3614071a3b19492e0e4806776"
             },
             "require": {
-                "php": "^8.3"
+                "ext-mbstring": "*",
+                "php": "^8.3",
+                "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.5"
+                "phpunit/phpunit": "^10.5",
+                "symfony/yaml": "^6.0||^7.0"
+            },
+            "suggest": {
+                "symfony/yaml": "Enables the full-YAML engine route on FlatYaml::build() and FlatYaml::parse() — without it the flat dialect fallback is used."
             },
             "type": "library",
             "autoload": {
@@ -5927,16 +5962,19 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-dashboard",
-                "reference": "f70465a05108fae37ad7dbae68c15142dc162d71"
+                "reference": "b2a922c7d92f40594c457adc4b22d013846528eb"
             },
             "require": {
                 "php": "^8.3",
                 "react/promise": "^3.3",
                 "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
+                "sugarcraft/sugar-charts": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-focus": "dev-master",
+                "sugarcraft/sugar-fuzzy": "dev-master",
+                "sugarcraft/sugar-quickpick": "dev-master",
                 "sugarcraft/sugar-style": "dev-master",
                 "sugarcraft/sugar-toast": "dev-master"
             },
@@ -6247,7 +6285,7 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-forms",
-                "reference": "d657944130c03dd6718da0094cf67598165e3693"
+                "reference": "c3e52a78ca05c547cb19c520b40e67a5c2a11161"
             },
             "require": {
                 "php": "^8.3",
@@ -6291,7 +6329,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Canonical form engine (port of charmbracelet/huh) and foundation lib for form primitives (TextInput, TextArea, ItemList, Viewport, FilePicker, Field interface, Confirm, Form); sugar-widgets re-exports it via 22 class_alias shims.",
+            "description": "Canonical form engine (port of charmbracelet/huh) and foundation lib for form primitives (TextInput, TextArea, ItemList, Viewport, FilePicker, Field interface, Confirm, Form).",
             "homepage": "https://github.com/sugarcraft/sugar-forms",
             "keywords": [
                 "forms",
@@ -6813,14 +6851,19 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-mcp-client",
-                "reference": "34bc4dc0341d3c7f5d97989073a39783d06846e3"
+                "reference": "2206b4bdb5585d4b9446b667ff6581ba571859ad"
             },
             "require": {
+                "guzzlehttp/guzzle": "^7.12.1",
                 "php": "^8.3",
+                "psr/http-message": "^2.0",
+                "sugarcraft/sugar-async": "@dev",
                 "sugarcraft/sugar-core": "dev-master"
             },
             "require-dev": {
                 "brianium/paratest": "~7.4.9",
+                "phpstan/phpstan": "^2.2",
+                "phpstan/phpstan-phpunit": "^2.0",
                 "phpunit/phpunit": "^10.5"
             },
             "suggest": {
@@ -7296,14 +7339,13 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-pty",
-                "reference": "c2b68faca47fd88f3e4af2f7ea0f5fd6ceffca2a"
+                "reference": "5ff16e83176a8b02b4787f015c77ac08ba6f1fc5"
             },
             "require": {
                 "ext-ffi": "*",
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
-                "sugarcraft/sugar-ansi-parser": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-input": "dev-master"
             },
@@ -7369,12 +7411,13 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-quickpick",
-                "reference": "59269798219f9e503dfb227a532af58f876d95fd"
+                "reference": "ce404b8ebba373ac5c7770624a93c1edb8144b83"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-fuzzy": "dev-master",
+                "sugarcraft/sugar-mouse": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
@@ -7406,7 +7449,7 @@
                     "role": "Maintainer"
                 }
             ],
-            "description": "Fuzzy finder / quick-pick overlay for terminal UIs. Wraps a background view, renders a filterable, rankable list overlay on top with borders and styles, background continues to update underneath. JSONL-backed selection history. Inspired by Genekkion/theHermit (Go); developed as a native PHP project.",
+            "description": "Fuzzy finder / quick-pick overlay for terminal UIs. Wraps a background view, renders a filterable, rankable list overlay on top with borders and styles, background continues to update underneath. Selection history rides sugar-readline. Inspired by Genekkion/theHermit (Go); developed as a native PHP project.",
             "homepage": "https://github.com/sugarcraft/sugar-quickpick",
             "keywords": [
                 "finder",
@@ -7676,13 +7719,14 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-ssh-server",
-                "reference": "5dafdfcb786275755d403d00535ccc68d2b2e464"
+                "reference": "2b7670129abb027cdbe8ace4e33986ca8f42b367"
             },
             "require": {
                 "php": "^8.3",
                 "react/event-loop": "^1.6",
                 "react/promise": "^3.3",
                 "react/promise-timer": "^1.9",
+                "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-pty": "dev-master"
             },
@@ -7816,13 +7860,14 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-table",
-                "reference": "d0311d8bf9a5e76d3f4631f397c1906fa04b3f40"
+                "reference": "ee76ef16173711a68852a5d1977a23d666933130"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
                 "sugarcraft/sugar-input": "dev-master",
+                "sugarcraft/sugar-mouse": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
             },
             "require-dev": {
@@ -8062,12 +8107,13 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-video",
-                "reference": "9bfbd90dfd93910396da5011a70d3a86450426fc"
+                "reference": "d3d8cdc724ef39a3de4464a548292789316bf5ca"
             },
             "require": {
                 "ext-mbstring": "*",
                 "php": "^8.3",
                 "sugarcraft/sugar-animation": "dev-master",
+                "sugarcraft/sugar-async": "dev-master",
                 "sugarcraft/sugar-cellbuffer": "dev-master",
                 "sugarcraft/sugar-colorprofile": "dev-master",
                 "sugarcraft/sugar-core": "dev-master",
@@ -8206,12 +8252,11 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-widgets",
-                "reference": "064ded38c866d0c4abada4c9e653d303c09e2b5a"
+                "reference": "dde1938b62ca792785af1efffe97854b4dc202a2"
             },
             "require": {
                 "php": "^8.3",
                 "sugarcraft/sugar-core": "dev-master",
-                "sugarcraft/sugar-forms": "dev-master",
                 "sugarcraft/sugar-mouse": "dev-master",
                 "sugarcraft/sugar-spring": "dev-master",
                 "sugarcraft/sugar-style": "dev-master"
@@ -8276,13 +8321,23 @@
             "dist": {
                 "type": "path",
                 "url": "sugar-ws-rpc",
-                "reference": "21fa873194c9e4b14b5122e5b6aef7d7756619f6"
+                "reference": "a5907713606102125e45eb0b456cdefb00bb1e96"
             },
             "require": {
-                "php": "^8.3"
+                "ext-mbstring": "*",
+                "guzzlehttp/psr7": "^2.0",
+                "php": "^8.3",
+                "ratchet/rfc6455": "^0.4",
+                "react/event-loop": "^1.6",
+                "react/promise": "^3.3",
+                "react/stream": "^1.2",
+                "sugarcraft/sugar-async": "dev-master"
             },
             "require-dev": {
                 "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-openssl": "Required for wss:// (TLS) connections"
             },
             "type": "library",
             "autoload": {
