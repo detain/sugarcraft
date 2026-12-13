@@ -11,7 +11,7 @@ namespace SugarCraft\WsRpc\Transport;
  * instance via mutate(); nothing is writable after birth. Request timeouts
  * are the RPC layer's business (ClientOptions) — the only timers here are
  * transport plumbing: the connect deadline and the ping/pong keepalive, both
- * E646-clean because they bound machine-to-machine ceremony, not user-paced
+ * clean under the timeout ban because they bound machine-to-machine ceremony, not user-paced
  * work.
  */
 final class TransportConfig
