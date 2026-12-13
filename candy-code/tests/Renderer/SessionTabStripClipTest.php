@@ -10,6 +10,7 @@ use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\SessionTabState;
@@ -102,10 +103,12 @@ final class SessionTabStripClipTest extends TestCase
         $visible = $this->visibleTabIds($ids);
         self::assertNotSame([], $visible);
         self::assertLessThan(count($ids), count($visible), 'eight long names cannot all fit in 80 columns');
-        $hidden = count($ids) - count($visible);
-        self::assertStringContainsString("… +{$hidden}", $strip);
-        // A clipped label ends in the ellipsis rather than a hard cut.
-        self::assertMatchesRegularExpression('/Refactor[^|]*…/u', $strip);
+        // CC2-TABS: overflow is the widget's scroll window — the ‹ ₺ marks
+        // announce it; the old '… +N' counted-collapse label is gone.
+        self::assertMatchesRegularExpression('/[‹₺]/u', Ansi::strip($strip));
+        self::assertStringNotContainsString("… +", $strip);
+        // A clipped label still ends in the ellipsis rather than a hard cut.
+        self::assertMatchesRegularExpression('/Refactor[^\x{2502}]*…/u', Ansi::strip($strip));
     }
 
     public function testEverythingFitsWithoutAMarkerWhenThereIsRoom(): void
@@ -117,20 +120,22 @@ final class SessionTabStripClipTest extends TestCase
 
         $strip = explode("\n", Renderer::render($chat))[0];
 
-        self::assertStringContainsString('[Beta]', $strip);
-        self::assertStringContainsString(' Alpha ', $strip);
+        self::assertStringContainsString(' Beta │ Alpha ', Ansi::strip($strip));
         self::assertStringNotContainsString('…', $strip);
+        self::assertStringNotContainsString('‹', $strip);
+        self::assertStringNotContainsString('›', $strip);
     }
 
     /**
-     * W2-D ellipsis policy: the whole-strip backstop cuts with the shared
-     * ellipsising clip. Five and six columns are the discriminating widths:
-     * the plain strip `[]|… +7` cut there leaves a trailing space or `+`
-     * under a raw `Width::truncate`, never the announcing `…`. The strip is
-     * driven directly — at these sizes the shell's own first frame row is
-     * chrome, not the strip.
+     * CC2-TABS narrow-width law: at widths that cannot hold even one padded
+     * label plus its scroll marks, the widget collapses to the marks-only
+     * row (the SettingsTabStrip sibling's guard) instead of the old
+     * whole-strip ellipsis backstop cut. Five and six columns are the
+     * discriminating widths (active last — both marks ride, two cells).
+     * The strip is driven directly — at these sizes the shell's own first
+     * frame row is chrome, not the strip.
      */
-    public function testTheBackstopCutOfTheWholeStripIsAnnouncedByTheEllipsis(): void
+    public function testWidthsThatCannotHoldATabCollapseToTheMarksOnlyRow(): void
     {
         [$store, $ids] = $this->longNamedStore(8);
         $render = new \ReflectionMethod(Renderer::class, 'renderSessionTabStrip');
@@ -138,9 +143,9 @@ final class SessionTabStripClipTest extends TestCase
         foreach ([5, 6] as $cols) {
             $chat = (new Chat(sessionStore: $store, currentSessionId: $ids[0], tabState: new SessionTabState(tabs: self::tabsFromStore($store, activeId: $ids[0]))))->withSize($cols, 24);
             $strip = (string) $render->invoke(null, $chat);
-            $plain = (string) preg_replace('/\x{e000}(?:[^\x{e001}]*)\x{e001}/u', '', $strip);
+            $plain = Ansi::strip((string) preg_replace('/\x{e000}(?:[^\x{e001}]*)\x{e001}/u', '', $strip));
 
-            self::assertStringEndsWith('…', $plain, "the {$cols}-column strip must end in the marker: " . json_encode($plain));
+            self::assertSame('‹›', $plain, "the {$cols}-column strip is the marks-only row: " . json_encode($plain));
             self::assertLessThanOrEqual($cols, Width::string($plain));
         }
     }
@@ -156,12 +161,14 @@ final class SessionTabStripClipTest extends TestCase
         $strip = explode("\n", Renderer::render($chat))[0];
 
         self::assertLessThanOrEqual($cols, Width::string($strip));
-        // The current tab is the bracketed one; even when its name has to be
-        // cut to nothing, the opening bracket is kept.
-        self::assertStringContainsString('[', $strip, 'current tab missing: ' . $strip);
-        if ($cols >= 20) {
-            self::assertInstanceOf(Zone::class, Renderer::scanner()->get('tab:' . $last));
-            self::assertMatchesRegularExpression('/\[Refactor[^\]]*\]/u', $strip);
+        // CC2-TABS: ScrollWindow::FirstKeepingActive anchors the window on
+        // the current tab; at widths too tight to hold even one padded label
+        // plus its marks the strip honestly collapses to the marks-only row.
+        if ($cols >= 23) {
+            self::assertInstanceOf(Zone::class, Renderer::scanner()->get('tab:' . $last), 'current tab missing: ' . $strip);
+            self::assertStringContainsString('Refactor', Ansi::strip($strip));
+        } else {
+            self::assertMatchesRegularExpression('/^[\x{2039}\x{203a}]{1,2}$/u', Ansi::strip($strip), 'marks-only row at scroll-starved widths: ' . $strip);
         }
     }
 
@@ -182,7 +189,7 @@ final class SessionTabStripClipTest extends TestCase
         self::assertStringNotContainsString("\x07", $frame);
         // Escapes are dropped whole (no `]52;c;` residue) and every break
         // folds to one space, short enough here that nothing is clipped.
-        self::assertStringContainsString('[x y CR LF tab]', $strip);
+        self::assertStringContainsString(' x y CR LF tab ', Ansi::strip($strip));
         self::assertStringContainsString('Alpha', $strip);
         self::assertCount(24, explode("\n", $frame));
     }

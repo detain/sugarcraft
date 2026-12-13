@@ -16,6 +16,7 @@ use SugarCraft\Code\Host\SessionTabState;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tests\Support\OpensSessionTabs;
 use SugarCraft\Code\Session\SessionStore;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Mouse\Sentinel;
 use SugarCraft\Mouse\Zone;
 
@@ -99,7 +100,7 @@ final class SessionTabClickTest extends TestCase
         self::assertStringNotContainsString(Sentinel::OPEN, $frame);
         self::assertStringNotContainsString(Sentinel::CLOSE, $frame);
         self::assertStringContainsString('Alpha', $frame);
-        self::assertStringContainsString('[Alpha]', $frame);
+        self::assertStringContainsString(' Alpha │ Beta ', Ansi::strip($frame));
     }
 
     public function testSessionIdOutsideTheZoneIdCharsetRendersUnmarkedInsteadOfThrowing(): void

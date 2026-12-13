@@ -159,7 +159,7 @@ final class RendererTest extends TestCase
     // R20: session tab strip wiring
     // =========================================================================
 
-    public function testRendersSessionTabStripWithMultipleSessionsAndBracketsCurrent(): void
+    public function testRendersSessionTabStripWithMultipleSessionsAndHighlightsCurrent(): void
     {
         $tempDir = sys_get_temp_dir() . '/renderer_test_' . uniqid('', true);
         mkdir($tempDir, 0755, true);
@@ -177,7 +177,7 @@ final class RendererTest extends TestCase
             $out = Renderer::render($chat);
 
             $this->assertStringContainsString('Alpha', $out);
-            $this->assertStringContainsString('[Beta]', $out);
+            $this->assertStringContainsString(' Alpha │ Beta ', Ansi::strip($out));
         } finally {
             foreach (glob($tempDir . '/*') ?: [] as $file) {
                 unlink($file);
