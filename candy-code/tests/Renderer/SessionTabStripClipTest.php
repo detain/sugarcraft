@@ -103,9 +103,9 @@ final class SessionTabStripClipTest extends TestCase
         $visible = $this->visibleTabIds($ids);
         self::assertNotSame([], $visible);
         self::assertLessThan(count($ids), count($visible), 'eight long names cannot all fit in 80 columns');
-        // CC2-TABS: overflow is the widget's scroll window — the ‹ ₺ marks
+        // CC2-TABS: overflow is the widget's scroll window — the ‹ › marks
         // announce it; the old '… +N' counted-collapse label is gone.
-        self::assertMatchesRegularExpression('/[‹₺]/u', Ansi::strip($strip));
+        self::assertMatchesRegularExpression('/[\x{2039}\x{203a}]/u', Ansi::strip($strip));
         self::assertStringNotContainsString("… +", $strip);
         // A clipped label still ends in the ellipsis rather than a hard cut.
         self::assertMatchesRegularExpression('/Refactor[^\x{2502}]*…/u', Ansi::strip($strip));
