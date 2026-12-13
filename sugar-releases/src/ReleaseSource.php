@@ -40,6 +40,17 @@ final class ReleaseSource
     /**
      * @param string $repo `owner/name` of the GitHub repository publishing the releases
      * @param string $app  the tool's name: binary/display name and the default tag/asset stem
+     *
+     * The constructed source is KEYLESS: `publicKey` starts at `''`, which is
+     * the unsigned-install posture this lib shipped with before signature
+     * pinning existed, and `new()` keeps it byte-identical so no caller is
+     * silently widened or silently tightened. Pinning is opt-in and explicit:
+     * chain {@see withPublicKey()} with the base64 raw Ed25519 key (the
+     * naming counterpart of the keyless default is that one method — there
+     * is deliberately no second `withSigningKey()` spelling to drift from).
+     * A keyless source still verifies the sha256 sidecar gate before any
+     * swap; what it cannot do is check provenance, so every app update path
+     * that holds a key is expected to pin it (candy-code's SelfUpdate does).
      */
     public static function new(string $repo, string $app): self
     {
@@ -63,7 +74,11 @@ final class ReleaseSource
         return $this->mutate(pharAsset: $pharAsset);
     }
 
-    /** Base64 of the raw 32-byte Ed25519 public key; '' is the keyless state. */
+    /**
+     * Base64 of the raw 32-byte Ed25519 public key; '' is the keyless state.
+     * This is the explicit opt-in from the {@see new()} factory: keyless
+     * until a caller calls this (or passes '' back to return to keyless).
+     */
     public function withPublicKey(string $publicKey): self
     {
         return $this->mutate(publicKey: $publicKey);

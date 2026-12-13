@@ -54,7 +54,12 @@ Exit codes: `0` up to date / swapped / rolled back; `1` refusals and failures
   compared with `hash_equals()`; with a key pinned, the Ed25519 signature leg runs next
   (signature over the sidecar body preferred, legacy raw-bytes asset accepted
   behind a deprecation notice, neither is a refusal). `--allow-unsigned` never
-  skips the sha256 gate. Every download leg judges HTTP status.
+  skips the sha256 gate. Every download leg judges HTTP status. The key leg
+  runs only when pinned: `ReleaseSource::new()` starts **keyless** (the
+  unsigned-install posture shipped before signing existed, kept byte-identical
+  as the default), and an updating app opts into provenance checking by
+  chaining `withPublicKey()` — which every production update path in this
+  fleet does (candy-code's `self-update` pins the sugarcraft release key).
 - **One-shot rollback.** The running phar is copied to `<phar>.old` before the
   swap; `--rollback` renames it back (consuming it), touching no network. The
   live file's mode is captured before any write and carried onto temp and
