@@ -50,6 +50,18 @@ final class SelectionPrompt implements PromptInterface, SizingInterface
         return $this->submit();
     }
 
+    /** Choice rows begin after label and filter bar. */
+    protected function firstChoiceFrameRow(): int
+    {
+        return 2;
+    }
+
+    /** A row click commits the highlighted choice — the mouse form of Space/Enter. */
+    protected function onRowClick(): static
+    {
+        return $this->submit();
+    }
+
     public function submit(): self
     {
         if ($this->submitted || $this->aborted || $this->filtered === []) {

@@ -41,6 +41,22 @@ trait SelectionEngine
 {
     use HasNotice;
 
+    /**
+     * Zone-id vocabulary for the choice rows (the quickpick contract, house
+     * pattern P2-10): a host that paints this frame inside a mouse-aware
+     * surface opens each row with a zone mark carrying
+     * `self::ROW_ZONE_PREFIX . <filtered ordinal>`, and a click whose zone
+     * id resolves through {@see self::itemAtRowZoneId()} names a live row.
+     *
+     * The engine NEVER emits the sentinel bytes inline — sugar-core Width
+     * counts a lone sentinel as eight cells, so hosts wrap zones at
+     * composition time (the overlay/Veil law). This library publishes the
+     * id vocabulary only. Ids are valid-by-construction (letter-and-colon
+     * prefix, decimal ordinal), which keeps this lib free of a sugar-mouse
+     * dependency.
+     */
+    public const ROW_ZONE_PREFIX = 'readline:row:';
+
     /** @var list<string> */
     private array $choices;
 
@@ -75,6 +91,21 @@ trait SelectionEngine
      * mirroring Enter) or toggle the marked state (multi).
      */
     abstract protected function onSpace(): static;
+
+    /**
+     * Frame row (0-based within this prompt's own painted view) where the
+     * first choice row appears — the row click geometry. SelectionPrompt
+     * paints label + filter bar first; MultiSelectPrompt reserves one more
+     * row for its selected-count hint.
+     */
+    abstract protected function firstChoiceFrameRow(): int;
+
+    /**
+     * What a left-click on a choice row does on this surface: the mouse
+     * form of the Space binding (submit vs toggle). The cursor has already
+     * been aimed at the clicked row when this runs.
+     */
+    abstract protected function onRowClick(): static;
 
     /** Constructor wiring: seed the choice list with an all-passing filter view. */
     protected function initChoices(array $choices): void
@@ -313,6 +344,113 @@ trait SelectionEngine
             return $this;
         }
         return $this->withFilter($this->filter . $char);
+    }
+
+    // -------------------------------------------------------------------------
+    // Mouse (list-prompt zone contract)
+    // -------------------------------------------------------------------------
+
+    /**
+     * The zone id naming the $filteredIndex-th row of the current filter
+     * view. The ordinal is a visible-row position, not an original choice
+     * index; negatives are a caller that invented its own arithmetic —
+     * LOUD, mirroring the quickpick contract.
+     */
+    public function rowZoneId(int $filteredIndex): string
+    {
+        if ($filteredIndex < 0) {
+            throw new \InvalidArgumentException("row zone index must not be negative, got {$filteredIndex}");
+        }
+        return self::ROW_ZONE_PREFIX . $filteredIndex;
+    }
+
+    /**
+     * The choice value named by a row zone id, or null when it names no
+     * live row — a foreign prefix, unparseable ordinal, or a row the filter
+     * dropped since the id was minted are ordinary mouse life (a stale
+     * hover), never an error. Accepts the bare id or a sentinel-wrapped
+     * opening tag, so a host may hand back either shape.
+     */
+    public function itemAtRowZoneId(string $zoneId): ?string
+    {
+        $id = $zoneId;
+        if (str_starts_with($id, "\x{e000}")) {
+            // The open sentinel is one codepoint but THREE UTF-8 bytes;
+            // slice by its byte length, never by offset 1, or the residual
+            // tail bytes poison the prefix test below.
+            $body  = substr($id, strlen("\x{e000}"));
+            $close = strpos($body, "\x{e001}");
+            $id    = $close === false ? $body : substr($body, 0, $close);
+        }
+        if (!str_starts_with($id, self::ROW_ZONE_PREFIX)) {
+            return null;
+        }
+        $tail = substr($id, strlen(self::ROW_ZONE_PREFIX));
+        // A composition may glue payload straight behind the closing
+        // sentinel, so the ordinal is the LEADING digit run.
+        if (preg_match('/^(\d+)/', $tail, $m) !== 1) {
+            return null;
+        }
+        $choiceIdx = $this->filtered[(int) $m[1]] ?? null;
+        return $choiceIdx === null ? null : $this->choices[$choiceIdx];
+    }
+
+    /**
+     * Aim the cursor at the $filteredIndex-th row of the current filter
+     * view (paging it into view). The index is host-computed and absolute
+     * in filtered space, so out-of-range is a contract break — LOUD.
+     */
+    public function clickRow(int $filteredIndex): static
+    {
+        $count = count($this->filtered);
+        if ($filteredIndex < 0 || $filteredIndex >= $count) {
+            throw new \InvalidArgumentException("row index {$filteredIndex} is outside the current {$count}-row filter result");
+        }
+        return $this->moveCursorTo($filteredIndex);
+    }
+
+    /**
+     * Route a left-click painted at frame row $frameRow (0-based within this
+     * prompt's own view) to its choice row: chrome, above-frame, and
+     * below-the-last-painted-row clicks are benign no-ops; a row click aims
+     * the cursor and applies the surface's {@see self::onRowClick()}.
+     */
+    public function handleMouseRow(int $frameRow): static
+    {
+        if ($this->notice !== '') {
+            // Transient notice law (finding 033): any pump-visible input
+            // ends the previous announce before this one may replace it.
+            return $this->withoutNotice()->handleMouseRow($frameRow);
+        }
+        if ($this->submitted || $this->aborted) {
+            return $this;
+        }
+        $offset = $frameRow - $this->firstChoiceFrameRow();
+        if ($offset < 0) {
+            return $this;
+        }
+        $visible = count($this->currentPageItems());
+        if ($offset >= $visible) {
+            return $this;
+        }
+        $ordinal = $this->page * $this->effectivePageSize() + $offset;
+        if ($ordinal >= count($this->filtered)) {
+            return $this;
+        }
+        return $this->moveCursorTo($ordinal)->onRowClick();
+    }
+
+    /**
+     * Route a wheel step: one row up (-1) or down (+1) through the same
+     * clamped movement the arrow keys take. Horizontal wheels and zero
+     * deltas are no-ops; scroll never submits or aborts on its own.
+     */
+    public function handleMouseScroll(int $delta): static
+    {
+        if ($delta === 0 || $this->submitted || $this->aborted) {
+            return $this;
+        }
+        return $this->moveCursor($delta <=> 0);
     }
 
     public function abort(): static

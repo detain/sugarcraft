@@ -51,6 +51,16 @@ final class Readline
     /** @var callable(MouseEvent): void|null */
     private $mouseHandler = null;
 
+    /**
+     * Absolute terminal row (1-based) where the prompt's painted frame
+     * begins, or null = pump routes mouse events to the prompt's own arms.
+     * The pump cannot know where the host left the cursor, so a host that
+     * wants list-prompt clicks sets this via withMouseFrameTop().
+     *
+     * @var int|null
+     */
+    private ?int $mouseFrameTop = null;
+
     /** @var callable(FocusEvent): void|null */
     private $focusHandler = null;
 
@@ -350,6 +360,28 @@ final class Readline
     {
         $clone = clone $this;
         $clone->mouseHandler = $handler;
+        return $clone;
+    }
+
+    /**
+     * Opt the prompt's own mouse arms into pump routing by declaring where
+     * the frame starts: pass the absolute 1-based terminal row the prompt's
+     * first painted row occupies (or null — the default — to leave routing
+     * off, which is the byte-for-byte pre-existing behavior: the pump only
+     * hands MouseEvent to the {@see self::onMouse()} handler). Hosts embed
+     * the pump in surfaces whose geometry they own; the pump never guesses.
+     *
+     * When set and the prompt carries the list-prompt arms
+     * (handleMouseRow()/handleMouseScroll()), a left-press routes to the
+     * choice row under the click and a wheel step moves the cursor; other
+     * mouse shapes (release, drag, right/middle, horizontal wheel) stay
+     * informational. The user handler registered via onMouse() still runs
+     * first — handlers ADD, they do not replace.
+     */
+    public function withMouseFrameTop(?int $row): self
+    {
+        $clone = clone $this;
+        $clone->mouseFrameTop = $row;
         return $clone;
     }
 
@@ -892,6 +924,39 @@ final class Readline
             if ($event instanceof MouseEvent) {
                 if ($this->mouseHandler !== null) {
                     ($this->mouseHandler)($event);
+                }
+                // List-prompt row routing (BO #18): only once the host has
+                // declared where the frame starts (withMouseFrameTop());
+                // without it this arm is the pre-existing handler-only
+                // behavior, byte for byte. A left-press commits/toggles the
+                // row under the click and a wheel step moves the cursor —
+                // the prompt's own arms decide the surface delta; other
+                // mouse shapes (release, drag, right/middle, horizontal
+                // wheel, chrome clicks) stay informational.
+                if ($this->mouseFrameTop !== null && $event->y >= $this->mouseFrameTop) {
+                    $next = null;
+                    if ($event->action === MouseEvent::ACTION_PRESS
+                        && $event->button === MouseEvent::BUTTON_LEFT
+                        && is_callable([$prompt, 'handleMouseRow'])) {
+                        $next = $prompt->handleMouseRow($event->y - $this->mouseFrameTop);
+                    } elseif ($event->isScroll()
+                        && is_callable([$prompt, 'handleMouseScroll'])) {
+                        $next = match ($event->button) {
+                            96     => $prompt->handleMouseScroll(-1),
+                            97     => $prompt->handleMouseScroll(1),
+                            default => $prompt,
+                        };
+                    }
+                    if ($next !== null && $next !== $prompt) {
+                        if (is_callable([$next, 'isSubmitted']) && $next->isSubmitted()) {
+                            return $next;
+                        }
+                        if (is_callable([$next, 'isAborted']) && $next->isAborted()) {
+                            return $next;
+                        }
+                        $prompt = $next;
+                        $this->repaint($prompt, $output);
+                    }
                 }
                 continue;
             }

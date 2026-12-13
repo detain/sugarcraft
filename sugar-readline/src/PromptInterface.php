@@ -22,6 +22,12 @@ namespace SugarCraft\Readline;
  *    The pump keeps its is_callable seam for that arm.
  *  - `insertPastedText(string): ...` — the paste seam (finding 028); same
  *    optional treatment.
+ *  - The list prompts answer one more seam: `handleMouseRow(int): ...` and
+ *    `handleMouseScroll(int): ...`, plus the `rowZoneId()` /
+ *    `itemAtRowZoneId()` / `clickRow()` zone vocabulary. The pump routes a
+ *    click to them only when the host opts in with
+ *    `Readline::withMouseFrameTop()`; a standalone state machine takes the
+ *    frame row from its host directly.
  *  - The final-answer accessor is shaped per prompt: `value(): string`
  *    (TextPrompt/TextareaPrompt), `result(): bool` (ConfirmationPrompt),
  *    `selectedValue(): ?string` (SelectionPrompt), `selectedValues():

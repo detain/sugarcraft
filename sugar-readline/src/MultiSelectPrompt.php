@@ -72,6 +72,18 @@ final class MultiSelectPrompt implements PromptInterface, SizingInterface
         return $this->toggleCurrent();
     }
 
+    /** Choice rows begin after label, selected-count hint, and filter bar. */
+    protected function firstChoiceFrameRow(): int
+    {
+        return 3;
+    }
+
+    /** A row click toggles the mark on it — the mouse form of Space. */
+    protected function onRowClick(): static
+    {
+        return $this->toggleCurrent();
+    }
+
     /**
      * Marks are keyed by original choice index; a replaced list makes every
      * old index meaningless, so the mark set resets with the choices.

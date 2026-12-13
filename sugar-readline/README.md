@@ -141,6 +141,15 @@ space is unreachable and typing one acts on the row under the cursor
 instead. While the filter matches nothing, the list renders `(no matches)`
 and Enter/Space are refused until Backspace restores a match:
 
+The same gesture answers to the mouse: clicking a painted row acts on that
+row — the mouse form of Space. A pump-driven host opts the routing in with
+`withMouseFrameTop()` (the absolute row where the frame starts; without it
+the pump keeps its handler-only behavior); a host composing its own frame
+calls `handleMouseRow()` with the frame-relative row directly, and the wheel
+steps the cursor through `handleMouseScroll()`. Rows publish a
+`readline:row:<ordinal>` zone id via `rowZoneId()` for hit-test layers —
+ids only, never sentinel bytes, which belong to the composition step.
+
 ```php
 use SugarCraft\Readline\Readline;
 use SugarCraft\Readline\SelectionPrompt;
@@ -820,6 +829,9 @@ goes red.
 | `filteredCount()` / `totalChoices()` | filter width vs whole list |
 | `currentPage()` / `totalPages()` / `currentPageItems()` | pagination surface |
 | `handleKey()` / `handleChar()` | filter editing + motion dispatch |
+| `rowZoneId()` / `itemAtRowZoneId()` / `clickRow()` | mouse row zone contract: publish `readline:row:N` ids, resolve a hit-tested id (foreign, malformed or stale → `null`), aim the cursor (out-of-range is LOUD) |
+| `handleMouseRow()` / `handleMouseScroll()` | frame-row click and wheel notch, routed to the surface's own Space delta (submit / toggle / step) |
+| `ROW_ZONE_PREFIX` | the `readline:row:` zone-id vocabulary; ids only, never sentinel bytes in the painted frame |
 | `abort()` | discard |
 | `isSubmitted()` / `isAborted()` | terminal state |
 
@@ -849,6 +861,7 @@ goes red.
 | `interactive()` | canonical recipe: guarded `Tty` raw-mode flip, run, restore |
 | `run()` | drives one prompt to submit/abort/EOF; `mixed $output = self::PAINT_DEFAULT` (omitted paints STDOUT with a one-time notice, explicit `null` stays headless); returns a `ReadlineResult` |
 | `onKey()` / `onMouse()` / `onFocus()` / `onPaste()` | extra event handlers, additive, latest registration wins |
+| `withMouseFrameTop()` | absolute terminal row of the frame's top; opts the list prompts' own mouse arms into pump routing (null = handler-only, the default) |
 | `stop()` | requests loop exit within one idle poll (non-blocking drivers) |
 | `isStopped()` | whether a stop is pending |
 | `idlePollDelayMicroseconds()` | current adaptive idle backoff |
