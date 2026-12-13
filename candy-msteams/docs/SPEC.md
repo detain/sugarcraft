@@ -107,9 +107,13 @@ tenant does not match is refused. Nothing reaches the router unsigned.
 ## §8.2 — Credential placement
 
 The Azure Bot `appId`/`appPassword`/`tenantId` triple lives only in the 0600
-channels store. The default account additionally honors `MSTEAMS_APP_ID`,
-`MSTEAMS_APP_PASSWORD` and `MSTEAMS_TENANT_ID` — bundle-side reads, default
-account only, and the store wins.
+channels store. An optional `authTenant` names the token authority when it is
+not `tenantId`: a multi-tenant registration mints against `botframework.com`,
+while `tenantId` stays the directory GUID the tenant floor compares. Only a
+directory GUID or `botframework.com` is accepted; anything else refuses the
+start. The default account additionally honors `MSTEAMS_APP_ID`,
+`MSTEAMS_APP_PASSWORD`, `MSTEAMS_TENANT_ID` and `MSTEAMS_AUTH_TENANT` —
+bundle-side reads, default account only, and the store wins.
 
 ## §8.3 — Groups blocked by default
 

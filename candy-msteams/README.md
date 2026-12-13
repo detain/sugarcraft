@@ -46,26 +46,39 @@ in `docs/MATCHUPS.md`.
 
 ## Azure Bot resource: single-tenant or multi-tenant
 
-Create an Azure Bot resource for the bot. Pick the **single-tenant** type and
-use your own directory. Reasons, from the code:
+Either registration type works. The bundle keeps two tenant values apart:
 
-- The bundle uses one `tenantId` for two things. It is the directory the bot
-  token is minted against (`login.microsoftonline.com/<tenantId>/oauth2/v2.0/token`),
-  and it is the tenant floor: an inbound activity whose conversation tenant
-  differs from it is refused before anything reads it (`msteams_tenant_refused`).
-  A single-tenant bot with your directory GUID makes both checks say the same thing.
-- A multi-tenant bot mints its tokens against a shared authority name, not
-  your directory GUID. **As written, this bundle cannot run a multi-tenant bot:**
-  the authority and the tenant floor are the same field, so a shared name fails
-  the floor for every conversation, and your GUID is not the shared authority.
-  Use single-tenant. (Finding from the code; confirm with a test message in
-  your tenant.)
+- **`tenantId`** is always your **Directory (tenant) ID** GUID. It is the
+  tenant floor: an inbound activity whose conversation tenant differs from it
+  is refused before anything reads it (`msteams_tenant_refused`).
+- **`authTenant`** (optional) is the authority the bot token is minted against
+  (`login.microsoftonline.com/<authTenant>/oauth2/v2.0/token`). When it is
+  absent the authority is `tenantId`.
 
-Record the bot's **Microsoft App ID** and your **Directory (tenant) ID**. The
-tenant ID is the `tenantId` the store needs. It must be the directory GUID
-(8-4-4-4-12 hex). The bundle refuses to start on `common`, `organizations`, a
-domain name, or any other non-GUID value, and the channel boots no account
-when the tenant is empty (the log names `no_usable_accounts`).
+Pick the row that matches how the bot was registered:
+
+| Registration | Where it is made | `tenantId` | `authTenant` |
+| --- | --- | --- | --- |
+| Single-tenant Azure Bot | Azure portal, Azure Bot resource, type *Single Tenant* | your directory GUID | omit |
+| Multi-tenant | Teams Developer Portal (Tools → Bot management), or an Azure Bot of type *Multi Tenant* | your directory GUID | `botframework.com` |
+
+Bot Framework expects a multi-tenant bot's outbound token from the shared
+`botframework.com` authority and refuses one minted in your own directory, so
+such a bot without `authTenant` receives messages but every reply fails. The
+Entra app registration's **Supported account types** says which you have:
+*Multiple organizations* is multi-tenant. (The rule is Microsoft's; confirm
+with a test message in your tenant.)
+
+The Teams Developer Portal route needs no Azure subscription: *New bot*
+creates the app registration and the Bot Framework registration together,
+with the Microsoft Teams channel already on. Set the endpoint under
+*Configure* and create the secret under *Client secrets*.
+
+`tenantId` must be the directory GUID (8-4-4-4-12 hex). The bundle refuses to
+start on `common`, `organizations`, a domain name, or any other non-GUID
+value, and the channel boots no account when the tenant is empty (the log
+names `no_usable_accounts`). `authTenant` accepts only a directory GUID or
+`botframework.com`; anything else also refuses the start.
 
 ## App registration: app id and client secret
 
@@ -114,7 +127,8 @@ create the file yourself:
         "default": {
           "appId": "<application (client) id>",
           "appPassword": "<client secret value>",
-          "tenantId": "<directory (tenant) id>"
+          "tenantId": "<directory (tenant) id>",
+          "authTenant": "botframework.com"
         }
       }
     }
@@ -122,13 +136,18 @@ create the file yourself:
 }
 ```
 
+Drop the `authTenant` line for a single-tenant bot (see
+[the table above](#azure-bot-resource-single-tenant-or-multi-tenant)).
+
 Then `chmod 600 ~/.candy-code/channels.json`. The bundle refuses a store that
 any other user can read, and writes its own pairing data back through a
-0600 rename. The three values are all-or-nothing per account: a partial triple
-is treated as no account.
+0600 rename. The three required values are all-or-nothing per account: a
+partial triple is treated as no account, and `authTenant` alone never
+completes one.
 
 Environment fallback, default account only, store wins:
-`MSTEAMS_APP_ID`, `MSTEAMS_APP_PASSWORD`, `MSTEAMS_TENANT_ID`. Prefer the store.
+`MSTEAMS_APP_ID`, `MSTEAMS_APP_PASSWORD`, `MSTEAMS_TENANT_ID`, plus the
+optional `MSTEAMS_AUTH_TENANT`. Prefer the store.
 
 Additional accounts go under `accounts.<name>` in the same store, and may
 override policy under `channels.msteams.accounts.<name>` in settings.
@@ -429,6 +448,9 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
   missing or partial.
 - `msteams_tenant_refused` means the conversation's tenant is not the
   configured `tenantId`. Use the same directory as the Bot resource.
+- Messages arrive but every reply fails with `msteams_token_error` or a 401
+  from the service URL: a multi-tenant registration is minting its token in
+  your directory. Add `"authTenant": "botframework.com"` to the account.
 - `channels.msteams ... tenantId is not a directory GUID ... refusing to start`
   means the stored or env `tenantId` is `common`, `organizations`, a domain, or
   malformed. Replace it with the Directory (tenant) ID GUID.

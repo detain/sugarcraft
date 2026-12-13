@@ -97,6 +97,50 @@ final class MsTeamsChannelTest extends TestCase
         self::assertStringNotContainsString('common-secret', \implode("\n", $lines), 'the secret never reaches the log');
     }
 
+    public function testAnUnusableAuthorityRefusesToStartLoudly(): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-auth', 'appPassword' => 'auth-secret',
+            'tenantId' => '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 'authTenant' => 'common',
+        ]);
+
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }));
+        $joined = \implode("\n", $lines);
+
+        self::assertSame([], $channel->faceNames(), 'a bad authority boots no face');
+        self::assertStringContainsString('authTenant', $joined);
+        self::assertStringContainsString('refusing to start', $joined);
+        self::assertStringNotContainsString('auth-secret', $joined, 'the secret never reaches the log');
+    }
+
+    public function testTheBotFrameworkAuthorityBootsAFaceAndKeepsTheTenantFloor(): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-multi', 'appPassword' => 'multi-secret',
+            'tenantId' => '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', 'authTenant' => 'botframework.com',
+        ]);
+
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line): void {
+        }));
+        try {
+            self::assertSame(['default'], $channel->faceNames(), 'a multi-tenant registration is a usable account');
+            $faces = (new \ReflectionObject($channel))->getProperty('faces')->getValue($channel);
+            $floor = (new \ReflectionObject($faces[0]))->getProperty('tenantId')->getValue($faces[0]);
+            self::assertSame('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', $floor, 'the floor stays the directory, never the authority');
+        } finally {
+            $channel->dispose();
+        }
+    }
+
     public function testAnEmptyTenantBootsNoFace(): void
     {
         $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);

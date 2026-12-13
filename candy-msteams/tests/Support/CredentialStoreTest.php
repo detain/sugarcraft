@@ -70,6 +70,38 @@ final class CredentialStoreTest extends TestCase
         }
     }
 
+    public function testTheAuthorityAcceptsAGuidOrTheBotFrameworkNameOnly(): void
+    {
+        self::assertTrue(CredentialStore::isAuthTenant('botframework.com'));
+        self::assertTrue(CredentialStore::isAuthTenant('BotFramework.com'));
+        self::assertTrue(CredentialStore::isAuthTenant('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'));
+        foreach (['common', 'organizations', 'consumers', '', 'contoso.onmicrosoft.com', 'botframework.com.evil.example', 'login.botframework.com'] as $bad) {
+            self::assertFalse(CredentialStore::isAuthTenant($bad), 'refused authority: ' . $bad);
+        }
+    }
+
+    public function testTheOptionalAuthorityRidesTheTripleOnlyWhenPresent(): void
+    {
+        $store = new CredentialStore($this->path, new FileCredentialWriter($this->path));
+        $store->writeMsteamsPairing('multi', [], [], [
+            'appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't', 'authTenant' => ' botframework.com ',
+        ]);
+        $store->writeMsteamsPairing('blank', [], [], [
+            'appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't', 'authTenant' => '  ',
+        ]);
+        $store->writeMsteamsPairing('single', [], [], ['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't']);
+        $store->writeMsteamsPairing('authorityOnly', [], [], ['appId' => 'a', 'tenantId' => 't', 'authTenant' => 'botframework.com']);
+
+        self::assertSame(
+            ['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't', 'authTenant' => 'botframework.com'],
+            $store->msteamsCredentials('multi'),
+            'the authority is trimmed like every other leg',
+        );
+        self::assertSame(['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't'], $store->msteamsCredentials('blank'), 'a blank authority is no authority');
+        self::assertSame(['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't'], $store->msteamsCredentials('single'));
+        self::assertNull($store->msteamsCredentials('authorityOnly'), 'an authority never completes a partial triple');
+    }
+
     public function testAnIncompleteTripleReadsAsNull(): void
     {
         $store = new CredentialStore($this->path, new FileCredentialWriter($this->path));
@@ -187,5 +219,6 @@ final class CredentialStoreTest extends TestCase
         self::assertSame('MSTEAMS_APP_ID', CredentialStore::APP_ID_ENV);
         self::assertSame('MSTEAMS_APP_PASSWORD', CredentialStore::APP_PASSWORD_ENV);
         self::assertSame('MSTEAMS_TENANT_ID', CredentialStore::TENANT_ID_ENV);
+        self::assertSame('MSTEAMS_AUTH_TENANT', CredentialStore::AUTH_TENANT_ENV);
     }
 }

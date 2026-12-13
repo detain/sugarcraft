@@ -47,6 +47,16 @@ final class CredentialStore
     public const APP_ID_ENV = 'MSTEAMS_APP_ID';
     public const APP_PASSWORD_ENV = 'MSTEAMS_APP_PASSWORD';
     public const TENANT_ID_ENV = 'MSTEAMS_TENANT_ID';
+    public const AUTH_TENANT_ENV = 'MSTEAMS_AUTH_TENANT';
+
+    /**
+     * The shared authority a multi-tenant bot registration mints its token
+     * against. Bot Framework refuses a multi-tenant bot's outbound calls when
+     * the token comes from the home directory, so such a bot names this as
+     * its `authTenant` while `tenantId` stays the directory GUID the tenant
+     * floor compares (the Teams Developer Portal registers multi-tenant bots).
+     */
+    public const BOT_FRAMEWORK_AUTHORITY = 'botframework.com';
 
     private readonly ChannelsStore $engine;
 
@@ -65,6 +75,18 @@ final class CredentialStore
     public static function isTenantGuid(string $value): bool
     {
         return \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value) === 1;
+    }
+
+    /**
+     * Is $value an acceptable token authority? Either a directory GUID (a
+     * single-tenant bot whose authority differs from the floor is legal, if
+     * unusual) or the Bot Framework shared authority. 'common' and
+     * 'organizations' are refused: the client_credentials grant cannot use
+     * them, so the first reply would fail far from the cause.
+     */
+    public static function isAuthTenant(string $value): bool
+    {
+        return self::isTenantGuid($value) || \strcasecmp($value, self::BOT_FRAMEWORK_AUTHORITY) === 0;
     }
 
     /** The engine, for doors (PairingCodes) that compose over the same file. */
@@ -103,7 +125,11 @@ final class CredentialStore
      * the first dial. Surrounding spaces are trimmed at the boundary; a
      * secret never gains one legitimately.
      *
-     * @return array{appId:string, appPassword:string, tenantId:string}|null
+     * `authTenant` is optional and rides along only when the row carries a
+     * non-blank string: it is the token authority, not a credential, so its
+     * absence never voids the triple (the authority then is `tenantId`).
+     *
+     * @return array{appId:string, appPassword:string, tenantId:string, authTenant?:string}|null
      */
     public function msteamsCredentials(string $account): ?array
     {
@@ -119,6 +145,10 @@ final class CredentialStore
                 return null;
             }
             $clean[$field] = $value;
+        }
+        $authTenant = $row['authTenant'] ?? null;
+        if (is_string($authTenant) && trim($authTenant) !== '') {
+            $clean['authTenant'] = trim($authTenant);
         }
 
         return $clean;

@@ -192,6 +192,10 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
                 $tenantId = self::nonEmptyString(getenv(CredentialStore::TENANT_ID_ENV));
                 if ($appId !== null && $appPassword !== null && $tenantId !== null) {
                     $triple = ['appId' => $appId, 'appPassword' => $appPassword, 'tenantId' => $tenantId];
+                    $authTenant = self::nonEmptyString(getenv(CredentialStore::AUTH_TENANT_ENV));
+                    if ($authTenant !== null) {
+                        $triple['authTenant'] = $authTenant;
+                    }
                 }
             }
             if ($triple === null) {
@@ -206,12 +210,24 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
 
                 return;
             }
+            if (isset($triple['authTenant']) && !CredentialStore::isAuthTenant($triple['authTenant'])) {
+                // Same loudness as the floor: a bad authority would only
+                // surface as msteams_token_error on the first reply.
+                ($context->log)("channels.msteams: account '{$account}' authTenant is neither a directory GUID nor 'botframework.com' — refusing to start. Use 'botframework.com' for a multi-tenant bot, or drop the key.");
+
+                return;
+            }
             $credentials[$account] = $triple;
             $secrets[] = $triple['appPassword'];
             // The tenant id names the OAuth authority URL embedded in
             // react/http failure prose (TokenBroker/Rest), and that prose
             // travels through fence()/outbound() — roster it beside the secret.
             $secrets[] = $triple['tenantId'];
+            if (isset($triple['authTenant']) && CredentialStore::isTenantGuid($triple['authTenant'])) {
+                // A GUID authority names a directory just as tenantId does;
+                // the shared 'botframework.com' name is public and stays readable.
+                $secrets[] = $triple['authTenant'];
+            }
         }
         if ($credentials === []) {
             $this->log->warn('channels.msteams.no_usable_accounts');

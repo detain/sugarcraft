@@ -11,10 +11,12 @@ use React\Http\Browser;
 
 /**
  * The bot token: an AAD v2 client_credentials exchange against
- * `{authBase}/{tenantId}/oauth2/v2.0/token` for scope
+ * `{authBase}/{authority}/oauth2/v2.0/token` for scope
  * `api.botframework.com/.default`, cached until 60 s before its expiry and
  * de-duplicated while in flight (a webhook burst must not mint a token per
- * activity).
+ * activity). The authority is `authTenant` when the account names one (a
+ * multi-tenant registration mints against `botframework.com`) and
+ * `tenantId` otherwise — the tenant floor never reads `authTenant`.
  *
  * The app password rides the POST body to the configured auth base only —
  * Endpoint::authBase() already refused any plain-HTTP non-loopback override
@@ -35,7 +37,7 @@ final class TokenBroker
     private Browser $http;
 
     /**
-     * @param array{appId:string, appPassword:string, tenantId:string} $credentials
+     * @param array{appId:string, appPassword:string, tenantId:string, authTenant?:string} $credentials
      */
     public function __construct(
         private readonly array $credentials,
@@ -61,7 +63,8 @@ final class TokenBroker
             return $this->pending;
         }
 
-        $url = \rtrim($this->authBase, '/') . '/' . $this->credentials['tenantId'] . '/oauth2/v2.0/token';
+        $authority = $this->credentials['authTenant'] ?? $this->credentials['tenantId'];
+        $url = \rtrim($this->authBase, '/') . '/' . $authority . '/oauth2/v2.0/token';
         $body = \http_build_query([
             'grant_type' => 'client_credentials',
             'client_id' => $this->credentials['appId'],

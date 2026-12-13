@@ -52,7 +52,27 @@ final class TokenBrokerTest extends TestCase
         self::assertStringContainsString('grant_type=client_credentials', $call['body']);
         self::assertStringContainsString('client_id=a-1', $call['body']);
         self::assertStringContainsString('scope=api.botframework.com%2F.default', $call['body']);
+        self::assertSame('/t-9/oauth2/v2.0/token', $call['path'], 'without an authTenant the authority is the tenant');
         self::assertTrue($broker->hasFreshToken());
+    }
+
+    public function testANamedAuthorityReplacesTheTenantInTheTokenPath(): void
+    {
+        $broker = new TokenBroker(
+            ['appId' => 'a-1', 'appPassword' => 'shh', 'tenantId' => 't-9', 'authTenant' => 'botframework.com'],
+            Log::silent(),
+            $this->base,
+        );
+        $token = null;
+        $broker->token()->then(static function (string $t) use (&$token): void {
+            $token = $t;
+        });
+        self::runFor($this->loop, 400);
+
+        self::assertSame('bot-tok-1', $token);
+        $call = $this->api->lastCallFor('/oauth2/v2.0/token', 'POST');
+        self::assertIsArray($call);
+        self::assertSame('/botframework.com/oauth2/v2.0/token', $call['path'], 'a multi-tenant bot mints against the shared authority');
     }
 
     public function testTheSecondCallReusesTheCacheWithoutADial(): void

@@ -219,8 +219,10 @@ lists, second loads, dark until enabled); what differs is trust and plumbing:
    daemon router never speaks Bot Framework — and a refused bearer costs a
    401 that names nothing beyond `unauthorized`.
 2. The Azure Bot triple (`appId`, `appPassword`, `tenantId`) rides the same
-   0600 `channels.json` store; `MSTEAMS_APP_ID`, `MSTEAMS_APP_PASSWORD` and
-   `MSTEAMS_TENANT_ID` are honored for the default account only.
+   0600 `channels.json` store, with an optional `authTenant` token authority
+   (`botframework.com` for a multi-tenant registration); `MSTEAMS_APP_ID`,
+   `MSTEAMS_APP_PASSWORD`, `MSTEAMS_TENANT_ID` and `MSTEAMS_AUTH_TENANT` are
+   honored for the default account only.
 3. Outbound posts activities to the stored `serviceUrl` conversation
    reference over https-only plumbing (the loopback opt-in included), and
    replies expire — the bridge's durable state is keyed by the session
