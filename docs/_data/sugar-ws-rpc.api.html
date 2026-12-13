@@ -91,7 +91,7 @@
 <tbody>
 <tr><td><code>static new(): self</code></td><td></td></tr>
 <tr><td><code>withCancelMethod(?string $method): self</code></td><td>The notification method used to cancel in-flight calls; null keeps cancellation local-only (the promise rejects, nothing rides the wire).</td></tr>
-<tr><td><code>withRequestTimeout(?float $seconds): self</code></td><td>Opt-in ceiling for server reply time. Fleet law E646: no blanket wall-clock timeout is ever imposed by default — pass a number only when the operation is machine-paced and a slow reply is a failure.</td></tr>
+<tr><td><code>withRequestTimeout(?float $seconds): self</code></td><td>Opt-in ceiling for server reply time. Fleet timeout law: no blanket wall-clock timeout is ever imposed by default — pass a number only when the operation is machine-paced and a slow reply is a failure.</td></tr>
 <tr><td><code>withMaxOutboxBytes(int $bytes): self</code></td><td></td></tr>
 <tr><td><code>withBackoff(?Backoff $backoff): self</code></td><td>Reconnect policy for factory-built clients (RpcClient::reconnecting()); null means no reconnect — the client stays closed when the wire drops.</td></tr>
 <tr><td><code>withReplyToMalformed(bool $reply): self</code></td><td>Whether to answer unparseable/invalid inbound frames with a JSON-RPC error frame (spec: reply -32700/-32600 with a null id when the id cannot be determined). Turn off only for servers that choke on unsolicited error frames.</td></tr>
