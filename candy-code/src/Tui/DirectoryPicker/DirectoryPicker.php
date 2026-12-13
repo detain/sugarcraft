@@ -26,6 +26,10 @@ use SugarCraft\Style\Style;
  * `/`; a directory this process cannot read is refused rather than entered,
  * and links are listed by their resolved path.
  *
+ * Carve-out (pointer review 2026-12): deliberately no sugar-quickpick — the
+ * D29 migration took HistorySearch and MessagePicker; this tree keeps its
+ * own keyboard-first list.
+ *
  * Keys (also in {@see \SugarCraft\Code\Commands\KeyBindingRegistry}):
  *  - ↑/↓ (k/j), PgUp/PgDn, Home/End move; Enter on a directory or → (l)
  *    opens it; Enter on "▶ Start session here" or `s` chooses the directory

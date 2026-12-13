@@ -27,6 +27,10 @@ use SugarCraft\Code\Tui\Components\PaneLabel;
  * The `/sessions` (Ctrl+R) list dialog: browse, search and manage sessions
  * (Appendix P §3.2).
  *
+ * Carve-out (pointer review 2026-12): deliberately no sugar-quickpick — the
+ * D29 review kept this tree's bespoke row grammar (badges, date groups,
+ * ledgered spend) on its own list machinery.
+ *
  * What it shows:
  * - one row per session — pin star, title, how long ago it was used, turn
  *   count, provider/model, the session's ledgered spend (`≥$0.0500` where the

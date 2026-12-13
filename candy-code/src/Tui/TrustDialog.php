@@ -170,6 +170,12 @@ final class TrustDialog
 
     // ── keys ────────────────────────────────────────────────────────────
 
+    // Mouse clicks are deliberately absent (declined with cites, pointer
+    // review 2026-12): no key moves the cursor to an arbitrary row, so a
+    // click here could only ever mean GRANT — drive-by trust widening on
+    // the surface built to slow the decision down. FirstRunWizard is
+    // declined on the same "mouse cannot do what keys cannot" law.
+
     /**
      * `y` grants the highlighted row, `n` skips it, `a` grants every
      * remaining row at once, `Esc` dismisses the dialog. Any other key —
