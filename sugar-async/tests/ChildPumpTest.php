@@ -185,10 +185,33 @@ final class ChildPumpTest extends TestCase
 
     public function testDeadlineSweepReportsTruncationWhenItsBudgetRunsOut(): void
     {
-        $this->requirePosixPipes();
         // 200 KiB is past the sweep budget: the unread remainder must show as truncation.
-        $pipes = $this->spawn('fwrite(STDOUT, str_repeat("z", 200000)); fflush(STDOUT); sleep(30);');
-        $r = $this->expireAfterBurst($pipes, 1_000_000, 200000);
+        // The burst rides a plain memory stream, not a FIFO with a blocked writer: on a
+        // real pipe the bytes readable at expiry were exactly SWEEP_BYTES (the capacity
+        // plateau), so the post-budget peek raced the writer's refill. Under coverage
+        // instrumentation that refill could lose the race, the peek came back empty, and
+        // truncated() answered false — the flake this rewrite removes. Holding the burst
+        // 134 KiB above the budget pins the SAME reporting behavior with zero scheduling
+        // involved; the real-FIFO shapes stay covered by the flood, the kernel-holds
+        // sibling, and the sweep tests around this one.
+        $pipe = fopen('php://memory', 'w+b');
+        $this->assertNotFalse($pipe);
+        fwrite($pipe, str_repeat('z', 200000));
+        rewind($pipe);
+
+        $expired = false;
+        $clock = static function () use (&$expired): float {
+            return $expired ? 100.0 : 0.0;
+        };
+        $select = static function (array &$read, &$write, &$except, int $s, int $us) use (&$expired): int {
+            $expired = true;
+
+            return count($read);
+        };
+
+        $r = ChildPump::drain([1 => $pipe], 1.0, 1_000_000, $clock, select: $select, pollPipes: false);
+        fclose($pipe);
+
         $this->assertSame(DrainResult::EXPIRED, $r->reason);
         $this->assertLessThan(200000, strlen($r->buffer(1)));
         $this->assertTrue($r->truncated());
