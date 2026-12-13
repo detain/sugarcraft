@@ -180,10 +180,23 @@ final class HangWatchdog
             $facade->registerSubscriber(new HangWatchdogFinishedSubscriber($self));
         } catch (\Throwable) {
             // Facade already sealed (bootstrap invoked from somewhere
-            // unexpected). The watchdog would then never see a heartbeat and
-            // would never fire, so tear it straight back down rather than
-            // leave a process that can only produce a false positive.
-            $self->stop();
+            // unexpected): no subscriber means no heartbeat will EVER land.
+            // FIX-F (2026-12-13): the old response was to tear the watchdog
+            // back down — "it can only produce a false positive". That was
+            // true only while the child was blind to silence: a torn-down
+            // watchdog left the suite UNBOUNDED, and when macOS then hung,
+            // CI died as a 35-minute cancel whose log blob is discarded — the
+            // announce below would have been unreadable by design. The child
+            // now bounds silence itself (pre-first-beat budget in
+            // hang-watchdog.php), so staying armed is fail-LOUD, not a false
+            // positive: a healthy run still ends with the parent's exit
+            // (alive() check -> clean exit 0), while any hang — including
+            // this exact registration failure followed by a wedged collection
+            // — dies as a named pre-first-beat red whose log SURVIVES.
+            // Deliberately NOT calling stop() here anymore.
+            \fwrite(\STDERR, "sugar-core hang-watchdog: heartbeat subscriber could not register (Facade sealed);"
+                . " watchdog stays ARMED on the pre-first-beat bound — a healthy run exits normally,"
+                . " a hung one will be killed and named at the budget.\n");
             self::$instance = null;
             return false;
         }

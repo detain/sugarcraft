@@ -13,6 +13,19 @@ declare(strict_types=1);
  * threads, children, plus the platform's own view of where the process is
  * wedged — to stderr and then SIGKILLs the parent.
  *
+ * THE BUDGET BOUNDS SILENCE TOO, NOT JUST OVERDUE BEATS (FIX-F, 2026-12-13).
+ * The original loop treated "no valid heartbeat yet" as indefinite innocence:
+ * it `continue`d forever while the file was missing or malformed. That is
+ * blind to exactly the hang this port exists for — if the runner wedges
+ * BEFORE its first `Test\Prepared` (during bootstrap, autoload, or data
+ * collection/provider execution), or the heartbeat subscriber never
+ * registers, no beat ever lands, the watchdog spins, and CI dies as a blind
+ * 35-minute job cancel with no test name and no log blob. Now: until the
+ * first VALID beat of this run lands, the same budget is measured from the
+ * parent's arming instant (or the watchdog's own start when argv omits it),
+ * and expiry reports a `pre-first-beat` bundle before the identical kill.
+ * Healthy runs cannot trip it — first beat lands seconds after arm.
+ *
  * Port of sugar-pty's E490 watchdog (sugar-pty/tests/Support/hang-watchdog.php).
  * Out-of-process for the same measured reasons as the original:
  *
@@ -176,6 +189,14 @@ $forensics = static function (int $pid) use ($probe, $isDarwin): string {
     return $out;
 };
 
+// FIX-F first-beat awareness: `everBeat` flips the moment a heartbeat VALID
+// FOR THIS RUN lands (a stale predecessor beat never flips it); until then
+// the budget is measured against the arming instant — the parent's armedAt
+// when supplied, else this process's own start — so a hang before the first
+// Test\Prepared is a NAMED red, not an eternal spin.
+$selfStart = \microtime(true);
+$everBeat  = false;
+
 while (true) {
     \usleep(500_000);
 
@@ -185,15 +206,53 @@ while (true) {
     }
 
     $beat = $readHeartbeat($heartbeat);
-    if ($beat === null) {
-        continue;
-    }
-    [$startedAt, $testName] = $beat;
+    if ($beat !== null) {
+        [$startedAt, $testName] = $beat;
 
-    // Predates our arming -> it belongs to a previous occupant of this pid.
-    // Ignored rather than acted on, and NOT treated as "no test in flight":
-    // the parent overwrites it as soon as it prepares a test of its own.
-    if ($armedAt > 0.0 && $startedAt < $armedAt) {
+        // Predates our arming -> it belongs to a previous occupant of this
+        // pid. Ignored rather than acted on, and NOT counted as this run's
+        // first beat: the parent overwrites it as soon as it prepares a test
+        // of its own (clearInheritedState normally prevents this entirely).
+        if (!($armedAt > 0.0 && $startedAt < $armedAt)) {
+            $everBeat = true;
+        }
+    }
+
+    if (!$everBeat) {
+        $silence = \microtime(true) - ($armedAt > 0.0 ? $armedAt : $selfStart);
+        if ($silence < $budget) {
+            continue;
+        }
+
+        \fwrite(\STDERR, \sprintf(
+            "\n"
+            . "================================================================\n"
+            . "sugar-core HANG WATCHDOG: NO test ever started within the budget.\n"
+            . "  test:    pre-first-beat (heartbeat never written)\n"
+            . "  silent for: %.1fs (budget %.1fs since arming)\n"
+            . "The runner hung BEFORE the first Test\Prepared event: in\n"
+            . "bootstrap, autoload, or DATA COLLECTION / data-provider execution\n"
+            . "(or the heartbeat subscriber itself failed to register — see the\n"
+            . "announce path in HangWatchdog::install). Prime suspect on macOS\n"
+            . "arm64: the posix_openpt + grantpt + TIOCSWINSZ FFI chain in the\n"
+            . "Tty PosixBackend descriptor legs, or a fork+wait at collection\n"
+            . "time — neither waits on any per-test budget.\n"
+            . "%s"
+            . "The runner is being SIGKILLed. PHPUnit prints NOTHING after this --\n"
+            . "the run ends at exit 137 with no summary -- so THIS report is the\n"
+            . "only record. It replaces the blind 35-minute job cancel this port\n"
+            . "was made to bound (dossier /tmp/opencode/ciwatch-1116/TRIAGE4.md).\n"
+            . "================================================================\n",
+            $silence,
+            $budget,
+            $forensics($parentPid),
+        ));
+
+        HangKill::kill($parentPid);
+        exit(1);
+    }
+
+    if ($beat === null) {
         continue;
     }
 
