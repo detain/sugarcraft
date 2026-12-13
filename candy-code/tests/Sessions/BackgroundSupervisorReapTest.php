@@ -552,10 +552,7 @@ final class BackgroundSupervisorReapTest extends TestCase
                 // Let the daemon finish first: it re-binds its socket and
                 // appends to its buffer until it exits, so cleaning up under
                 // a live one re-creates the files and strands the directory.
-                $settleBy = microtime(true) + 10.0;
-                while ($ipc['pid'] > 0 && microtime(true) < $settleBy && @posix_kill($ipc['pid'], 0)) {
-                    usleep(50_000);
-                }
+                self::awaitDaemonExit($ipc['pid']);
                 @unlink($ipc['socketPath']);
                 @unlink($ipc['bufferPath']);
                 @unlink($ipc['bufferPath'] . '.log');
@@ -641,10 +638,7 @@ final class BackgroundSupervisorReapTest extends TestCase
                 // Let the daemon finish first: it re-binds its socket and
                 // appends to its buffer until it exits, so cleaning up under
                 // a live one re-creates the files and strands the directory.
-                $settleBy = microtime(true) + 10.0;
-                while ($ipc['pid'] > 0 && microtime(true) < $settleBy && @posix_kill($ipc['pid'], 0)) {
-                    usleep(50_000);
-                }
+                self::awaitDaemonExit($ipc['pid']);
                 @unlink($ipc['socketPath']);
                 @unlink($ipc['bufferPath']);
                 @unlink($ipc['bufferPath'] . '.log');
@@ -697,6 +691,26 @@ final class BackgroundSupervisorReapTest extends TestCase
         } while (microtime(true) < $bound);
 
         return $zombies;
+    }
+
+    /**
+     * Bounded grace for a spawned daemon to exit before its IPC files and private
+     * directory are unlinked: a dead-one-second cleanup under a live daemon
+     * re-creates the files and strands the directory (audit BG-2 family).
+     *
+     * ONE shared poll loop on purpose. The two byte-identical settle loops this
+     * replaces were grandfathered sites in the BoundedPollCensusTest roster (a
+     * one-way ratchet at this file's five counted naked sleep call-sites), so the
+     * twin waiters consolidate here instead of the roster moving. The replaced
+     * loops verbatim: 10.0 s ceiling, 50 ms tick, and a non-positive pid (no
+     * daemon was ever spawned) returns immediately.
+     */
+    private static function awaitDaemonExit(int $pid): void
+    {
+        $settleBy = microtime(true) + 10.0;
+        while ($pid > 0 && microtime(true) < $settleBy && @posix_kill($pid, 0)) {
+            usleep(50_000);
+        }
     }
 
     // =========================================================================
