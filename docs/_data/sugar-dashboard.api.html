@@ -3652,6 +3652,61 @@
 <p>Visibility modifier for class members.</p>
 <p>Cases: <code>Public</code> · <code>Private</code> · <code>Protected</code> · <code>Package</code></p>
 <p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<h3>SugarCraft\Dashboard\Data</h3>
+<h4 id="api-sugarcraft-dashboard-data-binder"><code>Binder</code> <small>final class</small></h4>
+<p>An immutable name -&gt; source map the render pass reads in one go.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>withBinding(string $key, DataSource $source): self</code></td><td></td></tr>
+<tr><td><code>withoutBinding(string $key): self</code></td><td></td></tr>
+<tr><td><code>keys(): array</code></td><td></td></tr>
+<tr><td><code>bound(string $key): bool</code></td><td></td></tr>
+<tr><td><code>values(): array</code></td><td></td></tr>
+<tr><td><code>merge(self $other): self</code></td><td>Conflicts resolve in the argument&#039;s favour — merging is &quot;these win&quot;.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-data-callbacksource"><code>CallbackSource</code> <small>final class</small></h4>
+<p>A live reading: the source defers to a callable every fetch.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(callable $read)</code></td><td></td></tr>
+<tr><td><code>static new(callable $read): self</code></td><td></td></tr>
+<tr><td><code>fetch(): mixed</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-data-computedsource"><code>ComputedSource</code> <small>final class</small></h4>
+<p>A derived reading: fetches its inputs, then folds them with a combine callable.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(array $sources, callable $combine)</code></td><td></td></tr>
+<tr><td><code>static new(array $sources, callable $combine): self</code></td><td></td></tr>
+<tr><td><code>fetch(): mixed</code></td><td></td></tr>
+<tr><td><code>sources(): array</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-data-datasource"><code>DataSource</code> <small>interface</small></h4>
+<p>Anything a panel can read a current value from.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>fetch(): mixed</code></td><td>The value as of now. Implementations decide what &quot;now&quot; means: a frozen constant, a cached probe, or a fold over other sources.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-data-valuesource"><code>ValueSource</code> <small>final class</small></h4>
+<p>A constant source: answers the same value every read.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly mixed $value)</code></td><td></td></tr>
+<tr><td><code>static new(mixed $value): self</code></td><td></td></tr>
+<tr><td><code>fetch(): mixed</code></td><td></td></tr>
+<tr><td><code>value(): mixed</code></td><td></td></tr>
+</tbody>
+</table>
 <h3>SugarCraft\Dashboard\Foundation</h3>
 <h4 id="api-sugarcraft-dashboard-foundation-edgestyle"><code>EdgeStyle</code> <small>enum</small></h4>
 <p>Cases: <code>Solid</code> · <code>Dashed</code> · <code>Dotted</code> · <code>Bold</code></p>
