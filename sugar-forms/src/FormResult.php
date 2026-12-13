@@ -12,7 +12,7 @@ namespace SugarCraft\Forms;
  * {@see Form::result()} folds out of the three reads the model already
  * exposes: {@see Form::values()}, {@see Form::isSubmitted()} and
  * {@see Form::isAborted()}. It mirrors the {@see SpinnerResult} precedent
- * (SF-46, sugar-forms-067): a final value object built through a single
+ *a final value object built through a single
  * {@see self::new()} factory with public readonly promoted properties as
  * the read surface — no get* accessors.
  *
@@ -26,10 +26,10 @@ final class FormResult
 {
     /**
      * @param array<string, mixed> $values Snapshot of the form's answers,
-     *                                     keyed by {@see Field::key()},
-     *                                     hidden and skippable fields
-     *                                     excluded (the {@see Form::values()}
-     *                                     contract).
+     * keyed by {@see Field::key()},
+     * hidden and skippable fields
+     * excluded (the {@see Form::values()}
+     * contract).
      */
     private function __construct(
         public readonly array $values,

@@ -23,7 +23,7 @@ use SugarCraft\Forms\Lang;
 use SugarCraft\Forms\Validator\Validator;
 
 /**
- * Horizontal handle slider (E736 Phase-5 row 5.7, r88-x4). Mirrors
+ * Horizontal handle slider. Mirrors
  * charmbracelet/bubbles' slider: a `[███◆░░░]` track over an inclusive
  * numeric range with a fixed step lattice.
  *
@@ -46,8 +46,8 @@ use SugarCraft\Forms\Validator\Validator;
  * configurations, not values to coerce.
  *
  * Keys while focused:
- *   <- / h     one step down        Home   first step (min)
- *   -> / l     one step up          End    top step (last lattice point <= max)
+ * <- / h one step down Home first step (min)
+ * -> / l one step up End top step (last lattice point <= max)
  *
  * Mouse while focused (crush_media W3.2): a left-button Press, Motion or
  * Release landing on the track line drags the handle to that column — the
@@ -217,7 +217,7 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     public function update(Msg $msg): array
     {
         // crush_media W3.2: mouse arrives BEFORE the keyboard guard so the
-        // KeyMsg arms below stay byte-identical (the ItemList E736 5.14
+        // KeyMsg arms below stay byte-identical (the ItemList 5.14
         // shape); unfocused stays deaf, and a non-track row is inert.
         if ($msg instanceof MouseMsg) {
             return $this->handleTrackMouse($msg);
@@ -239,7 +239,7 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     }
 
     /**
-     * Host-callable zone drag (crush_media W3.2, plan :417-431). This is the
+     * Host-callable zone drag (crush_media W3.2, plan:417-431). This is the
      * Shape-A-vs-B of widget mouse support and the ruling lands on B-plus-A:
      * Slider stays dependency-free — it types sugar-core's own `MouseMsg`
      * (already a required sibling, zero new composer requires), so a host on
@@ -265,11 +265,11 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * divergence — candy-code's Viewport routes the wheel as Up/Down
      * KeyMsgs today, so also answering WheelDown here would double-step.
      *
-     * @param int $zoneLeft   1-based column of the zone's first draggable cell
-     * @param int $zoneWidth  width of the zone in cells (handle band)
+     * @param int $zoneLeft 1-based column of the zone's first draggable cell
+     * @param int $zoneWidth width of the zone in cells (handle band)
      *
      * @return ?self the dragged-to state, or null when this message is not
-     *               the widget's to answer (readonly, wheel, non-left button)
+     * the widget's to answer (readonly, wheel, non-left button)
      */
     public function handleZoneMouse(MouseMsg $msg, int $zoneLeft, int $zoneWidth): ?self
     {
@@ -290,7 +290,7 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * empty blocks + ']' followed by the value label. The glyphs are the
      * bubbles look (U+2588 / U+2591) with a U+25C6 diamond handle, unpainted
      * like Confirm's raw-reverse pills — these widgets carry no themeable
-     * style slots (E736 3.9 rationale).
+     * style slots (rationale).
      */
     public function view(bool $showErrors = true, ?Theme $theme = null): string
     {
@@ -327,14 +327,14 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool        { return false; }
@@ -351,7 +351,7 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
         }
         // $error is readonly: only the ctor writes it; the validator rides
         // the ctor too, so the shared carrier covers exactly the remaining
-        // non-ctor state (E741).
+        // non-ctor state.
         return $this->carryNonCtorState(new self(
             key: $this->key, min: $this->min, max: $this->max, step: $this->step,
             width: $this->width, focused: $this->focused, title: $this->title,
@@ -442,7 +442,7 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     }
 
     /**
-     * {@inheritdoc} — accepts `int|float` (SF-23).
+     * {@inheritdoc} — accepts `int|float`.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

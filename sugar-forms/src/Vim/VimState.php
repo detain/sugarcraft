@@ -23,7 +23,7 @@ enum VimState: string
     /**
      * Visual-line mode — entry-wise selection for list consumers. The
      * handler routes 'j'/'k' through CursorLeft/CursorRight (previous/next
-     * entry): the pinned horizontal vocabulary of the E736 3.2 / R4 owner
+     * Entry): the pinned horizontal vocabulary of the 3.2 / R4 owner
      * ruling — whether this mode should grow true row motion stays open.
      */
     case VisualLine = 'visual-line';

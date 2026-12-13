@@ -85,9 +85,9 @@ by value with `withSelected()` (no-op when the value isn't an option) or by
 use SugarCraft\Forms\Field\Input;
 use SugarCraft\Forms\Field\Select;
 
-Input::new('name')->withValue('Ada');                      // edit box starts as "Ada"
+Input::new('name')->withValue('Ada'); // edit box starts as "Ada"
 Select::new('theme')->withOptions('Nocturne', 'Daylight', 'Midnight')
-    ->withSelected('Midnight');                            // or ->withSelectedIndex(2)
+    ->withSelected('Midnight'); // or ->withSelectedIndex(2)
 ```
 
 Standalone spinner (moved here from sugar-widgets):
@@ -99,9 +99,9 @@ use SugarCraft\Forms\Spinner\Spinner;
 use SugarCraft\Forms\Spinner\Style;
 
 $spinner = Spinner::new(Style::dot());
-// in your model's init():   return $spinner->init();
-// in your model's update():  [$spinner, $cmd] = $spinner->update($msg);
-// in your model's view():    "loading {$spinner->view()}"
+// in your model's init(): return $spinner->init();
+// in your model's update(): [$spinner, $cmd] = $spinner->update($msg);
+// in your model's view(): "loading {$spinner->view()}"
 ```
 
 ## Forms (huh-style)
@@ -133,20 +133,20 @@ $form = Form::new(
 
 ### Field types
 
-| Field         | Description                                                 | Notable knobs | Keys consumed |
+| Field | Description | Notable knobs | Keys consumed |
 | ------------- | ----------------------------------------------------------- | ------------- | --------------- |
-| `Input`       | Single-line text (wraps `SugarCraft\Forms\TextInput\TextInput`)     | `withPlaceholder`, `withCharLimit`, `withWidth`, `withPrompt`, `withValidator(Validator\|\Closure)` (chains; first error wins), `withTitleFunc` / `withDescriptionFunc`, `withPassword(bool $on = true, string $echoChar = '*')`, `withPasswordMask(?string $pattern, string $echoChar = '*')`, `withSuggestions(list<string>)`, `withSuggestionsFunc(\Closure(string):list<string>)`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withHistory(list<string>)` / `addToHistory(string)` (recall past the newest entry restores the in-progress draft) | typing, Home/End, Left/Right, Backspace/Delete, ctrl+a / ctrl+e / ctrl+u / ctrl+k; Up/Down history recall and the Enter submit-validator run only when a custom key map frees those keys (by default they drive field navigation); a host PasteMsg is consumed as typed text (CR/LF stripped) |
-| `Text`        | Multi-line text editor                                      | `withCharLimit`, `withHeight`, `withWidth`, `withValidator(closure only; replaces)` | full buffer editing; Enter newline and Up/Down caret rows are claimed (they arrive despite nav); ctrl+a/e/u/k + ctrl+c/x/o chords (under the default map Ctrl+C is abort — the copy/cut chords need a custom map that frees Ctrl+C); a host PasteMsg replaces the selection; Tab indents only when a custom map frees it (default: Tab navigates) |
-| `Confirm`     | Yes/no boolean                                              | `withLabels(affirmative, negative)`, `withDefault(bool)`, `withValidator(Validator\|\Closure(bool):?string\|null)` (replaces; null clears), `withTitleFunc`, `withDescriptionFunc` | Left/Right or h/l answer, y / n answer; Tab toggles only when a custom map frees it (default: Tab navigates) |
-| `Select`      | Single-choice list (wraps `SugarCraft\Forms\ItemList\ItemList`)     | `withOptions(...)`, `withWidth(int)`, `withVisibleLines(int)` (page by LINES, not items — `withHeight` counts items, so described entries can double the painted rows), `withTitleFunc`, `withDescriptionFunc`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withEnum(\BackedEnum::class)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | list keys Up/Down or k/j, PageUp/PageDown, Home/g, End/G; the / key opens the filter (typing + Backspace narrow, Enter/Escape end it — claimed); click to position when focused |
-| `MultiSelect` | Multi-choice list (k/j vim keys + space to toggle)          | `withOptions(...)`, `withWidth(int)`, `withLimit(int)`, `withValidator(\Closure\|null)` (custom slot; closure-only, see matrix) | Up/Down or k/j, Home/g, End/G, Space toggles the cursor, digits 1-9 toggle the option in that slot (first option = 1; a digit past the list end is inert, modified digits stay free) |
-| `Note`        | Read-only paragraph; skipped by tab navigation              | `withTitle`, `withDescription`, `withHeight(int)`, `withNext(bool)`, `withNextLabel(string)` (turns it into an interactive button page) | none (inert) |
-| `FilePicker`  | Filesystem picker (wraps `SugarCraft\Forms\FilePicker\FilePicker`) | `withDirAllowed`, `withFileAllowed`, `withAllowedExtensions` (a display filter only — see FilePicker trust model below, never a sandbox), `withShowHidden` (starting directory via `FilePicker::new($key, $cwd)`), `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Up/Down or k/j, Home/End, Enter selects or enters a directory, Backspace/Left ascend, Right enters; no filter typing, no mouse |
-| `Date`        | Calendar-grid date picker (`YYYY-MM-DD` value, arrow-walked grid) | `withValue(?string)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l day, Up/Down or k/j week (claimed arrows); Shift+Left/Right and PageUp/PageDown month, Home/End month edges, Space commits; movement auto-commits |
-| `Slider`      | Numeric range slider (keyboard drag, snapping step)         | `withMin` / `withMax` / `withStep`, `withValue(int\|float)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l step, Home/End clamp; mouse only when the host routes MouseMsg or calls the zone-drag API — the widget never negotiates drag itself |
-| `Color`       | Hex color picker with swatch preview                        | `withValue(string $hex)`, `withTruecolor(bool)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l green, Up/Down or k/j blue (claimed arrows); PageUp/PageDown red, Home/End clamp green |
+| `Input` | Single-line text (wraps `SugarCraft\Forms\TextInput\TextInput`) | `withPlaceholder`, `withCharLimit`, `withWidth`, `withPrompt`, `withValidator(Validator\|\Closure)` (chains; first error wins), `withTitleFunc` / `withDescriptionFunc`, `withPassword(bool $on = true, string $echoChar = '*')`, `withPasswordMask(?string $pattern, string $echoChar = '*')`, `withSuggestions(list<string>)`, `withSuggestionsFunc(\Closure(string):list<string>)`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withHistory(list<string>)` / `addToHistory(string)` (recall past the newest entry restores the in-progress draft) | typing, Home/End, Left/Right, Backspace/Delete, ctrl+a / ctrl+e / ctrl+u / ctrl+k; Up/Down history recall and the Enter submit-validator run only when a custom key map frees those keys (by default they drive field navigation); a host PasteMsg is consumed as typed text (CR/LF stripped) |
+| `Text` | Multi-line text editor | `withCharLimit`, `withHeight`, `withWidth`, `withValidator(closure only; replaces)` | full buffer editing; Enter newline and Up/Down caret rows are claimed (they arrive despite nav); ctrl+a/e/u/k + ctrl+c/x/o chords (under the default map Ctrl+C is abort — the copy/cut chords need a custom map that frees Ctrl+C); a host PasteMsg replaces the selection; Tab indents only when a custom map frees it (default: Tab navigates) |
+| `Confirm` | Yes/no boolean | `withLabels(affirmative, negative)`, `withDefault(bool)`, `withValidator(Validator\|\Closure(bool):?string\|null)` (replaces; null clears), `withTitleFunc`, `withDescriptionFunc` | Left/Right or h/l answer, y / n answer; Tab toggles only when a custom map frees it (default: Tab navigates) |
+| `Select` | Single-choice list (wraps `SugarCraft\Forms\ItemList\ItemList`) | `withOptions(...)`, `withWidth(int)`, `withVisibleLines(int)` (page by LINES, not items — `withHeight` counts items, so described entries can double the painted rows), `withTitleFunc`, `withDescriptionFunc`, `withFuzzySuggestions(list<string>)`, `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, …)`, `withEnum(\BackedEnum::class)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | list keys Up/Down or k/j, PageUp/PageDown, Home/g, End/G; the / key opens the filter (typing + Backspace narrow, Enter/Escape end it — claimed); click to position when focused |
+| `MultiSelect` | Multi-choice list (k/j vim keys + space to toggle) | `withOptions(...)`, `withWidth(int)`, `withLimit(int)`, `withValidator(\Closure\|null)` (custom slot; closure-only, see matrix) | Up/Down or k/j, Home/g, End/G, Space toggles the cursor, digits 1-9 toggle the option in that slot (first option = 1; a digit past the list end is inert, modified digits stay free) |
+| `Note` | Read-only paragraph; skipped by tab navigation | `withTitle`, `withDescription`, `withHeight(int)`, `withNext(bool)`, `withNextLabel(string)` (turns it into an interactive button page) | none (inert) |
+| `FilePicker` | Filesystem picker (wraps `SugarCraft\Forms\FilePicker\FilePicker`) | `withDirAllowed`, `withFileAllowed`, `withAllowedExtensions` (a display filter only — see FilePicker trust model below, never a sandbox), `withShowHidden` (starting directory via `FilePicker::new($key, $cwd)`), `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Up/Down or k/j, Home/End, Enter selects or enters a directory, Backspace/Left ascend, Right enters; no filter typing, no mouse |
+| `Date` | Calendar-grid date picker (`YYYY-MM-DD` value, arrow-walked grid) | `withValue(?string)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l day, Up/Down or k/j week (claimed arrows); Shift+Left/Right and PageUp/PageDown month, Home/End month edges, Space commits; movement auto-commits |
+| `Slider` | Numeric range slider (keyboard drag, snapping step) | `withMin` / `withMax` / `withStep`, `withValue(int\|float)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l step, Home/End clamp; mouse only when the host routes MouseMsg or calls the zone-drag API — the widget never negotiates drag itself |
+| `Color` | Hex color picker with swatch preview | `withValue(string $hex)`, `withTruecolor(bool)`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l green, Up/Down or k/j blue (claimed arrows); PageUp/PageDown red, Home/End clamp green |
 | `NumberField` | Bounded numeric input — draft text + committed value aligned to `withStep()` multiples | `withMin` / `withMax` / `withStep`, `withValue(int\|float)`, `withoutValue()` (never-set ≠ 0), `withPlaceholder`, `withWidth`, `withValidator(Validator\|\Closure\|null)` (judges the committed value; null clears) | Up/Down plus or minus 1 (claimed arrows), PageUp/PageDown by tens, Home/End clamp; typing and editing ride the inner Input; Enter commits only when a custom map frees it (default: Enter submits or advances) |
-| `RadioPills`  | Horizontal pill row, single choice by arrows or mouse; windows the roster around the selection when a width is set | `withOptions(...)`, `withValue(label)`, `withTitle`, `withDescription`, `withTitleFunc` / `withDescriptionFunc`, `withWidth`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l, Home/End; pill-zone clicks when the host routes MouseMsg (press, drag and release equivalent) |
+| `RadioPills` | Horizontal pill row, single choice by arrows or mouse; windows the roster around the selection when a width is set | `withOptions(...)`, `withValue(label)`, `withTitle`, `withDescription`, `withTitleFunc` / `withDescriptionFunc`, `withWidth`, `withValidator(Validator\|\Closure\|null)` (replaces; null clears) | Left/Right or h/l, Home/End; pill-zone clicks when the host routes MouseMsg (press, drag and release equivalent) |
 
 #### FilePicker trust model
 
@@ -244,7 +244,7 @@ Form::groups(
 | `withTheme(Theme)` | Switch the colour palette. |
 | `withAccessible(bool)` | Render one `label: value` line for the focused field — for screen readers / dumb terminals. Echo-mode fields project their display characters via `displayValue()`; the stored secret is never read aloud. |
 | `withShowHelp(bool)` | Toggles the multi-group `Step X of Y` indicator (view() consults it only alongside more-than-one group and the group's own help flag). It renders no footer: `keyBinds()` / `help()` compose host-facing binding rows that view() never draws. |
-| `withShowErrors(bool)` | False suppresses the inline `! error` row (and its `? ` help line) that every field with an active verdict prints in its `view()` — since SF-24 that covers the whole selectable roster, not just the text surfaces, and the same row in the accessible view; the error summary block from `withErrorSummary()` is a separate composer and stays rendered. |
+| `withShowErrors(bool)` | False suppresses the inline `! error` row (and its `? ` help line) that every field with an active verdict prints in its `view()` — since that covers the whole selectable roster, not just the text surfaces, and the same row in the accessible view; the error summary block from `withErrorSummary()` is a separate composer and stays rendered. |
 | `withWidth(int)`, `withHeight(int)` | Pin the rendered geometry. Width is a ceiling: it threads into the width-aware fields (Input/Text/NumberField/Select/MultiSelect/Slider/RadioPills — each keeps its own narrower budget where set) and clips the form's own chrome; Confirm, Note, Date, Color and FilePicker render at natural width. Height stays advisory. |
 | `withTimeout(int $ms)` | Stores a wall-clock budget (ms) for the host runtime to consult; the `Form` model itself starts no timer. |
 | `withKeyMap(?FormKeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form. |
@@ -314,8 +314,8 @@ paint the field bodies too: focused/blurred titles, the cursor surface
 the focused-Select caret (prompt slot), checked boxes (selectedOption),
 the inline `! error` row (error), and the summary bullets
 (errorSummaryItem — split from the errorSummary block slot), plus the two
-terminal `[submitted]` / `[aborted]` lines (submitted / aborted slots,
-SF-33 — plain in every shipped preset, so the chrome bytes do not move
+terminal `[submitted]` / `[aborted]` lines (submitted / aborted slots)
+— plain in every shipped preset, so the chrome bytes do not move
 until a host styles them). The shipped
 `ansi()` default keeps every existing field-body byte identical (its field
 slots are the plain styles the legacy code hard-coded); pick any other
@@ -328,7 +328,7 @@ block; runnable full-page shapes live under `examples/`.
 
 ### Validators and dynamic labels
 
-Every **selectable** field answers `withValidator` (sugar-forms-026 closed
+Every **selectable** field answers `withValidator` (closed
 the lumpy matrix — `Note` remains the one inert display field, with nothing
 to judge). The full shipped matrix, re-derived from code:
 
@@ -420,7 +420,7 @@ The shipped signature has four parameters (the table cell abbreviates with
 `…`): `withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, ?WorkerPool $workerPool = null, ?float $fetchTimeoutSeconds = null)`
 (alias `async()`) fetches `list<string>` suggestions off the keystroke path with a
 debounce; `SugarCraft\Forms\FormSuggestionsReadyMsg` (the forms-side
-envelope, SF-52) arrives via the event loop when fresh results land. The
+envelope) arrives via the event loop when fresh results land. The
 envelope carries the fetch GENERATION: an arrival whose seq no longer
 matches the field's newest scheduled flight — or whose field is no longer
 focused (you arrowed away while the fetch was in flight) — is discarded
@@ -465,7 +465,7 @@ completion and their verdicts are dropped, uncancellable (both shapes
 pinned in `tests/FormAsyncValidateTest.php`). Throttle in your fetcher if
 that fan-out is too hot for the endpoint.
 
-Verdicts carry an identity law (SF-49): a promise answers the bytes it
+Verdicts carry an identity law: a promise answers the bytes it
 dispatched, not the bytes the field holds when it lands, and there is no
 channel to re-land it on your copy. If you call `validateAsync()` on a field
 directly, capture its `value()` before dispatch and discard the resolution —
@@ -530,8 +530,8 @@ The host selects a locale process-wide on the registry:
 ```php
 use SugarCraft\Core\I18n\T;
 
-T::setLocale('de');         // explicit
-T::setLocale(T::detect());  // from $LANG / $LC_ALL
+T::setLocale('de'); // explicit
+T::setLocale(T::detect()); // from $LANG / $LC_ALL
 ```
 
 Lookup order is exact locale → base language (`de-at` falls back to `de`) →

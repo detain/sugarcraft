@@ -9,7 +9,7 @@ use SugarCraft\Forms\Util\RenderSafe;
 use SugarCraft\Forms\Theme;
 
 /**
- * Shared theme-application seam for SF-9 (sugar-forms-007/-029/-094).
+ * Shared theme-application seam for (029/-094).
  *
  * Mirrors charmbracelet/huh's theme application inside each widget's
  * `View()` — the theme is a RENDER-TIME context, not per-field state:
@@ -18,14 +18,14 @@ use SugarCraft\Forms\Theme;
  * widgets those fields compose.
  *
  * Contract pinned by tests/ThemeRenderTest.php:
- *  - `$theme === null` is the standalone path — every helper returns the
- *    legacy plain bytes, so a field rendered outside a Form is
- *    byte-identical to the pre-SF-9 render (and goldens never move).
- *  - the default preset (Theme::ansi()) keeps its FIELD slots at the
- *    styles the legacy hard-coded code already painted (reverse cursor,
- *    plain options, red inline error), so in-form default renders move
- *    only where SF-9 INTENDS new pixels: the focused-Select caret, the
- *    blurred-list dim and the checked-box selectedOption styling.
+ * - `$theme === null` is the standalone path — every helper returns the
+ * legacy plain bytes, so a field rendered outside a Form is
+ * Byte-identical to the render (and goldens never move).
+ * the default preset (Theme::ansi()) keeps its FIELD slots at the
+ * styles the legacy hard-coded code already painted (reverse cursor,
+ * plain options, red inline error), so in-form default renders move
+ * Only where INTENDS new pixels: the focused-Select caret, the
+ * blurred-list dim and the checked-box selectedOption styling.
  */
 trait HasThemeChrome
 {
@@ -35,7 +35,7 @@ trait HasThemeChrome
      */
     private function themedTitle(string $title, ?Theme $theme): string
     {
-        // Clean FIRST, style LAST (sugar-forms-023): resolved titles echo
+        // Clean FIRST, style LAST: resolved titles echo
         // program data through HasDynamicLabels closures, so hostile bytes
         // must be gone before any theme SGR wraps the run — a cleaned value
         // can carry no escape of its own, and the theme's styling is the

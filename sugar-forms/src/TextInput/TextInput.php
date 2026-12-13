@@ -44,11 +44,11 @@ use SugarCraft\Style\Style;
  * Vim Mode:
  * When enabled via `withVimMode(true)`, the input supports vim-style
  * keybindings in two modes:
- * - Normal mode: `h/l` move, `w/b` word navigation, `0/$` line boundaries,
- *   `i/a/A/I` enter insert mode, `x` delete character
- * - Insert mode: standard editing behavior, Escape returns to normal mode
+ * Normal mode: `h/l` move, `w/b` word navigation, `0/$` line boundaries,
+ * `i/a/A/I` enter insert mode, `x` delete character
+ * Insert mode: standard editing behavior, Escape returns to normal mode
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class TextInput implements Model
 {
 
@@ -60,7 +60,7 @@ final class TextInput implements Model
     /**
      * Character count of {@see $value} as measured by mb_strlen (UTF-8
      * codepoints — the same unit cursorPos uses), derived once in the
-     * constructor (E736 plan 8.5). Sound for the life of the instance:
+     * constructor. Sound for the life of the instance:
      * `value` is a promoted readonly property, every mutation path
      * rebuilds through the constructor, and a shallow clone copies value
      * and length together.
@@ -68,8 +68,8 @@ final class TextInput implements Model
     private readonly int $length;
 
     /**
-     * @param list<string>            $suggestions     full set of completion candidates
-     * @param ?\Closure(string): ?string $validate    null = valid; non-null = error message
+     * @param list<string> $suggestions full set of completion candidates
+     * @param ?\Closure(string): ?string $validate null = valid; non-null = error message
      */
     private function __construct(
         public readonly string $value,
@@ -101,7 +101,7 @@ final class TextInput implements Model
         /** Maximum number of history entries to keep (0 = unlimited) */
         public readonly int $historyLimit = 0,
         /**
-         * The in-progress line captured by the first history Up (SF-40):
+         * The in-progress line captured by the first history Up:
          * navigating back past the newest entry restores it, shell parity.
          * Null = no draft stored for the current browse.
          */
@@ -111,14 +111,14 @@ final class TextInput implements Model
         /** Regex pattern; only matching characters are accepted. */
         public readonly string $restrict = '',
         /**
-         * E736 5.4 — canonical parsed key-override map (`'ctrl+u' => action`).
+         * 5.4 — canonical parsed key-override map (`'ctrl+u' => action`).
          * Built only through {@see withKeyOverrides()}; empty = pure built-in handling.
          *
          * @var array<string,string>
          */
         public readonly array $keyOverrides = [],
         /**
-         * E736 5.5 — character-class pattern selecting which characters
+         * 5.5 — character-class pattern selecting which characters
          * {@see EchoMode::Mask} replaces with `$echoChar` (no delimiters, same
          * convention as {@see $restrict}). Empty outside Mask mode; built only
          * through {@see withMask()} — the compile door runs with the very
@@ -127,7 +127,7 @@ final class TextInput implements Model
          */
         public readonly string $maskPattern = '',
         /**
-         * Pre-mask echo character remembered by withMask() (sugar-forms-053):
+         * Pre-mask echo character remembered by withMask():
          * clearMask() restores it so a Password mode entered AFTER a mask
          * round-trip still renders the host's own echo char, not the mask's.
          * The sentinel '__sc-forms-host-retargeted__' records that the host
@@ -169,7 +169,7 @@ final class TextInput implements Model
     /**
      * Bubble-Tea Init — returns the bootstrap Cmd (cursor blink, first tick, etc.) or null.
      *
-     * Always null by design (E736 4.3): the cursor blink command is produced
+     * Always null by design: the cursor blink command is produced
      * by {@see focus()}, and {@see Form::init()} hands the runtime exactly
      * that focus-Cmd for the initially focused field. A TextInput therefore
      * blinks whenever it is shown inside a Form — there is nothing for init()
@@ -191,7 +191,7 @@ final class TextInput implements Model
             return [$this->withCursor($cursor), $cmd];
         }
         if ($msg instanceof PasteMsg) {
-            // sugar-forms-027: a single-line field treats a bracketed paste
+            // A single-line field treats a bracketed paste
             // as typed text — every CR/LF of the payload is stripped first
             // (the widget cannot carry a newline) and the rest splices in
             // through insert(), the SAME per-rune seam the keystrokes use,
@@ -207,7 +207,7 @@ final class TextInput implements Model
             return [$this, null];
         }
 
-        // E736 5.4 — host bindings win over vim mode and over every built-in
+        //5.4 — host bindings win over vim mode and over every built-in
         // arm below (parse door guarantees the action is implementable).
         $override = $this->keyOverrideAction($msg);
         if ($override !== null) {
@@ -513,7 +513,7 @@ final class TextInput implements Model
 
     /**
      * Delete character under cursor (vim x) — the same whole-cluster
-     * deletion the Delete key performs (SF-6): `x` on the base of an
+     * deletion the Delete key performs: `x` on the base of an
      * accented cluster takes the marks with it.
      */
     private function vimDeleteChar(): self
@@ -554,7 +554,7 @@ final class TextInput implements Model
             }
         }
 
-        // Scroll window in TERMINAL CELLS (sugar-forms-003): the old
+        // Scroll window in TERMINAL CELLS: the old
         // codepoint budget showed ~2x too much CJK. The cursor run keeps
         // its slot, the runs left of it are admitted newest-first, then the
         // rest of the budget fills behind it.
@@ -628,7 +628,7 @@ final class TextInput implements Model
             $v = mb_substr($v, 0, $this->charLimit, 'UTF-8');
         }
         // Skip mutation if value unchanged to avoid spurious re-validation.
-        // The asymmetry with withValidator() is intentional (E736 4.7):
+        // The asymmetry with withValidator() is intentional:
         // setValue() is a PROGRAMMATIC write — re-judging a value the field
         // already holds (and already judged against the same rule) is pure
         // noise. withValidator() instead evaluates on attach even when the
@@ -637,7 +637,7 @@ final class TextInput implements Model
         if ($v === $this->value) {
             return $this;
         }
-        // sugar-forms-056(d): mutate() already copies — the explicit
+        //(d): mutate() already copies — the explicit
         // `clone $this` in front of it was a misleading-idiom artifact.
         return $this->mutate(value: $v, cursorPos: mb_strlen($v, 'UTF-8'));
     }
@@ -656,7 +656,7 @@ final class TextInput implements Model
      * above, and PHP admits one method per name. Treated as the documented
      * legal exception (sugar-style precedent); owner-pending and rostered in
      * tests/AccessorDeprecationTest.php until a vocabulary ruling lands.
-     * — Configured display width. 0 = no cap. Mirrors charmbracelet/bubbles.`Width()`.
+     * Configured display width. 0 = no cap. Mirrors charmbracelet/bubbles.`Width()`.
      */
     public function getWidth(): int  { return $this->width; }
 
@@ -732,7 +732,7 @@ final class TextInput implements Model
      * first when pressing Up.
      *
      * @param list<string> $history List of previous input values in chronological
-     *                              order (oldest first, newest last)
+     * order (oldest first, newest last)
      */
     public function withHistory(array $history): self
     {
@@ -754,7 +754,7 @@ final class TextInput implements Model
     /**
      * Add an entry to the history. NOT wired into Enter automatically —
      * handleEnter only submits; the host app owns which submissions are
-     * worth remembering and calls this on its own submit path (round-90
+     * Worth remembering and calls this on its own submit path (
      * audit truth-flip: the old "called automatically when the user presses
      * Enter" claim described no existing code path). You can also call it
      * manually to pre-populate history.
@@ -785,7 +785,7 @@ final class TextInput implements Model
     public function withEchoChar(string $c): self
     {
         // A host retargeting the echo char WHILE masked owns the char from
-        // now on (sugar-forms-053): clearMask() must not resurrect a choice
+        // now on: clearMask() must not resurrect a choice
         // the host has since replaced.
         return $this->echoMode === EchoMode::Mask
             ? $this->mutate(echoChar: $c, maskPreviousEchoChar: self::HOST_ECHO)
@@ -829,9 +829,9 @@ final class TextInput implements Model
 
     /**
      * @deprecated Use the with-spelling {@see self::withSuggestions()} —
-     *             the set-name promised in-place mutation this immutable
-     *             model never performed (accessor-law completion,
-     *             2026-11-13; sugar-forms-063). REMOVED-IN: 2.0.0
+     * the set-name promised in-place mutation this immutable
+     * model never performed (accessor-law completion,
+     * 2026-11-13;). REMOVED-IN: 2.0.0
      *
      * @param list<string> $candidates
      */
@@ -845,8 +845,8 @@ final class TextInput implements Model
 
     /**
      * @deprecated Use the with-spelling {@see self::withShowSuggestions()}
-     *             (accessor-law completion, 2026-11-13; sugar-forms-063).
-     *             REMOVED-IN: 2.0.0
+     * (accessor completion 2026-11-13).
+     * REMOVED-IN: 2.0.0
      */
     public function showSuggestions(bool $on = true): self { return $this->withShowSuggestions($on); }
 
@@ -887,11 +887,11 @@ final class TextInput implements Model
      * latest message is exposed via {@see err()} after every edit.
      *
      * The rule is evaluated against the current value AT ATTACH (unless
-     * {@see withValidateOn()} defers to Blur/Submit) — see the E736 4.7
+     * {@see withValidateOn()} defers to Blur/Submit) — see the
      * note in {@see setValue()} for why attach validates but an unchanged
      * programmatic write does not.
      *
-     * Interaction with {@see withValidateOn()} (E736 plan 3.8): on Blur or
+     * Interaction with {@see withValidateOn()}: on Blur or
      * Submit the initial error is DEFERRED — attaching a validator never
      * paints err() itself; the first blur/submit pass surfaces it. On
      * None or Change the error is immediate on first attach. The timing
@@ -899,7 +899,7 @@ final class TextInput implements Model
      * when deferral is wanted (attaching first with the None default has
      * already evaluated the validator by then).
      *
-     * @param ?\Closure(string): ?string $fn  pass null to clear
+     * @param ?\Closure(string): ?string $fn pass null to clear
      */
     public function withValidator(?\Closure $fn): self
     {
@@ -918,9 +918,9 @@ final class TextInput implements Model
     /**
      * Set when validation fires.
      *
-     * - {@see ValidateOn::None}    — validate on every edit (immediate, default).
-     * - {@see ValidateOn::Blur}   — validate when the input loses focus.
-     * - {@see ValidateOn::Change}  — validate on every keystroke.
+     * - {@see ValidateOn::None} — validate on every edit (immediate, default).
+     * - {@see ValidateOn::Blur} — validate when the input loses focus.
+     * - {@see ValidateOn::Change} — validate on every keystroke.
      * - {@see ValidateOn::Submit} — validate only on Enter keypress.
      */
     public function withValidateOn(ValidateOn $timing): self
@@ -937,7 +937,7 @@ final class TextInput implements Model
      */
     public function withRestrict(string $pattern): self
     {
-        // The empty subject is deliberate (E736 1.8): this call is a COMPILE
+        // The empty subject is deliberate: this call is a COMPILE
         // probe, not a match — preg_match() returns false iff PCRE refuses to
         // compile the pattern, which is subject-independent (a well-formed
         // pattern that simply cannot match '' returns 0, not false, and is
@@ -953,13 +953,13 @@ final class TextInput implements Model
     }
 
     /**
-     * E736 5.5 — pattern-based masking (upstream `charmbracelet/huh` has only
+     * 5.5 — pattern-based masking (upstream `charmbracelet/huh` has only
      * the all-or-nothing Password mode; this is the SugarCraft partial-mask
      * extension behind {@see EchoMode::Mask}). Characters matched by the
      * pattern render as `$echoChar`; everything else stays visible, so a card
      * field can echo `4111 **** **** 1111`.
      *
-     * Door (same compile-probe discipline as {@see withRestrict()} — E736 1.8):
+     * Door (same compile-probe discipline as {@see withRestrict()}):
      * the empty subject is a subject-independent compile check; it runs with
      * the `/u` flags the renderer will use. An empty pattern is refused: Mask
      * mode without a pattern is ambiguous — use {@see clearMask()} or Password
@@ -967,7 +967,7 @@ final class TextInput implements Model
      *
      * @param string $pattern PCRE character class, no delimiters (e.g. `'[0-9]'`)
      *
-     * Runtime (sugar-forms-077): the renderer runs this pattern against the
+     * Runtime: the renderer runs this pattern against the
      * live user buffer EVERY frame under the same scoped PCRE backtrack/
      * recursion budget as {@see \SugarCraft\Forms\Validator\Pattern} — an
      * explosive pattern degrades to full-mask rendering in milliseconds
@@ -1003,7 +1003,7 @@ final class TextInput implements Model
         return $this->mutate(
             echoMode: EchoMode::Normal,
             maskPattern: '',
-            // sugar-forms-053: the mask's echo char was borrowed for the
+            // The mask's echo char was borrowed for the
             // Mask arm only; hand the host's pre-mask choice back. A host
             // that re-targeted the char WHILE masked keeps its choice.
             echoChar: $hostRetargeted || $this->maskPreviousEchoChar === null || $this->maskPreviousEchoChar === ''
@@ -1038,9 +1038,9 @@ final class TextInput implements Model
 
     /**
      * @deprecated Use the {@see self::error()} reader — the field-level
-     *             and FilePicker widgets all answer to `error()`, the
-     *             third spelling was sugar-forms-071 (accessor-law
-     *             completion, 2026-11-13). REMOVED-IN: 2.0.0
+     * and FilePicker widgets all answer to `error()`, the
+     * Third spelling was (accessor-law
+     * completion, 2026-11-13). REMOVED-IN: 2.0.0
      */
     public function err(): ?string { return $this->error(); }
 
@@ -1063,7 +1063,7 @@ final class TextInput implements Model
     /**
      * Insert `$text` at the cursor position. Newlines are stripped (a
      * single-line input can't represent them). Honors `charLimit` and —
-     * rune by rune, exactly like typing — `restrict` (E736 F2).
+     * rune by rune, exactly like typing — `restrict` (F2).
      */
     public function paste(string $text): self
     {
@@ -1103,7 +1103,7 @@ final class TextInput implements Model
     /**
      * Buffer length in codepoints — O(1) via the constructor-derived
      * cache; the public contract is unchanged from the old live
-     * `mb_strlen($this->value)` (E736 plan 8.5).
+     * `mb_strlen($this->value)`.
      */
     public function length(): int
     {
@@ -1114,7 +1114,7 @@ final class TextInput implements Model
 
     private function insert(string $rune): self
     {
-        // E736 F2: the restrict gate is per codepoint, not per payload. One
+        // the restrict gate is per codepoint, not per payload. One
         // unanchored preg_match over a whole paste only had to match
         // SOMEWHERE, so '12ab34' sailed through a '\d' restrict. Each rune of
         // any payload — typed or pasted — now faces the identical gate, and
@@ -1156,7 +1156,7 @@ final class TextInput implements Model
         );
     }
 
-    // ---- grapheme-cluster + cell math (sugar-forms-003) -----------------
+    // ---- grapheme-cluster + cell math -----------------
 
     /**
      * Walk $text one grapheme cluster at a time (ICU segmentation via
@@ -1261,7 +1261,7 @@ final class TextInput implements Model
     /**
      * The cluster immediately left of $pos, as [start, end] codepoint
      * offsets. When $pos sits inside a cluster the whole containing cluster
-     * is the doomed span (SF-6: backspace must never orphan a combining
+     * Is the doomed span (: backspace must never orphan a combining
      * mark). Caller guarantees $pos > 0.
      *
      * @return array{0:int, 1:int}
@@ -1373,7 +1373,7 @@ final class TextInput implements Model
      */
     public function displayedValue(): string
     {
-        // SF-3 (M8): the projection is the display contract, so hostile
+        //(M8): the projection is the display contract, so hostile
         // control bytes (screen clears, OSC payloads) are stripped HERE —
         // every consumer (view(), Input::displayValue(), the accessible
         // line) inherits it. The buffer keeps its bytes verbatim; only
@@ -1387,7 +1387,7 @@ final class TextInput implements Model
     }
 
     /**
-     * E736 5.5 — mask arm of {@see displayedValue()}: every run matched by the
+     * 5.5 — mask arm of {@see displayedValue()}: every run matched by the
      * (door-compiled, `/u`) pattern becomes `strlen × $echoChar`; unmatched
      * characters pass through verbatim. A null return means PCRE refused the
      * SUBJECT (lone surrogates etc. — pattern validity was already proven at
@@ -1398,7 +1398,7 @@ final class TextInput implements Model
     {
         $everything = str_repeat($this->echoChar, $this->length());
 
-        // Empty pattern = mask-everything (sugar-forms-027 follow-up rider):
+        // Empty pattern = mask-everything (follow-up rider):
         // preg('//u') matches the EMPTY string at every position, so an
         // unpatterned Mask mode (reachable via withEchoMode(EchoMode::Mask)
         // directly — withMask() refuses '') used to pass the value through
@@ -1407,7 +1407,7 @@ final class TextInput implements Model
             return $everything;
         }
 
-        // sugar-forms-077: the pattern is developer-supplied but the SUBJECT
+        // The pattern is developer-supplied but the SUBJECT
         // is user-typed/pasted, and this runs every frame — a catastrophic
         // backtracker would wedge the UI on an adversarial paste. Same scoped
         // PCRE budget the Validator\Pattern door applies (shared constants,
@@ -1526,7 +1526,7 @@ final class TextInput implements Model
      * Navigate up in history (show older entry).
      * History is indexed from oldest (0) to newest (n-1).
      * UP goes from newest towards oldest. The first UP stores the
-     * in-progress line as the draft (SF-40) so navigation can never
+     * in-progress line as the draft so navigation can never
      * destroy it.
      *
      * @return array{0:TextInput, 1:?\Closure}
@@ -1554,7 +1554,7 @@ final class TextInput implements Model
                 value: $entry,
                 cursorPos: mb_strlen($entry, 'UTF-8'),
                 historyIndex: $nextIndex,
-                // SF-40: the first Up captures the line the user was writing;
+                // The first Up captures the line the user was writing;
                 // later Ups carry it (the null param threads the existing draft).
                 historyDraft: $this->historyIndex === -1 ? $this->value : null,
             ),
@@ -1581,7 +1581,7 @@ final class TextInput implements Model
         $nextIndex = $this->historyIndex + 1;
         if ($nextIndex >= $count) {
             // Past the newest - back to the line the user was writing
-            // before navigation started (SF-40 shell parity; an empty
+            // Before navigation started (shell parity; an empty
             // draft restores exactly the old clear-to-empty behavior).
             $draft = $this->historyDraft ?? '';
             return [

@@ -25,7 +25,7 @@ use SugarCraft\Forms\Validator\Validator;
  * `consumes()` never claims it, so under the default FormKeyMap Tab is routed
  * to navigation at the form door and the toggle arm below is unreachable
  * (the README row carries the same sentence — this docblock used to
- * advertise the bare promise, the divergence SF-26 closed). The arm fires
+ * Advertise the bare promise, the divergence closed). The arm fires
  * only when a custom map frees Tab from navigation; both polarities are
  * pinned in tests/FormKeyDispatchTest.php.
  */
@@ -54,7 +54,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
 
     public static function new(string $key, bool $default = false): self
     {
-        // SF-34 (sugar-forms-040): no English baked at the ctor — '' is the
+        // No English baked at the ctor — '' is the
         // unset sentinel and view() resolves through Lang, so a locale
         // switch re-colors already-constructed fields. Disclosed choice:
         // an explicit withLabels('', '') resolves like unset instead of
@@ -94,7 +94,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
             $fn = $validator;
         }
 
-        // Canonical immutable path (E736 1.7): the validator swap rides
+        // Canonical immutable path: the validator swap rides
         // mutate() with its set-sentinel — no clone + direct property write.
         // mutate() is also the only carrier for the HasHideFunc /
         // HasDynamicLabels trait state, so routing here keeps withValidator
@@ -121,7 +121,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
         // mutate() cannot produce this instance: $error is readonly, so only
         // the ctor may write it. The non-readonly state that new self() would
         // silently reset to null — validator plus the HasHideFunc /
-        // HasDynamicLabels closures — is carried over explicitly (E736 1.7:
+        // HasDynamicLabels closures — is carried over explicitly (1.7:
         // before this, recomputing an error dropped the validator, so a field
         // that started invalid stopped validating after the first toggle).
         $next = new self(
@@ -153,7 +153,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
                 => [$this->mutate(value: true), null],
             $msg->type === KeyType::Char && $msg->rune === 'n' && !$msg->ctrl
                 => [$this->mutate(value: false), null],
-            // E736 F3: the class docblock always advertised `Tab` as a
+            // the class docblock always advertised `Tab` as a
             // toggler; the arm simply was never wired. Flip the current
             // answer (the arrow keys commit a side, Tab cycles it).
             $msg->type === KeyType::Tab
@@ -167,7 +167,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
      * reverse video.
      *
      * The highlight uses raw Ansi::sgr(REVERSE) rather than a Style
-     * (E736 plan 3.9, kept deliberately): upstream huh hardcodes reverse
+     * (kept deliberately): upstream huh hardcodes reverse
      * video for the Confirm pill — Confirm has no themeable style slots
      * the way TextInput's Styles or Cursor's withStyle do — so migrating
      * to Style would first have to invent that public API, a product
@@ -182,11 +182,11 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
         if ($title !== '') { $lines[] = $this->themedTitle($title, $theme) . $this->readonlyTitleSuffix(); }
         if ($desc  !== '') { $lines[] = RenderSafe::clean($desc); }
 
-        // SF-34 (sugar-forms-040): an unset pill name resolves through Lang
+        // An unset pill name resolves through Lang
         // at VIEW time (explicit host labels keep winning).
         $yesPill = ' ' . RenderSafe::clean($this->affirmative !== '' ? $this->affirmative : Lang::t('field.confirm_yes')) . ' ';
         $noPill  = ' ' . RenderSafe::clean($this->negative !== '' ? $this->negative : Lang::t('field.confirm_no')) . ' ';
-        // SF-9 (sugar-forms-007): the chosen pill rides the theme cursor
+        // The chosen pill rides the theme cursor
         // slot (ansi() cursor is Style::reverse() — byte-identical to the
         // legacy hard-coded pair; other presets add their colour).
         $yes = $this->value ? self::themedHighlight($yesPill, $theme) : $yesPill;
@@ -207,26 +207,26 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool         { return false; }
-    // SF-26: the Tab arm in update() is real but this field never claims
+    // The Tab arm in update() is real but this field never claims
     // Tab, so under the default map the form consumes it as `next` first.
     // A field claiming Tab would flip the default navigation contract for
-    // every form — an OWNER-GATE product call (E736 F3); the doc-truth leg
+    // every form — an OWNER-GATE product call (F3); the doc-truth leg
     // ships now, the claim stays gated.
     public function consumes(Msg $msg): bool  { return false; }
 
 
     /**
-     * {@inheritdoc} — Confirm answers `bool` (SF-23).
+     * {@inheritdoc} — Confirm answers `bool`.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {
@@ -255,7 +255,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
         );
         $next->validator = $validatorSet ? $validator : $this->validator;
         // The validator/trait closures are not ctor args; carry them so no
-        // mutation path silently drops them (E736 1.7).
+        // mutation path silently drops them.
         $next = $this->carryNonCtorState($next, carryValidator: false);
         // Re-run validator when the value changed.
         if ($value !== null && $value !== $this->value) {
@@ -272,7 +272,7 @@ final class Confirm implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrat
      * closures vanish (immutable-model property carry, per the trait
      * docblocks' "preserved across mutations" contract).
      *
-     * SEAM (r85-rv-u4): this private carrier coexists with the shared
+     * SEAM: this private carrier coexists with the shared
      * `CarriesNonCtorState` trait because the validator leg is Confirm-only;
      * fold the three label legs onto the trait if a shared validator carrier
      * ever lands.

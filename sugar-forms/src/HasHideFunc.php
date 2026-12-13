@@ -15,7 +15,7 @@ namespace SugarCraft\Forms;
  * forward via the immutable-with-pattern.
  *
  * Why `clone` + direct write here instead of threading through mutate()
- * (E736 plan 3.6): the concrete Field classes' `mutate()` signatures know
+ *the concrete Field classes' `mutate()` signatures know
  * only their own constructor state — trait slots deliberately stay outside
  * that contract so mixing a trait in costs zero edits. The write lands on
  * the fresh clone before it is returned, so no other reference can observe
@@ -38,7 +38,7 @@ trait HasHideFunc
         return $clone;
     }
 
-    /** Short-form alias of {@see withHideFunc()} (SF-44 alias grid). */
+    /** Short-form alias of {@see withHideFunc()}  (alias grid). */
     public function hideFunc(?\Closure $fn): static
     {
         return $this->withHideFunc($fn);

@@ -13,7 +13,7 @@ use SugarCraft\Core\Msg;
  *
  * Edge-triggered, once per arrival: resting on the last item does not
  * re-fire on every keystroke, and leaving and returning fires again.
- * SugarCraft extension (E736 5.15) — upstream Bubbles `list.go` carries no
+ * SugarCraft extension — upstream Bubbles `list.go` carries no
  * pagination cursor, so hosts watch for this message themselves.
  */
 final class LoadMoreMsg implements Msg

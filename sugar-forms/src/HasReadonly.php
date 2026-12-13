@@ -15,7 +15,7 @@ use SugarCraft\Forms\TextArea\TextAreaEditedMsg;
  * field still takes part in the form (focus, Tab navigation, render, value
  * reporting) but refuses the keys that would change its value, mirroring the
  * keepFilter precedent in {@see \SugarCraft\Forms\ItemList\ItemList} — the
- * control keeps walking, only the mutation door closes (E736 5.10, round 89;
+ * Control keeps walking, only the mutation door closes (5.10, ;
  * upstream bubbles/huh has no readonly mode, so this is a SugarCraft-native
  * extension).
  *
@@ -30,18 +30,18 @@ use SugarCraft\Forms\TextArea\TextAreaEditedMsg;
  * Two refusal shapes, both keyed on {@see isReadonlyMutatingMsg()} — the door
  * closes on every message that can WRITE the value buffer, never just
  * KeyMsg (a keys-only gate left read-only Text editable through the
- * bracketed-paste envelope — round-90 audit):
- *  - value editors (Input, Text, Slider, Color, Date, Confirm, FilePicker)
- *    refuse the whole mutating set — their arrows adjust values, not a
- *    cursor; `consumes()` releases its claims so the form navigates over them.
- *  - pickers (Select, MultiSelect) additionally keep the cursor-motion keys
- *    per the ruling (navigation accepted, mutating keys refused): {@see
- *    isReadonlyNavigationKey()} classifies exactly the motion arms their own
- *    update() matches — Space/Enter toggle, '/'-filter and typed text stay
- *    refused. Mouse cursor placement is likewise sanctioned picker motion
- *    (ItemList consumes MouseMsg before the keyboard door); because a
- *    picker's value IS its highlighted entry, that motion drifts the
- *    REPORTED value — the 5.10 ruling freezes mutation, not navigation.
+ * Bracketed-paste envelope — audit):
+ * value editors (Input, Text, Slider, Color, Date, Confirm, FilePicker)
+ * refuse the whole mutating set — their arrows adjust values, not a
+ * cursor; `consumes()` releases its claims so the form navigates over them.
+ * pickers (Select, MultiSelect) additionally keep the cursor-motion keys
+ * per the ruling (navigation accepted, mutating keys refused): {@see
+ * isReadonlyNavigationKey()} classifies exactly the motion arms their own
+ * update() matches — Space/Enter toggle, '/'-filter and typed text stay
+ * refused. Mouse cursor placement is likewise sanctioned picker motion
+ * (ItemList consumes MouseMsg before the keyboard door); because a
+ * picker's value IS its highlighted entry, that motion drifts the
+ * REPORTED value — the 5.10 ruling freezes mutation, not navigation.
  *
  * Render affordance: {@see readonlyTitleSuffix()} appends the Lang-keyed
  * `(read-only)` marker to the title line while the flag is on; the default
@@ -65,7 +65,7 @@ trait HasReadonly
     }
 
     /**
-     * Short-form alias of {@see withReadonly()} (SF-44 alias grid). The
+     * Short-form alias of {@see withReadonly()} (alias grid). The
      * reserved word is legal as a method name since PHP 7.0 and the read
      * keeps {@see isReadonly()} — no squat to route around.
      */
@@ -92,10 +92,10 @@ trait HasReadonly
 
     /**
      * The read-only mutation door: does `$msg` carry a payload that can WRITE
-     * this field's value buffer? Keys, bracketed paste (E736 5.13) and the
+     * this field's value buffer? Keys, bracketed paste and the
      * external-editor round-trip ({@see TextAreaEditedMsg}) all do — a gate
      * that only pattern-matches KeyMsg leaves the paste/editor writes wide
-     * open on a supposedly-frozen buffer, which is exactly the round-90 audit
+     * Open on a supposedly-frozen buffer, which is exactly the audit
      * finding on {@see \SugarCraft\Forms\Field\Text}. Everything that merely
      * animates (BlinkMsg) or reports the environment is inert and keeps
      * flowing. Async results ({@see FormSuggestionsReadyMsg}) are delivered on an
@@ -103,7 +103,7 @@ trait HasReadonly
      * fills the suggestion popup, never the value buffer), but a picker whose
      * value IS the highlighted entry re-points it, so {@see
      * \SugarCraft\Forms\Field\Select} refuses that arm while read-only itself
-     * (round-90 review follow-up) rather than through this classifier.
+     * (review follow-up) rather than through this classifier.
      *
      * MouseMsg is intentionally NOT classified here: ItemList consumes it
      * before this door and there it places the picker cursor — the navigation

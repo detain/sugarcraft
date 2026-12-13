@@ -23,54 +23,54 @@ use SugarCraft\Core\Util\TtyDetect;
  * ### Platform compatibility
  *
  * - **Windows:** The `pcntl_*` functions are not available. The action
- *   runs **inline** (blocking, no animation). The spinner title is
- *   printed once before the action begins and erased when it completes.
+ * runs **inline** (blocking, no animation). The spinner title is
+ * printed once before the action begins and erased when it completes.
  * - **SAPI/cli-server:** Same as Windows — no forking, inline execution.
  * - **TTY detection:** On non-TTY contexts (piped output, CI), the spinner
- *   glyph is suppressed but the title is still printed, keeping output
- *   machines-readable.
+ * glyph is suppressed but the title is still printed, keeping output
+ * machines-readable.
  *
  * ### Fork semantics (pcntl hosts)
  *
  * On hosts with `pcntl_fork`, the action runs in a **forked child
  * process**. This means:
- * - In-memory mutations and return values are **not** visible to the
- *   parent after `run()` returns; communicate results out-of-band
- *   (tempfile, pipe, database, etc.).
- * - If the action throws, the exception is converted to a non-zero
- *   exit code; `run()` reports that code on the returned
- *   {@see SpinnerResult} (SF-46) — the original exception type and
- *   message cannot cross the fork boundary. Callers that want the
- *   old throw contract opt in with
- *   {@see SpinnerResult::throwIfFailed()}.
- * - The fork path is lifetime-bounded: an action that outlives
- *   {@see self::MAX_RUNTIME_SECONDS} (tune with
- *   {@see self::withMaxRuntimeSeconds()}) is torn down through a
- *   SIGTERM→SIGKILL ladder and `run()` throws. The inline fallback
- *   (no `pcntl_fork`) cannot be bounded without threads and runs
- *   unbounded, exactly like any other blocking call.
+ * In-memory mutations and return values are **not** visible to the
+ * parent after `run()` returns; communicate results out-of-band
+ * (tempfile, pipe, database, etc.).
+ * If the action throws, the exception is converted to a non-zero
+ * exit code; `run()` reports that code on the returned
+ * {@see SpinnerResult} — the original exception type and
+ * message cannot cross the fork boundary. Callers that want the
+ * old throw contract opt in with
+ * {@see SpinnerResult::throwIfFailed()}.
+ * The fork path is lifetime-bounded: an action that outlives
+ * {@see self::MAX_RUNTIME_SECONDS} (tune with
+ * {@see self::withMaxRuntimeSeconds()}) is torn down through a
+ * SIGTERM→SIGKILL ladder and `run()` throws. The inline fallback
+ * (no `pcntl_fork`) cannot be bounded without threads and runs
+ * unbounded, exactly like any other blocking call.
  *
  * Usage:
  *
  * ```php
  * ActionSpinner::new()
- *     ->withTitle('Crunching numbers...')
- *     ->withStyle(SpinnerStyle::dot())
- *     ->withAction(static function () {
- *         // ... long-running work ...
- *     })
- *     ->run();
+ * ->withTitle('Crunching numbers...')
+ * ->withStyle(SpinnerStyle::dot())
+ * ->withAction(static function () {
+ * // ... long-running work ...
+ * })
+ * ->run();
  * ```
  *
  * @note ActionSpinner instances are not reusable after run() completes.
- *       Create a new ActionSpinner for each action.
+ * Create a new ActionSpinner for each action.
  */
 final class ActionSpinner
 {
     use Mutable;
 
     /**
-     * Wall-clock ceiling on a FORKED action's lifetime (E711, round 82).
+     * Wall-clock ceiling on a FORKED action's lifetime ().
      *
      * The spin loop's only exit was "the child reaped" — a wedged worker
      * (pipe nobody drains, lock held by a dead peer) spun forever. This is
@@ -128,8 +128,8 @@ final class ActionSpinner
     }
 
     /**
-     * @param \Closure(): void $fn  long-running work to perform
-     * @blocking  runs the closure inline when pcntl is unavailable
+     * @param \Closure(): void $fn long-running work to perform
+     * @blocking runs the closure inline when pcntl is unavailable
      */
     public function withAction(\Closure $fn): self
     {
@@ -137,7 +137,7 @@ final class ActionSpinner
     }
 
     /**
-     * Bound the FORKED action's lifetime (E711). See
+     * Bound the FORKED action's lifetime. See
      * {@see self::MAX_RUNTIME_SECONDS} for what the bound is and the
      * class docblock for why the inline fallback stays unbounded.
      * On hosts without `pcntl_fork` the ceiling is INERT: the action
@@ -146,8 +146,8 @@ final class ActionSpinner
      * such a run.
      *
      * @throws \InvalidArgumentException on a non-positive or non-finite bound —
-     *         a zero ceiling would kill every action at the first frame, and
-     *         INF is the "forever" this setter exists to remove (Fail Fast).
+     * a zero ceiling would kill every action at the first frame, and
+     * INF is the "forever" this setter exists to remove (Fail Fast).
      */
     public function withMaxRuntimeSeconds(float $seconds): self
     {
@@ -167,7 +167,7 @@ final class ActionSpinner
      * If no action was set, this is a no-op and the returned result is a
      * clean zero-second success.
      *
-     * SF-46 (sugar-forms-067): the verdict is DATA. A forked action that
+     * The verdict is DATA. A forked action that
      * exits non-zero (or dies by signal) returns the {@see SpinnerResult}
      * carrying the code/signal — it no longer throws; the exit-code throw
      * lives on as {@see SpinnerResult::throwIfFailed()} for callers that
@@ -176,9 +176,9 @@ final class ActionSpinner
      * a verdict to swallow.
      *
      * @throws \RuntimeException if the ceiling expires and the child cannot
-     *         be terminated (the abandoned pid is named in the message), or
-     *         after expiry when the bounded ladder reaped it (the terminated
-     *         verdict) — the two SF-35 catalogue rows, unchanged.
+     * be terminated (the abandoned pid is named in the message), or
+     * after expiry when the bounded ladder reaped it (the terminated
+     * Verdict) — the two catalogue rows, unchanged.
      */
     public function run(): SpinnerResult
     {
@@ -208,7 +208,7 @@ final class ActionSpinner
                 $action();
                 exit(0);
             } catch (\Throwable $e) {
-                // Labeled once at the source (sugar-forms-087): the bare
+                // Labeled once at the source: the bare
                 // message used to arrive as an unattributed line on the
                 // host's stderr — provoking tests pin the label and its
                 // exactly-once count.
@@ -235,7 +235,7 @@ final class ActionSpinner
             $prevSigintHandler = pcntl_signal_get_handler(SIGINT);
             $prevSigtermHandler = pcntl_signal_get_handler(SIGTERM);
             pcntl_signal(SIGINT, function (int $signo) use ($pid, $isTty) {
-                // E711: the canonical bounded TERM→KILL ladder, never an
+                // The canonical bounded TERM→KILL ladder, never an
                 // unflagged wait — the child is free to ignore the SIGTERM
                 // this used to hand its fate to, and this handler is the
                 // parent's LAST chance to guarantee it does not outlive the
@@ -251,7 +251,7 @@ final class ActionSpinner
                 }
             });
             pcntl_signal(SIGTERM, function (int $signo) use ($pid, $isTty) {
-                // E711: same bounded ladder as the SIGINT arm above.
+                // Same bounded ladder as the SIGINT arm above.
                 BoundedShutdown::terminatePidBounded($pid);
                 if ($isTty === TRUE) {
                     fwrite(STDERR, "\r\x1b[2K");
@@ -262,7 +262,7 @@ final class ActionSpinner
                 }
             });
         }
-        // E711: the spin loop's only exit used to be "the child reaped";
+        // The spin loop's only exit used to be "the child reaped";
         // the deadline puts a number on forever, and expiry escalates the
         // child through the same bounded ladder the signal handlers use.
         $deadlineAt = microtime(true) + $this->maxRuntimeSeconds;
@@ -306,7 +306,7 @@ final class ActionSpinner
             fwrite(STDERR, "\r\x1b[2K");
         }
         if ($ceilingExpired === TRUE) {
-            // E711: the action outlived its bound; the ladder already ran.
+            // The action outlived its bound; the ladder already ran.
             // A false answer means even SIGKILL could not be delivered
             // (no ext-POSIX) or could not land (uninterruptible wait) —
             // the honest report is "abandoned", never a silent success.
@@ -320,7 +320,7 @@ final class ActionSpinner
                 'seconds' => $this->maxRuntimeSeconds,
             ]));
         }
-        // Decode the reaped status into the result (SF-46). Note: the
+        // Decode the reaped status into the result. Note: the
         // original exception type/message cannot cross the fork boundary;
         // only the exit code is available to the parent. A status of -1
         // means a signal handler's ladder already reaped the child off our

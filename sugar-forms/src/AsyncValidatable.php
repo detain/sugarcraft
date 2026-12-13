@@ -8,14 +8,14 @@ use React\Promise\PromiseInterface;
 
 /**
  * A {@see Field} that can also answer "is this value acceptable?" off the
- * event loop (plan 5.2, round 89 lane y3).
+ * event loop (plan 5.2, lane y3).
  *
  * `charmbracelet/huh` validates synchronously only; this is the SugarCraft
  * extension for validators that must ask something slow — a uniqueness
  * check against a database, a remote username lookup. The promise shape
  * mirrors the async-suggestions machinery already shipped on Input/Select
- * (E736-F2, round 85): a deferred resolved by the caller's own I/O, never
- * a field-owned timer (E646: the library adds no blanket timeouts — a
+ * (F2 ): a deferred resolved by the caller's own I/O, never
+ * A field-owned timer (library adds no blanket timeouts — a
  * hanging validator hangs its promise, and only its promise).
  *
  * Implementations MUST consult the synchronous validators first and only

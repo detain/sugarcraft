@@ -23,13 +23,13 @@ use SugarCraft\Forms\Util\RenderSafe;
  *
  * Enter and Backspace are forwarded to the picker (descend / ascend) so
  * the field declares itself a consumer of those keys. Validation rides
- * {@see HasValidation} (sugar-forms-026): withValidator (and the validator
+ * {@see HasValidation}: withValidator (and the validator
  * alias) attaches a rule judging the selected path — null = nothing picked
  * yet — so a browse that clears the selection re-runs it exactly like an
  * explicit pick.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven.
- * ANTECEDENT (sugar-forms-058): the upstream shape is charmbracelet/bubbles filepicker. Divergences shipped here: (1) no typed-directory filter navigation (entry lists are browsed by arrows/paging only, not filtered by typed path text); (2) no mouse support in the picker overlay. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven.
+ * ANTECEDENT: the upstream shape is charmbracelet/bubbles filepicker. Divergences shipped here: (1) no typed-directory filter navigation (entry lists are browsed by arrows/paging only, not filtered by typed path text); (2) no mouse support in the picker overlay. */
 final class FilePicker implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratable
 {
     use HasThemeChrome;
@@ -94,7 +94,7 @@ final class FilePicker implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hyd
 
     public function update(Msg $msg): array
     {
-        // Read-only: refuse every buffer write, not just keys (round-90
+        // Read-only: refuse every buffer write, not just keys (
         // family gate — see HasReadonly::isReadonlyMutatingMsg).
         if ($this->isReadonly() && self::isReadonlyMutatingMsg($msg)) {
             return [$this, null];
@@ -139,12 +139,12 @@ final class FilePicker implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hyd
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool       { return false; }
@@ -171,7 +171,7 @@ final class FilePicker implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hyd
     /**
      * {@inheritdoc} — accepts `string|null`: the selected path
      * restores WITHOUT moving navigation, the deliberate asymmetry of
-     * saving only the value half of the picker (SF-23).
+     * saving only the value half of the picker.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

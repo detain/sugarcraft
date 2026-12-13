@@ -20,17 +20,17 @@ use SugarCraft\Forms\Util\RenderSafe;
  * The funcs are preserved across mutations via `clone $this` so a
  * field's `mutate()` helper doesn't need to thread them through.
  *
- * Two sanctioned patterns are deliberate here (E736 plan 3.6/8.7):
+ * Two sanctioned patterns are deliberate here:
  *
  * - `clone` + direct write: like {@see HasHideFunc}, the concrete Field
- *   `mutate()` signatures don't know trait slots; the write lands on the
- *   fresh clone before anything else can observe it, so it behaves
- *   exactly like a `with*()` copy.
+ * `mutate()` signatures don't know trait slots; the write lands on the
+ * fresh clone before anything else can observe it, so it behaves
+ * exactly like a `with*()` copy.
  * - `withTitleFunc()` and `withDescriptionFunc()` stay as separate named
- *   setters rather than one `withLabelFunc(string $type, ...)` switch:
- *   the two slots are structurally similar but semantically distinct, and
- *   a type-string parameter would trade intention-revealing API for a
- *   trivial shape dedup.
+ * setters rather than one `withLabelFunc(string $type, ...)` switch:
+ * the two slots are structurally similar but semantically distinct, and
+ * a type-string parameter would trade intention-revealing API for a
+ * trivial shape dedup.
  */
 trait HasDynamicLabels
 {
@@ -41,7 +41,7 @@ trait HasDynamicLabels
     private ?\Closure $descriptionFunc = null;
 
     /**
-     * @param ?\Closure(): string $fn  invoked at render time; null clears
+     * @param ?\Closure(): string $fn invoked at render time; null clears
      * @return static
      */
     public function withTitleFunc(?\Closure $fn): static
@@ -51,14 +51,14 @@ trait HasDynamicLabels
         return $clone;
     }
 
-    /** Short-form alias of {@see withTitleFunc()} (SF-44 alias grid). */
+    /** Short-form alias of {@see withTitleFunc()}  (alias grid). */
     public function titleFunc(?\Closure $fn): static
     {
         return $this->withTitleFunc($fn);
     }
 
     /**
-     * @param ?\Closure(): string $fn  invoked at render time; null clears
+     * @param ?\Closure(): string $fn invoked at render time; null clears
      * @return static
      */
     public function withDescriptionFunc(?\Closure $fn): static
@@ -68,7 +68,7 @@ trait HasDynamicLabels
         return $clone;
     }
 
-    /** Short-form alias of {@see withDescriptionFunc()} (SF-44 alias grid). */
+    /** Short-form alias of {@see withDescriptionFunc()}  (alias grid). */
     public function descriptionFunc(?\Closure $fn): static
     {
         return $this->withDescriptionFunc($fn);

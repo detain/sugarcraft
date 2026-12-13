@@ -46,11 +46,11 @@ use SugarCraft\Forms\Util\RenderSafe;
  * After submit (or abort), the form stops absorbing keystrokes and
  * caller code can collect {@see values()} keyed by each field's key.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class Form implements Model
 {
     /**
-     * Lazy memo of {@see values()} (E736 plan 3.3). Sound because every
+     * Lazy memo of {@see values()}. Sound because every
      * Form snapshot is immutable — all state changes flow through
      * mutate(), which builds a fresh instance with a fresh (empty) memo.
      * The hide predicates it walks are contractually pure over the
@@ -61,8 +61,8 @@ final class Form implements Model
     private ?array $valuesMemo = null;
 
     /**
-     * @param list<Group>     $groups
-     * @param array<int,list<Field>> $fieldsByGroup  cached for re-render
+     * @param list<Group> $groups
+     * @param array<int,list<Field>> $fieldsByGroup cached for re-render
      */
     private function __construct(
         public readonly array $groups,
@@ -83,7 +83,7 @@ final class Form implements Model
         public readonly ?FormKeyMap $keyMap = null,
         public readonly ?array $constraints = null,
         /**
-         * SF-20 (sugar-forms-020) submit-gate flight state: an Enter that
+         * Submit-gate flight state: an Enter that
          * cleared the sync gate but has {@see AsyncValidatable} fields still
          * answering sets this flag; the verdicts ride back on a
          * {@see FormAsyncValidatedMsg} carrying the same $asyncValidationSeq
@@ -95,7 +95,7 @@ final class Form implements Model
         /** Monotonic generation counter for async validation rounds. */
         public readonly int $asyncValidationSeq = 0,
         /**
-         * SF-22 (sugar-forms-072): per-field divergence notes from the most
+         * Per-field divergence notes from the most
          * recent {@see hydrate()} call — a snapshot value a setter silently
          * declines (a Select option that no longer exists) keeps the restore
          * succeeding but gets TOLD here instead of swallowed. Keyed by field
@@ -110,7 +110,7 @@ final class Form implements Model
 
     /**
      * Single-page form. Equivalent to `Form::groups(Group::new(...$fields))`
-     * — kept as the primary factory for backwards compatibility.
+     * kept as the primary factory for backwards compatibility.
      */
     public static function new(Field ...$fields): self
     {
@@ -282,10 +282,10 @@ final class Form implements Model
      * e.g. swap Tab for `j` / `k`, or add Ctrl-Enter as a submit shortcut.
      *
      * @param FormKeyMap|null $keyMap pass null to reset to the default key map
-     *                            (E736 4.6: null-to-reset is the contract —
-     *                            the set-sentinel distinguishes "cleared"
-     *                            from "never configured", both resolving to
-     *                            {@see FormKeyMap::new()} via {@see activeKeyMap()})
+     * (4.6: null-to-reset is the contract —
+     * the set-sentinel distinguishes "cleared"
+     * from "never configured", both resolving to
+     * {@see FormKeyMap::new()} via {@see activeKeyMap()})
      */
     public function withKeyMap(?FormKeyMap $keyMap): self
     {
@@ -295,7 +295,7 @@ final class Form implements Model
     /**
      * Store an explicit constraint set from sugar-constraints.
      *
-     * Reserved surface (SF-7, C6): the setter stores the list on the
+     * Reserved surface (C6): the setter stores the list on the
      * immutable snapshot and {@see view()} does NOT route it — fields are
      * laid out by the default greedy-vertical stacking regardless of what
      * is set here. The store semantics are pinned by
@@ -395,11 +395,11 @@ final class Form implements Model
     public function update(Msg $msg): array
     {
         if ($this->submitted || $this->aborted) {
-            // E736-F2/6.8: every late-settling async suggestion (and any
+            //-F2/6.8: every late-settling async suggestion (and any
             // other message) is discarded at this door — the pending-async
             // surface of all fields turns inert once the form resolves, so
             // no explicit cancel-on-submit bookkeeping is required. The
-            // SF-20 async-validation verdict shares this discard contract:
+            // Async-validation verdict shares this discard contract:
             // a settled round after submit/abort changes nothing.
             return [$this, null];
         }
@@ -459,7 +459,7 @@ final class Form implements Model
             }
         }
 
-        // SF-20: an edit invalidates the last async verdict overlay — the
+        // An edit invalidates the last async verdict overlay — the
         // verdicts judged pre-edit values, so they stop blocking (and stop
         // painting the summary) the moment the user changes anything.
         if ($this->asyncErrors !== [] && self::isValueEdit($msg)) {
@@ -516,7 +516,7 @@ final class Form implements Model
      */
     private function submitOrGateLastGroup(): array
     {
-        // SF-20: a round is already in flight — a second Enter (or any
+        // A round is already in flight — a second Enter (or any
         // submit chord) is ignored rather than restarting the batch and
         // orphaning the pending verdicts.
         if ($this->asyncValidating) {
@@ -527,7 +527,7 @@ final class Form implements Model
         $revalidated = [];
         $firstErrorIdx = null;
         $hidden = $this->hiddenFieldsIn($this->groupIndex);
-        // SF-20 pre-scan: fields that will still be answering when the sync
+        // Pre-scan: fields that will still be answering when the sync
         // gate passes. A field implementing AsyncValidatable without a set
         // async validator is a settled no-op — it must not delay submit.
         // asyncValidator() lives on the HasAsyncValidation trait, not the
@@ -563,7 +563,7 @@ final class Form implements Model
                 return [$this->mutate(submitted: true), Cmd::quit()];
             }
             // Sync-clean but async validators are still answering: the form
-            // stays open in a pending round (sugar-forms-020 — the gate is
+            // Stays open in a pending round (gate is
             // WIRED here, not disclosed as a host duty per the fix-not-
             // delete ruling). Further Enter is ignored while in flight;
             // the batch settles onto FormAsyncValidatedMsg at the door.
@@ -585,7 +585,7 @@ final class Form implements Model
     /**
      * Move focus to a failing field: blur the incumbent so exactly one
      * cursor paints, and take the blink Cmd from the target's focus().
-     * Shared by the sync gate and the SF-20 async verdict application.
+     * Shared by the sync gate and the async verdict application.
      *
      * @param array<int, Field> $rows
      * @return array{0:array<int, Field>, 1:?\Closure}
@@ -605,7 +605,7 @@ final class Form implements Model
     }
 
     /**
-     * The in-flight batch promise (SF-20): every async validator answers
+     * The in-flight batch promise: every async validator answers
      * (or fails) and the settled verdicts ride back as one
      * {@see FormAsyncValidatedMsg}. Rejections are ABSORBED per field — a
      * validator that cannot answer BLOCKS submit with a typed verdict
@@ -718,7 +718,7 @@ final class Form implements Model
                 continue;
             }
             if (self::widthAware($f) && $this->width > 0) {
-                // SF-8 (sugar-forms-006): the form budget threads into the
+                // The form budget threads into the
                 // field's native knob (clamped, never enlarged), and every
                 // line of the composed block is clipped as a safety net —
                 // title/description/error rows included.
@@ -726,7 +726,7 @@ final class Form implements Model
             } else {
                 $blocks[] = $f->view($this->showErrors, $theme);
             }
-            // SF-20: a settled async verdict on THIS field paints as its
+            // A settled async verdict on THIS field paints as its
             // error row too — sync errors come from the field's own
             // validator, async ones are form-held overlay state (the field
             // cannot know them), so the Form composes the row. showErrors
@@ -737,12 +737,12 @@ final class Form implements Model
             }
         }
         if ($this->asyncValidating) {
-            // SF-20: the round is in flight — say so instead of painting a
+            // The round is in flight — say so instead of painting a
             // dead form while the async validators answer.
             $blocks[] = $this->clipToWidth($theme->description->render(Lang::t('form.validating')));
         }
         if (count($this->groups) > 1 && $this->showHelp && $group->showHelp) {
-            // SF-33: the Step-of-N copy rides the catalogue; en bytes are
+            // The Step-of-N copy rides the catalogue; en bytes are
             // identical to the pre-catalogue sprintf it replaces.
             $blocks[] = $this->clipToWidth($theme->help->render(
                 Lang::t('form.step_of', ['current' => $this->groupIndex + 1, 'total' => count($this->groups)])
@@ -752,7 +752,7 @@ final class Form implements Model
             $blocks[] = $this->clipToWidth($this->renderErrorSummary($theme));
         }
         $body = implode("\n\n", $blocks);
-        // SF-33 (sugar-forms-070): the two terminal lines were the last
+        // The two terminal lines were the last
         // chrome drawn as raw literals outside the theme; they now route
         // through the catalogue and the submitted/aborted slots, whose
         // plain defaults reproduce the old bytes exactly.
@@ -770,7 +770,7 @@ final class Form implements Model
      * scope (m8): exactly one line for the FOCUSED field — no group titles,
      * no "Step X of Y" pagination, no error-summary block; values that carry
      * an echo mode (Input password/mask) project through the same display
-     * characters the TUI shows, never the stored secret (SF-2). Programs
+     * characters the TUI shows, never the stored secret. Programs
      * that want the full page layout render the normal view(); see
      * examples/ for runnable shapes.
      */
@@ -786,7 +786,7 @@ final class Form implements Model
             : (self::coerceString($field->value()) ?? '');
         $err   = $field->error();
         $line  = $title === '' ? $value : ($title . ': ' . $value);
-        // SF-3 (M8): titles/errors/values all reach a terminal surface.
+        //(M8): titles/errors/values all reach a terminal surface.
         $line = RenderSafe::clean($line);
         return ($this->showErrors && $err !== null) ? $line . "\n! " . RenderSafe::clean($err) : $line;
     }
@@ -795,7 +795,7 @@ final class Form implements Model
      * Render error summary as a formatted block using the theme's
      * error styling for each entry.
      */
-    /** Fields that carry a real width knob (the SF-8 thread set). */
+    /** Fields that carry a real width knob  (the thread set). */
     private static function widthAware(Field $f): bool
     {
         return $f instanceof Input
@@ -874,10 +874,10 @@ final class Form implements Model
         foreach ($this->errors() as $key => $error) {
             $field = $this->findFieldByKey($key);
             $title = $field !== null ? $field->getTitle() : $key;
-            // SF-3 (M8): validator error strings are built from untrusted
+            //(M8): validator error strings are built from untrusted
             // input — clean before styling so the theme's own SGR is the
             // only escape sequence that reaches the terminal.
-            // SF-9 (sugar-forms-094): the per-field bullet rides the split
+            // The per-field bullet rides the split
             // errorSummaryItem slot (huh's pair), not the field-error slot.
             $lines[] = $theme->errorSummaryItem->render(RenderSafe::clean($title . ': ' . $error));
         }
@@ -912,14 +912,14 @@ final class Form implements Model
         if ($this->valuesMemo !== null) {
             return $this->valuesMemo;
         }
-        // E736-F2/2.9 (round 85): the walk shape is shared with
+        //-F2/2.9 (): the walk shape is shared with
         // collectValues() (navigation's hide-predicate input) via valueWalk().
         return $this->valuesMemo = $this->valueWalk(stopBeforeGroup: null);
     }
 
     /**
      * Shared group-walk used by {@see values()} and {@see collectValues()}
-     * (E736-F2/2.9). Collects non-skippable field values per group,
+     * (F2). Collects non-skippable field values per group,
      * optionally stopping before a group index, and skips groups AND fields
      * whose hideFunc fires against the progressively accumulated map — the
      * progressive convention every consumer shares. Hidden fields are never
@@ -953,8 +953,8 @@ final class Form implements Model
     }
 
     /**
-     * Restore values from a persisted snapshot (E736 5.9, round 89; hook is
-     * SF-23, sugar-forms-025) — the symmetric counterpart of
+     * Restore values from a persisted snapshot (5.9, ; hook is
+     * The symmetric counterpart of
      * {@see values()}: `hydrate($form->values())` round-trips every field.
      * Dispatch is on the {@see Hydratable} capability interface (the
      * {@see Field} interface stays un-widened): Input / Text / Color /
@@ -978,7 +978,7 @@ final class Form implements Model
      * caller's trusted saved state; validation answers it via
      * {@see validateAll()} / the submit gate afterwards.
      *
-     * One divergence class is TOLD, not thrown (SF-22, sugar-forms-072): a
+     * One divergence class is TOLD, not thrown: a
      * Select whose snapshot value is no longer among its options keeps the
      * restore succeeding (withSelected()'s documented public no-op) and
      * records a per-field note on the returned form's {@see $hydrateNotes}
@@ -1017,7 +1017,7 @@ final class Form implements Model
 
         // Pass 2 — apply onto one working copy so the fluent chain costs a
         // single mutate() (each setter returns the new field instance).
-        // $notes collects SF-22 divergence notes from setters that decline a
+        //$notes collects divergence notes from setters that decline a
         // parsed value (an absent Select option): the restore still succeeds,
         // the divergence is told on the returned form's hydrateNotes slot.
         $fieldsByGroup = $this->fieldsByGroup;
@@ -1031,12 +1031,12 @@ final class Form implements Model
 
     /**
      * Resolve the field's hydration hook after the opt-in gate. A field
-     * persists itself by implementing {@see Hydratable} (SF-23); the
+     * persists itself by implementing {@see Hydratable} ; the
      * closed match over concrete final classes is gone, so third-party
      * fields are as hydratable as the shipped ones. Returns a closure
      * (Field, notes-by-ref)→Field so application stays decoupled from
      * resolution (pass 1 judges, pass 2 writes) and a field that declines
-     * its value can surface an SF-22 divergence note without throwing.
+     * Its value can surface an divergence note without throwing.
      *
      * @return \Closure(Field, array<string,string>): Field
      */
@@ -1076,7 +1076,7 @@ final class Form implements Model
 
     /**
      * @deprecated Use the bare {@see self::string()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getString(string $key, string $default = ''): string { return $this->string($key, $default); }
 
@@ -1133,7 +1133,7 @@ final class Form implements Model
 
     /**
      * @deprecated Use the bare {@see self::int()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getInt(string $key, int $default = 0): int { return $this->int($key, $default); }
 
@@ -1163,7 +1163,7 @@ final class Form implements Model
 
     /**
      * @deprecated Use the bare {@see self::bool()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getBool(string $key, bool $default = false): bool { return $this->bool($key, $default); }
 
@@ -1188,7 +1188,7 @@ final class Form implements Model
 
     /**
      * @deprecated Use the bare {@see self::array()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getArray(string $key): array { return $this->array($key); }
 
@@ -1215,13 +1215,13 @@ final class Form implements Model
 
     /**
      * @deprecated Use the bare {@see self::focusedField()} read; the alias
-     *             for charmbracelet/huh `GetFocusedField` (accessor era, 2026-10-24).
-     *             REMOVED-IN: 2.0.0
+     * for charmbracelet/huh `GetFocusedField` (accessor era, 2026-10-24).
+     * REMOVED-IN: 2.0.0
      */
     public function getFocusedField(): ?Field { return $this->focusedField(); }
 
     /**
-     * Move focus to the field with the given key (E736 5.3, round 89).
+     * Move focus to the field with the given key ().
      *
      * Fluent builder mirroring {@see nextGroup()}: performs the full
      * blur-old / focus-new dance — including the cross-group jump when the
@@ -1244,7 +1244,7 @@ final class Form implements Model
     }
 
     /**
-     * Programmatic focus with the TEA-shaped return (E736 5.3, round 89).
+     * Programmatic focus with the TEA-shaped return ().
      * Same rules as {@see withFocus()}; additionally surfaces the focused
      * field's focus Cmd (blink / preload) so the runtime can schedule it.
      *
@@ -1328,7 +1328,7 @@ final class Form implements Model
                 }
             }
         }
-        // SF-20: settled async verdicts join the error surface (summary +
+        // Settled async verdicts join the error surface (summary +
         // hasErrors read this method). A sync field error wins over the
         // overlay for the same key — the sync gate ran on the same value.
         foreach ($this->asyncErrors as $key => $verdict) {
@@ -1353,7 +1353,7 @@ final class Form implements Model
      * Returns `array<fieldKey, errorMessage>` for fields that fail.
      * Mirrors charmbracelet/huh.`ValidateAll()`.
      *
-     * E736-F2/2.1 (round 85): single progressive pass. The old shape
+     * -F2/2.1 (): single progressive pass. The old shape
      * walked every group twice — once to build the FULL accumulated value
      * map, once to revalidate while testing group visibility against it —
      * i.e. O(2n) plus a convention mismatch: visibility was decided from
@@ -1390,7 +1390,7 @@ final class Form implements Model
     }
 
     /**
-     * Async counterpart to {@see validateAll()} (plan 5.2, round 89 lane y3):
+     * Async counterpart to {@see validateAll()} (plan 5.2, lane y3):
      * walks the SAME progressive pass (hidden groups skipped, skippable
      * fields skipped, values accumulated as it goes) but resolves through
      * the event loop instead of returning inline. Fields implementing
@@ -1399,13 +1399,13 @@ final class Form implements Model
      * purely synchronous fields settles in one microtask with EXACTLY the
      * map `validateAll()` returns (parity pinned in FormAsyncValidateTest).
      *
-     * The library adds no timeout around the caller's promise (E646: a
+     * The library adds no timeout around the caller's promise (
      * hanging validator hangs only its own promise; bounding it is the
      * consumer's product decision, e.g. via sugar-async AsyncOps).
      * A rejected field promise rejects the aggregate map: "could not
      * answer" never masquerades as "valid" or "invalid".
      *
-     * CONCURRENCY SHAPE (sugar-forms-083): dispatch is UNBOUNDED. Every
+     * CONCURRENCY SHAPE: dispatch is UNBOUNDED. Every
      * field promise is created in the synchronous loop above, so one
      * validateAsync() call fires every async validator of the form AT
      * ONCE — a 20-field form issues 20 simultaneous requests. Chunking or
@@ -1466,9 +1466,9 @@ final class Form implements Model
      * The four navigation rows are
      * derived live from {@see self::activeKeyMap()} (m21) — the labels follow
      * whatever map the form actually uses, including custom bindings —
-     * followed by the advisory Enter row (SF-107: the split advance/submit
+     * Followed by the advisory Enter row (split advance/submit
      * role) and, when the form spans groups, the fixed next-page /
-     * prev-page rows. Label copy is catalogued (SF-33); the keys column of
+     * prev-page rows. Label copy is catalogued ; the keys column of
      * the derived rows stays the physical spelling. There is no per-field extras channel: keys a field consumes
      * beyond the map live in that field's own update() (the README
      * field-types table inventories them) and are deliberately not rendered
@@ -1479,7 +1479,7 @@ final class Form implements Model
     public function keyBinds(): array
     {
         $keyMap = $this->activeKeyMap();
-        // SF-33 (sugar-forms-039/-107): the action labels and the fixed
+        // (107): the action labels and the fixed
         // paging/Enter copy now ride the catalogue (default-en bytes
         // unchanged); the keys column of the four map-derived rows stays
         // the physical key spelling — those are wires, not words. The
@@ -1666,7 +1666,7 @@ final class Form implements Model
      * which would render it and route keystrokes into it. A field-less group
      * keeps index 0, which addresses nothing either.
      *
-     * @param list<Field>     $fields
+     * @param list<Field> $fields
      * @param array<int,true> $hidden
      */
     private static function restingIndex(array $fields, array $hidden): int
@@ -1680,10 +1680,10 @@ final class Form implements Model
     }
 
     /**
-     * @param list<Field>     $fields
-     * @param int             $start   starting index (may be out of range)
-     * @param int             $step    +1 or -1
-     * @param array<int,true> $hidden  indices to pass over (see {@see hiddenFieldMask()})
+     * @param list<Field> $fields
+     * @param int $start starting index (may be out of range)
+     * @param int $step +1 or -1
+     * @param array<int,true> $hidden indices to pass over (see {@see hiddenFieldMask()})
      */
     private static function firstNonSkippable(array $fields, int $start, int $step, array $hidden = []): ?int
     {
@@ -1701,7 +1701,7 @@ final class Form implements Model
      * walking progressively: each predicate sees `$accumulated` plus the
      * values of the visible fields before it — never a hidden field's value.
      *
-     * @param list<Field>         $fields
+     * @param list<Field> $fields
      * @param array<string,mixed> $accumulated values of the visible fields preceding this group
      * @return array<int,true>
      */

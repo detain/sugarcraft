@@ -35,8 +35,8 @@ use SugarCraft\Forms\Validator\Validator;
  * Single-line text field. Wraps a {@see TextInput} and exposes an
  * optional validator that runs on every keystroke.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven.
- * NAME SHIFT (sugar-forms-043): this single-line field maps to charmbracelet/huh Text (the upstream single-line editor); the counter-intuitive pairing is intentional — sugar-forms Input is huh Text, sugar-forms Text is huh Textarea. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven.
+ * NAME SHIFT: this single-line field maps to charmbracelet/huh Text (the upstream single-line editor); the counter-intuitive pairing is intentional — sugar-forms Input is huh Text, sugar-forms Text is huh Textarea. */
 final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncValidatable, \SugarCraft\Forms\Hydratable
 {
     use HasThemeChrome;
@@ -77,23 +77,23 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     /** @var int Debounce delay in ms for async suggestions */
     private int $asyncSuggestionsDebounceMs = 150;
 
-    /** @var int Monotonic count of scheduled async fetches along this snapshot chain. Advanced only on the rebuilt instance by withPendingAsyncCancellation(), never in place on the snapshot update() ran on. Read since SF-52 (sugar-forms-085): every flight stamps its generation onto the settling FormSuggestionsReadyMsg and the ready handler drops arrivals whose seq no longer matches — the CancellationSource still drives the fast path (replaced keystrokes resolve null before any message is produced). */
+    /** @var int Monotonic count of scheduled async fetches along this snapshot chain. Advanced only on the rebuilt instance by withPendingAsyncCancellation(), never in place on the snapshot update() ran on. Read since: every flight stamps its generation onto the settling FormSuggestionsReadyMsg and the ready handler drops arrivals whose seq no longer matches — the CancellationSource still drives the fast path (replaced keystrokes resolve null before any message is produced). */
     private int $pendingAsyncSeq = 0;
 
     /** @var CancellationSource|null Cancellation source for the pending async operation */
     private ?CancellationSource $pendingAsyncCancellation = null;
 
     /**
-     * @var WorkerPool|null RESERVED (E736 1.5): stored by
+     * @var WorkerPool|null RESERVED: stored by
      * {@see withAsyncSuggestions()} and carried by every mutation path, but
      * {@see scheduleAsyncSuggestions()} never dispatches through it — the
      * debounced fetch always runs on the main loop. Kept as the landing
-     * point for the Phase-6 offload wiring; see the method's
+     * Point for the offload wiring; see the method's
      * WORKER POOL STATUS note.
      */
     private $workerPool = null;
 
-    /** @var float|null E736-F2/6.5 wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
+    /** @var float|null-F2/6.5 wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
     private ?float $asyncSuggestionsFetchTimeoutSeconds = null;
 
     private function __construct(
@@ -151,7 +151,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     public function withCharLimit(int $n): self      { return $this->mutate(input: $this->input->withCharLimit($n)); }
     public function withWidth(int $w): self          { return $this->mutate(input: $this->input->withWidth($w)); }
     /**
-     * E736 5.4 — rebind keys inside this field's input domain. The map lives on
+     * 5.4 — rebind keys inside this field's input domain. The map lives on
      * the inner TextInput (single owner of the edit primitives); spellings +
      * actions are validated at set time — see {@see \SugarCraft\Forms\HasKeyOverrides}.
      *
@@ -162,8 +162,8 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     public function keyOverrides(): array             { return $this->input->keyOverrides(); }
 
     /**
-     * Populate the recall history for the inner text input (SF-40 /
-     * sugar-forms-022: the field-level door — the widget has always had
+     * Populate the recall history for the inner text input ( /
+     * The field-level door — the widget has always had
      * `withHistory`, the Field API never exposed it). Up/Down recall is a
      * key-map contract: under the default map those chords drive field
      * navigation, so recall lands when a custom map frees them (or when
@@ -258,7 +258,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     }
 
     /**
-     * E736 5.5 — the pattern-based upgrade of {@see withPassword()}: matched
+     * 5.5 — the pattern-based upgrade of {@see withPassword()}: matched
      * characters echo as `$echoChar`, the rest render verbatim (partial masks
      * like `4111 **** **** 1111`). Mirrors charmbracelet/huh.Password() in spirit; the
      * pattern granularity is the SugarCraft extension. Null clears back to
@@ -363,7 +363,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * Debounces for $debounceMs after each keystroke, then calls the fetcher.
      * Mirrors charmbracelet/huh.async suggestion pattern.
      *
-     * WORKER POOL STATUS (E736 1.5): the fetch runs on the MAIN event loop —
+     * WORKER POOL STATUS: the fetch runs on the MAIN event loop —
      * {@see scheduleAsyncSuggestions()} debounces via {@see Loop::addTimer()}
      * and invokes the fetcher in-loop; the stored {@see WorkerPool} is
      * captured into the scheduling closure but never consulted (see the
@@ -373,7 +373,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * passing a pool has NO effect, and fetchers that block will block the
      * loop.
      *
-     * ASYNC DESIGN (E736-F2/6.1-6.2-6.4, round 85): the fetcher promise is
+     * ASYNC DESIGN (F2/6.1-6.2-6.4 ): the fetcher promise is
      * single-resolve by contract — suggestions arrive whole via
      * FormSuggestionsReadyMsg and only the newest keystroke's settlement is
      * honoured (superseded fetches settle quietly with null, 6.6). Streaming
@@ -398,16 +398,16 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * @param callable(string):PromiseInterface<list<string>> $fetcher Receives current input value, returns promise of suggestions
      * @param int $debounceMs Milliseconds to wait after last keystroke before fetching (default 150)
      * @param WorkerPool|null $workerPool RESERVED — stored, never consulted; see WORKER POOL STATUS above
-     * @param float|null $fetchTimeoutSeconds E736-F2/6.5: when set, each in-flight
-     *   fetch is raced against this wall-clock ceiling (seconds) via
-     *   {@see AsyncOps::withTimeout()}; a breach rejects with
-     *   {@see TimeoutException} (surfaced as the fetcher failing). Default null
-     *   awaits the fetcher promise with NO added timeout — byte-identical to
-     *   pre-E736 behaviour.
+     *@param float|null $fetchTimeoutSeconds-F2/6.5: when set, each in-flight
+     * fetch is raced against this wall-clock ceiling (seconds) via
+     * {@see AsyncOps::withTimeout()}; a breach rejects with
+     * {@see TimeoutException} (surfaced as the fetcher failing). Default null
+     * awaits the fetcher promise with NO added timeout — byte-identical to
+     * Behaviour.
      */
     public function withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, ?WorkerPool $workerPool = null, ?float $fetchTimeoutSeconds = null): self
     {
-        // SF-019: the ceiling/debounce shape is checked at the CONFIG door.
+        // The ceiling/debounce shape is checked at the CONFIG door.
         // AsyncOps::withTimeout() raises on a non-positive/non-finite
         // ceiling — left to the keystroke path that throw detonated inside
         // the live loop; here it names the bad argument at the call site
@@ -446,7 +446,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * Multiple calls chain validators together — each runs in sequence
      * and the first error message is returned.
      *
-     * E736-F2/2.3 (round 85): the chain is an append to the indexed list
+     * -F2/2.3 (): the chain is an append to the indexed list
      * that {@see self::validate()} already walks. It used to RE-WRAP the
      * whole accumulated chain into one fresh closure per attach, so the
      * Nth `withValidator()` built an N-deep nested wrapper (O(N²) closure
@@ -459,7 +459,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     public function withValidator(Validator|\Closure $validator): self
     {
         if ($validator instanceof Validator) {
-            // sugar-forms-018: the match(true) shape ran validate() a
+            // The match(true) shape ran validate() a
             // second time for the (string) arm — every failing keystroke
             // doubled the validators' cost (and any stateful validator).
             $fn = static function (string $v) use ($validator): ?string {
@@ -495,11 +495,11 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * validators (which run independently of the TextInput's).
      *
      * - {@see ValidateOn::None} / {@see ValidateOn::Change} — validate on
-     *   every keystroke (the default, backward-compatible behaviour).
+     * every keystroke (the default, backward-compatible behaviour).
      * - {@see ValidateOn::Blur} — validate only when the field loses focus
-     *   (see {@see blur()}).
+     * (see {@see blur()}).
      * - {@see ValidateOn::Submit} — validate only when the form re-validates
-     *   the field (see {@see revalidate()}), i.e. on submit.
+     * the field (see {@see revalidate()}), i.e. on submit.
      *
      * Deferring to Blur/Submit avoids running an expensive validator on every
      * keystroke — notably a catastrophic {@see Validator\Pattern} whose PCRE
@@ -542,7 +542,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     public function value(): mixed { return $this->input->value; }
 
     /**
-     * Echo-safe display projection (SF-2): password/mask fields yield the
+     * Echo-safe display projection: password/mask fields yield the
      * same characters a sighted user sees, never the raw secret. Normal
      * fields return the value verbatim.
      */
@@ -569,7 +569,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
 
     public function update(Msg $msg): array
     {
-        // Handle async suggestions result — SF-52 gates. A superseded
+        // Handle async suggestions result — gates. A superseded
         // generation (a keystroke re-armed the door after this flight was
         // scheduled) and a field the user LEFT (081: navigate-away with
         // unchanged text never fired the cancellation) both DISCARD: least
@@ -589,7 +589,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
 
         // Read-only: refuse the whole mutating set (the inner TextInput
         // ignores paste payloads today, but the field-level door must not
-        // rely on that widget-internal fact — round-90 family consistency).
+        // Rely on that widget-internal fact — family consistency).
         if ($this->isReadonly() && self::isReadonlyMutatingMsg($msg)) {
             return [$this, null];
         }
@@ -641,12 +641,12 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * the user types again before the debounce window elapses. Cancellation
      * resolves the previous AsyncCmd with null — Program discards null
      * resolutions — so replaced keystrokes no longer surface as rejected
-     * promises / ExceptionMsg storms (E736-F2/6.6).
+     * promises / ExceptionMsg storms (F2).
      *
-     * @param self $field  The field instance to use for getting current input value
+     * @param self $field The field instance to use for getting current input value
      * @return \Closure Always builds the debounced fetch Cmd — the only caller
-     *                  guards on the fetcher being attached (sugar-forms-056(c):
-     *                  the null arm the signature advertised was unreachable).
+     * Guards on the fetcher being attached (c):
+     * the null arm the signature advertised was unreachable).
      */
     private function scheduleAsyncSuggestions(self $field): \Closure
     {
@@ -666,7 +666,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
             $deferred = new Deferred();
             $token = $cancellationSource->token();
 
-            // E736-F2/6.6 (round 85): cancellation resolves the deferred with
+            //-F2/6.6 (): cancellation resolves the deferred with
             // NULL instead of rejecting. The consumer program discards a null
             // resolution (sugar-core Program only dispatches non-null msgs),
             // while a rejection rides AsyncCmd's otherwise-arm as an
@@ -691,7 +691,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
                 // Call the fetcher through the shared guard: a throwing or
                 // non-promise-returning fetcher rejects the deferred (the
                 // AsyncCmd consumer sees it) instead of unwinding Loop::run()
-                // — SF-004, one definition with the Select twin.
+                // One definition with the Select twin.
                 AsyncFetcher::runAndSettle($fetcher, $inputValue, $fieldKey, $timeoutSeconds, $deferred, $seq);
             });
 
@@ -737,21 +737,21 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function revalidate(): Field      { return $this->validate(); }
     public function skippable(): bool        { return false; }
     /**
      * Claims the async-resolution envelope addressed to this field — the
-     * message {@see update()} special-handles (sugar-forms-056(a): the
+     * message {@see update()} special-handles: the
      * unconditional false lied to the router at Form.php:378).
      */
     public function consumes(Msg $msg): bool
@@ -812,7 +812,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     }
 
     /**
-     * {@inheritdoc} — accepts a stringable snapshot value (SF-23).
+     * {@inheritdoc} — accepts a stringable snapshot value.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

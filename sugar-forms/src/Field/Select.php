@@ -58,7 +58,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     /** @var int Debounce delay in ms for async suggestions */
     private int $asyncSuggestionsDebounceMs = 150;
 
-    /** @var int Monotonic count of scheduled async fetches along this snapshot chain. Advanced only on the rebuilt instance by withPendingAsyncCancellation(), never in place on the snapshot update() ran on. Read since SF-52 (sugar-forms-085; Input.php carries the identical note): every flight stamps its generation onto the settling FormSuggestionsReadyMsg and the ready handler drops arrivals whose seq no longer matches. */
+    /** @var int Monotonic count of scheduled async fetches along this snapshot chain. Advanced only on the rebuilt instance by withPendingAsyncCancellation(), never in place on the snapshot update() ran on. Read since (Input.php carries the identical note): every flight stamps its generation onto the settling FormSuggestionsReadyMsg and the ready handler drops arrivals whose seq no longer matches. */
     private int $pendingAsyncSeq = 0;
 
     /** @var CancellationSource|null Cancellation source for the pending async operation */
@@ -67,19 +67,19 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     /** @var string Current filter text at the time async was scheduled */
     private string $pendingAsyncFilterText = '';
 
-    /** @var float|null E736-F2/6.5 wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
+    /** @var float|null-F2/6.5 wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
     private ?float $asyncSuggestionsFetchTimeoutSeconds = null;
 
     /**
-     * E736-F2/2.2 (round 85): the fuzzy filter path used to scatter
+     * -F2/2.2 (): the fuzzy filter path used to scatter
      * `new SmithWatermanMatcher()` across every apply site; the widget now
      * instantiates it at exactly ONE site — this constructor. Select is
      * immutable, so every mutate() rebuilds a sibling and the ctor seeds a
      * fresh matcher; the matcher is stateless apart from a lazily built
      * fallback scorer, so per-instance construction stays cheap and output
      * byte-identical. The census pins the single SITE, not instance reuse
-     * across keystrokes (r85-rv-u4: the survives-keystrokes wording was
-     * measured false and the matcher was deliberately NOT made static).
+     * across keystrokes (the survives-keystrokes wording was measured
+     * false and the matcher was deliberately NOT made static).
      */
     private readonly SmithWatermanMatcher $matcher;
 
@@ -109,9 +109,9 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
 
     /**
      * @param array<string>|string ...$options RadioPills-shaped options: one
-     *                                         list or bare strings (SF-44
-     *                                         copy-paste parity across the
-     *                                         three picker fields)
+     * List or bare strings (
+     * copy-paste parity across the
+     * three picker fields)
      */
     public static function new(string $key, array|string ...$options): self
     {
@@ -161,7 +161,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * The fetcher receives the current filter text and returns a promise of suggestions.
      * Mirrors charmbracelet/huh.async suggestion pattern.
      *
-     * WORKER POOL STATUS (E736 1.5): the fetch runs on the MAIN event loop —
+     * WORKER POOL STATUS: the fetch runs on the MAIN event loop —
      * {@see scheduleAsyncSuggestions()} debounces via {@see Loop::addTimer()}
      * and invokes the fetcher in-loop; nothing is offloaded. The
      * {@see WorkerPool} parameter is accepted for signature parity with the
@@ -174,18 +174,18 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * @param callable(string):PromiseInterface<list<string>> $fetcher Receives filter text, returns promise of suggestions
      * @param int $debounceMs Milliseconds to wait after last keystroke before fetching (default 150)
      * @param WorkerPool|null $workerPool RESERVED — accepted, never consulted; see WORKER POOL STATUS above
-     * @param float|null $fetchTimeoutSeconds E736-F2/6.5: when set, each in-flight
-     *   fetch is raced against this wall-clock ceiling (seconds) via
-     *   {@see AsyncOps::withTimeout()}; a breach rejects with
-     *   {@see TimeoutException}. Default null awaits with NO added timeout —
-     *   byte-identical to pre-E736 behaviour.
-     * ASYNC DESIGN: see Input::withAsyncSuggestions() for the E736-F2
+     *@param float|null $fetchTimeoutSeconds-F2/6.5: when set, each in-flight
+     * fetch is raced against this wall-clock ceiling (seconds) via
+     * {@see AsyncOps::withTimeout()}; a breach rejects with
+     * {@see TimeoutException}. Default null awaits with NO added timeout —
+     * Byte-identical to behaviour.
+     * ASYNC DESIGN: see Input::withAsyncSuggestions() for the-F2
      * notes (single-resolve fetch, quiet supersession via null-resolution
      * 6.6, opt-in $fetchTimeoutSeconds 6.5, acceptable debounce timers 6.4).
      */
     public function withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, ?WorkerPool $workerPool = null, ?float $fetchTimeoutSeconds = null): self
     {
-        // SF-019: config-door validation, identical to the Input twin.
+        // Config-door validation, identical to the Input twin.
         AsyncFetcher::validateConfig($this->key, $debounceMs, $fetchTimeoutSeconds);
 
         return $this->carryNonCtorState(new self(
@@ -199,7 +199,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
             pendingAsyncSeq:           $this->pendingAsyncSeq,
             pendingAsyncCancellation:  $this->pendingAsyncCancellation,
             pendingAsyncFilterText:    $this->pendingAsyncFilterText,
-            // E741-sibling: enumClass is ctor state these two rebuild sites used
+            //-sibling: enumClass is ctor state these two rebuild sites used
             // to drop back to null; thread it (measured: Select::async() on an
             // enum Select silently erased the enum cast before this fix).
             enumClass:                 $this->enumClass,
@@ -221,7 +221,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
 
     /**
      * Opt the dropdown into a strict LINES page budget instead of the
-     * item-count `height` (SF-27, sugar-forms-031 — with descriptions on,
+     * Item-count `height` (, — with descriptions on,
      * item-count height can paint up to twice the lines it nominally
      * budgets). 0 restores item-count windowing.
      */
@@ -232,7 +232,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
 
     /**
      * Clip list lines to this cell budget (ItemList honours it in view —
-     * SF-05's per-line clip). The height slot rides through untouched.
+     * 's per-line clip). The height slot rides through untouched.
      */
     public function withWidth(int $w): self           { return $this->mutate(list: $this->list->setSize(max(1, $w), $this->list->height)); }
 
@@ -310,7 +310,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
             pendingAsyncSeq:           $this->pendingAsyncSeq + 1,
             pendingAsyncCancellation:  $cancellationSource,
             pendingAsyncFilterText:    $this->pendingAsyncFilterText,
-            enumClass:                 $this->enumClass, // E741-sibling carry (see withAsyncSuggestions)
+            enumClass: $this->enumClass, //-sibling carry (see withAsyncSuggestions)
             asyncSuggestionsFetchTimeoutSeconds: $this->asyncSuggestionsFetchTimeoutSeconds,
         ));
     }
@@ -320,10 +320,10 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * Enum mode projects through {@see \BackedEnum::tryFrom()}, NOT from():
      * an option title that drifted off the enum (the pool was re-armed with
      * a subset, the enum gained/renamed cases) projects to null so the
-     * frame path `Form::values()` never explodes (sugar-forms-024). The
+     * frame path `Form::values()` never explodes. The
      * option titles are expected to match enum case values exactly; a null
      * read IS the divergence signal, and hydrate surfaces the absent-value
-     * note (sugar-forms-072) via {@see Form::$hydrateNotes}.
+     * note via {@see Form::$hydrateNotes}.
      */
     public function value(): mixed
     {
@@ -353,9 +353,9 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
         // re-points selectedItem() and drifts the reported value — exactly the
         // buffer freeze the 5.10 ruling enforces. A fetch armed while editable
         // (or a misrouted fieldKey) must not move a frozen picker's value when
-        // it lands after the field went read-only (round-90 review follow-up).
+        // it lands after the field went read-only (review follow-up).
         if ($msg instanceof FormSuggestionsReadyMsg && $msg->fieldKey === $this->key) {
-            // SF-52 gates (identical to the Input twin): superseded
+            // Gates (identical to the Input twin): superseded
             // generation or unfocused field DISCARDS the arrival.
             if ($msg->seq !== $this->pendingAsyncSeq || !$this->isFocused()) {
                 return [$this, null];
@@ -374,7 +374,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
         // Read-only: refuse the mutating message set — keys stay refused
         // except the sanctioned cursor motion, and the paste / editor
         // envelopes (never navigation) are refused at the field door too
-        // (round-90 audit). Mouse stays through: picker cursor placement is
+        // (audit). Mouse stays through: picker cursor placement is
         // navigation by the 5.10 ruling.
         if ($this->isReadonly() && self::isReadonlyMutatingMsg($msg) && !self::isReadonlyNavigationKey($msg)) {
             return [$this, null];
@@ -433,8 +433,8 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * Uses CancellationSource to cancel the previous pending operation when
      * the user types again before the debounce window elapses.
      *
-     * @param self $field  The field instance to use for getting current input value
-     * @param string $filterText  The filter text at scheduling time
+     * @param self $field The field instance to use for getting current input value
+     * @param string $filterText The filter text at scheduling time
      * @return \Closure|null Returns a Cmd closure, or null if no async suggestions
      */
     private function scheduleAsyncSuggestions(self $field, string $filterText): ?\Closure
@@ -451,15 +451,15 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
         // Store the filter text at time of scheduling for sequence tracking
         $scheduledFilterText = $filterText;
 
-        $seq = $field->pendingAsyncSeq; // the POST-increment snapshot (SF-52)
+        $seq = $field->pendingAsyncSeq; // the POST-increment snapshot
 
         return function () use ($fetcher, $debounceMs, $timeoutSeconds, $fieldKey, $scheduledFilterText, $cancellationSource, $seq): \SugarCraft\Core\AsyncCmd {
             $deferred = new Deferred();
             $token = $cancellationSource->token();
 
-            // E736-F2/6.6 (round 85): cancellation resolves with NULL (the
+            //-F2/6.6 (): cancellation resolves with NULL (the
             // consumer program discards null resolutions) instead of rejecting
-            // — see the identical fix in Input::scheduleAsyncSuggestions().
+            // see the identical fix in Input::scheduleAsyncSuggestions().
             $token->onCancel(static function () use ($deferred): void {
                 $deferred->resolve(null);
             });
@@ -474,7 +474,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
                 // Call the fetcher through the shared guard — the exact
                 // shape HasAsyncValidation::validateAsync() runs: host
                 // failures surface as a rejected deferred, never as a
-                // loop-unwinding throw or an unconsumed TypeError (SF-004;
+                // Loop-unwinding throw or an unconsumed TypeError (;
                 // one definition with the Input twin).
                 AsyncFetcher::runAndSettle($fetcher, $scheduledFilterText, $fieldKey, $timeoutSeconds, $deferred, $seq);
             });
@@ -488,7 +488,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
         $lines = [];
         $title = $this->resolveTitle($this->title);
         $desc  = $this->resolveDescription($this->description);
-        // SF-9 (sugar-forms-029): a focused Select gains the caret glyph
+        // A focused Select gains the caret glyph
         // through the theme prompt slot — focus used to paint no mark at
         // all on the collapsed/expanded title row. Unthemed keeps the
         // legacy plain bytes.
@@ -515,12 +515,12 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     public function description(): string  { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
 
     /**
-     * Validation arrived with SF-24 (sugar-forms-026): the rule judges the
+     * Validation arrived with: the rule judges the
      * selected option string (null on an empty list) via {@see
      * HasValidation}. The old "can never hold an error" doctrine was the
      * matrix hole this closes — the highlighted entry is a legal CHOICE
@@ -531,7 +531,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      */
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool         { return false; }
@@ -545,7 +545,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      */
     public function consumes(Msg $msg): bool
     {
-        // sugar-forms-056(a) family: the async-resolution envelope is
+        //(a) family: the async-resolution envelope is
         // special-handled by update(), so the claim must be honest here.
         if ($msg instanceof FormSuggestionsReadyMsg) {
             return $msg->fieldKey === $this->key;
@@ -564,8 +564,8 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
 
     /**
      * {@inheritdoc} — accepts a stringable option value. An
-     * absent option declines the restore via the SF-22 notes channel
-     * instead of throwing (SF-23).
+     * Absent option declines the restore via the notes channel
+     * instead of throwing.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

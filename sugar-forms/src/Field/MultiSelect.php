@@ -29,7 +29,7 @@ use SugarCraft\Forms\Util\RenderSafe;
  * `value()` returns the list of selected option strings, in declaration
  * order.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratable
 {
     use HasThemeChrome;
@@ -43,8 +43,8 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
     use CarriesNonCtorState;
 
     /**
-     * @param list<string>      $options
-     * @param array<int,bool>   $selected map of option index => true
+     * @param list<string> $options
+     * @param array<int,bool> $selected map of option index => true
      */
     private function __construct(
         public readonly string $key,
@@ -62,9 +62,9 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
 
     /**
      * @param array<string>|string ...$options RadioPills-shaped options: one
-     *                                         list or bare strings (SF-44
-     *                                         copy-paste parity across the
-     *                                         three picker fields)
+     * List or bare strings (
+     * copy-paste parity across the
+     * three picker fields)
      */
     public static function new(string $key, array|string ...$options): self
     {
@@ -99,7 +99,7 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
     public function withMin(int $n): self { return $this->mutate(min: max(0, $n)); }
 
     /**
-     * Set the selection from option STRINGS (E736 5.9: the hydration setter —
+     * Set the selection from option STRINGS (5.9: the hydration setter —
      * round-trips what {@see value()} returns). An option string the field does
      * not offer fails loud, naming it: silence here would ship a "saved" form
      * that quietly loses picks on restore. The min/max constraint error is
@@ -214,7 +214,7 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
         if ($desc  !== '') { $lines[] = RenderSafe::clean($desc); }
         foreach ($this->options as $i => $opt) {
             $checked = !empty($this->selected[$i]);
-            // SF-9 (sugar-forms-007): the checked box rides the theme's
+            // The checked box rides the theme's
             // selectedOption slot (bold pink under ansi(); themed per
             // preset) — previously the slot had zero consumers.
             $box   = $checked
@@ -238,7 +238,7 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
             }
         }
         if ($this->width > 0) {
-            // SF-8 (sugar-forms-028): withWidth budgets the WHOLE block —
+            // WithWidth budgets the WHOLE block —
             // option lines, title/description and error rows alike. The
             // clip is SGR-aware, so a reverse-video row loses cells, never
             // half an escape sequence.
@@ -264,19 +264,19 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function revalidate(): Field
     {
-        // SF-24 identity law (E736 1.3): an unchanged verdict returns $this —
+        // Identity law: an unchanged verdict returns $this —
         // the old unconditional mutate() rebuild re-instantiated the field on
         // every submit-gate pass for nothing.
         $err = $this->selectionError($this->selected);
@@ -360,12 +360,12 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
     /**
      * The full constraint verdict for a selection set: the min/max count
      * bounds first (they are the widget's own contract and win the single
-     * visible error slot), then the SF-24 custom rule, fed the selected
+     * Visible error slot), then the custom rule, fed the selected
      * option labels in option order. Used by both toggle() (for immediate
      * user feedback) and revalidate() (for submit-time / validateAll
      * enforcement).
      *
-     * The Lang::t() legs inside remain uncached on the E736 plan 3.4
+     * The Lang::t() legs inside remain uncached on the plan 3.4
      * measurement (~1 µs per call against a mutate()+view() pass that
      * costs orders of magnitude more); the added rule leg only runs when a
      * validator is attached, so the no-validator hot path keeps its old
@@ -395,7 +395,7 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
     }
 
     /**
-     * SF-24 custom slot alongside the count constraint. The rule receives
+     * Custom slot alongside the count constraint. The rule receives
      * the list of selected option labels (option order); the min/max bounds
      * are judged first — a count violation owns the row. Replaces the
      * previous rule; null clears. Deliberately closure-only: the subject is
@@ -411,7 +411,7 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
 
     /**
      * {@inheritdoc} — accepts a list of stringable option values
-     * (SF-23).
+     *.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {
@@ -419,7 +419,7 @@ final class MultiSelect implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hy
     }
 
     /**
-     * @param list<string>|null    $options
+     * @param list<string>|null $options
      * @param array<int,bool>|null $selected
      */
     private function mutate(

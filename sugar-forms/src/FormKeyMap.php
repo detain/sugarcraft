@@ -23,7 +23,7 @@ use SugarCraft\Core\Msg\KeyMsg;
  * Shift+Tab on the wire as CSI `Z` (`\x1b[Z`), which
  * {@see \SugarCraft\Core\InputReader} decodes to a `Tab`-typed key with
  * `shift: true` — a map that wants to bind Shift+Tab must match that
- * shape (SF-1, round 1106: the leg was absent, so the documented
+ * Shape (, : the leg was absent, so the documented
  * `prev` binding never fired).
  *
  * The `next` binding is consulted before `submit` — a key that's
@@ -34,10 +34,10 @@ use SugarCraft\Core\Msg\KeyMsg;
 final class FormKeyMap
 {
     /**
-     * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $next   Move focus to the next field.
-     * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $prev   Move focus to the previous field.
+     * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $next Move focus to the next field.
+     * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $prev Move focus to the previous field.
      * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $submit Submit on the last non-skippable field of the last group.
-     * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $abort  Cancel the form.
+     * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $abort Cancel the form.
      */
     public function __construct(
         public readonly array $next,
@@ -48,19 +48,19 @@ final class FormKeyMap
 
     /**
      * Default huh-style bindings (the canonical factory — AGENTS.md naming:
-     * `::new()` default, never `::default()`; round-90 audit rename, no
+     * `::new()` default, never `::default()`; audit rename, no
      * cross-lib callers existed):
      *
-     *   next   — Tab, Down arrow (a widget advertising Tab as content —
-     *            Confirm's toggle arm — only sees it when a custom map
-     *            frees it from navigation, same door as the Ctrl+C chord
-     *            below; both polarities pinned in FormKeyDispatchTest)
-     *   prev   — Shift+Tab (Tab + shift, the shape CSI `Z` decodes to), Up
-     *            arrow; alt+Tab is kept as a legacy alias spelling
-     *   submit — Enter (only effective on the last field of the last group)
-     *   abort  — Escape, Ctrl-C (checked before any field sees the key, so
-     *            a widget advertising a Ctrl+C chord — TextArea copy — gets
-     *            it only when a custom map frees Ctrl+C from abort)
+     * next — Tab, Down arrow (a widget advertising Tab as content —
+     * Confirm's toggle arm — only sees it when a custom map
+     * frees it from navigation, same door as the Ctrl+C chord
+     * below; both polarities pinned in FormKeyDispatchTest)
+     * prev — Shift+Tab (Tab + shift, the shape CSI `Z` decodes to), Up
+     * arrow; alt+Tab is kept as a legacy alias spelling
+     * submit — Enter (only effective on the last field of the last group)
+     * abort — Escape, Ctrl-C (checked before any field sees the key, so
+     * a widget advertising a Ctrl+C chord — TextArea copy — gets
+     * it only when a custom map frees Ctrl+C from abort)
      */
     public static function new(): self
     {
@@ -171,7 +171,7 @@ final class FormKeyMap
     }
 
     /**
-     * Single rebuild site (SF-41 / sugar-forms-057): the four binding-list
+     * Single rebuild site: the four binding-list
      * setters funnel here so the immutable snapshot has exactly one
      * construction path outside the canonical {@see self::new()} factory.
      *

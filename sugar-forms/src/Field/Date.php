@@ -21,7 +21,7 @@ use SugarCraft\Forms\Lang;
 use SugarCraft\Forms\Validator\Validator;
 
 /**
- * Calendar-grid date picker (E736 Phase-5 row 5.6, r88-x4). Mirrors the
+ * Calendar-grid date picker. Mirrors the
  * keyboard model of the charmbracelet/bubbles datepicker reduced to the date
  * half of HTML's `date` input: the value is a `YYYY-MM-DD` string, the grid
  * walks it with arrows, and every movement commits.
@@ -34,29 +34,29 @@ use SugarCraft\Forms\Validator\Validator;
  *
  * Keys while focused (Tab always leaves the field — the field never
  * consumes it):
- *   <- / ->          previous / next day          h / l
- *   Up / Down        previous / next week         k / j   (the field
- *                                                         consumes the
- *                                                         arrows only:
- *                                                         they collide
- *                                                         with the default
- *                                                         FormKeyMap's form
- *                                                         navigation,
- *                                                         while the k/j
- *                                                         chars need no
- *                                                         claim — the
- *                                                         default FormKeyMap
- *                                                         binds no chars,
- *                                                         so they reach
- *                                                         update()
- *                                                         unclaimed)
- *   SHIFT+<- / SHIFT+->, PageUp / PageDown        previous / next month
- *                                                  (day clamped to the
- *                                                  target month's length:
- *                                                  2026-03-31 -1mo lands
- *                                                  2026-02-28, not Mar 3)
- *   Home / End       first / last day of the shown month
- *   Space            commit the cursor without moving it
+ * <- / -> previous / next day h / l
+ * Up / Down previous / next week k / j (the field
+ * consumes the
+ * arrows only:
+ * they collide
+ * with the default
+ * FormKeyMap's form
+ * navigation,
+ * while the k/j
+ * chars need no
+ * claim — the
+ * default FormKeyMap
+ * binds no chars,
+ * so they reach
+ * update()
+ * unclaimed)
+ * SHIFT+<- / SHIFT+->, PageUp / PageDown previous / next month
+ * (day clamped to the
+ * target month's length:
+ * 2026-03-31 -1mo lands
+ * 2026-02-28, not Mar 3)
+ * Home / End first / last day of the shown month
+ * Space commit the cursor without moving it
  *
  * Enter is deliberately NOT consumed: it stays the Form's submit /
  * advance key, matching {@see Select}'s non-filter-mode behaviour.
@@ -73,10 +73,10 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
 
     /**
      * @param ?string $value committed selection (`Y-m-d`); null until the
-     *                       user first moves or presses Space
-     * @param string  $cursor the highlighted day (`Y-m-d`); the grid always
-     *                        renders the cursor's month, so the cursor is
-     *                        always on the displayed page
+     * user first moves or presses Space
+     * @param string $cursor the highlighted day (`Y-m-d`); the grid always
+     * renders the cursor's month, so the cursor is
+     * always on the displayed page
      * @param ?\Closure(?string):?string $validator
      */
     private function __construct(
@@ -92,7 +92,7 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
 
     /**
      * @param string|null $initial pre-fills value and cursor; must be a real
-     *                             calendar date in zero-padded `Y-m-d` form
+     * calendar date in zero-padded `Y-m-d` form
      *
      * @throws \InvalidArgumentException on a malformed / impossible $initial
      */
@@ -164,7 +164,7 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
         }
         // Only the constructor writes $error (readonly); every other slot —
         // validator included — is a ctor param, so the shared trait carrier
-        // covers exactly the remaining non-ctor state (E741).
+        // covers exactly the remaining non-ctor state.
         return $this->carryNonCtorState(new self(
             key: $this->key, value: $this->value, cursor: $this->cursor,
             focused: $this->focused, title: $this->title,
@@ -228,7 +228,7 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
      * cells joined by single-space gutters), then the committed-value line.
      * The cursor cell carries the same reverse-video highlight
      * {@see Confirm} uses for its pill — these widgets have no themeable
-     * style slots (the E736 3.9 rationale applies verbatim).
+     * style slots (the rationale applies verbatim).
      */
     public function view(bool $showErrors = true, ?Theme $theme = null): string
     {
@@ -287,14 +287,14 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool        { return false; }
@@ -376,7 +376,7 @@ final class Date implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratabl
     }
 
     /**
-     * {@inheritdoc} — accepts `string|null` (SF-23).
+     * {@inheritdoc} — accepts `string|null`.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

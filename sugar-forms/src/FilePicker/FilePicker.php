@@ -26,7 +26,7 @@ use SugarCraft\Forms\Util\ViewportPan;
  * The directory listing is read on construction and on each {@see refresh()};
  * calling code that wants to reflect external changes should re-`refresh()`.
  *
- * SYNC CONTRACT (sugar-forms-084): the walk is a synchronous `scandir()`
+ * SYNC CONTRACT: the walk is a synchronous `scandir()`
  * followed by per-entry stat calls ON THE LIVE LOOP — on a huge, FUSE, or
  * network-mounted directory this blocks rendering for the duration of the
  * walk; a fetcher-style async leg is future work. The blast radius is
@@ -40,11 +40,11 @@ use SugarCraft\Forms\Util\ViewportPan;
  *
  * Filtering:
  * - `showHidden` — when false (default), entries beginning with `.` are
- *   hidden.
+ * hidden.
  * - `allowedExtensions` — when non-empty, files whose extension isn't in
- *   the list are hidden. Always includes directories regardless.
+ * the list are hidden. Always includes directories regardless.
  *
- * TRUST MODEL (sugar-forms-080): this is a whole-filesystem browser BY
+ * TRUST MODEL: this is a whole-filesystem browser BY
  * DESIGN, and the filters above are a DISPLAY FILTER — not a sandbox.
  * `withAllowedExtensions(['png'])` hides non-matching files from the list;
  * it does not refuse them: `evil.sh.png` sails through a `['png']` allow-list
@@ -58,13 +58,13 @@ use SugarCraft\Forms\Util\ViewportPan;
  * acting on the value — the display filter is user assistance, never a
  * security boundary.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class FilePicker implements Model
 {
     use HasThemeChrome;
 
     /**
-     * Entry cap of the synchronous walk (sugar-forms-084): each refresh
+     * Entry cap of the synchronous walk: each refresh
      * keeps at most this many candidates in scan order; 0 means unbounded.
      */
     public const DEFAULT_MAX_ENTRIES = 512;
@@ -89,7 +89,7 @@ final class FilePicker implements Model
         public readonly ?string $error    = null,
         /** Horizontal budget in cells; 0 == natural width (uncapped). */
         public readonly int $width       = 0,
-        /** Entry cap of the sync walk; 0 = unbounded (sugar-forms-084). */
+        /** Entry cap of the sync walk; 0 = unbounded . */
         public readonly int $maxEntries  = self::DEFAULT_MAX_ENTRIES,
         /** Candidates past the cap on the last walk (marker row count). */
         public readonly int $truncated   = 0,
@@ -99,7 +99,7 @@ final class FilePicker implements Model
      * Construct a fresh instance with default state.
      *
      * `getcwd()` is deliberately snapshotted ONCE here when no $cwd is
-     * given (E736 4.4): a TUI session never chdirs the process behind the
+     * given: a TUI session never chdirs the process behind the
      * widget's back, so binding the directory at construction keeps every
      * later {@see refresh()} — and the value() emitted on submit — pointed
      * at the same tree the user browsed. Re-resolving per render would let
@@ -162,7 +162,7 @@ final class FilePicker implements Model
     }
 
     /**
-     * Render the component as a multi-line ANSI string. SF-9: the theme
+     * Render the component as a multi-line ANSI string.: the theme
      * threads through from the FilePicker field — cursor rows ride the
      * theme cursor slot, entry rows the option slot, the error row the
      * error slot; null keeps the legacy hard-coded bytes.
@@ -175,7 +175,7 @@ final class FilePicker implements Model
             : $line;
         $lines = [$fit(RenderSafe::clean($this->cwd))];
         if ($this->error !== null) {
-            // SF-008: the error carries a user-/filesystem-sourced path;
+            // The error carries a user-/filesystem-sourced path;
             // every sibling '! error' site in the lib renders it through
             // the sanitizer — this was the one unclean surface, letting
             // OSC-8/CSI smuggled via a crafted dir name paint the row.
@@ -185,7 +185,7 @@ final class FilePicker implements Model
             $lines[] = self::themedErrorRow($fit(RenderSafe::clean($this->error)), $theme);
         }
         if ($this->entries === []) {
-            // SF-54 rider: was the last raw chrome literal in this class —
+            // Rider: was the last raw chrome literal in this class —
             // routed through the catalogue with a byte-identical en value.
             $lines[] = Lang::t('filepicker.empty');
             return implode("\n", $lines);
@@ -199,7 +199,7 @@ final class FilePicker implements Model
             $sizePart = $this->showSize  ? '  ' . $entry->formatSize() : '';
             $body     = $iconPart . RenderSafe::clean($entry->display()) . $sizePart;
             if ($cap > 0 && Width::of($body) > $cap - 2) {
-                // Two prefix cells ('> ' / '  ') ride on top of the body
+                // Two prefix cells ('> ' / ' ') ride on top of the body
                 // budget; the mid-truncation keeps the visible tail.
                 $body = Width::truncateMiddle($body, max(1, $cap - 2));
             }
@@ -211,7 +211,7 @@ final class FilePicker implements Model
             $lines[] = $line;
         }
         if ($this->truncated > 0) {
-            // SF-54: display-only footer — cursor, window and selection
+            // Display-only footer — cursor, window and selection
             // machinery only ever walk the kept entries.
             $lines[] = '  ' . $fit(RenderSafe::clean(Lang::t('filepicker.truncated', [
                 'count' => $this->truncated,
@@ -226,7 +226,7 @@ final class FilePicker implements Model
     }
 
     /**
-     * Restore the selected path without moving navigation (SF-23).
+     * Restore the selected path without moving navigation.
      * SugarCraft extension — charmbracelet/bubbles' filepicker persists no
      * selection at all, so there is no upstream symbol to mirror; this is
      * the value-half of the save/restore symmetry {@see \SugarCraft\Forms\Field\FilePicker}
@@ -289,9 +289,9 @@ final class FilePicker implements Model
 
     /**
      * @deprecated Use the with-spelling {@see self::withCwd()} — the
-     *             set-name promised in-place mutation this immutable
-     *             model never performed (accessor-law completion,
-     *             2026-11-13; sugar-forms-063). REMOVED-IN: 2.0.0
+     * set-name promised in-place mutation this immutable
+     * model never performed (accessor-law completion,
+     * 2026-11-13;). REMOVED-IN: 2.0.0
      */
     public function setCwd(string $path): self { return $this->withCwd($path); }
 
@@ -311,7 +311,7 @@ final class FilePicker implements Model
 
     public function refresh(): self
     {
-        // E736-F2/2.7 (round 85): a failed scandir used to surface as a bare
+        //-F2/2.7 (): a failed scandir used to surface as a bare
         // "(empty)" listing, indistinguishable from a genuinely empty
         // directory. The read error now rides the existing (until-now
         // never-written) error slot, which view() already renders as an
@@ -342,7 +342,7 @@ final class FilePicker implements Model
     }
 
     /**
-     * Tune the entry cap of the synchronous walk (sugar-forms-084): at most
+     * Tune the entry cap of the synchronous walk: at most
      * $limit candidates are kept in scan order per refresh and the rest are
      * counted, not stat-ed, and reported as a trailing "… N more" row.
      * 0 means unbounded — a documented escape hatch for hosts on tame
@@ -368,7 +368,7 @@ final class FilePicker implements Model
      * Cap every rendered row at $cells terminal cells (0 restores the
      * natural width). Long paths are MIDDLE-truncated so the filename
      * tail — the part that identifies the entry — stays visible
-      (sugar-forms-076, the Bubbles recipe).
+      (the Bubbles recipe).
      */
     public function withWidth(int $cells): self
     {
@@ -435,15 +435,15 @@ final class FilePicker implements Model
 
     /**
      * @return array{0: list<Entry>, 1: ?string, 2: int} entries plus a
-     *         surfaced read error (E736-F2/2.7: null on success,
-     *         human-readable on failure) plus the count of candidates past
-     *         the entry cap (sugar-forms-084)
+     * Surfaced read error (-F2/2.7: null on success,
+     * human-readable on failure) plus the count of candidates past
+     * the entry cap
      */
     private function readDir(): array
     {
         $names = @scandir($this->cwd);
         if ($names === false) {
-            // SF-017: localized like every other user-surfaced string;
+            // Localized like every other user-surfaced string;
             // the test-pinned 'cannot read directory: ' shape rides as the
             // en default so consumers see byte-identical text.
             return [[], Lang::t('filepicker.read_error', ['path' => $this->cwd]), 0];
@@ -459,7 +459,7 @@ final class FilePicker implements Model
                 continue;
             }
             if ($this->maxEntries > 0 && count($entries) >= $this->maxEntries) {
-                // SF-54: past the cap we count the candidate and pay no
+                // Past the cap we count the candidate and pay no
                 // stat; the extension filter needs is_dir, so it stops
                 // applying here and the count may include names it would
                 // have hidden (documented marker semantics).

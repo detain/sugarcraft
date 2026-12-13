@@ -51,13 +51,13 @@ interface Field
      * knob: false suppresses the inline `! error` row and its `? ` help
      * satellite (the form's error SUMMARY is a separate composer, always
      * rendered when enabled). Default true keeps a standalone field's
-     * render byte-identical to the pre-SF-7 shape.
+     * Render byte-identical to the shape.
      *
-     * SF-9 (sugar-forms-007): `$theme` is the form's resolved render
+     * `$theme` is the form's resolved render
      * context (group override, else form-level) — Form::view() passes it
      * so theme slots reach the field body (titles, highlights, option
      * rows, caret, inline error). `null` is the standalone contract: the
-     * field paints its plain legacy bytes, byte-identical to pre-SF-9
+     * Field paints its plain legacy bytes, byte-identical to
      * renders (mirrors huh applying the form theme inside each View()).
      */
     public function view(bool $showErrors = true, ?Theme $theme = null): string;
@@ -87,15 +87,15 @@ interface Field
 
     /**
      * @deprecated Use the bare {@see self::description()} read; one-line
-     *             back-compat contract member (accessor era, 2026-10-24).
-     *             REMOVED-IN: 2.0.0
+     * back-compat contract member (accessor era, 2026-10-24).
+     * REMOVED-IN: 2.0.0
      */
     public function getDescription(): string;
 
     /**
      * @deprecated Use the bare {@see self::error()} read; one-line
-     *             back-compat contract member (accessor era, 2026-10-24).
-     *             REMOVED-IN: 2.0.0
+     * back-compat contract member (accessor era, 2026-10-24).
+     * REMOVED-IN: 2.0.0
      */
     public function getError(): ?string;
 
@@ -119,8 +119,8 @@ interface Field
      * Default implementations return false; concrete fields opt in via
      * `withHideFunc(\Closure(array $values): bool)`.
      *
-     * @param array<string,mixed> $values  values collected so far,
-     *                                     keyed by field key
+     * @param array<string,mixed> $values values collected so far,
+     * keyed by field key
      */
     public function isHidden(array $values): bool;
 

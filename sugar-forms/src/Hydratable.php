@@ -6,7 +6,7 @@ namespace SugarCraft\Forms;
 
 /**
  * A {@see Field} that can restore itself from a persisted snapshot value
- * (SF-23, sugar-forms-025).
+ *.
  *
  * `charmbracelet/huh` has no persistence story at all — there is no
  * upstream method to mirror; this is the SugarCraft extension that makes
@@ -33,7 +33,7 @@ interface Hydratable extends Field
      * `$raw` is the untrusted persisted datum: an implementation either
      * parses it (throwing {@see \InvalidArgumentException} on a shape it
      * cannot accept) or declines it by recording a human-readable
-     * divergence in `$notes` (keyed by {@see Field::key()}, the SF-22
+     * divergence in `$notes` (keyed by {@see Field::key()}, the
      * told-not-thrown channel surfaced as `Form::$hydrateNotes`) and
      * returning itself. `$raw === null` only reaches here where
      * `value()` genuinely exports null (NumberField empty box, Date,

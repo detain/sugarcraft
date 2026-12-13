@@ -15,27 +15,27 @@ use SugarCraft\Core\Msg\KeyMsg;
  * consuming model. This collapses 4 independent vim-mode codepaths into 1.
  *
  * Key format for string keys. Only 'A' and 'I' are matched case-sensitively
- * (their own arms, SF-6); every other single character is lower-cased before
+ * (their own arms); every other single character is lower-cased before
  * dispatch, so 'H' behaves as 'h' and 'V' as 'v'.
- *   - Normal mode: 'h' 'l' 'j' 'k' 'w' 'b' '0' '$' 'i' 'a' 'A' 'I' 'v' 'x'
- *     'd' 'y' 'c' 'u' 'p'; arrows 'left' 'right' 'up' 'down' (up/down step
- *     history); 'esc' stays put. The ctrl chords match bare 'p' / 'n' / 'r'
- *     with $ctrl = true — the single-char call form. normalizeKeyMsg() emits
- *     'ctrl_p' etc. for the KeyMsg path, so from real keystrokes the
- *     normal-mode chords do NOT fire (the insert-mode chords below do).
- *   - Insert mode: 'esc'; 'left' 'right' 'up' 'down' 'home' 'end'; and the
- *     'ctrl_*' chords 'ctrl_a' 'ctrl_e' 'ctrl_u' 'ctrl_k' (line edges,
- *     kill-to) + 'ctrl_p' 'ctrl_n' (history) — the names normalizeKeyMsg()
- *     actually produces, reachable from the KeyMsg path.
- *   - Visual mode: motions 'h' 'l' 'j' 'k' 'w' 'b' '0' '$'; operators 'd'/'x'
- *     delete the span, 'y' yanks it; 'esc' cancels.
- *   - Visual-line mode: 'j'/'k' step between ENTRIES through CursorLeft/
- *     CursorRight — the pinned horizontal vocabulary of the E736 3.2 / R4
- *     owner ruling (row motion is deliberately NOT claimed here); '0' '$';
- *     'esc' cancels.
- *   - Names normalizeKeyMsg() may emit that reach no arm in any mode —
- *     'backspace', 'delete', 'tab', 'enter', 'space', 'pageup', 'pagedown',
- *     'f1'-'f12' — they land on the modes' default no-op.
+ * Normal mode: 'h' 'l' 'j' 'k' 'w' 'b' '0' '$' 'i' 'a' 'A' 'I' 'v' 'x'
+ * 'd' 'y' 'c' 'u' 'p'; arrows 'left' 'right' 'up' 'down' (up/down step
+ * history); 'esc' stays put. The ctrl chords match bare 'p' / 'n' / 'r'
+ * with $ctrl = true — the single-char call form. normalizeKeyMsg() emits
+ * 'ctrl_p' etc. for the KeyMsg path, so from real keystrokes the
+ * normal-mode chords do NOT fire (the insert-mode chords below do).
+ * Insert mode: 'esc'; 'left' 'right' 'up' 'down' 'home' 'end'; and the
+ * 'ctrl_*' chords 'ctrl_a' 'ctrl_e' 'ctrl_u' 'ctrl_k' (line edges,
+ * kill-to) + 'ctrl_p' 'ctrl_n' (history) — the names normalizeKeyMsg()
+ * actually produces, reachable from the KeyMsg path.
+ * Visual mode: motions 'h' 'l' 'j' 'k' 'w' 'b' '0' '$'; operators 'd'/'x'
+ * delete the span, 'y' yanks it; 'esc' cancels.
+ * Visual-line mode: 'j'/'k' step between ENTRIES through CursorLeft/
+ * CursorRight — the pinned horizontal vocabulary of the 3.2 / R4
+ * owner ruling (row motion is deliberately NOT claimed here); '0' '$';
+ * 'esc' cancels.
+ * Names normalizeKeyMsg() may emit that reach no arm in any mode —
+ * 'backspace', 'delete', 'tab', 'enter', 'space', 'pageup', 'pagedown',
+ * 'f1'-'f12' — they land on the modes' default no-op.
  *
  * Mirrors Charmbracelet/bubbles TextInput vim mode and erikgeiser/promptkit ViMode.
  *
@@ -63,16 +63,16 @@ final class VimKeyHandler
     public const FEAT_UNDO = 0b10000;
 
     /**
-     * @param string          $key      Normalized key (single char or special name)
-     * @param VimState        $state    Current vim state
-     * @param int             $features Bitmask of FEAT_* constants
-     * @param bool            $ctrl     Whether ctrl modifier is active (for KeyMsg path)
+     * @param string $key Normalized key (single char or special name)
+     * @param VimState $state Current vim state
+     * @param int $features Bitmask of FEAT_* constants
+     * @param bool $ctrl Whether ctrl modifier is active (for KeyMsg path)
      *
      * @return ?VimAction The action to perform, or null if the key is not handled
      */
     public static function handle(string $key, VimState $state, int $features = self::FEAT_ALL, bool $ctrl = false): ?VimAction
     {
-        // SF-6 (m18): 'A' (append at EOL) and 'I' (insert at BOL) have their
+        //(m18): 'A' (append at EOL) and 'I' (insert at BOL) have their
         // own Normal-mode arms — the distinct behaviour rides the original
         // rune into the consuming model — so they must keep their case on
         // dispatch; blanket lowercasing made both arms unreachable. Every
@@ -272,7 +272,7 @@ final class VimKeyHandler
         // Movement keys in visual-line mode. The pinned mapping stays
         // horizontal: this mode's consumers (ItemList-family) interpret
         // Left/Right as previous/next entry, and the j/k DIRECTION itself is
-        // an open owner ruling (E736 plan 3.2 / campaign R4) — deliberately
+        // an open owner ruling (campaign R4) — deliberately
         // NOT flipped here. VimAction has since grown vertical CursorUp/
         // CursorDown cases (TUI-3B, consumed by TextArea's normal/visual
         // modes), but visual-line keeps its entry-relative vocabulary until
@@ -280,8 +280,8 @@ final class VimKeyHandler
         // port, only the enum-vocabulary claim in the old comment changed.
         if (!$ctrl) {
             return match ($keyLower) {
-                'j' => VimAction::CursorLeft,   // previous entry
-                'k' => VimAction::CursorRight,  // next entry
+                'j' => VimAction::CursorLeft, // previous entry
+                'k' => VimAction::CursorRight, // next entry
                 '0' => VimAction::CursorLineStart,
                 '$' => VimAction::CursorLineEnd,
                 default => VimAction::NoOp,
@@ -305,8 +305,8 @@ final class VimKeyHandler
      * arrives. Mirrors vim text objects (:help text-objects).
      *
      * @param string $targetKey Delimiter key or `w` (see TextObject)
-     * @param string $buffer    Single-line UTF-8 buffer
-     * @param int    $cursor    Character index of the cursor
+     * @param string $buffer Single-line UTF-8 buffer
+     * @param int $cursor Character index of the cursor
      *
      * @return array{0: VimAction, 1: ?TextObject}
      */

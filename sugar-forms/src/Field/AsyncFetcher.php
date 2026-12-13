@@ -12,7 +12,7 @@ use SugarCraft\Forms\FormSuggestionsReadyMsg;
 use SugarCraft\Forms\Lang;
 
 /**
- * Shared execution guard for the async-suggestions fetcher (SF-004/SF-019).
+ * Shared execution guard for the async-suggestions fetcher.
  *
  * Input and Select each schedule a debounced fetch through a byte-twin
  * callback; both twins used to call the host fetcher bare, so a throwing
@@ -38,15 +38,15 @@ final class AsyncFetcher
      * a non-positive/non-finite ceiling — a value that could reach this
      * path only through a host that bypassed the setter validation.
      *
-     * @param callable(mixed):mixed   $fetcher       host fetcher
-     * @param mixed                   $input         value/filter text to fetch for
-     * @param string                  $fieldKey      owning field key (error naming)
-     * @param float|null              $timeoutSeconds per-fetch ceiling, null = raw await
-     * @param Deferred                $deferred      settles with FormSuggestionsReadyMsg | null-reject
-     * @param int                     $seq           the scheduling field's pendingAsyncSeq at
-     *                                               arm time — stamped onto the envelope so the
-     *                                               ready handler can drop superseded arrivals
-     *                                               (sugar-forms-085; SF-52)
+     * @param callable(mixed):mixed $fetcher host fetcher
+     * @param mixed $input value/filter text to fetch for
+     * @param string $fieldKey owning field key (error naming)
+     * @param float|null $timeoutSeconds per-fetch ceiling, null = raw await
+     * @param Deferred $deferred settles with FormSuggestionsReadyMsg | null-reject
+     * @param int $seq the scheduling field's pendingAsyncSeq at
+     * arm time — stamped onto the envelope so the
+     * ready handler can drop superseded arrivals
+     *
      */
     public static function runAndSettle(
         callable $fetcher,
@@ -65,7 +65,7 @@ final class AsyncFetcher
                 ]));
             }
 
-            // E736-F2/6.5: opt-in wall-clock ceiling per fetch. Null
+            //-F2/6.5: opt-in wall-clock ceiling per fetch. Null
             // (default) skips the wrapper entirely — byte-identical await
             // of the raw fetcher promise.
             if ($timeoutSeconds !== null) {
@@ -99,11 +99,11 @@ final class AsyncFetcher
 
     /**
      * Config-time validation shared by both withAsyncSuggestions doors
-     * (SF-019: the same blast radius as a throwing fetcher, detonating at
+     * (same blast radius as a throwing fetcher, detonating at
      * keystroke time instead of at the call site that made the mistake).
      *
      * @throws \InvalidArgumentException on a negative debounce or a
-     *                                   non-positive/non-finite timeout
+     * non-positive/non-finite timeout
      */
     public static function validateConfig(string $fieldKey, int $debounceMs, ?float $fetchTimeoutSeconds): void
     {

@@ -25,8 +25,8 @@ use SugarCraft\Forms\Util\RenderSafe;
  * inside the field rather than advancing the form, so the field declares
  * itself a consumer of Enter via {@see consumes()}.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven.
- * NAME SHIFT (sugar-forms-043): this multi-line field maps to charmbracelet/huh Textarea; sugar-forms Text is huh Textarea while sugar-forms Input is huh Text — the crosswise naming is deliberate and documented here so port readers do not map by name. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven.
+ * NAME SHIFT: this multi-line field maps to charmbracelet/huh Textarea; sugar-forms Text is huh Textarea while sugar-forms Input is huh Text — the crosswise naming is deliberate and documented here so port readers do not map by name. */
 final class Text implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncValidatable, \SugarCraft\Forms\Hydratable
 {
     use HasThemeChrome;
@@ -76,13 +76,13 @@ final class Text implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVali
     public function withTitle(string $t): self        { return $this->mutate(title: $t); }
     public function withDescription(string $d): self  { return $this->mutate(description: $d); }
     public function withPlaceholder(string $p): self  { return $this->mutate(area: $this->area->withPlaceholder($p)); }
-    /** Pre-fill the editable text (E736 5.9: the hydration setter). Pass an empty string to clear. */
+    /** Pre-fill the editable text  (the hydration setter). Pass an empty string to clear. */
     public function withValue(string $value): self    { return $this->mutate(area: $this->area->setValue($value)); }
     public function withCharLimit(int $n): self       { return $this->mutate(area: $this->area->withCharLimit($n)); }
     public function withWidth(int $w): self           { return $this->mutate(area: $this->area->withWidth($w)); }
     public function withHeight(int $h): self          { return $this->mutate(area: $this->area->withHeight($h)); }
     /**
-     * E736 5.4 — rebind keys inside this field's input domain (row-relative
+     * 5.4 — rebind keys inside this field's input domain (row-relative
      * semantics — see {@see \SugarCraft\Forms\TextArea\TextArea::keyOverrideActions()}).
      *
      * @param array<string,string> $map e.g. ['ctrl+u' => 'move_end']
@@ -92,7 +92,7 @@ final class Text implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVali
     public function keyOverrides(): array              { return $this->area->keyOverrides(); }
 
     /**
-     * Attach the validation closure (sugar-forms-026 warning): Text holds
+     * Attach the validation closure (warning): Text holds
      * ONE closure-only slot and a second call REPLACES the first — unlike
      * Input, which chains appends and keeps the first-error-wins order.
      * There is no Validator-instance path and no null-to-clear here: pass a
@@ -203,14 +203,14 @@ final class Text implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVali
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function revalidate(): Field      { return $this->validate(); }
@@ -247,7 +247,7 @@ final class Text implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVali
     }
 
     /**
-     * {@inheritdoc} — accepts a stringable snapshot value (SF-23).
+     * {@inheritdoc} — accepts a stringable snapshot value.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

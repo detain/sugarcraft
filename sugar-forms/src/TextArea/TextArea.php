@@ -37,7 +37,7 @@ use SugarCraft\Core\Util\Width;
  * what to do with `Enter` when no insertion is desired (this component
  * always inserts a newline on Enter).
  *
- * Clipboard (E736 5.13, round 88): {@see withSelect()} anchors one corner
+ * Clipboard (): {@see withSelect()} anchors one corner
  * of a selection at the current cursor; the other corner tracks the caret.
  * `Ctrl+C` copies the selection to the terminal clipboard through the Cmd
  * channel (`Cmd::setClipboard` → OSC 52; never a direct write — TEA law),
@@ -62,25 +62,25 @@ use SugarCraft\Core\Util\Width;
  * through the same OSC 52 Cmd channel as Ctrl+C (TUI-3A). A visual yank
  * feeds the clipboard, not any host paste register — the widget owns
  * none. Visual-LINE entry stays un-wired here:
- * its pinned j/k direction is an open owner ruling (E736 plan 3.2 / campaign
+ * Its pinned j/k direction is an open owner ruling (plan 3.2 / campaign
  * R4) and this port deliberately does not pre-empt it.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class TextArea implements Model
 {
     use Mutable;
     use HasKeyOverrides;
 
     /**
-     * E736-F2/2.4 (round 85): per-snapshot memo for totalLength()'s O(lines)
+     * -F2/2.4 (): per-snapshot memo for totalLength()'s O(lines)
      * mb_strlen scan (charLimit guard + stats hit it every keystroke). The
      * widget is immutable — every mutate() rebuilds a fresh instance so the
      * memo is structurally snapshot-scoped, same convention as
-     * Form::valuesMemo (E736 3.3).
+     * Form::valuesMemo.
      */
     private ?int $totalLengthMemo = null;
     /**
-     * @param list<string>             $lines
+     * @param list<string> $lines
      * @param ?\Closure(string): ?string $validate
      */
     private function __construct(
@@ -118,7 +118,7 @@ final class TextArea implements Model
          */
         public readonly string $editorExtension = '.txt',
         /**
-         * Selection anchor cell (E736 5.13, round 88). The ACTIVE end of the
+         * Selection anchor cell (). The ACTIVE end of the
          * selection is always the current cursor (`row`,`col`); the anchor is
          * the fixed end set via {@see withSelect()}. `null` anchor = no
          * selection. Both ints move together — the paired `anchorSet`
@@ -128,7 +128,7 @@ final class TextArea implements Model
         /** Column of the {@see $anchorRow} anchor; null exactly when anchorRow is. */
         public readonly ?int $anchorCol = null,
         /**
-         * E736 5.4 — canonical parsed key-override map (`'ctrl+u' => action`).
+         * 5.4 — canonical parsed key-override map (`'ctrl+u' => action`).
          * Built only through {@see withKeyOverrides()}; empty = pure built-in
          * handling. Row-relative semantics: move_start/move_end/delete_to_*
          * operate on the caret's line, not the whole buffer.
@@ -147,7 +147,7 @@ final class TextArea implements Model
          * TUI-3B — the parsed vim editing state. Normal whenever vim mode is
          * (re-)armed; Insert while typing; Visual while the selection anchor
          * is live for the mode. TextArea never enters VisualLine from its own
-         * dispatch (E736 3.2 / R4 ruling pending), but the slot keeps every
+         * dispatch (R4 ruling pending), but the slot keeps every
          * {@see VimState} representable for consumers that drive it directly.
          */
         public readonly VimState $vimState = VimState::Normal,
@@ -197,9 +197,9 @@ final class TextArea implements Model
             return [$this->setValue($msg->value), null];
         }
         if ($msg instanceof PasteMsg) {
-            // E736 5.13: bracketed paste replaces the selection (when any) and
+            //5.13: bracketed paste replaces the selection (when any) and
             // inserts at the caret — the same insertString seam the host app
-            // routes its own paste through (candy-code E704 law: verbatim
+            // Routes its own paste through (candy-code law: verbatim
             // payload, cursor lands at the end of the inserted text).
             if (!$this->focused) {
                 return [$this, null];
@@ -210,7 +210,7 @@ final class TextArea implements Model
             return [$this, null];
         }
 
-        // E736 5.4 — host bindings win over the built-in arms below.
+        //5.4 — host bindings win over the built-in arms below.
         $override = $this->keyOverrideAction($msg);
         if ($override !== null) {
             return $this->applyKeyOverride($override);
@@ -320,7 +320,7 @@ final class TextArea implements Model
      */
     private function vimUpdate(KeyMsg $msg): array
     {
-        // Clipboard chords are this widget's contract (E736 5.13) and Ctrl+O
+        // Clipboard chords are this widget's contract and Ctrl+O
         // opens the external editor — none of the three are vim bindings, the
         // shared layer models none of them, so Ctrl+C/X/O reach applyEditKey()
         // from any vim state. Vim's own y/p register is unaffected (it stays
@@ -509,12 +509,12 @@ final class TextArea implements Model
 
     /**
      * `v` — open character-wise visual selection: anchor at the caret (the
-     * existing E736 5.13 anchor model), the caret then extends the span
+     * Existing 5.13 anchor model), the caret then extends the span
      * through any motion below, across rows and soft-wrapped pieces alike.
      * `V` arrives as the same action (the handler lowercases) and opens the
      * same character-wise mode: line-wise entry would have to reinterpret
      * the pinned visual-line j/k direction, and that is exactly what the
-     * E736 3.2 / R4 owner ruling reserves.
+     * 3.2 / R4 owner ruling reserves.
      *
      * @return array{0:Model, 1:?\Closure}
      */
@@ -650,12 +650,12 @@ final class TextArea implements Model
             }
         }
 
-        // Selection spans (E736 5.13) paint reverse-video per row; rows with
+        // Selection spans paint reverse-video per row; rows with
         // neither the caret nor a span keep the exact pre-clipboard render
         // path. `-1` marks the unfocused render so no piece is treated as the
         // caret row and no span is queried.
         $relRow = $this->focused ? $this->row - $start : -1;
-        // SF-3 (M8): buffer rows can carry pasted control bytes; the render
+        //(M8): buffer rows can carry pasted control bytes; the render
         // output is sanitised at this single display choke. Our own styling
         // is true SGR and survives; the buffer keeps its bytes verbatim.
         return RenderSafe::clean(implode("\n", $this->renderRows($rows, $start, $relRow)));
@@ -671,9 +671,9 @@ final class TextArea implements Model
      * With `$width <= 0` every buffer row collapses to a single piece and the
      * emitted rows are byte-for-byte what the legacy unwrapped render produced.
      *
-     * @param list<string> $rows   visible buffer rows (filler rows appended)
-     * @param int          $start  buffer index of `$rows[0]` (for gutter numbering)
-     * @param int          $relRow index within `$rows` holding the caret, or -1
+     * @param list<string> $rows visible buffer rows (filler rows appended)
+     * @param int $start buffer index of `$rows[0]` (for gutter numbering)
+     * @param int $relRow index within `$rows` holding the caret, or -1
      * @return list<string>
      */
     private function renderRows(array $rows, int $start, int $relRow): array
@@ -792,7 +792,7 @@ final class TextArea implements Model
      * is the offset of the first row in `$lines` within the full buffer
      * (0-based) so line numbers stay correct under scroll.
      *
-     * @param  list<string> $lines
+     * @param list<string> $lines
      * @return list<string>
      */
     private function prefixWithGutter(array $lines, int $startRow): array
@@ -919,12 +919,12 @@ final class TextArea implements Model
      * charmbracelet/bubbles textarea.
      *
      * @throws \InvalidArgumentException when the suffix is not a single
-     *         safe filename extension — after the optional leading dot
-     *         it must match /^[A-Za-z0-9_-]{1,16}$/. The suffix is
-     *         concatenated into the rename target of {@see openInEditor()},
-     *         and apps that feed this knob from user-editable settings
-     *         must not be able to turn it into a traversal-write path
-     *         (sugar-forms-079).
+     * safe filename extension — after the optional leading dot
+     * it must match /^[A-Za-z0-9_-]{1,16}$/. The suffix is
+     * concatenated into the rename target of {@see openInEditor()},
+     * and apps that feed this knob from user-editable settings
+     * must not be able to turn it into a traversal-write path
+     *.
      */
     public function withEditorExtension(string $ext): self
     {
@@ -960,7 +960,7 @@ final class TextArea implements Model
      * Number of rows {@see view()} will render given the current
      * mode. In static mode (`dynamic=false`) returns `$height`; in
      * dynamic mode returns `min(maxHeight ?: ∞, max(1, line count))`
-     * — at least one row, at most maxHeight if set, otherwise content
+     * at least one row, at most maxHeight if set, otherwise content
      * count.
      */
     public function effectiveHeight(): int
@@ -1009,8 +1009,8 @@ final class TextArea implements Model
 
     /**
      * @deprecated Use the with-spelling {@see self::withShowLineNumbers()}
-     *             (accessor-law completion, 2026-11-13; sugar-forms-063).
-     *             REMOVED-IN: 2.0.0
+     * (accessor completion 2026-11-13).
+     * REMOVED-IN: 2.0.0
      */
     public function showLineNumbers(bool $on = true): self { return $this->withShowLineNumbers($on); }
 
@@ -1047,7 +1047,7 @@ final class TextArea implements Model
      * message or null. Re-runs after every edit; result is exposed via
      * {@see err()}.
      *
-     * @param ?\Closure(string): ?string $fn  pass null to clear
+     * @param ?\Closure(string): ?string $fn pass null to clear
      */
     public function withValidator(?\Closure $fn): self
     {
@@ -1074,8 +1074,8 @@ final class TextArea implements Model
 
     /**
      * @deprecated Use the {@see self::error()} reader (accessor-law
-     *             completion, 2026-11-13; sugar-forms-071).
-     *             REMOVED-IN: 2.0.0
+     * Completion, 2026-11-13;).
+     * REMOVED-IN: 2.0.0
      */
     public function err(): ?string { return $this->error(); }
 
@@ -1091,7 +1091,7 @@ final class TextArea implements Model
         return $this->moveCursor($this->row, $col);
     }
 
-    // ---- selection + clipboard (E736 5.13) ----------------------------
+    // ---- selection + clipboard ----------------------------
 
     /**
      * Anchor a selection at (`$row`, `$col`); both clamp into the live
@@ -1338,7 +1338,7 @@ final class TextArea implements Model
      * above, and PHP admits one method per name. Treated as the documented
      * legal exception (sugar-style precedent); owner-pending and rostered in
      * tests/AccessorDeprecationTest.php until a vocabulary ruling lands.
-     * — Configured visible width in cells (0 = unbounded).
+     * Configured visible width in cells (0 = unbounded).
      */
     public function getWidth(): int { return $this->width; }
 
@@ -1348,7 +1348,7 @@ final class TextArea implements Model
      * above, and PHP admits one method per name. Treated as the documented
      * legal exception (sugar-style precedent); owner-pending and rostered in
      * tests/AccessorDeprecationTest.php until a vocabulary ruling lands.
-     * — Configured visible height in rows (0 = unbounded).
+     * Configured visible height in rows (0 = unbounded).
      */
     public function getHeight(): int { return $this->height; }
 
@@ -1357,33 +1357,33 @@ final class TextArea implements Model
      * Follows the caret automatically: every edit/navigation snapshot pans it
      * so the cursor row stays inside the {@see effectiveHeight()} window.
      *
-     * @deprecated Use the bare {@see self::rowOffset()} accessor (E736 F4, house
-     *             no-get rule); kept for back-compat, delegates identically
-     *             (accessor era, 2026-10-24). REMOVED-IN: 2.0.0
+     * @deprecated Use the bare {@see self::rowOffset()} accessor (the house
+     * no-get rule); kept for back-compat, delegates identically
+     * (accessor era, 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getRowOffset(): int { return $this->rowOffset(); }
 
     /**
-     * Bare scroll-offset accessor (E736 F4). The get-form on the property
+     * Bare scroll-offset accessor (F4). The get-form on the property
      * violated the house no-get rule; `width`/`height` have no twin here
-     * because those bare names are already the setters (E736 1.x aliases) —
+     * because those bare names are already the setters (1.x aliases) —
      * read them off the public readonly properties instead.
      */
     public function rowOffset(): int { return $this->rowOffset; }
 
     /**
      * @deprecated Use the with-spelling {@see self::withWidth()} /
-     *             {@see self::withHeight()} — the set-names promised
-     *             in-place mutation these return-new clones never
-     *             performed (accessor-law completion, 2026-11-13;
-     *             sugar-forms-063). REMOVED-IN: 2.0.0
+     * {@see self::withHeight()} — the set-names promised
+     * in-place mutation these return-new clones never
+     * performed (accessor-law completion, 2026-11-13;
+     * ). REMOVED-IN: 2.0.0
      */
     public function setWidth(int $w): self { return $this->withWidth($w); }
 
     /**
      * @deprecated Use the with-spelling {@see self::withHeight()}
-     *             (accessor-law completion, 2026-11-13; sugar-forms-063).
-     *             REMOVED-IN: 2.0.0
+     * (accessor completion 2026-11-13).
+     * REMOVED-IN: 2.0.0
      */
     public function setHeight(int $h): self { return $this->withHeight($h); }
 
@@ -1713,7 +1713,7 @@ final class TextArea implements Model
         if ($tmp === false) {
             return null;
         }
-        // Belt-braces (sugar-forms-079): withEditorExtension refuses unsafe
+        // Belt-braces: withEditorExtension refuses unsafe
         // suffixes at the config door, but a TextArea hydrated from an older
         // config could still carry one — rename only down the whitelist, and
         // fall back to the plain suffixless temp path otherwise.
@@ -1757,7 +1757,7 @@ final class TextArea implements Model
      * the buffer renderer's job — moving it into Cursor would invert the
      * layering (primitive learning about lines). The apparent "manual
      * ANSI" is only line composition; the cell itself already delegates
-     * to the cursor primitive (E736 plan 3.10). Past the line end the
+     * to the cursor primitive. Past the line end the
      * cursor paints a space so an empty-line caret still shows.
      */
     private function renderCursorLine(string $line, int $base = 0): string

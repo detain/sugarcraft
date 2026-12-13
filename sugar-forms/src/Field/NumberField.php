@@ -23,7 +23,7 @@ use SugarCraft\Forms\TextInput\TextInput;
 use SugarCraft\Forms\Util\RenderSafe;
 
 /**
- * Bounded numeric field (crush_media W3.3, plan :433-445). Where a
+ * Bounded numeric field (crush_media W3.3, plan:433-445). Where a
  * {@see Slider} is structurally wrong — an A1111-style seed is an int64, not
  * a draggable ratio — this is the truthful widget: a text draft composed over
  * {@see TextInput} plus Slider's normalisation surface for everything the
@@ -51,9 +51,9 @@ use SugarCraft\Forms\Util\RenderSafe;
  *
  * Locale-safe parse: canonical `-?[0-9]+` and plain-decimal/exponent float
  * forms only. Thousands separators are refused with a message, never guessed
- * — "1,000" is ambiguous across locales and this widget does not guess.
+ * "1,000" is ambiguous across locales and this widget does not guess.
  *
- * A validator attached via withValidator (SF-24, {@see HasValidation} —
+ * A validator attached via withValidator ({@see HasValidation} —
  * the rule storage; the verdict lanes below) judges the COMMITTED value,
  * never the draft. Parse refusal and the rule share the one visible error
  * slot: a bad draft shows the parse message, every successful commit
@@ -62,21 +62,21 @@ use SugarCraft\Forms\Util\RenderSafe;
  * both untouched. The never-set empty box carries no verdict.
  *
  * Keys while focused:
- *   Up / Down              one step (from the committed value, or from min
- *                          while never-set — the step ladder starts at min)
- *   PageUp / PageDown      ten steps
- *   Home / End             commit min / commit max (the plan's binding; the
- *                          inner text cursor does NOT get the row jump —
- *                          numeric drafts are short and lattice jumps win)
- *   Enter                  commit the draft
- *   anything else          edits the draft through TextInput
+ * Up / Down one step (from the committed value, or from min
+ * while never-set — the step ladder starts at min)
+ * PageUp / PageDown ten steps
+ * Home / End commit min / commit max (the plan's binding; the
+ * inner text cursor does NOT get the row jump —
+ * numeric drafts are short and lattice jumps win)
+ * Enter commit the draft
+ * anything else edits the draft through TextInput
  *
  * consumes(): Up/Down only, while focused and mutable (the Date/Color
  * precedent — the Form otherwise navigates fields on its Down/Up bindings;
  * Enter stays unclaimed so it remains Form submit/advance, and advancing
  * blurs, and blur commits). Read-only releases the claim so navigation
  * walks over the frozen widget, and its whole mutating message set —
- * arrows included — is refused at the {@see update()} door (E736 5.10
+ * arrows included — is refused at the {@see update()} door (the
  * value-editor shape). Mouse has no v1 path here (draft caret placement is
  * TextInput's domain and un-routed); crush lane a owns zone plumbing.
  */
@@ -96,7 +96,7 @@ final class NumberField implements Field, Hydratable
 
     /**
      * @param int|float|null $value raw seed, coerced in the body; null keeps
-     *                              the widget in the never-set state
+     * the widget in the never-set state
      */
     private function __construct(
         public readonly string $key,
@@ -199,7 +199,7 @@ final class NumberField implements Field, Hydratable
 
     public function update(Msg $msg): array
     {
-        // Read-only door (E736 5.10 value-editor shape): the whole mutating
+        // Read-only door (value-editor shape): the whole mutating
         // set — stepping arrows included — is refused before anything else.
         if ($this->isReadonly() && self::isReadonlyMutatingMsg($msg)) {
             return [$this, null];
@@ -280,14 +280,14 @@ final class NumberField implements Field, Hydratable
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return $this->error; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool        { return false; }
@@ -355,7 +355,7 @@ final class NumberField implements Field, Hydratable
     {
         $coerced = self::coerce($this->key, $this->min, $this->max, $this->step, $raw);
         $display = self::display($coerced);
-        // SF-24: a successful commit writes the validator verdict, not a
+        // A successful commit writes the validator verdict, not a
         // bare clear — the committed number is the rule's subject.
         $verdict = $this->fieldValidator === null ? null : ($this->fieldValidator)($coerced);
         if ($coerced === $this->value && $this->error === $verdict && $this->text->value === $display) {
@@ -377,7 +377,7 @@ final class NumberField implements Field, Hydratable
     {
         $display = $this->value === null ? '' : self::display($this->value);
         // An empty-draft commit abandons the draft; it does NOT abandon the
-        // verdict on the committed value (SF-24) — the slot refreshes to
+        // verdict on the committed value — the slot refreshes to
         // whatever the rule says about the value that stays, and a never-set
         // box settles to the no-verdict null.
         $verdict = $this->fieldValidator === null || $this->value === null
@@ -468,7 +468,7 @@ final class NumberField implements Field, Hydratable
 
     /**
      * {@inheritdoc} — accepts `int|float|null`; null restores the
-     * never-set empty box rather than writing a zero (SF-23).
+     * never-set empty box rather than writing a zero.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {

@@ -19,24 +19,24 @@ namespace SugarCraft\Forms;
  *
  * ```php
  * $page1 = Group::new(
- *     Input::new('name')->withTitle('Your name'),
- *     Confirm::new('agree')->withTitle('Agree?'),
+ * Input::new('name')->withTitle('Your name'),
+ * Confirm::new('agree')->withTitle('Agree?'),
  * )
- *     ->withTitle('Step 1')
- *     ->withDescription('Tell us about yourself.');
+ * ->withTitle('Step 1')
+ * ->withDescription('Tell us about yourself.');
  *
  * $page2 = Group::new(
- *     Note::new('thanks')->withTitle('Thank you!'),
+ * Note::new('thanks')->withTitle('Thank you!'),
  * )
- *     ->withHideFunc(static fn(array $values): bool => empty($values['agree']));
+ * ->withHideFunc(static fn(array $values): bool => empty($values['agree']));
  * ```
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class Group
 {
     /**
-     * @param list<Field>                            $fields
-     * @param ?\Closure(array<string,mixed>): bool   $hideFunc
+     * @param list<Field> $fields
+     * @param ?\Closure(array<string,mixed>): bool $hideFunc
      */
     private function __construct(
         public readonly array $fields,
@@ -111,7 +111,7 @@ final class Group
     /**
      * Evaluate {@see withHideFunc()} against the values collected so
      * far. Returns true when the predicate is set and returned true
-     * — false otherwise (no predicate ⇒ never hidden).
+     * false otherwise (no predicate ⇒ never hidden).
      *
      * @param array<string,mixed> $values
      */

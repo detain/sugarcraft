@@ -15,20 +15,20 @@ use SugarCraft\Style\Style;
  * (and similar). Renders the cell under it either highlighted (reverse
  * video) or plain depending on {@see $mode} and the current blink state.
  *
- * - When {@see Mode::Blink} and focused, the cursor toggles every
- *   {@see $blinkSpeed} seconds and reschedules the next pulse from
- *   {@see update()}.
- * - When {@see Mode::Static}, the cell is always highlighted.
- * - When {@see Mode::Hidden} or unfocused, the cell renders plain.
+ * When {@see Mode::Blink} and focused, the cursor toggles every
+ * {@see $blinkSpeed} seconds and reschedules the next pulse from
+ * {@see update()}.
+ * When {@see Mode::Static}, the cell is always highlighted.
+ * When {@see Mode::Hidden} or unfocused, the cell renders plain.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class Cursor implements Model
 {
     /**
      * Process-wide lineage counter. An id identifies a cursor LINEAGE, not
      * the latest immutable snapshot: every mutation site carries the id
      * forward so blink ticks scheduled before a mutation still match after
-     * it (E736 plan 3.1 review).
+     * it (review).
      *
      * Why a counter and not spl_object_id() as the audit suggested: object
      * handles are recycled by the engine once an object dies, and the
@@ -59,7 +59,7 @@ final class Cursor implements Model
     /**
      * A direct clone is a NEW lineage: without re-keying, the copy would
      * share the original's id and a BlinkMsg aimed at either one would
-     * toggle both (clone-collision case, E736 plan 3.1). PHP 8.3 permits
+     * toggle both (clone-collision case). PHP 8.3 permits
      * re-initialising a readonly property inside __clone() precisely for
      * this situation. Note this does NOT fire for shallow field clones —
      * cloning a field copies the cursor REFERENCE, preserving the lineage,
@@ -205,7 +205,7 @@ final class Cursor implements Model
     }
 
     /**
-     * Single rebuild site (SF-41 / sugar-forms-057): every state transition
+     * Single rebuild site: every state transition
      * funnels through here, so the readonly snapshot can only be re-formed
      * one way — same law the field classes already obey. The lineage id is
      * carried explicitly (a rebuild is the SAME cursor, unlike __clone's

@@ -28,28 +28,28 @@ use SugarCraft\Forms\Util\ViewportPan;
  * Modes:
  *
  * - **Normal** — `↑/k`, `↓/j`, `Home/g`, `End/G`, `PgUp/PgDn`. Press `/`
- *   to enter filtering mode.
+ * to enter filtering mode.
  * - **Filtering** — keystrokes append to the filter string (case-
- *   insensitive substring match against {@see Item::filterValue()}).
- *   `Backspace` deletes the last char; `Esc` clears the filter and
- *   returns to normal mode; `Enter` exits filtering but keeps the
- *   results.
- * - **Mouse** (E736 5.14) — while focused and not filtering, a left click
- *   selects the row under the pointer and the wheel moves the selection one
- *   row up/down; coordinates are list-relative (1-based), mirroring
- *   charmbracelet/bubbles `list.go` `handleMouse`.
- * - **Load-more** (E736 5.15) — with {@see withHasMore()} on, navigation
- *   that ARRIVES the cursor on the last item emits a {@see LoadMoreMsg}
- *   through update()'s Cmd slot so the host can fetch the next page.
- *   Resting on the last item stays quiet (edge-triggered, once per
- *   arrival); upstream Bubbles `list.go` has no pagination cursor, so
- *   this is a SugarCraft extension the host opts into.
+ * insensitive substring match against {@see Item::filterValue()}).
+ * `Backspace` deletes the last char; `Esc` clears the filter and
+ * returns to normal mode; `Enter` exits filtering but keeps the
+ * results.
+ * - **Mouse** — while focused and not filtering, a left click
+ * selects the row under the pointer and the wheel moves the selection one
+ * row up/down; coordinates are list-relative (1-based), mirroring
+ * charmbracelet/bubbles `list.go` `handleMouse`.
+ * - **Load-more** — with {@see withHasMore()} on, navigation
+ * that ARRIVES the cursor on the last item emits a {@see LoadMoreMsg}
+ * through update()'s Cmd slot so the host can fetch the next page.
+ * Resting on the last item stays quiet (edge-triggered, once per
+ * arrival); upstream Bubbles `list.go` has no pagination cursor, so
+ * this is a SugarCraft extension the host opts into.
  *
  * The visible window is sized by {@see $height}; entries scroll under
  * the cursor automatically. Selection (`{@see selectedItem()}`) returns
  * the highlighted item from the *filtered* view.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class ItemList implements Model
 {
     use HasThemeChrome;
@@ -78,7 +78,7 @@ final class ItemList implements Model
         public readonly bool $keepFilter = false,
         public readonly bool $hasMore = false,
         /**
-         * Optional LINES budget (SF-27, sugar-forms-031): 0 (default) keeps
+         * Optional LINES budget: 0 (default) keeps
          * the historical item-count windowing; > 0 fills the page by
          * rendered lines instead — the truth of what the widget occupies.
          * {@see withVisibleLines()}.
@@ -123,7 +123,7 @@ final class ItemList implements Model
     public function update(Msg $msg): array
     {
         if ($msg instanceof MouseMsg) {
-            // E736 5.14 (round 88): mouse arrives BEFORE the keyboard guard so
+            //5.14 (): mouse arrives BEFORE the keyboard guard so
             // the KeyMsg arms below stay byte-identical; unfocused stays deaf.
             return $this->loadMoreEdge($this->focused && !$this->filtering ? $this->handleMouse($msg) : $this);
         }
@@ -135,7 +135,7 @@ final class ItemList implements Model
         if ($this->filtering) {
             // Filter keystrokes RESET the cursor to the top of the results
             // (updateFilter parks it at 0) — an arrival on the last item is a
-            // navigation event, never a typing one. E736 5.15.
+            // Navigation event, never a typing one. 5.15.
             return [$this->updateFilter($msg), null];
         }
 
@@ -163,9 +163,9 @@ final class ItemList implements Model
     }
 
     /**
-     * E736 5.15 load-more trigger, the single epilogue every navigation
+     * 5.15 load-more trigger, the single epilogue every navigation
      * result passes through — keyboard steps, `g`/`G` jumps, paging, the
-     * infinite-scroll wrap and the E736 5.14 mouse arm all funnel here, so
+     * Infinite-scroll wrap and the 5.14 mouse arm all funnel here, so
      * the arrival edge can never collide with (or be duplicated across)
      * individual arms.
      *
@@ -199,7 +199,7 @@ final class ItemList implements Model
     }
 
     /**
-     * SF-002: view() used to emit every line unclipped — a 200-cell title,
+     * View() used to emit every line unclipped — a 200-cell title,
      * an indented description, the status bar or the filter echo overflowed
      * the declared width and the host terminal soft-wrapped them, desyncing
      * the height/mouse layout. Every emitted line is now truncated to
@@ -224,7 +224,7 @@ final class ItemList implements Model
     }
 
     /**
-     * SF-9 (sugar-forms-007/-029): with a theme the cursor row rides the
+     * (029): with a theme the cursor row rides the
      * theme cursor slot, plain rows the option slot, and a BLURRED list
      * dims its highlight to the option style — focus becomes visible
      * (the widget already carried $focused; nothing read it). Null theme
@@ -248,8 +248,8 @@ final class ItemList implements Model
             $lines[] = '/' . RenderSafe::clean($this->filterText);
         }
         if ($count === 0) {
-            // SF-33 (sugar-forms-107): the empty-list rows were the last raw
-            // chrome literals in this widget (the SF-56 catalogue already
+            // The empty-list rows were the last raw
+            // Chrome literals in this widget (the catalogue already
             // carried its throws); en bytes unchanged.
             $lines[] = $this->filterText !== '' ? Lang::t('list.no_matches') : Lang::t('list.no_items');
             if ($this->showStatusBar && ($status = $this->status()) !== '') {
@@ -281,7 +281,7 @@ final class ItemList implements Model
             }
             $lines[] = $title;
             if ($this->showDescription && $item->description() !== '') {
-                // One array entry per PHYSICAL line (sugar-forms-074): a
+                // One array entry per PHYSICAL line: a
                 // description with embedded newlines paints as several
                 // indented rows, and the walk/budget count each of them.
                 foreach (explode("\n", $item->description()) as $descLine) {
@@ -334,7 +334,7 @@ final class ItemList implements Model
     }
 
     /**
-     * Fail-fast boundary (sugar-forms-074): the row walk, the line budget
+     * Fail-fast boundary: the row walk, the line budget
      * and the click mapping all count one rendered line per title, so a
      * title carrying a newline would multiply physical rows beneath a
      * single counted line and every later click lands on the wrong item.
@@ -363,9 +363,9 @@ final class ItemList implements Model
 
     /**
      * @deprecated Use the with-spelling {@see self::withItems()} — the
-     *             set-name promised in-place mutation this immutable model
-     *             never performed (accessor-law completion, 2026-11-13;
-     *             sugar-forms-063). REMOVED-IN: 2.0.0
+     * set-name promised in-place mutation this immutable model
+     * never performed (accessor-law completion, 2026-11-13;
+     * ). REMOVED-IN: 2.0.0
      *
      * @param list<Item> $items
      */
@@ -396,8 +396,8 @@ final class ItemList implements Model
 
     /**
      * @deprecated Use the with-spelling {@see self::withItem()}
-     *             (accessor-law completion, 2026-11-13; sugar-forms-063).
-     *             REMOVED-IN: 2.0.0
+     * (accessor completion 2026-11-13).
+     * REMOVED-IN: 2.0.0
      */
     public function setItem(int $index, Item $item): self { return $this->withItem($index, $item); }
 
@@ -532,7 +532,7 @@ final class ItemList implements Model
      * Resize the viewport. `height` is a count of ITEMS per page — with
      * showDescription on, a described item paints two lines, so a height-8
      * list can emit up to 16 lines (the honest line budget is
-     * {@see withVisibleLines()}, SF-27). Negative dimensions throw;
+     * {@see withVisibleLines()}). Negative dimensions throw;
      * zero means unbounded.
      */
     public function setSize(int $width, int $height): self
@@ -544,8 +544,8 @@ final class ItemList implements Model
     }
 
     /**
-     * Opt into a strict LINES budget for the page (SF-27,
-     * sugar-forms-031): `height` counts ITEMS, so with showDescription on
+     * Opt into a strict LINES budget for the page (,
+     * ): `height` counts ITEMS, so with showDescription on
      * a height-8 list paints up to 16 lines. `withVisibleLines(8)` renders
      * exactly 4 described items (or 8 plain ones) — the number the layout
      * budget actually occupies. 0 (default) keeps the historical
@@ -610,7 +610,7 @@ final class ItemList implements Model
     }
 
     /**
-     * Line-aware window-pan (SF-27): keep the cursor's WHOLE body (title +
+     * Line-aware window-pan: keep the cursor's WHOLE body (title +
      * description rows) inside the line budget by sliding the top item
      * forward/backward; the item-count twin is {@see ViewportPan::offsetFor}.
      *
@@ -641,7 +641,7 @@ final class ItemList implements Model
     public function withShowDescription(bool $on): self  { return $this->mutate(showDescription: $on); }
     public function withShowStatusBar(bool $on): self    { return $this->mutate(showStatusBar: $on); }
     /**
-     * Reserved surface (SF-9, M18): the stored flag is never read — no
+     * Reserved surface (M18): the stored flag is never read — no
      * ItemList render path draws a help row. Kept for shape stability;
      * implement-then-keep or remove in 2.0.0 is an owner decision
      * (recorded in the docs-fix 1104 lane report).
@@ -652,7 +652,7 @@ final class ItemList implements Model
     public function withKeepFilter(bool $on): self       { return $this->mutate(keepFilter: $on); }
 
     /**
-     * Opt into the E736 5.15 load-more trigger: true declares the host has
+     * Opt into the 5.15 load-more trigger: true declares the host has
      * more pages beyond what is loaded. Each navigation that ARRIVES the
      * cursor on the last visible item then yields a {@see LoadMoreMsg}
      * through update()'s Cmd slot (see {@see loadMoreEdge()}). Default
@@ -673,7 +673,7 @@ final class ItemList implements Model
      * Glyph rendered before the highlighted (cursor) item. Default '> '
      * (two cells: arrow + space). The string is taken verbatim — pass
      * the trailing space yourself if you want one. No 2-cell assumption
-     * is baked into the layout math (sugar-forms-075): the prefix's cost
+     * is baked into the layout math: the prefix's cost
      * rides the width clip as a measured cell run, and rows are hit by
      * line only, so a wide or styled prefix shifts what the clip trims,
      * never where a click lands.
@@ -684,7 +684,7 @@ final class ItemList implements Model
     }
 
     /**
-     * Glyph rendered before non-cursor items. Default '  ' (two
+     * Glyph rendered before non-cursor items. Default ' ' (two
      * spaces, matching the cursor prefix's width).
      */
     public function withUnselectedPrefix(string $glyph): self
@@ -846,7 +846,7 @@ final class ItemList implements Model
             $line++;
             if ($this->showDescription && $item->description() !== '') {
                 // Walk every physical description line, not just the
-                // single-line default (sugar-forms-074): a click on the
+                // single-line default: a click on the
                 // third painted row of a three-row body selects the body.
                 $descLines = substr_count($item->description(), "\n") + 1;
                 for ($d = 0; $d < $descLines; $d++) {

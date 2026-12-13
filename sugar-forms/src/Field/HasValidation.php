@@ -8,7 +8,7 @@ use SugarCraft\Forms\Validator\Validator;
 
 /**
  * Single-slot validation machinery for the selectable fields that never
- * carried a validator surface (sugar-forms-026).
+ * carried a validator surface.
  *
  * The upstream family attaches a `Validate` func to every selectable widget
  * (huh's textinput/select models); this library documented the same promise
@@ -17,10 +17,10 @@ use SugarCraft\Forms\Validator\Validator;
  * `Form::validateAll()` silently passed them. This trait closes the matrix:
  * the same replace-semantics single slot as Confirm/Date/Slider, normalized
  * attach (a {@see Validator} instance is wrapped exactly once, per the
- * SF-19 single-invoke law), and a verdict that rides every rebuild.
+ * Single-invoke law), and a verdict that rides every rebuild.
  *
  * Immutability: the slots live OUTSIDE each host's private constructor and
- * are carried by `CarriesNonCtorState` (the E741 family funnel); a host's
+ * are carried by `CarriesNonCtorState` (the funnel); a host's
  * `mutate()` wraps its rebuild in {@see validationRide()} so a value flip
  * re-runs the rule the same keystroke that caused it — the Confirm mutate
  * precedent, generalized. Hosts whose error slot is a constructor parameter
@@ -79,7 +79,7 @@ trait HasValidation
     /**
      * The submit gate's re-judgement: run the rule against the current
      * value. Idempotent — a verdict identical to the stored one returns
-     * `$this` (the Field contract's identity law, E736 1.3).
+     * `$this` (the Field contract's identity).
      */
     public function revalidate(): \SugarCraft\Forms\Field
     {

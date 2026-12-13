@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Forms\Util;
 
 /**
- * Shared window-pan math for cursor/offset pairs (E736 plan 3.7).
+ * Shared window-pan math for cursor/offset pairs.
  *
  * Extracted verbatim from the byte-identical tails of
  * {@see \SugarCraft\Forms\ItemList\ItemList::moveCursor()} and

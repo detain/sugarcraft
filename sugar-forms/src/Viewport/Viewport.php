@@ -27,13 +27,13 @@ use SugarCraft\Core\Util\Width;
  * PgDn/space/f, Ctrl+U / Ctrl+D (half page), Home/g, End/G, plus
  * ←/h and →/l for horizontal scroll.
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class Viewport implements Model
 {
     use \SugarCraft\Core\SubscriptionCapable;
 
     /**
-     * E736-F2/2.6 (round 85): per-snapshot memo for maxXOffset()'s O(lines)
+     * -F2/2.6 (): per-snapshot memo for maxXOffset()'s O(lines)
      * Width scan (clamp() runs on every scroll/resize msg, scrollbar paint
      * reads it too). Only the X leg needed caching — totalLineCount() is
      * count($lines) so maxOffset() was already O(1); the plan's "both
@@ -383,12 +383,12 @@ final class Viewport implements Model
 
     /**
      * @deprecated Use the bare {@see self::width()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getWidth(): int { return $this->width(); }
     /**
      * @deprecated Use the bare {@see self::height()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getHeight(): int { return $this->height(); }
 

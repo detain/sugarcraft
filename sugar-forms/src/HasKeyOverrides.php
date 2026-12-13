@@ -8,7 +8,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 
 /**
- * Per-widget key-override maps (E736 plan 5.4, round 89).
+ * Per-widget key-override maps ().
  *
  * Lets a host rebind a keystroke that the input domain already knows how to
  * handle to ANY other action of the same widget's registry — e.g.
@@ -32,14 +32,14 @@ use SugarCraft\Core\Msg\KeyMsg;
  * widgets, reached through the Input and Text field pass-throughs), never on
  * Form — form-level navigation belongs to {@see \SugarCraft\Forms\Form::withKeys()}.
  *
- * Requires the using class to expose `private mutate(?array $keyOverrides = null, ...) : self`
+ * Requires the using class to expose `private mutate(?array $keyOverrides = null, ...): self`
  * plus a `public readonly array $keyOverrides` constructor slot, and to
  * implement the per-widget action registry.
  */
 trait HasKeyOverrides
 {
     /**
-     * Single definition of the unreachable-override-action fault (sugar-forms-091):
+     * Single definition of the unreachable-override-action fault:
      * every widget's match arm covers its whole advertised constant set, so this
      * throws only when a new OVERRIDE_* constant ships without its arm — one
      * message string to grep for, shared by TextInput and TextArea.
@@ -138,7 +138,7 @@ trait HasKeyOverrides
      * or an F-key `f1`..`f35`.
      *
      * @param array<string,string> $map
-     * @param list<string>         $supported registry of the calling widget
+     * @param list<string> $supported registry of the calling widget
      *
      * @return array<string,string> canonical spelling => action
      *

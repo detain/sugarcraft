@@ -25,7 +25,7 @@ use SugarCraft\Forms\Util\RenderSafe;
  * advance arm, not a Note-level binding (Space is bound nowhere)
  * (mirrors charmbracelet/huh `Note.Next` / `NextLabel`).
 
- * NOTE (sugar-forms-058, 2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
+ * NOTE (2026-11-13): upstream names in this class were re-spelled to canonical grammar from earlier prose and are NOT verified against a pinned charmbracelet checkout; per-symbol verification is gated on a research-lane huh/bubbles reference. Treat them as indicative, not proven. */
 final class Note implements \SugarCraft\Forms\Field
 {
     use HasThemeChrome;
@@ -41,7 +41,7 @@ final class Note implements \SugarCraft\Forms\Field
         public readonly string $description = '',
         public readonly int $height = 0,
         public readonly bool $next = false,
-        // SF-34 (sugar-forms-041): '' is the unset sentinel — view()
+        // '' is the unset sentinel — view()
         // resolves the label through Lang, so a locale switch re-colors
         // already-built notes; an explicit label (even '') keeps winning
         // EXCEPT the empty one, which now means unset (disclosed; mirrors
@@ -103,7 +103,7 @@ final class Note implements \SugarCraft\Forms\Field
      * above, and PHP admits one method per name. Treated as the documented
      * legal exception (sugar-style precedent); owner-pending and rostered in
      * tests/AccessorDeprecationTest.php until a vocabulary ruling lands.
-     * — Resolved button label (post-default).
+     * Resolved button label (post-default).
      */
     public function getNextLabel(): string { return $this->nextLabel; }
     /** True when the Next button is rendered & participates in nav. */
@@ -114,7 +114,7 @@ final class Note implements \SugarCraft\Forms\Field
      * above, and PHP admits one method per name. Treated as the documented
      * legal exception (sugar-style precedent); owner-pending and rostered in
      * tests/AccessorDeprecationTest.php until a vocabulary ruling lands.
-     * — Configured row budget; 0 means natural height.
+     * Configured row budget; 0 means natural height.
      */
     public function getHeight(): int { return $this->height; }
 
@@ -163,14 +163,14 @@ final class Note implements \SugarCraft\Forms\Field
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /** Latest validator error, or null when the value passes validation. */
     public function error(): ?string { return null; }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function revalidate(): Field        { return $this; }

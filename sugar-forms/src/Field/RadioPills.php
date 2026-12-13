@@ -27,18 +27,18 @@ use SugarCraft\Forms\Util\RenderSafe;
 
 /**
  * Horizontal radio-pill row (crush_media W3.3, droppable half of plan
- * :433-445): a single-choice widget in the A1111 mask-mode-radio shape —
+ *433-445): a single-choice widget in the A1111 mask-mode-radio shape —
  * Confirm's raw-reverse pill idiom stretched over an option list.
  *
  * The value IS the highlighted pill (radio semantics, not picker browse
  * semantics): every cursor move commits. That places this widget on the
- * VALUE-EDITOR side of the E736 5.10 readonly split — the whole mutating
+ * VALUE-EDITOR side of the 5.10 readonly split — the whole mutating
  * message set (arrows included) is refused while read-only, unlike Select,
  * whose browse cursor is sanctioned navigation.
  *
  * Keys while focused:
- *   <- / h     previous option (saturating)     Home  first option
- *   -> / l     next option (saturating)         End   last option
+ * <- / h previous option (saturating) Home first option
+ * -> / l next option (saturating) End last option
  *
  * Up/Down/Enter/Tab stay with the Form — the row moves on its own axis
  * only, so it consumes nothing. Mouse (crush_media W3.2 dispatch shape): a
@@ -77,7 +77,7 @@ final class RadioPills implements Field, Hydratable
 
     /**
      * @param list<string> $options
-     * @param ?int         $width available cells for the pill row, null = unbounded
+     * @param ?int $width available cells for the pill row, null = unbounded
      */
     private function __construct(
         public readonly string $key,
@@ -136,7 +136,7 @@ final class RadioPills implements Field, Hydratable
     }
 
     // ------------------------------------------------------------------
-    // Short-form aliases (Input family shape; README :99 contract).
+    // Short-form aliases (Input family shape; README:99 contract).
     // ------------------------------------------------------------------
 
     public function title(string $t): self { return $this->withTitle($t); }
@@ -209,7 +209,7 @@ final class RadioPills implements Field, Hydratable
      * read-only refuses the whole message (moving the cursor IS committing).
      *
      * @return ?self the clicked-into state, or null when this message is not
-     *               the widget's to answer
+     * the widget's to answer
      */
     public function handleZoneMouse(MouseMsg $msg, int $zoneLeft): ?self
     {
@@ -226,7 +226,7 @@ final class RadioPills implements Field, Hydratable
             $cells[] = [1, null];
         }
         for ($index = $first; $index <= $last; ++$index) {
-            // Cell cost == painted cost (sugar-forms-032): terminal CELLS of
+            // Cell cost == painted cost: terminal CELLS of
             // the same cleaned label buildPillRow paints, not codepoints.
             $cells[] = [Width::of(RenderSafe::clean($this->options[$index])) + 2, $index];
         }
@@ -278,7 +278,7 @@ final class RadioPills implements Field, Hydratable
     /**
      * Title / description, then the pill row — the selected pill in raw
      * reverse video, the rest plain, separated by three dead cells (the
-     * Confirm idiom, deliberately unpainted: E736 3.9 — these widgets carry
+     * Confirm idiom, deliberately unpainted: 3.9 — these widgets carry
      * no themeable style slots).
      */
     public function view(bool $showErrors = true, ?Theme $theme = null): string
@@ -314,17 +314,17 @@ final class RadioPills implements Field, Hydratable
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /**
      * The validation surface — withValidator (plus its validator alias),
      * error and revalidate — arrives via {@see HasValidation}; the rule
-     * judges the selected label (SF-24).
+     * judges the selected label.
      */
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool        { return false; }
@@ -451,7 +451,7 @@ final class RadioPills implements Field, Hydratable
     /**
      * {@inheritdoc} — accepts `string|null` option labels; null
      * restores the cursor-less nothing-selected state. An unknown label
-     * declines via the SF-22 notes channel exactly like Select (SF-23).
+     * Declines via the notes channel exactly like Select.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {
@@ -462,7 +462,7 @@ final class RadioPills implements Field, Hydratable
         $moved = $this->withValue($label);
         if ($moved === $this) {
             // withValue() declines an unknown label (documented no-op)
-            // — tell, do not diverge silently.
+            // tell, do not diverge silently.
             $notes[$this->key()] = Lang::t('form.hydrate_not_in_options', ['key' => $this->key(), 'value' => $label]);
         }
         return $moved;

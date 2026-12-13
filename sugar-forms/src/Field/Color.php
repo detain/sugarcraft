@@ -20,7 +20,7 @@ use SugarCraft\Forms\HasReadonly;
 use SugarCraft\Forms\Lang;
 
 /**
- * xterm-256 color swatch grid (E736 Phase-5 row 5.8, r88-x4). Mirrors the
+ * xterm-256 color swatch grid. Mirrors the
  * keyboard model of the charmbracelet/bubbles colorpicker: the 6x6x6 color
  * cube, one 6x6 plane of red per page.
  *
@@ -34,26 +34,26 @@ use SugarCraft\Forms\Lang;
  * index); {@see withTruecolor()} switches to `48;2;r;g;b` for terminals
  * where a compositor's cube disagrees with xterm's.
  *
- * Validation rides {@see HasValidation} (sugar-forms-026): withValidator
+ * Validation rides {@see HasValidation}: withValidator
  * (and its validator alias), error and revalidate judge the committed hex
- * — a value the grid can always represent, the cube indices decide the
+ * a value the grid can always represent, the cube indices decide the
  * subject, withValue() only snaps — so verdicts move exactly when the
  * colour moves. Note keeps the validator-free doctrine: it has no value to
  * judge.
  *
  * Keys while focused (bubbles' axis mapping):
- *   <- / ->          green column   h / l
- *   Up / Down        blue row       k / j   (the field consumes the
- *                                            arrows only — they collide
- *                                            with the default FormKeyMap's
- *                                            form nav; the k/j chars need
- *                                            no claim, the default FormKeyMap
- *                                            binds no chars, so they
- *                                            reach update() unclaimed —
- *                                            the {@see Select} list-mode
- *                                            precedent)
- *   PageUp / PageDown   red plane
- *   Home / End       first / last green column
+ * <- / -> green column h / l
+ * Up / Down blue row k / j (the field consumes the
+ * arrows only — they collide
+ * with the default FormKeyMap's
+ * form nav; the k/j chars need
+ * no claim, the default FormKeyMap
+ * binds no chars, so they
+ * reach update() unclaimed —
+ * the {@see Select} list-mode
+ * precedent)
+ * PageUp / PageDown red plane
+ * Home / End first / last green column
  *
  * Enter and Tab stay with the Form.
  */
@@ -72,9 +72,9 @@ final class Color implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratab
     private const LEVELS = [0, 95, 135, 175, 215, 255];
 
     /**
-     * @param int $red   cube axis index 0..5 (page)
+     * @param int $red cube axis index 0..5 (page)
      * @param int $green cube axis index 0..5 (column)
-     * @param int $blue  cube axis index 0..5 (row, top to bottom)
+     * @param int $blue cube axis index 0..5 (row, top to bottom)
      */
     private function __construct(
         public readonly string $key,
@@ -188,7 +188,7 @@ final class Color implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratab
 
     /**
      * Title / description, the 6x6 plane (rows = blue, columns = green),
-     * then the value line `#rrggbb  R<r> G<g> B<b>`. The cursor cell keeps
+     * then the value line `#rrggbb R<r> G<g> B<b>`. The cursor cell keeps
      * its background code but adds REVERSE, so it renders as a hollow slot
      * punched out of the painted plane.
      */
@@ -233,12 +233,12 @@ final class Color implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratab
     public function description(): string { return $this->resolveDescription($this->description); }
     /**
      * @deprecated Use the bare {@see self::description()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getDescription(): string { return $this->description(); }
     /**
      * @deprecated Use the bare {@see self::error()} read (accessor era,
-     *             2026-10-24). REMOVED-IN: 2.0.0
+     * 2026-10-24). REMOVED-IN: 2.0.0
      */
     public function getError(): ?string { return $this->error(); }
     public function skippable(): bool        { return false; }
@@ -293,7 +293,7 @@ final class Color implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratab
 
     /**
      * {@inheritdoc} — accepts a stringable snapshot value; the
-     * picker's hex shape is enforced by withValue() as always (SF-23).
+     * picker's hex shape is enforced by withValue() as always.
      */
     public function hydrateValue(mixed $raw, array &$notes = []): static
     {
@@ -302,7 +302,7 @@ final class Color implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydratab
 
     /**
      * Hand-written immutable copy; every axis re-passes the constructor
-     * boundary fence, and only the label-trait closures ride outside (E741).
+     * boundary fence, and only the label-trait closures ride outside.
      */
     private function mutate(
         ?int $red = null,

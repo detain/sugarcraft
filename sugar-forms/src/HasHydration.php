@@ -6,7 +6,7 @@ namespace SugarCraft\Forms;
 
 /**
  * Stateless snapshot-parsing helpers for {@see Hydratable} fields
- * (SF-23, sugar-forms-025).
+ *.
  *
  * Every method here takes the untrusted persisted datum and either
  * returns it in the shape the field's own wither accepts or throws the
