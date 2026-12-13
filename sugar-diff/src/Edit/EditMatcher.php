@@ -97,7 +97,7 @@ final class EditMatcher
             return null;
         }
 
-        // Roadmap C-TOOL-5: the BOM is stripped on both sides so matching is
+        // Dated 2026-12-13: the BOM is stripped on both sides so matching is
         // always computed against the BODY — a model that echoes the U+FEFF
         // it saw on line 1 of a Read still matches, and a fuzzy stage's
         // offsets stay meaningful to a caller that stripped its file bytes

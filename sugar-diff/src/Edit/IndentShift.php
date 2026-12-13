@@ -109,7 +109,8 @@ final class IndentShift
     }
 
     /**
-     * $replacement carrying $fileBytes' UTF-8 BOM (roadmap C-TOOL-5).
+     * $replacement carrying $fileBytes' UTF-8 BOM (BOM-preservation rule,
+     * dated 2026-12-13).
      *
      * Windows editors and Excel's CSV writer save UTF-8 text with a leading
      * BOM; it is on-disk bytes every consumer may key on — a signature
