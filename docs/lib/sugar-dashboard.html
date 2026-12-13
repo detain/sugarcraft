@@ -172,6 +172,7 @@
             <li class="toc-h3"><a href="#sugarcraft-dashboard-components-feedback">SugarCraft\Dashboard\Components\Feedback</a></li>
             <li class="toc-h3"><a href="#sugarcraft-dashboard-components-form">SugarCraft\Dashboard\Components\Form</a></li>
             <li class="toc-h3"><a href="#sugarcraft-dashboard-components-gridtable">SugarCraft\Dashboard\Components\GridTable</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-dashboard-components-instruments">SugarCraft\Dashboard\Components\Instruments</a></li>
             <li class="toc-h3"><a href="#sugarcraft-dashboard-components-media">SugarCraft\Dashboard\Components\Media</a></li>
             <li class="toc-h3"><a href="#sugarcraft-dashboard-components-modal">SugarCraft\Dashboard\Components\Modal</a></li>
             <li class="toc-h3"><a href="#sugarcraft-dashboard-components-modal-msg">SugarCraft\Dashboard\Components\Modal\Msg</a></li>
@@ -1949,6 +1950,50 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>__construct(public readonly ?string $key = null, public readonly SortDirection $direction = SortDirection::Asc)</code></td><td></td></tr>
 <tr><td><code>toggle(?string $key): self</code></td><td>Toggle direction if same key, otherwise reset to Asc.</td></tr>
 <tr><td><code>isSortedBy(string $key): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-dashboard-components-instruments">SugarCraft\Dashboard\Components\Instruments</h3>
+<h4 id="api-sugarcraft-dashboard-components-instruments-deltaindicator"><code>DeltaIndicator</code> <small>final class</small></h4>
+<p>A one-cell trend readout: an arrow plus the signed percentage change between two samples.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(float $current = 0.0, float $previous = 0.0): self</code></td><td></td></tr>
+<tr><td><code>current(): float</code></td><td></td></tr>
+<tr><td><code>previous(): float</code></td><td></td></tr>
+<tr><td><code>neutralThreshold(): float</code></td><td></td></tr>
+<tr><td><code>riseStyle(): ?Style</code></td><td></td></tr>
+<tr><td><code>fallStyle(): ?Style</code></td><td></td></tr>
+<tr><td><code>neutralStyle(): ?Style</code></td><td></td></tr>
+<tr><td><code>withCurrent(float $current): self</code></td><td></td></tr>
+<tr><td><code>withPrevious(float $previous): self</code></td><td></td></tr>
+<tr><td><code>withNeutralThreshold(float $threshold): self</code></td><td>Changes whose absolute size is at or below this bound read as neutral.</td></tr>
+<tr><td><code>withRiseStyle(?Style $style): self</code></td><td></td></tr>
+<tr><td><code>withFallStyle(?Style $style): self</code></td><td></td></tr>
+<tr><td><code>withNeutralStyle(?Style $style): self</code></td><td></td></tr>
+<tr><td><code>delta(): float</code></td><td></td></tr>
+<tr><td><code>direction(): string</code></td><td>One of &#039;rise&#039;, &#039;fall&#039; or &#039;neutral&#039; for the configured threshold.</td></tr>
+<tr><td><code>percent(): ?float</code></td><td>Percentage change, or null when the baseline is zero — a percent over zero is not a number, and inventing one would lie on the panel.</td></tr>
+<tr><td><code>render(): string</code></td><td></td></tr>
+<tr><td><code>width(): int</code></td><td>Rendered display width, SGR bytes excluded — instruments are measured before they are placed.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-components-instruments-sparkline"><code>Sparkline</code> <small>final class</small></h4>
+<p>A panel-ready strip chart that delegates all glyph math to the canonical sugar-charts sparkline.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(string $title = &#039;&#039;, int $width = 40): self</code></td><td></td></tr>
+<tr><td><code>title(): string</code></td><td></td></tr>
+<tr><td><code>withTitle(string $title): self</code></td><td></td></tr>
+<tr><td><code>push(float $value): self</code></td><td>Append one sample to the rolling window.</td></tr>
+<tr><td><code>withValues(array $values): self</code></td><td>Replace the whole window with the given series.</td></tr>
+<tr><td><code>withWidth(int $width): self</code></td><td></td></tr>
+<tr><td><code>withFill(bool $fill = true): self</code></td><td></td></tr>
+<tr><td><code>withDataPoints(bool $show = true): self</code></td><td></td></tr>
+<tr><td><code>setSize(int $width, int $height): Sizer</code></td><td></td></tr>
+<tr><td><code>innerSize(): array</code></td><td></td></tr>
+<tr><td><code>render(): string</code></td><td></td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-dashboard-components-media">SugarCraft\Dashboard\Components\Media</h3>
