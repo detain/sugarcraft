@@ -9,6 +9,7 @@
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td>Increment a monotonic counter.</td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td>Set an instantaneous gauge value.</td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td>Record a single sample for a histogram / timer.</td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td>Record a single sample for a summary (client-side quantile family).</td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td>Add a positive or negative increment to a synchronous up-down counter.</td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td>Record an observation from an asynchronous counter callback.</td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td>Record an observation from an asynchronous gauge callback.</td></tr>
@@ -57,12 +58,14 @@
 <tr><td><code>counter(string $name, float $value = 1.0, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td>Record one summary observation (client-side quantile family). There is deliberately no negative guard here the histogram has: a summary&#039;s sum and quantiles stay meaningful for signed samples (temperature offsets, latency deltas against a baseline), so the histogram&#039;s below-every-bucket argument does not apply.</td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td>Add a positive or negative increment to a synchronous up-down counter.</td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td>Record an observation from an asynchronous counter callback.</td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td>Record an observation from an asynchronous gauge callback.</td></tr>
 <tr><td><code>newCounter(string $name, string $help = &#039;&#039;, array $tags = []): Instrument\Counter</code></td><td>Factory: create a new Counter instrument for repeated inc() calls. sugar-metrics-021 symmetry: the three most-used kinds are now as holdable as UpDownCounter/AsyncCounter/AsyncGauge.</td></tr>
 <tr><td><code>newGauge(string $name, string $help = &#039;&#039;, array $tags = []): Instrument\Gauge</code></td><td>Factory: create a new Gauge instrument for repeated set() calls.</td></tr>
 <tr><td><code>newHistogram(string $name, string $help = &#039;&#039;, array $tags = []): Instrument\Histogram</code></td><td>Factory: create a new Histogram instrument for repeated observe() calls.</td></tr>
+<tr><td><code>newSummary(string $name, string $help = &#039;&#039;, array $tags = []): Instrument\Summary</code></td><td>Factory: create a new Summary instrument for repeated observe() calls.</td></tr>
 <tr><td><code>newUpDownCounter(string $name, string $help = &#039;&#039;, array $tags = []): Instrument\UpDownCounter</code></td><td>Factory: create a new UpDownCounter instrument for repeated add() calls.</td></tr>
 <tr><td><code>newAsyncCounter(string $name, string $help, \Closure $callback, array $tags = []): Instrument\AsyncCounter</code></td><td>Factory: create a new AsyncCounter instrument. Nothing collects on a schedule — call $instrument-&gt;observe() yourself (typically from your own periodic tick or a shutdown hook) to sample the callback now.</td></tr>
 <tr><td><code>newAsyncGauge(string $name, string $help, \Closure $callback, array $tags = []): Instrument\AsyncGauge</code></td><td>Factory: create a new AsyncGauge instrument. Nothing collects on a schedule — call $instrument-&gt;observe() yourself to sample the callback (an exporter&#039;s scrape cadence lives in the host, not here).</td></tr>
@@ -97,6 +100,7 @@
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td>Summary observations share the histogram&#039;s Algorithm R reservoir: the storage shape (bounded sample list + total-observed counter) is exactly what a client-side quantile needs, and carrying a near-identical second body would be the twin-copy this house folds away.</td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
@@ -105,6 +109,8 @@
 <tr><td><code>counters(): array</code></td><td></td></tr>
 <tr><td><code>gauges(): array</code></td><td></td></tr>
 <tr><td><code>histograms(): array</code></td><td></td></tr>
+<tr><td><code>summaries(): array</code></td><td></td></tr>
+<tr><td><code>summarySeen(): array</code></td><td></td></tr>
 <tr><td><code>upDownCounters(): array</code></td><td></td></tr>
 <tr><td><code>asyncCounters(): array</code></td><td></td></tr>
 <tr><td><code>asyncGauges(): array</code></td><td></td></tr>
@@ -134,6 +140,7 @@
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
@@ -154,6 +161,7 @@
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
@@ -185,6 +193,7 @@
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
@@ -206,6 +215,7 @@
 <tr><td><code>counter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>gauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>histogram(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
+<tr><td><code>summary(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td></td></tr>
@@ -272,6 +282,18 @@
 <tr><td><code>static new(Registry $registry, string $name, string $help = &#039;&#039;, array $tags = []): self</code></td><td>House-idiom factory (sugar-metrics-014): forward-to-ctor while the constructor stays public (privatization is the gated MET-PRIVATECTOR).</td></tr>
 <tr><td><code>__construct(private readonly Registry $registry, private readonly string $name, private readonly string $help = &#039;&#039;, private readonly array $tags = [])</code></td><td></td></tr>
 <tr><td><code>observe(float $value, array $tags = []): void</code></td><td>Record one observation. The verb-level negative guard (Registry::histogram) refuses samples below every bucket boundary; the instrument does not fork a second check.</td></tr>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>help(): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-metrics-instrument-summary"><code>Summary</code> <small>final class</small></h4>
+<p>A summary — a client-side quantile family (classic Prometheus shape). Hold it once with its static tags and call observe() everywhere instead of restating the tag array per call site (sugar-metrics-021 symmetry with Histogram).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(Registry $registry, string $name, string $help = &#039;&#039;, array $tags = []): self</code></td><td>House-idiom factory (sugar-metrics-014): forward-to-ctor while the constructor stays public (privatization is the gated MET-PRIVATECTOR).</td></tr>
+<tr><td><code>__construct(private readonly Registry $registry, private readonly string $name, private readonly string $help = &#039;&#039;, private readonly array $tags = [])</code></td><td></td></tr>
+<tr><td><code>observe(float $value, array $tags = []): void</code></td><td>Record one observation. Unlike the histogram verb there is no negative guard: a summary&#039;s sum/quantiles stay meaningful for signed samples (temperature offsets, latency deltas against a baseline), so refusing them would reject legitimate data.</td></tr>
 <tr><td><code>name(): string</code></td><td></td></tr>
 <tr><td><code>help(): string</code></td><td></td></tr>
 </tbody>

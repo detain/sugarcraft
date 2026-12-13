@@ -639,6 +639,38 @@ Assertions::assertGoldenAnsi($golden, $result-&gt;view);</code></pre>
 <h4 id="api-sugarcraft-testing-snapshot-goldenfileexistsexception"><code>GoldenFileExistsException</code> <small>final class</small></h4>
 <p>Thrown by GoldenFile::create() when the golden already exists.</p>
 <h3 id="sugarcraft-testing-tape">SugarCraft\Testing\Tape</h3>
+<h4 id="api-sugarcraft-testing-tape-tapecommand"><code>TapeCommand</code> <small>final class</small></h4>
+<p>One parsed line of a VHS tape file.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static set(string $name, string $value, bool $quoted = false): self</code></td><td></td></tr>
+<tr><td><code>static type(string $text): self</code></td><td></td></tr>
+<tr><td><code>static enter(): self</code></td><td></td></tr>
+<tr><td><code>static sleep(float $seconds): self</code></td><td></td></tr>
+<tr><td><code>static comment(string $text, bool $spaced = true): self</code></td><td></td></tr>
+<tr><td><code>static blank(): self</code></td><td></td></tr>
+<tr><td><code>static directive(string $raw): self</code></td><td></td></tr>
+<tr><td><code>kind(): string</code></td><td></td></tr>
+<tr><td><code>name(): string</code></td><td></td></tr>
+<tr><td><code>value(): string</code></td><td></td></tr>
+<tr><td><code>text(): string</code></td><td></td></tr>
+<tr><td><code>seconds(): ?float</code></td><td></td></tr>
+<tr><td><code>raw(): string</code></td><td></td></tr>
+<tr><td><code>quoted(): bool</code></td><td></td></tr>
+<tr><td><code>spaced(): bool</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-testing-tape-tapeparser"><code>TapeParser</code> <small>final class</small></h4>
+<p>Read-side parser for VHS tape files — the twin of TapeRecorder.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static parse(string $tape): array</code></td><td></td></tr>
+<tr><td><code>static render(array $commands): string</code></td><td></td></tr>
+<tr><td><code>static parseFile(string $path): array</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-testing-tape-taperecorder"><code>TapeRecorder</code> <small>final class</small></h4>
 <p>Builds VHS-compatible <code>.tape</code> files for demo-GIF rendering.</p>
 <table class="api-table">

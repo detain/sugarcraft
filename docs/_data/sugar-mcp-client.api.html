@@ -182,6 +182,7 @@
 <tr><td><code>static fromArray(array $definition, string $serverName): self</code></td><td>Build from a wire tool definition. Absent or explicitly-null fields collapse to their defaults (<code>&#039;&#039;</code>, <code>[]</code>) — the <code>??</code> reads match the well-typedness gate below, which uses isset() semantics.</td></tr>
 <tr><td><code>static tryFromArray(array $definition, string $serverName): ?self</code></td><td>Parse-then-trust factory: null unless every wire field carries its declared type, so a malformed definition degrades to &quot;skipped&quot; instead of an exception at the construction subscript.</td></tr>
 <tr><td><code>static tryFromWireDefinition(array $definition, string $serverName): ?self</code></td><td>The STREAMABLE FAMILY&#039;s filter (P3-7 S5): name-absent and schema-absent definitions ride <code>fromArray()</code>&#039;s <code>??</code> defaults instead of being refused.</td></tr>
+<tr><td><code>typedAnnotations(): ToolAnnotations</code></td><td>The typed view over this tool&#039;s raw <code>annotations</code> array (BO #28).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mcpclient-oauthclientregistration"><code>OAuthClientRegistration</code> <small>final class</small></h4>
@@ -352,6 +353,24 @@
 <tr><td><code>writeFramed(string $json, ?float $deadline = null): bool</code></td><td>Public framing primitive: write exactly one newline-delimited JSON-RPC frame (payload + &quot;\n&quot;) under an optional monotonic deadline, absorbing stderr while waiting for write-readiness — the same drain law every internal leg obeys, so a full stderr pipe can never wedge this side.</td></tr>
 <tr><td><code>static monotonicNow(): float</code></td><td>The clock every <code>$deadline</code> in this class is measured on: monotonic seconds since an arbitrary boot-relative origin (<code>hrtime</code>), never wall clock, never rewound by an NTP step (a handshake bound must ride a clock that only moves forward, matching sugar-core BoundedShutdown&#039;s own hrtime basis). Public so elapsed-time arithmetic is possible; to BOUND a wait, prefer self::deadlineAfter() over hand-adding.</td></tr>
 <tr><td><code>static deadlineAfter(float $seconds): float</code></td><td>The seatbelt for the two deadline idioms: self::request() and self::notify() take an ABSOLUTE monotonic instant while self::callTool() takes a RELATIVE duration — mixing them up (passing a duration where an instant belongs) fails quietly, because a small boot-relative instant sits in the past and the wait simply never starts, or a wall-clock magnitude can never be reached. This helper turns &quot;how long&quot; into &quot;until when&quot; on the one basis this class reads, so embedders never hand-combine the idioms.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-mcpclient-toolannotations"><code>ToolAnnotations</code> <small>final class</small></h4>
+<p>A typed, VERIFYING view over a tool definition&#039;s raw annotations array.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromArray(array $raw): self</code></td><td>Wrap a raw annotations array. Total over arrays — the well-typedness gate is upstream (McpTool refuses a non-array annotations value); per-key shape is judged by the accessors, never here.</td></tr>
+<tr><td><code>title(): ?string</code></td><td></td></tr>
+<tr><td><code>readOnlyHint(): ?bool</code></td><td></td></tr>
+<tr><td><code>destructiveHint(): ?bool</code></td><td></td></tr>
+<tr><td><code>idempotentHint(): ?bool</code></td><td></td></tr>
+<tr><td><code>openWorldHint(): ?bool</code></td><td></td></tr>
+<tr><td><code>raw(): array</code></td><td>The verbatim array this view reads — byte-identical to what was passed in.</td></tr>
+<tr><td><code>has(string $key): bool</code></td><td>Whether a key is present at all, well-typed or not.</td></tr>
+<tr><td><code>extra(): array</code></td><td>Keys beyond the five known hints (forward-compatible future hints land here; their VALUES stay verbatim and their types stay untrusted).</td></tr>
+<tr><td><code>count(): int</code></td><td>How many known hint keys carry a WELL-TYPED claim.</td></tr>
+<tr><td><code>isReadOnly(): bool</code></td><td>True only when the server carried an explicit, well-typed readOnlyHint=true.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mcpclient-walksproviderpages"><code>WalksProviderPages</code> <small>trait</small></h4>

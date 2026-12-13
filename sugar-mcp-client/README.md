@@ -41,6 +41,7 @@ composer require sugarcraft/sugar-mcp-client
 |---|---|
 | `McpMessage` | Immutable JSON-RPC 2.0 envelope — request / notification / success / error — with a null-preserving `result` sentinel and the wire-typed id pair `parsePreservingId()` / `withWireId()`, so a reply echoes an id's original JSON type |
 | `McpTool` | Tool definition value object with a well-typedness gate (`tryFromArray`) |
+| `ToolAnnotations` | Typed verification view over a tool's `annotations` (`McpTool::typedAnnotations()`) — checked `?string`/`?bool` reads that degrade a wrong-shaped claim to null instead of casting it, `extra()` preserving unknown hints verbatim, `raw()` byte-identical to the carried array |
 | `ArgumentShape` | Restores `{}` vs `[]` in decoded tool-call arguments against the tool's `inputSchema` |
 | `McpServer` | Transport contract: `start` / `stop` / `listTools` / `callTool` / `request` / `notify` — lifecycle, tool surface, and the two raw RPC legs; trailing opt-ins are concrete-class API |
 | `StdioMcpServer` | Child-process stdio transport: argv-array spawn, explicit spawn directory (`cwd`, default inherit), NDJSON framing, one-clock handshake deadline, tail-bounded stderr capture (also drainable between exchanges via `pumpStderr()`), skipped-definition reporting (`malformedToolDefinitions()` / `malformedToolDefinitionsReport()`), `BoundedShutdown` teardown, `__destruct` back-stop (the SIGKILLed-owner residual is named in *Fork safety*), and the resources/prompts convenience quartet (`listResources` / `readResource` / `listPrompts` / `getPrompt`, sharing callTool's array-or-error shape), plus the kept handshake result (`serverInfo()` / `serverCapabilities()` / `initializeResultDefects()` — survives `stop()` like the other post-mortem evidence) |
@@ -408,9 +409,14 @@ security hole), while an allow entry only globs when it contains `*`
 Tool-level hints are the same law one level down: `McpTool::$annotations`
 (the server's `readOnlyHint`, `destructiveHint`, `idempotentHint`,
 `openWorldHint`, `title` claims) is parsed off the wire and carried verbatim,
-and neither this client nor `McpRouter` ever consults it — a hint is an
-unverified server claim about itself, and enforcing it is the consumer's
-policy to write, not a behaviour to inherit.
+and neither this client nor `McpRouter` ever consults it to change behaviour —
+a hint is an unverified server claim about itself, and enforcing it is the
+consumer's policy to write, not a behaviour to inherit. For consumers writing
+that policy, `McpTool::typedAnnotations()` hands back a `ToolAnnotations`
+view: the five spec hints read as checked `?string`/`?bool` properties (a
+wrong-shaped claim degrades to null instead of being cast into an answer),
+unknown keys from future spec revisions surface verbatim through `extra()`,
+and `raw()` stays byte-identical to the bag the wire delivered.
 
 ## Inspecting a failed call
 

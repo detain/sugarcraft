@@ -123,6 +123,22 @@ final class McpTool
     }
 
     /**
+     * The typed view over this tool's raw `annotations` array (BO #28).
+     *
+     * The verbatim-carry law stays exactly where it was: this method adds
+     * no state, changes no wire shape, and coerces nothing — it hands the
+     * consumer the {@see ToolAnnotations} reader so the five spec hints
+     * (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`,
+     * `openWorldHint`) become checked property reads instead of hand-rolled
+     * `isset()` probes on an untyped bag. Unknown hint keys still ride in
+     * {@see ToolAnnotations::extra()} verbatim.
+     */
+    public function typedAnnotations(): ToolAnnotations
+    {
+        return ToolAnnotations::fromArray($this->annotations);
+    }
+
+    /**
      * The spec-required fields must be present, and every field that IS
      * present must carry its declared type.
      *
