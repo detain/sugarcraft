@@ -533,17 +533,19 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly array $next, public readonly array $prev, public readonly array $submit, public readonly array $abort)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly array $next, public readonly array $prev, public readonly array $submit, public readonly array $abort, public readonly ?\Closure $submitPredicate = null, public readonly ?\Closure $abortPredicate = null)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td>Default huh-style bindings (the canonical factory — AGENTS.md naming: <code>::new()</code> default, never <code>::default()</code>; audit rename, no cross-lib callers existed):</td></tr>
 <tr><td><code>isNext(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>next</code> list.</td></tr>
 <tr><td><code>isPrev(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>prev</code> list.</td></tr>
-<tr><td><code>isSubmit(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>submit</code> list.</td></tr>
-<tr><td><code>isAbort(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches any of the entries in the <code>abort</code> list.</td></tr>
+<tr><td><code>isSubmit(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches the <code>submit</code> list AND the optional submit predicate admits it. The predicate is consulted ONLY after a chord match — a map whose predicate inspects submit-only context never sees navigation or abort keys. Null predicate (the default) admits every matched submit key, so the base map&#039;s behavior is byte-unchanged.</td></tr>
+<tr><td><code>isAbort(KeyMsg $msg): bool</code></td><td>True when <code>$msg</code> matches the <code>abort</code> list AND the optional abort predicate admits it. Same consult-only-on-match law as self::isSubmit(); null admits every matched abort key.</td></tr>
 <tr><td><code>labelsFor(string $binding): array</code></td><td>Human-readable key labels for one binding list, in the order they are bound — the surface Form::keyBinds() renders so help text always reflects the ACTIVE map, never a hardcoded string (m21). Modifier prefixes follow KeyMsg::string()&#039;s <code>ctrl+</code> / <code>alt+</code> / <code>shift+</code> order.</td></tr>
 <tr><td><code>withNext(array $entries): self</code></td><td>Replace the <code>next</code> binding list.</td></tr>
 <tr><td><code>withPrev(array $entries): self</code></td><td>Replace the <code>prev</code> binding list.</td></tr>
 <tr><td><code>withSubmit(array $entries): self</code></td><td>Replace the <code>submit</code> binding list.</td></tr>
 <tr><td><code>withAbort(array $entries): self</code></td><td>Replace the <code>abort</code> binding list.</td></tr>
+<tr><td><code>withSubmitPredicate(?\Closure $predicate): self</code></td><td>Set (or with null, clear) the submit gate. Only a literal <code>true</code> from the predicate admits a matched submit key — a predicate that returns a truthy non-bool vetoes, the fail-closed direction for a durability action (submit publishes values; abort only discards).</td></tr>
+<tr><td><code>withAbortPredicate(?\Closure $predicate): self</code></td><td>Set (or with null, clear) the abort gate. Same strict-literal-true law as self::withSubmitPredicate() so host predicates behave alike on both durability doors.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-forms-formresult"><code>FormResult</code> <small>final class</small></h4>
@@ -1883,11 +1885,28 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h3 id="sugarcraft-forms-validator">SugarCraft\Forms\Validator</h3>
+<h4 id="api-sugarcraft-forms-validator-absolutepath"><code>AbsolutePath</code> <small>final class</small></h4>
+<p>Accepts absolute filesystem paths that exist on disk.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-forms-validator-email"><code>Email</code> <small>final class</small></h4>
 <p>Validates that input is a valid email address.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
+<tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-forms-validator-glob"><code>Glob</code> <small>final class</small></h4>
+<p>Accepts inputs matching a glob-shaped pattern, enforced as an anchored regex.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly string $pattern)</code></td><td></td></tr>
 <tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
 </tbody>
 </table>
@@ -1909,6 +1928,15 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-forms-validator-oneof"><code>OneOf</code> <small>final class</small></h4>
+<p>Accepts only inputs present in a fixed set of allowed values.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $allowed = [])</code></td><td></td></tr>
+<tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-forms-validator-pattern"><code>Pattern</code> <small>final class</small></h4>
 <p>Validates that input matches a given regex pattern.</p>
 <table class="api-table">
@@ -1918,8 +1946,26 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-forms-validator-range"><code>Range</code> <small>final class</small></h4>
+<p>Accepts numbers inside a closed interval, or digit strings of an exact length.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly int|float|null $min = null, public readonly int|float|null $max = null, public readonly ?int $length = null)</code></td><td></td></tr>
+<tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
+<tr><td><code>isLengthMode(): bool</code></td><td>Length mode is the no-bound shape; a bad input there means digits, not size.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-forms-validator-required"><code>Required</code> <small>final class</small></h4>
 <p>Validates that input is not empty.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>validate(string $input): true|string</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-forms-validator-url"><code>Url</code> <small>final class</small></h4>
+<p>Accepts http/https URLs, or project-relative paths.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

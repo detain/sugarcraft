@@ -122,7 +122,7 @@
 <tr><td><code>withOnResize(?\Closure $v): self</code></td><td>Register the polled size-diff observer. See the onResize docblock: it fires on an idle tick after the consumer&#039;s SignalForwarder has resized the master — and never on a session that opened at 0x0 until a real size is established.</td></tr>
 <tr><td><code>withOnChildExit(?\Closure $v): self</code></td><td></td></tr>
 <tr><td><code>withRecorder(?\SugarCraft\Core\Recorder $v): self</code></td><td>Attach (or detach) a tee target for stdin / output / resize events. Returns a new PumpOptions — never mutates <code>$this</code>.</td></tr>
-<tr><td><code>withPumpDeadlineUs(?int $v): self</code></td><td>Attach (or detach) the optional pump-loop caller-bound (E717). Returns a new PumpOptions — never mutates <code>$this</code>.</td></tr>
+<tr><td><code>withPumpDeadlineUs(?int $v): self</code></td><td>Attach (or detach) the optional pump-loop caller-bound. Returns a new PumpOptions — never mutates <code>$this</code>.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-signalforwarder"><code>SignalForwarder</code> <small>final class</small></h4>
@@ -133,6 +133,8 @@
 <tr><td><code>static attachSigwinchToFd(int $fd, callable $sizeProvider, ?callable $onResize = null, bool $async = true): bool</code></td><td>Variant of attachSigwinch() that targets a raw file descriptor instead of a <code>MasterPty</code>. Calls <code>SizeIoctl::setSizeViaLibc()</code> directly so callers holding a plain <code>/dev/tty</code> fd can forward resize events without a PTY.</td></tr>
 <tr><td><code>static attachSigwinch(MasterPty $master, callable $sizeProvider, bool $async = true): bool</code></td><td>Install a <code>SIGWINCH</code> handler that calls <code>$sizeProvider()</code> and pipes the returned <code>[cols, rows]</code> into <code>$pty-&gt;resize()</code>.</td></tr>
 <tr><td><code>static attachSigchld(callable $reaper, bool $async = true): bool</code></td><td>Install a <code>SIGCHLD</code> handler that calls <code>$reaper()</code> whenever any child terminates. The reaper typically iterates known \SugarCraft\Pty\Contract\Child instances and probes <code>proc_get_status()</code> on each.</td></tr>
+<tr><td><code>static forwardableSignals(): array</code></td><td>The terminal roster a host typically forwards to its child: INT, TERM, HUP, TSTP, QUIT — mirroring xpty&#039;s <code>signal.Notify(SIGINT, SIGTERM, SIGHUP, SIGTSTP, SIGQUIT)</code>.</td></tr>
+<tr><td><code>static forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool</code></td><td>Forward host terminal signals into a child-facing callback — xpty&#039;s other half: after signal.Notify comes cmd.Process.Signal.</td></tr>
 <tr><td><code>static dispatch(): void</code></td><td>Pump pending signals through to their handlers when async mode is off. No-op if pcntl is missing.</td></tr>
 <tr><td><code>static reset(int ...$signals): void</code></td><td>Restore the default disposition for one or more signals — or, called with NO arguments, perform a full lifecycle reset: detach every handler this class installed and clear all static state.</td></tr>
 <tr><td><code>static attachedSignals(): array</code></td><td>Signal numbers with a handler currently installed by this class. Diagnostic companion to reset().</td></tr>

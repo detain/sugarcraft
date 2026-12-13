@@ -7,6 +7,9 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td>Adapted from KevM/bubbleo Breadcrumb — the upstream constructor takes the navstack model; this port&#039;s renderer is stack-free until render.</td></tr>
+<tr><td><code>navKeyMap(): NavKeyMap</code></td><td>The bindings this bar answers to — the host-readable map object.</td></tr>
+<tr><td><code>withNavKeyMap(?NavKeyMap $map): self</code></td><td>Canonical binding swap: returns a NEW bar carrying <code>$map</code> (null = the shipped defaults). The receiver is untouched — the focus and movement family below stays the in-place intent channel, while configuration changes ride the with*() law like every other seat.</td></tr>
+<tr><td><code>handleKey(KeyMsg $msg): bool</code></td><td>Keyboard integration: translate a key through the active map and run the matched focus intent. Returns true when the chord matched (the movement itself may clamp silently on an empty visible set — the same law the direct focus* calls follow), false when unclaimed so the host can fall through.</td></tr>
 <tr><td><code>setSeparator(string $s): self</code></td><td>Set the string drawn between crumbs (and folded into each zone&#039;s click region except after the last crumb).</td></tr>
 <tr><td><code>withSeparator(string $s): self</code></td><td>New bar configured with $s as its separator; this bar untouched.</td></tr>
 <tr><td><code>setTruncator(string $s): self</code></td><td>Set the elision marker shown in place of dropped leftmost crumbs.</td></tr>
@@ -35,6 +38,7 @@
 <tr><td><code>elisionSpan(): ?array</code></td><td>The terminal cells the left-elision marker occupies on the CURRENT scanned render, as <code>[start, end, row]</code> (1-based, absolute — same coordinate space as hit()), or null when there is nothing to bind (NS-21).</td></tr>
 <tr><td><code>render(NavStack $stack): string</code></td><td>Render the current navigation stack as a breadcrumb string.</td></tr>
 <tr><td><code>renderTitles(array $titles): string</code></td><td>Render a custom list of titles (not from a NavStack).</td></tr>
+<tr><td><code>keyHelp(): array</code></td><td>The map&#039;s help surface as data — key spelling =&gt; purpose, one row per bound chord (the datepicker <code>Model::keymap()</code> precedent). The bar deliberately ships no rendered help overlay; hosts compose their own legend from this.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-navstack-breadcrumbsettings"><code>BreadcrumbSettings</code> <small>final class</small></h4>
@@ -91,6 +95,22 @@
 </table>
 <h4 id="api-sugarcraft-navstack-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-navstack.</p>
+<h4 id="api-sugarcraft-navstack-navkeymap"><code>NavKeyMap</code> <small>final class</small></h4>
+<p>The breadcrumb bar&#039;s keyboard vocabulary: which chords drive the NS-16 focus family, spelled as data.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly array $bindings = [])</code></td><td></td></tr>
+<tr><td><code>static new(): self</code></td><td>The shipped vocabulary: bare Home / Left / Right / End driving the focus family, in the Breadcrumb&#039;s own intent semantics.</td></tr>
+<tr><td><code>match(KeyMsg $msg): ?string</code></td><td>The single dispatch choke: the first action (in ACTION_ORDER) whose chords claim the key, or null — the host&#039;s fall-through signal.</td></tr>
+<tr><td><code>isBound(string $action): bool</code></td><td>Whether this map claims any chord for the action at all.</td></tr>
+<tr><td><code>withAction(string $action, array $chords): self</code></td><td>Replace one action&#039;s chords — the pair that replaces the retired per-key setters: hosts edit the map object, never the live table.</td></tr>
+<tr><td><code>withActions(array $overrides): self</code></td><td>Merge several actions&#039; chords in one rebuild (the shape KeyBindings::registerAll serves for hosts seeding a full map).</td></tr>
+<tr><td><code>withoutAction(string $action): self</code></td><td>Free an action&#039;s keys entirely — handleKey() then falls through with FALSE, leaving the vocabulary to the host.</td></tr>
+<tr><td><code>describe(string $action): array</code></td><td>Human spellings for one action&#039;s chords (&#039;home&#039;, &#039;ctrl+→&#039;, …).</td></tr>
+<tr><td><code>help(): array</code></td><td>The help surface as data — key spelling =&gt; purpose, one row per bound chord in action order. Duplicated purposes across chords are the point: the legend lists keys, not commands.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-navstack-navstack"><code>NavStack</code> <small>final class</small></h4>
 <p>Navigation stack — last-in, first-out navigation state.</p>
 <table class="api-table">
