@@ -185,4 +185,96 @@ final class FormKeyMapTest extends TestCase
         $this->assertFalse($km->isAbort(new KeyMsg(KeyType::Char, 'c'))); // no ctrl
         $this->assertTrue($km->isAbort(new KeyMsg(KeyType::Char, 'c', ctrl: true)));
     }
+
+    public function testDefaultMapCarriesNoPredicatesAndAdmitsEverythingMatched(): void
+    {
+        $km = FormKeyMap::new();
+        $this->assertNull($km->submitPredicate);
+        $this->assertNull($km->abortPredicate);
+        $this->assertTrue($km->isSubmit(new KeyMsg(KeyType::Enter)));
+        $this->assertTrue($km->isAbort(new KeyMsg(KeyType::Escape)));
+    }
+
+    public function testSubmitPredicateVetoesOnlyTheSubmitLeg(): void
+    {
+        $km = FormKeyMap::new()->withSubmitPredicate(static fn (KeyMsg $msg): bool => false);
+        $this->assertFalse($km->isSubmit(new KeyMsg(KeyType::Enter)));
+        // Every other leg keeps its byte-identical pre-predicate behavior.
+        $this->assertTrue($km->isAbort(new KeyMsg(KeyType::Escape)));
+        $this->assertTrue($km->isNext(new KeyMsg(KeyType::Tab)));
+        $this->assertTrue($km->isPrev(new KeyMsg(KeyType::Up)));
+    }
+
+    public function testAbortPredicateVetoesOnlyTheAbortLeg(): void
+    {
+        $km = FormKeyMap::new()->withAbortPredicate(static fn (KeyMsg $msg): bool => false);
+        $this->assertFalse($km->isAbort(new KeyMsg(KeyType::Escape)));
+        $this->assertFalse($km->isAbort(new KeyMsg(KeyType::Char, 'c', ctrl: true)));
+        $this->assertTrue($km->isSubmit(new KeyMsg(KeyType::Enter)));
+        $this->assertTrue($km->isNext(new KeyMsg(KeyType::Down)));
+    }
+
+    public function testPredicateIsConsultedOnlyAfterItsChordMatched(): void
+    {
+        $seen = [];
+        $km = FormKeyMap::new()->withSubmitPredicate(
+            static function (KeyMsg $msg) use (&$seen): bool {
+                $seen[] = $msg->type;
+                return true;
+            },
+        );
+        $km->isAbort(new KeyMsg(KeyType::Escape));
+        $km->isNext(new KeyMsg(KeyType::Tab));
+        $km->isPrev(new KeyMsg(KeyType::Up));
+        $this->assertSame([], $seen, 'submit gate must not see keys that never matched the submit list');
+        $km->isSubmit(new KeyMsg(KeyType::Enter));
+        $this->assertSame([KeyType::Enter], $seen);
+    }
+
+    public function testPredicateRequiresLiteralTrueNotMerelyTruthy(): void
+    {
+        // The gate is durability-tight: a non-bool truthy return vetoes rather
+        // than admits, so a sloppy predicate can never silently submit.
+        $km = FormKeyMap::new()->withSubmitPredicate(static fn (KeyMsg $msg): int => 1);
+        $this->assertFalse($km->isSubmit(new KeyMsg(KeyType::Enter)));
+    }
+
+    public function testSettingPredicateNullClearsItAgain(): void
+    {
+        $vetoing = FormKeyMap::new()->withSubmitPredicate(static fn (KeyMsg $msg): bool => false);
+        $cleared = $vetoing->withSubmitPredicate(null);
+        assert($cleared instanceof FormKeyMap);
+        $this->assertNotSame($vetoing, $cleared);
+        $this->assertNull($cleared->submitPredicate);
+        $this->assertTrue($cleared->isSubmit(new KeyMsg(KeyType::Enter)));
+        // The original still vetoes — the with* chain is immutable.
+        $this->assertFalse($vetoing->isSubmit(new KeyMsg(KeyType::Enter)));
+    }
+
+    public function testFormEndToEndRespectsSubmitVeto(): void
+    {
+        $form = Form::new(Input::new('a')->title('A'))
+            ->withKeyMap(FormKeyMap::new()->withSubmitPredicate(static fn (KeyMsg $msg): bool => false));
+        [$after, $cmd] = $form->update(new KeyMsg(KeyType::Enter));
+        assert($after instanceof Form);
+        $this->assertFalse($after->isSubmitted(), 'vetted submit must not end the form');
+        $this->assertNull($cmd);
+
+        // Positive control: the same Enter on the same (valid) shape without
+        // the veto does submit — the pin above is not vacuous.
+        [$done, $quit] = $form->withKeyMap(FormKeyMap::new())->update(new KeyMsg(KeyType::Enter));
+        assert($done instanceof Form);
+        $this->assertTrue($done->isSubmitted());
+        $this->assertNotNull($quit);
+    }
+
+    public function testFormEndToEndRespectsAbortVeto(): void
+    {
+        $form = Form::new(Input::new('a')->title('A'))
+            ->withKeyMap(FormKeyMap::new()->withAbortPredicate(static fn (KeyMsg $msg): bool => false));
+        [$after, $cmd] = $form->update(new KeyMsg(KeyType::Escape));
+        assert($after instanceof Form);
+        $this->assertFalse($after->isAborted(), 'vetted abort must not end the form');
+        $this->assertNull($cmd);
+    }
 }

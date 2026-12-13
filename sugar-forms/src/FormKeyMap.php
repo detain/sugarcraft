@@ -30,6 +30,12 @@ use SugarCraft\Core\Msg\KeyMsg;
  * present in both lists triggers `next` on a non-final field and
  * `submit` on the last field, so users can rebind both to the same
  * key (e.g. Enter advances on every field, submits on the last).
+ *
+ * `submit` and `abort` additionally carry optional gates — a
+ * `?\Closure(KeyMsg):bool` consulted only AFTER the chord matched, so
+ * a host can veto submission (e.g. while an async validation is in
+ * flight) without rebinding keys. See {@see self::withSubmitPredicate()}
+ * and {@see self::withAbortPredicate()}.
  */
 final class FormKeyMap
 {
@@ -38,12 +44,16 @@ final class FormKeyMap
      * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $prev Move focus to the previous field.
      * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $submit Submit on the last non-skippable field of the last group.
      * @param list<array{type:KeyType,rune?:string,ctrl?:bool,alt?:bool,shift?:bool}> $abort Cancel the form.
+     * @param ?\Closure(KeyMsg):bool $submitPredicate Gate consulted when (and only when) a key matched the `submit` list; null (the default) admits every matched submit key.
+     * @param ?\Closure(KeyMsg):bool $abortPredicate Gate consulted when (and only when) a key matched the `abort` list; null admits every matched abort key.
      */
     public function __construct(
         public readonly array $next,
         public readonly array $prev,
         public readonly array $submit,
         public readonly array $abort,
+        public readonly ?\Closure $submitPredicate = null,
+        public readonly ?\Closure $abortPredicate = null,
     ) {}
 
     /**
@@ -88,10 +98,30 @@ final class FormKeyMap
     public function isNext(KeyMsg $msg): bool   { return self::anyMatches($this->next,   $msg); }
     /** True when `$msg` matches any of the entries in the `prev` list. */
     public function isPrev(KeyMsg $msg): bool   { return self::anyMatches($this->prev,   $msg); }
-    /** True when `$msg` matches any of the entries in the `submit` list. */
-    public function isSubmit(KeyMsg $msg): bool { return self::anyMatches($this->submit, $msg); }
-    /** True when `$msg` matches any of the entries in the `abort` list. */
-    public function isAbort(KeyMsg $msg): bool  { return self::anyMatches($this->abort,  $msg); }
+
+    /**
+     * True when `$msg` matches the `submit` list AND the optional submit
+     * predicate admits it. The predicate is consulted ONLY after a chord
+     * match — a map whose predicate inspects submit-only context never sees
+     * navigation or abort keys. Null predicate (the default) admits every
+     * matched submit key, so the base map's behavior is byte-unchanged.
+     */
+    public function isSubmit(KeyMsg $msg): bool
+    {
+        return self::anyMatches($this->submit, $msg)
+            && ($this->submitPredicate === null || ($this->submitPredicate)($msg) === true);
+    }
+
+    /**
+     * True when `$msg` matches the `abort` list AND the optional abort
+     * predicate admits it. Same consult-only-on-match law as
+     * {@see self::isSubmit()}; null admits every matched abort key.
+     */
+    public function isAbort(KeyMsg $msg): bool
+    {
+        return self::anyMatches($this->abort, $msg)
+            && ($this->abortPredicate === null || ($this->abortPredicate)($msg) === true);
+    }
 
     /**
      * Human-readable key labels for one binding list, in the order they
@@ -171,9 +201,35 @@ final class FormKeyMap
     }
 
     /**
-     * Single rebuild site: the four binding-list
-     * setters funnel here so the immutable snapshot has exactly one
-     * construction path outside the canonical {@see self::new()} factory.
+     * Set (or with null, clear) the submit gate. Only a literal `true` from
+     * the predicate admits a matched submit key — a predicate that returns a
+     * truthy non-bool vetoes, the fail-closed direction for a durability
+     * action (submit publishes values; abort only discards).
+     */
+    public function withSubmitPredicate(?\Closure $predicate): self
+    {
+        return $this->mutate(submitPredicate: $predicate, submitPredicateSet: true);
+    }
+
+    /**
+     * Set (or with null, clear) the abort gate. Same strict-literal-true law
+     * as {@see self::withSubmitPredicate()} so host predicates behave alike
+     * on both durability doors.
+     */
+    public function withAbortPredicate(?\Closure $predicate): self
+    {
+        return $this->mutate(abortPredicate: $predicate, abortPredicateSet: true);
+    }
+
+    /**
+     * Single rebuild site: the binding-list setters
+     * and the predicate setters all funnel here so the immutable snapshot has
+     * exactly one construction path outside the canonical {@see self::new()}
+     * factory. The predicate legs carry a Set sentinel because null means two
+     * different things to THIS builder (leave alone vs clear) even though both
+     * land on the same observable object — the AGENTS.md sentinel rule bites
+     * only at the builder boundary, so the public surface stays a plain
+     * `?Closure` (Confirm's validator/validatorSet carrier is the precedent).
      *
      * @param list<array{type: KeyType, alt?: bool, ctrl?: bool, shift?: bool}>|null $next
      * @param list<array{type: KeyType, alt?: bool, ctrl?: bool, shift?: bool}>|null $prev
@@ -185,12 +241,18 @@ final class FormKeyMap
         ?array $prev = null,
         ?array $submit = null,
         ?array $abort = null,
+        ?\Closure $submitPredicate = null,
+        bool $submitPredicateSet = false,
+        ?\Closure $abortPredicate = null,
+        bool $abortPredicateSet = false,
     ): self {
         return new self(
             $next ?? $this->next,
             $prev ?? $this->prev,
             $submit ?? $this->submit,
             $abort ?? $this->abort,
+            $submitPredicateSet ? $submitPredicate : $this->submitPredicate,
+            $abortPredicateSet ? $abortPredicate : $this->abortPredicate,
         );
     }
 

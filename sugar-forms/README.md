@@ -191,6 +191,13 @@ locale, the keys column stays the physical spelling.
 - **Form-level chords** come from the active FormKeyMap (defaults: tab,
   shift+tab — with alt+tab kept as a legacy alias entry — enter, esc and
   ctrl+c; `keyBinds()` renders the live set, see `Form::withKeyMap()`).
+- **Submit and abort gates:** `FormKeyMap::withSubmitPredicate()` and
+  `withAbortPredicate()` attach a `?\Closure(KeyMsg):bool` consulted only
+  *after* the chord matched — a gate returning anything but literal `true`
+  vetoes that Enter/Escape (submit falls through to focus-advance, abort is
+  ignored). `null` (the default) admits every matched chord; `next`/`prev`
+  are never gated. Hosts use the gate to hold a submit while async work is
+  still in flight.
 - **Wire spellings:** Shift+Tab arrives on the wire as the two-byte CSI Z
   sequence (`\x1b[Z`) which the host decoder turns into Tab carrying shift;
   sugar-forms itself negotiates no kitty keyboard-protocol flags, so
@@ -248,6 +255,8 @@ Form::groups(
 | `withWidth(int)`, `withHeight(int)` | Pin the rendered geometry. Width is a ceiling: it threads into the width-aware fields (Input/Text/NumberField/Select/MultiSelect/Slider/RadioPills — each keeps its own narrower budget where set) and clips the form's own chrome; Confirm, Note, Date, Color and FilePicker render at natural width. Height stays advisory. |
 | `withTimeout(int $ms)` | Stores a wall-clock budget (ms) for the host runtime to consult; the `Form` model itself starts no timer. |
 | `withKeyMap(?FormKeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form. |
+| `withSubmitPredicate(?\Closure)` | Gate matched `submit` chords: consulted only after the chord matched; literal `true` required to admit, anything else vetoes. `null` clears. |
+| `withAbortPredicate(?\Closure)` | The same gate on matched `abort` chords. |
 | `validateAll(): array<string,string>` | Run all field validators and return `[fieldKey => errorMessage]` for fields that failed. Use at the Program-run boundary (once the `Program` ends) to collect cross-field validation failures that cannot be expressed per-field. |
 
 ### Reading values after submit
@@ -356,8 +365,9 @@ a previous group.
 
 #### Built-in validators
 
-`SugarCraft\Forms\Validator` provides five ready-made validators
-(`Required`, `Email`, `MinLength`, `MaxLength`, `Pattern`). All implement the
+`SugarCraft\Forms\Validator` provides ten ready-made validators
+(`Required`, `Email`, `MinLength`, `MaxLength`, `Pattern`, `Range`, `OneOf`,
+`Url`, `AbsolutePath`, `Glob`). All implement the
 `Validator` interface (returns `true` on valid, an error `string` on
 invalid). On `Input`, multiple `withValidator()` calls chain — each call appends
 to the validator list and the first error wins. On every other validating field
@@ -374,6 +384,11 @@ selection is within bounds.
 | `MinLength(int $min)` | `Must be at least N characters` | Uses `mb_strlen` (UTF-8 safe) |
 | `MaxLength(int $max)` | `Must be no more than N characters` | Uses `mb_strlen` (UTF-8 safe) |
 | `Pattern(string $pattern, ?string $message = null, ?int $backtrackLimit = null, ?int $recursionLimit = null)` | `$message`, else the `validator.pattern` locale text | Skipped when empty. Uses `preg_match` under a bounded PCRE budget (see below) |
+| `Range(?int\|float $min = null, ?int\|float $max = null, ?int $length = null)` | numeric: `Must be a number`, `Must be at least {min}`, `Must be no more than {max}`; length mode: `Must contain only digits`, `Must be exactly {length} digits` | Skipped when empty. With bounds, checks a numeric interval (either side may stand alone; bounds inclusive). With no bounds, checks a digit string of exactly `length` characters. Contradictory doors (reversed bounds, mixed modes, `length < 1`) throw at construction |
+| `OneOf(array $allowed)` | `Must be one of: {values}` | Skipped when empty. Membership is strict: exact, case-sensitive, untrimmed (`in_array` with `true`). An empty set or a non-string entry throws at the door |
+| `Url` | `Must be a valid URL (http, https only)` | Skipped when empty. Absolute forms need an `http`/`https` scheme (case-insensitive on the wire — `Url::ALLOWED_SCHEMES`) and a host carrying a dot (`http://localhost` is refused); relative forms (`/path`, `./rel`, `../up`) pass, protocol-relative `//host` does not |
+| `AbsolutePath` | `Path must not be empty`, `Path must be absolute (start with /)`, `Path must not start with a double slash`, `Path does not exist`, `Path is not a readable file or directory` | Unlike the others, empty FAILS — an absent absolute path is a real error, so no `Required` composition is needed. Checks shape, then `realpath()`, then file-or-dir readability |
+| `Glob` | `Input does not match the pattern {pattern}` | Skipped when empty. Judges the basename only (directory parts are stripped). `*` any run, `?` one character, `[...]` classes pass through; regex specials outside classes are escaped; translated once at construction and end-anchored. Unbalanced `[]` throws at the door |
 
 `Pattern` compiles once at construction — an invalid pattern throws
 `InvalidArgumentException` at the door. Every match then runs under a bounded
