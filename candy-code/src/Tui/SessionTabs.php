@@ -14,6 +14,15 @@ use DateTimeImmutable;
  * by CTRL+TAB / CTRL+SHIFT+TAB key events.
  *
  * Mirrors charmbracelet/crush SessionTabs.
+ *
+ * CC2-TABS note: the strip's RENDER half now lives in
+ * {@see SessionTabStrip} (sugar-widgets Tabs, drawn by Renderer::
+ * renderSessionTabStrip). This class keeps the domain ledger — the open-tab
+ * ring, richer per-tab state (summary/attention/detach/activity) the widget
+ * bar has no concept of — and the raw-byte chord tables below, which are a
+ * wire-decode service for {@see \SugarCraft\Code\App\Tabs\SessionDeck}'s
+ * cycle and raw-byte callers; sugar-widgets Binding matches KeyMsg objects,
+ * not byte strings, so the contract deliberately stays here.
  */
 final class SessionTabs
 {

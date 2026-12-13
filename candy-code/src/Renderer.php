@@ -55,6 +55,7 @@ use SugarCraft\Code\Tui\AgentViewPane;
 use SugarCraft\Code\Tui\DiffGutter;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\SessionPicker;
+use SugarCraft\Code\Tui\SessionTabStrip;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Util\TokenCount;
 use SugarCraft\Code\Tui\Components\PaneLabel;
@@ -3817,15 +3818,20 @@ final class Renderer
      *   absolute `cursorTo()`, so a row the terminal soft-wraps paints every
      *   row below it one line low, and {@see transcriptTextRegion()} counts
      *   the strip's lines to find the shell. Each name is capped at
-     *   {@see SESSION_TAB_NAME_COLS}; the current tab is placed first and cut
-     *   further if it alone would not fit; the remaining tabs are added in
-     *   list order while they fit, and the rest collapse into `… +N`.
+     *   {@see SESSION_TAB_NAME_COLS}; the layout — which tabs land on the
+     *   painted row and where the `‹`/`›` scroll marks sit — is delegated to
+     *   {@see SessionTabStrip} (sugar-widgets Tabs, FirstKeepingActive window:
+     *   the current tab is always on the row, the same law the old anchor-fill
+     *   enforced; the ` … +N` counted marker became the sibling strips' marks).
      * - No terminal markup from a name. Names are free text from `/rename`
      *   and from every other writer of the shared session.db, so each goes
      *   through {@see sessionTabName()} before it is measured.
      *
-     * Zones are marked per visible tab only, after layout, so no zone is
-     * ever cut and a hidden tab registers nothing to click.
+     * Zones are marked per visible tab only, after the widget paints, so no
+     * zone is ever cut and a hidden tab registers nothing to click: the
+     * spans carry the deck ids by index, and Mark::zone sentinels splice into
+     * the view's columns after the fact (the widget sanitizes its labels, so
+     * a forged sentinel can never ride in as one).
      *
      * P-TABS.g: while a shell deck hosts this chat (a tab of the WINDOW
      * list), the strip stands down entirely — the shell's own window strip
@@ -3859,7 +3865,6 @@ final class Renderer
 
         $cols = max(1, $chat->cols());
         $current = $chat->currentSessionId();
-        $currentIndex = null;
         /** @var list<array{id: string, name: string, current: bool}> $tabs */
         $tabs = [];
         foreach ($modelTabs as $open) {
@@ -3878,7 +3883,6 @@ final class Renderer
                 $name = (string) Lang::t('tui.session.untitled');
             }
             if ($isCurrent) {
-                $currentIndex = count($tabs);
                 // P-A4: while the inline title editor is open the current tab
                 // shows the draft as it is typed, so the user sees which tab
                 // they are naming; the editor row above the input is where
@@ -3894,47 +3898,36 @@ final class Renderer
             ];
         }
 
-        $count = count($tabs);
-        $visible = range(0, $count - 1);
-        if (self::sessionTabsWidth($tabs, $visible) > $cols) {
-            // Room for "|… +N" at the widest N this strip can need.
-            $reserve = 1 + Width::string('… +' . ($count - 1));
-            // With no current session (a fresh launch has none selected) the
-            // first tab is the anchor, which is what plain left-to-right
-            // filling would have kept anyway.
-            $anchor = $currentIndex ?? 0;
-            $tabs[$anchor]['name'] = self::clipWithEllipsis(
-                $tabs[$anchor]['name'],
-                $cols - $reserve - 2,
-            );
-
-            $used = self::sessionTabWidth($tabs[$anchor]) + $reserve;
-            $visible = [$anchor];
-            for ($i = 0; $i < $count; $i++) {
-                if ($i === $anchor) {
-                    continue;
-                }
-                $cost = self::sessionTabWidth($tabs[$i]) + 1;
-                if ($used + $cost > $cols) {
-                    break;
-                }
-                $used += $cost;
-                $visible[] = $i;
-            }
-            sort($visible);
-        }
-
         $labels = [];
-        foreach ($visible as $i) {
-            $tab = $tabs[$i];
-            $label = $tab['current'] ? "[{$tab['name']}]" : " {$tab['name']} ";
-            $labels[] = self::markSessionTab($tab['id'], $label);
+        $ids = [];
+        $active = 0;
+        foreach ($tabs as $i => $tab) {
+            $labels[] = $tab['name'];
+            $ids[] = $tab['id'];
+            if ($tab['current']) {
+                $active = $i;
+            }
         }
-        $hidden = $count - count($visible);
-        if ($hidden > 0) {
-            $labels[] = '… +' . $hidden;
+
+        [$line, $spans] = SessionTabStrip::render($labels, $active, $cols, $chat->theme());
+
+        // Splice the zones after the bar is painted: walk the widget's span
+        // columns, keep every gap unmarked, and wrap each painted tab's cells
+        // through markSessionTab — which still refuses empty, charset-invalid
+        // and oversized ids and stands down entirely when mouse clicks are
+        // off, so the frame carries zero sentinel pairs in exactly those
+        // cases (the scanRoot fast path stays taken).
+        $strip = '';
+        $cursor = 0;
+        foreach ($spans as [$from, $to, $index]) {
+            $strip .= Width::takeAnsi(Width::dropAnsi($line, $cursor), $from - $cursor);
+            $strip .= self::markSessionTab(
+                $ids[$index],
+                Width::takeAnsi(Width::dropAnsi($line, $from), $to - $from),
+            );
+            $cursor = $to;
         }
-        $strip = implode('|', $labels);
+        $strip .= Width::dropAnsi($line, $cursor);
 
         // Backstop for terminals too narrow for even the current tab and the
         // marker (under ~8 columns). Cut with the zones removed, as
@@ -3984,27 +3977,6 @@ final class Renderer
         }
 
         return rtrim(Width::truncate($name, $budget - 1)) . '…';
-    }
-
-    /** @param array{id: string, name: string, current: bool} $tab */
-    private static function sessionTabWidth(array $tab): int
-    {
-        // Two cells of chrome either way: "[name]" or " name ".
-        return Width::string($tab['name']) + 2;
-    }
-
-    /**
-     * @param list<array{id: string, name: string, current: bool}> $tabs
-     * @param list<int> $indices
-     */
-    private static function sessionTabsWidth(array $tabs, array $indices): int
-    {
-        $width = max(0, count($indices) - 1);
-        foreach ($indices as $i) {
-            $width += self::sessionTabWidth($tabs[$i]);
-        }
-
-        return $width;
     }
 
     /**
