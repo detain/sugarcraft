@@ -23,7 +23,11 @@ use SugarCraft\Code\Tests\Support\OpensSessionTabs;
  * The session tab strip fits the terminal and carries no escape sequences
  * or line breaks from session names (audit 15b-18).
  *
- * The strip sits above the shell, outside every clip, and used to join every
+ * The strip leads the clipped content: when the shell's own chrome overflows
+ * the frame, the head-clip drops the top rows first and the strip row can go
+ * with them (FIX-D, 2026-12-13 — which row reaches rows[0] therefore depends
+ * on the checkout's working directory, so narrow-width widget law is pinned
+ * by driving the strip directly). It used to join every
  * listed session's full name. Eight sessions named "Refactor the
  * authentication middleware part N" gave a 383-cell top row at 80 columns,
  * which the terminal wraps and sugar-core's absolute-cursor repaint then
@@ -150,6 +154,33 @@ final class SessionTabStripClipTest extends TestCase
         }
     }
 
+    /**
+     * FIX-D (2026-12-13) law pin, cwd-independent: at a geometry where the
+     * shell's chrome always overflows, the frame's head-clip drops the strip
+     * row itself — the painted frame still honours height and width, a
+     * clipped strip registers no click zone, and the widget driven directly
+     * still answers with its marks-only row.
+     */
+    public function testTheStripRowIsHeadClippedWhenTheFrameOverflows(): void
+    {
+        [$store, $ids] = $this->longNamedStore(20);
+        $listed = array_map(static fn (array $row): string => (string) $row['id'], $store->listSessions());
+        $last = $listed[count($listed) - 1];
+        $chat = (new Chat(sessionStore: $store, currentSessionId: $last, tabState: new SessionTabState(tabs: self::tabsFromStore($store, activeId: $last))))->withSize(8, 2);
+
+        $rows = explode("\n", Renderer::render($chat));
+
+        self::assertCount(2, $rows, 'the frame keeps the requested height through the head-clip');
+        foreach ($rows as $index => $row) {
+            self::assertLessThanOrEqual(8, Width::string($row), "row {$index}: {$row}");
+        }
+        self::assertNull(Renderer::scanner()->get('tab:' . $last), 'a clipped strip carries no zone into the painted frame');
+
+        $render = new \ReflectionMethod(Renderer::class, 'renderSessionTabStrip');
+        $direct = (string) $render->invoke(null, $chat);
+        self::assertSame('‹›', Ansi::strip((string) preg_replace('/\x{e000}(?:[^\x{e001}]*)\x{e001}/u', '', $direct)));
+    }
+
     #[DataProvider('widths')]
     public function testTheCurrentTabStaysVisibleWhenItIsTheLastOfTwenty(int $cols): void
     {
@@ -168,7 +199,19 @@ final class SessionTabStripClipTest extends TestCase
             self::assertInstanceOf(Zone::class, Renderer::scanner()->get('tab:' . $last), 'current tab missing: ' . $strip);
             self::assertStringContainsString('Refactor', Ansi::strip($strip));
         } else {
-            self::assertMatchesRegularExpression('/^[\x{2039}\x{203a}]{1,2}$/u', Ansi::strip($strip), 'marks-only row at scroll-starved widths: ' . $strip);
+            // FIX-D (2026-12-13): at these widths the full frame's rows[0] is
+            // not reliably the strip — with a long checkout path the wrapped
+            // StartupSummary chrome overflows and the head-clip eats the strip
+            // row itself (the CI 8.3/8.4/Coverage reds: surviving chrome lines
+            // 'CandyCod…' / 'dev-mas…' at 8/7 cols). The marks-only law lives
+            // in the widget, so drive it directly, as the 5/6-column sibling
+            // above does. The width budget on the actual painted rows[0]
+            // stands (asserted pre-branch above).
+            $render = new \ReflectionMethod(Renderer::class, 'renderSessionTabStrip');
+            $direct = (string) $render->invoke(null, $chat);
+            $plain = Ansi::strip((string) preg_replace('/\x{e000}(?:[^\x{e001}]*)\x{e001}/u', '', $direct));
+
+            self::assertMatchesRegularExpression('/^[\x{2039}\x{203a}]{1,2}$/u', $plain, "marks-only row at scroll-starved {$cols} columns: " . json_encode($plain));
         }
     }
 
