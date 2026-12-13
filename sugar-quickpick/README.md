@@ -415,6 +415,29 @@ matching PSR-1 and the Model–Update–View render contract of `QuickPickHost::
 migrate: PHP resolves method names case-insensitively, so an existing
 `$h->View($bg)` call still binds here.
 
+## Grouped rows
+
+The library never derives groups — only the host knows an item's section.
+Supply a label resolver and opt the headers on:
+
+```php
+$pick = $pick
+    ->withGroupLabel(static fn (string $value): ?string => match (true) {
+        str_starts_with($value, 'src/') => 'Source',
+        str_starts_with($value, 'tests/') => 'Tests',
+        default => null,          // null or '' = ungrouped
+    })
+    ->withGroupHeaders()          // default OFF: frames stay byte-identical
+    ->withGroupHeaderStyle("\e[1;36m");
+```
+
+Headers are display-only furniture: they label contiguous runs (a run that
+resumes after another label gets a fresh header), they consume the existing
+window budget instead of growing the frame, and they never enter the cursor
+index or the `quickpick:row:<n>` mouse-zone vocabulary. Label text goes
+through the same untrusted sweep as item values, so a forged hyperlink in a
+host label cannot reach the screen.
+
 ## API — Item interface
 
 ```php

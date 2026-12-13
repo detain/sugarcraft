@@ -180,6 +180,24 @@ final class QuickPick
     /** Match highlight style (ANSI SGR codes, e.g. "\e[33m"). */
     private string $matchStyle = '';
 
+    /**
+     * Host-provided group label per item value (e.g. "Files" vs
+     * "Directories"). Returns ?string: null or '' means the item is
+     * ungrouped. The lib never derives groups itself — it has no idea what a
+     * value MEANS; the host that built the list does (§6 #19 grouped rows).
+     */
+    private ?\Closure $groupLabelFor = null;
+
+    /**
+     * Paint a header row at the start of each labelled run. Opt-ON default:
+     * every existing consumer's frames stay byte-identical until a host asks
+     * for grouping.
+     */
+    private bool $groupHeaders = false;
+
+    /** ANSI SGR style applied to group header rows, mirror of $matchStyle. */
+    private string $groupHeaderStyle = '';
+
     /** Height of the overlay list window. */
     private int $windowHeight = 10;
 
@@ -321,6 +339,34 @@ final class QuickPick
     {
         $clone = clone $this;
         $clone->matchStyle = $ansiStyle;
+        return $clone;
+    }
+
+    /**
+     * Arm group labelling: $resolver receives an item's raw value and answers
+     * ?string. Pair with withGroupHeaders() to actually paint them; setting a
+     * resolver alone changes nothing on screen (headers stay opt-ON).
+     */
+    public function withGroupLabel(callable $resolver): self
+    {
+        $clone = clone $this;
+        $clone->groupLabelFor = \Closure::fromCallable($resolver);
+        return $clone;
+    }
+
+    /** Turn group header rows on/off. Default OFF (§6 #19). */
+    public function withGroupHeaders(bool $on = true): self
+    {
+        $clone = clone $this;
+        $clone->groupHeaders = $on;
+        return $clone;
+    }
+
+    /** SGR style wrapped around header rows, blank = unstyled. */
+    public function withGroupHeaderStyle(string $ansiStyle): self
+    {
+        $clone = clone $this;
+        $clone->groupHeaderStyle = $ansiStyle;
         return $clone;
     }
 
@@ -1261,10 +1307,27 @@ final class QuickPick
             : \min($this->cursor - $visibleRows + 1, $count - $visibleRows);
         $top = \max(0, $top);
 
+        // Grouped rows (§6 #19): the run tracker is display state only — the
+        // cursor and mouse-row zones keep indexing $items, headers carry no
+        // zone. A label change (including a reset through an ungrouped item)
+        // emits one header for the new run.
+        $prevGroup = '';
+
         for ($i = 0; $i < $maxShow; $i++) {
             $actualIndex = $top + $i;
             $isSelected  = ($actualIndex === $this->cursor);
             $rawValue    = $items[$actualIndex]->value();
+
+            if ($this->groupHeaders && $this->groupLabelFor !== null) {
+                $label = ($this->groupLabelFor)($rawValue);
+                if (\is_string($label) && $label !== '' && $label !== $prevGroup) {
+                    $header = $this->groupHeaderStyle !== ''
+                        ? $this->groupHeaderStyle . UntrustedText::guard($label) . "\e[0m"
+                        : UntrustedText::guard($label);
+                    $lines[] = Width::padRight(Width::truncateAnsi($header, $winWidth), $winWidth);
+                }
+                $prevGroup = \is_string($label) ? $label : '';
+            }
             // Guard the raw value BEFORE handing it to the formatter: the
             // value may come from sugar-readline's FileHistory or any other corpus
             // the caller does not vet, while the formatter's own SGR is
