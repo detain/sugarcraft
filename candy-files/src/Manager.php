@@ -113,7 +113,6 @@ final class Manager implements Model
     /** @var int Result ceiling for a live-height-less search (CF-02's window math caps the real frame). */
     private const SEARCH_CAP = 20;
 
-    /** CF-17: recursive-walk budgets — depth, and total names examined. */
     /**
      * D27 (WAVE2): below this many columns the PathBrowse overlay keeps the
      * chain-72 single-pane shape; at or above it the browse legs are a
@@ -123,6 +122,7 @@ final class Manager implements Model
      */
     public const DUAL_BROWSE_MIN_COLS = 60;
 
+    /** CF-17: recursive-walk budgets — depth, and total names examined. */
     private const FIND_DEPTH = 8;
     private const FIND_MAX_SEEN = 20000;
 
@@ -412,7 +412,22 @@ final class Manager implements Model
             if ($msg->cols === $this->termCols && $msg->rows === $this->termRows) {
                 return [$this, null];
             }
-            return [$this->mutate(['termCols' => $msg->cols, 'termRows' => $msg->rows]), null];
+            $sized = $this->mutate(['termCols' => $msg->cols, 'termRows' => $msg->rows]);
+            // D27 FIX (MINOR-1, REV-1 §6): mid-browse shrink below the dual
+            // threshold falls the frame back to the single LEFT side, so a
+            // focused RIGHT side would commit paths from a pane nobody can
+            // see. Hand focus back to the visible side; the wide-narrow-wide
+            // round trip then paints and flips in agreement with the frame.
+            if ($sized->confirm === ConfirmState::PathBrowse && $sized->pickerB !== null
+                && $sized->pickerB->focused && $msg->cols < self::DUAL_BROWSE_MIN_COLS) {
+                [$left] = $sized->picker->focus();
+                $sized = $sized->mutate([
+                    'picker'  => $left,
+                    'pickerB' => $sized->pickerB->blur(),
+                    'status'  => Lang::t('prompt.browse', ['dir' => Entry::sanitizeName($left->cwd)]),
+                ]);
+            }
+            return [$sized, null];
         }
 
         // Async copy completion: the Cmd ran on the loop, files landed in the
@@ -2330,7 +2345,12 @@ final class Manager implements Model
             $side = $picker->focused ? $picker : ($this->pickerB ?? $picker);
             return [$this->closeBrowseOnto($side->cwd), null];
         }
-        if ($msg->type === KeyType::Tab && $this->pickerB !== null) {
+        // D27 FIX (MINOR-1, REV-1 §6): the flip gate mirrors the paint gate.
+        // Below DUAL_BROWSE_MIN_COLS the frame paints only the left side, so
+        // the right side must not be flippable-to — an invisible pane must
+        // never receive the focus Enter and Escape then act on.
+        if ($msg->type === KeyType::Tab && $this->pickerB !== null
+            && $this->termCols >= self::DUAL_BROWSE_MIN_COLS) {
             $left = $picker->focused ? $picker->blur() : $picker->focus()[0];
             $right = $this->pickerB->focused ? $this->pickerB->blur() : $this->pickerB->focus()[0];
             $focused = $left->focused ? $left : $right;

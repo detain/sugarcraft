@@ -7,6 +7,7 @@ namespace SugarCraft\Files\Tests;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Files\ConfirmState;
 use SugarCraft\Files\Manager;
 use PHPUnit\Framework\TestCase;
@@ -154,7 +155,7 @@ final class ManagerDualBrowseTest extends TestCase
         self::assertStringContainsString('a.txt', $frame);
         self::assertStringContainsString('z.txt', $frame);
         foreach (explode("\n", $frame) as $line) {
-            self::assertLessThanOrEqual(120, grapheme_strlen($line) === false ? 0 : strlen($line),
+            self::assertLessThanOrEqual(120, Width::of($line),
                 'the belt must never be the reason a line wraps');
         }
     }
@@ -167,5 +168,30 @@ final class ManagerDualBrowseTest extends TestCase
         self::assertNull($t->pickerB);
         self::assertSame($this->left, $t->picker?->cwd);
         self::assertSame($this->left . '/gamma', $t->picker?->highlightedPath());
+    }
+
+    /**
+     * D27 FIX (MINOR-1, REV-1 §6): arm wide, flip focus to the right side,
+     * then SHRINK below the dual threshold. The frame falls back to the
+     * single LEFT side — the state machine must agree: focus returns to the
+     * visible side, a further Tab cannot flip to the invisible one, and
+     * Enter acts on the LEFT listing (descending into gamma/) instead of
+     * committing a path out of the hidden right pane.
+     */
+    public function testMidBrowseShrinkKeepsFocusOnTheVisibleSide(): void
+    {
+        $m = $this->key($this->armOpen($this->startSized()), KeyType::Tab);
+        $m = $this->key($m, KeyType::Tab);
+        self::assertTrue($m->pickerB?->focused ?? false, 'wide flip focuses the right side');
+        [$m] = $m->update(new WindowSizeMsg(40, 20));
+        self::assertTrue($m->picker?->focused ?? false, 'MINOR-1: shrink must return focus to the visible left side');
+        self::assertFalse($m->pickerB?->focused ?? false, 'the right side goes unfocused with the frame');
+        $m = $this->key($m, KeyType::Tab);
+        self::assertTrue($m->picker?->focused ?? false, 'narrow Tab must not flip to an invisible side');
+        self::assertFalse($m->pickerB?->focused ?? false);
+        $done = $this->key($m, KeyType::Enter);
+        self::assertSame(ConfirmState::PathBrowse, $done->confirm,
+            'Enter belongs to the visible left side: it descends, never commits the hidden right pane');
+        self::assertSame($this->left . '/gamma', $done->picker?->cwd);
     }
 }
