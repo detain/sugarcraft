@@ -92,7 +92,27 @@ final class Renderer
             // the frame — the same frame-replacement contract as the other
             // overlays. The status line stays so the focus cue survives; the
             // widget itself renders sanitized cwd/entry bytes.
-            $frame = $m->picker->view() . "\n" . self::statusBar($status);
+            // WAVE2 (UPSTREAM-PLAN.md:898 dual-pane browse): at or above
+            // DUAL_BROWSE_MIN_COLS both picker sides tile side by side behind
+            // a ' | ' divider. Each side is painted with its own width cap, so
+            // the composed rows never exceed the terminal columns — the CF-01
+            // belt stays a no-op by construction, and a narrower frame simply
+            // falls back to the chain-72 one-side shape (the unfocused side
+            // keeps its state and returns when the terminal widens again).
+            if ($m->pickerB !== null && $m->termCols >= Manager::DUAL_BROWSE_MIN_COLS) {
+                $wA = intdiv($m->termCols - 3, 2);
+                $wB = $m->termCols - 3 - $wA;
+                $rowsA = explode("\n", $m->picker->withWidth($wA)->view());
+                $rowsB = explode("\n", $m->pickerB->withWidth($wB)->view());
+                $rows = max(count($rowsA), count($rowsB));
+                $tiled = [];
+                for ($i = 0; $i < $rows; $i++) {
+                    $tiled[] = ($rowsA[$i] ?? '') . ' | ' . ($rowsB[$i] ?? '');
+                }
+                $frame = implode("\n", $tiled) . "\n" . self::statusBar($status);
+            } else {
+                $frame = $m->picker->view() . "\n" . self::statusBar($status);
+            }
         } else {
             $frame = $search . $tabBar . $body . "\n" . self::statusBar($status);
         }

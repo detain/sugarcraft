@@ -114,6 +114,15 @@ final class Manager implements Model
     private const SEARCH_CAP = 20;
 
     /** CF-17: recursive-walk budgets — depth, and total names examined. */
+    /**
+     * D27 (WAVE2): below this many columns the PathBrowse overlay keeps the
+     * chain-72 single-pane shape; at or above it the browse legs are a
+     * dual-pane FilePicker (both panes' directories, side by side). Chosen
+     * so two picker sides each get >= 28 cells after the ' | ' divider —
+     * below that the middle-truncated cwd headers stop being readable.
+     */
+    public const DUAL_BROWSE_MIN_COLS = 60;
+
     private const FIND_DEPTH = 8;
     private const FIND_MAX_SEEN = 20000;
 
@@ -200,6 +209,16 @@ final class Manager implements Model
         public readonly ?DirectoryWatch $dirWatch = null,
         /** D27 (UPSTREAM-PLAN ruling A): the embedded sugar-forms FilePicker browse surface — non-null only while {@see ConfirmState::PathBrowse} owns the frame. */
         public readonly ?FilePicker $picker = null,
+        /**
+         * D27 (WAVE2, UPSTREAM-PLAN :898 dual-pane browse): the second browse
+         * leg — the INACTIVE pane's directory, embedded unfocused beside
+         * {@see self::$picker} while {@see ConfirmState::PathBrowse} runs on a
+         * terminal wide enough for {@see self::DUAL_BROWSE_MIN_COLS}. Null in
+         * single-pane browse; the full native-browser replacement stays
+         * deferred with evidence (PROBE: candy-files' fold-hint row paint and
+         * tri-state lister law diverge from the widget's ViewportPan view).
+         */
+        public readonly ?FilePicker $pickerB = null,
     ) {
         // The lister arrives exactly as the seam decided it (start() and
         // ManagerBuilder::build() are the memoized production paths);
@@ -2264,9 +2283,17 @@ final class Manager implements Model
     {
         $height = $this->termRows > 0 ? max(5, $this->termRows - 6) : 10;
         [$picker] = FilePicker::new($this->activePane()->cwd, $height)->focus();
+        // D27 (WAVE2): on a wide terminal the browse overlay hosts BOTH
+        // panes — the inactive pane's directory rides beside the focused
+        // left side, unfocused (the widget's own focused guard makes it a
+        // total no-op for keys until Tab flips the sides).
+        $pickerB = $this->termCols >= self::DUAL_BROWSE_MIN_COLS
+            ? FilePicker::new($this->inactivePane()->cwd, $height)->blur()
+            : null;
         return $this->mutate([
             'confirm'     => ConfirmState::PathBrowse,
             'picker'      => $picker,
+            'pickerB'     => $pickerB,
             'inputBuffer' => $this->inputBuffer,
             'status'      => Lang::t('prompt.browse', ['dir' => Entry::sanitizeName($picker->cwd)]),
         ]);
@@ -2280,6 +2307,13 @@ final class Manager implements Model
      * into the Open line (browsing to a directory is the point of a cd-style
      * prompt). The widget's own Backspace/Left ascend, Home/End jump.
      *
+     * D27 (WAVE2, UPSTREAM-PLAN.md:898 dual-pane browse): on a wide terminal
+     * the overlay carries two picker sides. Tab flips which side is focused
+     * (below the width threshold Tab is the widget's own no-op, byte-for-byte
+     * the chain-72 behavior); keys fan out to BOTH sides, and the unfocused
+     * side no-ops by the widget's own focused guard; Escape and a completed
+     * selection act on the FOCUSED side.
+     *
      * @return array{0: self, 1: ?\Closure}
      */
     private function resolveBrowse(KeyMsg $msg): array
@@ -2290,17 +2324,35 @@ final class Manager implements Model
                 ->withInputBuffer(null), null];
         }
         if ($msg->type === KeyType::Escape) {
-            return [$this->closeBrowseOnto($picker->cwd), null];
+            // The FOCUSED side is what the user is browsing; in single mode
+            // the left side is always focused, so this reduces to the
+            // chain-72 statement exactly.
+            $side = $picker->focused ? $picker : ($this->pickerB ?? $picker);
+            return [$this->closeBrowseOnto($side->cwd), null];
+        }
+        if ($msg->type === KeyType::Tab && $this->pickerB !== null) {
+            $left = $picker->focused ? $picker->blur() : $picker->focus()[0];
+            $right = $this->pickerB->focused ? $this->pickerB->blur() : $this->pickerB->focus()[0];
+            $focused = $left->focused ? $left : $right;
+            return [$this->mutate([
+                'picker'  => $left,
+                'pickerB' => $right,
+                'status'  => Lang::t('prompt.browse', ['dir' => Entry::sanitizeName($focused->cwd)]),
+            ]), null];
         }
         $next = $picker->update($msg)[0];
         if (!$next instanceof FilePicker) {
             return [$this, null];
         }
+        $nextB = $this->pickerB?->update($msg)[0];
         $selected = $next->selected();
+        if ($selected === null && $nextB instanceof FilePicker) {
+            $selected = $nextB->selected();
+        }
         if ($selected !== null) {
             return [$this->closeBrowseOnto($selected), null];
         }
-        return [$this->mutate(['picker' => $next]), null];
+        return [$this->mutate(['picker' => $next, 'pickerB' => $nextB]), null];
     }
 
     /** D27: shared exit from browse back into the Open prompt with $path typed in. */
@@ -2309,6 +2361,9 @@ final class Manager implements Model
         return $this->mutate([
             'confirm'     => ConfirmState::PathPrompt,
             'picker'      => null,
+            // WAVE2: the right-hand side must drop with the left — a stale
+            // pickerB riding past PathBrowse would keep the tiled frame alive.
+            'pickerB'     => null,
             'status'      => Lang::t('prompt.path') . Entry::sanitizeName($path) . '_',
             'inputBuffer' => $path,
         ]);
