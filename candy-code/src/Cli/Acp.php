@@ -109,7 +109,7 @@ final class Acp
             $loop->stop();
         };
 
-        // Line splitting is sugar-mcp-client's JsonLines Reader (rider R17a),
+        // Line splitting is sugar-async's JsonLines\Reader (rider R17a),
         // capped at MAX_LINE_BYTES: an over-cap line is discarded whole and
         // answered with ONE malformed frame ('{'), so the peer gets its parse
         // error instead of a half line reaching the server.
