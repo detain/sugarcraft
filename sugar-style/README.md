@@ -205,20 +205,21 @@ the factory reads `SUGARCRAFT_LAYOUT_SOLVER` once per process:
 
 - unset or any value other than `cassowary` → `GreedySolver` (the canonical
   partitioner).
-- exactly `cassowary` → `CassowarySolver`, which today **delegates to
-  GreedySolver** — sugar-constraints's simplex engine was removed, so the
-  opt-in is a deprecated-but-harmless setting: the factory announces the
-  delegation once per process, and the shim itself raises an
-  `E_USER_DEPRECATED` notice on **every** `solve()` it takes. Behaviour is
-  identical either way.
+- exactly `cassowary` → `CassowarySolver`, a real two-phase simplex re-armed
+  per the 2026-12 ruling ("a feature, not a shim"). The env route stays
+  discouraged — GreedySolver is the canonical default, and the two solvers
+  record policy divergences on degenerate and over-constrained sets (pinned
+  in sugar-constraints's `tests/CassowarySolverTest.php`). The factory
+  announces the selection once per process; the solver itself raises **no**
+  per-`solve()` notice.
 
 The decision (not the instance) is memoized in a static; tests that toggle
 the variable mid-process call
 `SolverFactory::resetEnvironmentResolutionForTesting()`. `SolverFactory::default()`
 is a deprecated alias for `fromEnvironment()`.
 `sugar-style`'s factory is the only code in the fleet that reads the
-variable; sugar-constraints names it only in `CassowarySolver`'s docblock
-(as the legacy opt-in its shim answers to), and no other package consults it.
+variable; sugar-constraints does not mention it at all, and no other package
+consults it.
 
 ### Sharing regions across packages (`RegionBridge`)
 

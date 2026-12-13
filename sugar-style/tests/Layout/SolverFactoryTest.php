@@ -127,7 +127,7 @@ final class SolverFactoryTest extends TestCase
         [$errno, $message] = $raised[0];
         $this->assertSame(E_USER_DEPRECATED, $errno);
         $this->assertStringContainsString('SUGARCRAFT_LAYOUT_SOLVER=cassowary', $message);
-        $this->assertStringContainsString('delegates every solve to GreedySolver', $message);
+        $this->assertStringContainsString('two-phase simplex', $message);
         // Not the long-fixed Ratio-returns-0 bug it used to cite.
         $this->assertStringNotContainsString('Ratio', $message);
         $this->assertStringNotContainsString('bug', strtolower($message));
@@ -150,9 +150,11 @@ final class SolverFactoryTest extends TestCase
     }
 
     /**
-     * The docblock's claim that the cassowary opt-in yields results identical
-     * to the default — Ratio included, the constraint the old warning said
-     * returned 0 — pinned through the public Solver facade.
+     * Recorded equivalence on the plain-ratio mix: on this set the simplex
+     * vertex and the greedy ladder agree (Ratio targets resolve to integers
+     * and the Fill absorbs the remainder) — the pin the re-arm must not
+     * regress, kept through the public Solver facade. Policy divergences on
+     * other sets are pinned upstream in sugar-constraints.
      */
     public function testCassowaryOptInSolvesIdenticallyToGreedyIncludingRatio(): void
     {

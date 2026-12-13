@@ -12,7 +12,8 @@ use SugarCraft\Constraints\LayoutSolver;
  * Factory for creating a {@see LayoutSolver} instance.
  *
  * Respects the SUGARCRAFT_LAYOUT_SOLVER env var:
- *  - "cassowary" → CassowarySolver (deprecated; delegates to GreedySolver)
+ *  - "cassowary" → CassowarySolver (two-phase simplex option; discouraged
+ *                  route — GreedySolver below stays the canonical default)
  *  - otherwise   → GreedySolver (default)
  *
  * The variable is a boot-time setting: it is read ONCE per process and the
@@ -49,20 +50,20 @@ final class SolverFactory
      *  - "cassowary" → CassowarySolver
      *  - otherwise   → GreedySolver (default)
      *
-     * sugar-constraints's CassowarySolver is deprecated: its simplex never
-     * converged, so its `solve()` delegates wholly to GreedySolver (results
-     * are identical — every constraint type, Ratio included, solves
-     * correctly) and raises E_USER_DEPRECATED on every call.
-     *
-     * The opt-in is therefore a deprecated-but-harmless setting, not a
-     * correctness hazard, so it is reported at deprecation severity: a
-     * one-time E_USER_DEPRECATED naming the env var, which the solver's own
-     * per-solve notice cannot (it does not know how it was selected). It used
-     * to be an E_USER_WARNING because the solver then returned wrong sizes;
+     * sugar-constraints's CassowarySolver is a real two-phase simplex again
+     * as of the 2026-12 owner ruling ("a feature, not a shim") — it raises
+     * no notice of its own. The ENV ROUTE, however, stays discouraged:
+     * GreedySolver is the canonical default, and the simplex settles
+     * degenerate and over-constrained sets at different (documented, pinned)
+     * vertices than the greedy ladder. The selection is therefore reported
+     * at deprecation severity: a one-time E_USER_DEPRECATED naming the env
+     * var, marking a discouraged opt-in without alarm. It used to be an
+     * E_USER_WARNING because the shim-era solver returned wrong sizes;
      * with that gone, a warning would only break hosts that escalate
      * warnings (PHPUnit `failOnWarning`, warning-to-exception handlers) over
-     * a setting that changes nothing. Whether the notice is shown or logged
-     * is the host's `error_reporting` / error-handler decision.
+     * a setting that selects a supported — just rarely desirable — solver.
+     * Whether the notice is shown or logged is the host's
+     * `error_reporting` / error-handler decision.
      */
     public static function fromEnvironment(): LayoutSolver
     {
@@ -71,9 +72,9 @@ final class SolverFactory
             if (!self::$cassowaryNoticeEmitted) {
                 self::$cassowaryNoticeEmitted = true;
                 trigger_error(
-                    'SUGARCRAFT_LAYOUT_SOLVER=cassowary selects the deprecated CassowarySolver, '
-                    . 'which delegates every solve to GreedySolver (identical results). '
-                    . 'Unset the variable or use "greedy". This notice fires once per process.',
+                    'SUGARCRAFT_LAYOUT_SOLVER=cassowary selects the CassowarySolver two-phase simplex; '
+                    . 'GreedySolver is the canonical default and the two solvers differ on recorded '
+                    . 'edge policies. Unset the variable or use "greedy". This notice fires once per process.',
                     E_USER_DEPRECATED,
                 );
             }

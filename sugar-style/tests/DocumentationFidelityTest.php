@@ -364,7 +364,7 @@ final class DocumentationFidelityTest extends TestCase
         self::assertStringContainsString('**hex-only**', $readme);
     }
 
-    public function testCassowaryNoticesFireOncePerProcessAndOncePerSolve(): void
+    public function testCassowaryNoticeFiresOncePerProcessAndNeverPerSolve(): void
     {
         \SugarCraft\Style\Layout\SolverFactory::resetEnvironmentResolutionForTesting();
         putenv('SUGARCRAFT_LAYOUT_SOLVER=cassowary');
@@ -397,13 +397,20 @@ final class DocumentationFidelityTest extends TestCase
             'the factory announcement must be once-per-process',
         );
         self::assertSame(
-            2,
+            0,
             substr_count(implode("\n", $notices), 'CassowarySolver never converges'),
-            'the shim announces on EVERY solve — README trust section says so',
+            'the re-armed simplex (2026-12 ruling) raises no per-solve notice',
+        );
+        self::assertSame(
+            0,
+            substr_count(implode("\n", $notices), 'delegates every solve'),
+            'no notice may claim delegation any more',
         );
 
         $readme = self::flattened(dirname(__DIR__) . '/README.md');
-        self::assertStringContainsString('on **every** `solve()` it takes', $readme);
+        self::assertStringNotContainsString('on **every** `solve()` it takes', $readme);
+        self::assertStringNotContainsString('delegates to', $readme);
+        self::assertStringContainsString('two-phase simplex', $readme);
     }
 
     public function testClicolorIsConsultedAndTheRosterSaysHowItRanks(): void
