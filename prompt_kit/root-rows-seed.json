@@ -965,7 +965,7 @@
         "sugar-codec": {
             "readme": {
                 "needles": [
-                    "YAML codec for SugarCraft — the flat `key: value` dialect from candy-kv and the block-list config subset from candy-ssh-launcher, extracted into one tested home (the callers re-point in P4-8/P4-11). Original work; no upstream port."
+                    "YAML codec for SugarCraft — the flat `key: value` dialect from candy-kv and the block-list config subset from candy-ssh-launcher, extracted into one tested home; both callers were re-pointed here in December 2026 (`263566516a` candy-kv, `6657cdaa69` candy-ssh-launcher) and their original engines now delegate. Original work; no upstream port."
                 ],
                 "dead": []
             },
@@ -979,7 +979,7 @@
         "sugar-clipboard": {
             "readme": {
                 "needles": [
-                    "Clipboard access for SugarCraft — skeleton: namespace and wiring only"
+                    "Clipboard access for SugarCraft — the eleven clipboard classes (Chain, Selection, Paste, Osc52, Terminator, …) are shipped and tested (`c7d31b084f`, 2026-12-10); candy-code builds its ladder through `Chain::plan()` (candy-git-server's own OSC 52 handler stays a separate copy for now). Original work; no upstream port."
                 ],
                 "dead": []
             },
@@ -993,7 +993,7 @@
         "sugar-ws-rpc": {
             "readme": {
                 "needles": [
-                    "WebSocket RPC transport for SugarCraft — skeleton: namespace and wiring only"
+                    "WebSocket RPC transport for SugarCraft — the protocol registry, frame machine, handshake, in-memory transport, client, and server probe are all shipped and tested (`ac66bc33c0`, 2026-12-09; the channel bundles' ServeBridge was deleted, not moved here). Original work; no upstream port."
                 ],
                 "dead": []
             },
