@@ -105,6 +105,13 @@ final class SelfUpdate
     /** Retry budget for the network legs; null (default) = one attempt, the shipped shape. */
     private ?RetryPolicy $retries = null;
 
+    /**
+     * Whole-feed replacement for a non-GitHub source (BO-27); null keeps the
+     * GitHub default chain. Deliberately a plain property: the immutable
+     * carriers of this lib stay with the fluent engine knobs.
+     */
+    private ?ReleaseProviderInterface $providerOverride = null;
+
     /** Finding 157: refuse a swap while a `.old` anchor is unclaimed; default OFF keeps the retire-anyway law. */
     private bool $oldAnchorRefusal = false;
 
@@ -142,6 +149,21 @@ final class SelfUpdate
     {
         $c = clone $this;
         $c->releasesUrl = $releasesUrl;
+
+        return $c;
+    }
+
+    /**
+     * Answer the update legs through a non-GitHub feed instead of the GitHub
+     * default chain (a {@see GitLabReleaseProvider} or a
+     * {@see StaticManifestReleaseProvider}). The override arrives fully
+     * built: the engine's pinned http client, retry budget, and translator
+     * do NOT ride it — construct the provider with its own seams.
+     */
+    public function withProvider(ReleaseProviderInterface $provider): self
+    {
+        $c = clone $this;
+        $c->providerOverride = $provider;
 
         return $c;
     }
@@ -345,7 +367,7 @@ final class SelfUpdate
         // not a JSON array contributes nothing, and the selection below
         // answers an empty accumulation the way the old shape answered a
         // non-array single body: no release found.
-        [$listRefusal, $releases] = $this->provider()->listReleases($this->releasesUrl);
+        [$listRefusal, $releases] = $this->activeProvider()->listReleases($this->releasesUrl);
         if ($listRefusal !== null) {
             $this->stderr($listRefusal);
 
@@ -521,6 +543,10 @@ final class SelfUpdate
      */
     private function fetchOk(ClientInterface $http, string $url, string $asset, ?string $sink = null): array
     {
+        if ($this->providerOverride !== null) {
+            return $this->providerOverride->fetchAsset($url, $asset, $sink);
+        }
+
         return $this->provider()->withHttp($http)->fetchAsset($url, $asset, $sink);
     }
 
@@ -680,6 +706,15 @@ final class SelfUpdate
     private function httpClient(): ClientInterface
     {
         return new Client(ReleaseProvider::clientOptions($this->source));
+    }
+
+    /**
+     * The feed the run talks to: the BO-27 override when one was injected,
+     * the GitHub default chain otherwise.
+     */
+    private function activeProvider(): ReleaseProviderInterface
+    {
+        return $this->providerOverride ?? $this->provider();
     }
 
     /**
