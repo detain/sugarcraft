@@ -4619,6 +4619,31 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withVerticalAlign(VAlign $align): self</code></td><td>Set the vertical alignment.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-dashboard-layout-panemanager"><code>PaneManager</code> <small>final class</small></h4>
+<p>Which panes are on screen, which one holds focus, and how much room each claims — one immutable value object.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td>Start from no panes at all.</td></tr>
+<tr><td><code>withPane(string $id, bool $hidden = false): self</code></td><td>Register a pane. The first visible pane to arrive takes focus when the ring is otherwise empty; registration order is preserved and drives the focus cycle. Re-registering a known id is a no-op.</td></tr>
+<tr><td><code>withPanes(array $ids): self</code></td><td></td></tr>
+<tr><td><code>withFocused(?string $id): self</code></td><td>Move focus to a known pane; hiding it first is refused because focus may never rest on an off-screen pane.</td></tr>
+<tr><td><code>focusNext(): self</code></td><td>Step forward over visible panes, wrapping around the ring. A lone visible pane keeps the focus; an empty ring is inert.</td></tr>
+<tr><td><code>focusPrevious(): self</code></td><td>Step backward over visible panes, wrapping around the ring.</td></tr>
+<tr><td><code>hide(string $id): self</code></td><td></td></tr>
+<tr><td><code>show(string $id): self</code></td><td></td></tr>
+<tr><td><code>toggle(string $id): self</code></td><td></td></tr>
+<tr><td><code>withHidden(array $ids): self</code></td><td>Replace the hidden set wholesale; every id must be a registered pane.</td></tr>
+<tr><td><code>focused(): ?string</code></td><td></td></tr>
+<tr><td><code>isFocused(string $id): bool</code></td><td></td></tr>
+<tr><td><code>panes(): array</code></td><td></td></tr>
+<tr><td><code>visiblePanes(): array</code></td><td></td></tr>
+<tr><td><code>hidden(): array</code></td><td></td></tr>
+<tr><td><code>isHidden(string $id): bool</code></td><td></td></tr>
+<tr><td><code>withSizeRatio(string $id, float $ratio): self</code></td><td>Set a pane&#039;s size preference. Ratios must be positive; the object keeps them verbatim rather than silently coercing a nonsense split.</td></tr>
+<tr><td><code>sizeRatio(string $id): float</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-dashboard-layout-panel"><code>Panel</code> <small>final class</small></h4>
 <p>A panel component with header and footer sections.</p>
 <table class="api-table">
