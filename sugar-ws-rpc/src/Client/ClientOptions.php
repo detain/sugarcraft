@@ -77,7 +77,7 @@ final class ClientOptions
     }
 
     /**
-     * Opt-in ceiling for server reply time. Fleet law E646: no blanket
+     * Opt-in ceiling for server reply time. Fleet timeout law: no blanket
      * wall-clock timeout is ever imposed by default — pass a number only
      * when the operation is machine-paced and a slow reply is a failure.
      */
