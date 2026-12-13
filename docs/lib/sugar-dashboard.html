@@ -1973,6 +1973,20 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withPadding(int $padding): self</code></td><td>Set the padding.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-dashboard-components-media-animationpresenter"><code>AnimationPresenter</code> <small>final class</small></h4>
+<p>Time-addressable playback for an animated GIF payload.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static fromBytes(string $gifBytes, int $cellsW, int $cellsH): self</code></td><td>Decode once, keeping each frame&#039;s full-resolution RGBA capture.</td></tr>
+<tr><td><code>frames(): array</code></td><td></td></tr>
+<tr><td><code>frameCount(): int</code></td><td></td></tr>
+<tr><td><code>loopPlays(): ?int</code></td><td>Total playthroughs, null meaning &quot;loop forever&quot;.</td></tr>
+<tr><td><code>cycleSeconds(): float</code></td><td></td></tr>
+<tr><td><code>frameAt(float $elapsedSeconds): ?Frame</code></td><td>The frame on screen at the given playback position.</td></tr>
+<tr><td><code>renderAt(float $elapsedSeconds, GraphicsPresenter $graphics, int $imageId = 1, int $cellsX = 0, int $cellsY = 0, int $cellsW = 0, int $cellsH = 0): string</code></td><td>Transmit one playback position through the graphics ladder.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-dashboard-components-media-audio"><code>Audio</code> <small>final class</small></h4>
 <p>An audio player component with waveform visualization.</p>
 <table class="api-table">
@@ -2109,6 +2123,19 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions.</td></tr>
 <tr><td><code>withTextColor(?Color $color): self</code></td><td>Set the text color.</td></tr>
 <tr><td><code>withFont(string $font): self</code></td><td>Set the font style.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-components-media-graphicspresenter"><code>GraphicsPresenter</code> <small>final class</small></h4>
+<p>Terminal graphics protocol envelope for real image payloads.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly string $protocol = self::NONE)</code></td><td></td></tr>
+<tr><td><code>protocol(): string</code></td><td></td></tr>
+<tr><td><code>withProtocol(string $protocol): self</code></td><td></td></tr>
+<tr><td><code>static sniffMime(string $bytes): ?string</code></td><td>Recognise the four payload formats the protocols carry, by magic bytes.</td></tr>
+<tr><td><code>render(string $bytes, int $imageId = 1, int $cellsX = 0, int $cellsY = 0, int $cellsW = 0, int $cellsH = 0): string</code></td><td>Wrap one payload in the active protocol&#039;s envelope.</td></tr>
+<tr><td><code>renderPlacements(array $placements, callable $readFile): string</code></td><td>Present a module&#039;s placements in order, reading each payload through the given callable. Ids are positional (first placement is 1) so a repaint can address the same slots without carrying state.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-components-media-icon"><code>Icon</code> <small>final class</small></h4>
