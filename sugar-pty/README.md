@@ -147,7 +147,9 @@ exceptions at the package root.
 | `$master->fd(): int` | The raw OS descriptor, for direct `ioctl`/FFI use. Throws `PtyException` once the master is closed — probe with `isClosed()` first when a soft answer beats an exception. |
 | `$master->isClosed(): bool` | Soft close state; never throws. |
 | `$system->capabilities(): array` | Per-backend boolean key sets — POSIX answers `pty` / `termios` / `signal`; ConPTY answers `conpty` / `controllingTerminal` / `signals` / `fd`. There is deliberately NO shared key alphabet across backends: probe the keys you need with `?? false`. |
-| `SignalForwarder::pcntlReady(): bool` | False without ext-pcntl; `attachSigwinch()` / `attachSigwinchToFd()` / `attachSigchld()` then decline (return false) instead of failing, so check this before wiring signals. |
+| `SignalForwarder::pcntlReady(): bool` | False without ext-pcntl; `attachSigwinch()` / `attachSigwinchToFd()` / `attachSigchld()` / `forwardSignalsTo()` then decline (return false) instead of failing, so check this before wiring signals. |
+| `SignalForwarder::forwardableSignals(): array` | The terminal roster INT / TERM / HUP / TSTP / QUIT as signo ints, computed from `defined()` — Windows PHP lacks several of them and the list simply comes back shorter (or empty). |
+| `SignalForwarder::forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool` | Arms the roster (or a roster subset) so the host's terminal signals reach a `$deliver($signo)` callback — the `signal.Notify` leg xpty's Go forwarder does. Out-of-roster signs refuse the whole call with zero installs; a refused install rolls back what this call armed. |
 | `$master->stream(): resource` | Cached `php://fd/` wrapper around the master fd for direct PHP-stream use. |
 | `$master->close(): void` | Idempotent. `fclose`s the `stream()` wrapper if one was materialised, then always `close(2)`s the original master fd via FFI. Throws `PtyException` if that `close(2)` fails (on either path) or if the `fclose` failed — in the latter case only after the master fd itself was released. |
 | `$child->pid(): int` | OS process id. Contract-typed children (`Contract\Child`) declare the *method* only. The `public readonly int $pid` *property* exists on the concrete `PosixChild`/`PosixProcess` classes, but do not rely on it behind a contract type — calling `$child->pid` on a `Contract\Child` fatals. `ConPtyChild` keeps its pid private and answers `->pid` through a `__get` bridge, so accessor and property spelling agree on every concretive. |
@@ -405,6 +407,42 @@ this lib deliberately do **not** use it — they poll `exited()` —
 because signal dispositions are process-global and `ext-pcntl` is
 optional. Use it when you own the process's signal handling and want
 exit notifications without a poll timer.
+
+### `SignalForwarder::forwardSignalsTo` — host-to-child terminal signals (opt-in)
+
+`forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool`
+arms the terminal roster — `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGTSTP`,
+`SIGQUIT`, exactly the set xpty's Go forwarder hands to
+`signal.Notify()` — so each arriving signo reaches your
+`$deliver($signo)` callback (returns `false` without `ext-pcntl`; the
+handler never propagates throws). The roster is computed by
+`SignalForwarder::forwardableSignals()` from `defined()`, because
+Windows PHP lacks several of these and the list simply comes back
+shorter. `$signals` narrows the arm to a subset; any out-of-roster
+signo refuses the **whole** call with zero installs (SIGWINCH and
+SIGCHLD belong to `attachSigwinch` / `attachSigchld`, and a
+half-forwarded set would lie about the rest), and a refused install
+midway rolls back everything this call armed — rollback or none.
+The intended `$deliver` body is `$child->kill($signo)`:
+`Contract\Child::kill` accepts any signo, and its post-reap guard makes
+a late forward a no-op on an already-reaped child. Two honest caveats:
+the kernel already sends `SIGHUP` to the child's session when the
+master closes, so forwarding the *host's* `SIGHUP` is a caller
+judgement, and stopping children with `SIGTSTP` under a running pump is
+visible to your consumer — both are why the subset parameter exists.
+As with every attach here, re-attaching replaces this class's own
+handler and `reset()` restores `SIG_DFL`.
+
+```php
+use SugarCraft\Pty\SignalForwarder;
+
+$ok = SignalForwarder::forwardSignalsTo(
+    static function (int $signo) use ($child): void {
+        $child->kill($signo);  // late forwards are no-ops once reaped
+    },
+    async: false,
+);
+```
 
 ### `TerminationPolicy` — bounded teardown of a child
 

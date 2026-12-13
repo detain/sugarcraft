@@ -218,6 +218,103 @@ final class SignalForwarder
     }
 
     /**
+     * The terminal roster a host typically forwards to its child: INT,
+     * TERM, HUP, TSTP, QUIT — mirroring xpty's
+     * `signal.Notify(SIGINT, SIGTERM, SIGHUP, SIGTSTP, SIGQUIT)`.
+     *
+     * Computed, never a class constant: Windows PHP does not define
+     * several of these, and a constant array referencing them would be
+     * a compile-time fatal there. Only the signals this host actually
+     * defines are listed — a narrow roster is still the honest answer.
+     *
+     * @return list<int>
+     */
+    public static function forwardableSignals(): array
+    {
+        $signals = [];
+        foreach (['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGTSTP', 'SIGQUIT'] as $name) {
+            if (\defined($name)) {
+                $signals[] = (int) \constant($name);
+            }
+        }
+
+        return $signals;
+    }
+
+    /**
+     * Forward host terminal signals into a child-facing callback —
+     * xpty's other half: after signal.Notify comes cmd.Process.Signal.
+     *
+     * $deliver receives the signo and should call $child->kill($signo):
+     * Contract\Child::kill takes any signo, and a child already reaped
+     * answers its post-reap guard, so a late forward is a no-op rather
+     * than a pid-reuse hazard. ROSTER-GATED: a request naming anything
+     * outside forwardableSignals() (SIGWINCH and SIGCHLD belong to the
+     * resize/reaper attaches above) refuses the WHOLE call with zero
+     * installs — half a forwarding set is worse than none, because the
+     * caller would believe every named signal rides. A refused install
+     * midway rolls back everything this call armed (rollback-or-none).
+     * The handler swallows $deliver throwables like every other attach
+     * here, and reset() detaches the roster exactly like the rest.
+     *
+     * The roster is opt-in per subset: SIGHUP deserves a thought before
+     * forwarding (the kernel already sends it to the foreground on
+     * master hangup, and forwarding a host HUP can reach children in
+     * other sessions), and TSTP stops children while the pump keeps
+     * running — both are caller-visible decisions, which is why this
+     * method takes a list instead of fixing one.
+     *
+     * @param callable(int): void $deliver
+     * @param list<int>|null $signals roster subset; null = full roster
+     * @return bool false means NOT attached: no pcntl, an empty roster
+     *              on this host, an out-of-roster signal refused, or a
+     *              refused install rolled back.
+     */
+    public static function forwardSignalsTo(callable $deliver, ?array $signals = null, bool $async = true): bool
+    {
+        if (!self::pcntlReady()) {
+            return false;
+        }
+
+        $roster = self::forwardableSignals();
+        $signals ??= $roster;
+        if ($signals === []) {
+            return false; // Host defines none of the roster.
+        }
+
+        foreach ($signals as $signo) {
+            if (!\in_array($signo, $roster, true)) {
+                return false; // Refuse the whole call, zero installs.
+            }
+        }
+
+        $handler = static function (int $signo) use ($deliver): void {
+            try {
+                $deliver($signo);
+            } catch (\Throwable) {
+                // Signal handlers must not throw — best-effort only.
+            }
+        };
+
+        $installed = [];
+        foreach ($signals as $signo) {
+            if (!@\pcntl_signal($signo, $handler)) {
+                foreach ($installed as $done) {
+                    self::reset($done);
+                }
+
+                return false;
+            }
+            $installed[] = $signo;
+            self::$attached[$signo] = true;
+        }
+
+        self::ensureAsync($async);
+
+        return true;
+    }
+
+    /**
      * Pump pending signals through to their handlers when async mode
      * is off. No-op if pcntl is missing.
      */
