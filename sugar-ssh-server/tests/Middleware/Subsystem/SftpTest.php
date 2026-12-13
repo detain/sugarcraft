@@ -404,15 +404,51 @@ final class SftpTest extends TestCase
 
     public function testRealpathResolvesMissingTailsAgainstTheExistingPrefix(): void
     {
+        // The handler canonicalizes with the host, exactly as the
+        // reference server does: on macOS realpath('/tmp') folds the
+        // /private/tmp symlink, while Linux answers '/tmp' byte-identical.
+        // Derive the seed from the host rather than assuming an unfolded
+        // '/tmp', and pin the WHOLE name (the previous four-byte slice
+        // would also have silently truncated a '/private/' reply).
+        $tmp = \realpath('/tmp') ?: '/tmp';
         $replies = $this->drive([
-            $this->req(Sftp::REALPATH, 1, $this->str('/tmp')),
-            $this->req(Sftp::REALPATH, 2, $this->str('/tmp/bol6b-nope/deeper/../file')),
+            $this->req(Sftp::REALPATH, 1, $this->str($tmp)),
+            $this->req(Sftp::REALPATH, 2, $this->str($tmp . '/bol6b-nope/deeper/../file')),
         ]);
         $this->assertSame(Sftp::NAME, $replies[0]['type']);
-        $this->assertSame('/tmp', substr($replies[0]['body'], 8, 4));
+        $len0 = unpack('N', substr($replies[0]['body'], 4, 4))[1];
+        $this->assertSame($tmp, substr($replies[0]['body'], 8, $len0));
         $this->assertSame(Sftp::NAME, $replies[1]['type']);
         $len = unpack('N', substr($replies[1]['body'], 4, 4))[1];
-        $this->assertSame('/tmp/bol6b-nope/file', substr($replies[1]['body'], 8, $len));
+        $this->assertSame($tmp . '/bol6b-nope/file', substr($replies[1]['body'], 8, $len));
+    }
+
+    public function testMissingTailRejoinsTheCanonicalPrefixSegmentBySegment(): void
+    {
+        // Host-portable stand-in for the macOS /tmp -> /private/tmp fold:
+        // a symlinked seed INSIDE the temp dir canonicalizes to a
+        // different string on every platform, so the expectation is
+        // computed from realpath(), never hardcoded.
+        $seed = $this->dir . '/canon-seed';
+        $tail = '/missing-segment/deeper/../file';
+        $this->assertTrue(mkdir($seed . '/inside', 0o700, true));
+
+        $replies = $this->drive([
+            $this->req(Sftp::REALPATH, 1, $this->str($seed . $tail)),
+        ]);
+        $this->assertSame(Sftp::NAME, $replies[0]['type']);
+        $len = unpack('N', substr($replies[0]['body'], 4, 4))[1];
+        $this->assertSame(\realpath($seed) . '/missing-segment/file', substr($replies[0]['body'], 8, $len));
+
+        // And the symlinked seed itself canonicalizes to its target.
+        $link = $this->dir . '/link-seed';
+        $this->assertTrue(symlink($seed . '/inside', $link));
+        $replies = $this->drive([
+            $this->req(Sftp::REALPATH, 2, $this->str($link . '/gone')),
+        ]);
+        $this->assertSame(Sftp::NAME, $replies[0]['type']);
+        $len = unpack('N', substr($replies[0]['body'], 4, 4))[1];
+        $this->assertSame(\realpath($link) . '/gone', substr($replies[0]['body'], 8, $len));
     }
 
     // ---- links / rename --------------------------------------------------------------------
