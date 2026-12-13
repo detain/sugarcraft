@@ -395,7 +395,7 @@ final class Form implements Model
     public function update(Msg $msg): array
     {
         if ($this->submitted || $this->aborted) {
-            //-F2/6.8: every late-settling async suggestion (and any
+            // F2/6.8: every late-settling async suggestion (and any
             // other message) is discarded at this door — the pending-async
             // surface of all fields turns inert once the form resolves, so
             // no explicit cancel-on-submit bookkeeping is required. The
@@ -786,7 +786,7 @@ final class Form implements Model
             : (self::coerceString($field->value()) ?? '');
         $err   = $field->error();
         $line  = $title === '' ? $value : ($title . ': ' . $value);
-        //(M8): titles/errors/values all reach a terminal surface.
+        // (M8): titles/errors/values all reach a terminal surface.
         $line = RenderSafe::clean($line);
         return ($this->showErrors && $err !== null) ? $line . "\n! " . RenderSafe::clean($err) : $line;
     }
@@ -874,7 +874,7 @@ final class Form implements Model
         foreach ($this->errors() as $key => $error) {
             $field = $this->findFieldByKey($key);
             $title = $field !== null ? $field->getTitle() : $key;
-            //(M8): validator error strings are built from untrusted
+            // (M8): validator error strings are built from untrusted
             // input — clean before styling so the theme's own SGR is the
             // only escape sequence that reaches the terminal.
             // The per-field bullet rides the split
@@ -912,7 +912,7 @@ final class Form implements Model
         if ($this->valuesMemo !== null) {
             return $this->valuesMemo;
         }
-        //-F2/2.9 (): the walk shape is shared with
+        // F2/2.9: the walk shape is shared with
         // collectValues() (navigation's hide-predicate input) via valueWalk().
         return $this->valuesMemo = $this->valueWalk(stopBeforeGroup: null);
     }
@@ -953,7 +953,7 @@ final class Form implements Model
     }
 
     /**
-     * Restore values from a persisted snapshot (5.9, ; hook is
+     * Restore values from a persisted snapshot (5.9 era).
      * The symmetric counterpart of
      * {@see values()}: `hydrate($form->values())` round-trips every field.
      * Dispatch is on the {@see Hydratable} capability interface (the
@@ -1221,7 +1221,7 @@ final class Form implements Model
     public function getFocusedField(): ?Field { return $this->focusedField(); }
 
     /**
-     * Move focus to the field with the given key ().
+     * Move focus to the field with the given key.
      *
      * Fluent builder mirroring {@see nextGroup()}: performs the full
      * blur-old / focus-new dance — including the cross-group jump when the
@@ -1244,7 +1244,7 @@ final class Form implements Model
     }
 
     /**
-     * Programmatic focus with the TEA-shaped return ().
+     * Programmatic focus with the TEA-shaped return.
      * Same rules as {@see withFocus()}; additionally surfaces the focused
      * field's focus Cmd (blink / preload) so the runtime can schedule it.
      *
@@ -1353,7 +1353,7 @@ final class Form implements Model
      * Returns `array<fieldKey, errorMessage>` for fields that fail.
      * Mirrors charmbracelet/huh.`ValidateAll()`.
      *
-     * -F2/2.1 (): single progressive pass. The old shape
+     * F2/2.1: single progressive pass. The old shape
      * walked every group twice — once to build the FULL accumulated value
      * map, once to revalidate while testing group visibility against it —
      * i.e. O(2n) plus a convention mismatch: visibility was decided from

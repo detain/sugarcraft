@@ -72,7 +72,7 @@ final class VimKeyHandler
      */
     public static function handle(string $key, VimState $state, int $features = self::FEAT_ALL, bool $ctrl = false): ?VimAction
     {
-        //(m18): 'A' (append at EOL) and 'I' (insert at BOL) have their
+        // (m18): 'A' (append at EOL) and 'I' (insert at BOL) have their
         // own Normal-mode arms — the distinct behaviour rides the original
         // rune into the consuming model — so they must keep their case on
         // dispatch; blanket lowercasing made both arms unreachable. Every

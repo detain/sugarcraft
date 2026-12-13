@@ -8,7 +8,7 @@ use SugarCraft\Core\Msg;
 
 /**
  * Settlement envelope of a form-level async validation round
- *{@see Form::update()} dispatched the batch on the
+ * — {@see Form::update()} dispatched the batch on the
  * Enter/submit path, and this message carries the verdicts back when every
  * per-field {@see AsyncValidatable::validateAsync()} promise has settled.
  *

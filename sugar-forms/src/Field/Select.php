@@ -58,7 +58,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     /** @var int Debounce delay in ms for async suggestions */
     private int $asyncSuggestionsDebounceMs = 150;
 
-    /** @var int Monotonic count of scheduled async fetches along this snapshot chain. Advanced only on the rebuilt instance by withPendingAsyncCancellation(), never in place on the snapshot update() ran on. Read since (Input.php carries the identical note): every flight stamps its generation onto the settling FormSuggestionsReadyMsg and the ready handler drops arrivals whose seq no longer matches. */
+    /** @var int Monotonic count of scheduled async fetches along this snapshot chain. Advanced only on the rebuilt instance by withPendingAsyncCancellation(), never in place on the snapshot update() ran on. Read as follows (Input.php carries the identical note): every flight stamps its generation onto the settling FormSuggestionsReadyMsg and the ready handler drops arrivals whose seq no longer matches. */
     private int $pendingAsyncSeq = 0;
 
     /** @var CancellationSource|null Cancellation source for the pending async operation */
@@ -67,11 +67,11 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     /** @var string Current filter text at the time async was scheduled */
     private string $pendingAsyncFilterText = '';
 
-    /** @var float|null-F2/6.5 wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
+    /** @var float|null (F2/6.5 era) wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
     private ?float $asyncSuggestionsFetchTimeoutSeconds = null;
 
     /**
-     * -F2/2.2 (): the fuzzy filter path used to scatter
+     * F2/2.2: the fuzzy filter path used to scatter
      * `new SmithWatermanMatcher()` across every apply site; the widget now
      * instantiates it at exactly ONE site — this constructor. Select is
      * immutable, so every mutate() rebuilds a sibling and the ctor seeds a
@@ -174,12 +174,12 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * @param callable(string):PromiseInterface<list<string>> $fetcher Receives filter text, returns promise of suggestions
      * @param int $debounceMs Milliseconds to wait after last keystroke before fetching (default 150)
      * @param WorkerPool|null $workerPool RESERVED — accepted, never consulted; see WORKER POOL STATUS above
-     *@param float|null $fetchTimeoutSeconds-F2/6.5: when set, each in-flight
+     * @param float|null $fetchTimeoutSeconds (F2/6.5): when set, each in-flight
      * fetch is raced against this wall-clock ceiling (seconds) via
      * {@see AsyncOps::withTimeout()}; a breach rejects with
      * {@see TimeoutException}. Default null awaits with NO added timeout —
      * Byte-identical to behaviour.
-     * ASYNC DESIGN: see Input::withAsyncSuggestions() for the-F2
+     * ASYNC DESIGN: see Input::withAsyncSuggestions() for the
      * notes (single-resolve fetch, quiet supersession via null-resolution
      * 6.6, opt-in $fetchTimeoutSeconds 6.5, acceptable debounce timers 6.4).
      */
@@ -199,7 +199,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
             pendingAsyncSeq:           $this->pendingAsyncSeq,
             pendingAsyncCancellation:  $this->pendingAsyncCancellation,
             pendingAsyncFilterText:    $this->pendingAsyncFilterText,
-            //-sibling: enumClass is ctor state these two rebuild sites used
+            // sibling: enumClass is ctor state these two rebuild sites used
             // to drop back to null; thread it (measured: Select::async() on an
             // enum Select silently erased the enum cast before this fix).
             enumClass:                 $this->enumClass,
@@ -221,7 +221,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
 
     /**
      * Opt the dropdown into a strict LINES page budget instead of the
-     * Item-count `height` (, — with descriptions on,
+     * Item-count `height`: with descriptions on,
      * item-count height can paint up to twice the lines it nominally
      * budgets). 0 restores item-count windowing.
      */
@@ -310,7 +310,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
             pendingAsyncSeq:           $this->pendingAsyncSeq + 1,
             pendingAsyncCancellation:  $cancellationSource,
             pendingAsyncFilterText:    $this->pendingAsyncFilterText,
-            enumClass: $this->enumClass, //-sibling carry (see withAsyncSuggestions)
+            enumClass: $this->enumClass, // sibling carry (see withAsyncSuggestions)
             asyncSuggestionsFetchTimeoutSeconds: $this->asyncSuggestionsFetchTimeoutSeconds,
         ));
     }
@@ -457,7 +457,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
             $deferred = new Deferred();
             $token = $cancellationSource->token();
 
-            //-F2/6.6 (): cancellation resolves with NULL (the
+            // F2/6.6: cancellation resolves with NULL (the
             // consumer program discards null resolutions) instead of rejecting
             // see the identical fix in Input::scheduleAsyncSuggestions().
             $token->onCancel(static function () use ($deferred): void {
@@ -545,7 +545,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      */
     public function consumes(Msg $msg): bool
     {
-        //(a) family: the async-resolution envelope is
+        // (a) family: the async-resolution envelope is
         // special-handled by update(), so the claim must be honest here.
         if ($msg instanceof FormSuggestionsReadyMsg) {
             return $msg->fieldKey === $this->key;

@@ -8,7 +8,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 
 /**
- * Per-widget key-override maps ().
+ * Per-widget key-override maps.
  *
  * Lets a host rebind a keystroke that the input domain already knows how to
  * handle to ANY other action of the same widget's registry — e.g.

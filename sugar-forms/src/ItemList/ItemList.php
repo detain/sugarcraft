@@ -123,7 +123,7 @@ final class ItemList implements Model
     public function update(Msg $msg): array
     {
         if ($msg instanceof MouseMsg) {
-            //5.14 (): mouse arrives BEFORE the keyboard guard so
+            // 5.14: mouse arrives BEFORE the keyboard guard so
             // the KeyMsg arms below stay byte-identical; unfocused stays deaf.
             return $this->loadMoreEdge($this->focused && !$this->filtering ? $this->handleMouse($msg) : $this);
         }
@@ -544,8 +544,8 @@ final class ItemList implements Model
     }
 
     /**
-     * Opt into a strict LINES budget for the page (,
-     * ): `height` counts ITEMS, so with showDescription on
+     * Opt into a strict LINES budget for the page
+     * : `height` counts ITEMS, so with showDescription on
      * a height-8 list paints up to 16 lines. `withVisibleLines(8)` renders
      * exactly 4 described items (or 8 plain ones) — the number the layout
      * budget actually occupies. 0 (default) keeps the historical

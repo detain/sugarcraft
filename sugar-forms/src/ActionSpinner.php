@@ -70,7 +70,7 @@ final class ActionSpinner
     use Mutable;
 
     /**
-     * Wall-clock ceiling on a FORKED action's lifetime ().
+     * Wall-clock ceiling on a FORKED action's lifetime.
      *
      * The spin loop's only exit was "the child reaped" — a wedged worker
      * (pipe nobody drains, lock held by a dead peer) spun forever. This is

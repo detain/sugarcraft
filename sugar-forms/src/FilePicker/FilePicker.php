@@ -311,7 +311,7 @@ final class FilePicker implements Model
 
     public function refresh(): self
     {
-        //-F2/2.7 (): a failed scandir used to surface as a bare
+        // F2/2.7: a failed scandir used to surface as a bare
         // "(empty)" listing, indistinguishable from a genuinely empty
         // directory. The read error now rides the existing (until-now
         // never-written) error slot, which view() already renders as an
@@ -435,7 +435,7 @@ final class FilePicker implements Model
 
     /**
      * @return array{0: list<Entry>, 1: ?string, 2: int} entries plus a
-     * Surfaced read error (-F2/2.7: null on success,
+     * Surfaced read error (F2/2.7: null on success,
      * human-readable on failure) plus the count of candidates past
      * the entry cap
      */

@@ -15,7 +15,7 @@ use SugarCraft\Forms\TextArea\TextAreaEditedMsg;
  * field still takes part in the form (focus, Tab navigation, render, value
  * reporting) but refuses the keys that would change its value, mirroring the
  * keepFilter precedent in {@see \SugarCraft\Forms\ItemList\ItemList} — the
- * Control keeps walking, only the mutation door closes (5.10, ;
+ * Control keeps walking, only the mutation door closes (5.10 era):
  * upstream bubbles/huh has no readonly mode, so this is a SugarCraft-native
  * extension).
  *

@@ -14,7 +14,7 @@ use React\Promise\PromiseInterface;
  * extension for validators that must ask something slow — a uniqueness
  * check against a database, a remote username lookup. The promise shape
  * mirrors the async-suggestions machinery already shipped on Input/Select
- * (F2 ): a deferred resolved by the caller's own I/O, never
+ * (F2): a deferred resolved by the caller's own I/O, never
  * A field-owned timer (library adds no blanket timeouts — a
  * hanging validator hangs its promise, and only its promise).
  *

@@ -33,7 +33,7 @@ final class Viewport implements Model
     use \SugarCraft\Core\SubscriptionCapable;
 
     /**
-     * -F2/2.6 (): per-snapshot memo for maxXOffset()'s O(lines)
+     * F2/2.6: per-snapshot memo for maxXOffset()'s O(lines)
      * Width scan (clamp() runs on every scroll/resize msg, scrollbar paint
      * reads it too). Only the X leg needed caching — totalLineCount() is
      * count($lines) so maxOffset() was already O(1); the plan's "both

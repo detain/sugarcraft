@@ -37,7 +37,7 @@ use SugarCraft\Core\Util\Width;
  * what to do with `Enter` when no insertion is desired (this component
  * always inserts a newline on Enter).
  *
- * Clipboard (): {@see withSelect()} anchors one corner
+ * Clipboard: {@see withSelect()} anchors one corner
  * of a selection at the current cursor; the other corner tracks the caret.
  * `Ctrl+C` copies the selection to the terminal clipboard through the Cmd
  * channel (`Cmd::setClipboard` → OSC 52; never a direct write — TEA law),
@@ -72,7 +72,7 @@ final class TextArea implements Model
     use HasKeyOverrides;
 
     /**
-     * -F2/2.4 (): per-snapshot memo for totalLength()'s O(lines)
+     * F2/2.4: per-snapshot memo for totalLength()'s O(lines)
      * mb_strlen scan (charLimit guard + stats hit it every keystroke). The
      * widget is immutable — every mutate() rebuilds a fresh instance so the
      * memo is structurally snapshot-scoped, same convention as
@@ -118,7 +118,7 @@ final class TextArea implements Model
          */
         public readonly string $editorExtension = '.txt',
         /**
-         * Selection anchor cell (). The ACTIVE end of the
+         * Selection anchor cell. The ACTIVE end of the
          * selection is always the current cursor (`row`,`col`); the anchor is
          * the fixed end set via {@see withSelect()}. `null` anchor = no
          * selection. Both ints move together — the paired `anchorSet`
@@ -197,7 +197,7 @@ final class TextArea implements Model
             return [$this->setValue($msg->value), null];
         }
         if ($msg instanceof PasteMsg) {
-            //5.13: bracketed paste replaces the selection (when any) and
+            // 5.13: bracketed paste replaces the selection (when any) and
             // inserts at the caret — the same insertString seam the host app
             // Routes its own paste through (candy-code law: verbatim
             // payload, cursor lands at the end of the inserted text).
@@ -210,7 +210,7 @@ final class TextArea implements Model
             return [$this, null];
         }
 
-        //5.4 — host bindings win over the built-in arms below.
+        // 5.4 — host bindings win over the built-in arms below.
         $override = $this->keyOverrideAction($msg);
         if ($override !== null) {
             return $this->applyKeyOverride($override);
@@ -655,7 +655,7 @@ final class TextArea implements Model
         // path. `-1` marks the unfocused render so no piece is treated as the
         // caret row and no span is queried.
         $relRow = $this->focused ? $this->row - $start : -1;
-        //(M8): buffer rows can carry pasted control bytes; the render
+        // (M8): buffer rows can carry pasted control bytes; the render
         // output is sanitised at this single display choke. Our own styling
         // is true SGR and survives; the buffer keeps its bytes verbatim.
         return RenderSafe::clean(implode("\n", $this->renderRows($rows, $start, $relRow)));

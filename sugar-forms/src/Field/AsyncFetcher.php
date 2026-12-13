@@ -65,7 +65,7 @@ final class AsyncFetcher
                 ]));
             }
 
-            //-F2/6.5: opt-in wall-clock ceiling per fetch. Null
+            // F2/6.5: opt-in wall-clock ceiling per fetch. Null
             // (default) skips the wrapper entirely — byte-identical await
             // of the raw fetcher promise.
             if ($timeoutSeconds !== null) {

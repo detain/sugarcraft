@@ -12,7 +12,7 @@ namespace SugarCraft\Forms;
  * {@see Form::result()} folds out of the three reads the model already
  * exposes: {@see Form::values()}, {@see Form::isSubmitted()} and
  * {@see Form::isAborted()}. It mirrors the {@see SpinnerResult} precedent
- *a final value object built through a single
+ * — a final value object built through a single
  * {@see self::new()} factory with public readonly promoted properties as
  * the read surface — no get* accessors.
  *

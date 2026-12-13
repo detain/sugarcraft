@@ -23,7 +23,7 @@ use SugarCraft\Core\Msg\KeyMsg;
  * Shift+Tab on the wire as CSI `Z` (`\x1b[Z`), which
  * {@see \SugarCraft\Core\InputReader} decodes to a `Tab`-typed key with
  * `shift: true` — a map that wants to bind Shift+Tab must match that
- * Shape (, : the leg was absent, so the documented
+ * shape (the leg was absent, so the documented
  * `prev` binding never fired).
  *
  * The `next` binding is consulted before `submit` — a key that's

@@ -24,7 +24,7 @@ use SugarCraft\Style\Style;
  * focused-Select caret glyph, error styles the field-inline `! error`
  * row, errorSummaryItem styles each bullet inside the error summary
  * (the split researched from huh's own slot pair). submitted / aborted
- * Style the two terminal `[submitted]` / `[aborted]` lines (, slots
+ * style the two terminal `[submitted]` / `[aborted]` lines (slots
  * 13-14 — plain in every preset, so the chrome lands un-themed bytes by
  * default). A standalone field
  * rendered without a theme keeps its plain legacy bytes; the theme

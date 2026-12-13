@@ -93,7 +93,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      */
     private $workerPool = null;
 
-    /** @var float|null-F2/6.5 wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
+    /** @var float|null (F2/6.5 era) wall-clock ceiling in seconds per debounced async fetch; null = no added timeout */
     private ?float $asyncSuggestionsFetchTimeoutSeconds = null;
 
     private function __construct(
@@ -373,7 +373,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * passing a pool has NO effect, and fetchers that block will block the
      * loop.
      *
-     * ASYNC DESIGN (F2/6.1-6.2-6.4 ): the fetcher promise is
+     * ASYNC DESIGN (F2/6.1-6.2-6.4): the fetcher promise is
      * single-resolve by contract — suggestions arrive whole via
      * FormSuggestionsReadyMsg and only the newest keystroke's settlement is
      * honoured (superseded fetches settle quietly with null, 6.6). Streaming
@@ -398,7 +398,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * @param callable(string):PromiseInterface<list<string>> $fetcher Receives current input value, returns promise of suggestions
      * @param int $debounceMs Milliseconds to wait after last keystroke before fetching (default 150)
      * @param WorkerPool|null $workerPool RESERVED — stored, never consulted; see WORKER POOL STATUS above
-     *@param float|null $fetchTimeoutSeconds-F2/6.5: when set, each in-flight
+     * @param float|null $fetchTimeoutSeconds (F2/6.5): when set, each in-flight
      * fetch is raced against this wall-clock ceiling (seconds) via
      * {@see AsyncOps::withTimeout()}; a breach rejects with
      * {@see TimeoutException} (surfaced as the fetcher failing). Default null
@@ -446,7 +446,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * Multiple calls chain validators together — each runs in sequence
      * and the first error message is returned.
      *
-     * -F2/2.3 (): the chain is an append to the indexed list
+     * F2/2.3: the chain is an append to the indexed list
      * that {@see self::validate()} already walks. It used to RE-WRAP the
      * whole accumulated chain into one fresh closure per attach, so the
      * Nth `withValidator()` built an N-deep nested wrapper (O(N²) closure
@@ -666,7 +666,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
             $deferred = new Deferred();
             $token = $cancellationSource->token();
 
-            //-F2/6.6 (): cancellation resolves the deferred with
+            // F2/6.6: cancellation resolves the deferred with
             // NULL instead of rejecting. The consumer program discards a null
             // resolution (sugar-core Program only dispatches non-null msgs),
             // while a rejection rides AsyncCmd's otherwise-arm as an

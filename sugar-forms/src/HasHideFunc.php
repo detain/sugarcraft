@@ -15,7 +15,7 @@ namespace SugarCraft\Forms;
  * forward via the immutable-with-pattern.
  *
  * Why `clone` + direct write here instead of threading through mutate()
- *the concrete Field classes' `mutate()` signatures know
+ * — the concrete Field classes' `mutate()` signatures know
  * only their own constructor state — trait slots deliberately stay outside
  * that contract so mixing a trait in costs zero edits. The write lands on
  * the fresh clone before it is returned, so no other reference can observe

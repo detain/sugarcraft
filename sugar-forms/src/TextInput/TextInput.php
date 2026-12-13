@@ -207,7 +207,7 @@ final class TextInput implements Model
             return [$this, null];
         }
 
-        //5.4 — host bindings win over vim mode and over every built-in
+        // 5.4 — host bindings win over vim mode and over every built-in
         // arm below (parse door guarantees the action is implementable).
         $override = $this->keyOverrideAction($msg);
         if ($override !== null) {
@@ -637,7 +637,7 @@ final class TextInput implements Model
         if ($v === $this->value) {
             return $this;
         }
-        //(d): mutate() already copies — the explicit
+        // mutate() already copies — the explicit
         // `clone $this` in front of it was a misleading-idiom artifact.
         return $this->mutate(value: $v, cursorPos: mb_strlen($v, 'UTF-8'));
     }
@@ -1373,7 +1373,7 @@ final class TextInput implements Model
      */
     public function displayedValue(): string
     {
-        //(M8): the projection is the display contract, so hostile
+        // (M8): the projection is the display contract, so hostile
         // control bytes (screen clears, OSC payloads) are stripped HERE —
         // every consumer (view(), Input::displayValue(), the accessible
         // line) inherits it. The buffer keeps its bytes verbatim; only

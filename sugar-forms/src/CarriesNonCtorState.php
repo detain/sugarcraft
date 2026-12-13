@@ -10,7 +10,7 @@ namespace SugarCraft\Forms;
  * constructor — the {@see HasHideFunc} / {@see HasDynamicLabels} closures —
  * onto the freshly constructed instance.
  *
- * Mirrors-F1 Confirm fix (): Confirm proved the recipe
+ * Mirrors the F1 Confirm fix: Confirm proved the recipe
  * (its private `carryNonCtorState()`), while every other trait-using Field
  * rebuilt through `new self(...)` with the three trait slots silently
  * re-initialised to null — so a dynamic title/hide closure vanished on the
