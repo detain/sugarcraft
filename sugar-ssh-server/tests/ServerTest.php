@@ -366,7 +366,7 @@ final class ServerTest extends TestCase
         };
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('KeepaliveArming');
+        $this->expectExceptionMessage(\SugarCraft\SshServer\Lang::t('server.keepalive_unsupported_transport'));
 
         Server::new()->withTransport($transport)->withKeepalive(15)->serve($this->fakeSession());
     }
