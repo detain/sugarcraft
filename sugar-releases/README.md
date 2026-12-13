@@ -46,8 +46,10 @@ Exit codes: `0` up to date / swapped / rolled back; `1` refusals and failures
   carrying BOTH the phar and `.sha256` sidecar assets (stable), or the rolling
   `<tagPrefix>dev` release judged by commit against a `dev-<sha>` stamp (dev).
   The release list is walked through `Link: rel="next"` up to five pages by
-  `ReleaseProvider`, which refuses any hop that leaves the first page's
-  scheme+host+port.
+  the active provider — GitHub's `ReleaseProvider` by default, or a
+  `GitLabReleaseProvider` / `StaticManifestReleaseProvider` injected with
+  `SelfUpdate::withProvider()` (BO-27) — which refuses any hop that leaves the
+  first page's scheme+host+port.
 - **Verify before rename.** Sidecar first (lowercase 64-hex, name must match),
   phar streamed to a temp file in the phar's own directory, its sha256 computed
   by `StreamedHash` (bounded memory — a 119 MB download never enters RAM) and
@@ -79,6 +81,7 @@ Exit codes: `0` up to date / swapped / rolled back; `1` refusals and failures
 | Seam | Purpose |
 |---|---|
 | `ReleaseSource` | repo, app name, tag prefix, phar asset, pinned key, Composer package, user agent |
+| `SelfUpdate::withProvider(ReleaseProviderInterface)` | whole-feed swap for non-GitHub sources: `GitLabReleaseProvider::new($source)->withApiBase()->withPrivateToken()` (Release API v4, link-collection artifacts) or `StaticManifestReleaseProvider::new($source, $manifestUrl)` (a JSON catalog on any static host); the override arrives fully built, its own seams |
 | `SelfUpdate::withTranslator(Closure)` | map the `selfupdate.*` keys of `lang/en.php` onto the host's catalog (`{app}`, `{package}` are filled) |
 | `SelfUpdate::withErrorStream()` | where report lines go (default STDERR) |
 | `SelfUpdate::withSwapLauncher(Closure)` / `WindowsSwap::launch(..., $spawnSpec, $env)` | host process-containment for the detached helper |

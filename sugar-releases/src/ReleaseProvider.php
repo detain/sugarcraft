@@ -56,7 +56,7 @@ use Psr\Http\Message\ResponseInterface;
  * catalogue with {@see withRenderer()} (parameters: `reason` for list-leg
  * failures, `asset` + `reason` for artifact failures).
  */
-final class ReleaseProvider
+final class ReleaseProvider implements ReleaseProviderInterface
 {
     /** DST-3-P3: the curl stall killer — fewer than this many bytes per second… */
     public const LOW_SPEED_LIMIT_BYTES_PER_SECOND = 1024;

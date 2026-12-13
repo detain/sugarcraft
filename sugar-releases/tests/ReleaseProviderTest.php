@@ -14,6 +14,7 @@ use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Releases\ReleaseProvider;
+use SugarCraft\Releases\ReleaseProviderInterface;
 use SugarCraft\Releases\ReleaseSource;
 use SugarCraft\Releases\RetryPolicy;
 
@@ -334,5 +335,12 @@ final class ReleaseProviderTest extends TestCase
     private function source(): ReleaseSource
     {
         return ReleaseSource::new('detain/p38-test-repo', 'candy-x');
+    }
+
+    public function testTheGitHubClientStillSpeaksTheProviderContract(): void
+    {
+        // BO-27 widened the engine's feed type to an interface; the shipped
+        // GitHub class answers it without any construction change.
+        self::assertInstanceOf(ReleaseProviderInterface::class, ReleaseProvider::new($this->source()));
     }
 }
