@@ -15,7 +15,7 @@
 <tr><td><code>pause(): void</code></td><td>Suspend audio playback by terminating the subprocess.</td></tr>
 <tr><td><code>resume(): void</code></td><td>Resume audio playback from the tracked position.</td></tr>
 <tr><td><code>position(): int</code></td><td>The audio position, in milliseconds, that a (re)spawn would start from — the original seek advanced by every pause&#039;s elapsed play time. Bare accessor per the library&#039;s no-<code>get</code> rule; exposed so pause/resume position tracking is observable and testable without a real audio device.</td></tr>
-<tr><td><code>__destruct()</code></td><td>E366&#039;s other measured half: a handle that simply goes out of scope does NOT wait for its child — PHP&#039;s resource destructor reaps an already-exited child and ABANDONS a live one, reparenting an ffplay to init with every inherited descriptor still open. stop() is idempotent, so an explicit call before teardown still wins; this is the backstop for the path where nobody remembered to.</td></tr>
+<tr><td><code>__destruct()</code></td><td>The bounded-reap audit&#039;s other measured half: a handle that simply goes out of scope does NOT wait for its child — PHP&#039;s resource destructor reaps an already-exited child and ABANDONS a live one, reparenting an ffplay to init with every inherited descriptor still open. stop() is idempotent, so an explicit call before teardown still wins; this is the backstop for the path where nobody remembered to.</td></tr>
 <tr><td><code>mute(): void</code></td><td>M24: silence the companion — kills a live child and refuses future start()/resume() until unmute(). The video clock is unaffected.</td></tr>
 <tr><td><code>unmute(): void</code></td><td></td></tr>
 <tr><td><code>isMuted(): bool</code></td><td></td></tr>
@@ -197,7 +197,7 @@
 <tr><td><code>reopensInPlace(): bool</code></td><td>An ffmpeg decoder is NOT reopened in place: every geometry/mode change rebuilds the scale filtergraph and (for a seek) the <code>-ss</code> input position, so the honest rebuild is close()+a fresh DecoderFactory build. Player only consults this to decide whether it may keep the instance; here it says no, so Player rebuilds via the factory using the source path — which an ffmpeg-backed Player always has.</td></tr>
 <tr><td><code>seeksBySeconds(): bool</code></td><td>SV-M25/025: true — the rebuild route spawns ffmpeg with <code>-ss</code> BEFORE <code>-i</code>, so a start-second argument lands natively (the keyframe-snap trade-off is documented on Player::seekToSeconds(), not hidden here).</td></tr>
 <tr><td><code>fps(): float</code></td><td>Return the cached fps value from the last open() call.</td></tr>
-<tr><td><code>__destruct()</code></td><td>E366 backstop: a decoder that merely goes out of scope does not wait for its child — PHP&#039;s resource destructor abandons a RUNNING one to init with every inherited descriptor. close() is idempotent, so an explicit call before teardown still wins; this covers the path where nobody remembered to make one.</td></tr>
+<tr><td><code>__destruct()</code></td><td>Bounded-reap backstop: a decoder that merely goes out of scope does not wait for its child — PHP&#039;s resource destructor abandons a RUNNING one to init with every inherited descriptor. close() is idempotent, so an explicit call before teardown still wins; this covers the path where nobody remembered to make one.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-video-decode-gifdecoder"><code>GifDecoder</code> <small>final class</small></h4>
