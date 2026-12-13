@@ -1,10 +1,10 @@
 {
     "tests": 34075,
-    "assertions": 800902,
+    "assertions": 800998,
     "failures": 0,
     "skipped": 11,
     "measured_at": "2026-12-13",
     "php": "8.3.37",
-    "command": "bash ../scripts/paratest.sh -p 24 --out <dir> (cwd=candy-code, merged shard junit at <dir>/junit.xml, linked siblings, worktree sandbox /home/sites/wt-94)",
+    "command": "bash ../scripts/paratest.sh -p 24 --durations ../scripts/parallel-tests-durations.tsv --out <dir> (cwd=candy-code, junit at <dir>/junit.xml, linked siblings, worktree sandbox /home/sites/wt-96)",
     "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) \u2014 then update the README headline from the same run"
 }
