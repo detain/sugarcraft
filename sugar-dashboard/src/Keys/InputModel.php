@@ -172,9 +172,8 @@ final class InputModel
     /**
      * One "Key help" line per bound action, in roster order.
      *
-     * Feeds the status bar's promise of key hints without the static
-     * roster machinery; unbound or help-less actions simply drop out,
-     * so a trimmed host roster trims the strip.
+     * Ready for host wiring: unbound or help-less actions simply drop
+     * out, so a trimmed host roster trims the hint list.
      *
      * @return list<string>
      */
