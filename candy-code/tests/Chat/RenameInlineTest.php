@@ -360,7 +360,7 @@ final class RenameInlineTest extends TestCase
 
         self::assertStringContainsString('Pinned one', $strip);
         self::assertStringNotContainsString('★', $strip, 'pin chrome belongs to the picker, not the tab strip');
-        self::assertStringContainsString('[✎ Draft]', $strip);
+        self::assertStringContainsString(' ✎ Draft │ Pinned one ', $strip);
     }
 
     // ── harness ──────────────────────────────────────────────────────────
