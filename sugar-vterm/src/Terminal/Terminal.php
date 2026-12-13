@@ -189,10 +189,11 @@ final class Terminal
 
     /**
      * Drain the queued terminal→host replies (DA1/DA2, DECRPM, CPR,
-     * XTWINOPS …) in request order. OSC-sourced requests are NOT in this
-     * queue: an OSC 52 read is recorded in the clipboard event log and the
-     * palette query forms are ignored — this library never answers them
-     * itself, see {@see self::clipboardEvents()}.
+     * XTWINOPS, DECRQSS setting answers, OSC 4/10/11/12 color queries …)
+     * in request order. OSC 52 reads are the lone exception: they are
+     * recorded in the clipboard event log, never answered here — emitting
+     * the clipboard reply is the host's duty, see
+     * {@see self::clipboardEvents()}.
      *
      * @return list<string>
      */
@@ -541,8 +542,10 @@ final class Terminal
      * `read` entries are requests, not deliveries: this library never
      * answers an OSC 52 query itself (it owns no output channel) — emitting
      * `OSC 52 ; p ; <base64> ST` back to the requesting program is the
-     * consumer's duty on the host it mirrors. Same contract for the
-     * write-only palette (`OSC 4`/`10`/`11`/`104` query forms are ignored).
+     * consumer's duty on the host it mirrors. The palette and default-color
+     * queries (`OSC 4`/`10`/`11`/`12`) are the exception: those replies are
+     * answered by the emulator itself on the reply ring — see
+     * {@see self::replies()}.
      *
      * @return list<array{kind: string, selection: string, payload?: string}>
      */

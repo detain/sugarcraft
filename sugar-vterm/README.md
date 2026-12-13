@@ -43,6 +43,7 @@ output bytes into a `Terminal` instance.
 - [Scrollback buffer](#scrollback-buffer)
 - [Origin mode (DECOM)](#origin-mode-decom)
 - [Cursor shape (DECSCUSR)](#cursor-shape-decscusr)
+- [Setting requests (DECRQSS)](#setting-requests-decrqss)
 - [Focus events (mode 1004)](#focus-events-mode-1004)
 - [Combining characters and wide characters](#combining-characters-and-wide-characters)
 - [Synchronized output (DEC 2026)](#synchronized-output-dec-2026)
@@ -528,18 +529,26 @@ title set during the stream (not a wire sequence, hence listed here rather
 than in the table).
 
 The full `Handler\OscHandler` (used by `SugarCraft\Vterm\Terminal\Terminal`)
-also handles palette **set** (`OSC 4` — writes only, no query reply;
-consumers that need `OSC 4`/`10`/`11`/`104` replies maintain their own
-palette above the library) and
-clipboard get/set requests (`OSC 52`). The OSC 52 log is a bounded ring:
+also handles palette **set and query** (`OSC 4 ; idx ; rgb:RRRR/GGGG/BBBB
+[; idx ; ...]` writes overrides; `OSC 4 ; idx ; ?` answers on the reply ring
+from the live override, falling back to the built-in 256-color base, and
+`OSC 104 [; idx ...]` resets one or all entries) and the default-color
+family: `OSC 10`/`OSC 11`/`OSC 12` **set** stores the default foreground,
+background and cursor color as emulator state, a `;?` (or empty) payload
+**queries** it on the reply ring as `OSC Ps ; rgb:RRRR/GGGG/BBBB BEL`
+(unset answers the initial white-on-black base via `Theme::rgb`), and
+`OSC 110`/`111`/`112` reset one slot. The renderer keeps painting the
+construction-time `Theme` — the stored colors exist so queries have a truth
+to report and hosts can read what a program set, the same frame as the
+`OSC 4` overrides. Clipboard get/set requests (`OSC 52`) round out the
+handler. The OSC 52 log is a bounded ring:
 a remote program can arm OSC 52 itself, so past 1024 entries the oldest
 event is dropped. Drain it with `Terminal::clipboardEvents()`, which
 returns and clears the backlog (like `replies()`). A read request is
-recorded, never answered: the library owns no output channel, so emitting
+recorded, never answered: the library owns no output channel for the
+host clipboard, so emitting
 the reply (`OSC 52 ; p ; <base64> ST`) is the consumer's duty on the host
-it mirrors. `OSC 10`/`OSC 11`
-(default foreground/background query and set) are discarded — the
-emulator keeps no host-window or default-colour state. Focus and
+it mirrors. Focus and
 mode-query events are CSI-driven, not OSC: see the focus-reporting and
 DEC 2026 sections below.
 
@@ -841,6 +850,39 @@ style from the `cursorStyle` resource (the patch #411 cursor-style machinery)
 — so a DECSCUSR setting
 does not outlive a soft reset.
 
+## Setting requests (DECRQSS)
+
+DECRQSS (`DCS $ q <setting> ST`) asks the emulator to report the **current**
+value of a settable feature. The full emulator answers every request on the
+reply ring — nothing goes silent — and a host-attached `attachOnDcs()` sink
+that returns a string owns that reply byte for byte (the built-in responder
+abstains when the sink answers):
+
+```php
+use SugarCraft\Vterm\Terminal\Terminal;
+
+$vt = Terminal::new(cols: 80, rows: 24);
+$vt->feed("\x1b[6 q");                  // DECSCUSR: blinking bar
+$vt->feed("\x1bP$ q6 q\x1b\\");         // DECRQSS for the same setting
+var_dump($vt->replies());              // one reply: DCS 1 $ r 6 SP q ST
+```
+
+The answer grammar is `DCS <state> $ r <setting> ST`: `1` recognized and
+active, `2` recognized but in its reset state, `0` not recognized. Settings
+answered from live state: DECSCUSR (`<n> SP q`, from the `Mode::$cursorShape`
+pair field — a value of `0` answers state `2`), DECSTBM (`<t>;<b> r`, from the
+live scroll region, 1-based, full-screen region answers `2`), and the DECRPSS
+mode form `<priv><n> $ p` (private modes reuse the DECRQM status table;
+non-private DECRQM's not-tracked family answers `0`). Every other setting —
+`m` included, since no default-rendition summary is kept — answers `0$r` with
+the request echoed, so a client can still correlate the reply. The echo is
+sanitized to printable bytes: a request smuggling an ESC inside its setting
+would otherwise let the echoed bytes forge the ST terminator, so non-printable
+bytes are stripped from the echo (the reply framing is never caller-writable).
+A DCS that is *not* a DECRQSS request keeps its historical behavior: consumed,
+silent without a sink. The renderer path (the lightweight `SugarCraft\Vterm\Terminal`)
+owns no reply channel and stays silent for both shapes.
+
 ## Focus events (mode 1004)
 
 When focus event reporting is enabled (`CSI ?1004 h` / `CSI ?1004 l`),
@@ -1030,8 +1072,10 @@ window titles and OSC 8 URIs riding on grid cells — are called out below):
 - **Parser string buffer** — `Terminal::MAX_STRING_BUFFER` (64 KiB, shared by
   both facade parsers). OSC payloads past the cap are truncated, so no
   per-stream allocation grows with attacker-chosen length; DCS bytes never
-  ride this path — their payloads are discarded outright unless a
-  `attachOnDcs()` sink is wired (see *Discarded without parsing* below). One model per byte class.
+  ride this path — non-request payloads are discarded outright unless a
+  `attachOnDcs()` sink is wired, and DECRQSS setting requests are answered
+  by the built-in responder (see *Setting requests (DECRQSS)* below). One
+  model per byte class.
 - **Replies** — the emulator's query-reply queue is a 1024-entry drop-oldest
   ring; under a DA/DSR flood an awaited reply can be evicted, so drain
   `replies()` (or pass the `?respond` callback) promptly.

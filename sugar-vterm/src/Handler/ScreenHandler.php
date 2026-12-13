@@ -16,6 +16,7 @@ use SugarCraft\Vterm\Msg\FocusOutMsg;
 use SugarCraft\Vterm\Mode\Mode;
 use SugarCraft\Vterm\Mode\MouseEncoding;
 use SugarCraft\Vterm\Rendition;
+use SugarCraft\Vterm\Theme;
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\SubparamsAwareHandler;
 use SugarCraft\Vterm\Screen\Scrollback;
@@ -45,6 +46,19 @@ final class ScreenHandler implements SubparamsAwareHandler
 
     /** @var array<int, Color> Indexed palette overrides set via OSC 4. */
     public array $palette = [];
+
+    /**
+     * OSC 10/11/12 live state: a SET stores here, a `?` query answers from
+     * here (unset answers the initial slot through {@see Theme::rgb()}).
+     * The renderer keeps painting the construction-time theme — this state
+     * exists so queries have a truth to report and hosts can read what a
+     * program set, the same frame as the {@see self::$palette} overrides.
+     */
+    public ?Color $defaultForeground = null;
+
+    public ?Color $defaultBackground = null;
+
+    public ?Color $cursorColor = null;
 
     /** Active OSC 8 hyperlink — attached to every cell printed while non-null. */
     public ?Hyperlink $currentHyperlink = null;
@@ -917,16 +931,27 @@ final class ScreenHandler implements SubparamsAwareHandler
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void
     {
         // The parser has already consumed the DCS string through its ST
-        // terminator, so the grid sees nothing either way. The hook only
-        // decides whether a listener sees the payload; without one this
-        // stays the historical silent drop, byte for byte.
+        // terminator, so the grid sees nothing either way. A sink that
+        // answers owns the reply byte for byte; the built-in DECRQSS
+        // responder only fires when no sink is wired or the sink abstains,
+        // and every other DCS stays the historical silent drop.
         $hook = $this->onDcs;
-        if ($hook === null) {
-            return;
+        if ($hook !== null) {
+            $reply = $hook($final, $params, $prefix, $intermediate, $data);
+            if (\is_string($reply) && $reply !== '') {
+                $this->reply($reply);
+                return;
+            }
         }
-        $reply = $hook($final, $params, $prefix, $intermediate, $data);
-        if (\is_string($reply) && $reply !== '') {
-            $this->reply($reply);
+        // DECRQSS request: `DCS $ q <setting> ST`. The engine delivers the
+        // request 'q' with the SP intermediate (the '$' is folded into the
+        // string-state header, so ESC P $ q m ST arrives as final 113,
+        // intermediate 32, data 'm'); direct dispatchers may pass ord('$')
+        // instead, so both spellings are accepted. Sixel shares the 'q'
+        // final but carries NO intermediate, so the guard never intercepts
+        // a sixel payload.
+        if ($final === ord('q') && ($intermediate === ord('$') || $intermediate === ord(' '))) {
+            $this->requestSetting($data);
         }
     }
 
@@ -1249,6 +1274,17 @@ final class ScreenHandler implements SubparamsAwareHandler
     }
 
     /**
+     * Public entry onto the reply ring for collaborators (the OSC handler
+     * answering color queries) — same ceiling-in-one-place rationale as
+     * {@see self::recordClipboardEvent()}: the drop-oldest bookkeeping
+     * lives in {@see self::reply()} and nowhere else.
+     */
+    public function queueReply(string $bytes): void
+    {
+        $this->reply($bytes);
+    }
+
+    /**
      * DA / DA2 — Device Attributes request (xterm ctlseqs "Device Attributes").
      *
      * DA1 (CSI c / CSI 0 c) is answered with the same attribute list
@@ -1364,6 +1400,64 @@ final class ScreenHandler implements SubparamsAwareHandler
             2026 => $on($this->mode->syncUpdate),
             default => 0,
         };
+    }
+
+    /**
+     * DECRQSS — Request Status or Setting (xterm ctlseqs). The request
+     * arrives as `DCS $ q <setting> ST` with the embedded setting handed
+     * over verbatim; answers follow the `DCS <0|1|2> $ r <setting> ST`
+     * grammar (1 = recognized and set, 2 = recognized at its reset
+     * default, 0 = not recognized). Mode-numbered settings consult the
+     * same table as DECRQM, so the two request paths can never disagree
+     * about a mode's state. A request is never left silent — unknown
+     * settings answer 0$r with the echo sanitized to printable bytes,
+     * because an echoed ESC could forge the ST terminator inside our own
+     * reply (framing law, not a trust call about the sender).
+     */
+    private function requestSetting(string $setting): void
+    {
+        // DECSCUSR '<n> SP q' (leading number optional; it names the SET
+        // form, the ANSWER always reports the live value). Verbatim like
+        // the set side: a stored non-conformant shape is echoed as kept.
+        if (preg_match('/^(?:\d+)? q$/', $setting) === 1) {
+            $shape = $this->mode->cursorShape;
+            $state = $shape === 0 ? 2 : 1;
+            $this->reply($this->settingAnswer($state, $shape . ' q'));
+            return;
+        }
+
+        // DECSTBM '<t>[;<b>] r' — answer with the LIVE region (1-based),
+        // regardless of what the request embedded. A full-screen region
+        // is the reset default, hence 2$r.
+        if (preg_match('/^(?:\d+(?:;\d+)?)?r$/', $setting) === 1) {
+            $top = $this->scrollRegionTop + 1;
+            $bottom = $this->scrollRegionBottom + 1;
+            $state = $this->regionIsFullScreen() ? 2 : 1;
+            $this->reply($this->settingAnswer($state, $top . ';' . $bottom . 'r'));
+            return;
+        }
+
+        // DECRPSS (legacy spelling) mode form '(question-mark)(n) $ p': the
+        // private family consults decModeStatus (1/2/0 map straight through);
+        // the bare ANSI family answers 0 — not modelled, mirroring
+        // requestMode's set-not-tracked stance for non-private DECRQM.
+        if (preg_match('/^(\??)(\d+)\$p$/', $setting, $m) === 1) {
+            $state = $m[1] === '?' ? $this->decModeStatus((int) $m[2]) : 0;
+            $this->reply($this->settingAnswer($state, $setting));
+            return;
+        }
+
+        // Everything else — SGR 'm' (no default-rendition summary state
+        // to serialize honestly), DECSC/DECALN/word-wrap settings, and
+        // any shape the regexes above refuse: 0$r, sanitized echo.
+        $echo = preg_replace('/[^\x20-\x7E]/', '', $setting) ?? '';
+        $this->reply($this->settingAnswer(0, $echo));
+    }
+
+    /** One `DCS <state> $ r <setting> ST` answer byte string. */
+    private function settingAnswer(int $state, string $setting): string
+    {
+        return "\x1bP" . $state . '$r' . $setting . "\x1b\\";
     }
 
     /**

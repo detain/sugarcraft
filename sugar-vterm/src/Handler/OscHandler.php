@@ -6,6 +6,7 @@ namespace SugarCraft\Vterm\Handler;
 
 use SugarCraft\Vterm\Color\Color;
 use SugarCraft\Vterm\Hyperlink\Hyperlink;
+use SugarCraft\Vterm\Theme;
 
 /**
  * Routes OSC dispatch payloads to the right ScreenHandler slot.
@@ -13,10 +14,14 @@ use SugarCraft\Vterm\Hyperlink\Hyperlink;
  * Recognised commands:
  *
  * - `0`, `1`, `2`  set window title (icon name folds into the same slot)
- * - `4`            palette set: `OSC 4 ; idx ; rgb:RRRR/GGGG/BBBB [; idx ; rgb:...]`
- *                  (write-only: `OSC 4`/`10`/`11`/`104` QUERY forms get no
- *                  reply — the palette has no in-lib read channel, so
- *                  consumers that need replies implement them here)
+ * - `4`            palette set and query: `OSC 4 ; idx ; rgb:RRRR/GGGG/BBBB [; idx ; spec ...]`;
+ *                  spec `?` answers the entry on the reply ring (stored
+ *                  override, else the {@see Theme::rgb()} base slot);
+ *                  `OSC 104 [; idx...]` resets the listed slots (or all)
+ * - `10`/`11`/`12` default foreground/background/cursor color: a spec sets
+ *                  the slot, `?` (or an empty payload) answers it on the
+ *                  reply ring; `110`/`111`/`112` reset one slot to its
+ *                  initial theme color
  * - `8`            hyperlink open / close: `OSC 8 ; params ; URI` (empty URI closes)
  * - `52`           clipboard write or read request
  *
@@ -48,6 +53,9 @@ final class OscHandler
             // escape appropriately (e.g. HTML-entity encode) before display.
             0, 1, 2 => $h->windowTitle = $rest,
             4 => $this->setPalette($rest, $h),
+            10, 11, 12 => $this->defaultColor($cmd, $rest, $h),
+            104 => $this->resetPalette($rest, $h),
+            110, 111, 112 => $this->resetDefaultColor($cmd, $h),
             8 => $this->setHyperlink($rest, $h),
             52 => $this->clipboard($rest, $h),
             default => null,
@@ -63,11 +71,114 @@ final class OscHandler
                 continue;
             }
             $idx = (int) $parts[$i];
-            $color = $this->parseColor($parts[$i + 1]);
-            if ($color !== null && $idx >= 0 && $idx <= 255) {
+            if ($idx < 0 || $idx > 255) {
+                continue;
+            }
+            $spec = $parts[$i + 1];
+            if ($spec === '?') {
+                // OSC 4 query: answer from the stored override, else the
+                // 256-color base table — the same colorspace the renderer
+                // paints from, so the reply reports a truth.
+                $stored = $h->palette[$idx] ?? null;
+                [$r, $g, $b] = $stored !== null
+                    ? self::components($stored)
+                    : Theme::rgb($idx);
+                $h->queueReply("\x1b]4;{$idx};" . self::rgbText($r, $g, $b) . "\x07");
+                continue;
+            }
+            $color = $this->parseColor($spec);
+            if ($color !== null) {
                 $h->palette[$idx] = $color;
             }
         }
+    }
+
+    /**
+     * OSC 10/11/12 — default foreground/background/cursor color.
+     *
+     * `Ps ; ?` (and bare `Ps ;`, which xterm answers the same way) queries
+     * the live slot: the last stored value, or the initial color resolved
+     * through {@see Theme::rgb()} — white for the foreground and cursor
+     * slot, black for the background. A set stores the parsed color and
+     * emits nothing; an unrecognised spec is silently ignored (xterm).
+     * The renderer keeps painting the construction-time theme; this state
+     * answers queries and lets hosts read what a program set — the same
+     * frame as the OSC 4 palette overrides above.
+     */
+    private function defaultColor(int $cmd, string $rest, ScreenHandler $h): void
+    {
+        if ($rest === '' || $rest === '?') {
+            $stored = match ($cmd) {
+                10 => $h->defaultForeground,
+                11 => $h->defaultBackground,
+                default => $h->cursorColor,
+            };
+            [$r, $g, $b] = $stored !== null
+                ? self::components($stored)
+                : Theme::rgb($cmd === 11 ? 0 : 7);
+            $h->queueReply("\x1b]{$cmd};" . self::rgbText($r, $g, $b) . "\x07");
+            return;
+        }
+        $color = $this->parseColor($rest);
+        if ($color === null) {
+            return;
+        }
+        match ($cmd) {
+            10 => $h->defaultForeground = $color,
+            11 => $h->defaultBackground = $color,
+            default => $h->cursorColor = $color,
+        };
+    }
+
+    /**
+     * OSC 104 — palette reset: a bare `104` clears every override,
+     * `104 ; idx [; idx...]` clears the listed slots. No reply (xterm).
+     */
+    private function resetPalette(string $rest, ScreenHandler $h): void
+    {
+        if ($rest === '') {
+            $h->palette = [];
+            return;
+        }
+        foreach (explode(';', $rest) as $part) {
+            if (ctype_digit($part)) {
+                unset($h->palette[(int) $part]);
+            }
+        }
+    }
+
+    /** OSC 110/111/112 — reset one default color slot to its initial color. */
+    private function resetDefaultColor(int $cmd, ScreenHandler $h): void
+    {
+        match ($cmd) {
+            110 => $h->defaultForeground = null,
+            111 => $h->defaultBackground = null,
+            default => $h->cursorColor = null,
+        };
+    }
+
+    /**
+     * 8-bit RGB components of any Color kind: truecolor unpacks its packed
+     * value, indexed colors resolve through the same 256-color base table
+     * the renderer falls back to.
+     *
+     * @return array{0:int, 1:int, 2:int}
+     */
+    private static function components(Color $color): array
+    {
+        if ($color->kind === 3) {
+            return [$color->red(), $color->green(), $color->blue()];
+        }
+        return Theme::rgb($color->value);
+    }
+
+    /**
+     * xterm reply grammar: each 8-bit component widened to 16 bits by
+     * MSB-replication (0xAB becomes 0xABAB), lowercase hex.
+     */
+    private static function rgbText(int $r, int $g, int $b): string
+    {
+        return sprintf('rgb:%02x%02x/%02x%02x/%02x%02x', $r, $r, $g, $g, $b, $b);
     }
 
     private function parseColor(string $spec): ?Color

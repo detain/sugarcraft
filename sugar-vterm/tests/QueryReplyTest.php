@@ -208,6 +208,133 @@ final class QueryReplyTest extends TestCase
         );
     }
 
+    // ─── DECRQSS setting replies (BO-L1 #39) ────────────────────────────────
+
+    public function testDecrqssAnswersCursorShapeFromLiveState(): void
+    {
+        // DECSCUSR reports the live shape: 0 is the RESET default (state 2,
+        // recognized), a set shape echoes the stored number verbatim —
+        // including non-conformant values the SET path itself keeps.
+        $t = Terminal::new(80, 24);
+        $t->feed("\x1bP\$ q q\x1b\\");
+        $this->assertSame(["\x1bP2\$r0 q\x1b\\"], $t->replies());
+
+        $t->feed("\x1b[6 q");
+        $t->feed("\x1bP\$ q6 q\x1b\\");
+        $this->assertSame(["\x1bP1\$r6 q\x1b\\"], $t->replies());
+
+        $t->feed("\x1b[9 q");
+        $t->feed("\x1bP\$ q9 q\x1b\\");
+        $this->assertSame(["\x1bP1\$r9 q\x1b\\"], $t->replies());
+    }
+
+    public function testDecrqssAnswersScrollRegionInOneIndexedForm(): void
+    {
+        // DECSTBM answers from the live region: full-screen is the reset
+        // default (state 2); a set region answers 1-based exactly as set.
+        $t = Terminal::new(80, 24);
+        $t->feed("\x1bP\$ qr\x1b\\");
+        $this->assertSame(["\x1bP2\$r1;24r\x1b\\"], $t->replies());
+
+        $t->feed("\x1b[3;20r");
+        $t->feed("\x1bP\$ q3;20r\x1b\\");
+        $this->assertSame(["\x1bP1\$r3;20r\x1b\\"], $t->replies());
+    }
+
+    public function testDecrpassAnswersPrivateModesFromTheDecrqmTable(): void
+    {
+        // The legacy DECRPSS form reuses DECRQM's status table verbatim:
+        // set answers 1, recognized-unset answers 2, unknown answers 0
+        // with the request echoed; non-private numbers answer 0 like the
+        // plain-ANSI DECRQM stance (no claim beyond what is tracked).
+        $t = Terminal::new(80, 24);
+        $t->feed("\x1bP\$ q?1049\$p\x1b\\");
+        $this->assertSame(["\x1bP2\$r?1049\$p\x1b\\"], $t->replies());
+
+        $t->feed("\x1b[?1049h");
+        $t->replies(); // drain the alt-screen side effects, if any
+        $t->feed("\x1bP\$ q?1049\$p\x1b\\");
+        $this->assertSame(["\x1bP1\$r?1049\$p\x1b\\"], $t->replies());
+
+        $t->feed("\x1bP\$ q?9999\$p\x1b\\");
+        $this->assertSame(["\x1bP0\$r?9999\$p\x1b\\"], $t->replies());
+
+        $t->feed("\x1bP\$ q4\$p\x1b\\");
+        $this->assertSame(["\x1bP0\$r4\$p\x1b\\"], $t->replies());
+    }
+
+    public function testDecrqssEchoesUnknownSettingsInsteadOfGoingSilent(): void
+    {
+        // Every DECRQSS request gets exactly one answer. Settings with no
+        // state to honestly serialize (SGR 'm' is the living example) ride
+        // the 0-status echo rather than a fabricated 1-status reply.
+        $t = Terminal::new(80, 24);
+        $t->feed("\x1bP\$ qm\x1b\\\x1bP\$ qzz\x1b\\");
+        $this->assertSame(
+            ["\x1bP0\$rm\x1b\\", "\x1bP0\$rzz\x1b\\"],
+            $t->replies(),
+        );
+    }
+
+    public function testDecrqssEchoNeverCarriesFramingBytes(): void
+    {
+        // An echoed ESC or ST-lookalike could terminate the answer early
+        // and forge an extra reply into the host stream — the sanitizer
+        // strips everything outside printable ASCII from hostile echoes.
+        // ESC itself cannot survive the parser's string collection (it
+        // cancels the DCS), but DEL does, so DEL is the framing probe.
+        $t = Terminal::new(80, 24);
+        $t->feed("\x1bP\$ qz\x7f9q\x1b\\");
+        $this->assertSame(["\x1bP0\$rz9q\x1b\\"], $t->replies());
+    }
+
+    public function testDecrqssWithSixelPayloadStaysSilent(): void
+    {
+        // The $ q guard only catches DECRQSS requests. Sixel shares the 'q'
+        // final but never carries the '$' intermediate, so an install-no-sink
+        // sixel drop stays byte-identical to history: no reply at all.
+        $t = Terminal::new(80, 24);
+        $t->feed("\x1bPq0;1;1;60;60;1q#0;2;0,0,0\x1b\\");
+        $this->assertSame([], $t->replies());
+    }
+
+    public function testDecrqssRequestDrivesTheRespondCallbackToo(): void
+    {
+        // Setting answers join the same delivery paths as every other
+        // reply: the feed callback and the drain see them identically.
+        $t = Terminal::new(80, 24);
+        $seen = [];
+        $t->feed("\x1b[2 q\x1bP\$ q2 q\x1b\\", function (string $reply) use (&$seen): void {
+            $seen[] = $reply;
+        });
+        $this->assertSame(["\x1bP1\$r2 q\x1b\\"], $seen);
+    }
+
+    public function testDcsSinkAnswersOwnDecrqssAndTheBuiltInAbstains(): void
+    {
+        // A host-installed sink that answers owns the reply byte for byte:
+        // exactly one entry, the sink's, and the built-in responder stays
+        // silent. A sink returning a non-answer (null / '' / wrong type)
+        // abstains and the built-in fills in — one reply either way, never
+        // a doubled channel.
+        $t = Terminal::new(80, 24);
+        $t->attachOnDcs(static fn (): string => 'MINE');
+        $t->feed("\x1bP\$ qm\x1b\\");
+        $this->assertSame(['MINE'], $t->replies());
+
+        $t->attachOnDcs(static fn (): ?string => null);
+        $t->feed("\x1bP\$ qm\x1b\\");
+        $this->assertSame(["\x1bP0\$rm\x1b\\"], $t->replies());
+
+        $t->attachOnDcs(static fn (): string => '');
+        $t->feed("\x1bP\$ qm\x1b\\");
+        $this->assertSame(["\x1bP0\$rm\x1b\\"], $t->replies());
+
+        $t->attachOnDcs(static fn (): int => 0);
+        $t->feed("\x1bP\$ qm\x1b\\");
+        $this->assertSame(["\x1bP0\$rm\x1b\\"], $t->replies());
+    }
+
     // ─── XTWINOPS ───────────────────────────────────────────────────────────
 
     public function testXtwinops18ReportsCellGeometry(): void
