@@ -125,6 +125,13 @@ final class Readline
      * stream_select() — an internal observation seam so the no-busy-wait
      * pin can prove the idle path parks in the kernel instead of spinning.
      *
+     * Bounded ring: shift-on-append keeps at most the most recent
+     * IDLE_WAIT_RING_SIZE rungs (audit-1213 G2-F3, 2026-12-13), so an
+     * idle prompt cannot grow this array without limit for the process
+     * lifetime. While fewer than the ring size have been recorded, index
+     * order is the append order — the pins' sequence assertions still
+     * hold from index 0.
+     *
      * @var list<int>
      */
     private array $idleSelectWaits = [];
@@ -382,6 +389,22 @@ final class Readline
 
     /** Idle-poll cap: a fully idle pump costs at most 50 wake-ups per second. */
     public const IDLE_POLL_MAX_MICROSECONDS = 20_000;
+
+    /**
+     * Ring size for {@see $idleSelectWaits} — audit-1213 G2-F3 (2026-12-13).
+     *
+     * The backoff ladder plateaus at IDLE_POLL_MAX_MICROSECONDS after five
+     * doublings, so the rungs past the cap are all the same 20_000; the
+     * observation seam's law-verification value lives in the recent history
+     * (floor, doubling prefix, ceiling, plateau), and a window of 128 rungs
+     * holds about 2.5 seconds of fully idle history at the 50 wake-ups/s
+     * ceiling — orders of magnitude past the longest window any pin drives.
+     * Before this bound the array grew with every stream_select park for the
+     * process lifetime: an interactive host idling at the prompt appended
+     * ~50 entries/s forever (≈300 MB/day worst case per the audit) with only
+     * ever a test reading it.
+     */
+    public const IDLE_WAIT_RING_SIZE = 128;
 
     /**
      * Request the input pump to cease on its next loop pass.
@@ -995,6 +1018,11 @@ final class Readline
             );
             if ($ready !== false) {
                 $this->idleSelectWaits[] = $microseconds;
+                // audit-1213 G2-F3: ring the observation seam — only the
+                // most recent IDLE_WAIT_RING_SIZE rungs are kept.
+                if (count($this->idleSelectWaits) > self::IDLE_WAIT_RING_SIZE) {
+                    array_shift($this->idleSelectWaits);
+                }
                 return;
             }
         }

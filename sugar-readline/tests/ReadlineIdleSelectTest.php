@@ -185,4 +185,44 @@ final class ReadlineIdleSelectTest extends TestCase
             unset($read);
         }
     }
+
+    /**
+     * audit-1213 G2-F3: the observation seam is a bounded ring, not a
+     * lifetime append log. Each sleepIdlePoll() call records one rung, so
+     * driving it well past IDLE_WAIT_RING_SIZE on a quiet socket pair
+     * proves the cap holds — and that the kept entries are the MOST RECENT
+     * rungs in order (a ring), not a first-N truncation. The rung values
+     * are synthetic distinct markers (the seam records whatever microseconds
+     * it is handed); the wait itself is a 1µs select timeout, so all parks
+     * cost milliseconds of wall-clock, never the ladder they emulate. The
+     * forbidden sleeper makes any fall-off the select path fail loudly.
+     */
+    public function testTheIdleWaitRingKeepsOnlyTheMostRecentRungs(): void
+    {
+        [$read, $write] = self::socketPair();
+
+        $driver = new StreamInputDriver($read);
+        $readline = new Readline($driver, self::forbidSleeper(), $read);
+
+        $park = new \ReflectionMethod(Readline::class, 'sleepIdlePoll');
+
+        $parks = 2 * Readline::IDLE_WAIT_RING_SIZE;
+        for ($marker = 1; $marker <= $parks; $marker++) {
+            $park->invoke($readline, $marker);
+        }
+
+        $waits = self::selectWaits($readline);
+        self::assertCount(
+            Readline::IDLE_WAIT_RING_SIZE,
+            $waits,
+            'the observation seam must stay bounded at the ring size',
+        );
+        self::assertSame(
+            range($parks - Readline::IDLE_WAIT_RING_SIZE + 1, $parks),
+            $waits,
+            'the ring must keep the most recent rungs in order, not the first N',
+        );
+
+        unset($read, $write);
+    }
 }

@@ -855,6 +855,7 @@ goes red.
 | `__destruct()` | releases a lazily-owned stdin pump |
 | `PAINT_DEFAULT` | the paint-sentinel constant |
 | `IDLE_POLL_MIN_MICROSECONDS` / `IDLE_POLL_MAX_MICROSECONDS` | the backoff bounds |
+| `IDLE_WAIT_RING_SIZE` | how many most-recent idle-wait rungs the internal observation seam records (bounded ring, audit-1213 G2-F3) |
 
 ### `ReadlineResult` — typed `run()` outcome
 
