@@ -337,15 +337,15 @@ final class Terminal
                 }
                 // Clear-by-slice BEFORE delivering: a callback that throws
                 // mid-loop must not leave already-delivered replies queued
-                // for duplicate delivery on the next chunk (round-1 review n2).
+                // for duplicate delivery on the next chunk (an early review finding).
                 $pending = $this->handler->replies;
                 $this->handler->replies = [];
                 foreach ($pending as $reply) {
                     $respond($reply);
                 }
             } catch (\Throwable $error) {
-                // Anything the callee throws — parser internals (round-2
-                // review n5) or the caller's own $respond — settles the
+                // Anything the callee throws — parser internals (a follow-up
+                // review finding) or the caller's own $respond — settles the
                 // pump exactly once: reject, detach, then re-throw for
                 // parity with the sync feed($bytes, $respond) contract,
                 // where the exception bubbles to whoever wrote the bytes.
@@ -382,7 +382,7 @@ final class Terminal
             } catch (\Throwable $error) {
                 // A throwing $respond must still settle and detach: leaving
                 // the promise pending with live listeners on a dead pump
-                // would hang the caller forever (round-1 review M1).
+                // would hang the caller forever (an early review finding).
                 $detach();
                 $deferred->reject($error);
 

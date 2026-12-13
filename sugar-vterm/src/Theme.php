@@ -45,8 +45,8 @@ final class Theme
     }
 
     /**
-     * Canonical 0..255 xterm default palette (E742): the sixteen hand-tuned
-     * base colours followed by the shared 16..255 extension. The extension is
+     * Canonical 0..255 xterm default palette: the sixteen hand-tuned
+     * base colors followed by the shared 16..255 extension. The extension is
      * keyed by ABSOLUTE index, so the `+` union lands every cube and grayscale
      * slot at its true xterm position — a positional (0..215) cube would shift
      * the whole region by −16 and shadow its first sixteen entries under the
@@ -63,7 +63,7 @@ final class Theme
     }
 
     /**
-     * The canonical 16..255 colour extension (E742 — mirrors the xterm-256
+     * The canonical 16..255 color extension (mirrors the xterm-256
      * table sugar-core's Color::ansi256() parses): the 6×6×6 cube at indices
      * CUBE_OFFSET..231 with idx = 16 + 36r + 6g + b and component levels
      * 0 | 55+40·L, then the 24-step grayscale ramp at GRAYSCALE_OFFSET..255
