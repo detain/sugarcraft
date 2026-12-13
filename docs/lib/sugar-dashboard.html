@@ -4227,6 +4227,8 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>focus(): ?FocusManager</code></td><td></td></tr>
 <tr><td><code>bindings(): KeyBindings</code></td><td></td></tr>
 <tr><td><code>helpVisible(): bool</code></td><td></td></tr>
+<tr><td><code>mouseActions(): array</code></td><td>The routing table mouse gestures travel through: chord token =&gt; roster id, with null marking the gestures left inert.</td></tr>
+<tr><td><code>withMouseActions(array $map): self</code></td><td>Rebind mouse gestures onto roster ids. Given overrides are merged onto the current table; a null value unbinds a token (an inert gesture stays inert rather than falling back to a default).</td></tr>
 <tr><td><code>keyHints(): array</code></td><td>One &quot;Key help&quot; line per bound action, in roster order.</td></tr>
 <tr><td><code>helpRows(): array</code></td><td>Help overlay rows: bracketed category, first chord, help text — in category display order, roster order within each group.</td></tr>
 <tr><td><code>statusStrip(): string</code></td><td>One-line status strip: focus cursor plus the head of the hint list. The two leading hints are the quit-and-help pair on the default roster — the minimum a stranded user needs.</td></tr>
@@ -4312,6 +4314,18 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static categories(): array</code></td><td>Get all registered categories.</td></tr>
 <tr><td><code>static match(Key $key): ?KeyMeta</code></td><td>Check if a key matches any registered binding.</td></tr>
 <tr><td><code>static reset(): void</code></td><td>Reset the registry (useful for testing).</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-dashboard-keys-mousechords"><code>MouseChords</code> <small>final class</small></h4>
+<p>The mouse-side counterpart to the keyboard roster.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static tokenFor(MouseMsg $msg): ?string</code></td><td>The gesture an incoming mouse message stands for, or null when the message describes a gesture this vocabulary leaves inert.</td></tr>
+<tr><td><code>static allChords(): array</code></td><td></td></tr>
+<tr><td><code>static isValidChord(string $token): bool</code></td><td></td></tr>
+<tr><td><code>static parse(string $chord): array</code></td><td>Parse a &quot;Token:action&quot; binding string written by a host or config file.</td></tr>
+<tr><td><code>static defaultActions(): array</code></td><td>The out-of-the-box routing table: chord token =&gt; roster id, with null marking the gestures that stay inert unless a host binds them.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-dashboard-layout">SugarCraft\Dashboard\Layout</h3>

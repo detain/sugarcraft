@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Dashboard\Keys;
 
+use InvalidArgumentException;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\InterruptMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\QuitMsg;
 use SugarCraft\Dashboard\Layout\FocusManager;
 
@@ -70,6 +72,7 @@ final class InputModel
         private readonly ?FocusManager $focus,
         private readonly KeyBindings $bindings,
         private readonly bool $helpVisible,
+        private readonly array $mouseActions,
     ) {}
 
     /**
@@ -86,7 +89,7 @@ final class InputModel
             ->bind('palette', ['ctrl+p'], 'open the command palette')
             ->bind('toggle.theme', ['ctrl+t'], 'cycle the theme');
 
-        return new self(null, $bindings, false);
+        return new self(null, $bindings, false, MouseChords::defaultActions());
     }
 
     /**
@@ -107,6 +110,12 @@ final class InputModel
             return [$this, InputAction::Quit];
         }
 
+        if ($msg instanceof MouseMsg) {
+            $token = MouseChords::tokenFor($msg);
+
+            return $this->dispatch($token === null ? null : ($this->mouseActions[$token] ?? null));
+        }
+
         if (! $msg instanceof KeyMsg) {
             return [$this, null];
         }
@@ -115,7 +124,18 @@ final class InputModel
             return [$this->withHelpVisible(false), InputAction::HideHelp];
         }
 
-        return match ($this->bindings->actionFor($msg)) {
+        return $this->dispatch($this->bindings->actionFor($msg));
+    }
+
+    /**
+     * Apply one roster id to the model, shared by the keyboard chord table and
+     * the mouse routing table so both input surfaces speak the same verbs.
+     *
+     * @return array{0: self, 1: ?InputAction}
+     */
+    private function dispatch(?string $id): array
+    {
+        return match ($id) {
             'quit' => [$this, InputAction::Quit],
             'help' => $this->helpVisible
                 ? [$this->withHelpVisible(false), InputAction::HideHelp]
@@ -123,8 +143,8 @@ final class InputModel
             'refresh' => [$this, InputAction::Refresh],
             'palette' => [$this, InputAction::OpenPalette],
             'toggle.theme' => [$this, InputAction::ToggleTheme],
-            'focus.next' => [new self($this->focus?->focusNext(), $this->bindings, $this->helpVisible), InputAction::FocusNext],
-            'focus.prev' => [new self($this->focus?->focusPrevious(), $this->bindings, $this->helpVisible), InputAction::FocusPrevious],
+            'focus.next' => [new self($this->focus?->focusNext(), $this->bindings, $this->helpVisible, $this->mouseActions), InputAction::FocusNext],
+            'focus.prev' => [new self($this->focus?->focusPrevious(), $this->bindings, $this->helpVisible, $this->mouseActions), InputAction::FocusPrevious],
             default => [$this, null],
         };
     }
@@ -134,7 +154,7 @@ final class InputModel
      */
     public function withFocus(?FocusManager $focus): self
     {
-        return new self($focus, $this->bindings, $this->helpVisible);
+        return new self($focus, $this->bindings, $this->helpVisible, $this->mouseActions);
     }
 
     /**
@@ -143,7 +163,7 @@ final class InputModel
      */
     public function withBindings(KeyBindings $bindings): self
     {
-        return new self($this->focus, $bindings, $this->helpVisible);
+        return new self($this->focus, $bindings, $this->helpVisible, $this->mouseActions);
     }
 
     /**
@@ -151,7 +171,7 @@ final class InputModel
      */
     public function withHelpVisible(bool $visible): self
     {
-        return new self($this->focus, $this->bindings, $visible);
+        return new self($this->focus, $this->bindings, $visible, $this->mouseActions);
     }
 
     public function focus(): ?FocusManager
@@ -167,6 +187,46 @@ final class InputModel
     public function helpVisible(): bool
     {
         return $this->helpVisible;
+    }
+
+    /**
+     * The routing table mouse gestures travel through: chord token => roster
+     * id, with null marking the gestures left inert.
+     *
+     * @return array<string, ?string>
+     */
+    public function mouseActions(): array
+    {
+        return $this->mouseActions;
+    }
+
+    /**
+     * Rebind mouse gestures onto roster ids. Given overrides are merged onto
+     * the current table; a null value unbinds a token (an inert gesture stays
+     * inert rather than falling back to a default).
+     *
+     * @param array<string, ?string> $map
+     */
+    public function withMouseActions(array $map): self
+    {
+        $actions = $this->mouseActions;
+        foreach ($map as $token => $id) {
+            if (! MouseChords::isValidChord($token)) {
+                throw new InvalidArgumentException(
+                    "Unknown mouse chord token '{$token}'; expected one of " . implode(', ', MouseChords::allChords()) . '.',
+                );
+            }
+
+            if ($id !== null && ! in_array($id, self::ROSTER_ORDER, true)) {
+                throw new InvalidArgumentException(
+                    "Mouse chord '{$token}' names action '{$id}', which is not on the roster.",
+                );
+            }
+
+            $actions[$token] = $id;
+        }
+
+        return new self($this->focus, $this->bindings, $this->helpVisible, $actions);
     }
 
     /**
