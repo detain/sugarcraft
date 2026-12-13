@@ -260,6 +260,12 @@ final class ReleaseProviderTest extends TestCase
         $options = ReleaseProvider::clientOptions($this->source());
 
         self::assertFalse($options['http_errors']);
+        // G5-F1: verification is an explicit construction intent, not an
+        // inherited default — the options array says so, and so does the
+        // client the lib actually builds from it.
+        self::assertTrue($options['verify'], 'TLS peer verification is spelled out');
+        self::assertTrue((new Client($options))->getConfig('verify'),
+            'the constructed client carries the verified transport');
         self::assertSame(5.0, $options['connect_timeout']);
         self::assertSame(60.0, $options['read_timeout']);
         self::assertSame('application/vnd.github+json', $options['headers']['Accept']);

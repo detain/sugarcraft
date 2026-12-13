@@ -205,9 +205,10 @@ final class ReleaseProvider
 
     /**
      * The request shape every default client in this lib builds (connect and
-     * read ceilings, http_errors off, the GitHub Accept header and the
-     * source's User-Agent, the curl low-speed pair when curl exists, and the
-     * curl-less `timeout` stand-in when it does not).
+     * read ceilings, http_errors off, TLS peer verification explicitly on,
+     * the GitHub Accept header and the source's User-Agent, the curl
+     * low-speed pair when curl exists, and the curl-less `timeout` stand-in
+     * when it does not).
      *
      * @return array<string, mixed>
      */
@@ -224,6 +225,12 @@ final class ReleaseProvider
             // checked by hand) instead of running on Guzzle's exception
             // magic, so the failure text is ours in both paths.
             'http_errors' => false,
+            // G5-F1: spelled out, never implied. Guzzle's default already
+            // verifies, but every download here answers for trust-boundary
+            // bytes (a phar swap), so the setting that must never silently
+            // turn off is written down at the construction point where the
+            // audit can see it — and pinned by the options test.
+            'verify' => true,
             'headers' => [
                 'Accept' => 'application/vnd.github+json',
                 // The GitHub API rejects a request with no user agent.
