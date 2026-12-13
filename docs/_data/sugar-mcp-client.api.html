@@ -38,7 +38,7 @@
 <tr><td><code>listTools(): array</code></td><td></td></tr>
 <tr><td><code>callTool(string $name, array $arguments): array</code></td><td></td></tr>
 <tr><td><code>callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?ServerRequestDesk $serverRequests = null): array</code></td><td></td></tr>
-<tr><td><code>listResources(): array</code></td><td>MCP-1 wire half. Same gates as the tools/list walk, same per-call ceiling as callTool (<code>toolOptions()</code> — E646 keeps the bound per-request, never blanket), on the session-recovering <code>request()</code> leg because these calls arrive long after the handshake, when the session may have expired.</td></tr>
+<tr><td><code>listResources(): array</code></td><td>MCP-1 wire half. Same gates as the tools/list walk, same per-call ceiling as callTool (<code>toolOptions()</code> — the timeout ban keeps the bound per-request, never blanket), on the session-recovering <code>request()</code> leg because these calls arrive long after the handshake, when the session may have expired.</td></tr>
 <tr><td><code>readResource(string $uri): array</code></td><td></td></tr>
 <tr><td><code>listPrompts(): array</code></td><td>MCP-2 wire half: the prompts roster rides the identical walk and gates as the resources roster — the capability is the same paginated shape under different member names.</td></tr>
 </tbody>
@@ -76,7 +76,7 @@
 <tr><td><code>__construct(public readonly string $name, private string $url, private array $headers, private Client $httpClient, private readonly ?\Closure $bearerResolver = null, ?\Closure $pidProvider = null, private readonly float $toolTimeoutSeconds = self::DEFAULT_TOOL_TIMEOUT_SECONDS, private readonly bool $eventStream = false, ?\Closure $onServerMessage = null, private readonly ?\Closure $connector = null, private readonly ?array $clientCapabilities = null)</code></td><td></td></tr>
 <tr><td><code>start(): void</code></td><td></td></tr>
 <tr><td><code>stop(): void</code></td><td>End the session. A server that issued an <code>Mcp-Session-Id</code> is told so with an HTTP DELETE carrying it (the spec&#039;s explicit termination); that is best-effort — a 405 (server does not allow client-side termination), a network error or a dead host must not fail a shutdown. A server that issued no session id has nothing to tear down and gets no request at all.</td></tr>
-<tr><td><code>isUp(): bool</code></td><td>E698: for an HTTP server, &quot;up&quot; IS $initialized — the handshake completed and the tool list was cached, and stop() has not ended the session since. There is no process to lose and no persistent connection to drop; each call is its own request, so this answers &quot;did this launch ever talk to it&quot;, not &quot;is it answering right now&quot; (that question would cost a wire exchange, which a readout must not).</td></tr>
+<tr><td><code>isUp(): bool</code></td><td>For an HTTP server, &quot;up&quot; IS $initialized — the handshake completed and the tool list was cached, and stop() has not ended the session since. There is no process to lose and no persistent connection to drop; each call is its own request, so this answers &quot;did this launch ever talk to it&quot;, not &quot;is it answering right now&quot; (that question would cost a wire exchange, which a readout must not).</td></tr>
 <tr><td><code>pumpStream(): void</code></td><td>Bounded drain of the inbound GET: answer whatever the server pushed since the last read, then go. Never reconnects (this transport&#039;s calls are self-contained POSTs — see the class note); a stream that ends or breaks closes the channel and the session runs on, buffered. The fork law: only the opener reads, and only the opener closes.</td></tr>
 <tr><td><code>request(string $method, ?array $params = null, ?float $deadline = null): ?McpMessage</code></td><td>The raw protocol leg McpServer names (P3-7 S5: this transport now implements the library contract in its own right, so the legs are public here instead of staying hidden behind callTool()).</td></tr>
 <tr><td><code>notify(string $method, ?array $params = null, ?float $deadline = null): bool</code></td><td>One-way leg per McpServer::notify(): the same 202-tolerant shape as the <code>notifications/initialized</code> handshake post, delivery reported as a bool.</td></tr>
@@ -86,7 +86,7 @@
 <tr><td><code>listTools(): array</code></td><td></td></tr>
 <tr><td><code>callTool(string $name, array $arguments): array</code></td><td></td></tr>
 <tr><td><code>callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?ServerRequestDesk $serverRequests = null): array</code></td><td></td></tr>
-<tr><td><code>listResources(): array</code></td><td>MCP-1 wire half. Same gates as the tools/list walk, same per-call ceiling as callTool (<code>toolOptions()</code> — E646 keeps the bound per-request, never blanket), on the session-recovering <code>request()</code> leg because these calls arrive long after the handshake, when the session may have expired.</td></tr>
+<tr><td><code>listResources(): array</code></td><td>MCP-1 wire half. Same gates as the tools/list walk, same per-call ceiling as callTool (<code>toolOptions()</code> — the timeout ban keeps the bound per-request, never blanket), on the session-recovering <code>request()</code> leg because these calls arrive long after the handshake, when the session may have expired.</td></tr>
 <tr><td><code>readResource(string $uri): array</code></td><td></td></tr>
 <tr><td><code>listPrompts(): array</code></td><td>MCP-2 wire half: the prompts roster rides the identical walk and gates as the resources roster — the capability is the same paginated shape under different member names.</td></tr>
 </tbody>
@@ -193,13 +193,13 @@
 <tr><td><code>registerClient(string $registrationUrl, string $clientName, array $scopes = [], ?array $redirectUris = null): array</code></td><td>Register a new OAuth client with the given server and receive credentials.</td></tr>
 <tr><td><code>fetchToken(string $tokenUrl, string $clientId, string $clientSecret, array $scopes = []): array</code></td><td>Fetch an access token using the registered client credentials.</td></tr>
 <tr><td><code>refreshToken(string $tokenUrl, string $clientId, string $clientSecret, string $refreshToken): array</code></td><td>Refresh an access token using a refresh token.</td></tr>
-<tr><td><code>exchangeAuthorizationCode(string $tokenUrl, string $clientId, string $clientSecret, string $code, string $redirectUri, string $codeVerifier): array</code></td><td>E701: exchange an authorization code (plus the PKCE verifier that produced the challenge the authorize URL carried) for tokens.</td></tr>
+<tr><td><code>exchangeAuthorizationCode(string $tokenUrl, string $clientId, string $clientSecret, string $code, string $redirectUri, string $codeVerifier): array</code></td><td>Exchange an authorization code (plus the PKCE verifier that produced the challenge the authorize URL carried) for tokens.</td></tr>
 <tr><td><code>static expiresAtFor(?int $expiresIn, ?int $now = null): ?int</code></td><td>The absolute expiry to store for a token response&#039;s <code>expiresIn</code>.</td></tr>
 <tr><td><code>saveAuth(string $serverUrl, AuthEntry $entry): void</code></td><td>Persist auth data for a server to the auth file.</td></tr>
 <tr><td><code>loadAuth(): array</code></td><td>Load all auth entries from the auth file.</td></tr>
 <tr><td><code>validAuth(string $serverUrl, string $tokenUrl): ?AuthEntry</code></td><td>Get an auth entry for a server, auto-refreshing if within the buffer window.</td></tr>
 <tr><td><code>getValidAuth(string $serverUrl, string $tokenUrl): ?AuthEntry</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
-<tr><td><code>validAuthFor(string $serverUrl, ?string $currentFlowRedirectUri = null): ?AuthEntry</code></td><td>E695: the server-keyed read path for request-time attachment.</td></tr>
+<tr><td><code>validAuthFor(string $serverUrl, ?string $currentFlowRedirectUri = null): ?AuthEntry</code></td><td>The server-keyed read path for request-time attachment.</td></tr>
 <tr><td><code>updateRegistration(string $serverUrl, array $clientMetadata): AuthEntry</code></td><td>Update this client&#039;s registration at the server (RFC 7592 §2.2).</td></tr>
 <tr><td><code>clearCache(): void</code></td><td>Clear the cached auth data (forces re-read from disk on next load).</td></tr>
 <tr><td><code>deleteAuth(string $serverUrl): void</code></td><td>Delete auth data for a specific server.</td></tr>
@@ -218,7 +218,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mcpclient-oauthloopbackflow"><code>OAuthLoopbackFlow</code> <small>final class</small></h4>
-<p>E701: the interactive OAuth authorization-code login with PKCE (RFC 8252 loopback + RFC 7636).</p>
+<p>The interactive OAuth authorization-code login with PKCE (RFC 8252 loopback + RFC 7636).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -231,7 +231,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mcpclient-oauthpkce"><code>OAuthPkce</code> <small>final class</small></h4>
-<p>RFC 7636 Proof Key for Code Exchange (PKCE) primitives for the E701 authorization-code login.</p>
+<p>RFC 7636 Proof Key for Code Exchange (PKCE) primitives for the authorization-code login.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -318,7 +318,7 @@
 <tr><td><code>listTools(): array</code></td><td></td></tr>
 <tr><td><code>callTool(string $name, array $arguments): array</code></td><td></td></tr>
 <tr><td><code>callToolAnsweringRequests(string $toolName, array $args, ?\Closure $onWait = null, ?ServerRequestDesk $serverRequests = null): array</code></td><td></td></tr>
-<tr><td><code>listResources(): array</code></td><td>MCP-1 wire half. Same gates as the tools/list walk, same per-call ceiling as callTool (<code>toolOptions()</code> — E646 keeps the bound per-request, never blanket), on the session-recovering <code>request()</code> leg because these calls arrive long after the handshake, when the session may have expired.</td></tr>
+<tr><td><code>listResources(): array</code></td><td>MCP-1 wire half. Same gates as the tools/list walk, same per-call ceiling as callTool (<code>toolOptions()</code> — the timeout ban keeps the bound per-request, never blanket), on the session-recovering <code>request()</code> leg because these calls arrive long after the handshake, when the session may have expired.</td></tr>
 <tr><td><code>readResource(string $uri): array</code></td><td></td></tr>
 <tr><td><code>listPrompts(): array</code></td><td>MCP-2 wire half: the prompts roster rides the identical walk and gates as the resources roster — the capability is the same paginated shape under different member names.</td></tr>
 </tbody>
