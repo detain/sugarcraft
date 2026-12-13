@@ -21,6 +21,8 @@ use SugarCraft\Charts\OHLC\OHLCChart;
 use SugarCraft\Charts\Picture\Picture;
 use SugarCraft\Charts\Scatter\Scatter;
 use SugarCraft\Charts\Sparkline\Sparkline;
+use SugarCraft\Charts\Histogram\HistogramChart;
+use SugarCraft\Charts\Treemap\TreemapChart;
 use SugarCraft\Charts\Canvas\Canvas;
 
 /**
@@ -76,6 +78,8 @@ final class AliasCompletenessTest extends TestCase
         Scatter::class,
         Picture::class,
         Legend::class,
+        HistogramChart::class,
+        TreemapChart::class,
     ];
 
     /**
@@ -117,7 +121,7 @@ final class AliasCompletenessTest extends TestCase
         }
 
         $this->assertSame([], $missing, "Alias gaps detected:\n" . implode("\n", $missing));
-        // The registry is meaningful: it must cover the full 135-wither surface
+        // The registry is meaningful: it must cover the full 157-wither surface
         // (123 from BL-4 + withMarkLines added by B2 + withUnicodeConnectors
         // added by B3 + LineChart::withSeriesColorFn / BarChart::withBarColor
         // added by candy-top L1 + BarChart::withDataLabels/withDataLabelFormatter
@@ -131,10 +135,13 @@ final class AliasCompletenessTest extends TestCase
         // withMax/withYRange/withPoint/withAxes) added by CH-05 +
         // Scatter::withAxes / OHLCChart::withAxes added by CH-09
         // (sugar-charts-033 default endpoint gutters) +
-        // OHLCChart::withDojiColor added by CH-10 (sugar-charts-101 doji arm),
+        // OHLCChart::withDojiColor added by CH-10 (sugar-charts-101 doji arm) +
+        // the seven BO-L4a #24 re-arm withers added 2026-12 (HistogramChart::
+        // withSamples/withBinEdges/withBinCount/withSize/withTitle and
+        // TreemapChart::withItems/withSize, registered beside Legend),
         // including every documented deviation. A count collapse here would
         // mean the reflection silently stopped seeing withers.
-        $this->assertSame(150, $checked, 'wither census drifted from the documented 150 (157 less the seven withers retired in C2: five withLegendStyle, withShowAxis, withNoAutoMaxValue)');
+        $this->assertSame(157, $checked, 'wither census drifted from the documented 157 (the C2-era 150 plus the seven #24 withers; 157 was also the pre-C2 figure by coincidence, not by continuity)');
         $this->assertGreaterThanOrEqual(5, $exception, 'documented alias deviations must all be present');
     }
 
