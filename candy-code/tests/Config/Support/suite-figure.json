@@ -1,10 +1,10 @@
 {
-    "tests": 34075,
-    "assertions": 800998,
+    "tests": 34076,
+    "assertions": 801005,
     "failures": 0,
     "skipped": 11,
     "measured_at": "2026-12-13",
     "php": "8.3.37",
-    "command": "bash ../scripts/paratest.sh -p 24 --durations ../scripts/parallel-tests-durations.tsv --out <dir> (cwd=candy-code, junit at <dir>/junit.xml, linked siblings, worktree sandbox /home/sites/wt-96)",
-    "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) \u2014 then update the README headline from the same run"
+    "command": "bash scripts/paratest.sh -p 24 --against-json candy-code/tests/Config/Support/suite-figure.json --print-failures --out <dir> (cwd=monorepo root, junit at <dir>/junit.xml, linked siblings, worktree sandbox /home/sites/wt-97b)",
+    "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) — then update the README headline from the same run"
 }

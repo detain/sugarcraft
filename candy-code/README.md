@@ -2904,9 +2904,9 @@ API and stay as-is. Boolean `is*()`/`has*()` predicates are convention-compliant
 cd candy-code && composer install && vendor/bin/phpunit
 ```
 
-**34,075 tests / 800,998 assertions, 0 failures, 11 skipped** — the whole of `candy-code/tests/` on PHP 8.3.37, run through `scripts/paratest.sh` (K=24) on the tree that pinned it, parented on 10e75a11e7. These are CI's counts: on the host that measured them `SuiteRootRunRefusalTest`'s two child arms both ran, so no host-shape fold applied and the log figures carried through directly.
+**34,076 tests / 801,005 assertions, 0 failures, 11 skipped** — the whole of `candy-code/tests/` on PHP 8.3.37, run through `scripts/paratest.sh` (K=24) on the tree that pinned it, parented on c515b1df94. These are CI's counts: on the host that measured them `SuiteRootRunRefusalTest`'s two child arms both ran, so no host-shape fold applied and the log figures carried through directly.
 The 22m51s serial timing was taken on the earlier 24,863-test tree (2026-10-18);
-this pinned count was measured by a K=24 ParaTest battery in 166.7s wall
+this pinned count was measured by a K=24 ParaTest battery in 139s wall
 (2026-12-13). The skips are expected and rostered, and the
 roster is a Linux figure that moves with the platform: each skip is a gate that
 self-skips by contract — a branch needing a file that cannot be read without
