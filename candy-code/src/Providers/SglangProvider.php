@@ -2134,7 +2134,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             throw new \InvalidArgumentException(sprintf(
                 'reasoning_effort %s has no Qwen3.8 chat-template translation; the template accepts %s '
                 . '(pydantic names minimal/high/max are mapped automatically, "none" disables thinking instead) '
-                . '— floats are a top-level pydantic alternative the template never sees as kwargs (qwen.md E-40/E-41/E-42).',
+                . '— floats are a top-level pydantic alternative the template never sees as kwargs.',
                 var_export($effort, true),
                 implode(', ', self::QWEN3_NEXT_TEMPLATE_EFFORTS),
             ));

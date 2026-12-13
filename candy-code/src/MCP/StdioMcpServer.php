@@ -11,7 +11,7 @@ use SugarCraft\Code\Support\ProcessContainment;
  * The product-side adapter over the sugar-mcp-client stdio transport
  * (`sugarcraft/sugar-mcp-client`, {@see \SugarCraft\McpClient\StdioMcpServer}).
  *
- * PHASE-2a REWIRE: framing, the NDJSON read buffer, the 64 MiB frame cap, the
+ * Rewire (2026-10): framing, the NDJSON read buffer, the 64 MiB frame cap, the
  * handshake exchange, the stderr drain, the closed-pipe guards and the bounded
  * teardown all moved INTO the library, where their suites now live (the
  * library's StdioMcpServerTest, StderrDrainTest-shape rows and frame-cap rows).

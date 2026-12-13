@@ -55,7 +55,7 @@ final class McpBackgroundCalls
     public const RELATIVE_DIR = 'mcp-background';
 
     /**
-     * CC-SEC-1: the classes a registry frame legitimately holds — the exact
+     * Security review 2026-11: the classes a registry frame legitimately holds — the exact
      * transitive closure of what publish() serializes (a ToolResult and the
      * two objects its own fields can carry). Like every sibling frame reader
      * in the tree, the decode instantiates from an explicit allow-list, not
@@ -411,7 +411,7 @@ final class McpBackgroundCalls
             return null;
         }
 
-        // CC-SEC-1: the house law for reading a frame off disk — instantiate
+        // Security review 2026-11: the house law for reading a frame off disk — instantiate
         // from an explicit allow-list ({@see FRAME_CLASSES}: exactly what
         // publish() writes), never ambiently. The shape check below still
         // refuses a tampered or truncated file; the roster is what refuses a
