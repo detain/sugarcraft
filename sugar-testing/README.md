@@ -42,6 +42,9 @@ decoding.
   timers keep their real deadlines (see below)
 - **`TapeRecorder`** — builds VHS-compatible `.tape` files for demo rendering, with
   an escape guarantee: typed text can never forge a standalone directive line
+- **`TapeParser`** — the read-side companion: parses a `.tape` into typed
+  `TapeCommand` records and re-emits them byte-identically; unknown CI vocabulary
+  passes through as inert directives, never executed
 - **`TemporaryDirectoryTrait`** — unique, mode-`0700`, symlink-safe scratch dirs
   for filesystem tests
 - **`Lang`** — thrown exception messages are translated through `Lang::t()` with
@@ -677,6 +680,33 @@ byte-for-byte write), so a crashed or short write can never leave a half-tape;
 the full path jail — confining writes under a fixtures subtree — remains
 `GoldenFile`'s guarantee, not this class's. See
 `examples/tape-recorder.php` for a runnable demo.
+
+### TapeParser
+
+`SugarCraft\Testing\Tape\TapeParser` **reads** `.tape` files back into typed
+records — the read side of the recorder's grammar (`TapeCommand` is the VO):
+
+```php
+use SugarCraft\Testing\Tape\TapeParser;
+
+$tape = "Set Theme \"TokyoNight\"\n\nType \"php examples/demo.php\"\nEnter\nSleep 1\n# Resize 100x30\n";
+$commands = TapeParser::parse($tape);
+foreach ($commands as $command) {
+    echo $command->kind(), "\n";
+}
+```
+
+`parse()` / `parseFile()` return a `list<TapeCommand>` with kinds `set`, `type`,
+`enter`, `sleep`, `comment`, `blank`, and `directive`; quoted payloads decode
+exactly the escapes the recorder emits (`\n`, `\r`, `\t`, `\"`, `\\`, `\xHH`),
+and a quoted line that is unterminated, carries content after the closing
+quote, or smuggles an escape the recorder never emits fails loudly
+(`tape.parse_unterminated`, `tape.parse_trailing`, `tape.parse_bad_escape`).
+Anything outside the harness vocabulary — `Shell "…"`, `Type {{ .Env.X }}`, a
+bare `PageUp` — is preserved VERBATIM as a `directive` record: the parser reads
+tapes, it never executes them. `render()` re-emits byte-identically for
+recorder-shaped files (`render(parse($bytes)) === $bytes`); bare `Set` values
+and unspaced `#` comments keep their shape through the `quoted`/`spaced` flags.
 
 ### TemporaryDirectoryTrait
 

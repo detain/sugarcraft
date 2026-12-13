@@ -22,6 +22,9 @@ return [
     'tape.header_conflict' => 'header() was already emitted with a different set — emitted: {emitted}; attempted: {attempted}',
     'tape.bad_sleep' => 'sleep() needs a finite non-negative delay, got: {seconds}',
     'tape.bad_typing_speed' => 'header() typingSpeed needs a finite non-negative delay, got: {seconds}',
+    'tape.parse_unterminated' => 'Tape line opens a quoted value that never closes: {line}',
+    'tape.parse_trailing' => 'Tape line carries content after the closing quote: {line}',
+    'tape.parse_bad_escape' => 'Tape line carries an escape the recorder never emits: {line}',
     // SugarCraft\Testing\Concerns\TemporaryDirectoryTrait
     'concerns.scratch_create_failed' => 'TemporaryDirectoryTrait: could not create scratch directory {path}',
     'concerns.link_detected' => 'TemporaryDirectoryTrait: refusing to wipe {path} — the scratch path itself is a symlink',

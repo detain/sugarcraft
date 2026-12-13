@@ -104,7 +104,8 @@ final class ReadmeSnippetsTest extends TestCase
             '### The cell-grid schema (`assertCellGrid`)' => ['end' => '### GoldenFile', 'mode' => 'grid'],
             '### Graphics stream assertions' => ['end' => '### LoopPin', 'mode' => 'graphics'],
             '### LoopPin' => ['end' => '### TapeRecorder', 'mode' => 'loop'],
-            '### TapeRecorder' => ['end' => '### TemporaryDirectoryTrait', 'mode' => 'tape'],
+            '### TapeRecorder' => ['end' => '### TapeParser', 'mode' => 'tape'],
+            '### TapeParser' => ['end' => '### TemporaryDirectoryTrait', 'mode' => 'parser'],
         ];
 
         $executed = 0;
@@ -234,6 +235,15 @@ final class ReadmeSnippetsTest extends TestCase
                 // The tape-side key renderer named in the same section:
                 $down = \SugarCraft\Testing\Input\ScriptedInput::new()->arrow('down')->build()[0];
                 self::assertNotNull(\SugarCraft\Testing\Tape\TapeRecorder::keyMsgToVhs($down), 'keyMsgToVhs must map arrows');
+                return;
+
+            case 'parser':
+                // The read-side fence is self-contained: a literal tape in,
+                // typed records out. Pin that it computed, verbatim as pasted.
+                eval($php);
+                self::assertGreaterThan(0, \count($commands ?? []), "{$heading}: fence must set \$commands");
+                self::assertSame('set', $commands[0]->kind(), "{$heading}: first record is the Theme set-line");
+                self::assertSame('Theme', $commands[0]->name());
                 return;
 
             case 'loop':
