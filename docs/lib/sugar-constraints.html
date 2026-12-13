@@ -330,12 +330,12 @@ foreach ($geometry-&gt;dividerColumns() as $divider) {
 <p>Only methods declared in <code>sugar-constraints/src</code>, or inherited from a parent declared there, are listed. A type that extends a class outside that tree, such as <code>\RuntimeException</code>, does not show the methods of that class.</p>
 <h3 id="sugarcraft-constraints">SugarCraft\Constraints</h3>
 <h4 id="api-sugarcraft-constraints-cassowarysolver"><code>CassowarySolver</code> <small>final class</small></h4>
-<p>DEPRECATED constraint solver — retained for backward compatibility only.</p>
+<p>Cassowary-flavoured two-phase simplex solver — a REAL solver option.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td>Default factory — matches the LayoutSolver convention.</td></tr>
-<tr><td><code>static cassowary(): CassowarySolver</code></td><td></td></tr>
+<tr><td><code>static cassowary(): self</code></td><td>Named factory mirroring GreedySolver::greedy().</td></tr>
 <tr><td><code>solve(Region $region, Direction $dir, array $constraints): array</code></td><td>Solve constraints against a region in the given direction.</td></tr>
 </tbody>
 </table>
@@ -350,7 +350,7 @@ foreach ($geometry-&gt;dividerColumns() as $divider) {
 </tbody>
 </table>
 <h4 id="api-sugarcraft-constraints-greedysolver"><code>GreedySolver</code> <small>final class</small></h4>
-<p>The package&#039;s solver: maps a Region plus a list of constraints to a list of sub-regions, ratatui-inspired but greedy rather than linear-programming (the retired simplex prototype never converged — see CassowarySolver).</p>
+<p>The package&#039;s solver: maps a Region plus a list of constraints to a list of sub-regions, ratatui-inspired but greedy rather than linear-programming (the alternative two-phase simplex lives in CassowarySolver).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

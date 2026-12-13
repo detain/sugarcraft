@@ -382,6 +382,41 @@
 <tr><td><code>__toString(): string</code></td><td></td></tr>
 </tbody>
 </table>
+<h3>SugarCraft\Charts\Histogram</h3>
+<h4 id="api-sugarcraft-charts-histogram-histogramchart"><code>HistogramChart</code> <small>final class</small></h4>
+<p>Histogram: bins a sample list into counts and paints them as bars.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $samples = [], int $width = 40, int $height = 10): self</code></td><td></td></tr>
+<tr><td><code>withSamples(array $samples): self</code></td><td></td></tr>
+<tr><td><code>withBinEdges(array $edges): self</code></td><td></td></tr>
+<tr><td><code>withBinCount(?int $bins): self</code></td><td>Null restores the deterministic auto rule: ceil(sqrt(n)) bins.</td></tr>
+<tr><td><code>withSize(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>withTitle(?string $title): self</code></td><td></td></tr>
+<tr><td><code>samples(array $samples): self</code></td><td>Short aliases per the AliasCompletenessTest law: each mirrors its with*() setter one-for-one; plain reads ride the public readonly properties.</td></tr>
+<tr><td><code>binEdges(array $edges): self</code></td><td></td></tr>
+<tr><td><code>binCount(?int $bins): self</code></td><td></td></tr>
+<tr><td><code>size(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>title(?string $title = null): self</code></td><td></td></tr>
+<tr><td><code>counts(): array</code></td><td>Bin counts in bin order — the pure contract, pinned directly.</td></tr>
+<tr><td><code>ranges(): array</code></td><td>Bin ranges as [lo, hi] pairs in order.</td></tr>
+<tr><td><code>view(): string</code></td><td>Paint the bins as stacked block glyphs, one column per bin, tallest bin scaled to the chart height (floor 1 row). Memoized per instance like the rest of the family.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Charts\Interactive</h3>
+<h4 id="api-sugarcraft-charts-interactive-interactivechart"><code>InteractiveChart</code> <small>final class</small></h4>
+<p>TEA model turning any renderable chart into an interactive one: a cursor over N selectable entries, driven by key messages, with the wrapped chart&#039;s own render as the body of the view.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(object $chart, int $count, array $labels = [], int $cursor = 0): self</code></td><td></td></tr>
+<tr><td><code>init(): ?\Closure</code></td><td></td></tr>
+<tr><td><code>subscriptions(): ?Subscriptions</code></td><td></td></tr>
+<tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
+<tr><td><code>view(): string|View</code></td><td></td></tr>
+</tbody>
+</table>
 <h3>SugarCraft\Charts\Legend</h3>
 <h4 id="api-sugarcraft-charts-legend-legend"><code>Legend</code> <small>final class</small></h4>
 <p>Renders a chart legend with colored indicators and series labels. Mirrors ntcharts&#039; legend composition (indicator + label rows at a position around the chart).</p>
@@ -2043,5 +2078,20 @@
 <tbody>
 <tr><td><code>static guard(string $value): string</code></td><td>Make <code>$value</code> safe to render inside a fixed-width chart frame.</td></tr>
 <tr><td><code>static guardItems(array $items): array</code></td><td>Guard every <code>label</code> entry of a legend-item shaped list (<code>list&lt;array{label: string, color: string}&gt;</code>). Colors are validated separately at render time; only the human-readable text needs the sweep.</td></tr>
+</tbody>
+</table>
+<h3>SugarCraft\Charts\Treemap</h3>
+<h4 id="api-sugarcraft-charts-treemap-treemapchart"><code>TreemapChart</code> <small>final class</small></h4>
+<p>Treemap: lays weighted items out as area-proportional tiles and paints them with a block-glyph fill ladder.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $items = [], int $width = 40, int $height = 10): self</code></td><td></td></tr>
+<tr><td><code>withItems(array $items): self</code></td><td></td></tr>
+<tr><td><code>withSize(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>items(array $items): self</code></td><td>Short aliases per the AliasCompletenessTest law: each mirrors its with*() setter; plain reads ride the public readonly properties.</td></tr>
+<tr><td><code>size(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>layout(): array</code></td><td>The pure layout contract: one tile per item, input order preserved.</td></tr>
+<tr><td><code>view(): string</code></td><td>Paint the tiles: rank-graded block glyphs per column, labels cell-truncated across the top row of their own column.</td></tr>
 </tbody>
 </table>

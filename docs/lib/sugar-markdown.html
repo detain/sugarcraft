@@ -346,6 +346,18 @@ if ($markdown === null) {
 <p>GitHub emoji shortcode table, the corpus glamour&#039;s <code>WithEmoji</code> option consults upstream (charmbracelet/glamour pipes emoji expansion through the kyokomi/emoji GitHub shortcode map). Transcribed from the GitHub emoji cheat-sheet (1,837 codes, dataset as of 2026).</p>
 <h4 id="api-sugarcraft-markdown-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-markdown.</p>
+<h4 id="api-sugarcraft-markdown-reflow"><code>Reflow</code> <small>final class</small></h4>
+<p>Wrap-width reflow without re-parse: parse once, render at many widths.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static parse(string $markdown, ?Renderer $renderer = null): self</code></td><td>Parse the markdown once, through the given renderer&#039;s configuration (defaults to the same ANSI renderer Renderer::ansi() provides).</td></tr>
+<tr><td><code>renderer(): Renderer</code></td><td>The base renderer this reflow renders through, as configured at parse.</td></tr>
+<tr><td><code>document(): Document</code></td><td>The parsed tree — the SAME instance on every call, which is the whole point: reflow never re-parses.</td></tr>
+<tr><td><code>render(): string</code></td><td>Render at the base renderer&#039;s configured width.</td></tr>
+<tr><td><code>renderAt(?int $columns): string</code></td><td>Render the held tree at a different wrap width without re-parsing.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-markdown-renderer"><code>Renderer</code> <small>final class</small></h4>
 <p>Markdown → ANSI renderer. Parses input with <code>league/commonmark</code> and walks the resulting AST, producing styled strings via the Theme.</p>
 <table class="api-table">

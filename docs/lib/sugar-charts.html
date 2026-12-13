@@ -174,6 +174,8 @@
             <li class="toc-h3"><a href="#sugarcraft-charts-canvas">SugarCraft\Charts\Canvas</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-chart">SugarCraft\Charts\Chart</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-heatmap">SugarCraft\Charts\Heatmap</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-charts-histogram">SugarCraft\Charts\Histogram</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-charts-interactive">SugarCraft\Charts\Interactive</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-legend">SugarCraft\Charts\Legend</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-linechart">SugarCraft\Charts\LineChart</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-ohlc">SugarCraft\Charts\OHLC</a></li>
@@ -190,6 +192,7 @@
             <li class="toc-h3"><a href="#sugarcraft-charts-scatter">SugarCraft\Charts\Scatter</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-sparkline">SugarCraft\Charts\Sparkline</a></li>
             <li class="toc-h3"><a href="#sugarcraft-charts-support">SugarCraft\Charts\Support</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-charts-treemap">SugarCraft\Charts\Treemap</a></li>
             <li class="toc-h3"><a href="#configuration-and-options">Configuration and options</a></li>
             <li class="toc-h3"><a href="#keys-and-input">Keys and input</a></li>
             <li class="toc-h3"><a href="#theming-and-styling">Theming and styling</a></li>
@@ -218,7 +221,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">Sparkline, Bar, Line, Heatmap, Scatter, TimeSeries, Streamline, Waveline, OHLC, plus inline image rendering via Sixel / Kitty / iTerm2 protocols. <code>Picture::detect()</code> is multiplexer-first — it declines under tmux/Zellij (where image escapes are swallowed) unless <code>CHARTS_PICTURE_PASSTHROUGH=1</code>, then routes iTerm2/WezTerm/kitty/Foot/mlterm/Windows Terminal on <code>TERM</code> / <code>TERM_PROGRAM</code>; everything else is explicitly configured. It is modeled on <a href="https://github.com/NimbleMarkets/ntcharts">NimbleMarkets/ntcharts</a>, the Go terminal-chart library, and ports its behavior rather than its code.</p>
+<p class="lede" style="margin-top: 28px;">Sparkline, Bar, Line, Heatmap, Scatter, TimeSeries, Streamline, Waveline, OHLC, Histogram, Treemap, an interactive TEA cursor (<code>InteractiveChart</code>), plus inline image rendering via Sixel / Kitty / iTerm2 protocols. <code>Picture::detect()</code> is multiplexer-first — it declines under tmux/Zellij (where image escapes are swallowed) unless <code>CHARTS_PICTURE_PASSTHROUGH=1</code>, then routes iTerm2/WezTerm/kitty/Foot/mlterm/Windows Terminal on <code>TERM</code> / <code>TERM_PROGRAM</code>; everything else is explicitly configured. It is modeled on <a href="https://github.com/NimbleMarkets/ntcharts">NimbleMarkets/ntcharts</a>, the Go terminal-chart library, and ports its behavior rather than its code.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-charts</code></pre>
@@ -716,6 +719,41 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <tr><td><code>intrinsicSize(): array</code></td><td>Honest rendered-frame size [w, h] of view() (sugar-charts-010).</td></tr>
 <tr><td><code>view(): string</code></td><td></td></tr>
 <tr><td><code>__toString(): string</code></td><td></td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-charts-histogram">SugarCraft\Charts\Histogram</h3>
+<h4 id="api-sugarcraft-charts-histogram-histogramchart"><code>HistogramChart</code> <small>final class</small></h4>
+<p>Histogram: bins a sample list into counts and paints them as bars.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $samples = [], int $width = 40, int $height = 10): self</code></td><td></td></tr>
+<tr><td><code>withSamples(array $samples): self</code></td><td></td></tr>
+<tr><td><code>withBinEdges(array $edges): self</code></td><td></td></tr>
+<tr><td><code>withBinCount(?int $bins): self</code></td><td>Null restores the deterministic auto rule: ceil(sqrt(n)) bins.</td></tr>
+<tr><td><code>withSize(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>withTitle(?string $title): self</code></td><td></td></tr>
+<tr><td><code>samples(array $samples): self</code></td><td>Short aliases per the AliasCompletenessTest law: each mirrors its with*() setter one-for-one; plain reads ride the public readonly properties.</td></tr>
+<tr><td><code>binEdges(array $edges): self</code></td><td></td></tr>
+<tr><td><code>binCount(?int $bins): self</code></td><td></td></tr>
+<tr><td><code>size(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>title(?string $title = null): self</code></td><td></td></tr>
+<tr><td><code>counts(): array</code></td><td>Bin counts in bin order — the pure contract, pinned directly.</td></tr>
+<tr><td><code>ranges(): array</code></td><td>Bin ranges as [lo, hi] pairs in order.</td></tr>
+<tr><td><code>view(): string</code></td><td>Paint the bins as stacked block glyphs, one column per bin, tallest bin scaled to the chart height (floor 1 row). Memoized per instance like the rest of the family.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-charts-interactive">SugarCraft\Charts\Interactive</h3>
+<h4 id="api-sugarcraft-charts-interactive-interactivechart"><code>InteractiveChart</code> <small>final class</small></h4>
+<p>TEA model turning any renderable chart into an interactive one: a cursor over N selectable entries, driven by key messages, with the wrapped chart&#039;s own render as the body of the view.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(object $chart, int $count, array $labels = [], int $cursor = 0): self</code></td><td></td></tr>
+<tr><td><code>init(): ?\Closure</code></td><td></td></tr>
+<tr><td><code>subscriptions(): ?Subscriptions</code></td><td></td></tr>
+<tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
+<tr><td><code>view(): string|View</code></td><td></td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-charts-legend">SugarCraft\Charts\Legend</h3>
@@ -2379,6 +2417,21 @@ Full guidance: <a href="https://github.com/sugarcraft/sugar-charts#accessibility
 <tbody>
 <tr><td><code>static guard(string $value): string</code></td><td>Make <code>$value</code> safe to render inside a fixed-width chart frame.</td></tr>
 <tr><td><code>static guardItems(array $items): array</code></td><td>Guard every <code>label</code> entry of a legend-item shaped list (<code>list&lt;array{label: string, color: string}&gt;</code>). Colors are validated separately at render time; only the human-readable text needs the sweep.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-charts-treemap">SugarCraft\Charts\Treemap</h3>
+<h4 id="api-sugarcraft-charts-treemap-treemapchart"><code>TreemapChart</code> <small>final class</small></h4>
+<p>Treemap: lays weighted items out as area-proportional tiles and paints them with a block-glyph fill ladder.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(array $items = [], int $width = 40, int $height = 10): self</code></td><td></td></tr>
+<tr><td><code>withItems(array $items): self</code></td><td></td></tr>
+<tr><td><code>withSize(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>items(array $items): self</code></td><td>Short aliases per the AliasCompletenessTest law: each mirrors its with*() setter; plain reads ride the public readonly properties.</td></tr>
+<tr><td><code>size(int $width, int $height): self</code></td><td></td></tr>
+<tr><td><code>layout(): array</code></td><td>The pure layout contract: one tile per item, input order preserved.</td></tr>
+<tr><td><code>view(): string</code></td><td>Paint the tiles: rank-graded block glyphs per column, labels cell-truncated across the top row of their own column.</td></tr>
 </tbody>
 </table>
 
