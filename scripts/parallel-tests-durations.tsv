@@ -957,6 +957,7 @@ candy-code/tests/Host/Commands/WorkflowRunLintTest.php	0.226	5
 candy-code/tests/Server/HookWebhooksSignatureTest.php	0.226	10
 candy-code/tests/Chat/ApplySettingsTest.php	0.224	14
 candy-code/tests/Chat/HistorySearchTest.php	0.223	15
+candy-code/tests/Tui/SessionTabStripTest.php	0.221	8
 candy-code/tests/Server/HelloDefaultDeliveryTest.php	0.220	2
 candy-code/tests/Permissions/McpDispatchParityTest.php	0.220	11
 candy-code/tests/Cli/BootstrapMcpLivenessTest.php	0.219	11
