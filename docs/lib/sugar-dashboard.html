@@ -4283,6 +4283,25 @@ vendor/bin/phpunit</code></pre>
 </tbody>
 </table>
 <h3 id="sugarcraft-dashboard-foundation">SugarCraft\Dashboard\Foundation</h3>
+<h4 id="api-sugarcraft-dashboard-foundation-divergingscale"><code>DivergingScale</code> <small>final class</small></h4>
+<p>A diverging color scale: one fixed center splits the range into a low half and a high half, each carrying its own color, with a neutral style reserved for the center itself.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static forRange(float $min, float $max): self</code></td><td></td></tr>
+<tr><td><code>min(): float</code></td><td></td></tr>
+<tr><td><code>max(): float</code></td><td></td></tr>
+<tr><td><code>center(): float</code></td><td></td></tr>
+<tr><td><code>lowStyle(): Style</code></td><td></td></tr>
+<tr><td><code>midStyle(): Style</code></td><td></td></tr>
+<tr><td><code>highStyle(): Style</code></td><td></td></tr>
+<tr><td><code>withLowStyle(Style $style): self</code></td><td></td></tr>
+<tr><td><code>withMidStyle(Style $style): self</code></td><td></td></tr>
+<tr><td><code>withHighStyle(Style $style): self</code></td><td></td></tr>
+<tr><td><code>styleFor(float $value): Style</code></td><td>The band a value falls in, regardless of whether it is inside the declared range — out-of-range values clamp to their side, matching how gauge consumers paint over-limit readings.</td></tr>
+<tr><td><code>ramp(int $steps): array</code></td><td>A discrete swatch ramp of <code>$steps</code> styles, ordered low -&gt; center -&gt; high. The endpoints are always the low and high colors; the style at the exact middle (both middles when the step count is even) is the neutral center, so the ramp reads symmetric around it.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-dashboard-foundation-edgestyle"><code>EdgeStyle</code> <small>enum</small></h4>
 <p>Cases: <code>Solid</code> · <code>Dashed</code> · <code>Dotted</code> · <code>Bold</code></p>
 <p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
