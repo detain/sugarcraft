@@ -445,6 +445,33 @@ final class Manager
     }
 
     /**
+     * Origin-aware hit test: resolve a CONTAINER-LOCAL 1-based point — the
+     * coordinate a sub-view paints and a consumer tracks — against the
+     * registry of ABSOLUTE screen cells scan() recorded. Terminals only ever
+     * report absolute clicks, but a pane composing its own layout knows its
+     * screen origin and its children's local positions; this translates
+     * local (1,1) to the origin cell itself, so a host can resolve "what is
+     * under my list's third row" without hand-shifting every call site.
+     *
+     * A local point below-left of the origin (col or row < 1) is OUTSIDE the
+     * container and returns null WITHOUT wrapping into whatever absolute
+     * cell the raw shift would reach — a pane must never hit-test through
+     * its own top-left wall into a neighbour's zones.
+     *
+     * Not a bubblezone mirror: upstream is purely screen-space; this is the
+     * monorepo's container-frame extension (SM-S20 family).
+     *
+     * Staleness: same last-scan() contract as {@see zoneAt()}.
+     */
+    public function zoneAtOrigin(int $localCol, int $localRow, int $originCol, int $originRow): ?Zone
+    {
+        if ($localCol < 1 || $localRow < 1) {
+            return null;
+        }
+        return $this->zoneAt($originCol + $localCol - 1, $originRow + $localRow - 1);
+    }
+
+    /**
      * The zone recorded under a typed id — the {@see \SugarCraft\Mouse\ZoneId}
      * spelling of {@see get()} (short or wire form, like get()).
      */
