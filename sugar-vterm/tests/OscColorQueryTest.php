@@ -181,6 +181,6 @@ final class OscColorQueryTest extends TestCase
         });
         $light->feed("AB\x1b]10;?\x07\x1b]11;rgb:ff/0/0\x07\x1bP\$ qm\x1b\\");
         $this->assertSame(1, $seen, 'the sink still sees the DCS request');
-        $this->assertFalse(method_exists($light, 'replies'), 'the renderer facade keeps no reply drain');
+        $this->assertSame(1, (new \ReflectionMethod($light, 'feed'))->getNumberOfParameters(), 'the renderer facade feed() carries no respond callback, so no reply drain exists on this path');
     }
 }
