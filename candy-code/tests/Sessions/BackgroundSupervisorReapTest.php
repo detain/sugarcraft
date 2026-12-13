@@ -627,9 +627,7 @@ final class BackgroundSupervisorReapTest extends TestCase
                 ->getValue($supervisor)[$session->id];
             $this->reportedPids[] = $ipc['pid'];
 
-            $new = array_values(array_diff($this->directChildPids(), $before));
-            $zombies = array_values(array_filter($new, fn (int $pid): bool => $this->commOf($pid) !== null
-                && !$this->isAlive($pid)));
+            $zombies = $this->settledZombieSet($before);
 
             $this->assertSame(
                 [],
@@ -656,6 +654,49 @@ final class BackgroundSupervisorReapTest extends TestCase
                 @rmdir(dirname($ipc['bufferPath']));
             }
         }
+    }
+
+    /**
+     * The zombie set among this process's direct children that APPEARED since
+     * $before AND is still unwaited after the whole settle bound.
+     *
+     * WHY NOT A ONE-SHOT SAMPLE (chain-97 flake cure): the CI failure was
+     * `spawnSession() returned leaving an unwaited child: 96787` under K=24
+     * co-shard load. The launcher's exit and its reap are not one atomic
+     * event. The kernel closes a dying task's fds at do_exit BEFORE
+     * exit_notify makes it reap-observable (the pipe-eof-proc-status-race
+     * family), so `reapIfExited()`'s `proc_get_status()` can legitimately
+     * answer running=true for a launcher that is already gone; the handle
+     * then goes out of scope and PHP's resource destructor reaps a beat
+     * later. A single /proc sample landing inside that microsecond window
+     * sees state `Z` and accuses a healthy spawn of leaking — which is
+     * exactly what the Coverage shard's co-shard load produced while both
+     * plain Test legs missed the window and passed.
+     *
+     * A GENUINE leak cannot exploit this grace: an unreaped zombie stays in
+     * its parent's `/proc` task-children list until the parent waits or dies,
+     * so the set below never empties and the bound reports it. Polling converts
+     * only the transient into a pass; it cannot launder a real one. The
+     * known-positive control {@see assertTheZombieScannerIsLive()} still
+     * opens this test, so an empty answer keeps its meaning.
+     *
+     * @param list<int> $before direct-child pids sampled before the spawn
+     * @return list<int> zombie pids still unwaited after the settle bound
+     */
+    private function settledZombieSet(array $before): array
+    {
+        $bound = microtime(true) + 2.0;
+        do {
+            $new = array_values(array_diff($this->directChildPids(), $before));
+            $zombies = array_values(array_filter($new, fn (int $pid): bool => $this->commOf($pid) !== null
+                && !$this->isAlive($pid)));
+            if ($zombies === []) {
+                return [];
+            }
+            usleep(10_000);
+        } while (microtime(true) < $bound);
+
+        return $zombies;
     }
 
     // =========================================================================
