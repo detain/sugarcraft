@@ -35,6 +35,8 @@ return [
     'image_source.gd_alloc_failed'      => 'GD failed to allocate a raw-RGB image buffer',
     'image_source.gd_load_failed_from_string' => 'GD failed to decode image bytes',
     'image_source.crop_failed'          => 'GD failed to crop the image',
+    'image_source.flip_failed'          => 'GD failed to flip the image',
+    'image_source.rotate_failed'        => 'GD failed to rotate the image',
     'image_source.gd_create_failed'     => 'GD failed to create an image buffer',
     'image_source.gd_encode_failed'     => 'GD failed to encode the image as {mime}',
     'gd.palette_conversion_failed'      => 'GD failed to convert a palette image to truecolor',

@@ -172,7 +172,7 @@ Codec matrix (sugar-image native paths only):
 
 | Container | sugar-image native | Notes |
 |---|---|---|
-| PNG (still + APNG) | ✅ decode | APNG frames via `fromAnimatedFile()` → an `Animation`; the RGBA frames it keeps are capped at 64 MiB per frame and in total (`PngPixels::MAX_RAW_BYTES`, 16 Mi pixels across all frames) |
+| PNG (still + APNG) | ✅ decode | APNG frames via `fromAnimatedFile()` → an `Animation`; the RGBA frames it keeps are capped at 64 MiB per frame and in total (`PngPixels::MAX_RAW_BYTES`, 16 Mi pixels across all frames). Encoding back out: `AnimatedPngEncoder` writes lossless full-canvas APNG containers (`withLoops()` sets the play count), pairing with the decoder as the round-trip contract |
 | JPEG, static GIF | ✅ decode | GIF animates via `fromAnimatedFile()` → an `Animation` |
 | WebP — static (VP8/VP8L/VP8X) | ✅ decode | via `fromString()` only — `fromFile()`'s declared-MIME allowlist is png/jpeg/gif; needs an ext-gd WebP build |
 | BMP | ✅ decode | via `fromString()` only — `fromFile()` refuses it: its declared-MIME allowlist is png/jpeg/gif |
@@ -789,6 +789,14 @@ decoded pixels, whichever is hit first; a sheet larger than the budget is decode
 on each call and not kept.
 `DecodedImageCache::misses()` counts the decodes, and `reset()` clears the cache.
 
+`ImageSource` also transforms: `->rotate(90)` (multiples of 90 only),
+`->flipHorizontally()` and `->flipVertically()` return re-encoded sources, and
+`->exifOrientation()` reads EXIF tag 274 from a JPEG (every failure answers 1,
+never throws). `->oriented()` applies that tag's correction — the TIFF 6.0
+§21.4.1 transform table, the same mapping a photo viewer applies — but only
+when asked: the decode paths never re-orient implicitly, so renderer output
+bytes are unchanged by the presence of the seam.
+
 `ChafaRenderer::renderAsync($image, $width, $height, $loop)` runs the chafa child
 on the event loop through `ChildRun`. The loop keeps running while chafa
 encodes. The repaint memo is kept, so an unchanged frame resolves without a
@@ -1080,6 +1088,7 @@ SugarCraft\Image
 ├── Animation              # Immutable frame sequence value object
 ├── AnimationDriver        # Model; drives Animation onto a Renderer via tick()
 ├── ApngDecoder            # Pure-PHP APNG frame walk (GD collapses APNG to its base frame)
+├── AnimatedPngEncoder     # Pure-PHP APNG writer (round-trip partner of ApngDecoder)
 ├── FrameTickMsg           # Internal Msg for frame-advance ticks
 ├── ImageLayer             # Per-frame image registry: marker blocks + placements
 ├── PngPixels              # Still-PNG pixel decoder (exact samples, shares the APNG chunk walk)

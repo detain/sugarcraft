@@ -15,6 +15,16 @@
 <tr><td><code>cacheSize(): int</code></td><td>Number of currently cached entries.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-image-animatedpngencoder"><code>AnimatedPngEncoder</code> <small>final class</small></h4>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(): self</code></td><td></td></tr>
+<tr><td><code>withLoops(int $loops): self</code></td><td>Total play count (0 = infinite). Fluent, immutable.</td></tr>
+<tr><td><code>static isAvailable(): bool</code></td><td>Can this encoder run in the current environment? It is pure PHP with zlib — always yes, but the seam stays for the family convention (mirrors GifEncoder::isAvailable()).</td></tr>
+<tr><td><code>encode(iterable $frames, int $maxPixels = ImageSource::MAX_PIXELS): string</code></td><td>Encode full-canvas RGBA frames as an APNG byte string.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-image-animation"><code>Animation</code> <small>final class</small></h4>
 <p>An ordered sequence of frames with per-frame delays.</p>
 <table class="api-table">
@@ -210,6 +220,11 @@
 <tr><td><code>aspectRatio(): float</code></td><td>Aspect ratio as a float (width / height).</td></tr>
 <tr><td><code>crop(int $x, int $y, int $w, int $h): self</code></td><td>Return a new ImageSource cropped to the given pixel region. The crop region must be fully within the source image bounds.</td></tr>
 <tr><td><code>resize(int $w, int $h): self</code></td><td>Return a new ImageSource resized to the given pixel dimensions using bicubic (high-quality) resampling.</td></tr>
+<tr><td><code>rotate(int $degrees): self</code></td><td>The image rotated clockwise by a multiple of 90 degrees.</td></tr>
+<tr><td><code>flipHorizontally(): self</code></td><td>The image mirrored left-to-right. Pixels move exactly; dimensions stay.</td></tr>
+<tr><td><code>flipVertically(): self</code></td><td>The image mirrored top-to-bottom. Pixels move exactly; dimensions stay.</td></tr>
+<tr><td><code>exifOrientation(): int</code></td><td>The EXIF orientation tag (TIFF tag 274) carried by these JPEG bytes, or 1 whenever the answer is &quot;upright as stored&quot;.</td></tr>
+<tr><td><code>oriented(): self</code></td><td>The image rearranged so its pixels stand the way its EXIF tag says the picture is meant to be seen, per the standard tag-274 correction table (TIFF 6.0 §21.4.1 — the same mapping mainstream image tooling applies).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-image-imagetoolargeexception"><code>ImageTooLargeException</code> <small>final class</small></h4>

@@ -90,6 +90,15 @@ final class ImageSource
     private const STAT_REGULAR_BIT = 0100000;
 
     /**
+     * How many leading bytes of a JPEG {@see self::exifOrientation()} reads
+     * looking for the EXIF APP1 segment. Real encoders place APP1 within the
+     * first few kilobytes; the window keeps the read bounded against hostile
+     * payloads, at the cost of answering "upright" to an APP1 buried deeper —
+     * the same fail-open as every other unreadable-tag path.
+     */
+    private const EXIF_SCAN_WINDOW = 131_072;
+
+    /**
      * Ceiling on the number of RIFF chunks {@see self::webpCarriesAnimation()}
      * walks before it gives up looking for animation proof. The walk is O(file)
      * otherwise; a 2 GB WebP with a thousand padding chunks must not stall a
@@ -2431,7 +2440,179 @@ final class ImageSource
     }
 
     /**
-     * The container crop()/resize() re-encode into: the source's own format when
+     * The image rotated clockwise by a multiple of 90 degrees.
+     *
+     * Quarter turns are rearrangements, not resamplings: GD moves the pixels
+     * exactly, so a lossless PNG stays lossless. The 0-degree case returns the
+     * same instance untouched (no re-encode), the same identity law
+     * {@see self::oriented()} depends on.
+     *
+     * @throws \InvalidArgumentException  if $degrees is not a multiple of 90
+     * @throws \RuntimeException  if GD refuses the rotation or the re-encode
+     */
+    public function rotate(int $degrees): self
+    {
+        // Normalize into [0, 360): -90 is 270, 450 is 90. GD measures angles
+        // counter-clockwise, so the clockwise turn this method promises is
+        // 360 minus whatever GD is asked to rotate by.
+        $clockwise = (($degrees % 360) + 360) % 360;
+        if ($clockwise % 90 !== 0) {
+            throw new \InvalidArgumentException("Rotation must be a multiple of 90 degrees, got {$degrees}");
+        }
+        if ($clockwise === 0) {
+            return $this;
+        }
+
+        // Read-only use of the shared decode (rank 71): imagerotate() returns
+        // a fresh image, so the cached handle is never touched or destroyed.
+        $src = DecodedImageCache::gd($this);
+        $transparent = imagecolorallocatealpha($src, 0, 0, 0, 127);
+        if ($transparent === false) {
+            throw new \RuntimeException(Lang::t('image_source.rotate_failed'));
+        }
+
+        $rotated = imagerotate($src, 360 - $clockwise, $transparent);
+        if ($rotated === false) {
+            throw new \RuntimeException(Lang::t('image_source.rotate_failed'));
+        }
+
+        try {
+            return $this->fromGd($rotated, $this->reencodeFormat(), $this->maxPixels);
+        } finally {
+            imagedestroy($rotated);
+        }
+    }
+
+    /**
+     * The image mirrored left-to-right. Pixels move exactly; dimensions stay.
+     *
+     * @throws \RuntimeException  if GD refuses the flip or the re-encode
+     */
+    public function flipHorizontally(): self
+    {
+        return $this->flipped(IMG_FLIP_HORIZONTAL);
+    }
+
+    /**
+     * The image mirrored top-to-bottom. Pixels move exactly; dimensions stay.
+     *
+     * @throws \RuntimeException  if GD refuses the flip or the re-encode
+     */
+    public function flipVertically(): self
+    {
+        return $this->flipped(IMG_FLIP_VERTICAL);
+    }
+
+    /**
+     * Flip a private copy of the decoded pixels.
+     *
+     * imageflip() mutates the handle it is given, and the decode behind a
+     * source is process-shared through DecodedImageCache — flipping it in
+     * place would flip every other consumer's view too. The full-canvas
+     * imagecrop() is the same read-only copy move crop() already makes.
+     */
+    private function flipped(int $mode): self
+    {
+        $src = DecodedImageCache::gd($this);
+        $copy = imagecrop($src, ['x' => 0, 'y' => 0, 'width' => $this->width, 'height' => $this->height]);
+        if ($copy === false) {
+            throw new \RuntimeException(Lang::t('image_source.flip_failed'));
+        }
+
+        if (imageflip($copy, $mode) === false) {
+            imagedestroy($copy);
+            throw new \RuntimeException(Lang::t('image_source.flip_failed'));
+        }
+
+        try {
+            return $this->fromGd($copy, $this->reencodeFormat(), $this->maxPixels);
+        } finally {
+            imagedestroy($copy);
+        }
+    }
+
+    /**
+     * The EXIF orientation tag (TIFF tag 274) carried by these JPEG bytes, or
+     * 1 whenever the answer is "upright as stored".
+     *
+     * Cameras record pixels in sensor order and park the display instruction
+     * in this tag, so a phone portrait often arrives as sideways landscape
+     * bytes. The tag lives in the APP1 segment, which real encoders place
+     * right after the SOI marker; only the first
+     * {@see self::EXIF_SCAN_WINDOW} bytes are read. Every failure mode — no
+     * ext-exif loaded, a non-JPEG source, corrupt or absent APP1, a tag
+     * outside the documented 1–8 range, an APP1 past the scan window —
+     * answers 1: this read never throws and never invents a rotation it
+     * cannot justify.
+     */
+    public function exifOrientation(): int
+    {
+        if ($this->format !== 'image/jpeg' || $this->bytes === '' || !function_exists('exif_read_data')) {
+            return 1;
+        }
+
+        // data:// keeps the bytes in memory instead of touching disk or
+        // asking the caller for a writable temp path; base64 wraps the
+        // binary payload so the URL survives it. The @-suppression matches
+        // the fail-open contract: a corrupt APP1 makes ext-exif emit
+        // warnings, and the answer stays 1.
+        $head = substr($this->bytes, 0, self::EXIF_SCAN_WINDOW);
+        /** @var array<string, mixed>|false $read */
+        $read = @exif_read_data('data://image/jpeg;base64,' . base64_encode($head));
+
+        return self::extractOrientation($read);
+    }
+
+    /**
+     * Pull tag 274 out of an exif_read_data() result, accepting both the
+     * integer and the digit-string spelling some builds return.
+     *
+     * @param array<string, mixed>|false $read
+     */
+    private static function extractOrientation(array|false $read): int
+    {
+        if ($read === false || !isset($read['Orientation'])) {
+            return 1;
+        }
+
+        $tag = $read['Orientation'];
+        if (is_string($tag) && $tag !== '' && ctype_digit($tag)) {
+            $tag = (int) $tag;
+        }
+
+        return is_int($tag) && $tag >= 1 && $tag <= 8 ? $tag : 1;
+    }
+
+    /**
+     * The image rearranged so its pixels stand the way its EXIF tag says the
+     * picture is meant to be seen, per the standard tag-274 correction table
+     * (TIFF 6.0 §21.4.1 — the same mapping mainstream image tooling applies).
+     *
+     * Nothing to correct (orientation 1, absent, or unreadable) returns the
+     * SAME instance: no re-encode, byte-identical. Nothing in the decode or
+     * render path calls this implicitly — a renderer that wants display
+     * orientation asks for it explicitly, because auto-correcting raw bytes
+     * would double-rotate against every consumer that already oriented.
+     */
+    public function oriented(): self
+    {
+        return match ($this->exifOrientation()) {
+            2 => $this->flipHorizontally(),
+            3 => $this->rotate(180),
+            4 => $this->flipVertically(),
+            // 5 is a transpose and 7 a transverse; GD ships neither, but both
+            // are exactly one quarter turn plus one mirror.
+            5 => $this->rotate(270)->flipVertically(),
+            6 => $this->rotate(90),
+            7 => $this->rotate(90)->flipVertically(),
+            8 => $this->rotate(270),
+            default => $this,
+        };
+    }
+
+    /**
+     * The container crop()/resize()/rotate()/flips re-encode into: the
+     * source's own format when
      * {@see self::fromGd()} can write it, PNG otherwise (a BMP/WebP/AVIF source
      * decodes through GD but cannot be written back by fromGd()).
      */
