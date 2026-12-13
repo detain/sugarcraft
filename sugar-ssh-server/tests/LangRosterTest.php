@@ -181,28 +181,16 @@ final class LangRosterTest extends TestCase
      * Keys whose value is still the English string in EVERY translated
      * locale (audit MAJOR 15).
      *
-     * Measured, not remembered: each of these is byte-identical to
-     * `lang/en.php` in all fifteen siblings, so selecting a locale changes
-     * nothing for them. The roster is fail-closed in both directions — a
-     * new key shipped untranslated lands here and has to be an explicit
+     * Measured, not remembered. The roster is currently empty: every key
+     * shipped so far carries a genuine translation in all fifteen
+     * siblings. It stays fail-closed in both directions — a new key
+     * shipped untranslated lands here and has to be an explicit
      * decision, and actually translating one means deleting its line,
      * because a roster that can only grow is a to-do list nobody reads.
      *
      * @var list<string>
      */
-    private const ACCEPTED_UNTRANSLATED = [
-        'bubbletea.requires_host_sshd',
-        'channel.exec_refused',
-        'keepalive.invalid_interval',
-        'middleware.cannot_open_stream',
-        'middleware.stream_not_resource',
-        'spawn.bad_cmd',
-        'spawn.bad_factory_return',
-        'spawn.no_transport',
-        'transport.async_timeout',
-        'transport.bad_stdin',
-        'transport.bad_stdout',
-    ];
+    private const ACCEPTED_UNTRANSLATED = [];
 
     public function testTheUntranslatedRosterIsExactlyWhatWasMeasured(): void
     {
