@@ -126,6 +126,11 @@ final class SessionLock
             ftruncate($handle, 0);
             fwrite($handle, getmypid() . "\n");
             fflush($handle);
+            if (\DIRECTORY_SEPARATOR === '\\') {
+                // Windows flock is mandatory: no other handle can read the pid
+                // under it, so it is mirrored beside the lock for holderPid().
+                @file_put_contents($path . '.pid', getmypid() . "\n");
+            }
 
             return new self($sessionId, $path, $handle, getmypid());
         }
@@ -144,7 +149,12 @@ final class SessionLock
             return null;
         }
 
-        $raw = @file_get_contents(self::pathFor($directory, $sessionId), false, null, 0, 32);
+        $path = self::pathFor($directory, $sessionId);
+        $raw = @file_get_contents($path, false, null, 0, 32);
+        if (($raw === false || $raw === '') && \DIRECTORY_SEPARATOR === '\\') {
+            // A held lock reads as empty on Windows; acquire() mirrored the pid.
+            $raw = @file_get_contents($path . '.pid', false, null, 0, 32);
+        }
         if (!is_string($raw) || preg_match('/^\s*(\d+)\s*$/', $raw, $m) !== 1) {
             return null;
         }
@@ -196,6 +206,9 @@ final class SessionLock
 
         if ($this->path !== null) {
             @unlink($this->path);
+            if (\DIRECTORY_SEPARATOR === '\\') {
+                @unlink($this->path . '.pid');
+            }
         }
         flock($this->handle, LOCK_UN);
         fclose($this->handle);

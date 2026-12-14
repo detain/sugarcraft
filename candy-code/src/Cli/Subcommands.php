@@ -7390,8 +7390,8 @@ final class Subcommands
         foreach (self::SUBCOMMAND_DESCRIPTIONS as $verb => $desc) {
             $lines[] = \sprintf(
                 'complete -c candy-code -n "__fish_use_subcommand" -a %s -d %s',
-                \escapeshellarg($verb),
-                \escapeshellarg(Lang::t($desc)),
+                \SugarCraft\Code\Support\PosixShellQuote::quote($verb),
+                \SugarCraft\Code\Support\PosixShellQuote::quote(Lang::t($desc)),
             );
         }
         $lines[] = '';
@@ -7406,21 +7406,21 @@ final class Subcommands
                 // blanket -f above switched off; -x is -r plus "these values
                 // only", which is right for a closed set and wrong for a path.
                 'dir', 'file' => ' -r -F',
-                'format' => ' -x -a ' . \escapeshellarg(\implode(' ', ParsedArgs::OUTPUT_FORMATS)),
-                'mode' => ' -x -a ' . \escapeshellarg(self::permissionModeWords()),
+                'format' => ' -x -a ' . \SugarCraft\Code\Support\PosixShellQuote::quote(\implode(' ', ParsedArgs::OUTPUT_FORMATS)),
+                'mode' => ' -x -a ' . \SugarCraft\Code\Support\PosixShellQuote::quote(self::permissionModeWords()),
                 'text' => ' -r',
                 default => '',
             };
-            $lines[] = $line . ' -d ' . \escapeshellarg(Lang::t($spec['desc']));
+            $lines[] = $line . ' -d ' . \SugarCraft\Code\Support\PosixShellQuote::quote(Lang::t($spec['desc']));
         }
         $lines[] = '';
 
         foreach (self::SUBCOMMAND_ACTIONS as $verb => $actions) {
             $lines[] = \sprintf(
                 'complete -c candy-code -n %s -a %s -d %s',
-                \escapeshellarg('__fish_seen_subcommand_from ' . $verb),
-                \escapeshellarg(\implode(' ', $actions)),
-                \escapeshellarg(Lang::t('cli.completion.verb_argument', ['verb' => $verb])),
+                \SugarCraft\Code\Support\PosixShellQuote::quote('__fish_seen_subcommand_from ' . $verb),
+                \SugarCraft\Code\Support\PosixShellQuote::quote(\implode(' ', $actions)),
+                \SugarCraft\Code\Support\PosixShellQuote::quote(Lang::t('cli.completion.verb_argument', ['verb' => $verb])),
             );
         }
         $lines[] = '';

@@ -11,6 +11,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\PrivateDir;
+use SugarCraft\Code\Support\WindowsShell;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
 
 /**
@@ -104,7 +105,30 @@ final class LspInstaller
             return null;
         }
         foreach ([$installRoot . '/bin/' . $binary, $installRoot . '/node_modules/.bin/' . $binary] as $candidate) {
-            if (is_file($candidate) && is_executable($candidate)) {
+            $found = self::runnable($candidate);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * $path when it is an executable file, else (on Windows) the first of its
+     * `.exe` / `.cmd` spellings that runs: npm writes `.bin/<name>.cmd` there,
+     * and the extensionless shim beside it is a sh script Windows cannot run.
+     * A `.cmd` counts only as an npm shim, because that is all the spawn will
+     * start, and never through cmd.exe: {@see WindowsShell::npmShimTarget()}
+     * reads it into `node <script>` (and is_executable() there is true only
+     * for a PE image, never for a text shim).
+     */
+    private static function runnable(string $path): ?string
+    {
+        foreach (\DIRECTORY_SEPARATOR === '\\' ? [$path, $path . '.exe', $path . '.cmd'] : [$path] as $candidate) {
+            if (is_file($candidate)
+                && (\DIRECTORY_SEPARATOR === '\\' && str_ends_with($candidate, '.cmd') ? WindowsShell::npmShimTarget($candidate) !== null : is_executable($candidate))
+            ) {
                 return $candidate;
             }
         }
@@ -286,14 +310,15 @@ final class LspInstaller
                 self::stderrTail((string) ($outcome['stderr'] ?? '')),
             ));
         }
-        if (!is_file($binary) || !is_executable($binary)) {
+        $installed = self::runnable($binary);
+        if ($installed === null) {
             return self::failure(sprintf(
                 'lsp install: npm finished but %s did not appear in node_modules/.bin',
                 $npm['binary'],
             ));
         }
 
-        return ['ok' => true, 'message' => sprintf('installed %s %s', $npm['package'], $npm['version']), 'path' => $binary];
+        return ['ok' => true, 'message' => sprintf('installed %s %s', $npm['package'], $npm['version']), 'path' => $installed];
     }
 
     /**

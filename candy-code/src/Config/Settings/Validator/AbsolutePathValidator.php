@@ -24,11 +24,20 @@ final class AbsolutePathValidator implements SettingValidator
     /** Anchor-only grammar: rooted at the filesystem or at the operator's home. */
     public const SHAPE_PATTERN = '/^(?:\/|~\/)/';
 
+    /**
+     * Windows adds the drive-absolute root (`C:\…` or `C:/…`): realpath() spells
+     * every root that way there, grantProjectTrust() writes it, and a refusal
+     * would leave no trust entry the operator could ever write.
+     */
+    public const WINDOWS_SHAPE_PATTERN = '/^(?:\/|~\/|[A-Za-z]:[\\\\\/])/';
+
     private readonly Pattern $shape;
 
     private function __construct()
     {
-        $this->shape = new Pattern(self::SHAPE_PATTERN);
+        $this->shape = \DIRECTORY_SEPARATOR === '\\'
+            ? new Pattern(self::WINDOWS_SHAPE_PATTERN)
+            : new Pattern(self::SHAPE_PATTERN);
     }
 
     public static function new(): self

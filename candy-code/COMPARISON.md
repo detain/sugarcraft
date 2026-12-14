@@ -2256,7 +2256,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-16</b> Session locking (two clients on one session)</summary>
 
-- **candy-code** ✅ — Read-only window refuses prompts and mutating commands, `/branch` forks out. `candy-code session delete` refuses a session another window holds. — _Evidence:_ `src/Session/SessionLock.php:22-150`; `src/Cli/Subcommands.php:1274-1290`; `README.md:924-940`
+- **candy-code** ✅ — Read-only window refuses prompts and mutating commands, `/branch` forks out. `candy-code session delete` refuses a session another window holds. — _Evidence:_ `src/Session/SessionLock.php:22-158`; `src/Cli/Subcommands.php:1274-1290`; `README.md:924-940`
 - **candy-code-web** ✅ — First valid permission answer wins; e2e "two tabs on one session". — _Evidence:_ `candy-code/src/Protocol/SessionFeed.php:61,222`; `e2e/multi-client.spec.ts:3`
 - **Claude Code 2.1.311** ✅ — Typed reply is saved and sent when the session next starts. — _Evidence:_ cc:agent-view#opening-a-session-says-the-conversation-is-already-open
 - **OpenCode 1.19.4** 🟡 — A prompt sent while busy is persisted and the running loop picks it up as the new latest user message. Clients see the same state over SSE. There is no lease or ownership. — _Evidence:_ OC/session/prompt.ts:1082-1130
