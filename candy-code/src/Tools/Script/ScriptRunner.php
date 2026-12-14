@@ -81,6 +81,13 @@ final class ScriptRunner
     /** The cap on the script's JSON return frame, in bytes. */
     public const MAX_RETURN_BYTES = 65_536;
 
+    /**
+     * The most a loopback run's capture file may hold. Only the tail is kept
+     * in memory, but the file is on disk and the child writes it unpaused, so
+     * the size is what bounds the disk, not the tail; past it the run is ended.
+     */
+    public const MAX_CAPTURE_BYTES = 16_777_216;
+
     /** Consecutive `stream_select()` failures ridden out before giving up. */
     private const MAX_SELECT_FAILURES = 50;
 
@@ -231,6 +238,7 @@ final class ScriptRunner
         $notes = [];
         $return = null;
         $timedOut = false;
+        $captureExceeded = false;
         $spawnFailed = false;
         $bridgeFailed = false;
         $parentEnd = null;
@@ -333,12 +341,39 @@ final class ScriptRunner
                         // that follows is the last one. The loop ends only
                         // once the bridge has reached EOF as well, so a final
                         // return frame still in the socket is read first.
+                        // While the child runs a drain reads one chunk per file, so
+                        // the wall clock above is re-read every pass: a child that
+                        // writes without pause cannot hold the loop past its budget.
                         $childRunning = (bool) (\proc_get_status($process)['running'] ?? false);
                         foreach ($captureFiles as $name => $handle) {
                             if (!\is_resource($handle)) {
                                 continue;
                             }
-                            while (($chunk = @\fread($handle, 65_536)) !== false && $chunk !== '') {
+                            // The file is on disk, so a child writing freely could
+                            // fill it within the wall clock; past the cap the run
+                            // ends and the process group is terminated below.
+                            $size = (int) (\fstat($handle)['size'] ?? 0);
+                            if ($size > self::MAX_CAPTURE_BYTES) {
+                                // The tail kept is the file's own last window, not
+                                // whatever the drains had reached before the breach.
+                                $from = max(0, $size - self::MAX_OUTPUT_BYTES);
+                                \fseek($handle, $from);
+                                $window = (string) \stream_get_contents($handle);
+                                if ($name === 'stdout') {
+                                    $stdout = $window;
+                                    $stdoutDropped = $from;
+                                } else {
+                                    $stderr = $window;
+                                    $stderrDropped = $from;
+                                }
+                                $captureExceeded = true;
+                                continue;
+                            }
+                            for ($pass = 0; !$childRunning || $pass < 1; $pass++) {
+                                $chunk = @\fread($handle, 65_536);
+                                if ($chunk === false || $chunk === '') {
+                                    break;
+                                }
                                 if ($name === 'stdout') {
                                     [$stdout, $stdoutDropped] = self::appendTail($stdout, $chunk, $stdoutDropped);
                                 } else {
@@ -346,7 +381,7 @@ final class ScriptRunner
                                 }
                             }
                         }
-                        if (!$childRunning && $eof['bridge']) {
+                        if ($captureExceeded || (!$childRunning && $eof['bridge'])) {
                             break;
                         }
                     }
@@ -475,6 +510,10 @@ final class ScriptRunner
         }
         if ($timedOut) {
             $notes[] = 'the script wall clock expired; the process group was terminated';
+        }
+        if ($captureExceeded) {
+            $notes[] = 'the script wrote more than ' . self::MAX_CAPTURE_BYTES
+                . ' bytes to stdout or stderr; the process group was terminated';
         }
 
         return new ScriptRun(
