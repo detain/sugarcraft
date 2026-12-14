@@ -1,6 +1,6 @@
 # candy-code's full suite on native Windows, 2026-12-13/14
 
-Host: Windows 11 Home 10.0.26300, PHP 8.4.27 NTS x64 (`F:\dev\php84-wintest\php.exe`, FFI on, no pcntl/posix), Git for Windows bash on PATH, Node via nvm4w. Every Linux run of the work below was green: ParaTest on the ssh test box, `CONSERVATION: PASS` at 34,087 tests / 801,143 assertions.
+Host: Windows 11 Home 10.0.26300, PHP 8.4.27 NTS x64 (`F:\dev\php84-wintest\php.exe`, FFI on, no pcntl/posix), Git for Windows bash on PATH, Node via nvm4w. Every Linux run of the work below was green: ParaTest on the ssh test box, `CONSERVATION: PASS` at 34,087 tests / 801,302 assertions (pinned at `380d309873`).
 
 Companion report: `prompt_kit/findings/windows-audit-2026-12-13.md`, the product audit that came first.
 
@@ -13,6 +13,12 @@ Companion report: `prompt_kit/findings/windows-audit-2026-12-13.md`, the product
 | `ecb2cb70d2` | product | `ProcessContainment` spawns an npm shim (`codex.cmd`, `claude.cmd`) as `node <script>` (`WindowsShell::npmShimTarget`), so arguments never pass through cmd.exe; worktree and `/export --path` take `C:\`/UNC; `/export`, `/memory export` and `/context` shelf gates compare with one separator |
 | `6cfb6c490b` | tests | git, audit-hook, export and provider tests; `HostProc::spawnableSh()`; census row for the shim read |
 | `2b7d328c3a` | tests | no-posix fallback scopes (TuiErrorLog, HookContextFiles, SuspendedDelegations, AtomicFileWriter); fork-only AgentResume cases skip; StreamingCommandBackend's POSIX string command goes through `HostProc::sh` |
+| `979e22497c` | product | TaskList keeps a live claim on Windows (`windowsProcessAlive` via Kernel32 `OpenProcess`); LeadingCd reads a drive-absolute `cd C:\x` and honors CDPATH |
+| `992e9ce505` | tests | SQLite handles released before unlink, hook paths, permission roots |
+| `4c09394253` | product | **Grep, LintRunner, FormatRunner and UserScriptTool quote with `PosixShellQuote`**: on Windows `escapeshellarg()` is cmd.exe quoting (`"…"`, no guard on `$(…)`), and these lines run under Git Bash, so a file named `$(id).php` was expanded (measured: `bash -c 'printf %s "$(echo INJECTED)"'` prints `INJECTED`). LSP `file:///C:/…` URIs (RFC 8089); drive-absolute paths in the instruction loader, reference roots and unified-diff headers |
+| `380d309873` | tests | `HostFs::slashed()` on 70+ path assertions; ten more SQLite releases; TMP/TEMP exported beside TMPDIR; reasoned NTFS skips (see below) |
+| `18c005d5fc` | product | **`` !`cmd` `` substitutions in custom commands spawned a bare `bash`**, which CreateProcess resolves to `System32\bash.exe` (WSL, another system with no view of this one's drives) before PATH; now `ShellInvocation::argv()` (Git Bash on Windows, the same `bash -c` on POSIX). `--exclude-dir` operands quoted with `PosixShellQuote`. Five `['file', '/dev/null', …]` descriptors open `NUL` on Windows, where `/dev/null` is a real `<drive>:\dev\null` file |
+| `70f9938dc8` | tests | Quote pins follow the product (`PosixShellQuote` for runner file operands); RFC 8089 decoding in the fake LSP server; read-only git objects chmodded before unlink in two cleanups; `HostProc::devNull()` in TuiErrorLog |
 
 Before these: `b11b5aca25` ("Windows: make the sugar-core and candy-code suites pass on native Windows") and the commits before it.
 
@@ -167,6 +173,12 @@ Most pcntl/posix guards predate this work: they protect builds without those ext
 | `Tools/BuiltIn/GlobTest.php:438` | a path past MAX_PATH is refused while `LongPathsEnabled` is off |
 | `Tools/BuiltIn/GrepEngineDifferentialTest.php:204` | `symlink()` refused, so there is no link to name |
 | `Windows/WindowsBashSmokeTest.php`, `Windows/WindowsPtyRunSmokeTest.php` | platform arms: each side skips the other OS's leg |
+| `Context/EnvironmentBlockTest.php` (4 tests + the filename half of one) | NTFS forbids `<`, `>` in a file or directory name, and git stores a branch as a loose ref file; the 359-byte multi-segment ref passes MAX_PATH |
+| `Context/OnTouchInstructionFramingTest.php` (quote in the path) | NTFS forbids `"` in a file name |
+| `Context/ImportResolverTest.php` (2), `Context/InstructionFileLoaderTest.php` (forced import out of the checkout) | the `@`-import grammar has no drive-letter form, so `@C:\x` is never an import (follow-up 10) |
+| `Tools/ToolOutputBudgetTest.php` (2, conditional) | skips only when the fixture's open fence is longer than the 120-byte clipped head, which a deep TMP causes on any OS (follow-up 9) |
+| `Workflows/WorkflowSafetyRailsTest.php` (NUMBER_OF_PROCESSORS probe) | `putenv()` does not change what Windows PHP reads back for `NUMBER_OF_PROCESSORS` (measured) |
+| `Tools/BuiltIn/LsTest.php` (case collision) | NTFS is case-insensitive, so two names that differ only in case are one file |
 
 ## Product follow-ups
 
@@ -195,6 +207,17 @@ Most pcntl/posix guards predate this work: they protect builds without those ext
    The permission, jail and escape-deny sites need a security review before they change: making them recognize `C:\` changes what a rule matches. Do not change them blindly.
 7. **Ownership checks.** `owned()` and the world-writable refusals have no Windows meaning, because modes are synthetic. They currently pass by construction (`FileMode::enforced()` is false). A real check would read the owner SID and DACL (`GetNamedSecurityInfoW`); until then, the Windows trust model rests on the profile directory's default ACL.
 8. **Git's read-only object files.** Checkpoint and rewind cleanup that `unlink`s inside `.git` fails on Windows until each file is chmodded writable (GitCommandHandlersTest now does this in tearDown; CheckpointRefLifecycle and RewindFiles still fail on it). Any product path that deletes a worktree or a checkpoint ref directory by hand needs the same.
+
+9. **The 120-byte clipped instruction head cuts a long open fence.** `TruncatesOutput::INSTRUCTION_HEAD_BYTES` keeps 120 bytes of a rule that no longer fits; when the governing file's path is longer than about 90 bytes, the `<project-instructions path="…">` line is cut before its `">`. The constant is priced into `instructionBodyFloor()` and the section accounting, so widening it is a measured change, not a one-liner. Any OS with a deep project path hits it; Windows hits it in the suite because TMP is deep.
+10. **`@`-imports have no drive form.** `ImportResolver` recognizes `@/abs` and `@~/x` but not `@C:\x`, and a guard pins the pattern literal. A Windows user cannot import an absolute file.
+11. **WorkspaceCheckpointer follows the system `core.autocrlf`.** Git for Windows sets `core.autocrlf=true` system-wide, so a restore writes CRLF where the snapshot held LF. The test pins `core.autocrlf false` in its fixture repo; the product's shadow repo should do the same.
+12. **Mixed separators in displayed paths.** Paths built as `realpath($root) . '/x'` print as `C:\…\root/x` (instruction fences, grep lines, notices). Harmless to Windows, but two spellings of one file can defeat a string-equality dedupe; tests compare through `HostFs::slashed()`.
+13. **react/dns probes `wmic`.** `Config::loadWmicBlocking()` passes null to `preg_match_all()` when `wmic` is absent (removed from current Windows), a Deprecated notice that fails 17 files under `failOnDeprecation`. Vendor code: report upstream or pin a nameserver.
+14. **A double-forked MSYS child escapes the tree kill.** BackgroundShellRegistryTest's `( trap "" TERM; while :; do sleep 0.05; done ) & exit 0` members outlived every run: after the launching bash exits, the orphan's Windows parent is gone, so `taskkill /T` cannot reach it, and TERM is ignored by design. Fifteen such loops were found alive after the batch-6 reruns and killed by PID. Containment needs a Job Object (`CreateJobObjectW` + `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) around the spawned shell; until then a background shell that daemonizes leaks on Windows.
+
+15. **Bare executable names in a proc_open argv.** CreateProcess searches the application directory and System32 before PATH, so a bare `bash` is WSL's launcher, not Git Bash. CommandSpec was fixed in this pass; any other argv that names `bash`, `sh` or a POSIX tool bare should go through `ShellInvocation`/`WindowsShell::locateRunnable()`.
+16. **`/dev/null` descriptors.** `['file', '/dev/null', 'w']` on Windows opens `<drive>:\dev\null` relative to the current drive: it fails when `\dev` is absent and silently creates a real file when it exists. Five product sites now open `NUL`; McpLoginFork is fork-only and was left alone; about forty test sites still spell `/dev/null`.
+17. **LsTest builds 100,000 files.** It passes on Windows but takes minutes on NTFS; it is a slow file, not a hang.
 
 ## Method notes for the next pass
 
