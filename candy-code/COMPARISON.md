@@ -2745,7 +2745,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-03</b> Arguments ($ARGUMENTS, $1, ...)</summary>
 
-- **candy-code** ✅ — An expansion that comes out empty is refused rather than sent as an empty turn. — _Evidence:_ `src/Commands/CommandSpec.php:116,522`; `src/Chat.php:11180-11190`
+- **candy-code** ✅ — An expansion that comes out empty is refused rather than sent as an empty turn. — _Evidence:_ `src/Commands/CommandSpec.php:117,523`; `src/Chat.php:11180-11190`
 - **candy-code-web** ✅ — —
 - **Claude Code 2.1.311** ✅ — `argument-hint` shown in autocomplete. — _Evidence:_ cc:skills#available-string-substitutions
 - **OpenCode 1.19.4** ✅ — `hints` extracts `$N` / `$ARGUMENTS` for display. — _Evidence:_ OC/command/index.ts:36-44; OC/session/prompt.ts:1390-1391; DOCS/commands (Arguments)
@@ -2765,7 +2765,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-05</b> Shell interpolation in commands (!`cmd`)</summary>
 
-- **candy-code** ✅ — Expansion is forked off the UI thread. An untrusted project form is replaced by a notice. A spent budget refuses later forms without consulting the gate. — _Evidence:_ `src/Commands/CommandSpec.php:143,155,522-600`; `src/Chat.php:11158`
+- **candy-code** ✅ — Expansion is forked off the UI thread. An untrusted project form is replaced by a notice. A spent budget refuses later forms without consulting the gate. — _Evidence:_ `src/Commands/CommandSpec.php:144,156,523-601`; `src/Chat.php:11158`
 - **candy-code-web** ✅ — — — _Evidence:_ `candy-code/src/Host/SessionHost.php:645-659`
 - **Claude Code 2.1.311** ✅ — Never prompt: checked against permission rules (deny aborts; non-allow aborts outside auto mode); failure aborts the whole invocation; `disableSkillShellExecution`; not run for claude.ai-synced skills locally. — _Evidence:_ cc:skills#inject-dynamic-context
 - **OpenCode 1.19.4** ✅ — `bashRegex = /!\`([^\`]+)\`/g`; commands run before the prompt is sent. — _Evidence:_ OC/session/prompt.ts:1395-1407,1592
@@ -2775,7 +2775,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-06</b> File references in commands (@file)</summary>
 
-- **candy-code** ✅ — Resolved by tier. `@file` mentions in the expansion are NOT re-read as user mentions. — _Evidence:_ `src/Commands/CommandSpec.php:879`; `src/Chat.php:11160-11175`
+- **candy-code** ✅ — Resolved by tier. `@file` mentions in the expansion are NOT re-read as user mentions. — _Evidence:_ `src/Commands/CommandSpec.php:887`; `src/Chat.php:11160-11175`
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — Synced skills get them as literal text; `CLAUDE_CODE_DISABLE_FILE_MENTIONS` sends paths instead (v2.1.299). — _Evidence:_ cc:skills#how-claude-code-handles-the-body-of-a-synced-skill; CL v2.1.299
 - **OpenCode 1.19.4** ✅ — `resolvePromptParts(template)` turns @refs into file parts, deduped against user-attached files. — _Evidence:_ OC/session/prompt.ts:1431-1437; DOCS/commands (File references)
@@ -2785,7 +2785,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-07</b> Autocomplete popup for /</summary>
 
-- **candy-code** ✅ — slashCommandRows()` merges built-in specs with the file map (a file row wins its name); file rows carry `[user]`/`[project]` tier and `[claude]`/`[opencode]`/`[bundle]` source badges. Skills are not listed. — _Evidence:_ `src/Chat.php:16153-16166`; `src/Renderer.php:6024-6025`; `src/Commands/CommandSpec.php:443-448
+- **candy-code** ✅ — slashCommandRows()` merges built-in specs with the file map (a file row wins its name); file rows carry `[user]`/`[project]` tier and `[claude]`/`[opencode]`/`[bundle]` source badges. Skills are not listed. — _Evidence:_ `src/Chat.php:16153-16166`; `src/Renderer.php:6024-6025`; `src/Commands/CommandSpec.php:444-449
 - **candy-code-web** ✅ — — — _Evidence:_ `src-web/components/Composer.vue:34-43,60-72`
 - **Claude Code 2.1.311** ✅ — Ghost-text completion with `+N` count outside fullscreen; plugin skills match by bare name. — _Evidence:_ cc:commands#how-the-command-menu-matches-what-you-type; cc:interactive-mode#complete-a-command-mid-prompt
 - **OpenCode 1.19.4** ✅ — fuzzysort over display names and descriptions; tab completes; aliases shown. — _Evidence:_ TUI/component/prompt/autocomplete.tsx:92,448-510; TUI/keymap.tsx:272-286
@@ -3337,7 +3337,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>TL-07</b> Grep (ripgrep)</summary>
 
-- **candy-code** ✅ — rg` runs when present at boot (with `--hidden --no-ignore --binary --with-filename`, the tool's own IgnoreRules post-filter deciding visibility), GNU `grep -rn` otherwise; the schema states the active dialect. Option injection is closed and .env/key files are never opened; 60 s wall clock (`grepTimeout`) and an output bound. No case-insensitive, context-line, count or files-only modes. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Grep.php:51,72,238-260,281-283,391,945-960`; `candy-code/src/Cli/LaunchContext.php:2020
+- **candy-code** ✅ — rg` runs when present at boot (with `--hidden --no-ignore --binary --with-filename`, the tool's own IgnoreRules post-filter deciding visibility), GNU `grep -rn` otherwise; the schema states the active dialect. Option injection is closed and .env/key files are never opened; 60 s wall clock (`grepTimeout`) and an output bound. No case-insensitive, context-line, count or files-only modes. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Grep.php:51,73,239-261,282-284,392,948-963`; `candy-code/src/Cli/LaunchContext.php:2020
 - **candy-code-web** ✅ — —
 - **Claude Code 2.1.311** 🟡 — Same restore rules as Glob; modes files_with_matches/content/count, glob/type filters, multiline; respects .gitignore. — _Evidence:_ cc:tools-reference#grep-tool-behavior
 - **OpenCode 1.19.4** ✅ — — — _Evidence:_ OC/tool/grep.ts; DOCS/tools (grep)
@@ -3348,7 +3348,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 <details><summary><b>TL-08</b> List directory</summary>
 
 - **candy-code** ✅ — Ls` (Read class, ParallelSafe) lists one directory name-sorted with `/`-marked directories over `StreamingDirectoryLister`; dotfiles and .gitignore'd entries are hidden unless `include_hidden`, the list caps at 1000 with a PARTIAL marker, and paths are jailed like Glob. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Ls.php:61-62,73,145,231-259,321
-- **candy-code-web** ✅ — Ls` is catalog-built with no launch condition, and served sessions take their tools from the same `LaunchContext::tools()` → `ToolCatalog::build()` chain as the TUI, so the model has it in every served turn; the browser shows it as a generic tool card. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Ls.php:61,102-104`; `candy-code/src/Cli/LaunchContext.php:1681,2010-2022
+- **candy-code-web** ✅ — Ls` is catalog-built with no launch condition, and served sessions take their tools from the same `LaunchContext::tools()` → `ToolCatalog::build()` chain as the TUI, so the model has it in every served turn; the browser shows it as a generic tool card. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Ls.php:61,102-104`; `candy-code/src/Cli/LaunchContext.php:1681,2012-2024
 - **Claude Code 2.1.311** ❌ — — — _Evidence:_ cc:tools-reference#read-tool-behavior
 - **OpenCode 1.19.4** 🟡 — The `list` permission is still documented and still in explore's allow list. — _Evidence:_ OC/tool/registry.ts:228-249; OC/tool/read.txt; DOCS/agents (permission table)
 - **OpenCode 2.1.4** 🟡 — The `list` permission is still documented and still in explore's allow list. — _Evidence:_ OC/tool/registry.ts:228-249; OC/tool/read.txt; DOCS/agents (permission table)
@@ -4492,7 +4492,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>UI-N2</b> 🆕 Menu bar (F10-style menus / clickable chrome)</summary>
 
-- **candy-code** ✅ — Menus are built from `CommandRegistry` categories. A row without a palette label gets a derived Title-case label (`CommandRegistry::derivedMenuLabel`). Below ~100 columns the tabs collapse to icons and the menus drop names. — _Evidence:_ `src/Tui/Components/MenuBar.php`; `src/Commands/CommandSpec.php:359-362`; live
+- **candy-code** ✅ — Menus are built from `CommandRegistry` categories. A row without a palette label gets a derived Title-case label (`CommandRegistry::derivedMenuLabel`). Below ~100 columns the tabs collapse to icons and the menus drop names. — _Evidence:_ `src/Tui/Components/MenuBar.php`; `src/Commands/CommandSpec.php:360-363`; live
 - **candy-code-web** ✅ — The top bar has a sessions drawer toggle, approvals button, settings link, theme cycle, notify and sign out. The palette covers sessions, commands, panels and new session. — _Evidence:_ `candy-code-web/src-web/App.vue:77-87`; `candy-code-web/src-web/components/panels/CommandPalette.vue`
 - **Claude Code 2.1.311** ❌ — — — _Evidence:_ cc:interactive-mode; cc:desktop
 - **OpenCode 1.19.4** 🟡 — — — _Evidence:_ APP/desktop-menu.ts

@@ -928,7 +928,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
 
         $proc = proc_open(
             $cmd,
-            [['file', '/dev/null', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
+            [['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
             $pipes
         );
 
