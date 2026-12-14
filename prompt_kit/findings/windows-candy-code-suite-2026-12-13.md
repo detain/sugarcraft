@@ -19,6 +19,8 @@ Companion report: `prompt_kit/findings/windows-audit-2026-12-13.md`, the product
 | `380d309873` | tests | `HostFs::slashed()` on 70+ path assertions; ten more SQLite releases; TMP/TEMP exported beside TMPDIR; reasoned NTFS skips (see below) |
 | `18c005d5fc` | product | **`` !`cmd` `` substitutions in custom commands spawned a bare `bash`**, which CreateProcess resolves to `System32\bash.exe` (WSL, another system with no view of this one's drives) before PATH; now `ShellInvocation::argv()` (Git Bash on Windows, the same `bash -c` on POSIX). `--exclude-dir` operands quoted with `PosixShellQuote`. Five `['file', '/dev/null', …]` descriptors open `NUL` on Windows, where `/dev/null` is a real `<drive>:\dev\null` file |
 | `70f9938dc8` | tests | Quote pins follow the product (`PosixShellQuote` for runner file operands); RFC 8089 decoding in the fake LSP server; read-only git objects chmodded before unlink in two cleanups; `HostProc::devNull()` in TuiErrorLog |
+| `44e0019968` | product | **Session locks:** Windows flock is mandatory, so no other handle could read the holder pid under a held lock; `liveLockHolder()` answered "nobody" and `session delete`/rename/pin/archive acted on a session another window had open. The pid is now mirrored to `<id>.lock.pid` on Windows. Settings validators and ACP `session/new` accept drive-absolute paths (every trust root was refused, including the spelling `grantProjectTrust()` writes); the LSP probe finds npm's `.cmd` shim and `.exe` binaries; fish completion quotes with `PosixShellQuote` |
+| `3bfd9b7087` | tests | `HostProc::npmShim()`; mode-bit gates; `exec` string launches through `HostProc::phpCommand()`; realpath'd ACP root; shared-loop drain where Windows settles synchronously |
 
 Before these: `b11b5aca25` ("Windows: make the sugar-core and candy-code suites pass on native Windows") and the commits before it.
 
@@ -179,6 +181,8 @@ Most pcntl/posix guards predate this work: they protect builds without those ext
 | `Tools/ToolOutputBudgetTest.php` (2, conditional) | skips only when the fixture's open fence is longer than the 120-byte clipped head, which a deep TMP causes on any OS (follow-up 9) |
 | `Workflows/WorkflowSafetyRailsTest.php` (NUMBER_OF_PROCESSORS probe) | `putenv()` does not change what Windows PHP reads back for `NUMBER_OF_PROCESSORS` (measured) |
 | `Tools/BuiltIn/LsTest.php` (case collision) | NTFS is case-insensitive, so two names that differ only in case are one file |
+| `Cli/BinInteractiveTtyGuardTest.php` (keyboard under a piped stdin) | the premise is a POSIX controlling terminal (`/dev/tty`) behind a piped stdin, driven through util-linux `script(1)`; a Windows console has neither |
+| `Cli/DoctorConfigModeTest.php`, `Cli/BootstrapEnsureDirReportTest.php`, `LSP/LspInstallerTest.php` (3) | `HostFs::requireModeBits()`: the premise is a stored mode (a 0500 parent, a 0640 file, an execute bit) |
 
 ## Product follow-ups
 
@@ -218,6 +222,9 @@ Most pcntl/posix guards predate this work: they protect builds without those ext
 15. **Bare executable names in a proc_open argv.** CreateProcess searches the application directory and System32 before PATH, so a bare `bash` is WSL's launcher, not Git Bash. CommandSpec was fixed in this pass; any other argv that names `bash`, `sh` or a POSIX tool bare should go through `ShellInvocation`/`WindowsShell::locateRunnable()`.
 16. **`/dev/null` descriptors.** `['file', '/dev/null', 'w']` on Windows opens `<drive>:\dev\null` relative to the current drive: it fails when `\dev` is absent and silently creates a real file when it exists. Five product sites now open `NUL`; McpLoginFork is fork-only and was left alone; about forty test sites still spell `/dev/null`.
 17. **LsTest builds 100,000 files.** It passes on Windows but takes minutes on NTFS; it is a slow file, not a hang.
+
+18. **Empty, closed stdin costs `-p` two seconds on Windows.** `stream_select()` reports every Windows pipe ready, and `fstat()` gives 0 bytes both at EOF and on an empty open pipe, so the first-byte grace cannot tell a closed-empty stdin from a silent writer: it waits the full 2 s and prints the "stdin stayed silent" notice. Piped data is never lost (any byte ends the wait). A non-blocking EOF test needs `PeekNamedPipe` (it fails with `ERROR_BROKEN_PIPE`) through sugar-core's Kernel32 FFI binding. NonInteractiveUsageLedgerTest's one-stderr-line pin fails on it.
+19. **A crashed holder leaves `<id>.lock.pid` on Windows.** It is read only while the lock is held, so a stale one is overwritten by the next holder and misleads nothing; `gc` does not count it (it walks `*.lock`).
 
 ## Method notes for the next pass
 
