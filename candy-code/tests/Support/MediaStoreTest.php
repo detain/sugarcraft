@@ -307,7 +307,7 @@ final class MediaStoreTest extends TestCase
         $artifact = $store->put('x', 'png', ['seed' => 1]);
 
         $this->assertStringStartsWith($home . '/.candy-code/media/s1/', $artifact->path());
-        $this->assertSame('0700', substr(sprintf('%o', fileperms($store->directoryPath())), -4));
+        HostFs::assertModeString('0700', $store->directoryPath());
     }
 
     public function testArtifactCarriesAbsoluteKindAndFilledTokenValues(): void
@@ -389,8 +389,8 @@ final class MediaStoreTest extends TestCase
             $store = MediaStore::forSession('mode', $this->storeRoot);
             $artifact = $store->put('x', 'png', ['seed' => 1]);
             clearstatcache();
-            $this->assertSame('0600', substr(sprintf('%o', fileperms($artifact->path())), -4));
-            $this->assertSame('0700', substr(sprintf('%o', fileperms($store->directoryPath())), -4));
+            HostFs::assertModeString('0600', $artifact->path());
+            HostFs::assertModeString('0700', $store->directoryPath());
         } finally {
             umask($previous);
         }

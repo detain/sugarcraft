@@ -16,6 +16,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Backend\Support\InteractiveTurnHarness;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
@@ -103,7 +104,7 @@ final class CancelSoftStopsAtBoundaryTest extends TestCase
 
     public function testTheChannelLatchesASoftCancelAndKeepsOtherControlsBuffered(): void
     {
-        $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         \array_push($this->open, ...$pair);
         [$parent, $child] = $pair;

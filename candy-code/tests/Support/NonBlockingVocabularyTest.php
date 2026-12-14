@@ -193,7 +193,7 @@ final class NonBlockingVocabularyTest extends TestCase
         $child = proc_open('cat', $spec, $pipes);
         self::assertIsResource($child, 'could not spawn the child whose stdin is the pipe under test');
 
-        $socketPair = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $socketPair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         $file = fopen('/dev/null', 'r');
         self::assertIsResource($file);
 

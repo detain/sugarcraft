@@ -17,6 +17,7 @@ use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\ScriptHook;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Phase 2 item 5: `~/.candy-code/hooks.yaml` and
@@ -1356,7 +1357,7 @@ YAML);
             escapeshellarg($errFile),
         );
 
-        exec($command);
+        exec(HostProc::sh($command));
 
         return is_file($errFile) ? (string) file_get_contents($errFile) : '';
     }
@@ -1389,7 +1390,7 @@ YAML);
             escapeshellarg($outFile),
         );
 
-        exec($command);
+        exec(HostProc::sh($command));
 
         return is_file($outFile) ? (string) file_get_contents($outFile) : '';
     }

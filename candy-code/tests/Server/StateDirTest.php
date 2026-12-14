@@ -12,6 +12,7 @@ use SugarCraft\Code\Server\ServerConfigException;
 use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -127,7 +128,7 @@ final class StateDirTest extends TestCase
 
         // A child inherits the same open file description — as the daemon
         // does — and holds it while the parent forgets its own handle.
-        [$ready, $readyChild] = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        [$ready, $readyChild] = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         $pid = $this->forkTracked();
         if ($pid === 0) {
             \fclose($ready);

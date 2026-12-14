@@ -14,6 +14,7 @@ use React\EventLoop\StreamSelectLoop;
 use SugarCraft\Code\Bundles\Bundle;
 use SugarCraft\Code\Channels\BundleChannelLoader;
 use SugarCraft\Code\Channels\ChannelContext;
+use SugarCraft\Code\Support\OpenSslConfig;
 use SugarCraft\Plugins\Channel\ChannelInterface;
 use SugarCraft\Code\Channels\ChannelRegistry;
 use SugarCraft\Code\Channels\ChannelsStore;
@@ -159,9 +160,9 @@ final class MsTeamsBundleWeldTest extends TestCase
             $serviceUrl = 'http://127.0.0.1:' . $port;
 
             // Fixture RSA key: the signer here, the file:// roster the door reads.
-            $pair = \openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+            $pair = \openssl_pkey_new(OpenSslConfig::options(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]));
             self::assertNotFalse($pair);
-            \openssl_pkey_export($pair, $privatePem);
+            \openssl_pkey_export($pair, $privatePem, null, OpenSslConfig::options());
             $details = \openssl_pkey_get_details($pair);
             self::assertIsArray($details);
             $keysFile = $this->tempDir . '/keys.json';

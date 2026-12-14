@@ -10,6 +10,7 @@ use SugarCraft\Code\Server\Auth\AuthContext;
 use SugarCraft\Code\Server\Auth\TokenStore;
 use SugarCraft\Code\Server\Server;
 use SugarCraft\Code\Server\ServerConfig;
+use SugarCraft\Code\Support\OpenSslConfig;
 
 /**
  * C-WEB-5.a: `serve --tls-cert/--tls-key` — built-in TLS on the PUBLIC
@@ -189,12 +190,12 @@ final class TlsListenerTest extends TestCase
      */
     private function issuePair(): array
     {
-        $private = \openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
+        $private = \openssl_pkey_new(OpenSslConfig::options(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]));
         self::assertNotFalse($private, 'openssl_pkey_new');
-        \openssl_pkey_export($private, $keyPem);
-        $csr = \openssl_csr_new(['CN' => '127.0.0.1'], $private);
+        \openssl_pkey_export($private, $keyPem, null, OpenSslConfig::options());
+        $csr = \openssl_csr_new(['CN' => '127.0.0.1'], $private, OpenSslConfig::options());
         self::assertNotFalse($csr, 'openssl_csr_new');
-        $cert = \openssl_csr_sign($csr, null, $private, 30);
+        $cert = \openssl_csr_sign($csr, null, $private, 30, OpenSslConfig::options());
         self::assertNotFalse($cert, 'openssl_csr_sign');
         \openssl_x509_export($cert, $certPem);
 

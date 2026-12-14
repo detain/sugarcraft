@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Support\OpenSslConfig;
 use SugarCraft\Code\Support\ToolOutputSpill;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
@@ -1165,15 +1166,15 @@ final class ToolSecurityTest extends TestCase
             $this->markTestSkipped('ext-openssl is required for the TLS fixture');
         }
 
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $key = openssl_pkey_new(OpenSslConfig::options(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]));
         $this->assertNotFalse($key, 'openssl_pkey_new failed: ' . openssl_error_string());
-        $csr = openssl_csr_new(['CN' => $commonName], $key);
+        $csr = openssl_csr_new(['CN' => $commonName], $key, OpenSslConfig::options());
         $this->assertNotFalse($csr, 'openssl_csr_new failed: ' . openssl_error_string());
-        $cert = openssl_csr_sign($csr, null, $key, 1);
+        $cert = openssl_csr_sign($csr, null, $key, 1, OpenSslConfig::options());
         $this->assertNotFalse($cert, 'openssl_csr_sign failed: ' . openssl_error_string());
 
         $this->assertTrue(openssl_x509_export($cert, $certPem));
-        $this->assertTrue(openssl_pkey_export($key, $keyPem));
+        $this->assertTrue(openssl_pkey_export($key, $keyPem, null, OpenSslConfig::options()));
 
         $combined = $this->tmpDir . "/$commonName-combined.pem";
         $anchor = $this->tmpDir . "/$commonName-anchor.pem";

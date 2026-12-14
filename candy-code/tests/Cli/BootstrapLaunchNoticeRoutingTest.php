@@ -217,7 +217,9 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
 
         self::assertCount(1, $notices);
         self::assertStringContainsString('hooks.yaml was NOT loaded', $notices[0]);
-        self::assertStringContainsString('trustedProjectHooks', $notices[0]);
+        // A Windows temp path is ~30 bytes longer than /tmp and appears twice, which
+        // pushes the key past the notice clip; the clipped row points at stderr.
+        self::assertStringContainsString('trustedProjectHooks', HostProc::windows() ? $stderr : $notices[0]);
         self::assertSame(1, substr_count($stderr, 'was NOT loaded'));
     }
 
@@ -234,6 +236,8 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
      */
     public function testSkippedSkillFilesReachBothChannelsAsOneAggregateRow(): void
     {
+        HostFs::requireModeBits();
+
         foreach (['alpha', 'beta'] as $name) {
             mkdir($this->projectRoot . '/.candy-code/skills/' . $name, 0o700, true);
             $file = $this->projectRoot . '/.candy-code/skills/' . $name . '/SKILL.md';
@@ -301,7 +305,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         $expected = Lang::t('cli.noticerow.memory_legacy_bound_one', [
             'count' => 1,
             'root' => $this->projectRoot,
-            'dir' => $this->configDir . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot),
+            'dir' => $this->shownConfigDir() . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot),
         ]);
         self::assertSame([$expected], $notices);
         self::assertSame(1, substr_count($stderr, $expected));
@@ -395,8 +399,8 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
                 // the rows above speak as the RESOLVER, these as the schema —
                 // and the pairing is what tells a future edit that both gates
                 // must keep agreeing on what "usable" means.
-                'maxToolSteps in ' . $this->configDir . '/config.json will fall back to its default: must be a whole number',
-                'maxOutputTokens in ' . $this->configDir . '/config.json will fall back to its default: must be a whole number',
+                'maxToolSteps in ' . $this->shownConfigDir() . '/config.json will fall back to its default: must be a whole number',
+                'maxOutputTokens in ' . $this->shownConfigDir() . '/config.json will fall back to its default: must be a whole number',
             ],
             $notices,
         );
@@ -475,13 +479,13 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         self::assertSame([$expected], $notices);
         self::assertSame(1, substr_count($stderr, $expected));
 
-        [, $notices] = $this->launch($register('/dev/null') . $chat);
+        [, $notices] = $this->launch($register(HostProc::devNull()) . $chat);
         self::assertSame(
             [sprintf(Bootstrap::TUI_ERROR_LOG_DISCARDED_NOTICE_FORMAT, '~/.candy-code/logs/candy-code.log')],
             $notices,
         );
 
-        [, $notices] = $this->launch($register($this->home . '/.candy-code/logs/candy-code.log') . $chat);
+        [, $notices] = $this->launch($register(HostFs::native($this->home) . '/.candy-code/logs/candy-code.log') . $chat);
         self::assertSame([], $notices, 'the home log is where the docs send the user; nothing to say');
 
         [, $notices] = $this->launch($register(null) . $chat);
@@ -489,7 +493,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
 
         // The production route: bin/candy-code hands install()'s answer to app().
         [, $notices] = $this->launch(
-            '\\SugarCraft\\Code\\Cli\\Bootstrap::app(' . var_export($this->projectRoot, true) . ", tuiErrorLog: '/dev/null');\n",
+            '\\SugarCraft\\Code\\Cli\\Bootstrap::app(' . var_export($this->projectRoot, true) . ", tuiErrorLog: " . var_export(HostProc::devNull(), true) . ");\n",
         );
         self::assertSame(
             [sprintf(Bootstrap::TUI_ERROR_LOG_DISCARDED_NOTICE_FORMAT, '~/.candy-code/logs/candy-code.log')],
@@ -1078,6 +1082,15 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         self::assertNotSame('', $stdout, "child launch produced no stdout; stderr was:\n" . $stderr);
 
         return [$stderr, json_decode($stdout, true, 512, JSON_THROW_ON_ERROR)];
+    }
+
+    /**
+     * The config dir as the child prints it: the child resolves HOME, so on
+     * Windows the home part comes back with `\\` separators.
+     */
+    private function shownConfigDir(): string
+    {
+        return HostFs::native($this->home) . '/.candy-code';
     }
 
     /** @param array<string, mixed> $data */

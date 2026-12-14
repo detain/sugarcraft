@@ -9,6 +9,7 @@ use SugarCraft\Code\Providers\ClaudeCodeInvocation;
 use SugarCraft\Code\Providers\ClaudeCodeProvider;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Messages\UserMessage;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * {@see ClaudeCodeProvider::completeStream()} spawns a child, and E366 asked
@@ -98,7 +99,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
     {
         $provider = $this->providerOver(<<<'PHP'
             <?php
-            pcntl_alarm(15);
+            if (function_exists('pcntl_alarm')) { pcntl_alarm(15); }
             fwrite(STDERR, 'ENOENT: model unavailable');
             exit(3);
             PHP);
@@ -149,7 +150,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
     {
         $provider = $this->providerOver(<<<'PHP'
             <?php
-            pcntl_alarm(15);
+            if (function_exists('pcntl_alarm')) { pcntl_alarm(15); }
             exit(4);
             PHP);
 
@@ -183,7 +184,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
     {
         $provider = $this->providerOver(<<<'PHP'
             <?php
-            pcntl_alarm(15);
+            if (function_exists('pcntl_alarm')) { pcntl_alarm(15); }
             fwrite(STDERR, 'BANNER-node-v22-experimental-warning');
             fwrite(STDERR, str_repeat('.', 1000000));
             fwrite(STDERR, 'REASON-model-quota-exhausted');
@@ -228,7 +229,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
     {
         $provider = $this->providerOver(<<<'PHP'
             <?php
-            pcntl_alarm(15);
+            if (function_exists('pcntl_alarm')) { pcntl_alarm(15); }
             fwrite(STDERR, str_repeat('E', 200000));
             fwrite(STDOUT, json_encode(['type' => 'stream_event', 'event' => ['delta' => ['type' => 'text_delta', 'text' => 'hi']]]) . "\n");
             exit(0);
@@ -260,7 +261,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
     {
         $provider = $this->providerOver(<<<'PHP'
             <?php
-            pcntl_alarm(30);
+            if (function_exists('pcntl_alarm')) { pcntl_alarm(30); }
             file_put_contents('%PID_FILE%', (string) getmypid());
             fwrite(STDOUT, json_encode(['type' => 'stream_event', 'event' => ['delta' => ['type' => 'text_delta', 'text' => 'first']]]) . "\n");
             $deadline = microtime(true) + 25.0;
@@ -297,7 +298,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
     {
         $provider = $this->providerOver(<<<'PHP'
             <?php
-            pcntl_alarm(15);
+            if (function_exists('pcntl_alarm')) { pcntl_alarm(15); }
             foreach (['alpha', 'beta', 'gamma'] as $word) {
                 fwrite(STDOUT, json_encode(['type' => 'stream_event', 'event' => ['delta' => ['type' => 'text_delta', 'text' => $word]]]) . "\n");
             }
@@ -340,7 +341,7 @@ final class ClaudeCodeProviderStreamReapTest extends TestCase
         @unlink($this->pidFile());
 
         return new ClaudeCodeProvider(new ClaudeCodeInvocation(
-            claudePath: $script,
+            claudePath: HostProc::spawnable($script),
             configDir: $this->tempDir,
         ));
     }

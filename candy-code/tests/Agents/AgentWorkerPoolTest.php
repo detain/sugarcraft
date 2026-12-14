@@ -15,6 +15,8 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\SafeDelete;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
 /**
@@ -237,7 +239,7 @@ final class AgentWorkerPoolTest extends TestCase
             $this->markTestSkipped('stream_socket_pair() is required to witness an exit without reaping it.');
         }
 
-        $pair = @stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = @stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         if ($pair === false) {
             $this->markTestSkipped('stream_socket_pair() is unavailable in this environment.');
         }
@@ -1282,7 +1284,7 @@ final class AgentWorkerPoolTest extends TestCase
         ));
 
         $this->assertDirectoryExists($dir);
-        $this->assertSame('0700', substr(sprintf('%o', fileperms($dir)), -4));
+        HostFs::assertModeString('0700', $dir);
         $this->assertStringContainsString((string) getmypid(), basename($dir));
 
         // Destructing the owning pool removes the directory and any result
@@ -2295,7 +2297,7 @@ final class AgentWorkerPoolTest extends TestCase
             $this->markTestSkipped('pcntl/posix signal handling and socket pairs are required here.');
         }
 
-        $pair = @stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = @stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         if ($pair === false) {
             $this->markTestSkipped('stream_socket_pair() is unavailable in this environment.');
         }

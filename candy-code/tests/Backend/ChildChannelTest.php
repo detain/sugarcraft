@@ -11,6 +11,7 @@ use SugarCraft\Code\Backend\ChildRequestCancelled;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -389,7 +390,7 @@ final class ChildChannelTest extends TestCase
      */
     private function pair(): array
     {
-        $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair, 'fixture: no socketpair on this host');
         \array_push($this->open, ...$pair);
 

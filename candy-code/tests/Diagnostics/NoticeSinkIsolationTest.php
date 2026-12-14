@@ -18,6 +18,7 @@ use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
 /**
@@ -158,7 +159,7 @@ final class NoticeSinkIsolationTest extends TestCase
 
         // The child reports what it could see over a pipe of its own: its exit
         // status is not a channel, because ForkedChild::exitNow() SIGKILLs.
-        $report = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $report = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertNotFalse($report);
         [$parentEnd, $childEnd] = $report;
 

@@ -21,6 +21,7 @@ use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Support\ToolCancelRequests;
 use SugarCraft\Code\Tests\Backend\Support\InteractiveTurnHarness;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\ActivitySink;
@@ -495,7 +496,7 @@ final class CancelToolStopsOnlyTheRunningCallTest extends TestCase
      */
     private function pair(): array
     {
-        $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair, 'fixture: no socketpair on this host');
         \array_push($this->open, ...$pair);
 

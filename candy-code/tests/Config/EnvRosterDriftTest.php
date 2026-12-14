@@ -641,7 +641,8 @@ final class EnvRosterDriftTest extends TestCase
             if ($file->isDot() || !$file->isFile()) {
                 continue;
             }
-            $sources[substr($file->getPathname(), \strlen($root) + 1)] = self::readSource($file->getPathname());
+            // DirectoryIterator joins with the host separator; the keys are `/`-spelled.
+            $sources[\strtr(substr($file->getPathname(), \strlen($root) + 1), '\\', '/')] = self::readSource($file->getPathname());
         }
         ksort($sources);
 
@@ -1515,6 +1516,8 @@ final class EnvRosterDriftTest extends TestCase
         'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'LC_MESSAGES',
         'PATH', 'VISUAL', 'EDITOR', 'TMUX', 'TERM_PROGRAM', 'TERM', 'COLORFGBG',
         'DISPLAY', 'WAYLAND_DISPLAY', 'CDPATH', 'TMPDIR', 'COLUMNS', 'NUMBER_OF_PROCESSORS',
+        // OpenSSL's own config-file variable, read on Windows by Support\OpenSslConfig.
+        'OPENSSL_CONF',
         // C-TUI-7.b: emulator identity carriers that survive a multiplexer,
         // read by Support\MacAltNotice's kitty probe (docs row names all three).
         'KITTY_WINDOW_ID', 'GHOSTTY_RESOURCES_DIR', 'WEZTERM_PANE',

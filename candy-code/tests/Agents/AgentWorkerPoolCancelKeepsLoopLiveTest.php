@@ -19,6 +19,7 @@ use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Tests\Backend\ForkChannelEofIsUnansweredTest;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\Workflow;
@@ -232,7 +233,7 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
                     forkedExecutor: $this->workerStartingACommand(trapsTerm: false),
                     probeLoop: false,
                 );
-                $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+                $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
                 $channel = ChildChannel::new(
                     $pair[0],
                     static function (array $frame): void {},
@@ -305,7 +306,7 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
                     ->name('overrun-in-a-turn')
                     ->stage('overrun', Tasks::agent('coder')->prompt('never finishes')->timeout(1))
                     ->build();
-                $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+                $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
                 $channel = ChildChannel::new(
                     $pair[0],
                     static function (array $frame): void {},

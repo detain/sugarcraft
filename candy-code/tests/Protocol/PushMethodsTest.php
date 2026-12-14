@@ -22,8 +22,10 @@ use SugarCraft\Code\Server\Push\WebPushSender;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Support\OpenSslConfig;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-WEB-5.d: the three `push.*` RPCs, the subscription store they write, and
@@ -113,7 +115,7 @@ final class PushMethodsTest extends TestCase
             'name is opt-in; the default row never sees the session title');
 
         $file = $this->rig->dir . '/' . StateDir::PUSH_STORE_FILE;
-        self::assertSame('0600', substr(\sprintf('%o', (int) \fileperms($file)), -4));
+        HostFs::assertModeString('0600', $file);
         $raw = (array) json_decode((string) file_get_contents($file), true);
         $rows = (array) $raw['subscriptions'];
         self::assertSame(self::RPC_URL, $rows[$result['keyHash']]['endpoint']);
@@ -201,7 +203,7 @@ final class PushMethodsTest extends TestCase
         self::assertSame("\x04", $bytes[0], 'an uncompressed P-256 point is what a UA registers');
 
         $pem = $this->rig->dir . '/' . StateDir::VAPID_KEY_FILE;
-        self::assertSame('0600', substr(\sprintf('%o', (int) \fileperms($pem)), -4));
+        HostFs::assertModeString('0600', $pem);
     }
 
     // ------------------------------------------------------------ triggers
@@ -349,8 +351,8 @@ final class PushMethodsTest extends TestCase
     private function rpcFixedEntropyCipher(): PushPayloadCipher
     {
         $salt = \random_bytes(16);
-        $resource = \openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
-        if ($resource === false || \openssl_pkey_export($resource, $localPem) !== true) {
+        $resource = \openssl_pkey_new(OpenSslConfig::options(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]));
+        if ($resource === false || \openssl_pkey_export($resource, $localPem, null, OpenSslConfig::options()) !== true) {
             throw new \LogicException('OpenSSL could not create a P-256 test pair');
         }
 

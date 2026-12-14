@@ -402,7 +402,7 @@ SKILL
         $this->assertTrue($manifest['disableModelInvocation']);
         $this->assertFalse($manifest['userInvocable']);
         $this->assertSame('fork', $manifest['context']);
-        $this->assertStringEndsWith('my-test-skill/SKILL.md', $manifest['sourcePath']);
+        $this->assertStringEndsWith('my-test-skill/SKILL.md', strtr($manifest['sourcePath'], '\\', '/'));
     }
 
     public function testLoadSkillManifestDefaultsWhenFieldsMissing(): void
@@ -488,7 +488,7 @@ SKILL
         $this->assertSame('fork', $manifest['context']);
 
         // Assert – sourcePath is populated
-        $this->assertStringEndsWith('startup-skill/SKILL.md', $manifest['sourcePath']);
+        $this->assertStringEndsWith('startup-skill/SKILL.md', strtr($manifest['sourcePath'], '\\', '/'));
 
         // Assert – body content is NOT part of the manifest (staged loading contract).
         // `paths` IS present -- it's frontmatter, not body, so surfacing it costs

@@ -21,6 +21,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 use SugarCraft\Code\Tools\McpToolBridge;
 use SugarCraft\Code\Tools\ToolCall;
@@ -1878,7 +1879,7 @@ final class McpToolWiringTest extends TestCase
             . 'Bootstrap::stopMcpServers();' . "\n"
             . 'echo json_encode(["rows" => $rows, "notices" => Bootstrap::launchNotices()]);' . "\n");
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE= timeout -s KILL 20 %s -d %s %s >%s 2>%s',
             escapeshellarg($this->tempDir . '/home'),
             escapeshellarg(PHP_BINARY),
@@ -1889,7 +1890,7 @@ final class McpToolWiringTest extends TestCase
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stdout = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';

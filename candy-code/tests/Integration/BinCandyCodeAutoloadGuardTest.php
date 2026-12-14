@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
 
 /**
@@ -790,13 +791,13 @@ final class BinCandyCodeAutoloadGuardTest extends TestCase
         // away the only evidence available when this probe produces nothing,
         // which is the failure the assertion below actually has to diagnose.
         // {@see \SugarCraft\Code\Tests\Support\ChildStderrCaptureScanner}.
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'timeout -s KILL 20 %s %s >%s 2>%s',
             escapeshellarg(PHP_BINARY),
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $document = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         self::assertNotSame(
@@ -896,14 +897,14 @@ final class BinCandyCodeAutoloadGuardTest extends TestCase
         $outFile = $this->tmpDir . '/out.txt';
         $errFile = $this->tmpDir . '/err.txt';
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'timeout -s KILL 20 %s %s %s >%s 2>%s',
             escapeshellarg(PHP_BINARY),
             escapeshellarg($binary),
             $arguments,
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ), $ignored, $status);
+        )), $ignored, $status);
 
         $stdout = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';

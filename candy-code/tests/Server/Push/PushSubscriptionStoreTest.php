@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Server\Push\PushSubscription;
 use SugarCraft\Code\Server\Push\PushSubscriptionStore;
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The subscription rows' life on disk (C-WEB-5.d): owner-only file mode,
@@ -52,7 +53,7 @@ final class PushSubscriptionStoreTest extends TestCase
         $path = $this->dir . '/' . StateDir::PUSH_STORE_FILE;
         self::assertFileExists($path);
         \clearstatcache();
-        self::assertSame('0600', \substr(\sprintf('%o', \fileperms($path)), -4), 'an endpoint is a bearer secret');
+        HostFs::assertModeString('0600', $path, 'an endpoint is a bearer secret');
 
         $decoded = (array) \json_decode((string) \file_get_contents($path), true);
         $rows = (array) $decoded['subscriptions'];
@@ -147,8 +148,7 @@ final class PushSubscriptionStoreTest extends TestCase
         $rewritten = (array) \json_decode((string) \file_get_contents($this->dir . '/' . StateDir::PUSH_STORE_FILE), true);
         self::assertCount(1, (array) $rewritten['subscriptions'], 'the drop is persisted, not just memory');
         \clearstatcache();
-        self::assertSame('0600', \substr(\sprintf('%o', \fileperms($this->dir . '/' . StateDir::PUSH_STORE_FILE)), -4),
-            'the cleanup write rejoins the 0600 discipline');
+        HostFs::assertModeString('0600', $this->dir . '/' . StateDir::PUSH_STORE_FILE, 'the cleanup write rejoins the 0600 discipline');
     }
 
     public function testARowMissingItsNameFlagIsRefusedAtLoadWithoutAWarning(): void

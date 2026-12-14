@@ -21,6 +21,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Backend\Support\InteractiveTurnHarness;
 use SugarCraft\Code\Tests\Backend\Support\ScaledClockLoop;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\ToolCall;
 
@@ -153,7 +154,7 @@ final class ForkChannelClientCallRoundTripTest extends TestCase
 
     public function testTheParentHangingUpMidCallIsAnErrorResult(): void
     {
-        $pair = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         self::assertIsArray($pair, 'fixture: no socketpair on this host');
         [$parent, $child] = $pair;
         \array_push($this->c6hOpen, $parent, $child);

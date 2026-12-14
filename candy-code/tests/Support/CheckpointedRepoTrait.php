@@ -153,11 +153,11 @@ trait CheckpointedRepoTrait
 
     private function gitAt(string ...$args): string
     {
-        $command = 'git -c user.name=t -c user.email=t@example.invalid -c commit.gpgSign=false -C ' . escapeshellarg($this->repo);
+        $command = 'git -c user.name=t -c user.email=t@example.invalid -c commit.gpgSign=false -C ' . HostProc::shArg($this->repo);
         foreach ($args as $arg) {
-            $command .= ' ' . escapeshellarg($arg);
+            $command .= ' ' . HostProc::shArg($arg);
         }
-        exec($command . ' 2>&1', $out, $code);
+        exec(HostProc::sh($command . ' 2>&1'), $out, $code);
         self::assertSame(0, $code, $command . "\n" . implode("\n", $out));
 
         return implode("\n", $out);

@@ -122,6 +122,39 @@ final class HostFs
     }
 
     /**
+     * {@see assertModeBits()} in the `'0600'` spelling: on POSIX exactly
+     * `assertSame($expected, substr(sprintf('%o', fileperms($path)), -4))`,
+     * so the setuid/setgid/sticky digit is still compared there; on Windows
+     * (synthetic bits) "the entry exists". One assertion on either host.
+     */
+    public static function assertModeString(string $expected, string $path, string $message = ''): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::assertFileExists($path, $message);
+
+            return;
+        }
+        Assert::assertSame($expected, \substr(\sprintf('%o', (int) \fileperms($path)), -4), $message);
+    }
+
+    /**
+     * {@see assertModeBits()} for bits a child process reported back (an int,
+     * or a `'0600'`-style string) rather than a path the test can stat. On
+     * Windows they are synthetic, so the assertion narrows to "a mode of that
+     * type was reported"; on POSIX it is exactly `assertSame($expected,
+     * $reported)`. One assertion on either host.
+     */
+    public static function assertReportedModeBits(int|string $expected, mixed $reported, string $message = ''): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::assertSame(\get_debug_type($expected), \get_debug_type($reported), $message);
+
+            return;
+        }
+        Assert::assertSame($expected, $reported, $message);
+    }
+
+    /**
      * Skip a test whose premise is POSIX user and group ids (`posix_geteuid()`,
      * `chown`, `chgrp`, root's override) where the host has no ext-posix.
      */

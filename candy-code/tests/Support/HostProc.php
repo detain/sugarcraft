@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Support;
 
 use PHPUnit\Framework\Assert;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Support\WindowsShell;
 use SugarCraft\Core\Util\Proc\WindowsPipes;
 
@@ -30,6 +31,13 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
  */
 final class HostProc
 {
+    /**
+     * The `stream_socket_pair()` domain a fixture can get on this host:
+     * Windows PHP refuses `STREAM_PF_UNIX` pairs and builds `STREAM_PF_INET`
+     * ones over loopback TCP; POSIX keeps the UNIX domain it always had.
+     */
+    public const SOCKET_PAIR_DOMAIN = \DIRECTORY_SEPARATOR === '\\' ? \STREAM_PF_INET : \STREAM_PF_UNIX;
+
     public static function windows(): bool
     {
         return \PHP_OS_FAMILY === 'Windows';
@@ -115,6 +123,18 @@ final class HostProc
         return '"' . $bash . '" "' . $script . '"';
     }
 
+    /**
+     * One argument quoted for a {@see sh()} command line: `escapeshellarg()`
+     * on POSIX, and on Windows the POSIX single-quote form
+     * ({@see PosixShellQuote}) instead of the cmd.exe form, which wraps in
+     * double quotes and blanks `%`, `!` and `"` (`--format=%s` would reach git
+     * as `--format= s`).
+     */
+    public static function shArg(string $argument): string
+    {
+        return self::windows() ? PosixShellQuote::quote($argument) : \escapeshellarg($argument);
+    }
+
     /** A per-process directory for {@see sh()} scripts, removed at shutdown. */
     private static function scratchDir(): string
     {
@@ -133,6 +153,37 @@ final class HostProc
         }
 
         return $dir;
+    }
+
+    /**
+     * The path to spawn for the `#!php` fake binary at $script.
+     *
+     * POSIX: $script itself; the kernel reads its shebang.
+     * Windows has no shebangs: an argv-form `proc_open()` of the bare file
+     * fails, so a `<script>.bat` beside it runs PHP_BINARY on the script (the
+     * CLI skips a leading `#!` line) and that is the path returned. A bare
+     * name looked up on PATH finds the `.bat` through PATHEXT, the way a real
+     * npm-installed `codex.cmd` or `claude.cmd` is found.
+     */
+    public static function spawnable(string $script): string
+    {
+        if (!self::windows()) {
+            return $script;
+        }
+
+        $shim = $script . '.bat';
+        \file_put_contents($shim, '@"' . \PHP_BINARY . '" "' . $script . "\" %*\r\n");
+
+        return $shim;
+    }
+
+    /**
+     * $directory prepended to the PATH value $path, with this host's list
+     * separator (`:` on POSIX, `;` on Windows).
+     */
+    public static function prependPath(string $directory, string|false $path): string
+    {
+        return $directory . ($path !== false ? \PATH_SEPARATOR . $path : '');
     }
 
     /** The null device's path: `/dev/null`, or `NUL` on Windows. */

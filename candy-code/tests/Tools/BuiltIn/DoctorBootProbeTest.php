@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\ToolResult as BootProbe;
 use SugarCraft\Code\Tools\BuiltIn\Doctor;
 use SugarCraft\Image\Detect;
@@ -52,7 +53,7 @@ final class DoctorBootProbeTest extends TestCase
         $this->bootCache()->setValue(null, ['auto' => Mosaic::quarterBlock()]);
         Detect::reset();
 
-        $pair = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         self::assertIsArray($pair);
         $this->pair = $pair;
         fwrite($pair[1], self::PRELOADED);

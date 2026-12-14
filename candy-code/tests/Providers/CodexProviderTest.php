@@ -11,6 +11,7 @@ use SugarCraft\Code\Providers\CodexProvider;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\ProviderException;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * PRV-4 tier 1: the codex transport pair, pinned against a FAKE `codex`
@@ -88,9 +89,10 @@ final class CodexProviderTest extends TestCase
         $script = $this->dir . '/codex';
         file_put_contents($script, str_replace('#!PHP_BIN', '#!' . PHP_BINARY, self::FAKE_CODEX));
         chmod($script, 0o755);
+        HostProc::spawnable($script);
 
         $this->savedPath = getenv('PATH');
-        putenv('PATH=' . $this->dir . ($this->savedPath !== false ? ':' . $this->savedPath : ''));
+        putenv('PATH=' . HostProc::prependPath($this->dir, $this->savedPath));
         putenv('FAKE_CODEX_LOG=' . $this->dir);
         putenv('FAKE_CODEX_MODE');
     }

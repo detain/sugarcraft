@@ -24,6 +24,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Backend\Support\ScaledClockLoop;
 use SugarCraft\Code\Tests\Backend\Support\StreamingDouble;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
@@ -400,7 +401,7 @@ final class EngineBackendTest extends TestCase
         // somewhere else". The pair's flag is observable in both directions -
         // asserted below in both, which is what makes a revert to `null` red
         // rather than merely undetected.
-        $flagSink = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $flagSink = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         $this->assertIsArray($flagSink, 'no socket pair: this test cannot observe where the seam writes');
         $this->assertTrue(
             stream_get_meta_data($flagSink[0])['blocked'],

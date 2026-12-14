@@ -70,8 +70,13 @@ final class PosixShellQuoteTest extends TestCase
     #[DataProvider('quoteCorpus')]
     public function testTheQuoteIsByteIdenticalToTheLivePosixEscapeshellarg(string $payload): void
     {
+        // On Windows the live escapeshellarg() is the cmd.exe arm this class
+        // exists to avoid, so the oracle there is POSIX escapeshellarg's own
+        // rule (single quotes, `'` as `'\''`), written out.
         self::assertSame(
-            \escapeshellarg($payload),
+            \PHP_OS_FAMILY === 'Windows'
+                ? "'" . \str_replace("'", "'\\''", $payload) . "'"
+                : \escapeshellarg($payload),
             PosixShellQuote::quote($payload),
             'PosixShellQuote must answer exactly what escapeshellarg answers on a POSIX host',
         );

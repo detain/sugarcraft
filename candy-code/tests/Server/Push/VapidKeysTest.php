@@ -9,6 +9,7 @@ use LogicException;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Server\Push\VapidKeys;
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Code\Support\OpenSslConfig;
 use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
@@ -171,9 +172,9 @@ final class VapidKeysTest extends TestCase
 
     public function testAStoredKeyOnTheWrongCurveIsReplacedNotUsed(): void
     {
-        $resource = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $resource = openssl_pkey_new(OpenSslConfig::options(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]));
         self::assertNotFalse($resource);
-        openssl_pkey_export($resource, $rsaPem);
+        openssl_pkey_export($resource, $rsaPem, null, OpenSslConfig::options());
 
         $path = $this->dir . '/' . StateDir::VAPID_KEY_FILE;
         file_put_contents($path, $rsaPem);
@@ -187,12 +188,12 @@ final class VapidKeysTest extends TestCase
     public function testAStoredEcKeyOnAnotherCurveIsReplacedNotUsed(): void
     {
         // Same key type, wrong curve: only the bit-width door tells these apart.
-        $resource = openssl_pkey_new([
+        $resource = openssl_pkey_new(OpenSslConfig::options([
             'curve_name' => 'secp384r1',
             'private_key_type' => OPENSSL_KEYTYPE_EC,
-        ]);
+        ]));
         self::assertNotFalse($resource);
-        openssl_pkey_export($resource, $p384Pem);
+        openssl_pkey_export($resource, $p384Pem, null, OpenSslConfig::options());
 
         $path = $this->dir . '/' . StateDir::VAPID_KEY_FILE;
         file_put_contents($path, $p384Pem);
@@ -207,12 +208,12 @@ final class VapidKeysTest extends TestCase
     {
         // NIT-1: bits===256 alone would adopt a secp256k1 pair — same type,
         // same width, not P-256 — so the door must name the curve.
-        $resource = openssl_pkey_new([
+        $resource = openssl_pkey_new(OpenSslConfig::options([
             'curve_name' => 'secp256k1',
             'private_key_type' => OPENSSL_KEYTYPE_EC,
-        ]);
+        ]));
         self::assertNotFalse($resource);
-        openssl_pkey_export($resource, $secp256k1Pem);
+        openssl_pkey_export($resource, $secp256k1Pem, null, OpenSslConfig::options());
 
         $path = $this->dir . '/' . StateDir::VAPID_KEY_FILE;
         file_put_contents($path, $secp256k1Pem);

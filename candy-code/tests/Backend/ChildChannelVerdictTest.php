@@ -14,6 +14,7 @@ use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Tests\Backend\Support\InteractiveTurnHarness;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -26,7 +27,7 @@ final class ChildChannelVerdictTest extends TestCase
 {
     public function testAGrandchildsRefusalIsAReasonNotAPersonSpeaking(): void
     {
-        [, $child] = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        [, $child] = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $channel = new ChildChannel(
             $child,
             static function (array $frame): void {

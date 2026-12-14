@@ -9,6 +9,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * ISS-036's drain half: a built-in a command file actually replaced is
@@ -90,14 +91,14 @@ final class CommandOverrideLaunchNoticeTest extends TestCase
         // `default` for the same reason BootstrapLaunchNoticeRoutingTest pins
         // it: under the OLD headless bypass default an orthogonal unavoidable
         // notice would ride into the exact-count assertion below.
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE=default timeout -s KILL 20 %s %s >%s 2>%s',
             escapeshellarg($this->home),
             escapeshellarg(PHP_BINARY),
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stdout = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         self::assertNotSame('', $stdout, "child launch produced no stdout; stderr was:\n" . (string) @file_get_contents($errFile));

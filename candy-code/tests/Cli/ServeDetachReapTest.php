@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Serve\ServeStartup;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * candy-code-server-015: a `--detach` whose report never arrives used to fail
@@ -17,7 +18,7 @@ final class ServeDetachReapTest extends TestCase
     /** @return array{0: ?array<string, mixed>, 1: ?int} */
     private static function read(string $bytes, float $seconds): array
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$parent, $daemon] = $pair;
         fwrite($daemon, $bytes);
