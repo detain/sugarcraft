@@ -857,9 +857,13 @@ final class MediaStore
         return $missing;
     }
 
-    /** Containment: $real must be strictly inside $dir (which is itself a realpath). */
+    /**
+     * Containment: $real must be strictly inside $dir (which is itself a realpath).
+     * Both sides are realpath() answers, so the separator is the host's: `\` on Windows.
+     */
     private static function contained(string|false $real, string $dir): bool
     {
-        return $real !== false && $real !== $dir && str_starts_with($real, $dir . '/');
+        return $real !== false && $real !== $dir
+            && str_starts_with($real, rtrim($dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
     }
 }

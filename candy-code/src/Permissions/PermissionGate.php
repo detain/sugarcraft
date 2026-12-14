@@ -1734,11 +1734,18 @@ final class PermissionGate
             if ($rootReal === false || $resolved === null) {
                 return false;
             }
-            $prefix = rtrim($rootReal, '/') . '/';
+            // Both sides are the host's spelling: `\` on Windows, where the
+            // `/`-only prefix refused every plan file and plan mode could not
+            // write its own plan.
+            $separator = \DIRECTORY_SEPARATOR;
+            $prefix = rtrim($rootReal, $separator === '\\' ? '/\\' : '/') . $separator;
             if (!str_starts_with($resolved, $prefix)) {
                 return false;
             }
             $relative = substr($resolved, strlen($prefix));
+            if ($separator === '\\') {
+                $relative = strtr($relative, '\\', '/');
+            }
         }
 
         $dir = self::PLANS_DIR . '/';

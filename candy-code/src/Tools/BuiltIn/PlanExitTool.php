@@ -322,7 +322,11 @@ final readonly class PlanExitTool implements Tool, BuildsFromCatalog, DelegatesT
         // The resolved file, named from the root, must be `<PLANS_DIR>/<name>.md`
         // — the spelling PermissionGate's plan-mode write exception allows, so
         // a plan PlanExit accepts is one plan mode could have written.
-        $relative = substr($file, \strlen(rtrim($rootReal, '/') . '/'));
+        $relative = substr($file, \strlen(rtrim($rootReal, \DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/')) + 1);
+        // The jail answers in the host's separator; PLANS_DIR is spelled `/`.
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $relative = strtr($relative, '\\', '/');
+        }
         $name = basename($relative);
         if (dirname($relative) !== PermissionGate::PLANS_DIR || $name === '.md' || !str_ends_with(strtolower($name), '.md')) {
             throw new \InvalidArgumentException("{$path} is not a Markdown file directly in " . PermissionGate::PLANS_DIR . ". {$hint}");

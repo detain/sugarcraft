@@ -399,6 +399,9 @@ final class TeamManager
         }
 
         $dir = $this->expandPath($this->basePath) . '/' . $teamId;
+        // This process's open task-list connection would pin the database:
+        // on Windows the delete fails outright, elsewhere it outlives the file.
+        TaskList::closeConnections($dir);
         if (is_dir($dir) && !$this->removeTeamDirectory($dir)) {
             throw new \RuntimeException(sprintf(
                 'Team "%s" was not destroyed: data remains under "%s".',

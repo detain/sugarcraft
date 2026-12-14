@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Support\Directories;
 
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Core\Util\FileMode;
+use SugarCraft\Core\Util\WindowsPath;
 
 /**
  * "Which directories are under this one?" — the one directory listing behind
@@ -80,8 +82,8 @@ final class DirectoryBrowser
             $path = $base ?? $this->root ?? (\getcwd() ?: '/');
         }
         $path = self::expandHome($path);
-        if (!\str_starts_with($path, '/')) {
-            $path = \rtrim($base ?? $this->root ?? (\getcwd() ?: '/'), '/') . '/' . $path;
+        if (!self::isAbsolute($path)) {
+            $path = \rtrim($base ?? $this->root ?? (\getcwd() ?: '/'), self::windows() ? '/\\' : '/') . '/' . $path;
         }
         $lexical = self::collapse($path);
         if ($this->root !== null && !self::lexicallyWithin($lexical, $this->root)) {
@@ -115,7 +117,7 @@ final class DirectoryBrowser
         $parent = $this->parentOf($real);
         $project = self::isProjectRoot($real);
 
-        $handle = \is_readable($real) && \is_executable($real) ? @\opendir($real) : false;
+        $handle = \is_readable($real) && FileMode::searchable($real) ? @\opendir($real) : false;
         if ($handle === false) {
             return new DirectoryListing($real, $parent, [], false, false, $project);
         }
@@ -131,7 +133,7 @@ final class DirectoryBrowser
             if ($name === '.' || $name === '..' || (!$showHidden && \str_starts_with($name, '.'))) {
                 continue;
             }
-            $full = ($real === '/' ? '' : $real) . '/' . $name;
+            $full = self::child($real, $name);
             if (!\is_dir($full)) {
                 continue;
             }
@@ -146,23 +148,23 @@ final class DirectoryBrowser
                 $cut = true;
                 break;
             }
-            $full = ($real === '/' ? '' : $real) . '/' . $name;
+            $full = self::child($real, $name);
             $target = \realpath($full);
             if ($target === false || ($this->root !== null && !\SugarCraft\Core\Util\PathJail::within($target, $this->root))) {
                 // A dangling link, or one that leads out of the browse root.
                 continue;
             }
-            $readable = \is_readable($target) && \is_executable($target);
+            $readable = \is_readable($target) && FileMode::searchable($target);
             $entries[] = new DirectoryEntry($name, $target, $readable && self::isProjectRoot($target), $readable);
         }
 
         return new DirectoryListing($real, $parent, $entries, $cut, true, $project);
     }
 
-    /** $real's parent; null at the browse root and at `/`. */
+    /** $real's parent; null at the browse root and at `/` (or a Windows drive root). */
     public function parentOf(string $real): ?string
     {
-        if ($real === '/' || $real === $this->root) {
+        if ($real === '/' || $real === $this->root || \dirname($real) === $real) {
             return null;
         }
 
@@ -192,9 +194,39 @@ final class DirectoryBrowser
         return $home === null ? $path : \rtrim($home, '/') . \substr($path, 1);
     }
 
+    /**
+     * Windows paths are drive- or UNC-anchored and may be spelled with either
+     * separator; the POSIX arms below would read `C:\x` as relative and
+     * collapse it to `/C:\x`, so every Windows listing failed.
+     */
+    private static function windows(): bool
+    {
+        return \DIRECTORY_SEPARATOR === '\\';
+    }
+
+    private static function isAbsolute(string $path): bool
+    {
+        return self::windows() ? WindowsPath::isAbsolute($path) : \str_starts_with($path, '/');
+    }
+
+    /** $real's child entry $name, joined in the host's spelling. */
+    private static function child(string $real, string $name): string
+    {
+        if (self::windows()) {
+            return \rtrim($real, '/\\') . '\\' . $name;
+        }
+
+        return ($real === '/' ? '' : $real) . '/' . $name;
+    }
+
     /** An absolute path with `.`, `..` and repeated `/` collapsed, without touching the disk. */
     private static function collapse(string $path): string
     {
+        if (self::windows()) {
+            // A path this cannot collapse (`..` above the drive, a reserved
+            // name) is left to realpath(), which refuses or settles it.
+            return WindowsPath::collapse($path) ?? $path;
+        }
         $parts = [];
         foreach (\explode('/', $path) as $part) {
             if ($part === '' || $part === '.') {
@@ -212,6 +244,10 @@ final class DirectoryBrowser
 
     private static function lexicallyWithin(string $path, string $root): bool
     {
+        if (self::windows()) {
+            return \SugarCraft\Core\Util\PathJail::windowsLexical($root, $path) !== null;
+        }
+
         return $path === $root || \str_starts_with($path . '/', \rtrim($root, '/') . '/');
     }
 

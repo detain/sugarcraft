@@ -903,6 +903,12 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         $capped = false;
         foreach ($walker as $path) {
             $relative = substr((string) $path, $baseLen);
+            // On Windows the iterator joins every level with `\`, while the
+            // pattern regex and the reported path both speak `/`: unspelled,
+            // `a/*/x.php` never matched there and the hits came back half `\`.
+            if (\DIRECTORY_SEPARATOR === '\\') {
+                $relative = strtr($relative, '\\', '/');
+            }
             if ($relative !== '' && preg_match($regex, $relative) === 1) {
                 // Rebuilt from $stripped rather than reported as the iterator
                 // spelled it: at "/" the iterator's own pathnames carry the
