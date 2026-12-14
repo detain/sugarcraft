@@ -344,7 +344,7 @@ final class ScriptRunner
                         // While the child runs a drain reads one chunk per file, so
                         // the wall clock above is re-read every pass: a child that
                         // writes without pause cannot hold the loop past its budget.
-                        $childRunning = (bool) (\proc_get_status($process)['running'] ?? false);
+                        $childRunning = (bool) \proc_get_status($process)['running'];
                         foreach ($captureFiles as $name => $handle) {
                             if (!\is_resource($handle)) {
                                 continue;

@@ -196,7 +196,7 @@ final class ScriptBridgeSocket
         while (\microtime(true) < $deadline) {
             $connection = @\stream_socket_accept($this->server, self::ACCEPT_SLICE_SECONDS);
             if ($connection === false) {
-                if (\is_resource($process) && !(\proc_get_status($process)['running'] ?? false)) {
+                if (\is_resource($process) && !(bool) \proc_get_status($process)['running']) {
                     break;
                 }
 
