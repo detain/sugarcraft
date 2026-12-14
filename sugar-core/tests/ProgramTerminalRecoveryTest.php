@@ -74,7 +74,7 @@ final class ProgramTerminalRecoveryTest extends TestCase
     /** @return array{0:resource, 1:resource, 2:resource} input, output, inputWriter */
     private function pipes(): array
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$reader, $writer] = $sockets;
         $output = fopen('php://memory', 'w+');
@@ -195,7 +195,7 @@ final class ProgramTerminalRecoveryTest extends TestCase
             (new \ReflectionMethod(Program::class, 'releaseTerminalForShutdown'))->invoke($program, getmypid());
 
             // Torn pipe: reader gone, writes fail with EPIPE.
-            $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+            $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
             $this->assertNotFalse($sockets);
             [$reader, $torn] = $sockets;
             [$in2, , $writer2] = $this->pipes();

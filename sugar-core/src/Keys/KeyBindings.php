@@ -65,6 +65,7 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\KeyRepeatMsg;
+use SugarCraft\Core\Util\FileMode;
 use SugarCraft\Core\Util\Json;
 
 /**
@@ -726,7 +727,7 @@ final class KeyBindings
             return self::slotIsAbsent($dir, $hops);
         }
 
-        return is_dir($dir) && is_executable($dir);
+        return FileMode::searchable($dir);
     }
 
     /**

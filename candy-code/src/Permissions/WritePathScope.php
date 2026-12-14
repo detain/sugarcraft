@@ -144,7 +144,7 @@ final class WritePathScope
         // only through the resolved remainder: its leading segments are the
         // root's own, and a root that happens to sit under a directory named
         // `.git` must not make every file in the project protected.
-        $relative = substr($resolved, strlen(rtrim($rootReal, '/')) + 1);
+        $relative = substr($resolved, strlen(rtrim($rootReal, \DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/')) + 1);
         $spellingProtected = !self::isAbsolutePath($path) && self::namesProtectedSegment($path);
 
         return $spellingProtected || self::namesProtectedSegment($relative)
@@ -158,7 +158,13 @@ final class WritePathScope
      */
     public static function namesProtectedSegment(string $path): bool
     {
-        foreach (explode('/', strtolower($path)) as $segment) {
+        // On Windows a backslash separates too: the resolved remainder of an
+        // in-root path comes back as `.git\hooks\x`, and Git Bash opens a
+        // typed `src\..\.git\x` the same way, so splitting on `/` alone read
+        // either as one ordinary name. Off Windows a backslash is a filename
+        // byte, as it is to the filesystem.
+        $separators = \DIRECTORY_SEPARATOR === '\\' ? '#[/\\\\]#' : '#/#';
+        foreach (preg_split($separators, strtolower($path)) ?: [] as $segment) {
             if ($segment === '' || $segment === '.' || $segment === '..') {
                 continue;
             }

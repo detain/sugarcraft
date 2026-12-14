@@ -20,7 +20,11 @@ final class BashEscapeDenyHookTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->root = sys_get_temp_dir() . '/bash_escape_deny_' . uniqid('', true);
+        // Spelled with `/` because the root is pasted into shell lines unquoted, and a
+        // shell eats a bare backslash: a Windows temp dir (`C:\Users\...`) would reach
+        // the hook as `C:Users...`. `C:/Users/...` is how a Git Bash user types it, and
+        // on a POSIX host the replacement is the identity.
+        $this->root = strtr(sys_get_temp_dir(), '\\', '/') . '/bash_escape_deny_' . uniqid('', true);
         mkdir($this->root, 0700, true);
     }
 
@@ -233,6 +237,12 @@ final class BashEscapeDenyHookTest extends TestCase
     {
         $hook = new BashEscapeDenyHook($this->root, '/home/escape-test-user');
         $command = str_replace('{root}', $this->root, $command);
+        if (str_contains($command, '/bin/sh') && !(is_file('/bin/sh') && is_executable('/bin/sh'))) {
+            // The command-position pass-through is for an EXISTING absolute executable;
+            // where /bin/sh is no program (native Windows) the same word is a path
+            // outside the root, and the hook must deny it like any other.
+            $denied = true;
+        }
 
         $result = $hook->execute($this->context($command));
 

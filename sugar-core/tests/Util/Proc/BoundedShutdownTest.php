@@ -44,7 +44,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testAlreadyExitedChildReportsItsOwnExitCodeAndSpendsNoSignal(): void
     {
-        $process = $this->spawn(['/bin/sh', '-c', 'exit 7']);
+        $process = $this->spawn(self::exiting(7));
 
         self::assertTrue(BoundedShutdown::hasExited($process, 2.0), 'the fixture itself must terminate');
         self::assertSame(7, BoundedShutdown::terminateBounded($process));
@@ -53,10 +53,11 @@ final class BoundedShutdownTest extends TestCase
 
     public function testASignalDeathThroughTheLadderIsTheMinusOneSentinel(): void
     {
+        self::requirePosixSignals();
         // The ladder's poll consumes a signal death's status, so the documented
         // answer is the -1 sentinel (see terminateBounded()), not the signal
         // number. A bare `assertIsInt` let this value go unexamined before.
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
         \proc_terminate($process, 9);
 
         self::assertSame(-1, BoundedShutdown::terminateBounded($process, 0.2, 0.5));
@@ -64,10 +65,11 @@ final class BoundedShutdownTest extends TestCase
 
     public function testAnUnpolledSignalDeathReapsAsTheSignalNumber(): void
     {
+        self::requirePosixSignals();
         // The other side of the documented divergence: a proc_close() that no
         // poll preceded reports the signal itself. proc_close() waits for the
         // SIGKILL to land, so no sleep is needed for this to be deterministic.
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
         \proc_terminate($process, 9);
 
         self::assertSame(9, \proc_close($process));
@@ -75,7 +77,8 @@ final class BoundedShutdownTest extends TestCase
 
     public function testReapIfExitedReportsASignalDeathAsTheSentinel(): void
     {
-        $process = $this->spawn(['sleep', '30']);
+        self::requirePosixSignals();
+        $process = $this->spawn(self::sleeping());
         \proc_terminate($process, 9);
 
         self::assertSame(-1, BoundedShutdown::reapIfExited($process, 2.0));
@@ -84,7 +87,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTermResponsiveChildDiesAndYieldsAnExitStatus(): void
     {
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
         $pid = (int) (\proc_get_status($process)['pid'] ?? 0);
 
         $started = \hrtime(true);
@@ -98,6 +101,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTermIgnoringChildIsEscalatedToNineWithinTheBudget(): void
     {
+        self::requirePosixSignals();
         $process = $this->spawn(['/bin/sh', '-c', "trap '' TERM; exec sleep 30"]);
         $pid = (int) (\proc_get_status($process)['pid'] ?? 0);
 
@@ -127,7 +131,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTerminateAndAwaitExitRunsTheLadderButLeavesTheReapToTheCaller(): void
     {
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
 
         self::assertTrue(BoundedShutdown::terminateAndAwaitExit($process, 0.3, 0.3));
         self::assertTrue(\is_resource($process), 'the handle must survive for the caller-owned proc_close()');
@@ -247,7 +251,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testHasExitedPollsUpToItsBudgetAgainstALiveChild(): void
     {
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
 
         $started = \hrtime(true);
         self::assertFalse(BoundedShutdown::hasExited($process, 0.2));
@@ -258,7 +262,7 @@ final class BoundedShutdownTest extends TestCase
     {
         // The launcher shape: a spawner that must not SIGTERM a child busy
         // creating the very session it was asked to start.
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
 
         self::assertNull(BoundedShutdown::reapIfExited($process, 0.2));
         self::assertTrue(\is_resource($process), 'a still-running handle is left ALONE, not consumed');
@@ -267,7 +271,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testReapIfExitedReapsAChildThatAlreadyLeft(): void
     {
-        $process = $this->spawn(['/bin/sh', '-c', 'exit 3']);
+        $process = $this->spawn(self::exiting(3));
         self::assertTrue(BoundedShutdown::hasExited($process, 2.0));
 
         self::assertSame(3, BoundedShutdown::reapIfExited($process, 0.2));
@@ -278,7 +282,7 @@ final class BoundedShutdownTest extends TestCase
     {
         self::requirePosix();
 
-        $plain = $this->spawn(['sleep', '30']);
+        $plain = $this->spawn(self::sleeping());
         self::assertNull(
             BoundedShutdown::groupId($plain),
             'a direct child inherits OUR group; claiming it as a groupPid would arm a group-kill on this very process',
@@ -429,7 +433,8 @@ final class BoundedShutdownTest extends TestCase
      */
     private function spawn(array $argv)
     {
-        $process = \proc_open($argv, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        $null = \PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        $process = \proc_open($argv, [0 => ['file', $null, 'r'], 1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes);
         self::assertIsResource($process, 'test fixture spawn failed');
         $this->handles[] = $process;
 
@@ -461,6 +466,54 @@ final class BoundedShutdownTest extends TestCase
         }
 
         self::assertFalse(@\posix_kill($pid, 0), "pid {$pid} still answers signals after the ladder");
+    }
+
+    /**
+     * A child that exits with $code at once. POSIX keeps the `/bin/sh` fixture
+     * it always had; Windows has no `/bin/sh`, so the PHP binary stands in.
+     *
+     * @return list<string>
+     */
+    private static function exiting(int $code): array
+    {
+        return \PHP_OS_FAMILY === 'Windows'
+            ? [\PHP_BINARY, '-r', "exit({$code});"]
+            : ['/bin/sh', '-c', "exit {$code}"];
+    }
+
+    /**
+     * A child that exits with $code after 0.4 s, in this host's spelling.
+     *
+     * @return list<string>
+     */
+    private static function exitingAfter(int $code): array
+    {
+        return \PHP_OS_FAMILY === 'Windows'
+            ? [\PHP_BINARY, '-r', "usleep(400000); exit({$code});"]
+            : ['/bin/sh', '-c', "sleep 0.4; exit {$code}"];
+    }
+
+    /**
+     * A child that idles for 30 s, in this host's spelling.
+     *
+     * @return list<string>
+     */
+    private static function sleeping(): array
+    {
+        return \PHP_OS_FAMILY === 'Windows' ? [\PHP_BINARY, '-r', 'sleep(30);'] : ['sleep', '30'];
+    }
+
+    /**
+     * Skip a test whose premise is a POSIX signal: a TERM a child can trap and
+     * ignore, or a death the kernel reports by signal number. Windows ends a
+     * child with TerminateProcess, which nothing can ignore and which leaves
+     * an exit code, never a signal.
+     */
+    private static function requirePosixSignals(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('POSIX signal semantics (trappable TERM, death by signal number) do not exist on Windows');
+        }
     }
 
     private function requirePosix(): void
@@ -646,7 +699,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTerminateBoundedAsyncDeliversTheExitStatusOfAnAlreadyExitedChild(): void
     {
-        $process = $this->spawn(['/bin/sh', '-c', 'exit 7']);
+        $process = $this->spawn(self::exiting(7));
         self::assertTrue(BoundedShutdown::hasExited($process, 2.0), 'the fixture itself must terminate');
 
         $status = $this->settleAsync(static function (LoopInterface $loop, callable $done) use ($process): void {
@@ -659,6 +712,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTerminateBoundedAsyncEscalatesAndReapsATermIgnoringChild(): void
     {
+        self::requirePosixSignals();
         $process = $this->spawn(['/bin/sh', '-c', "trap '' TERM; exec sleep 30"]);
         $pid = (int) (\proc_get_status($process)['pid'] ?? 0);
 
@@ -770,7 +824,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTerminateBoundedAsyncEndsATermHonouringChildWithoutTheKillRung(): void
     {
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
         $pid = (int) (\proc_get_status($process)['pid'] ?? 0);
 
         $started = \hrtime(true);
@@ -798,7 +852,7 @@ final class BoundedShutdownTest extends TestCase
         // A blocking proc_close() would park the loop for the child's whole 30s
         // sleep. The tick below runs only if the loop stays free while the child
         // is alive, and the external kill then lets the deferred reap settle.
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
         $pid = (int) (\proc_get_status($process)['pid'] ?? 0);
 
         $loop = new StreamSelectLoop();
@@ -842,7 +896,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testReapWhenExitedAnswersAtOnceForAnAlreadyExitedChild(): void
     {
-        $process = $this->spawn(['/bin/sh', '-c', 'exit 5']);
+        $process = $this->spawn(self::exiting(5));
         self::assertTrue(BoundedShutdown::hasExited($process, 2.0), 'the fixture itself must terminate');
 
         $status = $this->settleAsync(static function (LoopInterface $loop, callable $done) use ($process): void {
@@ -860,7 +914,7 @@ final class BoundedShutdownTest extends TestCase
         // A second teardown closes the handle while the deferred reap is armed.
         // The reap's next tick must settle once and stay quiet: proc_close() on
         // the consumed resource would throw, and that throw escapes $loop->run().
-        $process = $this->spawn(['sleep', '30']);
+        $process = $this->spawn(self::sleeping());
 
         $loop = new StreamSelectLoop();
         $settles = 0;
@@ -1226,6 +1280,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTerminateAndAwaitExitSpendsTheDefaultTermBudgetOnARealTermIgnoringChild(): void
     {
+        self::requirePosixSignals();
         // The trap must be in effect BEFORE the ladder starts: a TERM that lands
         // in the exec-to-trap window kills a trap-less sh at its default
         // disposition and the ladder no-ops, testing nothing. The ready file is
@@ -1266,7 +1321,8 @@ final class BoundedShutdownTest extends TestCase
 
     public function testTerminateBoundedAsyncReportsASignalDeathAsTheSentinel(): void
     {
-        $process = $this->spawn(['sleep', '30']);
+        self::requirePosixSignals();
+        $process = $this->spawn(self::sleeping());
         \proc_terminate($process, 9);
         \usleep(200_000);
 
@@ -1284,7 +1340,7 @@ final class BoundedShutdownTest extends TestCase
 
     public function testReapWhenExitedDeliversTheExitCodeOfAChildThatExitsWhileTheLoopRuns(): void
     {
-        $process = $this->spawn(['/bin/sh', '-c', 'sleep 0.4; exit 3']);
+        $process = $this->spawn(self::exitingAfter(3));
         $loop = new StreamSelectLoop();
         $status = null;
         $settled = false;

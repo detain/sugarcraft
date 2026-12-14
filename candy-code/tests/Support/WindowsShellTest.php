@@ -51,13 +51,18 @@ final class WindowsShellTest extends TestCase
         WindowsShell::setOsFamilyForTesting('Darwin');
         self::assertFalse(WindowsShell::isWindows());
 
-        // Null hands the read back: on this (Linux) runner the answer must
-        // equal the live constant, and MUST be false — a leaked override
-        // would flip production code paths for every later test in the
-        // process, which is exactly the shape this pin catches.
+        // Null hands the read back: the answer must equal the live host, so
+        // a POSIX runner reads false and a Windows runner true — a leaked
+        // override (the Darwin pin above) would flip production code paths
+        // for every later test in the process, which is exactly the shape
+        // this pin catches.
         WindowsShell::setOsFamilyForTesting(null);
         self::assertSame(\PHP_OS_FAMILY === 'Windows', WindowsShell::isWindows());
-        self::assertFalse(WindowsShell::isWindows(), 'a Linux runner must read itself as not-Windows');
+        if (\DIRECTORY_SEPARATOR === '/') {
+            self::assertFalse(WindowsShell::isWindows(), 'a POSIX runner must read itself as not-Windows');
+        } else {
+            self::assertTrue(WindowsShell::isWindows(), 'a Windows runner must read itself as Windows');
+        }
     }
 
     public function testPathSplitsOnSemicolonAndWalksDirectoriesInOrder(): void
@@ -161,7 +166,7 @@ final class WindowsShellTest extends TestCase
         $pathDir = $this->makeDir('userbin');
         $this->makeFile($pathDir, 'bash.exe');
         $pf = $this->makeDir('pf');
-        $stock = $this->makeFile($pf, 'Git/bin/bash.exe');
+        $this->makeFile($pf, 'Git/bin/bash.exe');
 
         // Rung 1 wins when both exist — the user's PATH choice beats the
         // default installer.
@@ -170,7 +175,8 @@ final class WindowsShellTest extends TestCase
 
         // Rung 2 only when PATH has nothing.
         $this->arm('Windows', ['PATH' => $this->makeDir('emptybin'), 'PATHEXT' => '.exe', 'ProgramFiles' => $pf]);
-        self::assertSame($stock, WindowsShell::bash());
+        // The installer rung joins its own tail with the host separator.
+        self::assertSame($pf . HostFs::native('/Git/bin/bash.exe'), WindowsShell::bash());
     }
 
     public function testBashSkipsTheWslLaunchersOnPathForGitBash(): void

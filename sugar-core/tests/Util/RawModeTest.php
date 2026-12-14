@@ -97,7 +97,7 @@ final class RawModeTest extends TestCase
         // must say null so enable() throws instead of shell-exec'ing
         // against the inherited controlling terminal — the original
         // wrong-fd defect (sugar-core-054).
-        $pair = @stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = @stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         if ($pair === false) {
             self::markTestSkipped('stream_socket_pair unavailable');
         }

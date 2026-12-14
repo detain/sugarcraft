@@ -9,6 +9,7 @@ use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Backend\StreamingCommandBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The two shell-out tiers of {@see Bootstrap::backend()}, and the reason there
@@ -350,7 +351,7 @@ final class BootstrapShellOutTierTest extends TestCase
         chmod($script, 0755);
         $this->scripts[] = $script;
 
-        return $script;
+        return HostFs::shellScript($script);
     }
 
     private function removeTree(string $dir): void

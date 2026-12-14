@@ -140,6 +140,9 @@ final class SecretStoreTest extends TestCase
 
     public function testRealSpawnReadsStdoutAndTimesOut(): void
     {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the Linux secret-tool arm is spawned for real here: an extensionless #!/bin/sh stub on a `:`-separated PATH, which Windows cannot run');
+        }
         $dir = sys_get_temp_dir() . '/ss-bin-' . bin2hex(random_bytes(4));
         mkdir($dir);
         $bin = $dir . '/secret-tool';

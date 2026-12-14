@@ -8,6 +8,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\StreamingCommandBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\SharedLoopResidue;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
@@ -37,7 +38,7 @@ final class StreamingCommandBackendTest extends TestCase
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $tokens = [];
             $onToken = function (string $token) use (&$tokens): void {
                 $tokens[] = $token;
@@ -60,7 +61,7 @@ final class StreamingCommandBackendTest extends TestCase
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $result = $backend->complete([], null);
 
             $this->assertSame(Role::Assistant, $result->role);
@@ -77,7 +78,7 @@ final class StreamingCommandBackendTest extends TestCase
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $result = $backend->complete([], null);
 
             $this->assertSame(Role::Assistant, $result->role);
@@ -105,7 +106,7 @@ final class StreamingCommandBackendTest extends TestCase
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $history = [
                 Message::user('Hello'),
                 Message::assistant('Hi there!'),
@@ -138,7 +139,7 @@ final class StreamingCommandBackendTest extends TestCase
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $receivedTokens = [];
             $onToken = function (string $token) use (&$receivedTokens): void {
                 $receivedTokens[] = $token;
@@ -187,7 +188,7 @@ final class StreamingCommandBackendTest extends TestCase
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 2\necho 'answer after a long silence'");
 
         try {
-            $result = (new StreamingCommandBackend($script))->complete([], null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script)))->complete([], null);
 
             $this->assertSame('answer after a long silence', $result->content);
         } finally {
@@ -215,7 +216,7 @@ final class StreamingCommandBackendTest extends TestCase
 
         try {
             $started = microtime(true);
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete([], null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete([], null);
             $elapsed = microtime(true) - $started;
 
             $this->assertSame('tok1tok2tok3tok4tok5tok6', $result->content);
@@ -252,7 +253,7 @@ final class StreamingCommandBackendTest extends TestCase
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 30\necho 'never reached'");
 
         try {
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete([], null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete([], null);
 
             $this->assertSame(
                 "_[error: no output on the streaming backend's pipes for more than 1s]_",
@@ -300,7 +301,7 @@ printf 'ok\n'
 
         try {
             $started = microtime(true);
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete($history, null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete($history, null);
             $elapsed = microtime(true) - $started;
 
             $this->assertSame('ok', $result->content);
@@ -333,7 +334,7 @@ printf 'ok\n'
 
         try {
             $started = microtime(true);
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete($history, null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete($history, null);
             $elapsed = microtime(true) - $started;
 
             $this->assertSame(
@@ -404,7 +405,7 @@ printf 'ok\n'
 
         try {
             $tokens = [];
-            $result = (new StreamingCommandBackend($script))->complete(
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script)))->complete(
                 [],
                 function (string $token) use (&$tokens): void { $tokens[] = $token; },
             );
@@ -451,7 +452,7 @@ printf 'ok\n'
         }
 
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 30\necho 'never reached'");
-        $backend = new StreamingCommandBackend($script, idleTimeout: 1);
+        $backend = new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1);
 
         try {
             $before = self::ownZombieCount();
@@ -523,7 +524,7 @@ printf 'ok\n'
 
         try {
             $tokens = [];
-            $result = (new StreamingCommandBackend($script))->complete(
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script)))->complete(
                 [],
                 function (string $token) use (&$tokens): void { $tokens[] = $token; },
             );
@@ -554,7 +555,7 @@ printf 'ok\n'
 
         try {
             $tokens = [];
-            $result = (new StreamingCommandBackend($script))->complete(
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script)))->complete(
                 [],
                 function (string $token) use (&$tokens): void { $tokens[] = $token; },
             );
@@ -598,7 +599,7 @@ printf 'ok\n'
         try {
             $cpuBefore = self::cpuSeconds();
             $started = microtime(true);
-            $result = (new StreamingCommandBackend($script))->complete([], null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script)))->complete([], null);
             $elapsed = microtime(true) - $started;
             $cpu = self::cpuSeconds() - $cpuBefore;
 
@@ -664,7 +665,7 @@ printf 'ok\n'
 
         try {
             $streamed = [];
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete(
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete(
                 [],
                 function (string $token) use (&$streamed): void { $streamed[] = $token; },
             );
@@ -703,7 +704,7 @@ printf 'ok\n'
             } while (microtime(true) < $boundary);
 
             $started = microtime(true);
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete([], null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete([], null);
             $elapsed = microtime(true) - $started;
 
             $this->assertStringContainsString('error', $result->content);
@@ -732,7 +733,7 @@ printf 'ok\n'
 
         try {
             $started = microtime(true);
-            $result = (new StreamingCommandBackend($script, idleTimeout: 1))->complete([], null);
+            $result = (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->complete([], null);
             $elapsed = microtime(true) - $started;
 
             $this->assertFalse($result->error, 'the command exited 0, so this is not an error');
@@ -761,7 +762,7 @@ printf 'ok\n'
         try {
             $started = microtime(true);
             $result = $this->awaitPromise(
-                (new StreamingCommandBackend($script, idleTimeout: 1))->completeAsync([Message::user('hello')]),
+                (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->completeAsync([Message::user('hello')]),
             );
             $elapsed = microtime(true) - $started;
 
@@ -798,7 +799,7 @@ printf 'ok\n'
         try {
             $started = microtime(true);
             $result = $this->awaitPromise(
-                (new StreamingCommandBackend($script, idleTimeout: 1))->completeAsync($history),
+                (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->completeAsync($history),
             );
             $elapsed = microtime(true) - $started;
 
@@ -826,7 +827,7 @@ printf 'ok\n'
         try {
             $started = microtime(true);
             $result = $this->awaitPromise(
-                (new StreamingCommandBackend($script, idleTimeout: 1))->completeAsync([Message::user('hello')]),
+                (new StreamingCommandBackend(HostFs::shellScript($script), idleTimeout: 1))->completeAsync([Message::user('hello')]),
             );
             $elapsed = microtime(true) - $started;
 
@@ -899,7 +900,7 @@ printf 'ok\n'
             $started = microtime(true);
             $caught = null;
             try {
-                (new StreamingCommandBackend($script))->complete([], static function (string $token): void {
+                (new StreamingCommandBackend(HostFs::shellScript($script)))->complete([], static function (string $token): void {
                     throw new \DomainException("stop at {$token}");
                 });
             } catch (\DomainException $e) {
@@ -938,7 +939,7 @@ printf 'ok\n'
         try {
             $before = self::ownZombieCount();
             $started = microtime(true);
-            $promise = (new StreamingCommandBackend($script))->completeAsync(
+            $promise = (new StreamingCommandBackend(HostFs::shellScript($script)))->completeAsync(
                 [Message::user('hello')],
                 static function (string $token): void {
                     throw new \DomainException("stop at {$token}");
@@ -1007,7 +1008,7 @@ printf 'ok\n'
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $promise = $backend->completeAsync([Message::user('hello')]);
 
             $this->assertInstanceOf(\React\Promise\PromiseInterface::class, $promise);
@@ -1024,7 +1025,7 @@ printf 'ok\n'
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $message = $this->awaitPromise($backend->completeAsync([Message::user('hello')]));
 
             $this->assertInstanceOf(Message::class, $message);
@@ -1050,7 +1051,7 @@ printf 'ok\n'
         chmod($script, 0755);
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $loop = \React\EventLoop\Loop::get();
 
             $otherTimerFired = false;
@@ -1092,7 +1093,7 @@ printf 'ok\n'
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 0.4\nprintf 'slow reply\\n'");
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $loop = \React\EventLoop\Loop::get();
 
             $ticks = 0;
@@ -1129,7 +1130,7 @@ printf 'ok\n'
         );
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $loop = \React\EventLoop\Loop::get();
 
             $ticks = 0;
@@ -1182,7 +1183,7 @@ printf 'ok\n'
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 5\nprintf 'too late\\n'");
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
@@ -1240,7 +1241,7 @@ printf 'ok\n'
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 5\nprintf 'too late\\n'");
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $before = self::ownZombieCount();
 
             for ($i = 0; $i < 2; ++$i) {
@@ -1320,7 +1321,7 @@ printf 'ok\n'
         );
 
         try {
-            $backend = new StreamingCommandBackend($script);
+            $backend = new StreamingCommandBackend(HostFs::shellScript($script));
             $huge = [Message::user(str_repeat('x', 512 * 1024))];
 
             // `match` with no default, so a third `complete*()` method added

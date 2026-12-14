@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Core\Tests\Util;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Tests\Support\HostFs;
 use SugarCraft\Core\Util\AtomicJsonFile;
 
 final class AtomicJsonFileTest extends TestCase
@@ -249,6 +250,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testWithPermissionsPublishesRequestedModeRegardlessOfUmask(): void
     {
+        HostFs::requireModeBits();
         $path = $this->tmpDir . '/token.json';
 
         $previous = umask(0000);
@@ -265,6 +267,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testDefaultPermissionsLeaveTheUmaskInCharge(): void
     {
+        HostFs::requireModeBits();
         // Byte-for-byte the pre-existing contract for every consumer that never
         // calls withPermissions(): the published bits are whatever the umask
         // allows, nothing more, nothing less.
@@ -290,6 +293,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testWithPermissionsTightensAPreviouslyLooseTarget(): void
     {
+        HostFs::requireModeBits();
         $path = $this->tmpDir . '/loose.json';
         file_put_contents($path, '{"stale":true}');
         chmod($path, 0666);
@@ -306,6 +310,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testWithPermissionsDerivesATraversableDirectoryMode(): void
     {
+        HostFs::requireModeBits();
         $dir = $this->tmpDir . '/shared';
 
         // A hostile-to-group umask is the discriminating shape: mkdir()'s mode is
@@ -324,6 +329,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testDefaultDirectoryModeStaysPrivateWhenNoModeIsRequested(): void
     {
+        HostFs::requireModeBits();
         $dir = $this->tmpDir . '/private-default';
 
         $previous = umask(0000);
@@ -339,6 +345,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testWithPermissionsNeverRePermissionsAnExistingDirectory(): void
     {
+        HostFs::requireModeBits();
         $dir = $this->tmpDir . '/owned';
         mkdir($dir, 0700, true);
 
@@ -371,7 +378,7 @@ final class AtomicJsonFileTest extends TestCase
         // uncollapsed or differently-anchored path() reddens it on any host.
         $realBase = realpath($base);
         $this->assertIsString($realBase, 'realpath() could not resolve ' . $base);
-        $this->assertSame($realBase . '/state.json', $private->path());
+        $this->assertSame($realBase . HostFs::native('/state.json'), $private->path());
     }
 
     public function testWithPermissionsRejectsValuesThatAreNotPermissionBits(): void
@@ -583,6 +590,7 @@ final class AtomicJsonFileTest extends TestCase
 
     public function testMutateHonoursPermissions(): void
     {
+        HostFs::requireModeBits();
         $dir = sys_get_temp_dir() . '/ajf-mutate-' . bin2hex(random_bytes(4));
         $store = AtomicJsonFile::new($dir . '/s.json')->withPermissions(0600);
         try {

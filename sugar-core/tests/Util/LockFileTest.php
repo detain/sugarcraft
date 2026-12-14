@@ -8,12 +8,30 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\PromiseInterface;
+use SugarCraft\Core\Util\FileMode;
 use SugarCraft\Core\Util\LockFile;
 use SugarCraft\Core\Util\LockGuard;
 
 final class LockFileTest extends TestCase
 {
     private string $dir;
+
+    /**
+     * Windows flock() is LockFileEx: a MANDATORY byte-range lock. While one
+     * handle holds it, every other handle's read or write of the file fails,
+     * so the pid note cannot be read back, nor rewritten to fake a dead holder.
+     */
+    private static function locksAreMandatory(): bool
+    {
+        return \PHP_OS_FAMILY === 'Windows';
+    }
+
+    private static function requireAdvisoryLocks(): void
+    {
+        if (self::locksAreMandatory()) {
+            self::markTestSkipped('the dead-holder fixture rewrites the pid note under a held lock, which a mandatory Windows lock refuses');
+        }
+    }
 
     protected function setUp(): void
     {
@@ -39,8 +57,12 @@ final class LockFileTest extends TestCase
         self::assertTrue($guard->held());
         self::assertTrue($guard->exclusive());
         self::assertSame($path, $guard->path());
-        self::assertSame((string) getmypid(), file_get_contents($path));
-        self::assertSame(0600, fileperms($path) & 0777);
+        if (!self::locksAreMandatory()) {
+            self::assertSame((string) getmypid(), file_get_contents($path));
+        }
+        if (FileMode::enforced()) {
+            self::assertSame(0600, fileperms($path) & 0777);
+        }
 
         $guard->release();
         self::assertFalse($guard->held());
@@ -117,6 +139,7 @@ final class LockFileTest extends TestCase
 
     public function testDeadHolderInheritedLockIsSwept(): void
     {
+        self::requireAdvisoryLocks();
         $path = $this->dir . '/l';
         // The "holder" is this same process holding the flock; its recorded pid
         // is rewritten to one the probe calls dead — the inherited-descriptor shape.
@@ -140,6 +163,7 @@ final class LockFileTest extends TestCase
 
     public function testLiveHolderIsNeverSwept(): void
     {
+        self::requireAdvisoryLocks();
         $path = $this->dir . '/l';
         $holder = LockFile::on($path)->tryAcquire();
         file_put_contents($path, '999999');
@@ -152,6 +176,7 @@ final class LockFileTest extends TestCase
 
     public function testOwnPidAndGarbageNeverSweep(): void
     {
+        self::requireAdvisoryLocks();
         $path = $this->dir . '/l';
         $holder = LockFile::on($path)->tryAcquire();
         $dead = static fn (int $pid): bool => false;
@@ -168,6 +193,7 @@ final class LockFileTest extends TestCase
 
     public function testSharedWaiterNeverSweeps(): void
     {
+        self::requireAdvisoryLocks();
         $path = $this->dir . '/l';
         $holder = LockFile::on($path)->tryAcquire();
         file_put_contents($path, '999999');
@@ -299,6 +325,7 @@ final class LockFileTest extends TestCase
 
     public function testAsyncAcquireSweepsADeadInheritedHolderAtItsDeadline(): void
     {
+        self::requireAdvisoryLocks();
         $loop = new StreamSelectLoop();
         $path = $this->dir . '/l';
         $holder = LockFile::on($path)->tryAcquire();

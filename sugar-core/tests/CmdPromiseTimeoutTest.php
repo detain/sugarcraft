@@ -21,6 +21,7 @@ use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\ProgramOptions\ProgramOptionsBuilder;
 use SugarCraft\Core\SubscriptionCapable;
 use SugarCraft\Core\Subscriptions;
+use SugarCraft\Core\Tests\Support\StalledReader;
 
 /** Records every Msg it is handed and reacts to the keys the tests send. */
 final class TimeoutProbeModel implements Model
@@ -75,7 +76,7 @@ final class CmdPromiseTimeoutTest extends TestCase
     /** @return array{0:resource, 1:resource, 2:resource} */
     private function pipes(): array
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$reader, $writer] = $sockets;
         $output = fopen('php://memory', 'w+');
@@ -142,13 +143,12 @@ final class CmdPromiseTimeoutTest extends TestCase
 
     public function testNonFrameOutputIsDroppedOnceTheBacklogSaturatesAndReportedOnce(): void
     {
-        // A pipe whose reader never reads stalls for real: a unix socket pair
-        // accepts far more than the 8 MiB threshold before blocking, and
-        // php://memory never blocks at all. Raw output is 64 KiB per message.
+        // A reader that never reads stalls for real (see StalledReader for the
+        // host shapes); php://memory never blocks at all. Raw output is 64 KiB
+        // per message.
         [$in, , $writer] = $this->pipes();
-        $proc = proc_open(['sleep', '30'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $procPipes);
-        $this->assertIsResource($proc);
-        [$out] = $procPipes;
+        $stalled = StalledReader::open();
+        $out = $stalled->stream;
         $loop = new StreamSelectLoop();
         $program = new Program(new TimeoutProbeModel(), $this->options($in, $out, $loop));
 
@@ -165,11 +165,7 @@ final class CmdPromiseTimeoutTest extends TestCase
             static fn ($m) => $m instanceof ExceptionMsg && str_contains($m->exception->getMessage(), 'backlog is full'),
         ));
         $this->assertCount(1, $overflows, 'a saturated backlog reports exactly once per episode');
-        proc_terminate($proc);
-        foreach ($procPipes as $pipe) {
-            @fclose($pipe);
-        }
-        proc_close($proc);
+        $stalled->close();
         fclose($writer);
         fclose($in);
     }

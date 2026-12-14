@@ -53,7 +53,11 @@ final class ReadOnlyAutoAllowTest extends TestCase
         $base = sys_get_temp_dir() . '/roa-' . bin2hex(random_bytes(4));
         mkdir($base . '/project/sub', 0o700, true);
         mkdir($base . '/elsewhere', 0o700, true);
-        $this->base = (string) realpath($base);
+        // Spelled with `/`: the root is pasted into shell lines unquoted, and a
+        // shell eats a bare backslash, so a Windows temp dir would reach the
+        // judge as `C:Users...`. `C:/Users/...` is how a Git Bash user types it;
+        // on a POSIX host the replacement is the identity.
+        $this->base = strtr((string) realpath($base), '\\', '/');
         $this->root = $this->base . '/project';
         SessionSettings::reset();
         UiSettings::forget();
@@ -248,7 +252,13 @@ final class ReadOnlyAutoAllowTest extends TestCase
         self::assertTrue(ReadOnlyCommands::autoAllows('cat ' . $this->root . '/sub/a.txt', $this->root));
         self::assertTrue(ReadOnlyCommands::autoAllows('head -3 ./sub/../notes.md', $this->root), 'a ./ walk that lands inside stays');
         self::assertTrue(ReadOnlyCommands::autoAllows('wc -l sub/notes.md', $this->root));
-        self::assertTrue(ReadOnlyCommands::autoAllows('ls -d ' . $this->root . '/*', $this->root), 'a glob under the root is not an anchored literal read of elsewhere');
+        if (\DIRECTORY_SEPARATOR === '/') {
+            self::assertTrue(ReadOnlyCommands::autoAllows('ls -d ' . $this->root . '/*', $this->root), 'a glob under the root is not an anchored literal read of elsewhere');
+        } else {
+            // A drive-anchored operand is judged by WindowsPath, whose names
+            // admit no `*`: the glob is unjudgeable there and asks, fail-closed.
+            self::assertFalse(ReadOnlyCommands::autoAllows('ls -d ' . $this->root . '/*', $this->root), 'a drive-anchored glob is not judged on Windows');
+        }
         self::assertFalse(ReadOnlyCommands::autoAllows('cat /etc/hostname', $this->root));
         self::assertFalse(ReadOnlyCommands::autoAllows('cat ' . $this->base . '/elsewhere/README.md', $this->root));
         self::assertFalse(ReadOnlyCommands::autoAllows('cat ~/.pgpass', $this->root));

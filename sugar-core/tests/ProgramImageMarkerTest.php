@@ -53,7 +53,7 @@ final class ProgramImageMarkerTest extends TestCase
 
     private function renderOnce(View $view): string
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertNotFalse($sockets);
         [$in, $writer] = $sockets;
         $out = fopen('php://memory', 'w+');

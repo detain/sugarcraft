@@ -20,6 +20,7 @@ use SugarCraft\Core\Msg\SuspendMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Core\Util\Proc\WindowsPipes;
 use SugarCraft\Core\Util\Tty;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
@@ -1647,7 +1648,13 @@ final class Program
      * where stream_select() cannot watch the pipes, so the capture refuses
      * to degrade silently there — see {@see streamSelectUnsupported()} for
      * the platform fact and {@see blockingReadCapped()} for the loud
-     * fallback.
+     * fallback. Given a `$running` probe on a real Windows runtime the leg
+     * is not degraded at all: {@see WindowsPipes::drainUntilExit()} polls
+     * both pipes through fstat-sized reads, interleaved and under the same
+     * deadline and cap, so neither the stderr-overflow deadlock nor a
+     * never-ending child can park the caller. Without a probe (or with the
+     * `$onWindows` override off Windows, where fstat cannot size a pipe) the
+     * blocking fallback stands.
      *
      * @param  resource|null $stdoutPipe
      * @param  resource|null $stderrPipe
@@ -1655,6 +1662,8 @@ final class Program
      * @param  int           $capBytes        running cap per captured stream
      * @param  bool|null     $onWindows       platform override (tests exercise
      *                                        the Windows leg on any OS)
+     * @param  (\Closure(): bool)|null $running is the child still running;
+     *                                        enables the polled Windows drain
      * @return array{0: string, 1: string, 2: bool} captured [stdout, stderr, timedOut]
      */
     private static function drainCapturedPipes(
@@ -1663,14 +1672,22 @@ final class Program
         float $deadlineSeconds = self::EXEC_WAIT_DEADLINE_SECONDS,
         int $capBytes = self::MAX_EXEC_CAPTURE_BYTES,
         ?bool $onWindows = null,
+        ?\Closure $running = null,
     ): array {
         if (self::streamSelectUnsupported($stdoutPipe, $stderrPipe, $onWindows)) {
+            if ($running !== null && WindowsPipes::runtimeNeedsIt()) {
+                return self::pollCappedOnWindows($stdoutPipe, $stderrPipe, $running, $deadlineSeconds, $capBytes);
+            }
             // Loud degradation, never empty-without-a-word (sugar-core-011):
             // the old Windows shape watched the very first select fail,
             // abandoned the drain with zero bytes, and the blocking
             // proc_close() handed the model an empty stdout as if the child
-            // had produced none.
-            fwrite(STDERR, Lang::t('program.exec_select_unsupported') . "\n");
+            // had produced none. Only while STDERR is still open: a host that
+            // closed descriptor 2 turns fwrite() into a TypeError, and the
+            // notice is never worth failing the exec over.
+            if (\is_resource(STDERR)) {
+                fwrite(STDERR, Lang::t('program.exec_select_unsupported') . "\n");
+            }
             $stdout = self::blockingReadCapped($stdoutPipe, $capBytes);
             $stderr = self::blockingReadCapped($stderrPipe, $capBytes);
             return [$stdout, $stderr, false];
@@ -1748,6 +1765,37 @@ final class Program
         }
 
         return [$stdout, $stderr, $timedOut];
+    }
+
+    /**
+     * The Windows capture drain: both pipes polled through
+     * {@see WindowsPipes::drainUntilExit()} until the child exits or the
+     * deadline passes. Each buffer keeps one byte past the cap, which is how
+     * a stream that overran is told apart from one that filled it exactly;
+     * the overrun is cut to the cap and marked like the POSIX loop's.
+     *
+     * @param resource|null $stdoutPipe
+     * @param resource|null $stderrPipe
+     * @param \Closure(): bool $running
+     * @return array{0: string, 1: string, 2: bool}
+     */
+    private static function pollCappedOnWindows($stdoutPipe, $stderrPipe, \Closure $running, float $deadlineSeconds, int $capBytes): array
+    {
+        $pipes = array_filter([1 => $stdoutPipe, 2 => $stderrPipe], is_resource(...));
+        $drained = WindowsPipes::drainUntilExit($pipes, $running, microtime(true) + $deadlineSeconds, $capBytes + 1);
+        foreach ($pipes as $pipe) {
+            fclose($pipe);
+        }
+
+        $captured = [];
+        foreach ([1, 2] as $slot) {
+            $bytes = $drained['buffers'][$slot] ?? '';
+            $captured[$slot] = strlen($bytes) > $capBytes
+                ? substr($bytes, 0, $capBytes) . self::truncationMarker($capBytes)
+                : $bytes;
+        }
+
+        return [$captured[1], $captured[2], $drained['timedOut']];
     }
 
     /**
@@ -1875,7 +1923,11 @@ final class Program
                 ]);
             }
             if ($req->captureOutput === true) {
-                [$stdout, $stderr, $timedOut] = self::drainCapturedPipes($pipes[1] ?? null, $pipes[2] ?? null);
+                [$stdout, $stderr, $timedOut] = self::drainCapturedPipes(
+                    $pipes[1] ?? null,
+                    $pipes[2] ?? null,
+                    running: WindowsPipes::runningProbe($proc),
+                );
                 if ($timedOut) {
                     // sugar-core-002: the capture window expired with pipes
                     // still open (a grandchild holding the write ends is the

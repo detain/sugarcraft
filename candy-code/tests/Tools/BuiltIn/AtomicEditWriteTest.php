@@ -6,8 +6,10 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Write;
+use SugarCraft\Core\Util\FileMode;
 
 /**
  * Edit and Write publish their result atomically and keep the file's identity
@@ -139,6 +141,7 @@ final class AtomicEditWriteTest extends TestCase
         $file = $this->dir . '/m.sh';
         file_put_contents($file, "echo one\n");
         chmod($file, $mode);
+        $expected = self::modeAsTheHostReportsIt($file, $mode);
         $inode = fileinode($file);
 
         $result = (new Edit())->execute(['file_path' => $file, 'old_string' => 'one', 'new_string' => 'two']);
@@ -146,7 +149,7 @@ final class AtomicEditWriteTest extends TestCase
         self::assertFalse($result->isError(), $result->content());
         clearstatcache();
         self::assertSame("echo two\n", file_get_contents($file));
-        self::assertSame($mode, fileperms($file) & 0o7777);
+        self::assertSame($expected, fileperms($file) & 0o7777);
         self::assertNotSame($inode, fileinode($file), 'a plain file is published as a new inode by rename, not rewritten in place');
     }
 
@@ -156,13 +159,27 @@ final class AtomicEditWriteTest extends TestCase
         $file = $this->dir . '/m.sh';
         file_put_contents($file, "echo one\n");
         chmod($file, $mode);
+        $expected = self::modeAsTheHostReportsIt($file, $mode);
 
         $result = (new Write())->execute(['file_path' => $file, 'content' => "echo two\n", 'overwrite' => true]);
 
         self::assertFalse($result->isError(), $result->content());
         clearstatcache();
         self::assertSame("echo two\n", file_get_contents($file));
-        self::assertSame($mode, fileperms($file) & 0o7777);
+        self::assertSame($expected, fileperms($file) & 0o7777);
+    }
+
+    /**
+     * The mode the publish must carry over. Where mode bits are real that is
+     * the one just set; on Windows `fileperms()` is synthetic (`0666`, or
+     * `0444` with the read-only attribute), so the pin is that the publish
+     * keeps whatever the host reported before it.
+     */
+    private static function modeAsTheHostReportsIt(string $file, int $mode): int
+    {
+        clearstatcache();
+
+        return FileMode::enforced() ? $mode : fileperms($file) & 0o7777;
     }
 
     /** @return array<string, array{int, int}> */
@@ -179,6 +196,7 @@ final class AtomicEditWriteTest extends TestCase
     #[DataProvider('umasks')]
     public function testWriteCreatesANewFileAtTheUmaskDefault(int $umask, int $expected): void
     {
+        HostFs::requireModeBits();
         umask($umask);
         $file = $this->dir . '/sub/new.txt';
 
@@ -197,7 +215,7 @@ final class AtomicEditWriteTest extends TestCase
         file_put_contents($target, 'alpha');
         chmod($target, 0o640);
         $link = $this->dir . '/link.txt';
-        symlink($target, $link);
+        HostFs::symlinkOrSkip($target, $link);
 
         $result = (new Edit())->execute(['file_path' => $link, 'old_string' => 'alpha', 'new_string' => 'beta']);
 
@@ -215,7 +233,7 @@ final class AtomicEditWriteTest extends TestCase
         $target = $this->dir . '/t.txt';
         file_put_contents($target, 'alpha');
         $link = $this->dir . '/link.txt';
-        symlink('t.txt', $link);
+        HostFs::symlinkOrSkip('t.txt', $link);
 
         $result = (new Write())->execute(['file_path' => $link, 'content' => 'gamma', 'overwrite' => true]);
 
@@ -268,6 +286,7 @@ final class AtomicEditWriteTest extends TestCase
      */
     public function testEditInAReadOnlyDirectoryStillEditsAWritableFile(): void
     {
+        HostFs::requireModeBits();
         $locked = $this->dir . '/locked';
         mkdir($locked);
         $file = $locked . '/f.txt';
@@ -303,7 +322,7 @@ final class AtomicEditWriteTest extends TestCase
         $result = (new Edit())->execute(['file_path' => $file, 'old_string' => 'frozen', 'new_string' => 'thawed']);
 
         clearstatcache();
-        if (posix_geteuid() === 0) {
+        if (\function_exists('posix_geteuid') && posix_geteuid() === 0) {
             self::assertFalse($result->isError(), $result->content());
             self::assertSame('thawed', file_get_contents($file));
         } else {
@@ -323,6 +342,7 @@ final class AtomicEditWriteTest extends TestCase
      */
     public function testEditKeepsTheGroupAndOwnerWhereTheWriterMaySetThem(): void
     {
+        HostFs::requirePosixIdentity();
         $file = $this->dir . '/g.txt';
         file_put_contents($file, 'grouped');
         $wantUid = posix_geteuid();

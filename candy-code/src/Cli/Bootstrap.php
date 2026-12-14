@@ -8110,7 +8110,7 @@ public static function useMaxCost(?string $maxCost): void
      * test is itself ambiguous: `is_dir()` on a directory whose own parent is
      * unsearchable also answers false. The first ancestor that answers true to
      * `is_dir()` was successfully stat'ed, which proves everything above it
-     * was searchable — so its own `is_executable()` is the whole answer.
+     * was searchable — so its own {@see \SugarCraft\Core\Util\FileMode::searchable()} is the whole answer.
      *
      * The SYMLINK probe is the second half, and without it the walk re-opened
      * the very fail-open it exists to close. `dirname()` is LEXICAL, so it
@@ -8134,7 +8134,7 @@ public static function useMaxCost(?string $maxCost): void
 
         while (true) {
             if (is_dir($dir)) {
-                return is_executable($dir) ? null : Lang::t('cli.refuse.not_searchable', ['dir' => $dir]);
+                return \SugarCraft\Core\Util\FileMode::searchable($dir) ? null : Lang::t('cli.refuse.not_searchable', ['dir' => $dir]);
             }
 
             if (is_link($dir)) {

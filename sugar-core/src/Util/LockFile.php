@@ -516,7 +516,10 @@ final class LockFile
     {
         rewind($contended);
 
-        return trim((string) stream_get_contents($contended, 32));
+        // Silenced: on Windows flock() is a mandatory LockFileEx, so reading the
+        // file the holder has locked is refused (EACCES). A refused read is no
+        // record, which never sweeps: the fail-safe answer.
+        return trim((string) @stream_get_contents($contended, 32));
     }
 
     private function alive(int $pid): bool

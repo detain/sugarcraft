@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Permissions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\WritePathScope;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The shared write-target judgement behind `accept-edits`' Edit/Write grant
@@ -30,8 +31,6 @@ final class WritePathScopeTest extends TestCase
         mkdir($this->root . '/.git/hooks', 0777, true);
         mkdir($this->outside, 0777, true);
         file_put_contents($this->root . '/src/a.php', '<?php');
-        symlink($this->outside, $this->root . '/escape');
-        symlink($this->root . '/.git', $this->root . '/notes');
     }
 
     protected function tearDown(): void
@@ -115,6 +114,18 @@ final class WritePathScopeTest extends TestCase
      */
     public function testWithARootSymlinksAreFollowed(): void
     {
+        self::assertSame(WritePathScope::PROTECTED, WritePathScope::of('src/../.git/config', $this->root));
+        self::assertSame(WritePathScope::PROTECTED, WritePathScope::of($this->root . '/.git/hooks/x', $this->root));
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // The resolved remainder comes back backslash-joined on Windows,
+            // and a typed backslash spelling separates there too.
+            self::assertSame(WritePathScope::PROTECTED, WritePathScope::of('src\\..\\.git\\config', $this->root));
+            self::assertSame(WritePathScope::PROTECTED, WritePathScope::of($this->root . '\\.git\\hooks\\x', $this->root));
+        }
+
+        HostFs::symlinkOrSkip($this->outside, $this->root . '/escape');
+        HostFs::symlinkOrSkip($this->root . '/.git', $this->root . '/notes');
+
         self::assertSame(
             WritePathScope::OUTSIDE,
             WritePathScope::of('escape/x.php', $this->root),
@@ -125,8 +136,6 @@ final class WritePathScopeTest extends TestCase
             WritePathScope::of('notes/hooks/pre-commit', $this->root),
             'a symlink onto .git is .git',
         );
-        self::assertSame(WritePathScope::PROTECTED, WritePathScope::of('src/../.git/config', $this->root));
-        self::assertSame(WritePathScope::PROTECTED, WritePathScope::of($this->root . '/.git/hooks/x', $this->root));
     }
 
     /**

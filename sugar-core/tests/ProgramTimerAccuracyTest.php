@@ -202,7 +202,7 @@ final class ProgramTimerAccuracyTest extends TestCase
     {
         $model = new TimerAccuracyProbeModel($site, self::BLOCK, self::TICK);
 
-        [$in, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$in, $peer] = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, 0);
         fwrite($peer, 'a');
         $out = fopen('php://temp', 'w+');
 

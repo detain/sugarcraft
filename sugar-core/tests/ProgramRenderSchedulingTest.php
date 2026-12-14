@@ -40,7 +40,7 @@ final class ProgramRenderSchedulingTest extends TestCase
     /** @return array{0: resource, 1: resource} */
     private function pair(): array
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertNotFalse($pair);
         $this->held[] = $pair[0];
         $this->held[] = $pair[1];

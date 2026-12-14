@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\IgnoreRules;
 
@@ -62,6 +63,7 @@ final class GrepEngineDifferentialTest extends TestCase
     private string $root = '';
     private string $outside = '';
     private string $previousCwd = '';
+    private bool $linked = false;
 
     protected function setUp(): void
     {
@@ -103,8 +105,8 @@ final class GrepEngineDifferentialTest extends TestCase
         // unambiguous on both engines; the walk verdicts (grep's diagnostic,
         // rg's --binary line) arrive regardless.
         file_put_contents($this->root . '/bin.dat', "binmatch\x00trailer\x00\n");
-        symlink('../outside', $this->root . '/link_out');
-        symlink('.env', $this->root . '/notes.txt');
+        $this->linked = HostFs::symlinkIfAble('../outside', $this->root . '/link_out')
+            && HostFs::symlinkIfAble('.env', $this->root . '/notes.txt');
 
         $this->previousCwd = (string) getcwd();
     }
@@ -120,6 +122,7 @@ final class GrepEngineDifferentialTest extends TestCase
     #[DataProvider('parityCases')]
     public function testBothEnginesAnswerIdentically(array $args): void
     {
+        self::skipWithoutSecondEngine($args);
         $viaGrep = $this->search($args, false);
         $viaRg = $this->search($args, true);
 
@@ -138,8 +141,9 @@ final class GrepEngineDifferentialTest extends TestCase
         if (!Bootstrap::capabilityPresent('rg')) {
             // Without rg there is no second engine to compare against; the
             // structural legs below still run and still hold the host's
-            // fallback behaviour pinned.
-            return [];
+            // fallback behaviour pinned. One empty row rather than none: an
+            // empty provider is a PHPUnit error, and the row skips itself.
+            return ['rg is not installed' => [[]]];
         }
 
         return [
@@ -166,10 +170,19 @@ final class GrepEngineDifferentialTest extends TestCase
     #[DataProvider('parityCases')]
     public function testIncludeOverlappingSecretKeepsBothEnginesOnTheSaferSide(array $args): void
     {
+        self::skipWithoutSecondEngine($args);
         foreach ([false, true] as $rg) {
             $content = $this->search($args, $rg)['content'];
             $this->assertStringNotContainsString('s3cr3t', $content);
             $this->assertStringNotContainsString('gitconf', $content);
+        }
+    }
+
+    /** @param array<string, mixed> $args */
+    private static function skipWithoutSecondEngine(array $args): void
+    {
+        if ($args === []) {
+            self::markTestSkipped('rg is not installed: there is no second engine to compare against');
         }
     }
 
@@ -187,6 +200,9 @@ final class GrepEngineDifferentialTest extends TestCase
      */
     public function testANamedOutOfRootLinkIsEnteredByBothEngines(): void
     {
+        if (!$this->linked) {
+            self::markTestSkipped('symlink() is refused on this Windows host, so there is no link to name');
+        }
         chdir($this->root);
         $args = ['pattern' => 'needle', 'path' => 'link_out', 'unrooted' => true];
 

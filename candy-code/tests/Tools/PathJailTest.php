@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\PathJail;
 
 /**
@@ -82,7 +83,7 @@ final class PathJailTest extends TestCase
         // File does not exist yet, but its parent (the jail root) does.
         $resolved = PathJail::resolve($this->jail, 'newfile.txt');
 
-        $this->assertSame(realpath($this->jail) . '/newfile.txt', $resolved);
+        $this->assertSame(realpath($this->jail) . HostFs::native('/newfile.txt'), $resolved);
     }
 
     public function testResolveRejectsDotDotEscape(): void
@@ -107,7 +108,7 @@ final class PathJailTest extends TestCase
     {
         file_put_contents($this->outside . '/secret.txt', 'top secret');
         $link = $this->jail . '/link-to-secret';
-        symlink($this->outside . '/secret.txt', $link);
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $link);
 
         $resolved = PathJail::resolve($this->jail, 'link-to-secret');
 
@@ -121,7 +122,7 @@ final class PathJailTest extends TestCase
      */
     public function testResolveRefusesDanglingLeafLinkToOutside(): void
     {
-        symlink($this->outside . '/never-created', $this->jail . '/dangling');
+        HostFs::symlinkOrSkip($this->outside . '/never-created', $this->jail . '/dangling');
 
         self::assertNull(PathJail::resolve($this->jail, 'dangling'));
         self::assertNull(PathJail::resolve($this->jail, $this->jail . '/dangling'));
@@ -169,7 +170,7 @@ final class PathJailTest extends TestCase
     {
         $resolved = PathJail::resolveForCreate($this->jail, 'a/b/c/new.md');
 
-        $this->assertSame(realpath($this->jail) . '/a/b/c/new.md', $resolved);
+        $this->assertSame(realpath($this->jail) . HostFs::native('/a/b/c/new.md'), $resolved);
     }
 
     /**
@@ -186,7 +187,7 @@ final class PathJailTest extends TestCase
      */
     public function testResolveForCreateRejectsPathUnderDanglingSymlink(): void
     {
-        symlink($this->outside . '/never-created', $this->jail . '/dangling');
+        HostFs::symlinkOrSkip($this->outside . '/never-created', $this->jail . '/dangling');
         self::assertTrue(is_link($this->jail . '/dangling'));
         self::assertFalse(is_dir($this->jail . '/dangling'));
 
@@ -196,7 +197,7 @@ final class PathJailTest extends TestCase
     /** confine() (the AskDiffPreview gate) must refuse a dangling link-to-outside leaf. */
     public function testConfineRefusesDanglingLinkToOutside(): void
     {
-        symlink($this->outside . '/never-created', $this->jail . '/dangling');
+        HostFs::symlinkOrSkip($this->outside . '/never-created', $this->jail . '/dangling');
 
         $this->assertNull(PathJail::confine($this->jail, 'dangling'));
         $this->assertNull(PathJail::confine($this->jail, $this->jail . '/dangling'));
@@ -205,7 +206,7 @@ final class PathJailTest extends TestCase
     public function testConfineStillAcceptsPlainNewFileAndLiveInJailLink(): void
     {
         file_put_contents($this->jail . '/real.txt', 'x');
-        symlink($this->jail . '/real.txt', $this->jail . '/alive');
+        HostFs::symlinkOrSkip($this->jail . '/real.txt', $this->jail . '/alive');
 
         $this->assertNotNull(PathJail::confine($this->jail, 'brand-new.txt'));
         $this->assertSame(realpath($this->jail . '/real.txt'), PathJail::confine($this->jail, 'alive'));
@@ -214,7 +215,7 @@ final class PathJailTest extends TestCase
     /** The same hazard when the broken link is the leaf being written to. */
     public function testResolveForCreateRejectsDanglingSymlinkAsTheTarget(): void
     {
-        symlink($this->outside . '/never-created', $this->jail . '/dangling');
+        HostFs::symlinkOrSkip($this->outside . '/never-created', $this->jail . '/dangling');
 
         $this->assertNull(PathJail::resolveForCreate($this->jail, 'dangling'));
     }
@@ -229,17 +230,17 @@ final class PathJailTest extends TestCase
     public function testResolveForCreateStillFollowsInJailSymlinkedDirectory(): void
     {
         mkdir($this->jail . '/real');
-        symlink($this->jail . '/real', $this->jail . '/alias');
+        HostFs::symlinkOrSkip($this->jail . '/real', $this->jail . '/alias');
 
         $resolved = PathJail::resolveForCreate($this->jail, 'alias/new.txt');
 
-        $this->assertSame(realpath($this->jail . '/real') . '/new.txt', $resolved);
+        $this->assertSame(realpath($this->jail . '/real') . HostFs::native('/new.txt'), $resolved);
     }
 
     /** A symlinked directory pointing OUT of the jail stays rejected. */
     public function testResolveForCreateRejectsSymlinkedDirectoryOutsideJail(): void
     {
-        symlink($this->outside, $this->jail . '/escape');
+        HostFs::symlinkOrSkip($this->outside, $this->jail . '/escape');
 
         $this->assertNull(PathJail::resolveForCreate($this->jail, 'escape/new.txt'));
     }

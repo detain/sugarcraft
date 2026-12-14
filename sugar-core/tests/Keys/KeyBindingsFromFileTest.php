@@ -20,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Tests\Support\HostFs;
 
 final class KeyBindingsFromFileTest extends TestCase
 {
@@ -163,7 +164,7 @@ final class KeyBindingsFromFileTest extends TestCase
     {
         $target = $this->write('real.json', '{"quit": ["x"]}');
         $link = $this->dir . '/keys.json';
-        symlink($target, $link);
+        HostFs::symlinkOrSkip($target, $link);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage($link);
@@ -188,6 +189,7 @@ final class KeyBindingsFromFileTest extends TestCase
 
     public function testAFileBehindAnUnsearchableDirectoryThrowsInsteadOfVanishing(): void
     {
+        HostFs::requireModeBits();
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             self::markTestSkipped('root bypasses directory search permission');
         }
@@ -218,9 +220,9 @@ final class KeyBindingsFromFileTest extends TestCase
 
     public function testAFileBehindASymlinkLoopThrowsInsteadOfVanishing(): void
     {
-        symlink($this->dir . '/loop/sub', $this->dir . '/loop');
-        symlink($this->dir . '/pong', $this->dir . '/ping');
-        symlink($this->dir . '/ping', $this->dir . '/pong');
+        HostFs::symlinkOrSkip($this->dir . '/loop/sub', $this->dir . '/loop');
+        HostFs::symlinkOrSkip($this->dir . '/pong', $this->dir . '/ping');
+        HostFs::symlinkOrSkip($this->dir . '/ping', $this->dir . '/pong');
 
         foreach ([$this->dir . '/loop/sub/keys.json', $this->dir . '/ping/keys.json'] as $slot) {
             try {
@@ -234,7 +236,7 @@ final class KeyBindingsFromFileTest extends TestCase
 
     public function testAFileBehindADanglingSymlinkIsStillNoOverrides(): void
     {
-        symlink($this->dir . '/gone', $this->dir . '/config');
+        HostFs::symlinkOrSkip($this->dir . '/gone', $this->dir . '/config');
         $base = self::base();
 
         self::assertSame($base, KeyBindings::fromFile($this->dir . '/config/keys.json', $base));

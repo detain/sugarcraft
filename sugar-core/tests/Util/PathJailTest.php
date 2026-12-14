@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Core\Tests\Util;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Tests\Support\HostFs;
 use SugarCraft\Core\Util\PathJail;
 
 /**
@@ -47,6 +48,16 @@ final class PathJailTest extends TestCase
         }
     }
 
+    /**
+     * The answer for a path that does not exist yet: the path itself where the
+     * lexical walk runs, null on Windows, where it is refused fail-closed (see
+     * testMissingPathWalkIsRefusedOnWindowsAndAllowedOnPosix()).
+     */
+    private static function whereTheWalkRuns(string $path): ?string
+    {
+        return \DIRECTORY_SEPARATOR === '/' ? $path : null;
+    }
+
     private static function removeTree(string $path): void
     {
         if (is_link($path) || is_file($path)) {
@@ -69,13 +80,13 @@ final class PathJailTest extends TestCase
 
     public function testResolveAcceptsAnExistingFileInside(): void
     {
-        $this->assertSame($this->root . '/inside.txt', PathJail::resolve($this->root, 'inside.txt'));
+        $this->assertSame(HostFs::native($this->root . '/inside.txt'), PathJail::resolve($this->root, 'inside.txt'));
     }
 
     public function testResolveAcceptsAnAbsolutePathInside(): void
     {
         $this->assertSame(
-            $this->root . '/sub/deep.txt',
+            HostFs::native($this->root . '/sub/deep.txt'),
             PathJail::resolve($this->root, $this->root . '/sub/deep.txt'),
         );
     }
@@ -87,7 +98,7 @@ final class PathJailTest extends TestCase
 
     public function testResolveAcceptsAMissingFileWhoseParentExists(): void
     {
-        $this->assertSame($this->root . '/sub/new.txt', PathJail::resolve($this->root, 'sub/new.txt'));
+        $this->assertSame(HostFs::native($this->root . '/sub/new.txt'), PathJail::resolve($this->root, 'sub/new.txt'));
     }
 
     public function testResolveRefusesAMissingFileWhoseParentIsMissing(): void
@@ -166,7 +177,7 @@ final class PathJailTest extends TestCase
             static fn (string $resolved): ?string => $resolved,
         );
 
-        $this->assertSame($this->outside . '/secret.txt', $accepted);
+        $this->assertSame(HostFs::native($this->outside . '/secret.txt'), $accepted);
     }
 
     public function testTheOverflowHookReceivesTheCanonicalPath(): void
@@ -182,7 +193,7 @@ final class PathJailTest extends TestCase
             },
         );
 
-        $this->assertSame([$this->outside . '/secret.txt'], $seen);
+        $this->assertSame([HostFs::native($this->outside . '/secret.txt')], $seen);
     }
 
     public function testTheOverflowHookReturningNullRefuses(): void
@@ -207,7 +218,7 @@ final class PathJailTest extends TestCase
     public function testTheOverflowHookIsNotConsultedForAnInsidePath(): void
     {
         $consulted = false;
-        $this->assertSame($this->root . '/inside.txt', PathJail::resolve(
+        $this->assertSame(HostFs::native($this->root . '/inside.txt'), PathJail::resolve(
             $this->root,
             'inside.txt',
             function (string $resolved) use (&$consulted): ?string {
@@ -239,14 +250,14 @@ final class PathJailTest extends TestCase
     public function testResolveForCreateAcceptsDeeplyMissingDirectories(): void
     {
         $this->assertSame(
-            $this->root . '/new/deep/x.txt',
+            self::whereTheWalkRuns($this->root . '/new/deep/x.txt'),
             PathJail::resolveForCreate($this->root, 'new/deep/x.txt'),
         );
     }
 
     public function testResolveForCreateAcceptsAnExistingFile(): void
     {
-        $this->assertSame($this->root . '/inside.txt', PathJail::resolveForCreate($this->root, 'inside.txt'));
+        $this->assertSame(HostFs::native($this->root . '/inside.txt'), PathJail::resolveForCreate($this->root, 'inside.txt'));
     }
 
     public function testResolveForCreateRefusesATraversalThroughAMissingDirectory(): void
@@ -301,14 +312,14 @@ final class PathJailTest extends TestCase
     {
         // The guard refuses only `..` that crosses a symlink. An ordinary `..`
         // through a real in-root directory is still collapsed to the in-root path.
-        $this->assertSame($this->root . '/new.txt', PathJail::resolveForCreate($this->root, 'sub/../new.txt'));
+        $this->assertSame(self::whereTheWalkRuns($this->root . '/new.txt'), PathJail::resolveForCreate($this->root, 'sub/../new.txt'));
     }
 
     // ------------------------------------------------------------- resolveDir()
 
     public function testResolveDirAcceptsAnExistingDirectoryInside(): void
     {
-        $this->assertSame($this->root . '/sub', PathJail::resolveDir($this->root, 'sub'));
+        $this->assertSame(HostFs::native($this->root . '/sub'), PathJail::resolveDir($this->root, 'sub'));
     }
 
     public function testResolveDirAcceptsTheRootItself(): void
@@ -330,12 +341,12 @@ final class PathJailTest extends TestCase
 
     public function testConfineAcceptsAnExistingFileInside(): void
     {
-        $this->assertSame($this->root . '/inside.txt', PathJail::confine($this->root, 'inside.txt'));
+        $this->assertSame(HostFs::native($this->root . '/inside.txt'), PathJail::confine($this->root, 'inside.txt'));
     }
 
     public function testConfineAcceptsANewFileInside(): void
     {
-        $this->assertSame($this->root . '/sub/new.txt', PathJail::confine($this->root, 'sub/new.txt'));
+        $this->assertSame(self::whereTheWalkRuns($this->root . '/sub/new.txt'), PathJail::confine($this->root, 'sub/new.txt'));
     }
 
     public function testConfineRefusesAnExistingFileOutside(): void
@@ -494,9 +505,12 @@ final class PathJailTest extends TestCase
     {
         // Regression. The root `/` used to build the prefix `//`, so every
         // canonical descendant was refused.
-        $this->assertSame($this->root . '/inside.txt', PathJail::resolve('/', $this->root . '/inside.txt'));
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('`/` is the current drive\'s root on Windows, not an ancestor of every path');
+        }
+        $this->assertSame(HostFs::native($this->root . '/inside.txt'), PathJail::resolve('/', $this->root . '/inside.txt'));
         $this->assertSame($this->root, PathJail::resolveDir('/', $this->root));
-        $this->assertSame($this->root . '/new/x.txt', PathJail::resolveForCreate('/', $this->root . '/new/x.txt'));
+        $this->assertSame(HostFs::native($this->root . '/new/x.txt'), PathJail::resolveForCreate('/', $this->root . '/new/x.txt'));
         $this->assertTrue(PathJail::within($this->root, '/'));
         $this->assertTrue(PathJail::below($this->root, '/'));
         $this->assertFalse(PathJail::below('/', '/'));

@@ -271,11 +271,10 @@ lived in `PosixBackend::size()`'s fallback is gone — a failed `stty` read
 now yields the documented `LAST_RESORT_SIZE` rather than three digits
 scraped off an unrelated session (sugar-core-058). The Windows raw-mode
 restore path carries a panic rescue seeded before the first mode change
-(sugar-core-059). The `exec`-capture limitation on Windows — `stream_select()`
-cannot watch `proc_open()` pipes, so the two streams are drained with
-blocking sequential reads and the wall deadline cannot preempt a blocked
-CRT read — is detailed in **Composing Cmds** below; it is called out here so
-the Windows story lives in one place.
+(sugar-core-059). The `exec`-capture difference on Windows — `stream_select()`
+cannot watch `proc_open()` pipes, so the two streams are polled through
+`Util\Proc\WindowsPipes` instead — is detailed in **Composing Cmds** below;
+it is called out here so the Windows story lives in one place.
 
 ## Environment variables
 
@@ -820,16 +819,16 @@ inherited write ends open), the child is terminated (SIGTERM, escalating to
 SIGKILL) and reaped inside a bounded window, and the resulting `ExecMsg`
 carries a `RuntimeException` with the localized
 `program.exec_deadline_exceeded` message — the TUI never freezes there.
-On Windows, `stream_select()` cannot watch `proc_open()` pipes at all;
-the capture leg refuses to degrade silently there — a localized notice is
-written to stderr and both streams are read sequentially with blocking
-reads under the same byte cap. The wall deadline cannot preempt a
-blocking CRT read, and stdout-before-stderr carries the classic
-unread-stderr deadlock risk if a child overflows ~64 KiB on the *other*
-stream — stated as the platform's documented caveat rather than
-pretended away (Windows-box verification is a named survivor; the
-behavioral fallback is tested on any OS through the code path's
-platform override).
+On Windows, `stream_select()` cannot watch `proc_open()` pipes at all, so
+the capture polls both pipes through `Util\Proc\WindowsPipes` (reads sized
+by `fstat()`, which never block) until the child exits, interleaved and
+under the same byte cap and wall deadline — a never-ending child times out
+and is reaped exactly as on POSIX, and a child overflowing one stream
+cannot deadlock against the other. Only a caller that supplies no liveness
+probe still gets the old fallback: a localized notice on stderr and two
+sequential blocking reads, whose deadline a blocked CRT read cannot preempt
+(that fallback is tested on any OS through the code path's platform
+override).
 Terminal writes in both the renderer and the program loop are short-write
 safe and bounded the same way: a stalled output stream drops the frame tail
 after a 30-second writability wait, and the `Recorder` tee (the candy-vcr

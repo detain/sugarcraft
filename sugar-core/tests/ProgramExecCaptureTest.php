@@ -14,6 +14,7 @@ use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Recorder;
 use SugarCraft\Core\Renderer;
+use SugarCraft\Core\Util\Proc\WindowsPipes;
 use SugarCraft\Core\Writer;
 
 /**
@@ -83,11 +84,24 @@ final class ProgramExecCaptureTest extends TestCase
     }
 
     /**
+     * Skip where a socket write is never short. Windows takes a whole send()
+     * into an unread loopback peer whenever any buffer space is free, whatever
+     * SO_SNDBUF says (measured: a 64 KiB-chunk loop stops at ~448 KiB, yet one
+     * 2 MiB fwrite() is taken whole), so no prefix-only acceptance can be staged.
+     */
+    private static function requireShortSocketWrites(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('a Windows loopback socket takes a whole send() at once, so a short write cannot be staged');
+        }
+    }
+
+    /**
      * @param resource|null $peer out-param: the reader end of the pair
      */
     private function cappedSocketPair(&$peer)
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$writer, $peer] = $sockets;
         if (defined('SO_SNDBUF') && function_exists('socket_import_stream')) {
@@ -132,7 +146,7 @@ final class ProgramExecCaptureTest extends TestCase
         [$stdout, $stderr, $timedOut] = $this->invokeStatic(
             Program::class,
             'drainCapturedPipes',
-            [$out, $err],
+            ['stdoutPipe' => $out, 'stderrPipe' => $err, 'running' => WindowsPipes::runningProbe($proc)],
         );
         $this->assertSame('out', $stdout);
         $this->assertSame('err', $stderr);
@@ -154,7 +168,7 @@ final class ProgramExecCaptureTest extends TestCase
         [$stdout, $stderr, $timedOut] = $this->invokeStatic(
             Program::class,
             'drainCapturedPipes',
-            [$out, $err, 15.0, $cap],
+            [$out, $err, 15.0, $cap, null, WindowsPipes::runningProbe($proc)],
         );
         $marker = "\n...[capture truncated at {$cap} bytes]";
         $this->assertSame(str_repeat('a', $cap) . $marker, $stdout);
@@ -173,7 +187,7 @@ final class ProgramExecCaptureTest extends TestCase
         [$stdout, $stderr, $timedOut] = $this->invokeStatic(
             Program::class,
             'drainCapturedPipes',
-            [$out, $err, 0.3],
+            ['stdoutPipe' => $out, 'stderrPipe' => $err, 'deadlineSeconds' => 0.3, 'running' => WindowsPipes::runningProbe($proc)],
         );
         $elapsed = microtime(true) - $t0;
         $this->assertTrue($timedOut);
@@ -222,7 +236,8 @@ final class ProgramExecCaptureTest extends TestCase
 
     public function testWriteAllResumesShortWritesAtTheFwriteOffset(): void
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::requireShortSocketWrites();
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$writer, $peer] = $sockets;
         if (function_exists('socket_import_stream')) {
@@ -324,6 +339,7 @@ final class ProgramExecCaptureTest extends TestCase
 
     public function testWriteOutputRecordsTheFlushedPrefixOfACappedStream(): void
     {
+        self::requireShortSocketWrites();
         $peer    = null;
         $writer  = $this->cappedSocketPair($peer);
         $memory  = fopen('php://memory', 'r');
@@ -491,11 +507,11 @@ final class ProgramExecCaptureTest extends TestCase
             $pipes,
         );
         $this->assertIsResource($proc);
-        // This box is not Windows: the override must be what opens the CRT
-        // leg, and its absence must keep the POSIX loop (the $timedOut arm
-        // proves the select path ran: a never-ending child times out there
-        // but is simply read to EOF on the blocking leg).
-        $this->assertFalse($this->invokeStatic(
+        // Without the override the PLATFORM decides: off Windows the override
+        // must be what opens the CRT leg, and its absence must keep the POSIX
+        // loop (the $timedOut arm proves the select path ran: a never-ending
+        // child times out there but is simply read to EOF on the blocking leg).
+        $this->assertSame(\DIRECTORY_SEPARATOR === '\\', $this->invokeStatic(
             Program::class, 'streamSelectUnsupported', [$pipes[1], $pipes[2], null],
         ));
         $this->assertTrue($this->invokeStatic(

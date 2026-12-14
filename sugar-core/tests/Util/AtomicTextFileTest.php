@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Core\Tests\Util;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Tests\Support\HostFs;
 use SugarCraft\Core\Util\AtomicTextFile;
+use SugarCraft\Core\Util\FileMode;
 
 final class AtomicTextFileTest extends TestCase
 {
@@ -31,7 +33,9 @@ final class AtomicTextFileTest extends TestCase
         $f = AtomicTextFile::at($this->dir . '/a.md');
         $f->write("héllo\n\0bin");
         self::assertSame("héllo\n\0bin", file_get_contents($this->dir . '/a.md'));
-        self::assertSame(0700, fileperms($this->dir) & 0777);
+        if (FileMode::enforced()) {
+            self::assertSame(0700, fileperms($this->dir) & 0777);
+        }
     }
 
     public function testWriteReplacesAndLeavesNoTemp(): void
@@ -45,6 +49,7 @@ final class AtomicTextFileTest extends TestCase
 
     public function testPermissionsAppliedAndTightenAnExistingLooseFile(): void
     {
+        HostFs::requireModeBits();
         mkdir($this->dir, 0700);
         file_put_contents($this->dir . '/s', 'old');
         chmod($this->dir . '/s', 0644);

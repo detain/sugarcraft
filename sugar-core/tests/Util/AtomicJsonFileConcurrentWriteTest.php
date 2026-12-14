@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Core\Tests\Util;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Tests\Support\HostFs;
 use SugarCraft\Core\Util\AtomicJsonFile;
 
 /**
@@ -262,6 +263,7 @@ final class AtomicJsonFileConcurrentWriteTest extends TestCase
 
     public function testTheSidecarIsCreatedOwnerOnly(): void
     {
+        HostFs::requireModeBits();
         $target = $this->tmpDir . '/state.json';
         $store = AtomicJsonFile::new($target);
         // A published mode WIDER than the sidecar's must not rub off on it:

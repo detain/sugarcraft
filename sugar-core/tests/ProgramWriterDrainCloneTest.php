@@ -43,7 +43,7 @@ final class ProgramWriterDrainCloneTest extends TestCase
 {
     public function testTheRunningCloneOwnsTheWriterDrainHook(): void
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$reader, $writerEnd] = $sockets;
         $output = fopen('php://memory', 'w+');

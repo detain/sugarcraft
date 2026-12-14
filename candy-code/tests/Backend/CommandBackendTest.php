@@ -9,6 +9,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\CommandBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\SharedLoopResidue;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
@@ -147,7 +148,7 @@ final class CommandBackendTest extends TestCase
         );
 
         try {
-            $message = (new CommandBackend($script))->complete([$huge]);
+            $message = (new CommandBackend(HostFs::shellScript($script)))->complete([$huge]);
 
             $this->assertStringEndsWith("\ndone", $message->content);
             $this->assertSame(4000 * 65 + 4, strlen($message->content));
@@ -234,7 +235,7 @@ final class CommandBackendTest extends TestCase
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 0.4\nprintf 'slow reply\\n'");
 
         try {
-            $backend = new CommandBackend($script);
+            $backend = new CommandBackend(HostFs::shellScript($script));
             $loop = \React\EventLoop\Loop::get();
 
             $ticks = 0;
@@ -275,7 +276,7 @@ final class CommandBackendTest extends TestCase
         $script = $this->writeScript("#!/bin/bash\ncat > /dev/null\nsleep 5\nprintf 'too late\\n'");
 
         try {
-            $backend = new CommandBackend($script);
+            $backend = new CommandBackend(HostFs::shellScript($script));
             $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
@@ -377,7 +378,7 @@ final class CommandBackendTest extends TestCase
         $pid = 0;
 
         try {
-            $backend = new CommandBackend($script);
+            $backend = new CommandBackend(HostFs::shellScript($script));
             $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
@@ -466,7 +467,7 @@ final class CommandBackendTest extends TestCase
         $pid = 0;
 
         try {
-            $backend = new CommandBackend($script);
+            $backend = new CommandBackend(HostFs::shellScript($script));
             $cancellation = new CancellationSource();
             $loop = \React\EventLoop\Loop::get();
 
@@ -589,7 +590,7 @@ final class CommandBackendTest extends TestCase
         );
 
         try {
-            $backend = new CommandBackend($script);
+            $backend = new CommandBackend(HostFs::shellScript($script));
             $huge = Message::user(str_repeat('x', 512 * 1024));
 
             $message = $this->awaitPromise($backend->completeAsync([$huge]));

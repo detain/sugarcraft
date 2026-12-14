@@ -955,7 +955,8 @@ final class ContainedPathInventoryTest extends TestCase
         /** @var \SplFileInfo $file */
         foreach ($walk as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
-                $files[substr($file->getPathname(), \strlen($this->srcDir) + 1)] = $file->getPathname();
+                // Keyed with `/` on every host: the inventories below are spelled that way.
+                $files[strtr(substr($file->getPathname(), \strlen($this->srcDir) + 1), \DIRECTORY_SEPARATOR, '/')] = $file->getPathname();
             }
         }
 

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\PathJail;
 use SugarCraft\Code\Agents\PathJailConfig;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\PathJailInterface;
 
 /**
@@ -53,7 +54,7 @@ final class PathJailTest extends TestCase
         $jail = new PathJail($this->worktreePath, new PathJailConfig());
 
         $result = $jail->jailPath('src/Agents/Thing.php');
-        $this->assertSame($this->worktreePath . '/src/Agents/Thing.php', $result);
+        $this->assertSame(HostFs::native($this->worktreePath . '/src/Agents/Thing.php'), $result);
     }
 
     /**
@@ -83,7 +84,7 @@ final class PathJailTest extends TestCase
         $jail = new PathJail($this->worktreePath, new PathJailConfig());
 
         $result = $jail->jailPath('');
-        $this->assertSame($this->worktreePath, $result);
+        $this->assertSame(HostFs::native($this->worktreePath), $result);
     }
 
     // -------------------------------------------------------------------------
@@ -141,7 +142,7 @@ final class PathJailTest extends TestCase
 
         // Create a symlink inside the worktree that points to the outside file
         $symlinkPath = $this->worktreePath . '/link.txt';
-        symlink($outsideFile, $symlinkPath);
+        HostFs::symlinkOrSkip($outsideFile, $symlinkPath);
 
         $jail = new PathJail($this->worktreePath, new PathJailConfig());
 
@@ -165,7 +166,7 @@ final class PathJailTest extends TestCase
 
         // Create a symlink inside the worktree pointing to outside
         $symlinkPath = $this->worktreePath . '/link.txt';
-        symlink($outsideFile, $symlinkPath);
+        HostFs::symlinkOrSkip($outsideFile, $symlinkPath);
 
         $jail = new PathJail($this->worktreePath, new PathJailConfig());
 

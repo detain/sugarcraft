@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Support;
+
+use PHPUnit\Framework\Assert;
+
+/**
+ * Host-shaped filesystem fixtures for tests that run on Linux and on native
+ * Windows.
+ *
+ * WHY. Production path code answers in the host's own separator: on Windows
+ * `realpath()` and the separator-aware jails hand back `C:\a\b\c`, so a
+ * fixture that spells its expectation `"$root/b/c"` asserts a Linux-only
+ * premise. {@see native()} spells the expectation the way the host does, and
+ * is the identity on every host whose separator is `/`, so the Linux
+ * assertions are byte-for-byte what they were.
+ *
+ * The gates below ({@see symlinkOrSkip()}, {@see requireModeBits()},
+ * {@see requirePosixIdentity()}) skip ONLY on Windows, where the premise they
+ * name does not exist; on every other host they pass through or fail, so a
+ * Linux skip can never come from here and the {@see SuiteSkipRoster} floor
+ * holds.
+ */
+final class HostFs
+{
+    /** The path with every `/` spelled as this host's directory separator. */
+    public static function native(string $path): string
+    {
+        return \strtr($path, '/', \DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * Create a symlink the test depends on, or skip where the host cannot.
+     *
+     * On Windows `symlink()` needs administrator rights or Developer Mode; an
+     * ordinary account gets a "permission denied" warning and `false`, and a
+     * test that carried on would judge a path with no link behind it. That
+     * tests the wrong premise, so it skips instead.
+     *
+     * Only Windows may skip. On every other host a refused `symlink()` is a
+     * broken fixture and fails the test; a Linux skip would also be off the
+     * {@see SuiteSkipRoster}, which reds the run, so the Linux floor cannot
+     * shrink through this helper.
+     */
+    public static function symlinkOrSkip(string $target, string $link): void
+    {
+        if (!self::symlinkIfAble($target, $link)) {
+            Assert::markTestSkipped(
+                'symlink() is refused on this Windows host (it needs administrator rights or Developer Mode)',
+            );
+        }
+    }
+
+    /**
+     * {@see symlinkOrSkip()} for a fixture built in `setUp()`, where only some
+     * of the class's tests need the link: true once the link exists, false on
+     * a Windows host that refuses it (the tests that need it then skip
+     * themselves), and a failure on any other host.
+     */
+    public static function symlinkIfAble(string $target, string $link): bool
+    {
+        if (@\symlink($target, $link)) {
+            return true;
+        }
+
+        if (\PHP_OS_FAMILY === 'Windows') {
+            return false;
+        }
+
+        Assert::fail("symlink({$target}, {$link}) failed on a host that supports symlinks");
+    }
+
+    /**
+     * Skip a test whose premise is POSIX permission bits (umask, `chmod 0640`
+     * read back, a `0555` directory refusing writes) where the host has none.
+     *
+     * On Windows `fileperms()` is synthetic ({@see \SugarCraft\Core\Util\FileMode}):
+     * every file reads `0666`, or `0444` with the read-only attribute, and
+     * every directory `0777`, so such a test can only assert Linux arithmetic
+     * against numbers Windows never produces.
+     */
+    public static function requireModeBits(): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::markTestSkipped('POSIX permission bits are synthetic on this Windows host');
+        }
+    }
+
+    /**
+     * Skip a test whose premise is POSIX user and group ids (`posix_geteuid()`,
+     * `chown`, `chgrp`, root's override) where the host has no ext-posix.
+     */
+    public static function requirePosixIdentity(): void
+    {
+        if (!\function_exists('posix_geteuid') && \PHP_OS_FAMILY === 'Windows') {
+            Assert::markTestSkipped('POSIX user and group ids do not exist on this Windows host');
+        }
+    }
+
+    /**
+     * The command line that runs the shell script at $script, for a backend
+     * that hands a string command to the host shell.
+     *
+     * POSIX: the path itself, unchanged; `/bin/sh -c` honors the shebang.
+     * Windows: the same string would reach `cmd.exe /s /c`, which has no idea
+     * what a `.sh` file is and passes it to the file association, so the
+     * script opens in whatever editor owns `.sh` instead of running. Name the
+     * interpreter outright: Git for Windows' bash.exe, with the script spelled
+     * in forward slashes (bash eats a bare backslash). Skips where no bash.exe
+     * exists, so a test never falls back to the association.
+     */
+    public static function shellScript(string $script): string
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            return $script;
+        }
+
+        $bash = \SugarCraft\Code\Support\WindowsShell::bash();
+        if ($bash === '') {
+            Assert::markTestSkipped('running a .sh fixture on Windows needs Git for Windows\' bash.exe');
+        }
+
+        return '"' . $bash . '" "' . \strtr($script, '\\', '/') . '"';
+    }
+}

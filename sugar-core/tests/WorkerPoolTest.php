@@ -436,7 +436,7 @@ final class WorkerPoolTest extends TestCase
         $workersProp = new \ReflectionProperty(WorkerPool::class, 'workers');
         $pooled = $workersProp->getValue($pool);
         $worker = reset($pooled);
-        [$keep, $sink] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$keep, $sink] = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, 0);
         $this->assertNotFalse(stream_set_blocking($sink, false));
         $sock = \socket_import_stream($sink);
         $this->assertNotFalse($sock);
@@ -512,7 +512,7 @@ final class WorkerPoolTest extends TestCase
         $workersProp = new \ReflectionProperty(WorkerPool::class, 'workers');
         $pooled = $workersProp->getValue($pool);
         $worker = reset($pooled);
-        [$keep, $sink] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$keep, $sink] = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, 0);
         $this->assertNotFalse(stream_set_blocking($sink, false));
         $this->assertNotFalse(stream_set_blocking($keep, false));
         $sock = \socket_import_stream($sink);

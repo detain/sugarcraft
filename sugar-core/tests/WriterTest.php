@@ -22,7 +22,7 @@ final class WriterTest extends TestCase
         if (!function_exists('socket_import_stream')) {
             self::markTestSkipped('ext-sockets is needed to pin SO_SNDBUF on the writer end');
         }
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertNotFalse($pair);
         $sock = socket_import_stream($pair[0]);
         self::assertNotFalse($sock);

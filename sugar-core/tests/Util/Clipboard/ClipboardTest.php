@@ -170,7 +170,7 @@ final class ClipboardTest extends TestCase
     public function testCopyStopsAtTheFirstToolThatAccepts(): void
     {
         \putenv('PATH=' . $this->bin);
-        $this->stubExitZero('tmux');
+        $this->stubExitZero(self::exe('tmux'));
         \putenv('TMUX=/tmp/tmux.sock');
 
         $seen = [];
@@ -184,7 +184,7 @@ final class ClipboardTest extends TestCase
 
         self::assertSame([['load-buffer -w -', 'payload']], $seen, 'first match wins; the fallback rides only if -w is refused');
         self::assertCount(1, $results);
-        self::assertSame('tmux', $results[0]['mechanism']);
+        self::assertSame(self::exe('tmux'), $results[0]['mechanism']);
         self::assertTrue($results[0]['succeeded']);
         self::assertTrue(Clipboard::succeeded($results));
     }
@@ -192,8 +192,8 @@ final class ClipboardTest extends TestCase
     public function testCopyRecordsEveryAttemptWhenAllToolsRefuse(): void
     {
         \putenv('PATH=' . $this->bin);
-        $this->stubExitZero('xclip');
-        $this->stubExitZero('xsel');
+        $this->stubExitZero(self::exe('xclip'));
+        $this->stubExitZero(self::exe('xsel'));
         \putenv('DISPLAY=:0');
 
         Clipboard::useRunnerForTesting(static fn (): bool => false);
@@ -201,7 +201,7 @@ final class ClipboardTest extends TestCase
         $results = Clipboard::copy('payload');
 
         self::assertCount(2, $results);
-        self::assertSame(['xclip', 'xsel'], array_column($results, 'mechanism'));
+        self::assertSame([self::exe('xclip'), self::exe('xsel')], array_column($results, 'mechanism'));
         self::assertSame([false, false], array_column($results, 'succeeded'));
         self::assertFalse(Clipboard::succeeded($results));
         self::assertFalse(Clipboard::succeeded([]), 'no tool on the host honestly reads as no copy');
@@ -274,11 +274,11 @@ final class ClipboardTest extends TestCase
     public function testCandidatesReadTheRealEnvironmentThroughTheRealLocator(): void
     {
         \putenv('PATH=' . $this->bin);
-        $this->stubExitZero('xclip');
+        $this->stubExitZero(self::exe('xclip'));
         \putenv('DISPLAY=:0');
 
         self::assertSame(
-            [[$this->bin . '/xclip', '-selection', 'clipboard']],
+            [[$this->bin . \DIRECTORY_SEPARATOR . self::exe('xclip'), '-selection', 'clipboard']],
             Clipboard::candidates(),
             'the composed candidates() must agree with the pure plan() it delegates to',
         );
@@ -290,6 +290,18 @@ final class ClipboardTest extends TestCase
         $allow = array_fill_keys($names, true);
 
         return static fn (string $binary): ?string => isset($allow[$binary]) ? '/bin/' . $binary : null;
+    }
+
+    /**
+     * A stub's file name in this host's terms: POSIX executes the bare name by
+     * its mode bit, Windows only by a PATHEXT extension, so the stub carries
+     * `.CMD` there (upper case, the spelling the PATH walk appends). The plan
+     * is a pure function of the environment, so the DISPLAY and TMUX arms are
+     * as reachable on a Windows host as anywhere else.
+     */
+    private static function exe(string $name): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? $name . '.CMD' : $name;
     }
 
     private function stubExitZero(string $name): void

@@ -243,7 +243,7 @@ final class ChannelsStore
             return null;
         }
 
-        return is_executable($dir) ? null : $dir;
+        return \SugarCraft\Core\Util\FileMode::searchable($dir) ? null : $dir;
     }
 
     private static function euidMismatch(int $fileUid): bool

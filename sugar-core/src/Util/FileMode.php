@@ -32,6 +32,36 @@ final class FileMode
     }
 
     /**
+     * Whether this process may look inside the directory $dir.
+     *
+     * Where mode bits are enforced that is the search (`x`) bit, which
+     * `is_executable()` reads. On Windows `is_executable()` answers by file
+     * EXTENSION (`.exe`, `.bat`, ...), so it is false for every directory, and
+     * a gate built on it refused every directory there. The Windows question is
+     * answered by the ACL instead: a directory this process may list is one it
+     * can see into, and one whose ACL denies listing fails `opendir()`, so the
+     * gate stays closed on a real denial.
+     */
+    public static function searchable(string $dir): bool
+    {
+        if (!\is_dir($dir)) {
+            return false;
+        }
+
+        if (self::enforced()) {
+            return \is_executable($dir);
+        }
+
+        $handle = @\opendir($dir);
+        if ($handle === false) {
+            return false;
+        }
+        \closedir($handle);
+
+        return true;
+    }
+
+    /**
      * Pin the answer for a test (null restores host detection), so the
      * Windows arm of a gate is exercised on a POSIX CI runner and vice versa.
      *

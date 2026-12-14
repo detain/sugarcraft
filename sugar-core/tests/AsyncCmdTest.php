@@ -227,7 +227,7 @@ final class AsyncCmdTest extends TestCase
     /** @return array{0:resource, 1:resource, 2:resource} input, output, inputWriter */
     private function pipes(): array
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$reader, $writer] = $sockets;
         $output = fopen('php://memory', 'w+');

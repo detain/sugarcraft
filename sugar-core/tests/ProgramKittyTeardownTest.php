@@ -14,6 +14,7 @@ use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\RawMsg;
 use SugarCraft\Core\SubscriptionCapable;
+use SugarCraft\Core\Tests\Support\StalledReader;
 use SugarCraft\Core\Util\Ansi;
 
 /**
@@ -54,7 +55,7 @@ final class ProgramKittyTeardownTest extends TestCase
     /** @return array{0:resource, 1:resource, 2:resource} input, output, inputWriter */
     private function pipes(): array
     {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(\SugarCraft\Core\Tests\Support\LocalSocketPair::DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertNotFalse($sockets);
         [$reader, $writer] = $sockets;
         $output = fopen('php://memory', 'w+');
@@ -397,9 +398,8 @@ final class ProgramKittyTeardownTest extends TestCase
      */
     private function kittyMirrorAfterStalledWrites(array $before, array $after): array
     {
-        $proc = proc_open(['sleep', '30'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $procPipes);
-        $this->assertIsResource($proc);
-        [$out] = $procPipes;
+        $stalled = StalledReader::open();
+        $out = $stalled->stream;
         [$in, , $writer] = $this->pipes();
         $loop = new StreamSelectLoop();
         $program = new Program(self::idleModel(), $this->options($in, $out, $loop));
@@ -427,11 +427,7 @@ final class ProgramKittyTeardownTest extends TestCase
         $loop->addTimer(2.5, static fn () => $loop->stop());
         $program->run();
 
-        proc_terminate($proc);
-        foreach ($procPipes as $pipe) {
-            @fclose($pipe);
-        }
-        proc_close($proc);
+        $stalled->close();
         fclose($writer);
         fclose($in);
 

@@ -81,7 +81,10 @@ final class EditorTest extends TestCase
         $argv = $this->captured[0];
         $tmp  = end($argv);
         $this->assertIsString($tmp);
-        $this->assertDoesNotMatchRegularExpression('/\.[a-z0-9]+$/i', $tmp);
+        // Windows tempnam() names every file `<prefix><hex>.tmp` itself; what
+        // is pinned is that edit() appended nothing to the name it was given.
+        $named = \PHP_OS_FAMILY === 'Windows' ? (string) preg_replace('/\.tmp$/i', '', $tmp) : $tmp;
+        $this->assertDoesNotMatchRegularExpression('/\.[a-z0-9]+$/i', $named);
     }
 
     public function testEditNormalizesExtensionWithoutLeadingDot(): void

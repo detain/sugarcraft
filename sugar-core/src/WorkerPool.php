@@ -9,6 +9,7 @@ use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Core\Msg\WorkerResultMsg;
+use SugarCraft\Core\Util\Proc\WindowsPipes;
 
 /**
  * Bounded-concurrency worker pool for CPU-bound tasks.
@@ -313,6 +314,11 @@ final class WorkerPool
 
     private function pollWorker(WorkerState $worker): void
     {
+        if (WindowsPipes::runtimeNeedsIt()) {
+            $this->pollWorkerOnWindows($worker);
+            return;
+        }
+
         if (feof($worker->stdout)) {
             $this->handleWorkerDeath($worker, 'Worker process died unexpectedly');
             return;
@@ -324,6 +330,56 @@ final class WorkerPool
         if ($chunk !== false && $chunk !== '') {
             $worker->buffer .= $chunk;
             $this->drainWorkerLines($worker);
+        }
+    }
+
+    /**
+     * {@see pollWorker()} for a Windows runtime, where a proc_open pipe ignores
+     * stream_set_blocking(false): the plain fread() blocked the whole loop until
+     * the worker wrote again, and an idle worker never does, so every pool on
+     * Windows froze after its first answer. Only what fstat() reports waiting
+     * is read, stderr is drained here because no stream watcher is armed for
+     * it on Windows (see spawnWorker()), and since feof() is never reached
+     * without a read that could block, death is the process having exited
+     * with nothing left in its stdout pipe.
+     */
+    private function pollWorkerOnWindows(WorkerState $worker): void
+    {
+        $this->drainStderrOnWindows($worker);
+        $this->drainWorkerLines($worker);
+
+        $chunk = WindowsPipes::readAvailable($worker->stdout, 8192);
+        if ($chunk !== '') {
+            $worker->buffer .= $chunk;
+            $this->drainWorkerLines($worker);
+
+            return;
+        }
+
+        if (!\is_resource($worker->stdout) || !(WindowsPipes::runningProbe($worker->process))()) {
+            if (WindowsPipes::available($worker->stdout) === 0) {
+                $this->handleWorkerDeath($worker, 'Worker process died unexpectedly');
+            }
+        }
+    }
+
+    /** Keep the bounded stderr tail fed from what is waiting, without blocking. */
+    private function drainStderrOnWindows(WorkerState $worker): void
+    {
+        if ($worker->stderr === null || !\is_resource($worker->stderr)) {
+            return;
+        }
+        while (($chunk = WindowsPipes::readAvailable($worker->stderr, 4096)) !== '') {
+            $this->appendStderrTail($worker, $chunk);
+        }
+    }
+
+    private function appendStderrTail(WorkerState $worker, string $chunk): void
+    {
+        $worker->stderrTail .= $chunk;
+        $cap = self::STDERR_TAIL_BYTES;
+        if (strlen($worker->stderrTail) > $cap) {
+            $worker->stderrTail = substr($worker->stderrTail, -$cap);
         }
     }
 
@@ -663,7 +719,9 @@ final class WorkerPool
         // Drain synchronously BEFORE reading the tail: death is detected on
         // the stdout feof, and a last-second stderr write may still be
         // sitting unread in the pipe — the watcher and the poll race.
-        if ($worker->stderr !== null && is_resource($worker->stderr)) {
+        if (WindowsPipes::runtimeNeedsIt()) {
+            $this->drainStderrOnWindows($worker);
+        } elseif ($worker->stderr !== null && is_resource($worker->stderr)) {
             while (true) {
                 $chunk = @fread($worker->stderr, 4096);
                 if ($chunk === false || $chunk === '') {
@@ -817,19 +875,21 @@ final class WorkerPool
         // Now the bytes land in a bounded keep-last tail on the state, and
         // handleWorkerDeath surfaces it — child fatal text is finally visible
         // to whoever owns the promise.
-        $this->loop->addReadStream($stderr, function ($stream) use ($worker): void {
-            $chunk = fread($stream, 4096);
-            if ($chunk !== false && $chunk !== '') {
-                $worker->stderrTail .= $chunk;
-                $cap = self::STDERR_TAIL_BYTES;
-                if (strlen($worker->stderrTail) > $cap) {
-                    $worker->stderrTail = substr($worker->stderrTail, -$cap);
+        //
+        // Not on Windows: select() there cannot be trusted with a proc_open
+        // pipe and the watcher's fread() would block the loop on an empty
+        // one; pollWorkerOnWindows() drains stderr on the poll tick instead.
+        if (!WindowsPipes::runtimeNeedsIt()) {
+            $this->loop->addReadStream($stderr, function ($stream) use ($worker): void {
+                $chunk = fread($stream, 4096);
+                if ($chunk !== false && $chunk !== '') {
+                    $this->appendStderrTail($worker, $chunk);
                 }
-            }
-            if (feof($stream)) {
-                $this->loop->removeReadStream($stream);
-            }
-        });
+                if (feof($stream)) {
+                    $this->loop->removeReadStream($stream);
+                }
+            });
+        }
 
         $this->workers[$workerId] = $worker;
 
@@ -959,12 +1019,16 @@ PHP;
                 unset($this->workers[$id]);
                 continue;
             }
-            $probe = @fread($worker->stdout, 4096);
+            $windows = WindowsPipes::runtimeNeedsIt();
+            $probe = $windows ? WindowsPipes::readAvailable($worker->stdout, 4096) : @fread($worker->stdout, 4096);
             if ($probe !== false && $probe !== '') {
                 $worker->buffer = $probe . substr($worker->buffer, $worker->bufferOffset);
                 $worker->bufferOffset = 0;
             }
-            if (feof($worker->stdout)) {
+            $gone = $windows
+                ? $probe === '' && !(WindowsPipes::runningProbe($worker->process))()
+                : feof($worker->stdout);
+            if ($gone) {
                 $this->closeWorker($worker);
                 unset($this->workers[$id]);
             }
