@@ -5219,7 +5219,7 @@ public static function useMaxCost(?string $maxCost): void
      */
     private static function sweepOrphanConfigTemps(string $dir): void
     {
-        $pattern = addcslashes($dir, '\\*?[') . '/.config.json.' . str_repeat('[0-9A-Za-z]', 6);
+        $pattern = (\DIRECTORY_SEPARATOR === '\\' ? str_replace('[', '[[]', $dir) : addcslashes($dir, '\\*?[')) . '/.config.json.' . str_repeat('[0-9A-Za-z]', 6);
         $found = @glob($pattern, GLOB_NOSORT);
         if ($found === false) {
             return;

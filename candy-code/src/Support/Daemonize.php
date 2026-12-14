@@ -241,8 +241,11 @@ if ($pid > 0) { exit(0); }
      * Whether $pid is still the process that started at $startTime.
      *
      * A zombie (or a dying `X`) has done all it will ever do and counts as
-     * gone. Where procfs cannot answer a start time, signal 0 is the witness;
-     * with neither, nothing on this host can show the pid alive.
+     * gone. Where procfs cannot answer a start time, signal 0 is the witness.
+     * Windows has neither, so the kernel is asked through sugar-core's
+     * Kernel32 (OpenProcess + GetExitCodeProcess); that cannot compare a
+     * start time, so a recycled pid reads alive there, as it does under
+     * signal 0. Without any of these, nothing can show the pid alive.
      */
     public static function isSameProcess(int $pid, ?int $startTime): bool
     {
@@ -261,7 +264,29 @@ if ($pid > 0) { exit(0); }
             return true;
         }
 
-        return \function_exists('posix_kill') && @\posix_kill($pid, 0);
+        if (\function_exists('posix_kill')) {
+            return @\posix_kill($pid, 0);
+        }
+
+        return self::windowsProcessAlive($pid);
+    }
+
+    /**
+     * Whether Windows reports $pid as running. False off Windows, without
+     * FFI, or when the kernel gives no answer. It is the no-posix witness
+     * for every liveness check that would otherwise read a live pid as gone.
+     */
+    public static function windowsProcessAlive(int $pid): bool
+    {
+        if (\DIRECTORY_SEPARATOR !== '\\' || !\extension_loaded('ffi')) {
+            return false;
+        }
+
+        try {
+            return \SugarCraft\Core\Util\Tty\Kernel32::self()->processAlive($pid) === true;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private static function libc(): ?\FFI

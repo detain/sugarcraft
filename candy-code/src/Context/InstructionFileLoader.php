@@ -1338,7 +1338,7 @@ final class InstructionFileLoader
                     continue;
                 }
 
-                $absolute = str_starts_with($pattern, '/');
+                $absolute = str_starts_with($pattern, '/') || (\DIRECTORY_SEPARATOR === '\\' && preg_match('#^[A-Za-z]:[\\\\/]#', $pattern) === 1);
                 $tilde = $pattern === '~' || str_starts_with($pattern, '~/');
 
                 if (($absolute || $tilde) && !$userTier) {
@@ -1369,7 +1369,7 @@ final class InstructionFileLoader
                     $boundary = $anchor;
                     $fullPattern = $absolute
                         ? $pattern
-                        : ($pattern === '~' ? addcslashes($anchor, '\\*?[') : addcslashes($anchor, '\\*?[') . \substr($pattern, 1));
+                        : ($pattern === '~' ? self::globLiteral($anchor) : self::globLiteral($anchor) . \substr($pattern, 1));
                     $anchored = true;
                 } else {
                     $boundary = $this->repoRoot;
@@ -1382,7 +1382,7 @@ final class InstructionFileLoader
                     // characters it treats as special without GLOB_BRACE are
                     // escaped (a `]` is only special after an unescaped `[`).
                     // Matches come back with the real, unescaped path.
-                    $fullPattern = addcslashes($this->repoRoot, '\\*?[') . '/' . $pattern;
+                    $fullPattern = self::globLiteral($this->repoRoot) . '/' . $pattern;
                     $anchored = false;
                 }
 
@@ -2323,5 +2323,18 @@ final class InstructionFileLoader
         };
 
         return $this->importResolver->expand($content, $baseDir, 0, $gate, $children);
+    }
+
+    /**
+     * $path as a glob() pattern that matches only itself. POSIX glob() honors
+     * backslash escapes, so `\*?[` are escaped there. Windows glob() has no
+     * escape character: `\` is the separator, and a doubled one came back
+     * verbatim in every match, so each forced path (and its refusal key) was
+     * spelled `C:\\x\\y`. There only `[`, the one glob metacharacter an NTFS
+     * name may hold, is fenced as the one-member class `[[]`.
+     */
+    private static function globLiteral(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? str_replace('[', '[[]', $path) : addcslashes($path, '\\*?[');
     }
 }

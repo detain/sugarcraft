@@ -203,7 +203,7 @@ final class Installer
 
                 return SelfUpdate::EXIT_FAILURE;
             }
-            $this->emit($this->t('selfupdate.staged_windows', ['new' => $new, 'old' => $old]));
+            $this->emit($this->t('selfupdate.staged_windows', ['new' => $new, 'old' => $old, 'path' => $phar]));
 
             return SelfUpdate::EXIT_OK;
         }
@@ -267,7 +267,7 @@ final class Installer
 
                 return SelfUpdate::EXIT_FAILURE;
             }
-            $this->emit($this->t('selfupdate.staged_windows', ['new' => $new, 'old' => $old]));
+            $this->emit($this->t('selfupdate.staged_windows', ['new' => $new, 'old' => $old, 'path' => $phar]));
 
             return SelfUpdate::EXIT_OK;
         }
