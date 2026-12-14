@@ -842,8 +842,10 @@ final class MemoryCommand implements HostCommand
             if ($target === null && $owned !== null) {
                 $shelf = rtrim($owned, '/') . '/.candy-code';
                 $underShelf = PathJail::resolveForCreate($owned, $probe);
+                // The jail answers in `\` on Windows; the shelf is spelled with `/`.
+                [$seen, $shelf] = \DIRECTORY_SEPARATOR === '\\' ? [\strtr((string) $underShelf, '\\', '/'), \strtr($shelf, '\\', '/')] : [(string) $underShelf, $shelf];
                 if ($underShelf !== null
-                    && ($underShelf === $shelf || str_starts_with($underShelf, $shelf . '/'))) {
+                    && ($seen === $shelf || str_starts_with($seen, $shelf . '/'))) {
                     $target = $underShelf;
                 }
             }

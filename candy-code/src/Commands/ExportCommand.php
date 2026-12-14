@@ -305,8 +305,10 @@ final class ExportCommand
         if ($resolved === null) {
             return null;
         }
+        // The jail answers in `\` on Windows; the shelf is spelled with `/`.
+        [$seen, $shelf] = \DIRECTORY_SEPARATOR === '\\' ? [\strtr($resolved, '\\', '/'), \strtr($shelf, '\\', '/')] : [$resolved, $shelf];
 
-        return $resolved === $shelf || str_starts_with($resolved, $shelf . '/')
+        return $seen === $shelf || str_starts_with($seen, $shelf . '/')
             ? $resolved
             : null;
     }
@@ -320,7 +322,7 @@ final class ExportCommand
      */
     private function literalTarget(Chat|CommandContext $chat, string $path): ?string
     {
-        if (str_starts_with($path, '/')) {
+        if (str_starts_with($path, '/') || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($path))) {
             return $path;
         }
         $configured = $chat->projectRoot();

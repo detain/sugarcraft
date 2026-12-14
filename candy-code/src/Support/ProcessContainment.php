@@ -1757,9 +1757,13 @@ final class ProcessContainment
      * An argv-form `proc_open()` reaches CreateProcess, which searches PATH for
      * a bare name with `.exe` appended and nothing else, so the `.cmd`/`.bat`
      * shims npm installs (`codex.cmd`, `claude.cmd`) were never found and the
-     * spawn failed. {@see WindowsShell::locateRunnable()} is the PATHEXT lookup
-     * restricted to files CreateProcess can start. A name with a separator, a name
-     * nothing matches, and every non-Windows host keep $argv unchanged.
+     * spawn failed. Spawning the shim itself would run cmd.exe, which re-parses
+     * every argument, prompt text included; so an npm shim is replaced by the
+     * `node <script>` it would have run ({@see WindowsShell::npmShimTarget()}),
+     * and any other batch file is left unresolved. CreateProcess finds an
+     * .exe itself, searching the parent's own directory before PATH. A name
+     * with a separator, a name nothing matches, and every non-Windows host
+     * keep $argv unchanged.
      *
      * @param array<int, string> $argv
      * @return array<int, string>
@@ -1773,13 +1777,16 @@ final class ProcessContainment
             return $argv;
         }
 
-        // CreateProcess finds an .exe itself, searching the parent's own
-        // directory before PATH; only a .cmd/.bat shim needs naming here.
         $found = WindowsShell::locateRunnable($first);
-        if ($found !== '' && \preg_match('/\.(?:cmd|bat)$/i', $found) === 1) {
-            $argv[\array_key_first($argv)] = $found;
+        if ($found === '' || \preg_match('/\.(?:cmd|bat)$/i', $found) !== 1) {
+            return $argv;
         }
 
-        return $argv;
+        $target = WindowsShell::npmShimTarget($found);
+        if ($target === null) {
+            return $argv;
+        }
+
+        return [...$target, ...\array_slice(\array_values($argv), 1)];
     }
 }
