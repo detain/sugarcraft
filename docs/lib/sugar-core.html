@@ -1829,6 +1829,15 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>static setRunner(?\Closure $runner): ?\Closure</code></td><td>Inject a custom runner. The runner receives the full argv (editor binary + extra flags + temp-file path) and returns the child&#039;s exit status. Pass <code>null</code> to restore the default <code>proc_open</code>-backed runner. Returns the previously installed runner so tests can restore it.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-core-util-filemode"><code>FileMode</code> <small>final class</small></h4>
+<p>Whether this host&#039;s POSIX permission bits mean anything.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static enforced(): bool</code></td><td>True when <code>fileperms()</code>/<code>lstat()</code> mode bits reflect real access control.</td></tr>
+<tr><td><code>static searchable(string $dir): bool</code></td><td>Whether this process may look inside the directory $dir.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-core-util-format"><code>Format</code> <small>final class</small></h4>
 <p>Human-readable formatting for numbers, byte sizes, and time spans.</p>
 <table class="api-table">
@@ -1974,6 +1983,14 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>static confine(string $root, string $path): ?string</code></td><td>Whether a WRITE of $path belongs under $root. A preview calls this to answer the containment question without a third copy of the algorithm.</td></tr>
 <tr><td><code>static within(string $path, string $boundary): bool</code></td><td>Whether $path resolves inside $boundary, or ONTO it.</td></tr>
 <tr><td><code>static below(string $path, string $boundary): bool</code></td><td>Whether $path resolves STRICTLY inside $boundary.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-core-util-publishrename"><code>PublishRename</code> <small>final class</small></h4>
+<p>The second chance a publish rename gets on Windows.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static retry(string $from, string $to): bool</code></td><td>Retry a rename() that just failed; true once it succeeds. Call it only after the first attempt failed, as <code>!@rename(...) &amp;&amp; !retry(...)</code>.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-util-rawmode"><code>RawMode</code> <small>final class</small></h4>
@@ -2315,7 +2332,8 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>enableRawMode(): void</code></td><td></td></tr>
 <tr><td><code>static onResize(\Closure $onResize): bool</code></td><td>Register a callback to be invoked whenever the terminal is resized.</td></tr>
 <tr><td><code>static drainSignals(): int|false</code></td><td>Drain any pending resize or interrupt signals.</td></tr>
-<tr><td><code>static takePendingKeyBytes(): string</code></td><td>Take the keystroke bytes a signal drain forwarded, leaving &#039;&#039; behind.</td></tr>
+<tr><td><code>static consoleInput(): ?WindowsConsoleInput</code></td><td>The record reader bound to the CONIN$ handle openTty() acquired; null when openTty() never succeeded in this process. A Program that reads its keyboard from the opened console polls this instead of the stream, whose fread() would block the loop on a non-key record.</td></tr>
+<tr><td><code>static takePendingKeyBytes(): string</code></td><td></td></tr>
 <tr><td><code>static restoreLast(): void</code></td><td>Save-then-restore of the console modes, for panic handlers that hold no Tty instance.</td></tr>
 <tr><td><code>restore(): void</code></td><td>Destroy the shared interrupt-memory segment.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
@@ -2342,6 +2360,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <tr><td><code>__construct(private readonly int $handle, private readonly Kernel32Interface $kernel32)</code></td><td></td></tr>
 <tr><td><code>static forStdin(?Kernel32Interface $kernel32 = null): ?self</code></td><td>A reader over this process&#039;s stdin when stdin is a console; null when it is a pipe or file (read those as streams), or when kernel32 is not reachable (no FFI, not Windows).</td></tr>
 <tr><td><code>read(int $maxRecords = 64): string</code></td><td>Drain every pending input record and return the keystroke bytes they carry; &#039;&#039; when none are pending. Never blocks.</td></tr>
+<tr><td><code>takeResized(): bool</code></td><td>Whether a buffer-size record went by in read() since the last call, and reset the flag. A console has no SIGWINCH; this record is the resize signal (ENABLE_WINDOW_INPUT, set by raw mode, opts in).</td></tr>
 <tr><td><code>recordBytes(array $record): string</code></td><td>The keystroke bytes carried by ONE input record; &#039;&#039; for records that carry none (key-up, focus, menu, mouse, buffer-size, bare modifiers).</td></tr>
 </tbody>
 </table>
