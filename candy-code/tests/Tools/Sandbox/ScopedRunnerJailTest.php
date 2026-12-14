@@ -16,6 +16,7 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Lint\LintRunner;
 use SugarCraft\Code\Lint\TestRunner;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Sandbox\Bubblewrap;
 use SugarCraft\Code\Tools\Sandbox\SandboxFactory;
 use SugarCraft\Code\Tools\Sandbox\SandboxScope;
@@ -169,7 +170,7 @@ final class ScopedRunnerJailTest extends TestCase
         $spec = $this->spawnShapeOf($hook, $root, []);
         $at = array_search('--chdir', $spec, true);
         self::assertIsInt($at, 'the jail must pin the working directory');
-        self::assertSame($root, $spec[$at + 1], 'the hook cwd IS the jail --chdir');
+        self::assertSame(HostFs::slashed($root), HostFs::slashed($spec[$at + 1]), 'the hook cwd IS the jail --chdir');
         self::assertSame('--', $spec[$at + 2], 'the chdir lands before the argv separator');
     }
 

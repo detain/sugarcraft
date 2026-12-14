@@ -192,6 +192,7 @@ final class TuiErrorLogTest extends TestCase
 
     public function testAWorldWritableLogDirectoryIsRefusedForTheFallback(): void
     {
+        HostFs::requireModeBits();
         $dir = $this->home . '/.candy-code/logs';
         mkdir($dir, 0o700, true);
         chmod($dir, 0o777);

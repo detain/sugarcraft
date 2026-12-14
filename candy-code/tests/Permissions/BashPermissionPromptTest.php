@@ -498,7 +498,7 @@ final class BashPermissionPromptTest extends TestCase
         [$granted] = $asking->update(new KeyMsg(KeyType::Char, 'a'));
         self::assertStringContainsString('Allowed Bash(npm test *), Bash(tail *) for this session', $granted->history[\count($granted->history) - 1]->content);
 
-        $later = self::pendingAsk('l1', self::bash("cd {$root} && npm test -- --filter x | tail -5 && npm test", 'again'));
+        $later = self::pendingAsk('l1', self::bash("cd {$this->shPath($root)} && npm test -- --filter x | tail -5 && npm test", 'again'));
         $inbox[] = [self::GENERATION, new PermissionAsked($later)];
         [$granted] = $granted->update(new ToolEventPumpMsg());
         self::assertNull($granted->pendingPermission(), 'the same parts in another shape were asked about again');
@@ -513,7 +513,7 @@ final class BashPermissionPromptTest extends TestCase
     public function testAlwaysOnAnInProjectCdNamesAndRemembersTheRemaindersPattern(): void
     {
         $root = $this->project();
-        [$asking, , $inbox] = $this->asking(self::bash("cd {$root} && git status --short", 'Status'), root: $root);
+        [$asking, , $inbox] = $this->asking(self::bash("cd {$this->shPath($root)} && git status --short", 'Status'), root: $root);
 
         self::assertSame('Bash(git status *)', $asking->permissionAlwaysScope(), 'the modal names the scope without the cd');
         self::assertStringContainsString('always allow Bash(git status *) (this session)', self::plain($asking));
@@ -521,7 +521,7 @@ final class BashPermissionPromptTest extends TestCase
         self::assertNull($granted->pendingPermission());
 
         $n = 1;
-        foreach (["cd {$root} && git status", 'git status', "cd {$root}/sub && git status"] as $later) {
+        foreach (["cd {$this->shPath($root)} && git status", 'git status', "cd {$this->shPath($root)}/sub && git status"] as $later) {
             $ask = self::pendingAsk('l' . $n++, self::bash($later, 'later'));
             $inbox[] = [self::GENERATION, new PermissionAsked($ask)];
             [$granted] = $granted->update(new ToolEventPumpMsg());
@@ -538,7 +538,7 @@ final class BashPermissionPromptTest extends TestCase
     public function testAnInProjectCdBeforeAPipeIsRememberedPerSegmentWithoutIt(): void
     {
         $root = $this->project();
-        [$asking] = $this->asking(self::bash("cd {$root} && git status | sh", 'Pipe'), root: $root);
+        [$asking] = $this->asking(self::bash("cd {$this->shPath($root)} && git status | sh", 'Pipe'), root: $root);
 
         self::assertSame('Bash(git status * | sh)', $asking->permissionAlwaysScope(), 'the shell it pipes into stays literal');
         self::assertStringContainsString('a always allow Bash(git status * | sh)', self::plain($asking));
@@ -547,7 +547,7 @@ final class BashPermissionPromptTest extends TestCase
     public function testAnInProjectCdBeforeAnExactOnlyPipeIsRememberedExactlyWithoutIt(): void
     {
         $root = $this->project();
-        [$asking] = $this->asking(self::bash("cd {$root} && " . self::EXACT_CHAIN, 'Pipe'), root: $root);
+        [$asking] = $this->asking(self::bash("cd {$this->shPath($root)} && " . self::EXACT_CHAIN, 'Pipe'), root: $root);
 
         self::assertSame('this exact command without the leading cd', $asking->permissionAlwaysScope());
         self::assertStringContainsString('a always allow this exact command without the leading cd', self::plain($asking));
@@ -556,12 +556,12 @@ final class BashPermissionPromptTest extends TestCase
     public function testChatsOwnToolPathTreatsAnInProjectCdAsANoOpToo(): void
     {
         $root = $this->project();
-        [$asking] = $this->nativeChat($root)->update(self::nativeCall(self::bash("cd {$root} && ls -la", 'first'), 'call_1'));
+        [$asking] = $this->nativeChat($root)->update(self::nativeCall(self::bash("cd {$this->shPath($root)} && ls -la", 'first'), 'call_1'));
         self::assertSame('Bash(ls *)', $asking->permissionAlwaysScope());
         [$granted, $cmd] = $asking->update(new PermissionReplyMsg(PermissionReply::Always));
         $granted = $this->reapNative($cmd, $granted);
 
-        foreach (['ls -la', "cd {$root}/sub && ls -la"] as $i => $later) {
+        foreach (['ls -la', "cd {$this->shPath($root)}/sub && ls -la"] as $i => $later) {
             [$next, $cmd2] = $granted->update(self::nativeCall(self::bash($later, 'later'), 'call_l' . $i));
             self::assertNull($next->pendingPermission(), "`{$later}` was asked about again");
             $this->reapNative($cmd2, $next);
@@ -823,5 +823,15 @@ final class BashPermissionPromptTest extends TestCase
         foreach (explode("\n", $plain) as $row) {
             self::assertLessThanOrEqual($cols, Width::string($row), "a row is wider than the {$cols}-column terminal: {$row}");
         }
+    }
+
+    /**
+     * The path as a sh command line must spell it: Git Bash, the Windows
+     * shell, reads a bare `\` as an escape, so a `C:\x` root becomes `C:/x`.
+     * The identity off Windows.
+     */
+    private function shPath(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? \strtr($path, '\\', '/') : $path;
     }
 }

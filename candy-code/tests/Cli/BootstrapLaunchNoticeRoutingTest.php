@@ -307,7 +307,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
             'root' => $this->projectRoot,
             'dir' => $this->shownConfigDir() . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot),
         ]);
-        self::assertSame([$expected], $notices);
+        self::assertSame(HostFs::slashed([$expected]), HostFs::slashed($notices));
         self::assertSame(1, substr_count($stderr, $expected));
         self::assertFileExists(
             $this->configDir . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot) . '/legacy.md',

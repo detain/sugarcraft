@@ -426,6 +426,7 @@ final class UpdateCheckTest extends TestCase
 
     public function testWithoutAnOwnedHomeThereIsNoPathNoCacheAndNoRequest(): void
     {
+        HostFs::requireModeBits();
         $sandbox = self::sandboxHome();
         try {
             self::assertSame(

@@ -11,6 +11,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Todo\TodoReminder;
 use SugarCraft\Code\Tools\BuiltIn\Read;
@@ -73,7 +74,7 @@ final class StepTopRemindersTest extends TestCase
         $row = self::turnContext($provider->requests[2]);
         $this->assertNotNull($row);
         $this->assertStringContainsString('Files changed on disk since you last read them', $row);
-        $this->assertStringContainsString('- ' . $path, $row);
+        $this->assertStringContainsString(HostFs::slashed('- ' . $path), HostFs::slashed($row));
     }
 
     public function testTheTodoListIsReShownInsideATurnThatRunsPastTheInterval(): void

@@ -52,7 +52,7 @@ final class InteractiveSpawnCdGuardTest extends TestCase
         );
 
         self::assertSame(0, $exit, 'the last command decides the exit status');
-        self::assertSame(realpath($this->dir) . "\nREACHED", trim($stdout));
+        self::assertSame(HostFs::slashed(realpath($this->dir) . "\nREACHED"), HostFs::slashed(trim($stdout)));
     }
 
     public function testNoCwdLeavesTheCommandUnprefixed(): void

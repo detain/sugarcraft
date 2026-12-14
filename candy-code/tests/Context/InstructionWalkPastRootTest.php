@@ -223,7 +223,7 @@ final class InstructionWalkPastRootTest extends TestCase
             $this->assertCount(1, $contents, 'the over-budget ancestor arrives as a pointer row, never as its bytes');
             $this->assertStringContainsString('Instruction file deferred: budget (70,000 bytes', $contents[0]);
             $reasons = $loader->refusedPaths();
-            $this->assertArrayHasKey($box . '/CLAUDE.md', $reasons);
+            $this->assertArrayHasKey(HostFs::slashed($box . '/CLAUDE.md'), HostFs::slashed($reasons));
             $this->assertStringContainsString('61,440-byte instruction-document ceiling', $reasons[$box . '/CLAUDE.md']);
         } finally {
             $previous === false ? putenv('HOME') : putenv('HOME=' . $previous);

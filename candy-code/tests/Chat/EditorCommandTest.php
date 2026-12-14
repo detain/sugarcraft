@@ -78,9 +78,10 @@ final class EditorCommandTest extends TestCase
     private static function fileOf(ExecRequest $request): string
     {
         self::assertIsString($request->command);
-        self::assertSame(1, preg_match("/'([^']+)'$/", $request->command, $m));
+        // escapeshellarg() quotes with `'` on POSIX and `"` on Windows.
+        self::assertSame(1, preg_match("/(['\"])([^'\"]+)\\1$/", $request->command, $m));
 
-        return $m[1];
+        return $m[2];
     }
 
     public function testTheEditorPrecedenceIsVisualThenEditorThenVi(): void
@@ -198,7 +199,7 @@ final class EditorCommandTest extends TestCase
             ->openFile($this->sandbox . '/note.md');
         $request = self::execRequest($cmd);
 
-        self::assertSame("ed '" . $this->sandbox . "/note.md'", $request->command);
+        self::assertSame('ed ' . escapeshellarg($this->sandbox . '/note.md'), $request->command);
         self::assertFalse($request->captureOutput);
     }
 

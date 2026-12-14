@@ -196,8 +196,8 @@ final class BundleManifestTest extends TestCase
 
         self::assertNotNull($entrypoints);
         self::assertSame(
-            [['path' => realpath($dir) . '/channels/discord.php', 'class' => '']],
-            $entrypoints['channel'],
+            HostFs::slashed([['path' => realpath($dir) . '/channels/discord.php', 'class' => '']]),
+            HostFs::slashed($entrypoints['channel']),
             'a bare string is one entry with no class name',
         );
         self::assertSame(

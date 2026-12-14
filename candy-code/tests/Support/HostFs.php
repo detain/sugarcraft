@@ -32,6 +32,42 @@ final class HostFs
     }
 
     /**
+     * The path, or every string in the list, with each `\` spelled `/` on
+     * Windows; the identity on every other host.
+     *
+     * For comparisons where one side is built `realpath($dir) . '/x'` and the
+     * other is the host's own join: on Windows the two spell one path in
+     * mixed separators, so both sides go through here. Git Bash's own
+     * spelling of a drive, `/f/dev` (what `pwd` prints there), becomes
+     * `F:/dev` too. String keys are spelled the same way as values. Off
+     * Windows a backslash is an ordinary filename byte and is left alone.
+     *
+     * @template T of string|array<array-key, mixed>
+     * @param T $path
+     * @return T
+     */
+    public static function slashed(string|array $path): string|array
+    {
+        if (\DIRECTORY_SEPARATOR !== '\\') {
+            return $path;
+        }
+        if (\is_string($path)) {
+            return (string) \preg_replace_callback(
+                '#(^|[\s\'"=(])/([a-zA-Z])(?=/|$)#m',
+                static fn (array $m): string => $m[1] . \strtoupper($m[2]) . ':',
+                \strtr($path, '\\', '/'),
+            );
+        }
+
+        $out = [];
+        foreach ($path as $key => $value) {
+            $out[\is_string($key) ? self::slashed($key) : $key] = \is_string($value) || \is_array($value) ? self::slashed($value) : $value;
+        }
+
+        return $out;
+    }
+
+    /**
      * Create a symlink the test depends on, or skip where the host cannot.
      *
      * On Windows `symlink()` needs administrator rights or Developer Mode; an

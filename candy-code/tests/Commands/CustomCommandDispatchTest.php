@@ -582,11 +582,11 @@ final class CustomCommandDispatchTest extends TestCase
             'none of them became a file-based command',
         );
         $this->assertSame(
-            array_map(
+            HostFs::slashed(array_map(
                 fn(string $n): string => $this->project . '/.candy-code/commands/' . $n . '.md',
                 CommandRegistry::CONTROL_PLANE,
-            ),
-            array_keys($loader->refusedCommands()),
+            )),
+            HostFs::slashed(array_keys($loader->refusedCommands())),
             'each refusal is on the seam Bootstrap drains, keyed by the file to open',
         );
 

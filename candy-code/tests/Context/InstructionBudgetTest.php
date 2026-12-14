@@ -11,6 +11,7 @@ use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Tests\Prompt\PromptFixture;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Util\TokenEstimate;
 
 /**
@@ -249,7 +250,7 @@ final class InstructionBudgetTest extends TestCase
         $loader = new InstructionFileLoader($this->fixture->root());
         $out = $loader->loadForPath(realpath($this->fixture->root()) . '/src/x.php');
 
-        self::assertSame(InstructionFileLoader::pointer($nested, (int) filesize($nested)), $out);
+        self::assertSame(HostFs::slashed(InstructionFileLoader::pointer($nested, (int) filesize($nested))), HostFs::slashed($out));
         self::assertArrayHasKey($nested, $loader->refusedPaths());
     }
 

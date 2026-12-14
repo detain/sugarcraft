@@ -9,6 +9,7 @@ use SugarCraft\Code\Skills\SkillDiscovery;
 use SugarCraft\Code\Skills\SkillLoader;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for SkillDiscovery - discovers skill directories across search paths.
@@ -155,7 +156,7 @@ final class SkillDiscoveryTest extends TestCase
         $result = $discovery->discoverProjectSkills($projectRoot);
 
         $this->assertCount(2, $result);
-        $this->assertContains($projectRoot . '/.candy-code/skills/my-project-skill', $result);
+        $this->assertContains(HostFs::slashed($projectRoot . '/.candy-code/skills/my-project-skill'), HostFs::slashed($result));
         $this->assertContains($projectRoot . '/.candy-code/skills/another-skill', $result);
     }
 
@@ -399,7 +400,7 @@ final class SkillDiscoveryTest extends TestCase
         $result = $discovery->resolveSkillPath('my-skill', [$this->tempDir . '/resolve-test']);
 
         $this->assertNotNull($result);
-        $this->assertSame($skillPath, $result);
+        $this->assertSame(HostFs::slashed($skillPath), HostFs::slashed($result));
     }
 
     public function testResolveSkillPathReturnsNullWhenNotFound(): void
@@ -431,7 +432,7 @@ final class SkillDiscoveryTest extends TestCase
         ]);
 
         $this->assertNotNull($result);
-        $this->assertSame($path1, $result);
+        $this->assertSame(HostFs::slashed($path1), HostFs::slashed($result));
     }
 
     /**
@@ -454,7 +455,7 @@ final class SkillDiscoveryTest extends TestCase
         $this->assertNull($discovery->resolveSkillPath('real/../../..', [$base]));
         // ...and the ordinary lookup still works, so containment is not
         // "resolves nothing".
-        $this->assertSame($base . '/real', $discovery->resolveSkillPath('real', [$base]));
+        $this->assertSame(HostFs::slashed($base . '/real'), HostFs::slashed($discovery->resolveSkillPath('real', [$base])));
     }
 
     /**

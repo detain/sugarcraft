@@ -77,7 +77,7 @@ final class InteractiveWindowsArmsTest extends TestCase
 
         $argv = ProcessContainment::interactiveSpawnCommand('echo %PATH% !x', null);
 
-        self::assertSame($this->fakeBin . '/bash.exe', $argv[0], 'the resolved bash.exe rides argv[0] — the array-spawn law, never a shell string');
+        self::assertSame(HostFs::slashed($this->fakeBin . '/bash.exe'), HostFs::slashed($argv[0]), 'the resolved bash.exe rides argv[0] — the array-spawn law, never a shell string');
         self::assertSame('-c', $argv[1]);
         self::assertSame('echo %PATH% !x', $argv[2], 'the script reaches bash verbatim: percent signs and bangs intact, no POSIX quoting applied');
         self::assertNotContains('/bin/sh', $argv, 'cmd.exe or /bin/sh substituting for bash would answer through this leg');
@@ -90,7 +90,7 @@ final class InteractiveWindowsArmsTest extends TestCase
 
         $argv = ProcessContainment::interactiveSpawnCommand('pwd', '/tmp/ctd6d nowhere', ['jail--bwrap', '--ro-bind']);
 
-        self::assertSame(['jail--bwrap', '--ro-bind', $this->fakeBin . '/bash.exe', '-c'], \array_slice($argv, 0, 4), 'the jail prefix threads ahead of bash exactly as on the POSIX arm');
+        self::assertSame(HostFs::slashed(['jail--bwrap', '--ro-bind', $this->fakeBin . '/bash.exe', '-c']), HostFs::slashed(\array_slice($argv, 0, 4)), 'the jail prefix threads ahead of bash exactly as on the POSIX arm');
         $expectedGuard = 'cd ' . PosixShellQuote::quote('/tmp/ctd6d nowhere') . " || exit 1\n";
         self::assertSame($expectedGuard . 'pwd', $argv[4], 'the F-E5 cd guard is host-independent: same guard, same quote, on the bash -c leg too');
     }

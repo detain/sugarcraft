@@ -132,7 +132,7 @@ final class PlayHostCommandTest extends TestCase
             $effect = $command->run(CommandContext::new(sessionId: 'w5b-session'), '/play ' . $spelling)
                 ->effect(CommandEffectKind::OpenVideoPlayer);
             self::assertNotNull($effect, 'artifact lookup by ' . $spelling);
-            self::assertSame(realpath($path), $effect->videoPath());
+            self::assertSame(HostFs::slashed(realpath($path)), HostFs::slashed($effect->videoPath()));
         }
     }
 

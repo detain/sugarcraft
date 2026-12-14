@@ -111,7 +111,7 @@ final class ContextInstructionWriteTest extends TestCase
         ]);
         $personal = (string) realpath($this->homeRoot . '/.candy-code/AGENTS.md');
         self::assertNotFalse($personal, 'the sentinel resolved');
-        self::assertSame(['path' => $personal, 'bytes' => 31, 'mode' => 'append'], $result);
+        self::assertSame(HostFs::slashed(['path' => $personal, 'bytes' => 31, 'mode' => 'append']), HostFs::slashed($result));
         self::assertSame("- keep secrets out of the logs\n", \file_get_contents($personal));
         self::assertSame('600', \decoct((int) \fileperms($personal) & 0o777), 'a personal file is nobody else\'s');
 
@@ -259,7 +259,7 @@ final class ContextInstructionWriteTest extends TestCase
             'path' => 'personal',
             'append' => "- earned the hard way\n",
         ]);
-        self::assertSame((string) realpath($this->homeRoot . '/.candy-code/AGENTS.md'), $ok['path']);
+        self::assertSame(HostFs::slashed((string) realpath($this->homeRoot . '/.candy-code/AGENTS.md')), HostFs::slashed($ok['path']));
         self::assertSame(22, $ok['bytes']);
         self::assertSame('600', \decoct((int) \fileperms($ok['path']) & 0o777), 'a personal file is nobody else\'s');
     }

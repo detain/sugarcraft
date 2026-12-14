@@ -142,6 +142,7 @@ final class ProviderKeyStoreTest extends TestCase
 
     public function testRefusesAnUnreadableConfigInLocaleWithoutAWarning(): void
     {
+        HostFs::requireModeBits();
         if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
             self::markTestSkipped('root reads a mode-0000 file; the unreadable branch cannot be reached.');
         }

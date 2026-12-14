@@ -58,7 +58,9 @@ final class CustomCommandShellAndFileFormsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->sandbox = sys_get_temp_dir() . '/crush-cmdforms-' . bin2hex(random_bytes(6));
+        // `/`-spelled: the markers ride sh command lines, where Git Bash would
+        // read a Windows `\` as an escape.
+        $this->sandbox = HostFs::slashed(sys_get_temp_dir()) . '/crush-cmdforms-' . bin2hex(random_bytes(6));
         $this->project = $this->sandbox . '/project';
         mkdir($this->project . '/.candy-code/commands', 0700, true);
         $this->useHomeSandbox($this->sandbox . '/home');

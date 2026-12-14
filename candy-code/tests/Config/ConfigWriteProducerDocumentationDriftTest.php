@@ -9,6 +9,7 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\LayeredSettings;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Tests\Config\Support\DocumentParagraphs;
@@ -774,8 +775,8 @@ final class ConfigWriteProducerDocumentationDriftTest extends TestCase
         }
 
         self::assertSame(
-            [realpath(__DIR__ . '/../../src/Config/LayeredSettings.php') ?: __DIR__ . '/../../src/Config/LayeredSettings.php'],
-            $spellings,
+            HostFs::slashed([realpath(__DIR__ . '/../../src/Config/LayeredSettings.php') ?: __DIR__ . '/../../src/Config/LayeredSettings.php']),
+            HostFs::slashed($spellings),
             'the managed path must live in exactly one src literal — the SYSTEM_CONFIG_PATH constant'
         );
     }

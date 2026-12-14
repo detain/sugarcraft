@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Workspace;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\ShadowRepo;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
@@ -56,8 +57,8 @@ final class ShadowRepoTest extends TestCase
         $shadow = ShadowRepo::forRoot($this->project . '/src/..', $this->store);
 
         self::assertNotNull($shadow);
-        self::assertSame($this->store . '/' . sha1($this->project), $shadow->gitDir());
-        self::assertSame($this->project, $shadow->workTree());
+        self::assertSame(HostFs::slashed($this->store . '/' . sha1((string) realpath($this->project))), HostFs::slashed($shadow->gitDir()));
+        self::assertSame(HostFs::slashed($this->project), HostFs::slashed($shadow->workTree()));
         self::assertNull(ShadowRepo::forRoot($this->tmp . '/missing', $this->store));
     }
 
@@ -72,7 +73,7 @@ final class ShadowRepoTest extends TestCase
         self::assertSame('snapshot', $workspace['layout']);
         self::assertNull($workspace['base']);
         self::assertSame(2, $workspace['untracked']);
-        self::assertSame($this->store . '/' . sha1($this->project), $workspace['gitDir']);
+        self::assertSame(HostFs::slashed($this->store . '/' . sha1((string) realpath($this->project))), HostFs::slashed($workspace['gitDir']));
         self::assertSame($before, self::listing($this->project), 'no .git, no index, nothing in the project');
         self::assertSame($this->project . "\n", file_get_contents($workspace['gitDir'] . '/' . ShadowRepo::ROOT_MARKER));
         self::assertStringContainsString('node_modules/', (string) file_get_contents($workspace['gitDir'] . '/info/exclude'));

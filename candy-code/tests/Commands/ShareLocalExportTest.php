@@ -113,7 +113,7 @@ final class ShareLocalExportTest extends TestCase
         $reply = $this->slashShare('/share exports/today.html');
 
         $expected = realpath($this->root) . '/exports/today.html';
-        $this->assertStringContainsString("to `{$expected}`", $reply->content);
+        $this->assertStringContainsString(HostFs::slashed("to `{$expected}`"), HostFs::slashed($reply->content));
         $this->assertStringContainsString('as html', $reply->content);
         $this->assertFileExists($expected);
         HostFs::assertModeBits(0600, $expected);

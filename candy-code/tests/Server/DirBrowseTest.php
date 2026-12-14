@@ -13,6 +13,7 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `serve --allow-dir-browse`: the web UI's new-session directory picker.
@@ -104,7 +105,7 @@ final class DirBrowseTest extends TestCase
 
         $name = \basename($this->base);
         $listing = $client->call('fs.listDirs', ['path' => $name . '/projects']);
-        self::assertSame($this->base . '/projects', $listing['path']);
+        self::assertSame(HostFs::slashed($this->base . '/projects'), HostFs::slashed($listing['path']));
         self::assertSame($this->base, $listing['parent']);
         self::assertSame(['app', 'notes'], \array_column($listing['entries'], 'name'), 'no file, no dot-dir');
         self::assertSame([true, false], \array_column($listing['entries'], 'project'));

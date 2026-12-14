@@ -332,7 +332,7 @@ final class McpToolWiringTest extends TestCase
         Bootstrap::mcpClient($this->repo);
 
         $refusals = Bootstrap::projectTierRefusals();
-        $this->assertArrayHasKey($this->repo . '/.mcp.json', $refusals);
+        $this->assertArrayHasKey(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($refusals));
         $reason = $refusals[$this->repo . '/.mcp.json'];
         $this->assertStringContainsString('running programs this repository chose', $reason);
         $this->assertStringContainsString('trustedProjectMcp', $reason);
@@ -358,7 +358,7 @@ final class McpToolWiringTest extends TestCase
 
         $this->assertSame(Bootstrap::MCP_UNTRUSTED, $inventory['status']);
         $this->assertSame([], $inventory['servers'], 'an untrusted config was enumerated');
-        $this->assertSame($this->repo . '/.mcp.json', $inventory['path']);
+        $this->assertSame(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($inventory['path']));
         // And it started nothing while deciding that.
         $this->assertSame(0, $this->handshakeCount());
     }
@@ -1694,7 +1694,7 @@ final class McpToolWiringTest extends TestCase
 
         $this->assertFileExists($log, 'the throw path said nothing to the operator log');
         $diagnostic = (string) file_get_contents($log);
-        $this->assertStringContainsString($this->repo . '/.mcp.json', $diagnostic);
+        $this->assertStringContainsString(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($diagnostic));
         $this->assertStringContainsString('Unknown MCP server type: nonsense-transport', $diagnostic);
         $this->assertStringContainsString('continuing without it', $diagnostic);
 

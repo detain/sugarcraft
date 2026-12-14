@@ -165,8 +165,8 @@ final class BundleDeclinedSurfacesTest extends TestCase
 
         self::assertSame(Bootstrap::MCP_ABSENT, $decision['status'], 'only <root>/.mcp.json may ever answer TRUSTED');
         self::assertSame(
-            $this->project . '/.mcp.json',
-            $decision['path'],
+            HostFs::slashed($this->project . '/.mcp.json'),
+            HostFs::slashed($decision['path']),
             'the consulted path is the root file, never a bundle interior',
         );
         self::assertFileDoesNotExist($marker, 'nothing ran, so the smuggled server command never executed');

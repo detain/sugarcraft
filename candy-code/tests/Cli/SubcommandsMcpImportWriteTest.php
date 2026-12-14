@@ -182,6 +182,7 @@ final class SubcommandsMcpImportWriteTest extends TestCase
 
     public function testAnUnownedHomeRefusesBeforeAnythingIsAttempted(): void
     {
+        HostFs::requireModeBits();
         $doc = $this->foreignDoc('one.json', ['mcpServers' => ['alpha' => ['command' => 'npx']]]);
         self::assertSame($this->homeDir, HomeDirectory::owned(), 'fixture half 1: this home is vouched for BEFORE the flip');
         self::assertTrue(chmod($this->homeDir, 0777) !== false);

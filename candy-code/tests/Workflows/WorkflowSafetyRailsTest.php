@@ -101,6 +101,13 @@ final class WorkflowSafetyRailsTest extends TestCase
         $memo = new \ReflectionProperty(CpuCount::class, 'detected');
         $saved = getenv('NUMBER_OF_PROCESSORS');
         try {
+            putenv('NUMBER_OF_PROCESSORS=12');
+            if (getenv('NUMBER_OF_PROCESSORS') !== '12') {
+                // MEASURED on Windows PHP 8.4: putenv() neither unsets nor
+                // overrides this system variable (an ordinary name works).
+                self::markTestSkipped('this host does not let putenv() override NUMBER_OF_PROCESSORS');
+            }
+
             putenv('NUMBER_OF_PROCESSORS');
             $fallthrough = $probe->invoke(null);
 

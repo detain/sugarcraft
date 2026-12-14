@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\HookContextFiles;
 use SugarCraft\Code\Support\PrivateRetainedDir;
@@ -367,6 +368,7 @@ final class HookContextFilesTest extends TestCase
      */
     public function testADirectoryOtherUsersCanReachIsRefusedOnItsMode(): void
     {
+        HostFs::requireModeBits();
         $loose = $this->overflowSandboxRoot() . '/' . HookContextFiles::DIR_NAME;
         self::assertTrue(mkdir($loose, 0o700, true));
         self::assertTrue(chmod($loose, 0o755));
@@ -795,7 +797,8 @@ final class HookContextFilesTest extends TestCase
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             null,
-            ['TMPDIR' => $root, 'PATH' => (string) getenv('PATH')],
+            // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+            ['TMPDIR' => $root, 'TMP' => $root, 'PATH' => (string) getenv('PATH')],
         );
         self::assertIsResource($process);
 

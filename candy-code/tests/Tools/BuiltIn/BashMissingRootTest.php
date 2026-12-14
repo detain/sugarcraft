@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\PathJail;
 use SugarCraft\Code\Agents\PathJailConfig;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
 /**
@@ -67,7 +68,7 @@ final class BashMissingRootTest extends TestCase
         $result = (new Bash($this->root))->execute(['id' => 'call_live', 'command' => 'false; pwd; echo REACHED']);
 
         self::assertFalse($result->isError(), 'the last command decides the exit status');
-        self::assertSame(realpath($this->root) . "\nREACHED", trim($result->content()));
+        self::assertSame(HostFs::slashed(realpath($this->root) . "\nREACHED"), HostFs::slashed(trim($result->content())));
     }
 
     public function testEmptyCommandIsANoOpNotASyntaxError(): void
@@ -83,6 +84,6 @@ final class BashMissingRootTest extends TestCase
         $result = (new Bash($this->root))->execute(['id' => 'call_comment', 'command' => "# leading comment\npwd"]);
 
         self::assertFalse($result->isError());
-        self::assertSame(realpath($this->root), trim($result->content()));
+        self::assertSame(HostFs::slashed(realpath($this->root)), HostFs::slashed(trim($result->content())));
     }
 }

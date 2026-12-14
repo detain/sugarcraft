@@ -248,8 +248,8 @@ final class InstructionFileLoaderContainmentTest extends TestCase
         file_put_contents($this->repoRoot . '/src/CLAUDE.md', '# src conventions');
 
         $this->assertSame(
-            self::framedOnTouch($this->repoRoot . '/src/CLAUDE.md', '# src conventions'),
-            (new InstructionFileLoader($this->repoRoot))->loadForPath($this->repoRoot . '/src/Component.php'),
+            HostFs::slashed(self::framedOnTouch($this->repoRoot . '/src/CLAUDE.md', '# src conventions')),
+            HostFs::slashed((new InstructionFileLoader($this->repoRoot))->loadForPath($this->repoRoot . '/src/Component.php')),
         );
     }
 

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
@@ -392,7 +393,7 @@ final class ToolDescriptionGuidanceTest extends TestCase
 
         $this->assertFalse($result->isError());
         $this->assertFalse($result->hasDiff());
-        $this->assertSame("File updated: $path", $result->content());
+        $this->assertSame(HostFs::slashed("File updated: $path"), HostFs::slashed($result->content()));
     }
 
     // -------------------------------------------------------------------------

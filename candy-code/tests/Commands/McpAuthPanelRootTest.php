@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\MCP\McpAuthStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\McpClient\OAuthClientRegistration;
 
 /**
@@ -51,7 +52,7 @@ final class McpAuthPanelRootTest extends TestCase
 
         $output = $this->captureList($context);
 
-        self::assertStringContainsString($root . '/.mcp.json', $output,
+        self::assertStringContainsString(HostFs::slashed($root . '/.mcp.json'), HostFs::slashed($output),
             'the panel named something other than the session root\'s .mcp.json — '
             . 'an un-rooted mcpServerInventory() call is back');
     }
@@ -75,7 +76,7 @@ final class McpAuthPanelRootTest extends TestCase
             chdir((string) $previous);
         }
 
-        self::assertStringContainsString($root . '/.mcp.json', $output);
+        self::assertStringContainsString(HostFs::slashed($root . '/.mcp.json'), HostFs::slashed($output));
         self::assertStringNotContainsString($cwd . '/.mcp.json', $output,
             'the ambient directory leaked into a rooted panel');
     }

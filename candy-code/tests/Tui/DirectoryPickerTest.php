@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
@@ -64,7 +65,7 @@ final class DirectoryPickerTest extends TestCase
     {
         $picker = DirectoryPicker::open($this->root);
 
-        self::assertSame($this->root, $picker->path());
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($picker->path()));
         self::assertSame(0, $picker->selectedIndex());
         self::assertSame(['alpha', 'beta', 'locked', \str_repeat('very-long-directory-name-', 6)], self::names($picker), 'directories only, no dot-dirs');
         self::assertStringStartsWith('▶ ', $picker->rowLabels()[0]);
@@ -77,7 +78,7 @@ final class DirectoryPickerTest extends TestCase
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Up)]);
         self::assertSame(0, $picker->selectedIndex(), 'clamped at the top');
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root . '/alpha', $picker->path(), 'Enter on a directory opens it');
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($picker->path()), 'Enter on a directory opens it');
         [$picker] = self::press($picker, ['j', new KeyMsg(KeyType::Right)]);
         self::assertSame($this->root . '/alpha/inner', $picker->path(), 'j and → work too');
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Backspace)]);
@@ -103,7 +104,7 @@ final class DirectoryPickerTest extends TestCase
         [$typing] = self::press(DirectoryPicker::open($this->root), ['/']);
         self::assertSame('', $typing->typedPath());
         [$went] = self::press($typing, ['a', 'l', 'p', 'h', 'a', new KeyMsg(KeyType::Backspace), 'a', new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root . '/alpha', $went->path(), 'relative to the directory on screen');
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($went->path()), 'relative to the directory on screen');
         self::assertNull($went->typedPath());
 
         $pasted = DirectoryPicker::open($this->root)->withPaste($this->root . "/beta\n");
@@ -121,6 +122,7 @@ final class DirectoryPickerTest extends TestCase
 
     public function testAnUnreadableDirectoryIsNotEntered(): void
     {
+        HostFs::requireModeBits();
         if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
             self::markTestSkipped('root reads every directory');
         }
@@ -139,7 +141,7 @@ final class DirectoryPickerTest extends TestCase
     {
         [, $here] = self::press(DirectoryPicker::open($this->root), [new KeyMsg(KeyType::Enter)]);
         self::assertSame(DirectoryPickerAction::HERE, $here?->kind);
-        self::assertSame($this->root, $here?->path);
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($here?->path));
 
         [$inAlpha] = self::press(DirectoryPicker::open($this->root), [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter)]);
         [$asking, $none] = self::press($inAlpha, ['s']);

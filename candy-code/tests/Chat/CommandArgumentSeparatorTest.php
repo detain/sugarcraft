@@ -45,6 +45,10 @@ final class CommandArgumentSeparatorTest extends TestCase
 
     protected function tearDown(): void
     {
+        // Windows refuses to delete a database a live PDO still holds open:
+        // drop the store (and anything cycling back to it) before the unlink.
+        unset($this->store);
+        \gc_collect_cycles();
         foreach (glob($this->tempDir . '/*') ?: [] as $file) {
             unlink($file);
         }

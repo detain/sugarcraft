@@ -14,6 +14,7 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpTrustPins;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 
 /**
@@ -125,7 +126,7 @@ final class BootstrapMcpTrustPinsTest extends TestCase
         self::assertSame(Bootstrap::MCP_UNTRUSTED, $report['status']);
         self::assertTrue($report['granted']);
         $config = json_decode((string) file_get_contents($this->home . '/.candy-code/config.json'), true);
-        self::assertSame(['theme' => 'kept', 'trustedProjectMcp' => [$this->root]], $config);
+        self::assertSame(HostFs::slashed(['theme' => 'kept', 'trustedProjectMcp' => [$this->root]]), HostFs::slashed($config));
     }
 
     public function testTheMcpTrustSubcommandPrintsTheReviewAndRecords(): void

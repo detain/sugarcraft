@@ -390,6 +390,7 @@ SKILL
     #[\PHPUnit\Framework\Attributes\DataProvider('foreignUserSkillTiers')]
     public function testAWorldWritableHomeContributesNoUserSkills(string $method, string $relative): void
     {
+        HostFs::requireModeBits();
         $home = $this->tempDir . '/loose-home';
         mkdir($home . '/' . $relative, 0o777, true);
         $this->createSkillFile($home . '/' . $relative, 'notmine', 'ANOTHER-LOCAL-USERS-SKILL');
@@ -415,6 +416,7 @@ SKILL
     #[\PHPUnit\Framework\Attributes\DataProvider('foreignProjectSkillTiers')]
     public function testAProjectTierSurvivesAHomeThatCannotBeEstablished(string $method, string $relative): void
     {
+        HostFs::requireModeBits();
         $home = $this->tempDir . '/loose-home-2';
         mkdir($home, 0o777, true);
         chmod($home, 0o777);

@@ -17,6 +17,7 @@ use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 
 /**
@@ -79,7 +80,7 @@ final class ContextTrustTargetsTest extends TestCase
             \array_column($rows, 'target'),
             'the rows ride the census order (TrustTarget::cases), no commands file and a cold memo so no commands or mcp-pin row',
         );
-        self::assertSame([$root, $root, $root], \array_column($rows, 'root'));
+        self::assertSame(HostFs::slashed([$root, $root, $root]), HostFs::slashed(\array_column($rows, 'root')));
         self::assertSame(['asked', 'asked', 'asked'], \array_column($rows, 'status'));
         self::assertStringContainsString('.mcp.json', $rows[0]['reason']);
         self::assertStringContainsString('hook', $rows[1]['reason']);

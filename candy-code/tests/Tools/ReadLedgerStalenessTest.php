@@ -15,6 +15,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillPathNudge;
 use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Read;
@@ -106,7 +107,7 @@ final class ReadLedgerStalenessTest extends TestCase
         file_put_contents($b, "bb\n");
         unlink($c);
 
-        $this->assertSame([$c => 'deleted', $b => 'modified'], $ledger->changedSinceRead());
+        $this->assertSame(HostFs::slashed([$c => 'deleted', $b => 'modified']), HostFs::slashed($ledger->changedSinceRead()));
         $this->assertSame((int) filemtime($a), $ledger->toArray()[$a]['mtime'], 'the touched entry is re-based so the next scan skips its hash');
 
         $notice = $ledger->notice();

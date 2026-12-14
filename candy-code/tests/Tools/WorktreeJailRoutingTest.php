@@ -487,7 +487,7 @@ final class WorktreeJailRoutingTest extends TestCase
         ]);
 
         $this->assertFalse($result->isError());
-        $this->assertSame(realpath($this->worktreeJail->root()), trim($result->content()));
+        $this->assertSame(HostFs::slashed(realpath($this->worktreeJail->root())), HostFs::slashed(trim($result->content())));
     }
 
     public function testBashWithWorktreeJailChangesToWorktreeDirectory(): void
@@ -500,7 +500,7 @@ final class WorktreeJailRoutingTest extends TestCase
         ]);
 
         $this->assertFalse($result->isError());
-        $this->assertStringContainsString($this->worktreeRoot, $result->content());
+        $this->assertStringContainsString(HostFs::slashed($this->worktreeRoot), HostFs::slashed($result->content()));
     }
 
     public function testBashWithWorktreeJailRunsGitCommandsInWorktree(): void
@@ -541,7 +541,7 @@ final class WorktreeJailRoutingTest extends TestCase
             ]);
 
             // worktreeJail should take precedence over root
-            $this->assertStringContainsString($this->worktreeRoot, $result->content());
+            $this->assertStringContainsString(HostFs::slashed($this->worktreeRoot), HostFs::slashed($result->content()));
         } finally {
             rmdir($rootDir);
         }
@@ -560,7 +560,7 @@ final class WorktreeJailRoutingTest extends TestCase
                 'command' => 'pwd',
             ]);
 
-            $this->assertStringContainsString($rootDir, $result->content());
+            $this->assertStringContainsString(HostFs::slashed($rootDir), HostFs::slashed($result->content()));
         } finally {
             rmdir($rootDir);
         }

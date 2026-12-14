@@ -17,6 +17,7 @@ use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionPolicy;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * AUT-1 command surface: `/loop` registers an in-process ephemeral row (never
@@ -257,7 +258,7 @@ final class LoopSchedulesCommandTest extends TestCase
         $row = $document['schedules'][0];
         self::assertSame('nightly', $row['name']);
         self::assertSame(900, $row['every']);
-        self::assertSame($this->root, $row['root'], 'the add stamps the host root — the tool delete guard scopes on it');
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($row['root']), 'the add stamps the host root — the tool delete guard scopes on it');
         self::assertSame(Schedule::CREATED_BY_MODEL, $row['createdBy'] ?? null, 'a command-created row carries the model tag');
         self::assertGreaterThanOrEqual($before + 900, $row['nextDue']);
 

@@ -14,6 +14,7 @@ use SugarCraft\Code\Context\Triggers\IntentTrigger;
 use SugarCraft\Code\Context\Triggers\KeywordTrigger;
 use SugarCraft\Code\Context\Triggers\PathTrigger;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Behaviour of {@see RuleLoader} across the three tiers it was built for.
@@ -131,7 +132,7 @@ final class RuleLoaderTest extends TestCase
         self::assertSame(['gpt-4', 'claude-sonnet-4-6'], $rule->models);
         self::assertSame('BODY TEXT', trim($rule->body));
         self::assertSame('project', $rule->tier);
-        self::assertSame($rules . '/rich.md', $rule->path);
+        self::assertSame(HostFs::slashed($rules . '/rich.md'), HostFs::slashed($rule->path));
     }
 
     public function testNameFallsBackToFilenameStemWhenFrontmatterOmitsIt(): void
@@ -473,7 +474,7 @@ final class RuleLoaderTest extends TestCase
         self::assertSame(['terse'], array_map(static fn (Rule $r): string => $r->key, $loaded), 'the key is the basename stem');
         self::assertSame('user', $loaded[0]->tier, 'a rulebook is tier user, not a fourth tier');
         self::assertSame('terse', $loaded[0]->key, 'the key is the basename minus .md - the toggle handle');
-        self::assertSame($packs . '/terse.md', $loaded[0]->path, 'the path is the file it was read from');
+        self::assertSame(HostFs::slashed($packs . '/terse.md'), HostFs::slashed($loaded[0]->path), 'the path is the file it was read from');
     }
 
     /**

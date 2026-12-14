@@ -60,11 +60,11 @@ final class SystemClipboardTest extends TestCase
         putenv('DISPLAY=:0');
 
         self::assertSame(
-            [
+            HostFs::slashed([
                 [$this->bin . '/tmux', 'load-buffer', '-w', '-'],
                 [$this->bin . '/tmux', 'load-buffer', '-'],
-            ],
-            SystemClipboard::candidates(),
+            ]),
+            HostFs::slashed(SystemClipboard::candidates()),
             'tmux ignores an app\'s OSC 52 under its default set-clipboard, so tmux is the route that works',
         );
     }
@@ -90,11 +90,11 @@ final class SystemClipboardTest extends TestCase
         putenv('DISPLAY=:0');
 
         self::assertSame(
-            [
+            HostFs::slashed([
                 [$this->bin . '/tmux', 'load-buffer', '-w', '-'],
                 [$this->bin . '/tmux', 'load-buffer', '-'],
-            ],
-            SystemClipboard::candidates(),
+            ]),
+            HostFs::slashed(SystemClipboard::candidates()),
             'the sugar-clipboard ladder gates tmux on TMUX *or* TERM_PROGRAM=tmux, so a client that exports only the latter still gets the route that works — the divergence the library README names for this seat, resolved by adopting the ladder (CC5-CLIP, 2026-12)',
         );
     }

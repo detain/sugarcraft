@@ -58,7 +58,7 @@ final class MarketplaceTest extends TestCase
         self::assertSame([], $marketplace->refusals);
 
         self::assertSame(MarketplaceEntry::SOURCE_PATH, $marketplace->entries[0]->sourceType);
-        self::assertSame($this->checkout . '/plugins/alpha', realpath($marketplace->entries[0]->path));
+        self::assertSame(HostFs::slashed($this->checkout . '/plugins/alpha'), HostFs::slashed(realpath($marketplace->entries[0]->path)));
         self::assertSame('1.2.3', $marketplace->entries[0]->version);
 
         self::assertSame(MarketplaceEntry::SOURCE_GITHUB, $marketplace->entries[1]->sourceType);

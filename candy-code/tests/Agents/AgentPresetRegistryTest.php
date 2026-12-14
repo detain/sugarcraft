@@ -799,8 +799,8 @@ YAML);
         $this->assertTrue((bool) ($report['ok'] ?? false), 'child reported: ' . (string) ($report['error'] ?? $err));
 
         $this->assertSame(
-            'phar://' . realpath($pharPath) . '/.candy-code/agents',
-            $report['dir'],
+            HostFs::slashed('phar://' . realpath($pharPath) . '/.candy-code/agents'),
+            HostFs::slashed($report['dir']),
             'the bundled gate must name the directory INSIDE the archive, un-realpathed'
         );
         $this->assertSame(['bundled-alpha.md', 'bundled-beta.md'], $report['names'], 'scandir() must list both packed presets');

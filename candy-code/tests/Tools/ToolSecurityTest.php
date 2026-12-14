@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\OpenSslConfig;
 use SugarCraft\Code\Support\ToolOutputSpill;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
@@ -100,7 +101,7 @@ final class ToolSecurityTest extends TestCase
         ]);
 
         $this->assertFalse($result->isError());
-        $this->assertStringContainsString($this->tmpDir, $result->content());
+        $this->assertStringContainsString(HostFs::slashed($this->tmpDir), HostFs::slashed($result->content()));
     }
 
     public function testReadPathJailPreventsEtcPasswd(): void

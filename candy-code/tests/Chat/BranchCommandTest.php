@@ -26,6 +26,10 @@ final class BranchCommandTest extends TestCase
 
     protected function tearDown(): void
     {
+        // Windows refuses to delete a database a live PDO still holds open:
+        // drop the store (and anything cycling back to it) before the unlink.
+        unset($this->sessionStore);
+        \gc_collect_cycles();
         $files = glob($this->tempDir . '/*');
         if ($files !== false) {
             foreach ($files as $file) {

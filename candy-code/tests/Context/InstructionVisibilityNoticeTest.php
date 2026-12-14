@@ -14,6 +14,7 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 
@@ -161,7 +162,7 @@ final class InstructionVisibilityNoticeTest extends TestCase
 
         $notices = RuntimeNoticeSink::drain();
         self::assertCount(1, $notices, 'exactly one row: the refusal, not a load-and-refusal pair');
-        self::assertStringStartsWith('Instruction file src/CLAUDE.md was left out', $notices[0]);
+        self::assertStringStartsWith(HostFs::slashed('Instruction file src/CLAUDE.md was left out'), HostFs::slashed($notices[0]));
     }
 
     public function testAnEditToARootInstructionFileSaysItUpdatedOnceThenSilence(): void

@@ -90,7 +90,7 @@ final class InstructionFileLoaderMidSessionNoticeTest extends TestCase
         self::assertStringContainsString('src/CLAUDE.md', (string) $content, 'fixture: the model gets a pointer');
         $notices = RuntimeNoticeSink::drain();
         self::assertCount(1, $notices);
-        self::assertStringStartsWith('Instruction file src/CLAUDE.md was left out', $notices[0]);
+        self::assertStringStartsWith(HostFs::slashed('Instruction file src/CLAUDE.md was left out'), HostFs::slashed($notices[0]));
         self::assertStringContainsString('over the 61,440-byte instruction-document ceiling', $notices[0]);
     }
 

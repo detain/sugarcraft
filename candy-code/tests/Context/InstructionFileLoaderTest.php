@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Context;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for InstructionFileLoader, covering root loading, forced patterns,
@@ -312,11 +313,14 @@ final class InstructionFileLoaderTest extends TestCase
         $this->assertCount(1, $contents);
         $this->assertStringContainsString('PART BODY', $contents[0]);
         // The part inlined by the forced document is emitted, not re-shipped.
-        $this->assertContains($this->repoRoot . '/notes/part.md', $loader->emittedPaths());
+        $this->assertContains(HostFs::slashed($this->repoRoot . '/notes/part.md'), HostFs::slashed($loader->emittedPaths()));
     }
 
     public function testAForcedMatchCannotImportOutOfTheCheckout(): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('the @-import grammar has no drive-letter form, so a Windows absolute path is never an import (findings: windows-candy-code-suite)');
+        }
         $this->touch($this->tempDir . '/outside-secret.md', 'OUTSIDE BODY');
         mkdir($this->repoRoot . '/notes', 0777, true);
         $this->touch($this->repoRoot . '/notes/forced.md', 'HEAD @' . $this->tempDir . '/outside-secret.md TAIL');
@@ -549,7 +553,7 @@ final class InstructionFileLoaderTest extends TestCase
         $result = (string) $loader->loadForPath($this->repoRoot . '/a/b/deep.php');
 
         $this->assertStringContainsString('OUTER READS YOU', $result);
-        $this->assertStringContainsString('a/b/CLAUDE.md', $result, 'the pointer line names the deferred file');
+        $this->assertStringContainsString(HostFs::slashed('a/b/CLAUDE.md'), HostFs::slashed($result), 'the pointer line names the deferred file');
     }
 
     private function writeInnerPadding(string $path, int $totalBytes): void

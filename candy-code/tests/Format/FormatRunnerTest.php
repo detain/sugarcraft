@@ -147,7 +147,7 @@ final class FormatRunnerTest extends TestCase
         $this->assertNull($report->restored);
         $this->assertTrue($report->passed());
         $this->assertSame("one\ntwo\n", file_get_contents($this->root . '/src/a.php'));
-        $this->assertSame('src/a.php', $report->file);
+        $this->assertSame(HostFs::slashed('src/a.php'), HostFs::slashed($report->file));
         $this->assertSame($this->root . '/src/a.php', $report->absolute);
     }
 
@@ -275,7 +275,7 @@ final class FormatRunnerTest extends TestCase
         $report = FormatRunner::new()->withCommands(['php' => 'printf X >>'])
             ->format('src/a.php', $this->root);
         $this->assertNotNull($report);
-        $this->assertSame('printf X >> ' . escapeshellarg('src/a.php'), $report->command);
+        $this->assertSame(HostFs::slashed('printf X >> ' . escapeshellarg('src/a.php')), HostFs::slashed($report->command));
 
         $this->put('src/b.php', "one\n");
         $report = FormatRunner::new()->withCommands(['php' => 'printf X >> {file}'])
@@ -298,7 +298,7 @@ final class FormatRunnerTest extends TestCase
         $report = $formatter->format('src/a.php', $this->root);
 
         $this->assertNotNull($report);
-        $this->assertSame('printf X >> ' . escapeshellarg('src/a.php'), $report->command);
+        $this->assertSame(HostFs::slashed('printf X >> ' . escapeshellarg('src/a.php')), HostFs::slashed($report->command));
         $this->assertTrue($report->changed);
     }
 

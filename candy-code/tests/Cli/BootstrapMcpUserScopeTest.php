@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
@@ -111,6 +112,7 @@ final class BootstrapMcpUserScopeTest extends TestCase
 
     public function testAHomeTheUserDoesNotOwnSilencesTheTier(): void
     {
+        HostFs::requireModeBits();
         $root = $this->makeRoot();
         $this->writeUserServers(['solo' => ['type' => 'git']]);
         // The ownership gate IS the ceremony: a world-writable home is not

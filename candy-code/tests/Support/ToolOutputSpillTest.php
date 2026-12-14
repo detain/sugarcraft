@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\PrivateRetainedDir;
 use SugarCraft\Code\Support\ToolOutputSpill;
@@ -103,6 +104,7 @@ final class ToolOutputSpillTest extends TestCase
 
     public function testALooseStoreIsRefusedForWritingAndForReading(): void
     {
+        HostFs::requireModeBits();
         $path = ToolOutputSpill::store('kept');
         self::assertIsString($path);
         self::assertSame(realpath($path), ToolOutputSpill::readablePath($path));

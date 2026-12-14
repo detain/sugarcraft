@@ -15,6 +15,7 @@ use SugarCraft\Code\Bundles\Bundle;
 use SugarCraft\Code\Channels\BundleChannelLoader;
 use SugarCraft\Code\Channels\ChannelContext;
 use SugarCraft\Code\Support\OpenSslConfig;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Plugins\Channel\ChannelInterface;
 use SugarCraft\Code\Channels\ChannelRegistry;
 use SugarCraft\Code\Channels\ChannelsStore;
@@ -79,7 +80,7 @@ final class MsTeamsBundleWeldTest extends TestCase
             $points['channel'][0]['class'],
             'the entrypoint class matches the shipped class byte-for-byte',
         );
-        self::assertStringEndsWith('src/MsTeamsChannel.php', $points['channel'][0]['path']);
+        self::assertStringEndsWith(HostFs::slashed('src/MsTeamsChannel.php'), HostFs::slashed($points['channel'][0]['path']));
         self::assertSame('0.1.0', $bundle->version);
     }
 

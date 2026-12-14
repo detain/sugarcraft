@@ -145,6 +145,7 @@ final class ProposedSkillsTest extends TestCase
 
     public function testWithNoOwnedHomeThereIsNoStore(): void
     {
+        HostFs::requireModeBits();
         chmod($this->home, 0777);
         try {
             $store = ProposedSkills::new();

@@ -13,6 +13,7 @@ use SugarCraft\Code\Context\EnvironmentBlock;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Context\RulePathNudge;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\BuiltIn\Ls;
@@ -259,7 +260,7 @@ final class ProjectReferencesTest extends TestCase
 
         $roots = LaunchContext::referenceReadRoots($this->session);
 
-        self::assertSame([$this->reference, $this->plain], $roots, 'survivors only, deduped, in order');
+        self::assertSame(HostFs::slashed([$this->reference, $this->plain]), HostFs::slashed($roots), 'survivors only, deduped, in order');
 
         $rows = implode("\n", LaunchNotices::rows());
         self::assertStringContainsString('not a directory', $rows, 'the missing entry announced');
@@ -272,7 +273,7 @@ final class ProjectReferencesTest extends TestCase
     {
         Bootstrap::writeUserConfig(['references' => ['../ref-plain']]);
 
-        self::assertSame([$this->plain], LaunchContext::referenceReadRoots($this->session));
+        self::assertSame(HostFs::slashed([$this->plain]), HostFs::slashed(LaunchContext::referenceReadRoots($this->session)));
     }
 
     public function testTheKeyIsUserTierOnlyBySchemaAndLayer(): void
@@ -355,7 +356,7 @@ final class ProjectReferencesTest extends TestCase
             ['path' => 'inner', 'name' => 'inside-me'],
             ['path' => $this->reference, 'name' => 'Lib X'],
         ]]);
-        self::assertSame([$this->reference], LaunchContext::referenceReadRoots($this->session), 'the feed keeps its root unchanged and the launch proceeds');
+        self::assertSame(HostFs::slashed([$this->reference]), HostFs::slashed(LaunchContext::referenceReadRoots($this->session)), 'the feed keeps its root unchanged and the launch proceeds');
         self::assertStringContainsString('sits inside the session workspace', implode("\n", LaunchNotices::rows()), 'the refusal is loud there, silent here — and both agree on the set');
     }
 

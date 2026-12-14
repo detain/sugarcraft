@@ -188,7 +188,8 @@ final class SuspendedDelegationsTest extends TestCase
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 null,
-                ['TMPDIR' => $root, 'PATH' => (string) getenv('PATH')],
+                // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+                ['TMPDIR' => $root, 'TMP' => $root, 'PATH' => (string) getenv('PATH')],
             );
             $this->assertIsResource($process);
             $stdout = (string) stream_get_contents($pipes[1]);

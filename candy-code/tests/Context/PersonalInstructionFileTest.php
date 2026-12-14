@@ -275,6 +275,7 @@ final class PersonalInstructionFileTest extends TestCase
 
     public function testAHomeThisProcessDoesNotOwnReadsNothing(): void
     {
+        HostFs::requireModeBits();
         file_put_contents($this->personalPath(), 'PERSONALCANARY');
         chmod($this->tempDir . '/home', 0o777);
         clearstatcache();

@@ -106,7 +106,7 @@ final class InstructionAliasTest extends TestCase
 
         $loader = new InstructionFileLoader($this->repoRoot);
 
-        self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.local.md', 'LOCALCANARY'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
+        self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.local.md', 'LOCALCANARY')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
         self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/AGENTS.md', 'AGENTSCANARY'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
     }
 
@@ -142,7 +142,7 @@ final class InstructionAliasTest extends TestCase
 
         $loader = new InstructionFileLoader($this->repoRoot);
 
-        self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/GEMINI.md', 'NESTEDGEMINI'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
+        self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/GEMINI.md', 'NESTEDGEMINI')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
         self::assertNull($loader->loadForPath($this->repoRoot . '/pkg/src/a.php'), 'injected at most once');
     }
 
@@ -154,7 +154,7 @@ final class InstructionAliasTest extends TestCase
 
         $loader = new InstructionFileLoader($this->repoRoot);
 
-        self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.md', 'NESTEDCLAUDE'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
+        self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.md', 'NESTEDCLAUDE')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
         self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/.cursorrules', 'NESTEDCURSOR'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
     }
 
@@ -168,7 +168,7 @@ final class InstructionAliasTest extends TestCase
 
         $loader = new InstructionFileLoader($this->repoRoot);
 
-        self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/.github/copilot-instructions.md', 'NESTEDCOPILOT'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
+        self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/.github/copilot-instructions.md', 'NESTEDCOPILOT')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
         self::assertNull($loader->loadForPath($this->repoRoot . '/pkg/src/a.php'), 'injected at most once');
     }
 
@@ -207,7 +207,7 @@ final class InstructionAliasTest extends TestCase
         $loader = new InstructionFileLoader($this->repoRoot, excludedGlobs: [$pattern]);
 
         self::assertNull($loader->loadForPath($this->repoRoot . '/vendor/dep/x.php'));
-        self::assertArrayHasKey($this->repoRoot . '/vendor/dep/CLAUDE.md', $loader->refusedPaths());
+        self::assertArrayHasKey(HostFs::slashed($this->repoRoot . '/vendor/dep/CLAUDE.md'), HostFs::slashed($loader->refusedPaths()));
         self::assertSame(
             'excluded by instructionsExclude',
             $loader->refusedPaths()[$this->repoRoot . '/vendor/dep/CLAUDE.md'],
@@ -257,8 +257,8 @@ final class InstructionAliasTest extends TestCase
         $loader = new InstructionFileLoader($this->repoRoot, excludedGlobs: ['unclosed[b/CLAUDE.md']);
 
         self::assertSame(
-            self::framedOnTouch($this->repoRoot . '/unclosedb/CLAUDE.md', 'BRKCANDRY_CANARY'),
-            $loader->loadForPath($this->repoRoot . '/unclosedb/x.php'),
+            HostFs::slashed(self::framedOnTouch($this->repoRoot . '/unclosedb/CLAUDE.md', 'BRKCANDRY_CANARY')),
+            HostFs::slashed($loader->loadForPath($this->repoRoot . '/unclosedb/x.php')),
         );
     }
 

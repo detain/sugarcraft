@@ -182,7 +182,7 @@ final class GitignoreAwarenessTest extends TestCase
             'description' => 'search the build output deliberately',
         ]);
 
-        $this->assertContains($this->root . '/build/deep/Gen.php', self::linesOf($result->content()));
+        $this->assertContains(HostFs::slashed($this->root . '/build/deep/Gen.php'), HostFs::slashed(self::linesOf($result->content())));
     }
 
     // =========================================================================

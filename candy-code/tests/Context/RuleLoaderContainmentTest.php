@@ -347,6 +347,7 @@ final class RuleLoaderContainmentTest extends TestCase
 
     public function testAWorldWritableHomeYieldsNoUserRulesAndRecordsARefusal(): void
     {
+        HostFs::requireModeBits();
         // HomeDirectory::owned() rejects a world-writable home; there is no anchor,
         // so the tier is refused under the literal ~/ spelling and RECORDED. This
         // is the guarantee that the loader never falls back to a stand-in path.
@@ -417,6 +418,7 @@ final class RuleLoaderContainmentTest extends TestCase
 
     public function testAWorldWritableHomeRefusesBothForeignTreesUnderTheirLiteralSpellings(): void
     {
+        HostFs::requireModeBits();
         $home = $this->sandbox . '/loose-home-foreign';
         mkdir($home . '/.claude/rules', 0o700, true);
         mkdir($home . '/.cursor/rules', 0o700, true);
