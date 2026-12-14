@@ -21,6 +21,8 @@ Companion report: `prompt_kit/findings/windows-audit-2026-12-13.md`, the product
 | `70f9938dc8` | tests | Quote pins follow the product (`PosixShellQuote` for runner file operands); RFC 8089 decoding in the fake LSP server; read-only git objects chmodded before unlink in two cleanups; `HostProc::devNull()` in TuiErrorLog |
 | `44e0019968` | product | **Session locks:** Windows flock is mandatory, so no other handle could read the holder pid under a held lock; `liveLockHolder()` answered "nobody" and `session delete`/rename/pin/archive acted on a session another window had open. The pid is now mirrored to `<id>.lock.pid` on Windows. Settings validators and ACP `session/new` accept drive-absolute paths (every trust root was refused, including the spelling `grantProjectTrust()` writes); the LSP probe finds npm's `.cmd` shim and `.exe` binaries; fish completion quotes with `PosixShellQuote` |
 | `3bfd9b7087` | tests | `HostProc::npmShim()`; mode-bit gates; `exec` string launches through `HostProc::phpCommand()`; realpath'd ACP root; shared-loop drain where Windows settles synchronously |
+| `03897110a5` | product | **ReadLedger never reported a deleted file on Windows:** its key is the realpath, and once the file is gone the fallback was the raw path, which differs in spelling (`\` vs `/`, or a symlinked parent on any OS), so `staleness()` answered null and the stale-edit refusal saw nothing; the parent's realpath is used now. TestRunner's shell line went to cmd.exe as a string, now `ShellInvocation::argv()`; root-relative `a/` `b/` diff headers under a mixed-separator root; `HomeDirectory::owned()` refuses a drive root |
+| `79e3354e2f` | tests | `HostFs::slashed()` on the remaining path pins; Git Bash quoting in the shadow-repo helper and gitconfig fixture; a drive-rooted grep notation; a non-`/proc` impossible directory; the hook-overflow cap grows by a long Windows temp path; reasoned gates below |
 
 Before these: `b11b5aca25` ("Windows: make the sugar-core and candy-code suites pass on native Windows") and the commits before it.
 
@@ -183,6 +185,10 @@ Most pcntl/posix guards predate this work: they protect builds without those ext
 | `Tools/BuiltIn/LsTest.php` (case collision) | NTFS is case-insensitive, so two names that differ only in case are one file |
 | `Cli/BinInteractiveTtyGuardTest.php` (keyboard under a piped stdin) | the premise is a POSIX controlling terminal (`/dev/tty`) behind a piped stdin, driven through util-linux `script(1)`; a Windows console has neither |
 | `Cli/DoctorConfigModeTest.php`, `Cli/BootstrapEnsureDirReportTest.php`, `LSP/LspInstallerTest.php` (3) | `HostFs::requireModeBits()`: the premise is a stored mode (a 0500 parent, a 0640 file, an execute bit) |
+| `Context/RuleLoaderTest.php` (case-variant dedupe) | NTFS folds case, so `FOO.md` overwrites `foo.md` and there is nothing to collapse |
+| `Tui/DirectoryPickerTest.php` (the tab-name leg only) | NTFS refuses 0x01-0x1F in a name; the C1/PUA leg of the same test still runs |
+| `Context/EnvironmentBlockGitTimeoutTest.php` (3) | the stall is a `git` shim planted first on PATH; CreateProcess resolves a bare `git` to `git.exe` only, so a script cannot stand in (follow-up 20) |
+| `Tools/BuiltIn/BashWindowsSpecTest.php` (2) | the fake `bash.exe` is a `#!` script, which only a POSIX kernel starts; the real Bash tests spawn the real Git Bash through the same argv |
 
 ## Product follow-ups
 
@@ -225,6 +231,8 @@ Most pcntl/posix guards predate this work: they protect builds without those ext
 
 18. **Empty, closed stdin costs `-p` two seconds on Windows.** `stream_select()` reports every Windows pipe ready, and `fstat()` gives 0 bytes both at EOF and on an empty open pipe, so the first-byte grace cannot tell a closed-empty stdin from a silent writer: it waits the full 2 s and prints the "stdin stayed silent" notice. Piped data is never lost (any byte ends the wait). A non-blocking EOF test needs `PeekNamedPipe` (it fails with `ERROR_BROKEN_PIPE`) through sugar-core's Kernel32 FFI binding. NonInteractiveUsageLedgerTest's one-stderr-line pin fails on it.
 19. **A crashed holder leaves `<id>.lock.pid` on Windows.** It is read only while the lock is held, so a stale one is overwritten by the next holder and misleads nothing; `gc` does not count it (it walks `*.lock`).
+20. **The git-timeout tests need a PE stand-in on Windows.** A tiny `git.exe` fixture (or a test seam for EnvironmentBlock's git binary) would let the hung-git cutoff run there; the product's tree kill is exercised elsewhere (WindowsTaskKillTest), so this is coverage, not a known bug.
+21. **An earlier HookContextFiles run left `F:\proc\self\sc-hook-ctx-impossible`** (empty directories): `/proc/self/...` with a recursive mkdir is creatable on Windows. The test no longer does that; the stray directories still need a manual `rmdir` (a safety check refused the removal from this session).
 
 ## Method notes for the next pass
 
