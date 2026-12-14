@@ -47,7 +47,7 @@ through `scripts/paratest.sh`, so that is the run to reproduce a CI test
 result with (from the repository root, since the paths are root-relative):
 
 ```sh
-scripts/paratest.sh --out /tmp/pt-$$                     # K = min(suggested, nproc / 2)
+scripts/paratest.sh --out /tmp/pt-$$                     # K = min(suggested, CAP); CAP = nproc when nproc / 2 < 12, else nproc / 2
 scripts/paratest.sh -p 4 --durations scripts/parallel-tests-durations.tsv \
   --against-json candy-code/tests/Config/Support/suite-figure.json --out /tmp/pt-$$   # the CI shape
 ```
