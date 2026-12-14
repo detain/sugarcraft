@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Tools\IgnoreRules;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -76,7 +77,7 @@ final class IgnoreRulesTest extends TestCase
         $flags = IgnoreRules::new($this->root)->grepExcludeFlags();
 
         foreach (IgnoreRules::DEFAULT_EXCLUDED_DIRS as $dir) {
-            $this->assertStringContainsString('--exclude-dir=' . escapeshellarg($dir), $flags);
+            $this->assertStringContainsString('--exclude-dir=' . PosixShellQuote::quote($dir), $flags);
         }
     }
 

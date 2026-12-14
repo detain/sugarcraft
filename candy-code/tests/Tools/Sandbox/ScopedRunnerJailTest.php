@@ -16,6 +16,7 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Lint\LintRunner;
 use SugarCraft\Code\Lint\TestRunner;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Sandbox\Bubblewrap;
 use SugarCraft\Code\Tools\Sandbox\SandboxFactory;
@@ -65,7 +66,7 @@ final class ScopedRunnerJailTest extends TestCase
         // Out of scope: the executed line is EXACTLY what C-TOOL-4.d
         // shipped before any jail existed — the wrap is an opt-in leg.
         self::assertNotNull($plain);
-        self::assertSame('/bin/true ' . escapeshellarg('sample.php'), $plain->command);
+        self::assertSame('/bin/true ' . PosixShellQuote::quote('sample.php'), $plain->command);
 
         $scoped = LintRunner::new()->withCommands(['php' => '/bin/true'])
             ->withSandbox(Bubblewrap::new('/bin/echo'))
@@ -75,12 +76,12 @@ final class ScopedRunnerJailTest extends TestCase
         // line, so the prefix is what a mutation must not be able to drop.
         self::assertStringStartsWith(escapeshellarg('/bin/echo'), $scoped->command);
         self::assertStringContainsString(escapeshellarg('--chdir'), $scoped->command);
-        self::assertStringEndsWith(' /bin/true ' . escapeshellarg('sample.php'), $scoped->command);
+        self::assertStringEndsWith(' /bin/true ' . PosixShellQuote::quote('sample.php'), $scoped->command);
         self::assertSame(0, $scoped->exitCode, '/bin/echo accepts the jail flags and exits 0');
 
         $formatPlain = FormatRunner::new()->withCommands(['php' => '/bin/true'])->format($file, $root);
         self::assertNotNull($formatPlain);
-        self::assertSame('/bin/true ' . escapeshellarg('sample.php'), $formatPlain->command);
+        self::assertSame('/bin/true ' . PosixShellQuote::quote('sample.php'), $formatPlain->command);
         $formatScoped = FormatRunner::new()->withCommands(['php' => '/bin/true'])
             ->withSandbox(Bubblewrap::new('/bin/echo'))
             ->format($file, $root);
@@ -237,7 +238,7 @@ final class ScopedRunnerJailTest extends TestCase
         $runner = LintRunner::new()->withCommands(['php' => '/bin/true'])->withSandbox(null);
         $report = $runner->lint($file, $root);
         self::assertNotNull($report);
-        self::assertSame('/bin/true ' . escapeshellarg('sample.php'), $report->command);
+        self::assertSame('/bin/true ' . PosixShellQuote::quote('sample.php'), $report->command);
 
         // HookManager captures the pair per script row and ONLY script rows.
         $manager = new HookManager(new HookRegistry());

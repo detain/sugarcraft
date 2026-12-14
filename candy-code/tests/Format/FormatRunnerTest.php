@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Format;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Format\FormatReport;
 use SugarCraft\Code\Format\FormatRunner;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
@@ -148,7 +149,7 @@ final class FormatRunnerTest extends TestCase
         $this->assertTrue($report->passed());
         $this->assertSame("one\ntwo\n", file_get_contents($this->root . '/src/a.php'));
         $this->assertSame(HostFs::slashed('src/a.php'), HostFs::slashed($report->file));
-        $this->assertSame($this->root . '/src/a.php', $report->absolute);
+        $this->assertSame(HostFs::slashed($this->root . '/src/a.php'), HostFs::slashed($report->absolute));
     }
 
     public function testAFormatterThatLeavesTheBytesAloneIsSilent(): void
@@ -275,13 +276,13 @@ final class FormatRunnerTest extends TestCase
         $report = FormatRunner::new()->withCommands(['php' => 'printf X >>'])
             ->format('src/a.php', $this->root);
         $this->assertNotNull($report);
-        $this->assertSame(HostFs::slashed('printf X >> ' . escapeshellarg('src/a.php')), HostFs::slashed($report->command));
+        $this->assertSame(HostFs::slashed('printf X >> ' . PosixShellQuote::quote('src/a.php')), HostFs::slashed($report->command));
 
         $this->put('src/b.php', "one\n");
         $report = FormatRunner::new()->withCommands(['php' => 'printf X >> {file}'])
             ->format('src/b.php', $this->root);
         $this->assertNotNull($report);
-        $this->assertSame('printf X >> ' . escapeshellarg('src/b.php'), $report->command);
+        $this->assertSame('printf X >> ' . PosixShellQuote::quote('src/b.php'), $report->command);
     }
 
     /**
@@ -298,14 +299,17 @@ final class FormatRunnerTest extends TestCase
         $report = $formatter->format('src/a.php', $this->root);
 
         $this->assertNotNull($report);
-        $this->assertSame(HostFs::slashed('printf X >> ' . escapeshellarg('src/a.php')), HostFs::slashed($report->command));
+        $this->assertSame(HostFs::slashed('printf X >> ' . PosixShellQuote::quote('src/a.php')), HostFs::slashed($report->command));
         $this->assertTrue($report->changed);
     }
 
     public function testAFileNamedLikeACommandSubstitutionStillDoesNotRunIt(): void
     {
         $marker = $this->root . '/pwned';
-        $name = "evil\$(touch " . $marker . ').php';
+        // Relative: the formatter runs in the root, and a name that embedded
+        // the absolute marker would carry `:` and `\` on Windows, which NTFS
+        // refuses in a file name.
+        $name = 'evil$(touch pwned).php';
         $this->put($name, "one\n");
         $formatter = FormatRunner::new()->withCommands(['php' => 'printf X >> "{file}"']);
 
@@ -442,7 +446,7 @@ final class FormatRunnerTest extends TestCase
             $this->assertNotNull($report, 'the planted project-local prettier is present — the default probe must find it');
             $this->assertTrue($report->changed);
             $this->assertNull($report->restored);
-            $this->assertSame('node_modules/.bin/prettier --write ' . escapeshellarg('src/a.js'), $report->command);
+            $this->assertSame('node_modules/.bin/prettier --write ' . PosixShellQuote::quote('src/a.js'), $report->command);
             $this->assertSame("one\ntwo\n", file_get_contents($this->root . '/src/a.js'));
 
             // The untrusted fold answers before any probe: same tree, no run.

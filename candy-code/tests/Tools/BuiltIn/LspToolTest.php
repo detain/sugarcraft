@@ -897,7 +897,10 @@ final class LspToolTest extends TestCase
 
         $uri = $connection->asked[0][1];
 
-        $this->assertSame(HostFs::slashed($absolute), HostFs::slashed(rawurldecode(substr($uri, 7))), 'the decoder must get the path back');
+        // RFC 8089 decoding: a drive path arrives as file:///C:/x, so the slash
+        // before the drive letter is not part of it.
+        $decoded = (string) preg_replace('#^/(?=[A-Za-z]:/)#', '', rawurldecode(substr($uri, 7)));
+        $this->assertSame(HostFs::slashed($absolute), HostFs::slashed($decoded), 'the decoder must get the path back');
         $this->assertStringContainsString('Web%2BFetch.php', $uri, 'the + must be escaped, not passed raw');
         $this->assertStringNotContainsString('%2F', $uri, 'separators must stay separators');
     }

@@ -29,7 +29,10 @@ $send = static function (array $message): void {
 };
 
 $pathOf = static function (string $uri): string {
-    return rawurldecode(substr($uri, strlen('file://')));
+    $path = rawurldecode(substr($uri, strlen('file://')));
+
+    // RFC 8089: a Windows drive path rides as file:///C:/x.
+    return preg_match('#^/[A-Za-z]:/#', $path) === 1 ? substr($path, 1) : $path;
 };
 
 while (true) {

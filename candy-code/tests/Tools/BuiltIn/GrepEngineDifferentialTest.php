@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\IgnoreRules;
@@ -257,10 +258,10 @@ final class GrepEngineDifferentialTest extends TestCase
 
         $this->assertIsString($cmd);
         $this->assertStringStartsWith('grep -rnH', $cmd);
-        $this->assertStringContainsString(' --exclude-dir=' . escapeshellarg('vendor'), $cmd);
+        $this->assertStringContainsString(' --exclude-dir=' . PosixShellQuote::quote('vendor'), $cmd);
         $this->assertStringContainsString(' --exclude=.env ', $cmd);
         $this->assertStringContainsString(' -e ', $cmd);
-        $this->assertStringEndsWith(' -- ' . escapeshellarg($this->root . '/a.php'), $cmd);
+        $this->assertStringEndsWith(' -- ' . PosixShellQuote::quote($this->root . '/a.php'), $cmd);
     }
 
     public function testTheRgCommandCarriesTheParityFlagsAndTheGlobSet(): void
@@ -274,10 +275,10 @@ final class GrepEngineDifferentialTest extends TestCase
         );
         // --with-filename is load-bearing: without it a bare FILE operand
         // answers `1:needle alpha` and the path vanishes from the contract.
-        $this->assertStringContainsString(' --glob=' . escapeshellarg('!vendor'), $cmd);
-        $this->assertStringContainsString(' --glob=' . escapeshellarg('!' . '.env'), $cmd);
+        $this->assertStringContainsString(' --glob=' . PosixShellQuote::quote('!vendor'), $cmd);
+        $this->assertStringContainsString(' --glob=' . PosixShellQuote::quote('!' . '.env'), $cmd);
         $this->assertStringContainsString(' -e ', $cmd);
-        $this->assertStringEndsWith(' -- ' . escapeshellarg($this->root . '/a.php'), $cmd);
+        $this->assertStringEndsWith(' -- ' . PosixShellQuote::quote($this->root . '/a.php'), $cmd);
         // The -R hole with rg's spelling: never followed during the walk.
         $this->assertStringNotContainsString('--follow', $cmd);
         $this->assertStringNotContainsString(' -L ', $cmd);

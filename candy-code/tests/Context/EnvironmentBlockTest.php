@@ -53,7 +53,14 @@ final class EnvironmentBlockTest extends TestCase
         $files = array_diff(scandir($dir), ['.', '..']);
         foreach ($files as $file) {
             $path = $dir . '/' . $file;
-            is_dir($path) ? $this->removeDir($path) : unlink($path);
+            if (is_dir($path)) {
+                $this->removeDir($path);
+                continue;
+            }
+            if (!is_link($path)) {
+                chmod($path, 0o666); // git's read-only objects refuse unlink on Windows
+            }
+            unlink($path);
         }
         rmdir($dir);
     }
@@ -1778,6 +1785,7 @@ final class EnvironmentBlockTest extends TestCase
      */
     public function testASingleComponentRefPackedWithOpeningTagsIsEscapedThenCappedVisibly(): void
     {
+        self::skipWhereNtfsCannotHold('a `<` or `>` in a loose ref file');
         $this->initGitRepo();
         file_put_contents($this->tempDir . '/a.txt', "one\n");
         $this->gitCommitAll('seed');

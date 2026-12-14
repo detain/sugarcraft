@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Diagnostics\TuiErrorLog;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit C2a: the TUI's `error_log` redirect, driven against a scratch home.
@@ -237,7 +238,7 @@ final class TuiErrorLogTest extends TestCase
         mkdir($this->tempDir(), 0o700, true);
         HostFs::symlinkOrSkip($elsewhere, \dirname($this->fallbackFile()));
 
-        self::assertSame('/dev/null', TuiErrorLog::install(null, $this->tempDir()));
+        self::assertSame(HostProc::devNull(), TuiErrorLog::install(null, $this->tempDir()));
         self::assertFileDoesNotExist($elsewhere . '/' . TuiErrorLog::FALLBACK_FILE);
     }
 
@@ -253,8 +254,8 @@ final class TuiErrorLogTest extends TestCase
 
         $path = TuiErrorLog::install($notADirectory, $notADirectory);
 
-        self::assertSame('/dev/null', $path);
-        self::assertSame('/dev/null', ini_get('error_log'));
+        self::assertSame(HostProc::devNull(), $path);
+        self::assertSame(HostProc::devNull(), ini_get('error_log'));
         self::assertTrue(TuiErrorLog::isNullDevice($path));
         self::assertFalse(TuiErrorLog::destinationIsStderr(ini_get('error_log')));
         self::assertFalse(TuiErrorLog::isNullDevice($this->fallbackFile()));
@@ -283,7 +284,7 @@ final class TuiErrorLogTest extends TestCase
             \PHP_BINARY, '-d', 'error_log=', '-d', 'log_errors=1', '-d', 'display_errors=0',
             $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $notADirectory,
         ];
-        $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open($command, [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
         $stdout = (string) stream_get_contents($pipes[1]);
         $stderr = (string) stream_get_contents($pipes[2]);
@@ -291,7 +292,7 @@ final class TuiErrorLogTest extends TestCase
         fclose($pipes[2]);
         self::assertSame(0, proc_close($process), $stderr);
 
-        self::assertSame('/dev/null', $stdout);
+        self::assertSame(HostProc::devNull(), $stdout);
         self::assertSame('', $stderr, 'a direct error_log() still reached fd 2');
     }
 
@@ -317,7 +318,7 @@ final class TuiErrorLogTest extends TestCase
             'a sibling of the home is not abbreviated' => ['/home/alicebob/x.log', '/home/alicebob/x.log'],
             'the temp fallback' => ['/tmp/candy-code-1000/candy-code.log', '/tmp/candy-code-1000/candy-code.log'],
             'syslog' => ['syslog', 'the system log'],
-            'the null device keeps nothing' => ['/dev/null', null],
+            'the null device keeps nothing' => [HostProc::devNull(), null],
             'an over-long path is named generically' => [
                 '/var/log/' . str_repeat('d', TuiErrorLog::MAX_DESCRIBED_BYTES),
                 'the error_log file',
