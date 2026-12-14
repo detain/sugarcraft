@@ -47,7 +47,7 @@ use SugarCraft\Code\Tui\SplitDirection;
  * ## What the assertion count here is and is not
  *
  * Stated because a big number invites the wrong inference. Roughly 90% of this
- * file's assertions come from two loops: the 221-width sweep in
+ * file's assertions come from two loops: the width sweep (four slices) in
  * {@see testTheShellBandNeverDropsBelowItsFloorWhereverTheSplitActivates()} and
  * the per-line width scan in
  * {@see testNoFrameLineExceedsTheTerminalWidthAtAnyWidth()}. PHPUnit 10 also
@@ -449,7 +449,16 @@ final class AgentSplitCompositorTest extends TestCase
         self::assertStringContainsString('found 3 issues', $this->frame($app, 80, 40));
     }
 
-    public function testTheShellBandNeverDropsBelowItsFloorWhereverTheSplitActivates(): void
+    /**
+     * The 281-width sweep, cut into four slices. One frame renders in
+     * 0.25-0.6s, so the whole sweep is ~100s on a Windows PHP and sits above the
+     * 60s hang-catcher in phpunit.xml under coverage; the slices keep each test
+     * near a quarter of that. The activation counts are the widths in each slice
+     * that are at least 80, and they sum to the 221 the sweep always covered.
+     *
+     * @dataProvider bandFloorSlices
+     */
+    public function testTheShellBandNeverDropsBelowItsFloorWhereverTheSplitActivates(int $from, int $to, int $expectedActivated): void
     {
         // Pins SPLIT_MIN_TOTAL_COLS against the band floor across the whole
         // range rather than at the two widths that happen to be interesting:
@@ -458,7 +467,7 @@ final class AgentSplitCompositorTest extends TestCase
         $app = $this->appWithLiveAgent('reviewer', "scanning src\nfound 3 issues");
 
         $activated = 0;
-        for ($cols = 20; $cols <= 300; $cols += 1) {
+        for ($cols = $from; $cols <= $to; $cols += 1) {
             $tile = $this->tileTopBorder($this->frame($app, $cols, 30));
             if ($tile === null) {
                 self::assertLessThan(80, $cols, "Split declined at cols={$cols}, which is over the floor.");
@@ -474,7 +483,16 @@ final class AgentSplitCompositorTest extends TestCase
             self::assertSame($cols, Width::string($tile['line']), "Tile row mis-sized at cols={$cols}.");
         }
 
-        self::assertSame(221, $activated, 'The split must activate at every width from 80 to 300.');
+        self::assertSame($expectedActivated, $activated, "The split must activate at every width from 80 to {$to} in [{$from}, {$to}].");
+    }
+
+    /** @return iterable<string, array{0: int, 1: int, 2: int}> */
+    public static function bandFloorSlices(): iterable
+    {
+        yield '20 to 89' => [20, 89, 10];
+        yield '90 to 159' => [90, 159, 70];
+        yield '160 to 229' => [160, 229, 70];
+        yield '230 to 300' => [230, 300, 71];
     }
 
     public function testAgentColumnIsCappedOnAVeryWideTerminal(): void
