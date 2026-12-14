@@ -112,7 +112,7 @@ final class AtomicFileWriterTest extends TestCase
 
     public function testUnwritableParentRaisesRuntimeExceptionNamingTheTargetAndCleansTheTemp(): void
     {
-        if (posix_geteuid() === 0) {
+        if (\function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root ignores directory permission bits');
         }
 

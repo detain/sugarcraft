@@ -119,7 +119,7 @@ final class SuspendedDelegationsTest extends TestCase
     {
         $store = SuspendedDelegations::new();
         $id = $store->save('coder', [new UserMessage('x')], 0);
-        $own = sys_get_temp_dir() . '/candy-code-suspended-delegations-' . posix_geteuid();
+        $own = sys_get_temp_dir() . '/candy-code-suspended-delegations-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix');
 
         $this->assertFileExists($own . '/' . $id . '.run');
         $store->forget($id);
@@ -203,7 +203,7 @@ final class SuspendedDelegationsTest extends TestCase
             $this->assertIsArray($report, 'the child reported nothing: ' . $stdout);
             $this->assertSame($root, $report['tempRoot'], 'the child did not run under the sandbox, so this says nothing');
             $this->assertSame('coder', $report['agent'], 'the suspended run did not load back');
-            $this->assertFileExists($root . '/candy-code-suspended-delegations-' . posix_geteuid() . '/' . $report['id'] . '.run');
+            $this->assertFileExists($root . '/candy-code-suspended-delegations-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/' . $report['id'] . '.run');
             $this->assertSame(['.', '..'], scandir($squatter), 'the run was written into the squatter\'s directory');
         } finally {
             foreach (glob($root . '/*/*') ?: [] as $file) {

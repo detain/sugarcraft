@@ -358,7 +358,7 @@ final class TuiErrorLogTest extends TestCase
 
     private function fallbackFile(): string
     {
-        return $this->tempDir() . '/' . TuiErrorLog::FALLBACK_DIR_PREFIX . posix_geteuid() . '/' . TuiErrorLog::FALLBACK_FILE;
+        return $this->tempDir() . '/' . TuiErrorLog::FALLBACK_DIR_PREFIX . (\function_exists('posix_geteuid') ? (string) posix_geteuid() : get_current_user()) . '/' . TuiErrorLog::FALLBACK_FILE;
     }
 
     private function removeTree(string $path): void

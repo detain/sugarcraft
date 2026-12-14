@@ -21,6 +21,9 @@ final class AgentResumeIpcHonestyTest extends TestCase
 {
     public function testDeadPeerCountsEveryRefusedWrite(): void
     {
+        if (!\function_exists('pcntl_waitpid')) {
+            self::markTestSkipped('runInChild() only runs in a forked child; without pcntl AgentResume never forks');
+        }
         $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertIsArray($pair);
         [$parentEnd, $childEnd] = $pair;
@@ -46,6 +49,9 @@ final class AgentResumeIpcHonestyTest extends TestCase
 
     public function testParentReportsADegradedFeedAheadOfTheResult(): void
     {
+        if (!\function_exists('pcntl_waitpid')) {
+            self::markTestSkipped('collect() reaps a forked child; without pcntl AgentResume never forks, so it never runs');
+        }
         $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         [$parentEnd, $childEnd] = $pair;
         fwrite($childEnd, json_encode(['k' => 'result', 'content' => 'all good', 'error' => false, 'dropped' => 3]) . "\n");
@@ -72,6 +78,9 @@ final class AgentResumeIpcHonestyTest extends TestCase
 
     public function testAHealthyFeedStaysSilent(): void
     {
+        if (!\function_exists('pcntl_waitpid')) {
+            self::markTestSkipped('collect() reaps a forked child; without pcntl AgentResume never forks, so it never runs');
+        }
         $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         [$parentEnd, $childEnd] = $pair;
         fwrite($childEnd, json_encode(['k' => 'result', 'content' => 'all good', 'error' => false, 'dropped' => 0]) . "\n");

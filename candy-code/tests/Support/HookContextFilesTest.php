@@ -758,7 +758,7 @@ final class HookContextFilesTest extends TestCase
      */
     private static function ownDirectoryName(): string
     {
-        return HookContextFiles::DIR_NAME . '-' . posix_geteuid();
+        return HookContextFiles::DIR_NAME . '-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix');
     }
 
     /**
@@ -868,7 +868,7 @@ final class HookContextFilesTest extends TestCase
             $owner = @fileowner($candidate);
             $mode = @fileperms($candidate);
 
-            if ($owner !== false && $mode !== false && $owner !== posix_geteuid() && ($mode & 0o077) === 0) {
+            if ($owner !== false && $mode !== false && (!\function_exists('posix_geteuid') || $owner !== posix_geteuid()) && ($mode & 0o077) === 0) {
                 return $candidate;
             }
         }
