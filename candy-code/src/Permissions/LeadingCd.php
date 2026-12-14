@@ -115,7 +115,9 @@ final class LeadingCd
         }
 
         $cdpath = getenv('CDPATH');
+        // A drive-absolute `C:/x` is absolute to Git Bash too, so CDPATH is not searched for it.
         if (is_string($cdpath) && $cdpath !== '' && $path[0] !== '/'
+            && !(\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($path))
             && !str_starts_with($path, './') && !str_starts_with($path, '../') && $path !== '.' && $path !== '..') {
             return false;
         }

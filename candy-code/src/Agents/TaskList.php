@@ -1090,10 +1090,31 @@ final class TaskList
         }
 
         if (!\function_exists('posix_kill')) {
-            return $stat !== null;
+            // Windows has neither /proc nor posix: without asking the kernel,
+            // every claimant reads dead and a live agent's claim is released.
+            return $stat !== null || self::windowsProcessAlive($pid);
         }
 
         return \posix_kill($pid, 0) || \posix_get_last_error() === 1; // EPERM: alive, another uid
+    }
+
+    /**
+     * Whether Windows reports $pid as a running process (OpenProcess +
+     * GetExitCodeProcess via sugar-core's Kernel32). False off Windows,
+     * without FFI, or when the kernel gives no answer: the sweep then falls
+     * back to the release it made before, never to keeping a dead claim.
+     */
+    private static function windowsProcessAlive(int $pid): bool
+    {
+        if (\DIRECTORY_SEPARATOR !== '\\' || !\extension_loaded('ffi')) {
+            return false;
+        }
+
+        try {
+            return \SugarCraft\Core\Util\Tty\Kernel32::self()->processAlive($pid) === true;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**
