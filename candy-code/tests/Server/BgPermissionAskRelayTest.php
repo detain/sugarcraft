@@ -13,6 +13,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Sessions\StoppableDaemonFixtureTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 use function json_encode;
 
@@ -469,7 +470,7 @@ final class BgPermissionAskRelayTest extends TestCase
     /** @return array{pid: int, startTime: ?int} */
     private function deadOwner(): array
     {
-        $proc = \proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']], $pipes);
+        $proc = \proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']], $pipes);
         self::assertIsResource($proc);
         $pid = (int) \proc_get_status($proc)['pid'];
         \proc_close($proc);

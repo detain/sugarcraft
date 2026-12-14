@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 
 /**
@@ -312,7 +313,8 @@ final class WorkflowSubcommandTest extends TestCase
 
         [$code, $out, $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'run', 'talk']);
         self::assertSame(0, $code, 'stderr: ' . $err);
-        self::assertMatchesRegularExpression('/^  announce: gather settled$/m', $out);
+        // Text output ends lines with PHP_EOL, which is "\r\n" on Windows.
+        self::assertMatchesRegularExpression('/^  announce: gather settled$/m', \str_replace("\r\n", "\n", $out));
     }
 
     /**
@@ -710,10 +712,10 @@ PHP;
             self::writeWorkflowVerbConfig($home, $port);
             $process = \proc_open(
                 [\PHP_BINARY, '-S', '127.0.0.1:' . $port, $router],
-                [0 => ['file', '/dev/null', 'r'], 1 => ['file', $logPath, 'a'], 2 => ['file', $logPath, 'a']],
+                [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', $logPath, 'a'], 2 => ['file', $logPath, 'a']],
                 $pipes,
                 $home,
-                ['PATH' => \getenv('PATH') ?: '/usr/bin:/bin', 'HOME' => $home],
+                HostProc::baseEnv() + ['PATH' => \getenv('PATH') ?: '/usr/bin:/bin', 'HOME' => $home],
             );
             if (!\is_resource($process)) {
                 self::fail('could not launch the php -S workflow-verb stub');
@@ -786,12 +788,14 @@ PHP;
         $binary = \dirname(__DIR__, 2) . '/bin/candy-code';
         \assert(\is_file($binary), 'bin/candy-code must exist beside the tests');
 
+        // Windows reads TMP/TEMP, not TMPDIR: without them the child's temp
+        // directory is %SystemRoot%, which it cannot write.
         $env = [
             'PATH' => \getenv('PATH') ?: '/usr/bin:/bin',
             'HOME' => $home,
             'TMPDIR' => $home,
             'CANDY_CODE_MCP_DISABLE' => '1',
-        ];
+        ] + (HostProc::windows() ? ['TMP' => $home, 'TEMP' => $home] + HostProc::baseEnv() : []);
 
         $process = \proc_open(
             [\PHP_BINARY, ...ChildOpcache::iniArgs(), $binary, ...$argv],

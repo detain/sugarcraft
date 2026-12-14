@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
@@ -172,7 +173,7 @@ final class NonRegularFileRefusalTest extends TestCase
 
         $proc = proc_open(
             [\PHP_BINARY, '-r', $code, $payload],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
         self::assertIsResource($proc, 'could not spawn the child');

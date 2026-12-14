@@ -9,6 +9,7 @@ use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\PtyRelay;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * The PTY relay process itself, launched directly the way
@@ -313,7 +314,7 @@ final class PtyRelayTest extends TestCase
         );
         $launched = @\proc_open(
             ProcessContainment::spawnSpec([\PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code, '--', $dir, 'sh-NOTHEX0', '80', '24']),
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $dir . '/relay-stderr.log', 'a']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['file', $dir . '/relay-stderr.log', 'a']],
             $pipes,
             $dir,
             ProcessContainment::scrubbedEnv(),
@@ -379,7 +380,7 @@ final class PtyRelayTest extends TestCase
 
         $proc = @\proc_open(
             ProcessContainment::spawnSpec($argv),
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $paths['stderr'], 'a']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['file', $paths['stderr'], 'a']],
             $pipes,
             $dir,
             ProcessContainment::scrubbedEnv(),

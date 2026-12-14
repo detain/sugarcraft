@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\TokenFunctionRanges;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
@@ -1034,7 +1035,7 @@ final class BackgroundSupervisorReapTest extends TestCase
         $log = $this->tempDir . '/child.log';
 
         return [
-            ['file', '/dev/null', 'r'],
+            ['file', HostProc::devNull(), 'r'],
             ['file', $log, 'a'],
             ['file', $log, 'a'],
         ];
@@ -1197,7 +1198,7 @@ final class BackgroundSupervisorReapTest extends TestCase
     {
         $control = proc_open(
             [PHP_BINARY, '-r', 'exit(0);'],
-            [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']],
+            [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']],
             $controlPipes
         );
         $this->assertIsResource($control, 'could not spawn the control child');

@@ -21,6 +21,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Sessions\StoppableDaemonFixtureTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Roadmap O-4b: background (`/bg`) agents over the server.
@@ -382,7 +383,7 @@ final class BgReconnectAtBootTest extends TestCase
 
     private function deadPid(): int
     {
-        $proc = \proc_open([\PHP_BINARY, '-r', 'exit(0);'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['pipe', 'w']], $pipes);
+        $proc = \proc_open([\PHP_BINARY, '-r', 'exit(0);'], [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['pipe', 'w']], $pipes);
         self::assertIsResource($proc);
         $pid = (int) \proc_get_status($proc)['pid'];
         $stderr = (string) \stream_get_contents($pipes[2]);

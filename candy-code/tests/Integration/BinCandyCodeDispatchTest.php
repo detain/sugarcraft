@@ -2386,7 +2386,7 @@ final class BinCandyCodeDispatchTest extends TestCase
                 . $pid . '/stat 2>/dev/null)" = ' . \escapeshellarg($token) . ' ]';
         }
 
-        $devNull = static fn(string $mode): array => ['file', '/dev/null', $mode];
+        $devNull = static fn(string $mode): array => ['file', HostProc::devNull(), $mode];
         $watchdog = @\proc_open(
             $closes . '(sleep ' . self::WATCHDOG_GRACE_SECONDS . '; ' . $guard
                 . ' && kill -9 ' . $pid . ') >/dev/null 2>&1 &',

@@ -32,6 +32,7 @@ use SugarCraft\Code\Server\Server;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 use SugarCraft\ServeProtocol\Url\WebsocketUrl;
 
@@ -454,7 +455,7 @@ final class RemoteBackendTest extends TestCase
     {
         $bin = \dirname(__DIR__, 2) . '/bin/candy-code';
         $env = ['LC_ALL' => 'C.UTF-8', 'PATH' => (string) \getenv('PATH'), 'HOME' => $this->fixture->dir, ...$extraEnv];
-        $process = \proc_open([\PHP_BINARY, $bin, ...$argv], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+        $process = \proc_open([\PHP_BINARY, $bin, ...$argv], [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
         self::assertIsResource($process);
         $stdout = (string) \stream_get_contents($pipes[1]);
         $stderr = (string) \stream_get_contents($pipes[2]);

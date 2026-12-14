@@ -54,6 +54,7 @@ final class SystemClipboardTest extends TestCase
 
     public function testInsideTmuxOnlyTmuxIsTriedWithTheOuterTerminalFormFirst(): void
     {
+        self::requireScriptStubs();
         $this->stub('tmux');
         $this->stub('xclip');
         putenv('TMUX=/tmp/tmux-1000/default,1,0');
@@ -71,6 +72,7 @@ final class SystemClipboardTest extends TestCase
 
     public function testOutsideTmuxTheDisplayServersToolsAreTriedInOrder(): void
     {
+        self::requireScriptStubs();
         $this->stub('wl-copy');
         $this->stub('xclip');
         $this->stub('xsel');
@@ -84,6 +86,7 @@ final class SystemClipboardTest extends TestCase
 
     public function testTheTmuxGateAlsoHonoursTermProgramWithoutTmux(): void
     {
+        self::requireScriptStubs();
         $this->stub('tmux');
         $this->stub('xclip');
         putenv('TERM_PROGRAM=tmux');
@@ -145,6 +148,7 @@ final class SystemClipboardTest extends TestCase
 
     public function testCopyStopsAtTheFirstToolThatAcceptsAndSkipsEmptyText(): void
     {
+        self::requireScriptStubs();
         $this->stub('tmux');
         putenv('TMUX=/tmp/tmux-1000/default,1,0');
         $calls = [];
@@ -163,6 +167,7 @@ final class SystemClipboardTest extends TestCase
 
     public function testCopyFallsBackWhenTheFirstFormFails(): void
     {
+        self::requireScriptStubs();
         $this->stub('tmux');
         putenv('TMUX=/tmp/tmux-1000/default,1,0');
         $calls = [];
@@ -178,6 +183,7 @@ final class SystemClipboardTest extends TestCase
 
     public function testTheRealSpawnFeedsTheTextOnStdinAndReportsTheExitCode(): void
     {
+        self::requireScriptStubs();
         SystemClipboard::useRunnerForTesting(null);
         $out = $this->bin . '/received';
         $this->stub('tmux', "/bin/cat > " . escapeshellarg($out) . "\nexit 0");
@@ -196,6 +202,18 @@ final class SystemClipboardTest extends TestCase
         putenv('TMUX=/tmp/tmux-1000/default,1,0');
 
         self::assertFalse(SystemClipboard::copy('hello'), 'both tmux forms exited non-zero');
+    }
+
+    /**
+     * The stubs are `#!/bin/sh` scripts, and the Windows locator (rightly)
+     * offers only a PE image, so they are invisible there; the Windows ladder
+     * (clip.exe, powershell.exe) is pinned by sugar-clipboard's ChainTest.
+     */
+    private static function requireScriptStubs(): void
+    {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('a script stub is never a located tool on Windows, where only a PE image is executable');
+        }
     }
 
     private function stub(string $name, string $body = 'exit 0'): void

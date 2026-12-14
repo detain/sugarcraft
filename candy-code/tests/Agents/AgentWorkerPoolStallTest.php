@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C7' Option A: the pool's re-armable stall deadline.
@@ -247,7 +248,7 @@ final class AgentWorkerPoolStallTest extends TestCase
                 $pids = (string) getmypid();
                 $process = proc_open(
                     ['setsid', 'sleep', (string) $this->silenceSeconds],
-                    [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+                    [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
                     $pipes,
                 );
                 if (\is_resource($process)) {
@@ -351,7 +352,7 @@ final class AgentWorkerPoolStallTest extends TestCase
                 if ($phase === 'silent') {
                     $process = proc_open(
                         ['setsid', 'sleep', (string) $this->silenceSeconds],
-                        [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+                        [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
                         $pipes,
                     );
                     if (\is_resource($process)) {

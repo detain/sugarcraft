@@ -14,6 +14,7 @@ use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -356,7 +357,7 @@ final class ServeStatusStopTest extends TestCase
         $root = \dirname(__DIR__, 2);
         $process = \proc_open(
             [\PHP_BINARY, $root . '/bin/candy-code', ...$args],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $root,
             [

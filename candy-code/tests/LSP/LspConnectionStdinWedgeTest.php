@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\LSP;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\LSP\LspConnection;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * A LANGUAGE SERVER THAT TALKS TOO MUCH ON STDERR MUST NOT WEDGE THE EDITOR, AND
@@ -1019,7 +1020,7 @@ final class LspConnectionStdinWedgeTest extends TestCase
     private function runBounded(array $argv, float $budgetSeconds): array
     {
         $process = proc_open($argv, [
-            0 => ['file', '/dev/null', 'r'],
+            0 => ['file', HostProc::devNull(), 'r'],
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ], $pipes);

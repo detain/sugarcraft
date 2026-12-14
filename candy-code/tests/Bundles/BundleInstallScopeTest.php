@@ -15,6 +15,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\ProjectRoot;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\PathMarketplaceFixtureTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -765,7 +766,7 @@ final class BundleInstallScopeTest extends TestCase
         $bin = dirname(__DIR__, 2) . '/bin/candy-code';
         $process = proc_open(
             [PHP_BINARY, $bin, ...$operands],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $cwd,
             ['HOME' => $home, 'PATH' => (string) getenv('PATH'), 'LC_ALL' => 'C', 'LANG' => 'C'],

@@ -12,6 +12,7 @@ use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Usage;
 
 /**
@@ -295,7 +296,7 @@ final class NonInteractiveStopTrailersTest extends TestCase
         try {
             $process = \proc_open(
                 [\PHP_BINARY, $path],
-                [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
             self::assertIsResource($process, 'could not spawn the child process');

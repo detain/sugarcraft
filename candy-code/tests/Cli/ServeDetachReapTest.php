@@ -79,7 +79,7 @@ final class ServeDetachReapTest extends TestCase
         if (!\function_exists('posix_kill')) {
             self::markTestSkipped('needs ext-posix');
         }
-        $spawn = proc_open(['sh', '-c', 'sleep 60 >/dev/null 2>&1 & echo $!'], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        $spawn = proc_open(['sh', '-c', 'sleep 60 >/dev/null 2>&1 & echo $!'], [1 => ['pipe', 'w'], 2 => ['file', HostProc::devNull(), 'w']], $pipes);
         self::assertIsResource($spawn);
         $pid = (int) trim((string) stream_get_contents($pipes[1]));
         fclose($pipes[1]);

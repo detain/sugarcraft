@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Support\FlushesLocaleMemoisedCataloguesTrait;
@@ -158,7 +159,7 @@ final class LangLaunchLocaleTest extends TestCase
         self::assertNotFalse(\mkdir($childHome, 0700, true));
         try {
             $env = ['LC_ALL' => 'xx_YY.UTF-8', 'PATH' => (string) \getenv('PATH'), 'HOME' => $childHome];
-            $process = \proc_open([\PHP_BINARY, $bin, '--help'], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+            $process = \proc_open([\PHP_BINARY, $bin, '--help'], [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
             self::assertIsResource($process);
             $stdout = (string) \stream_get_contents($pipes[1]);
             \stream_get_contents($pipes[2]);

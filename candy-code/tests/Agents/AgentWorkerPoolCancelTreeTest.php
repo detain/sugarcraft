@@ -15,6 +15,7 @@ use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit F-E2-rem / WF-1-rem: the pool's CANCEL path kills a forked worker the
@@ -193,7 +194,7 @@ final class AgentWorkerPoolCancelTreeTest extends TestCase
             {
                 $process = proc_open(
                     ['setsid', 'sleep', (string) $this->sleepSeconds],
-                    [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+                    [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
                     $pipes,
                 );
                 $pids = getmypid() . (\is_resource($process) ? ' ' . proc_get_status($process)['pid'] : '');

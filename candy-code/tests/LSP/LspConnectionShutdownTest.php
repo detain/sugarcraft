@@ -562,6 +562,10 @@ final class LspConnectionShutdownTest extends TestCase
      */
     public function testThatFixtureReallyDoesIgnoreSigtermWhenItsStdinStaysOpen(): void
     {
+        if (!\function_exists('pcntl_signal')) {
+            // The control is the trap itself; without ext-pcntl there is none.
+            $this->markTestSkipped('the control fixture traps SIGTERM through ext-pcntl, which this PHP lacks');
+        }
         $script = $this->tempDir . '/eof-control.php';
         file_put_contents($script, self::EOF_EXITING_SERVER);
         $pidFile = $this->tempDir . '/eof-control.pid';
@@ -792,6 +796,11 @@ final class LspConnectionShutdownTest extends TestCase
      */
     private function connectedOver(string $source, float $requestTimeout = 2.0): LspConnection
     {
+        if (str_contains($source, 'pcntl_') && !\function_exists('pcntl_signal')) {
+            // Windows PHP has no ext-pcntl (and Windows no SIGTERM to trap):
+            // the fixture would die on its first line, before its pid.
+            $this->markTestSkipped('the fixture traps SIGTERM through ext-pcntl, which this PHP lacks');
+        }
         $script = $this->tempDir . '/server.php';
         file_put_contents($script, $source);
         @unlink($this->pidFile());

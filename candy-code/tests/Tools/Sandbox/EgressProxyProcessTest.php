@@ -8,6 +8,7 @@ use PhpToken;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\Sandbox\EgressProxyProcess;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -77,7 +78,7 @@ final class EgressProxyProcessTest extends TestCase
         $script = self::writeWrapperScript();
         $process = proc_open(
             [PHP_BINARY, $script],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes
         );
         self::assertIsResource($process, 'failed to spawn the wrapper probe');

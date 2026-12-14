@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit WF-1 (a), pool half: a forked agent is bounded by its own
@@ -192,7 +193,7 @@ final class AgentWorkerPoolTimeoutTest extends TestCase
                 if ($this->spawnGrandchild && $this->sleepSeconds > 0) {
                     $process = proc_open(
                         ['setsid', 'sleep', (string) $this->sleepSeconds],
-                        [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+                        [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
                         $pipes,
                     );
                     if (\is_resource($process)) {

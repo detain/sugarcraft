@@ -12,6 +12,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\SafeDelete;
 use SugarCraft\Code\Support\ToolIpcFiles;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit BG-2: a background session's IPC files are removed once it settles,
@@ -450,7 +451,7 @@ final class BackgroundIpcCleanupTest extends TestCase
 
     private function deadPid(): int
     {
-        $proc = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']], $pipes);
+        $proc = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']], $pipes);
         $this->assertIsResource($proc);
         $pid = (int) proc_get_status($proc)['pid'];
         proc_close($proc);

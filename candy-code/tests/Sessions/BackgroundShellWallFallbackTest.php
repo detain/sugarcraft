@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C-TOOL-4.h: the no-`timeout` arm of the spawn wrapper carries its own wall.
@@ -222,7 +223,7 @@ final class BackgroundShellWallFallbackTest extends TestCase
         // to THIS spawn's lineage.
         $this->probeToken = 'c4h-' . uniqid((string) getmypid(), true);
         $proc = proc_open($spec, [
-            0 => ['file', '/dev/null', 'r'],
+            0 => ['file', HostProc::devNull(), 'r'],
             1 => ['file', $this->dir . '/sink.out', 'a'],
             2 => ['file', $this->dir . '/sink.err', 'a'],
         ], $pipes, null, [

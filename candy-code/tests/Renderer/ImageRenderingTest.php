@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Renderer;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
@@ -498,7 +499,7 @@ final class ImageRenderingTest extends TestCase
      */
     private function runQuietly(array $command, ?array $env = null): void
     {
-        $descriptors = [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']];
+        $descriptors = [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'w'], ['file', HostProc::devNull(), 'w']];
         $process = @proc_open($command, $descriptors, $pipes, null, $env);
 
         if (\is_resource($process)) {

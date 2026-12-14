@@ -10,6 +10,7 @@ use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -462,7 +463,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
 
         $process = \proc_open(
             [\PHP_BINARY, $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $path, (string) \json_encode($patch)],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->tempDir . '/writer.out', 'w'], 2 => ['file', $this->tempDir . '/writer.err', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', $this->tempDir . '/writer.out', 'w'], 2 => ['file', $this->tempDir . '/writer.err', 'w']],
             $pipes,
             null,
             ['HOME' => $this->tempDir . '/home', 'PATH' => (string) \getenv('PATH')],

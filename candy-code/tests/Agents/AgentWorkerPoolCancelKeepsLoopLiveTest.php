@@ -578,7 +578,7 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
             {
                 $process = \proc_open(
                     $this->argv,
-                    [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+                    [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
                     $pipes,
                 );
                 $pids = \getmypid() . (\is_resource($process) ? ' ' . \proc_get_status($process)['pid'] : '');
