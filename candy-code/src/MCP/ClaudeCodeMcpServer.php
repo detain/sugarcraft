@@ -7,6 +7,7 @@ namespace SugarCraft\Code\MCP;
 use SugarCraft\Code\ClaudeCodeMcpClient;
 use SugarCraft\McpClient\McpMessage;
 use SugarCraft\McpClient\ArgumentShape;
+use SugarCraft\Core\Util\WindowsPath;
 
 /**
  * — the `claude-mcp` transport: the repository ASKS, the operator's
@@ -165,7 +166,8 @@ final class ClaudeCodeMcpServer implements McpServer
             throw new \RuntimeException('claudeMcpBinary is set but empty; the operator-tier grant has to name a path');
         }
 
-        if (!str_starts_with($binary, '/')) {
+        // On Windows an absolute path is `C:\…` or a UNC `\\host\…`, never `/`-led.
+        if (!str_starts_with($binary, '/') && !(\DIRECTORY_SEPARATOR === '\\' && WindowsPath::isAbsolute($binary))) {
             throw new \RuntimeException(
                 'claudeMcpBinary must be an absolute path; a bare name would be found through $PATH, '
                 . 'and $PATH is not a grant',

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Server\Push;
 
+use SugarCraft\Code\Support\OpenSslConfig;
+
 /**
  * The RFC 8291 `aes128gcm` payload encoder — implemented in-tree against
  * the specification's own arithmetic, with ext-openssl primitives only
@@ -73,14 +75,14 @@ final class PushPayloadCipher
         return new self(
             static fn (): string => random_bytes(16),
             static function (): string {
-                $key = openssl_pkey_new([
+                $key = openssl_pkey_new(OpenSslConfig::options([
                     'curve_name' => 'prime256v1',
                     'private_key_type' => OPENSSL_KEYTYPE_EC,
-                ]);
+                ]));
                 if ($key === false) {
                     throw new \RuntimeException('OpenSSL could not create the ephemeral push ECDH pair');
                 }
-                openssl_pkey_export($key, $pem);
+                openssl_pkey_export($key, $pem, null, OpenSslConfig::options());
 
                 return $pem;
             },

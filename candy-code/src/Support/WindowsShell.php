@@ -262,4 +262,40 @@ final class WindowsShell
 
         return $extensions;
     }
+
+    /**
+     * The PATH entry CreateProcess can actually start for $binary: like
+     * {@see locate()}, but an extensionless name only matches with a PATHEXT
+     * extension appended. npm installs a POSIX `codex` script beside
+     * `codex.cmd`; {@see locate()} answers the first (right for "is it
+     * installed?"), and spawning it fails "not a valid Win32 application".
+     * A name that already carries an extension is looked up as given.
+     */
+    public static function locateRunnable(string $binary): string
+    {
+        $path = self::env('PATH');
+        if ($path === null || $binary === '') {
+            return '';
+        }
+
+        $candidates = \str_contains($binary, '.') ? [$binary] : [];
+        foreach (self::pathExtensions($binary) as $extension) {
+            $candidates[] = $binary . $extension;
+        }
+
+        foreach (\explode(';', $path) as $dir) {
+            if ($dir === '') {
+                continue;
+            }
+
+            foreach ($candidates as $candidate) {
+                $full = \rtrim($dir, '\\/') . \DIRECTORY_SEPARATOR . $candidate;
+                if (\is_file($full)) {
+                    return $full;
+                }
+            }
+        }
+
+        return '';
+    }
 }

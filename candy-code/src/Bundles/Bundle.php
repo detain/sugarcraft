@@ -446,7 +446,7 @@ final class Bundle
             return null;
         }
 
-        $candidate = str_starts_with($file, '/') ? $file : $this->dir . '/' . $file;
+        $candidate = str_starts_with($file, '/') || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($file)) ? $file : $this->dir . '/' . $file;
         $real = realpath($candidate);
 
         if ($real === false || !is_file($real)) {

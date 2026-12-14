@@ -400,6 +400,7 @@ Read for their standard meanings, not as CandyCode settings:
 | `TMPDIR` | Sandbox temp normalisation. `Tools\Sandbox\Bubblewrap` reads it to decide what to bind or recreate inside the jail (a `$TMPDIR` under `/tmp` rides the private tmpfs; elsewhere it is bound writable when it exists). Note `sys_get_temp_dir()` does **not** consult a `putenv`'d `TMPDIR` — only the process-environment value seen at startup does — so a test that fiddles with it in-process is not moving the sandbox's view. |
 | `NUMBER_OF_PROCESSORS` | The CPU count `Workflows\CpuCount` uses when it detects one. Windows publishes it; a positive integer here is read before the Linux `/sys` and `/proc` probes. Nothing answering falls back to the built-in default. |
 | `COLUMNS` | Width of the `--help` text (`Cli\Help`). An exported integer from 1 to 10,000 wins over the live terminal width, which is only asked when nothing is exported; the result is clamped to the help layout's minimum and maximum. |
+| `OPENSSL_CONF` | Windows only: when it names an existing file, OpenSSL reads its configuration from there. When it is unset, the VAPID and push-encryption keys `serve` mints pass PHP's own `extras\ssl\openssl.cnf` (beside `php.exe`) instead, because OpenSSL 3 refuses to create a key without a configuration file and the Windows builds look for it at a compile-time path a stock install lacks. Other hosts never read it. |
 
 `CANDY_CODE_PHP` is not read by CandyCode either, and so has no row above: it
 belongs to the Windows launch shim `bin\candy-code.cmd`, which runs the

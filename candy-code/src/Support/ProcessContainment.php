@@ -472,11 +472,11 @@ final class ProcessContainment
     {
         $prefix = self::detachedSpawnPrefix();
         if ($prefix === []) {
-            return $command;
+            return \is_array($command) ? self::windowsArgv($command) : $command;
         }
 
         return \is_array($command)
-            ? [...$prefix, ...\array_values($command)]
+            ? [...$prefix, ...\array_values(self::windowsArgv($command))]
             : [...$prefix, '/bin/sh', '-c', $command];
     }
 
@@ -1749,5 +1749,37 @@ final class ProcessContainment
         }
 
         return '';
+    }
+
+    /**
+     * $argv with a bare argv[0] resolved through PATH and PATHEXT on Windows.
+     *
+     * An argv-form `proc_open()` reaches CreateProcess, which searches PATH for
+     * a bare name with `.exe` appended and nothing else, so the `.cmd`/`.bat`
+     * shims npm installs (`codex.cmd`, `claude.cmd`) were never found and the
+     * spawn failed. {@see WindowsShell::locateRunnable()} is the PATHEXT lookup
+     * restricted to files CreateProcess can start. A name with a separator, a name
+     * nothing matches, and every non-Windows host keep $argv unchanged.
+     *
+     * @param array<int, string> $argv
+     * @return array<int, string>
+     */
+    private static function windowsArgv(array $argv): array
+    {
+        $first = $argv[\array_key_first($argv)] ?? null;
+        if (\DIRECTORY_SEPARATOR !== '\\' || !\is_string($first) || $first === ''
+            || \strpbrk($first, '/\\') !== false
+        ) {
+            return $argv;
+        }
+
+        // CreateProcess finds an .exe itself, searching the parent's own
+        // directory before PATH; only a .cmd/.bat shim needs naming here.
+        $found = WindowsShell::locateRunnable($first);
+        if ($found !== '' && \preg_match('/\.(?:cmd|bat)$/i', $found) === 1) {
+            $argv[\array_key_first($argv)] = $found;
+        }
+
+        return $argv;
     }
 }

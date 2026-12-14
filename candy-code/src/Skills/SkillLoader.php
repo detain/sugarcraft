@@ -402,7 +402,7 @@ final class SkillLoader
                     continue;
                 }
 
-                $path = $entry->getPathname();
+                $path = \DIRECTORY_SEPARATOR === '\\' ? $entry->getPath() . '/' . $entry->getFilename() : $entry->getPathname(); // `/`-joined: the key is a skill name
 
                 // isDir()/isFile() stat through a link, which is what makes a
                 // symlinked skill directory walkable at all; getPathname()
@@ -1202,7 +1202,7 @@ final class SkillLoader
                 continue;
             }
 
-            $path = $entry->getPathname();
+            $path = \DIRECTORY_SEPARATOR === '\\' ? $entry->getPath() . '/' . $entry->getFilename() : $entry->getPathname();
 
             if ($entry->isDir()) {
                 if ($depth + 1 > self::MAX_DEPTH || !\SugarCraft\Core\Util\PathJail::within($path, $skillDir)) {
