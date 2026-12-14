@@ -833,7 +833,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return [];
         }
 
-        $prefix = rtrim($searchRoot, '/') . '/';
+        $prefix = rtrim(\DIRECTORY_SEPARATOR === '\\' ? \strtr($searchRoot, '\\', '/') : $searchRoot, '/') . '/';
         $files = [];
 
         foreach (explode("\n", $content) as $line) {
@@ -1223,7 +1223,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
 
         $rules = IgnoreRules::new($anchorRoot ?? $this->jailRoot() ?? $searchRoot)
-            ->withoutExcludedDirs(explode('/', $searchRoot));
+            ->withoutExcludedDirs(\DIRECTORY_SEPARATOR === '\\' ? (preg_split('#[/\\\\]#', $searchRoot) ?: [$searchRoot]) : explode('/', $searchRoot));
 
         return $rules->ignores($searchRoot, true) ? $rules->withGitignore(false) : $rules;
     }
@@ -1288,7 +1288,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return ['run' => $run, 'hidden' => 0];
         }
 
-        $prefix = rtrim($searchRoot, '/') . '/';
+        $prefix = rtrim(\DIRECTORY_SEPARATOR === '\\' ? \strtr($searchRoot, '\\', '/') : $searchRoot, '/') . '/';
         $kept = [];
         $hidden = 0;
 
@@ -1328,7 +1328,11 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return $m[1];
         }
 
-        if (!str_starts_with($line, $prefix)) {
+        // Windows: the root arrives `\`-joined from the jail and rg joins its
+        // hits with `\`, while grep under Git Bash echoes whatever it was
+        // given. The prefix is compared `/`-spelled; strtr keeps the offsets.
+        $subject = \DIRECTORY_SEPARATOR === '\\' ? \strtr($line, '\\', '/') : $line;
+        if (!str_starts_with($subject, $prefix)) {
             return null;
         }
 

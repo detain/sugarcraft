@@ -453,7 +453,7 @@ final class AudioRecorder
     private static function spawn(array $argv): mixed
     {
         $command = ProcessContainment::spawnSpec($argv);
-        $devNull = '/dev/null';
+        $devNull = \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
         $descriptors = [
             0 => ['file', $devNull, 'r'],
             1 => ['file', $devNull, 'w'],
