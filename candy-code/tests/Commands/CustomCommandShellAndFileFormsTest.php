@@ -24,6 +24,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
+use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 use SugarCraft\Code\ToolCall;
@@ -50,6 +51,7 @@ use SugarCraft\Code\Tests\Support\HostFs;
  */
 final class CustomCommandShellAndFileFormsTest extends TestCase
 {
+    use DrainsSharedLoopTrait;
     use HomeSandboxTrait;
 
     private string $sandbox = '';

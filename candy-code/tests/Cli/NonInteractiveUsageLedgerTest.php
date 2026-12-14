@@ -10,6 +10,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C-SES-1.a: a headless `-p` run's provider-reported usage reaches the DURABLE
@@ -318,16 +319,13 @@ final class NonInteractiveUsageLedgerTest extends TestCase
     private function runHeadlessChild(array $argv, string $home, array $extraEnv = []): array
     {
         $root = dirname(__DIR__, 2);
-        $command = 'exec ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/candy-code');
-        foreach ($argv as $argument) {
-            $command .= ' ' . escapeshellarg($argument);
-        }
+        $command = HostProc::phpCommand([$root . '/bin/candy-code', ...$argv]);
 
         $process = proc_open($command, [
             0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
-        ], $pipes, $root, array_merge([
+        ], $pipes, $root, array_merge(HostProc::baseEnv(), [
             'PATH' => (string) (getenv('PATH') ?: '/usr/bin:/bin'),
             'HOME' => $home,
             'TMPDIR' => $home,

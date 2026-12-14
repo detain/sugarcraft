@@ -39,8 +39,10 @@ final class AcpHarness
         // The store sits BESIDE the project, as ~/.candy-code does: one inside
         // it would put the checkpoint store in the tree it snapshots.
         $this->base = (string) realpath(sys_get_temp_dir()) . '/crush-acp-' . bin2hex(random_bytes(6));
-        $this->root = $this->base . '/project';
-        mkdir($this->root, 0700, true);
+        mkdir($this->base . '/project', 0700, true);
+        // The server realpath()s the cwd it is handed, which on Windows
+        // respells every separator; the root it reports is that spelling.
+        $this->root = (string) realpath($this->base . '/project');
         $this->store = new EnhancedSessionStore($this->base . '/session.db');
         $this->backend = new ScriptedTurnBackend();
         $store = $this->store;

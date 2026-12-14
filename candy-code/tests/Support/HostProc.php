@@ -218,6 +218,24 @@ final class HostProc
         return $directory . ($path !== false ? \PATH_SEPARATOR . $path : '');
     }
 
+    /**
+     * Windows only: plant an npm cmd-shim at "$path.cmd" in the shape
+     * {@see \SugarCraft\Code\Support\WindowsShell::npmShimTarget()} reads (its
+     * script, and a node.exe beside it), and return the shim's path. There
+     * is_executable() is true only for a PE image, so a `#!/bin/sh` fixture
+     * at mode 0755 is never an installed tool; npm's real artifact is this.
+     */
+    public static function npmShim(string $path): string
+    {
+        $dir = \dirname($path);
+        $name = \basename($path);
+        \file_put_contents($dir . '/' . $name . '.js', "// fixture\n");
+        \file_put_contents($dir . '/node.exe', '');
+        \file_put_contents($path . '.cmd', "@ECHO off\r\n\"%_prog%\"  \"%dp0%\\" . $name . ".js\" %*\r\n");
+
+        return $path . '.cmd';
+    }
+
     /** The null device's path: `/dev/null`, or `NUL` on Windows. */
     public static function devNull(): string
     {

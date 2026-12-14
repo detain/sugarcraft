@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\LSP\LspInstaller;
 use SugarCraft\Code\LSP\LspReleases;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C-TOOL-5.d — `candy-code lsp install <language> | candy-code lsp list`,
@@ -124,11 +125,10 @@ final class LspSubcommandTest extends TestCase
         self::assertSame(['list'], $args->subcommandArgs, 'the flag must never reach the verb as an operand');
 
         $root = \dirname(__DIR__, 2);
-        $command = 'exec ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($root . '/bin/candy-code')
-            . ' lsp list --all';
+        $command = HostProc::phpCommand([$root . '/bin/candy-code', 'lsp', 'list', '--all']);
         $process = \proc_open(
             $command,
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $root,
         );
@@ -250,6 +250,10 @@ final class LspSubcommandTest extends TestCase
         $binary = $binDir . '/intelephense';
         self::assertNotFalse(file_put_contents($binary, "#!/bin/sh\nexit 0\n"));
         chmod($binary, 0755);
+        if (HostProc::windows()) {
+            // npm's Windows artifact is `<name>.cmd`; the sh shim never runs there.
+            $binary = HostProc::npmShim($binary);
+        }
 
         [$rc, $out] = $this->runLsp(['lsp', 'list']);
         self::assertSame(NonInteractive::EXIT_OK, $rc, $out);

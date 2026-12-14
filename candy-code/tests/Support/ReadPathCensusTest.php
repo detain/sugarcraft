@@ -1129,6 +1129,8 @@ final class ReadPathCensusTest extends TestCase
         'Session/SessionLock.php|file_get_contents' => [
             'SELF_LOCATED — <configDir>/sessions/<id>.lock, read for the holder pid the read-only '
                 . 'notice names (audit SES-3(b)); the id is hashed unless it is in the minted alphabet',
+            'SELF_LOCATED — on Windows only, <id>.lock.pid beside it: the pid mirror acquire() writes, '
+                . 'because a held lock is unreadable to other handles there; the same 32-byte digit read',
         ],
         'Session/SessionLock.php|fopen' => [
             'SELF_LOCATED — the same lock file, opened c+e and flock()ed to hold the session (audit SES-3(b))',

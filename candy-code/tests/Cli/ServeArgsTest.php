@@ -373,14 +373,18 @@ final class ServeArgsTest extends TestCase
     {
         [$cert, $key] = $this->writeServeArgsTlsPair();
 
-        \chmod($key, 0o644);
-        try {
-            self::config(['serve', '--tls-cert', $cert, '--tls-key', $key]);
-            self::fail('a group-readable private key was accepted');
-        } catch (ServerConfigException $e) {
-            self::assertStringContainsString('readable by group or world', $e->getMessage());
+        // The loose-key leg needs stored mode bits; Windows modes are synthetic.
+        // The certificate legs below hold on every host.
+        if (\SugarCraft\Core\Util\FileMode::enforced()) {
+            \chmod($key, 0o644);
+            try {
+                self::config(['serve', '--tls-cert', $cert, '--tls-key', $key]);
+                self::fail('a group-readable private key was accepted');
+            } catch (ServerConfigException $e) {
+                self::assertStringContainsString('readable by group or world', $e->getMessage());
+            }
+            \chmod($key, 0o600);
         }
-        \chmod($key, 0o600);
 
         $junk = $this->tlsDir . '/junk.pem';
         \file_put_contents($junk, 'not a certificate at all');

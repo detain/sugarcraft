@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\NonInteractive;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * ISS-080: `readStdinIfPiped()` used to hand any non-TTY stdin straight to
@@ -58,7 +59,7 @@ final class NonInteractiveStdinGraceTest extends TestCase
      */
     public function testAReadablePipeStillYieldsItsContext(): void
     {
-        $child = \proc_open('exec printf context-bytes', [1 => ['pipe', 'w']], $pipes);
+        $child = \proc_open(HostProc::sh('exec printf context-bytes'), [1 => ['pipe', 'w']], $pipes);
         self::assertIsResource($child);
 
         try {
