@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -197,6 +198,7 @@ final class BootstrapTrustGateSelfGrantTest extends TestCase
      */
     public function testAWorldWritablePolicyFileRefusesToStart(): void
     {
+        HostFs::requireModeBits();
         $this->writeUserConfig(['trustedProjectHooks' => []]);
         chmod($this->home . '/.candy-code/config.json', 0666);
         clearstatcache();
@@ -210,6 +212,7 @@ final class BootstrapTrustGateSelfGrantTest extends TestCase
     /** Same question one level up: a directory anyone can write is a file anyone can replace. */
     public function testAWorldWritablePolicyDirectoryRefusesToStart(): void
     {
+        HostFs::requireModeBits();
         $this->writeUserConfig(['trustedProjectHooks' => []]);
         chmod($this->home . '/.candy-code', 0777);
         clearstatcache();

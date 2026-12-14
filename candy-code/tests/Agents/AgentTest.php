@@ -3730,6 +3730,13 @@ final class AgentTest extends TestCase
      */
     private static function gitSubprocessesDuring(callable $body): int
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // CreateProcess resolves a bare `git` to git.exe only (and searches
+            // PHP's own directory before PATH), so no script on PATH can stand
+            // in front of it: there is nothing to count through.
+            self::markTestSkipped('a PATH shim cannot interpose on Windows\' git.exe lookup, so git subprocesses cannot be counted');
+        }
+
         // fd 2 joins the stdout this call already reads, rather than /dev/null:
         // `Agents/` is in ChildStderrCaptureTest::SCOPE, and a discard there is the
         // one destination that guard exists to refuse. Folding stderr in means an

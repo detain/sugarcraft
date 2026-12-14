@@ -37,6 +37,9 @@ final class TaskListTest extends TestCase
         // must stop them before the unlink underneath them.
         $this->reapTrackedForkedChildren();
 
+        // Close this process's pooled SQLite handles first: Windows will not
+        // unlink a database file that is still open.
+        TaskList::closeConnections();
         if (\file_exists($this->dbPath)) {
             \unlink($this->dbPath);
         }
@@ -58,7 +61,9 @@ final class TaskListTest extends TestCase
         $list = new TaskList($this->dbPath);
         $list->setLockWaitSecondsForTesting(0.05);
 
-        $holder = fopen($this->dbPath, 'a');
+        // Windows locks are mandatory, so TaskList serializes writers on a
+        // `<db>.lock` sidecar there (see openForWrite()); hold the file it waits on.
+        $holder = fopen(\DIRECTORY_SEPARATOR === '\\' ? $this->dbPath . '.lock' : $this->dbPath, 'a');
         $this->assertNotFalse($holder);
         $this->assertTrue(flock($holder, LOCK_EX));
 
@@ -1157,6 +1162,7 @@ final class TaskListTest extends TestCase
             $clean->pendingTasks();
         });
 
+        TaskList::closeConnections(); // Windows will not unlink a database still open
         if (\file_exists($cleanDb)) {
             \unlink($cleanDb);
         }

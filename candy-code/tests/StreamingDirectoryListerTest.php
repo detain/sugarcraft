@@ -45,9 +45,9 @@ final class StreamingDirectoryListerTest extends TestCase
         $this->assertCount(3, $entries);
         // Entries are [index => absolutePath]
         $paths = array_values($entries);
-        $this->assertContains($this->tmpDir . '/a.txt', $paths);
-        $this->assertContains($this->tmpDir . '/b.txt', $paths);
-        $this->assertContains($this->tmpDir . '/c.md', $paths);
+        $this->assertContains($this->tmpDir . \DIRECTORY_SEPARATOR . 'a.txt', $paths);
+        $this->assertContains($this->tmpDir . \DIRECTORY_SEPARATOR . 'b.txt', $paths);
+        $this->assertContains($this->tmpDir . \DIRECTORY_SEPARATOR . 'c.md', $paths);
     }
 
     public function testListSkipsDotFiles(): void
@@ -61,7 +61,7 @@ final class StreamingDirectoryListerTest extends TestCase
         $entries = iterator_to_array($lister->list($this->tmpDir));
 
         $this->assertCount(1, $entries);
-        $this->assertSame($this->tmpDir . '/visible.txt', array_values($entries)[0]);
+        $this->assertSame($this->tmpDir . \DIRECTORY_SEPARATOR . 'visible.txt', array_values($entries)[0]);
     }
 
     public function testListEmptyDirectoryYieldsNothing(): void
@@ -90,7 +90,7 @@ final class StreamingDirectoryListerTest extends TestCase
         $entries = iterator_to_array($lister->listFiles($this->tmpDir));
 
         $this->assertCount(1, $entries);
-        $this->assertSame($this->tmpDir . '/file.txt', array_values($entries)[0]);
+        $this->assertSame($this->tmpDir . \DIRECTORY_SEPARATOR . 'file.txt', array_values($entries)[0]);
     }
 
     public function testListFilesSkipsDirectories(): void
@@ -182,7 +182,7 @@ final class StreamingDirectoryListerTest extends TestCase
 
         foreach ($entries as $path) {
             $this->assertTrue(
-                str_starts_with($path, '/'),
+                str_starts_with($path, '/') || \SugarCraft\Core\Util\WindowsPath::isAbsolute($path),
                 "Expected absolute path, got: {$path}",
             );
         }
@@ -206,9 +206,9 @@ final class StreamingDirectoryListerTest extends TestCase
 
         sort($paths);
         $this->assertSame([
-            $this->tmpDir . '/.dotdir',
-            $this->tmpDir . '/.hidden',
-            $this->tmpDir . '/visible.txt',
+            $this->tmpDir . \DIRECTORY_SEPARATOR . '.dotdir',
+            $this->tmpDir . \DIRECTORY_SEPARATOR . '.hidden',
+            $this->tmpDir . \DIRECTORY_SEPARATOR . 'visible.txt',
         ], $paths);
     }
 
@@ -242,8 +242,8 @@ final class StreamingDirectoryListerTest extends TestCase
 
         sort($files);
         $this->assertSame([
-            $this->tmpDir . '/.dotfile',
-            $this->tmpDir . '/plain.dat',
+            $this->tmpDir . \DIRECTORY_SEPARATOR . '.dotfile',
+            $this->tmpDir . \DIRECTORY_SEPARATOR . 'plain.dat',
         ], $files);
     }
 }

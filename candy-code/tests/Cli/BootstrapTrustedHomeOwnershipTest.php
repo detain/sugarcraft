@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\PermissionConfigException;
@@ -102,6 +103,7 @@ final class BootstrapTrustedHomeOwnershipTest extends TestCase
 
     public function testAWorldWritableHomeIsRefusedRatherThanReadFrom(): void
     {
+        HostFs::requireModeBits();
         $this->plantAForeignRoster();
         chmod($this->home, 0o1777);
         clearstatcache();
@@ -119,6 +121,7 @@ final class BootstrapTrustedHomeOwnershipTest extends TestCase
      */
     public function testTheRefusalNamesTheDirectoryAndDoesNotDegradeToAShorterRoster(): void
     {
+        HostFs::requireModeBits();
         $this->plantAForeignRoster();
         chmod($this->home, 0o1777);
         clearstatcache();
@@ -135,6 +138,7 @@ final class BootstrapTrustedHomeOwnershipTest extends TestCase
     /** The sticky bit does not save it: `/tmp` is 1777 and that is the case measured. */
     public function testAStickyWorldWritableHomeIsStillRefused(): void
     {
+        HostFs::requireModeBits();
         chmod($this->home, 0o1777);
         clearstatcache();
 

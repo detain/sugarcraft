@@ -218,6 +218,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
      */
     public function testTheHomeOwnershipGateStillFiresWhileAnOverrideIsInForce(): void
     {
+        HostFs::requireModeBits();
         $path = $this->writeOverrideFile(['permissionMode' => 'plan']);
         Bootstrap::useConfigPath($path);
 

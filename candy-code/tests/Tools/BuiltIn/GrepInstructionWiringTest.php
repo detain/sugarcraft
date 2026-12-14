@@ -159,7 +159,7 @@ final class GrepInstructionWiringTest extends TestCase
         self::assertStringContainsString('/sub/a.php:1:', $content, 'the hit must survive an oversize CLAUDE.md');
         // ISS-017: at this cap the framed body clips to its open line, which names
         // the governing file exactly — the label the heading proxy stood for.
-        self::assertStringContainsString('/sub/CLAUDE.md">', $content);
+        self::assertStringContainsString('/sub/CLAUDE.md">', self::slashed($content));
     }
 
     /**
@@ -255,7 +255,7 @@ final class GrepInstructionWiringTest extends TestCase
             // ISS-017: a clipped framed body keeps its open line, so a rule counts
             // as ANNOUNCED when its governing file is named in the section — the
             // heading form appears only when the whole frame fits.
-            if (str_contains($content, 'RULE-' . strtoupper($d)) || str_contains($content, '/' . $d . '/CLAUDE.md">')) {
+            if (str_contains($content, 'RULE-' . strtoupper($d)) || str_contains(self::slashed($content), '/' . $d . '/CLAUDE.md">')) {
                 $announced[] = $d;
             }
         }
@@ -288,7 +288,7 @@ final class GrepInstructionWiringTest extends TestCase
 
             self::assertStringContainsString(
                 '/' . $d . '/CLAUDE.md">',
-                $read,
+                self::slashed($read),
                 "{$d}'s rule was retired unseen (ISS-017: the open line is the floor guarantee; the heading needs room)",
             );
         }
@@ -964,5 +964,15 @@ final class GrepInstructionWiringTest extends TestCase
         ]);
 
         return SkillPathNudge::new($registry);
+    }
+
+    /**
+     * The output with Windows separators spelled `/`: the instruction loader joins
+     * a native directory (`C:\\…\\sub`) with `/CLAUDE.md`, so a path check here is
+     * about which file is named, not how the host spells the separator.
+     */
+    private static function slashed(string $text): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? \strtr($text, '\\', '/') : $text;
     }
 }

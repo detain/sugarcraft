@@ -31,14 +31,21 @@ final class LeadingCdGrantTest extends TestCase
 
     private string $root;
 
+    /** Whether this host made setUp()'s two links (Windows needs privilege). */
+    private bool $linked = false;
+
     protected function setUp(): void
     {
         $base = sys_get_temp_dir() . '/lcd-' . bin2hex(random_bytes(4));
         mkdir($base . '/project/sub/deep', 0o700, true);
         mkdir($base . '/outside', 0o700, true);
-        HostFs::symlinkOrSkip($base . '/outside', $base . '/project/out');
-        HostFs::symlinkOrSkip($base . '/project/sub', $base . '/project/inlink');
-        $this->base = (string) realpath($base);
+        // Only the cases that name `out` or `inlink` need the links; the rest
+        // run on a host that refuses symlink() ({@see expand()}).
+        $this->linked = HostFs::symlinkIfAble($base . '/outside', $base . '/project/out')
+            && HostFs::symlinkIfAble($base . '/project/sub', $base . '/project/inlink');
+        // `/`-spelled: the root is typed into sh commands below, where a
+        // Windows `\\` would be an escape, not a separator.
+        $this->base = \strtr((string) realpath($base), '\\', '/');
         $this->root = $this->base . '/project';
         // What a grant covers on its own; the read-only set (which would
         // cover `ls`, `sort`, … too) is pinned by ReadOnlyAutoAllowTest.
@@ -317,6 +324,10 @@ final class LeadingCdGrantTest extends TestCase
 
     private function expand(string $command): string
     {
+        if (!$this->linked && \preg_match('#(^|[\s/])(out|inlink)(\s|/|$)#', $command) === 1) {
+            self::markTestSkipped('this case cds through a symlink, and symlink() is refused on this Windows host');
+        }
+
         return str_replace('{root}', $this->root, $command);
     }
 }

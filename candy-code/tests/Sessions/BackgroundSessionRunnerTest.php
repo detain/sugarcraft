@@ -381,12 +381,12 @@ final class BackgroundSessionRunnerTest extends TestCase
 
         final class HandshakeAnswerBackend implements \SugarCraft\Code\Backend
         {
-            public function complete(array \$history, callable \$onToken = null, ?callable \$onEvent = null): \SugarCraft\Code\Message
+            public function complete(array \$history, ?callable \$onToken = null, ?callable \$onEvent = null): \SugarCraft\Code\Message
             {
                 return \SugarCraft\Code\Message::assistant('answer');
             }
 
-            public function completeAsync(array \$history, callable \$onToken = null, ?\SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array \$history, ?callable \$onToken = null, ?\SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): \React\Promise\PromiseInterface
             {
                 throw new \LogicException('the synchronous path is the one this child takes');
             }
@@ -510,12 +510,12 @@ final class BackgroundSessionRunnerTest extends TestCase
 
             final class MarkerBackend implements SugarCraft\Code\Backend
             {
-                public function complete(array \$history, callable \$onToken = null, ?callable \$onEvent = null): SugarCraft\Code\Message
+                public function complete(array \$history, ?callable \$onToken = null, ?callable \$onEvent = null): SugarCraft\Code\Message
                 {
                     return SugarCraft\Code\Message::assistant('answer');
                 }
 
-                public function completeAsync(array \$history, callable \$onToken = null, ?SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): React\Promise\PromiseInterface
+                public function completeAsync(array \$history, ?callable \$onToken = null, ?SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): React\Promise\PromiseInterface
                 {
                     throw new LogicException('not used');
                 }

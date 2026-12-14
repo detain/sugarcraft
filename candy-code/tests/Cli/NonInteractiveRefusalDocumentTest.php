@@ -796,14 +796,14 @@ final class NonInteractiveRefusalDocumentTest extends TestCase
             use SugarCraft\Code\Tools\ToolResult;
 
             \$backend = new class implements Backend {
-                public function complete(array \$history, callable \$onToken = null, ?callable \$onEvent = null): Message
+                public function complete(array \$history, ?callable \$onToken = null, ?callable \$onEvent = null): Message
                 {
             {$emit}
 
                     return Message::assistant('the answer');
                 }
 
-                public function completeAsync(array \$history, callable \$onToken = null, ?CancellationSource \$cancellation = null, ?callable \$onEvent = null): \\React\\Promise\\PromiseInterface
+                public function completeAsync(array \$history, ?callable \$onToken = null, ?CancellationSource \$cancellation = null, ?callable \$onEvent = null): \\React\\Promise\\PromiseInterface
                 {
                     // Every backslash in this heredoc is doubled: the heredoc
                     // INTERPOLATES, so a single `\\r` in `Promise\\resolve` is a

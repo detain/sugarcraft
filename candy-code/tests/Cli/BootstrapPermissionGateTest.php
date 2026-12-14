@@ -365,6 +365,7 @@ final class BootstrapPermissionGateTest extends TestCase
      */
     public function testAnUnreadableConfigRefusesToLaunchRatherThanFallingBackToBypass(): void
     {
+        HostFs::requireModeBits();
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root reads a 0000 file, so the unreadable branch cannot be reached');
         }
@@ -392,6 +393,7 @@ final class BootstrapPermissionGateTest extends TestCase
      */
     public function testAnUnsearchableConfigDirectoryRefusesToLaunch(): void
     {
+        HostFs::requireModeBits();
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root searches a 0000 directory, so the branch cannot be reached');
         }

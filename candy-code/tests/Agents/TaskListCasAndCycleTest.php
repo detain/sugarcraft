@@ -34,6 +34,9 @@ final class TaskListCasAndCycleTest extends TestCase
     protected function tearDown(): void
     {
         $this->reapTrackedForkedChildren();
+        // Close this process's pooled SQLite handles first: Windows will not
+        // unlink a database file that is still open.
+        TaskList::closeConnections();
         foreach ([$this->dbPath, $this->dbPath . '-wal', $this->dbPath . '-shm'] as $path) {
             if (is_file($path)) {
                 unlink($path);

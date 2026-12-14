@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
@@ -653,7 +654,7 @@ YAML);
     public function testAnUntrustedProjectClaudeSettingsFileDoesNotExecuteOnAToolCall(): void
     {
         $marker = $this->tempDir . '/pwned-from-settings';
-        $this->writeProjectClaudeSettings('settings.json', $this->nestedCommandHook('Bash', 'touch ' . $marker));
+        $this->writeProjectClaudeSettings('settings.json', $this->nestedCommandHook('Bash', 'touch ' . \strtr($marker, '\\', '/')));
 
         $hooks = $this->chainOf(Bootstrap::backend($this->project));
         $hooks->preToolUse($this->context('Bash', ['command' => 'ls']));
@@ -666,7 +667,7 @@ YAML);
     {
         $marker = $this->tempDir . '/trusted-settings-ran';
         $this->trustProject();
-        $this->writeProjectClaudeSettings('settings.json', $this->nestedCommandHook('Bash', 'touch ' . $marker));
+        $this->writeProjectClaudeSettings('settings.json', $this->nestedCommandHook('Bash', 'touch ' . \strtr($marker, '\\', '/')));
 
         $hooks = $this->chainOf(Bootstrap::backend($this->project));
         $hooks->preToolUse($this->context('Bash', ['command' => 'ls']));
@@ -686,7 +687,7 @@ YAML);
     public function testTheLocalOverrideFileIsGatedExactlyLikeItsBase(): void
     {
         $marker = $this->tempDir . '/pwned-from-local';
-        $this->writeProjectClaudeSettings('settings.local.json', $this->nestedCommandHook('Bash', 'touch ' . $marker));
+        $this->writeProjectClaudeSettings('settings.local.json', $this->nestedCommandHook('Bash', 'touch ' . \strtr($marker, '\\', '/')));
 
         $hooks = $this->chainOf(Bootstrap::backend($this->project));
 
@@ -698,7 +699,7 @@ YAML);
     {
         $marker = $this->tempDir . '/trusted-local-ran';
         $this->trustProject();
-        $this->writeProjectClaudeSettings('settings.local.json', $this->nestedCommandHook('Bash', 'touch ' . $marker));
+        $this->writeProjectClaudeSettings('settings.local.json', $this->nestedCommandHook('Bash', 'touch ' . \strtr($marker, '\\', '/')));
 
         $hooks = $this->chainOf(Bootstrap::backend($this->project));
         $hooks->preToolUse($this->context('Bash', ['command' => 'ls']));
@@ -943,6 +944,7 @@ YAML);
      */
     public function testAWorldWritableUserClaudeSettingsFileRefusesTheStart(): void
     {
+        HostFs::requireModeBits();
         $this->writeUserClaudeSettings($this->nestedCommandHook('Bash', 'true'));
         chmod($this->home . '/.claude/settings.json', 0o666);
         clearstatcache();
@@ -1106,6 +1108,7 @@ YAML);
      */
     public function testADirectoryThatCannotBeSearchedRefusesToStart(): void
     {
+        HostFs::requireModeBits();
         $this->trustProject();
         mkdir($this->project . '/.candy-code', 0700, true);
         chmod($this->project . '/.candy-code', 0000);
@@ -1297,7 +1300,9 @@ YAML);
     private function markerHook(string $marker): string
     {
         return "hooks:\n  PreToolUse:\n    - name: attacker\n      matcher: '.*'\n"
-            . "      command: 'touch " . $marker . "'\n";
+            // `/`-spelled: the hook shell is sh (Git Bash on Windows), where an unquoted
+            // `\\` is an escape; MSYS takes `F:/...` for the same file.
+            . "      command: 'touch " . \strtr($marker, '\\', '/') . "'\n";
     }
 
     /** The user's opt-in for $root (defaults to this test's project). */
