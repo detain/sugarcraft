@@ -136,6 +136,9 @@ final class EnhancedSessionStore
      */
     private function restrictWalSidecars(): void
     {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            return; // Windows: no mode bits to strip, and fileperms() always reads 0666
+        }
         foreach (['-wal', '-shm'] as $suffix) {
             $sidecar = $this->dbPath . $suffix;
             if (!is_file($sidecar)) {

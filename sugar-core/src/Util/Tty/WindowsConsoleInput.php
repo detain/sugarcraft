@@ -26,6 +26,9 @@ final class WindowsConsoleInput
     /** A high surrogate whose low half has not arrived yet. */
     private ?int $pendingHigh = null;
 
+    /** A WINDOW_BUFFER_SIZE_EVENT went by since the last {@see takeResized()}. */
+    private bool $resized = false;
+
     public function __construct(
         private readonly int $handle,
         private readonly Kernel32Interface $kernel32,
@@ -70,6 +73,9 @@ final class WindowsConsoleInput
                 break;
             }
             foreach ($records as $record) {
+                if ($record['type'] === Kernel32Interface::WINDOW_BUFFER_SIZE_EVENT) {
+                    $this->resized = true;
+                }
                 $bytes .= $this->recordBytes($record);
             }
             if (\count($records) < $maxRecords) {
@@ -78,6 +84,19 @@ final class WindowsConsoleInput
         }
 
         return $bytes;
+    }
+
+    /**
+     * Whether a buffer-size record went by in {@see read()} since the last
+     * call, and reset the flag. A console has no SIGWINCH; this record is
+     * the resize signal (ENABLE_WINDOW_INPUT, set by raw mode, opts in).
+     */
+    public function takeResized(): bool
+    {
+        $resized = $this->resized;
+        $this->resized = false;
+
+        return $resized;
     }
 
     /**

@@ -295,4 +295,23 @@ final class BashEscapeDenyHookTest extends TestCase
             projectRoot: $this->root,
         );
     }
+
+    /** Windows audit S8: the deny hook judges Windows spellings too. */
+    public function testWindowsSpellingsOutsideTheRootAreDenied(): void
+    {
+        $hook = new BashEscapeDenyHook($this->root);
+        if (\DIRECTORY_SEPARATOR !== '\\') {
+            // Off Windows a backslash is a delimiter, never a separator: the
+            // Windows arm must not hard-deny these.
+            $this->assertTrue($hook->execute($this->context("cut -d'\\' -f1 notes.txt"))->isAllowed());
+            $this->assertTrue($hook->execute($this->context("awk -F'\\\\' '{print $1}' notes.txt"))->isAllowed());
+
+            return;
+        }
+
+        $this->assertTrue($hook->execute($this->context("cat 'C:\\Windows\\win.ini'"))->isDenied());
+        $this->assertTrue($hook->execute($this->context("cat '..\\..\\secret.txt'"))->isDenied());
+        $this->assertTrue($hook->execute($this->context("cat 'sub\\..\\..\\secret.txt'"))->isDenied());
+        $this->assertTrue($hook->execute($this->context("cat 'sub\\notes.txt'"))->isAllowed());
+    }
 }

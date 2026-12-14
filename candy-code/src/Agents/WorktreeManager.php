@@ -1362,7 +1362,11 @@ final class WorktreeManager
         // 4.9): `git worktree add` runs in the repository root, so a path
         // left relative to the CWD named one directory to git and another to
         // every is_dir() here whenever the two differed (`--root <lib>`).
-        if ($this->repoRoot !== '' && !str_starts_with($path, '/')) {
+        // A drive-anchored base (`C:\worktrees` from CANDY_CODE_WORKTREES_DIR)
+        // is already absolute: prefixing the root made `F:\repo/C:\worktrees`.
+        $absolute = str_starts_with($path, '/')
+            || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($path));
+        if ($this->repoRoot !== '' && !$absolute) {
             $path = rtrim($this->repoRoot, '/') . '/' . $path;
         }
 

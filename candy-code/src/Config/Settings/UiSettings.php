@@ -152,7 +152,7 @@ final class UiSettings
             $path = '';
         }
 
-        return $path . "\0" . (string) getenv('HOME') . "\0"
+        return $path . "\0" . (string) \SugarCraft\Code\Support\HomeDirectory::resolved() . "\0"
             . (string) json_encode(SessionSettings::all(), JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 }

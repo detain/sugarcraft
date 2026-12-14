@@ -1520,9 +1520,10 @@ final class SessionPicker
         $parts = [];
         $cwd = $session['cwd'] ?? null;
         if (\is_string($cwd) && $cwd !== '') {
-            $home = getenv('HOME');
-            if (\is_string($home) && $home !== '' && $home !== '/' && ($cwd === $home || str_starts_with($cwd, rtrim($home, '/') . '/'))) {
-                $cwd = '~' . substr($cwd, \strlen(rtrim($home, '/')));
+            $home = rtrim((string) \SugarCraft\Code\Support\HomeDirectory::resolved(), '/\\');
+            if ($home !== '' && ($cwd === $home || str_starts_with($cwd, $home . '/')
+                || (\DIRECTORY_SEPARATOR === '\\' && str_starts_with($cwd, $home . '\\')))) {
+                $cwd = '~' . substr($cwd, \strlen($home));
             }
             // Both ends of a path carry meaning; elide the middle, and never
             // let the path take more than a third of the line.

@@ -1010,7 +1010,9 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 return false;
             }
             foreach ($roots as $rootReal) {
-                if ($real === $rootReal || str_starts_with($real, $rootReal . '/')) {
+                // Both sides are realpath() answers, which use the host's own
+                // separator (backslashes on Windows).
+                if ($real === $rootReal || str_starts_with($real, $rootReal . DIRECTORY_SEPARATOR)) {
                     return true;
                 }
             }

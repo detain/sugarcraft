@@ -98,7 +98,7 @@ final class PrivateDir
         if ($uid !== null && (int) $stat['uid'] !== $uid) {
             return \sprintf('%s directory %s is owned by uid %d, not by this user (uid %d)', $label, $dir, (int) $stat['uid'], $uid);
         }
-        if (($mode & 0o777) !== self::MODE) {
+        if (\SugarCraft\Core\Util\FileMode::enforced() && ($mode & 0o777) !== self::MODE) {
             return \sprintf('%s directory %s is mode %04o, not 0700 — fix it with: chmod 700 %s', $label, $dir, $mode & 0o7777, $dir);
         }
 

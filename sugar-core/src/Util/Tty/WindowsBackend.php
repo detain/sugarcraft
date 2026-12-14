@@ -246,8 +246,25 @@ final class WindowsBackend implements Backend
             // independently of this wrap. Linux CI exercises both arms through
             // FakeKernel32 (small fds wrap fine; 999-series fail); the live
             // handle-vs-fd behaviour needs the owner's interactive Windows box.
-            $fin  = @fopen('php://fd/' . $conin, 'rb');
-            $fout = @fopen('php://fd/' . $conout, 'wb');
+            //
+            // Measured on Windows 11 / PHP 8.4.27: it does fail, every time
+            // ("Error duping file descriptor 608"), so every TUI launch raised
+            // two warnings plus the tty.open_failed notice and `echo x |
+            // candy-code` lost the keyboard. On the real console the streams
+            // come from PHP's plain wrapper instead, which opens CONIN$ and
+            // CONOUT$ by name through CreateFile; the FFI CONIN$ handle above
+            // stays for ReadConsoleInputW, and the FFI CONOUT$ one is closed
+            // because nothing reads it. The php://fd arm remains for the
+            // injected FakeKernel32 (Linux CI), where fopen('CONOUT$', 'wb')
+            // would create a file of that name in the working directory.
+            if (self::$testKernel32 === null && \PHP_OS_FAMILY === 'Windows') {
+                $k->closeHandle($conout);
+                $fin  = @fopen('CONIN$', 'rb');
+                $fout = @fopen('CONOUT$', 'wb');
+            } else {
+                $fin  = @fopen('php://fd/' . $conin, 'rb');
+                $fout = @fopen('php://fd/' . $conout, 'wb');
+            }
 
             if ($fin === false || $fout === false) {
                 if ($fin !== false) {
@@ -535,6 +552,17 @@ final class WindowsBackend implements Backend
      * read now wait here, already decoded to the same UTF-8 bytes
      * WindowsConsoleInput::read() yields, until a reader takes them.
      */
+    /**
+     * The record reader bound to the CONIN$ handle {@see openTty()} acquired;
+     * null when openTty() never succeeded in this process. A Program that
+     * reads its keyboard from the opened console polls this instead of the
+     * stream, whose fread() would block the loop on a non-key record.
+     */
+    public static function consoleInput(): ?WindowsConsoleInput
+    {
+        return self::$keyDecoder;
+    }
+
     public static function takePendingKeyBytes(): string
     {
         $bytes = self::$pendingKeyBytes;

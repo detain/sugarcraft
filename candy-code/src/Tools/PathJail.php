@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools;
 
 use SugarCraft\Code\Support\ToolOutputSpill;
+use SugarCraft\Core\Util\WindowsPath;
 
 /**
  * The path-containment ALGORITHM — the one place that decides whether a path
@@ -85,6 +86,41 @@ final class PathJail
     }
 
     /**
+     * On Windows realpath() answers backslashes and a drive anchor, so every
+     * `$rootReal . '/'` prefix test refused every in-project path (fail-closed,
+     * but Read/Edit/Write/Glob/Grep/Ls were unusable). These four helpers carry
+     * the separator; the POSIX arm of each is the exact expression it replaced.
+     */
+    private static function windows(): bool
+    {
+        return \DIRECTORY_SEPARATOR === '\\';
+    }
+
+    private static function isAbsolute(string $path): bool
+    {
+        return str_starts_with($path, '/') || (self::windows() && WindowsPath::isAbsolute($path));
+    }
+
+    private static function join(string $rootReal, string $path): string
+    {
+        return self::windows()
+            ? rtrim($rootReal, '\\/') . '\\' . ltrim($path, '\\/')
+            : $rootReal . '/' . ltrim($path, '/');
+    }
+
+    /** The root itself, or anything strictly below it (both already realpath()ed). */
+    private static function inside(string $candidate, string $rootReal): bool
+    {
+        if ($candidate === $rootReal) {
+            return true;
+        }
+
+        return self::windows()
+            ? str_starts_with($candidate, rtrim($rootReal, '\\') . '\\')
+            : str_starts_with($candidate, $rootReal . '/');
+    }
+
+    /**
      * Resolve a path for reading or modifying, or null if it escapes `$root`.
      *
      * A file that does not exist yet is accepted only when its immediate parent
@@ -102,11 +138,7 @@ final class PathJail
             return null;
         }
 
-        if (str_starts_with($path, '/')) {
-            $fullPath = $path;
-        } else {
-            $fullPath = $rootReal . '/' . ltrim($path, '/');
-        }
+        $fullPath = self::isAbsolute($path) ? $path : self::join($rootReal, $path);
         $resolved = realpath($fullPath);
 
         if ($resolved === false) {
@@ -119,7 +151,7 @@ final class PathJail
                 return null;
             }
             $resolvedDir = realpath(dirname($fullPath));
-            if ($resolvedDir !== false && (str_starts_with($resolvedDir, $rootReal . '/') || $resolvedDir === $rootReal)) {
+            if ($resolvedDir !== false && self::inside($resolvedDir, $rootReal)) {
                 return $fullPath;
             }
             return null;
@@ -128,7 +160,7 @@ final class PathJail
         // The jail root itself is a valid in-jail path — accept an exact match
         // as well as any descendant. Requiring only the `$rootReal . '/'` prefix
         // rejected the root, which is an off-by-one against the jail boundary.
-        if ($resolved !== $rootReal && !str_starts_with($resolved, $rootReal . '/')) {
+        if (!self::inside($resolved, $rootReal)) {
             // THE ONE EXCEPTION (roadmap 2.8): a tool result over its budget
             // names the file its overflow was saved to, outside every root, and
             // the model reads it back through this method. See
@@ -197,19 +229,18 @@ final class PathJail
             return null;
         }
 
-        $fullPath = str_starts_with($path, '/')
-            ? $path
-            : $rootReal . '/' . ltrim($path, '/');
+        $fullPath = self::isAbsolute($path) ? $path : self::join($rootReal, $path);
 
         $resolved = realpath($fullPath);
         if ($resolved !== false) {
             // Already exists: settle it with the strict, fully-resolved check.
-            return $resolved === $rootReal || str_starts_with($resolved, $rootReal . '/')
-                ? $resolved
-                : null;
+            return self::inside($resolved, $rootReal) ? $resolved : null;
         }
 
         $normalized = self::normalizeLexically($fullPath);
+        if ($normalized === null) {
+            return null;
+        }
 
         // Walk up to the nearest ancestor that really is a directory; that is
         // the containment anchor, and everything below it is trusted only
@@ -249,16 +280,17 @@ final class PathJail
         if ($ancestorReal === false) {
             return null;
         }
-        if ($ancestorReal !== $rootReal && !str_starts_with($ancestorReal, $rootReal . '/')) {
+        if (!self::inside($ancestorReal, $rootReal)) {
             return null;
         }
 
-        $tail = ltrim(substr($normalized, strlen(rtrim($ancestor, '/'))), '/');
+        $separators = self::windows() ? '\\/' : '/';
+        $tail = ltrim(substr($normalized, strlen(rtrim($ancestor, $separators))), $separators);
         if ($tail === '') {
             return null;
         }
 
-        return rtrim($ancestorReal, '/') . '/' . $tail;
+        return rtrim($ancestorReal, $separators) . (self::windows() ? '\\' : '/') . $tail;
     }
 
     /**
@@ -282,17 +314,16 @@ final class PathJail
             return null;
         }
 
-        $inside = static fn (string $candidate): bool =>
-            $candidate === $rootReal || str_starts_with($candidate, $rootReal . '/');
+        $inside = static fn (string $candidate): bool => self::inside($candidate, $rootReal);
 
         // A DANGLING leaf link is invisible to realpath(), so resolve() below
         // would vouch for `<root>/link` merely because its parent is in the
         // jail — while a write through it lands wherever the link points once
         // the target appears. Refuse it first, as resolveForCreate()'s walk
         // does (fail-closed even for a link whose raw target is in-jail).
-        $full = str_starts_with($path, '/') ? $path : $rootReal . '/' . ltrim($path, '/');
+        $full = self::isAbsolute($path) ? $path : self::join($rootReal, $path);
         $leaf = self::normalizeLexically($full);
-        if (is_link($leaf) && realpath($leaf) === false) {
+        if ($leaf === null || (is_link($leaf) && realpath($leaf) === false)) {
             return null;
         }
 
@@ -310,9 +341,18 @@ final class PathJail
      * traversal through a not-yet-existing directory still lands where it
      * really points. `..` at the top is dropped rather than escaping `/`,
      * matching how the kernel treats `/..`.
+     *
+     * On Windows the drive or UNC anchor must survive, so the walk is
+     * {@see WindowsPath::collapse()}, which refuses (null) a `..` above the
+     * anchor and every name Windows would open as something else (reserved
+     * device names, alternate data streams, trailing dots).
      */
-    private static function normalizeLexically(string $absolutePath): string
+    private static function normalizeLexically(string $absolutePath): ?string
     {
+        if (self::windows()) {
+            return WindowsPath::collapse($absolutePath);
+        }
+
         $out = [];
         foreach (explode('/', $absolutePath) as $segment) {
             if ($segment === '' || $segment === '.') {
@@ -345,11 +385,7 @@ final class PathJail
             return null;
         }
 
-        if (str_starts_with($path, '/')) {
-            $fullPath = $path;
-        } else {
-            $fullPath = $rootReal . '/' . ltrim($path, '/');
-        }
+        $fullPath = self::isAbsolute($path) ? $path : self::join($rootReal, $path);
         $resolved = realpath($fullPath);
 
         if ($resolved === false) {
@@ -357,7 +393,7 @@ final class PathJail
         }
 
         // Same jail-boundary rule as resolve(): the root itself is in-jail.
-        if ($resolved !== $rootReal && !str_starts_with($resolved, $rootReal . '/')) {
+        if (!self::inside($resolved, $rootReal)) {
             return null;
         }
 

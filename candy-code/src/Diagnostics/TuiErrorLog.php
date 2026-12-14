@@ -179,8 +179,9 @@ final class TuiErrorLog
             return 'the system log';
         }
 
-        $home = rtrim((string) getenv('HOME'), '/');
-        if ($home !== '' && str_starts_with($value, $home . '/')) {
+        $home = rtrim((string) \SugarCraft\Code\Support\HomeDirectory::resolved(), '/\\');
+        if ($home !== '' && (str_starts_with($value, $home . '/')
+            || (\DIRECTORY_SEPARATOR === '\\' && str_starts_with($value, $home . '\\')))) {
             $value = '~' . substr($value, \strlen($home));
         }
 
@@ -229,12 +230,12 @@ final class TuiErrorLog
 
         clearstatcache(true, $dir);
         $dirPerms = @fileperms($dir);
-        if ($dirPerms === false || ($dirPerms & 0o002) !== 0) {
+        if ($dirPerms === false || (\SugarCraft\Core\Util\FileMode::enforced() && ($dirPerms & 0o002) !== 0)) {
             return false;
         }
 
         if ($sharedParent) {
-            if (($dirPerms & 0o077) !== 0) {
+            if (\SugarCraft\Core\Util\FileMode::enforced() && ($dirPerms & 0o077) !== 0) {
                 return false;
             }
             if (\function_exists('posix_geteuid') && @fileowner($dir) !== posix_geteuid()) {
@@ -268,7 +269,7 @@ final class TuiErrorLog
         @chmod($file, 0o600);
         clearstatcache(true, $file);
         $perms = @fileperms($file);
-        if ($perms === false || ($perms & 0o077) !== 0) {
+        if ($perms === false || (\SugarCraft\Core\Util\FileMode::enforced() && ($perms & 0o077) !== 0)) {
             fclose($handle);
 
             return false;

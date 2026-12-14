@@ -96,6 +96,23 @@ final class Program
      */
     private ?TimerInterface $pasteIdleTimer = null;
     private bool $running = false;
+
+    /**
+     * Windows console keyboard: the record reader polled in place of the
+     * input stream ({@see windowsConsoleInput()}), its poll timer, and the
+     * last size it reported. All null off a Windows console.
+     */
+    private ?Util\Tty\WindowsConsoleInput $consoleInput = null;
+    private ?TimerInterface $consolePoll = null;
+    /** @var array{cols:int, rows:int}|null */
+    private ?array $consoleSize = null;
+    private int $consolePolls = 0;
+
+    /** The ctrl handler {@see installWindowsCtrlHandler()} set, for removal. */
+    private ?\Closure $windowsCtrlHandler = null;
+
+    /** How often the Windows console keyboard is polled (seconds). */
+    private const CONSOLE_POLL_SECONDS = 0.015;
     /** @var list<Msg> */
     private array $pending = [];
     private ?string $lastWindowTitle = null;
@@ -686,12 +703,26 @@ final class Program
                 return $this->model;
             }
 
-            // Stream watcher.
-            @stream_set_blocking($this->input, false);
-            $this->loop->addReadStream($this->input, function ($stream): void {
-                $this->readInput($stream);
-            });
-            $inputWatched = true;
+            // Stream watcher, or on a Windows console a record poll: a
+            // console handle is signaled by focus and buffer-size records as
+            // well as keys, so select() calls it readable and the fread()
+            // that follows parks the whole loop (timers, frames, streamed
+            // output) until the next real keystroke, while a resize is never
+            // reported at all (no SIGWINCH). Measured on Windows 11.
+            $this->consoleInput = $this->windowsConsoleInput();
+            if ($this->consoleInput !== null) {
+                $this->consoleSize = $size;
+                $this->consolePolls = 0;
+                $this->consolePoll = $this->loop->addPeriodicTimer(self::CONSOLE_POLL_SECONDS, function (): void {
+                    $this->pollConsole();
+                });
+            } else {
+                @stream_set_blocking($this->input, false);
+                $this->loop->addReadStream($this->input, function ($stream): void {
+                    $this->readInput($stream);
+                });
+                $inputWatched = true;
+            }
 
             // Render scheduling. There is no 60 Hz poll: markDirty() arms a
             // one-shot timer, capped at one frame interval after the last frame,
@@ -742,6 +773,11 @@ final class Program
             if ($inputWatched) {
                 $this->loop->removeReadStream($this->input);
             }
+            if ($this->consolePoll !== null) {
+                $this->loop->cancelTimer($this->consolePoll);
+                $this->consolePoll = null;
+            }
+            $this->consoleInput = null;
             $this->releaseRuntime();
             $this->teardownTerminal(popKittyKeyboard: !$normalReturn);
             // The teardown bytes are the last thing this run puts on the wire, so
@@ -2045,6 +2081,48 @@ final class Program
     }
 
     /**
+     * The Windows console record reader for this program's keyboard, or null
+     * to watch the input stream as usual: off Windows, for caller-supplied
+     * streams, for a piped or mintty stdin (not a console), and without FFI.
+     */
+    private function windowsConsoleInput(): ?Util\Tty\WindowsConsoleInput
+    {
+        if (\PHP_OS_FAMILY !== 'Windows' || $this->options->input !== null) {
+            return null;
+        }
+        if ($this->options->openTty && $this->input !== STDIN) {
+            return Util\Tty\WindowsBackend::consoleInput();
+        }
+
+        return Util\Tty\WindowsConsoleInput::forStdin();
+    }
+
+    /**
+     * One Windows console poll: queued keys into the model, then a size
+     * check, immediately after a buffer-size record and every 16th poll
+     * otherwise (a ConPTY host does not always queue one).
+     */
+    private function pollConsole(): void
+    {
+        if (!$this->running) {
+            return;
+        }
+        $this->readInput($this->input);
+        if (!$this->running || $this->consoleInput === null || $this->options->windowSize !== null) {
+            return;
+        }
+        $resized = $this->consoleInput->takeResized();
+        if (!$resized && ++$this->consolePolls % 16 !== 0) {
+            return;
+        }
+        $size = $this->tty->size();
+        if ($size !== $this->consoleSize) {
+            $this->consoleSize = $size;
+            $this->dispatch(new WindowSizeMsg($size['cols'], $size['rows']));
+        }
+    }
+
+    /**
      * Drain one read's worth of input into the model.
      *
      * @param resource $stream
@@ -2052,7 +2130,15 @@ final class Program
      */
     private function readInput($stream): bool
     {
-        $bytes = @fread($stream, 4096);
+        if ($this->consoleInput !== null) {
+            // Never blocks: only the records already queued are read.
+            $bytes = $this->consoleInput->read();
+            if ($bytes === '') {
+                return false;
+            }
+        } else {
+            $bytes = @fread($stream, 4096);
+        }
         if ($bytes === false || $bytes === '') {
             // Real EOF: drop the watcher so the loop doesn't spin
             // delivering readable notifications for a closed pipe — and
@@ -2908,10 +2994,11 @@ final class Program
 
     private function installSignalHandlers(): void
     {
-        if ($this->options->withoutSignalHandler
-            || !$this->options->catchInterrupts
-            || !function_exists('pcntl_signal')
-        ) {
+        if ($this->options->withoutSignalHandler || !$this->options->catchInterrupts) {
+            return;
+        }
+        if (!function_exists('pcntl_signal')) {
+            $this->installWindowsCtrlHandler();
             return;
         }
         // Deliver signals asynchronously — PHP dispatches the handler at the
@@ -3011,8 +3098,33 @@ final class Program
      * the whole Program reachable after run() returned, and a second Program
      * in the same process inherited the first one's SIGINT/SIGWINCH answers.
      */
+    /**
+     * Windows has no pcntl: Ctrl+C outside raw mode and Ctrl+Break killed
+     * php.exe outright, skipping restore() and leaving the console in VT
+     * input, no echo, UTF-8 code page. PHP 8's CLI ctrl handler runs the
+     * callback on the main thread at the next VM safe point, so it can take
+     * the same cooperative stop path SIGINT uses. (Raw mode delivers Ctrl+C
+     * as the 0x03 key, so inside the TUI this is the Ctrl+Break arm.)
+     */
+    private function installWindowsCtrlHandler(): void
+    {
+        if (\PHP_OS_FAMILY !== 'Windows' || !\function_exists('sapi_windows_set_ctrl_handler')) {
+            return;
+        }
+        $handler = function (int $event): void {
+            $this->stopProgram();
+        };
+        if (@\sapi_windows_set_ctrl_handler($handler, true)) {
+            $this->windowsCtrlHandler = $handler;
+        }
+    }
+
     private function restoreSignalHandlers(): void
     {
+        if ($this->windowsCtrlHandler !== null) {
+            @\sapi_windows_set_ctrl_handler($this->windowsCtrlHandler, false);
+            $this->windowsCtrlHandler = null;
+        }
         if ($this->prevProgramSignalHandlers !== [] && function_exists('pcntl_signal')) {
             foreach ($this->prevProgramSignalHandlers as $signo => $prev) {
                 if ($prev === null) {

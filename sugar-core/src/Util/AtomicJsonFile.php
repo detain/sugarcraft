@@ -388,7 +388,7 @@ final class AtomicJsonFile
             // exercises the publish-failure path. The structural pin in
             // AtomicJsonFileTest matches the call by substring, so the '@'
             // prefix keeps it green.
-            if (!@rename($tmp, $this->path)) {
+            if (!@rename($tmp, $this->path) && !PublishRename::retry($tmp, $this->path)) {
                 throw new \RuntimeException(Lang::t('atomic_json.rename_failed', ['path' => $this->path]));
             }
 

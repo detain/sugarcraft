@@ -237,7 +237,11 @@ On **Windows** the
 chat/TUI is experimental: the interactive tools (Bash `interactive` and
 PtyRun) allocate a ConPTY pseudoconsole, which needs PHP 8.4+, Windows 10
 1809 or newer, `ext-ffi`, and a `bash.exe` on PATH or under the default Git
-for Windows install location — there is no cmd.exe fallback. `serve` is not a
+for Windows install location — there is no cmd.exe fallback. The WSL launcher
+(`System32\bash.exe`) is skipped, so commands run in Git Bash on the Windows
+tree, never inside a WSL distro. The `bin\candy-code.cmd` shim runs the `php`
+first on PATH unless told otherwise (see the Windows launch note in
+[`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md#os-variables)). `serve` is not a
 Windows program at all: it forks every session through pcntl and posix, which
 Windows PHP does not ship; use WSL for the server.
 
@@ -2904,7 +2908,7 @@ API and stay as-is. Boolean `is*()`/`has*()` predicates are convention-compliant
 cd candy-code && composer install && vendor/bin/phpunit
 ```
 
-**34,076 tests / 801,005 assertions, 0 failures, 11 skipped** — the whole of `candy-code/tests/` on PHP 8.3.37, run through `scripts/paratest.sh` (K=24) on the tree that pinned it, parented on c515b1df94. These are CI's counts: on the host that measured them `SuiteRootRunRefusalTest`'s two child arms both ran, so no host-shape fold applied and the log figures carried through directly.
+**34,084 tests / 801,033 assertions, 0 failures, 11 skipped** — the whole of `candy-code/tests/` on PHP 8.3.37, run through `scripts/paratest.sh` (K=32) on the tree that pinned it, parented on f56a289f2d. These are CI's counts: on the host that measured them `SuiteRootRunRefusalTest`'s two child arms both ran, so no host-shape fold applied and the log figures carried through directly.
 The 22m51s serial timing was taken on the earlier 24,863-test tree (2026-10-18);
 this pinned count was measured by a K=24 ParaTest battery in 139s wall
 (2026-12-13). The skips are expected and rostered, and the

@@ -76,7 +76,27 @@ final class WindowsBackendTest extends TestCase
 
     public function testOpenTtyReturnsNull(): void
     {
-        $this->assertNull(WindowsBackend::openTty());
+        $tty = WindowsBackend::openTty();
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            $this->assertNull($tty);
+
+            return;
+        }
+
+        // On native Windows a console-attached process opens CONIN$/CONOUT$
+        // (the php://fd/<HANDLE> spelling this used to pin always failed, so
+        // the null it asserted here was the bug). A detached one gets null.
+        WindowsBackend::resetStaticState();
+        if ($tty === null) {
+            $this->addToAssertionCount(1);
+
+            return;
+        }
+        $this->assertCount(2, $tty);
+        $this->assertIsResource($tty[0]);
+        $this->assertIsResource($tty[1]);
+        fclose($tty[0]);
+        fclose($tty[1]);
     }
 
     // ─── size() ──────────────────────────────────────────────────────────────

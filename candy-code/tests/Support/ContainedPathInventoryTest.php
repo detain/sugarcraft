@@ -492,7 +492,8 @@ final class ContainedPathInventoryTest extends TestCase
     }
 
     /**
-     * "TWENTY-THREE spellings remain by hand, in SIXTEEN files" — the §7 closeout
+     * "EIGHTEEN spellings remain by hand, in SIXTEEN files" (TWENTY-THREE until
+     * the Windows audit of 2026-12-13 folded PathJail's six into one helper) — the §7 closeout
      * re-derived the set after the waves that landed since it last read
      * "THIRTEEN ... EIGHT": the new spellings are the boundary judgement in
      * {@see \SugarCraft\Code\Cli\LaunchContext}'s extra-root dedup, the
@@ -602,9 +603,11 @@ final class ContainedPathInventoryTest extends TestCase
                 'Tools/BuiltIn/Ls.php' => 1,
                 'Tools/Concerns/BuildsUnifiedDiff.php' => 1,
                 'Tools/IgnoreRules.php' => 1,
-                // C-SEC-2.b grew the sixth: the server-computed-diff walk
-                // bounds every ancestor it stats against the jail root.
-                'Tools/PathJail.php' => 6,
+                // C-SEC-2.b grew a sixth (the server-computed-diff ancestor
+                // walk); the Windows audit (2026-12-13) folded all six into
+                // the one separator-aware inside() helper they now call, so
+                // its POSIX arm is the single spelling left.
+                'Tools/PathJail.php' => 1,
                 // C-TOOL-4.c: the bwrap `--config` re-bind refuses a path
                 // that does not sit under the jail root — binding it would
                 // undo the jail, so the compare is the refusal. LANE-CC
@@ -623,7 +626,7 @@ final class ContainedPathInventoryTest extends TestCase
         );
 
         unset($counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
-        $this->assertSame(23, array_sum($counts), 'containment spellings still by hand');
+        $this->assertSame(18, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(16, $counts, 'files still holding one');
     }
 

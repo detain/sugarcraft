@@ -625,15 +625,18 @@ final class FileMentions
         if ($path === '') {
             return null;
         }
-        if ($path === '~' || str_starts_with($path, '~/')) {
-            $home = (string) (getenv('HOME') ?: '');
+        if ($path === '~' || str_starts_with($path, '~/')
+            || (\DIRECTORY_SEPARATOR === '\\' && str_starts_with($path, '~\\'))) {
+            // HOME is unset under PowerShell; USERPROFILE is the Windows home.
+            $home = (string) (\SugarCraft\Code\Support\HomeDirectory::resolved() ?? '');
             if ($home === '') {
                 return null;
             }
 
-            return rtrim($home, '/') . substr($path, 1);
+            return rtrim($home, '/\\') . substr($path, 1);
         }
-        if (str_starts_with($path, '/')) {
+        if (str_starts_with($path, '/')
+            || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($path))) {
             return $path;
         }
         if ($root === '') {

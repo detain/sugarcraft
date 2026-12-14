@@ -112,4 +112,19 @@ final class WindowsConsoleInputTest extends TestCase
         $k->setReadConsoleInputSequence([$this->key(0xDE00)]);
         self::assertSame("\u{1F600}", $in2->read(), 'a pair split across seam and read joins once');
     }
+
+    public function testABufferSizeRecordRaisesTheResizeFlagOnce(): void
+    {
+        $k = new FakeKernel32();
+        $k->setReadConsoleInputSequence([
+            $this->key(0x61),
+            ['type' => Kernel32Interface::WINDOW_BUFFER_SIZE_EVENT],
+        ]);
+        $in = new WindowsConsoleInput(10, $k);
+
+        self::assertFalse($in->takeResized(), 'nothing read yet');
+        self::assertSame('a', $in->read(), 'the size record carries no bytes');
+        self::assertTrue($in->takeResized());
+        self::assertFalse($in->takeResized(), 'taking the flag clears it');
+    }
 }

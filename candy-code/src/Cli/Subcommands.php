@@ -5765,7 +5765,12 @@ final class Subcommands
         // writes there (auth prompts are refused by the environment, not
         // answered from it), so a world-writable stand-in is honest.
         if ((string) ($env['HOME'] ?? '') === '') {
-            $env['HOME'] = '/tmp';
+            // Windows has no /tmp (git would look for C:\tmp), and HOME is
+            // unset under PowerShell: the user's profile directory is where
+            // Git for Windows keeps .gitconfig.
+            $env['HOME'] = \DIRECTORY_SEPARATOR === '\\'
+                ? (HomeDirectory::resolved() ?? \sys_get_temp_dir())
+                : '/tmp';
         }
 
         return $env;

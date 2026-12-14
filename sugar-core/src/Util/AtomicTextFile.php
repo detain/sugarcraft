@@ -129,7 +129,7 @@ final class AtomicTextFile
             }
             fclose($handle);
 
-            if (!@rename($tmp, $this->path)) {
+            if (!@rename($tmp, $this->path) && !PublishRename::retry($tmp, $this->path)) {
                 throw new \RuntimeException(Lang::t('atomic_text.publish_failed', ['path' => $this->path]));
             }
         } catch (\Throwable $e) {

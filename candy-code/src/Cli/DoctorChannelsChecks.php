@@ -259,7 +259,7 @@ final class DoctorChannelsChecks
     private static function looseModeSuffix(string $path): ?string
     {
         $perms = @fileperms($path);
-        if ($perms === false || ($perms & 0077) === 0) {
+        if ($perms === false || !\SugarCraft\Core\Util\FileMode::enforced() || ($perms & 0077) === 0) {
             return null;
         }
         return substr(sprintf('0%o', $perms & 0777), -4);

@@ -502,7 +502,7 @@ final class ServerConfig
                 throw new ServerConfigException(Lang::t('cli.serve.tls.missing', ['what' => $what, 'path' => $path]));
             }
         }
-        if ((@\fileperms($tlsKey) & 0o077) !== 0) {
+        if (\SugarCraft\Core\Util\FileMode::enforced() && (@\fileperms($tlsKey) & 0o077) !== 0) {
             throw new ServerConfigException(Lang::t('cli.serve.tls.key_open', ['path' => $tlsKey]));
         }
         $certPem = @\file_get_contents($tlsCert);

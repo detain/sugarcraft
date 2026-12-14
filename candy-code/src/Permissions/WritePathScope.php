@@ -190,7 +190,9 @@ final class WritePathScope
 
         $depth = 0;
 
-        foreach (explode('/', $path) as $segment) {
+        // Backslash separates too: Git Bash and cmd.exe both open `..\x` as
+        // the parent's x, so splitting on `/` alone let it read as one name.
+        foreach (preg_split('#[/\\\\]#', $path) ?: [] as $segment) {
             if ($segment === '' || $segment === '.') {
                 continue;
             }
@@ -211,10 +213,15 @@ final class WritePathScope
 
     /**
      * `/…` and `~…` (which bash expands to a home directory before the command
-     * runs) both name somewhere this lexical check cannot place below the root.
+     * runs) both name somewhere this lexical check cannot place below the root,
+     * and so do the Windows spellings: a drive letter (`C:/x`, `C:\x`, and the
+     * drive-relative `C:x`, whose base is that drive's own cwd) and a leading
+     * backslash (`\x`, `\\server\share`). Judged on every host, since a
+     * POSIX name starting `C:` is rare and asking about it is the safe side.
      */
     public static function isAbsolutePath(string $path): bool
     {
-        return str_starts_with($path, '/') || str_starts_with($path, '~');
+        return str_starts_with($path, '/') || str_starts_with($path, '~')
+            || str_starts_with($path, '\\') || preg_match('#^[A-Za-z]:#', $path) === 1;
     }
 }

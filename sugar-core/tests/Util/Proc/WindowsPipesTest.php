@@ -103,4 +103,34 @@ final class WindowsPipesTest extends TestCase
         self::assertSame(200000, \strlen($r['buffers'][1]));
         self::assertSame('e', $r['buffers'][2]);
     }
+
+    public function testAShortReadLeavesTheRestVisibleToTheNextFstat(): void
+    {
+        if (!WindowsPipes::runtimeNeedsIt()) {
+            $this->markTestSkipped('Live Windows pipe behavior; elsewhere pipes are select()able.');
+        }
+        // Ten bytes, then silence: the shape of an MCP/LSP server waiting for
+        // the next request. A buffered fread(2) used to swallow all ten into
+        // PHP's buffer, so fstat() read 0 and the tail never surfaced.
+        $proc = \proc_open(
+            [\PHP_BINARY, '-r', 'fwrite(STDOUT, str_repeat("x", 10)); fflush(STDOUT); sleep(5);'],
+            [1 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($proc);
+        try {
+            $deadline = \microtime(true) + 5.0;
+            while (WindowsPipes::available($pipes[1]) < 10 && \microtime(true) < $deadline) {
+                \usleep(10_000);
+            }
+            self::assertSame(10, WindowsPipes::available($pipes[1]));
+
+            self::assertSame('xx', WindowsPipes::readAvailable($pipes[1], 2));
+            self::assertSame(8, WindowsPipes::available($pipes[1]), 'the unread tail stays where fstat() sees it');
+            self::assertSame(\str_repeat('x', 8), WindowsPipes::readAvailable($pipes[1]));
+        } finally {
+            \proc_terminate($proc);
+            \proc_close($proc);
+        }
+    }
 }

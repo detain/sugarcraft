@@ -34,6 +34,13 @@ namespace SugarCraft\Core\Util\Proc;
  * is gone also reads size 0, and feof() only turns true after a read that
  * could block), so a caller ends its loop when the child exits and one last
  * pass finds nothing, never on EOF.
+ *
+ * Both readers switch the pipe to UNBUFFERED first. A proc_open pipe stream
+ * is buffered, so `fread($pipe, $n)` pulls everything the OS pipe holds (up
+ * to 8192) into PHP's own buffer and hands back only $n; fstat() then reads 0
+ * while the rest sits where no later fstat can see it. Measured: an MCP
+ * server's `\n` stranded that way hung readLine() forever, and drainUntilExit
+ * lost 1-3 tail bytes in 7 of 10 runs.
  */
 final class WindowsPipes
 {
@@ -77,6 +84,9 @@ final class WindowsPipes
             return 0;
         }
 
+        // Cheap and idempotent: a flag on the stream. Done here as well as in
+        // readAvailable() so no buffered read can ever run before it.
+        @\stream_set_read_buffer($pipe, 0);
         $stat = @\fstat($pipe);
 
         return \is_array($stat) ? \max(0, (int) ($stat['size'] ?? 0)) : 0;

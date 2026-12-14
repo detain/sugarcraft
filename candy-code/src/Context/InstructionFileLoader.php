@@ -804,8 +804,14 @@ final class InstructionFileLoader
             return false;
         }
 
-        $subject = \str_starts_with($path, $this->repoRoot . '/')
-            ? \substr($path, \strlen($this->repoRoot) + 1)
+        $root = $this->repoRoot;
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // Exclusion globs speak `/`; Windows paths arrive with backslashes.
+            $path = \str_replace('\\', '/', $path);
+            $root = \str_replace('\\', '/', $root);
+        }
+        $subject = \str_starts_with($path, $root . '/')
+            ? \substr($path, \strlen($root) + 1)
             : $path;
 
         foreach ($this->excludedGlobs as $pattern) {

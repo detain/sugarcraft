@@ -53,7 +53,8 @@ final class EnvDetectTest extends TestCase
     {
         $result = $this->runProbe(['WSL_INTEROP' => '/run/ws/init/1']);
 
-        $this->assertTrue($result['is_wsl'], 'WSL_INTEROP set means WSL regardless of osrelease');
+        // A Windows PHP build is never WSL, whatever an interop launch exported.
+        $this->assertSame(\DIRECTORY_SEPARATOR !== '\\', $result['is_wsl'], 'WSL_INTEROP set means WSL regardless of osrelease (on a POSIX PHP)');
         $this->assertFalse($result['is_mintty'], 'WSL is not a mintty session');
         $this->assertFalse($result['is_cygwin'], 'WSL is not cygwin');
     }
@@ -62,7 +63,7 @@ final class EnvDetectTest extends TestCase
     {
         $result = $this->runProbe(['WSL_DISTRO_NAME' => 'Ubuntu']);
 
-        $this->assertTrue($result['is_wsl'], 'WSL2 exports WSL_DISTRO_NAME even when WSL_INTEROP is absent');
+        $this->assertSame(\DIRECTORY_SEPARATOR !== '\\', $result['is_wsl'], 'WSL2 exports WSL_DISTRO_NAME even when WSL_INTEROP is absent (on a POSIX PHP)');
     }
 
     public function testMsystemVarSinglesMinttyNotWsl(): void

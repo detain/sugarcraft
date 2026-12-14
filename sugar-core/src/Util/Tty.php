@@ -87,6 +87,7 @@ final class Tty
             Tty\EnvDetect::isWsl(),
             Tty\EnvDetect::isMintty(),
             Tty\EnvDetect::isCygwin(),
+            self::windowsConsoleAttached($stream),
         );
 
         // WindowsBackend does not take a Termios — the sugar-pty contract is
@@ -108,10 +109,23 @@ final class Tty
      * PosixBackend was written for; only an unequipped native Windows process
      * takes the FFI WindowsBackend.
      *
+     * ONE exception outranks the order law: a native Windows process whose
+     * stdin is a real Windows console ($windowsConsole). The MSYS runtime
+     * exports MSYSTEM into every native child, so php.exe started from Git
+     * Bash, or from VS Code's Git Bash terminal, read as "mintty" while it sat
+     * on a ConPTY console with no `/dev/tty` and no `stty` — PosixBackend's
+     * raw mode then threw "stty -g failed" out of Program::run() (measured).
+     * A real mintty pipe (no winpty) is not a console, so it keeps the POSIX
+     * arm it was written for.
+     *
      * @return class-string<Tty\Backend>
      */
-    private static function decideBackendClass(bool $nativeWindows, bool $wsl, bool $mintty, bool $cygwin): string
+    private static function decideBackendClass(bool $nativeWindows, bool $wsl, bool $mintty, bool $cygwin, bool $windowsConsole = false): string
     {
+        if ($nativeWindows && $windowsConsole) {
+            return Tty\WindowsBackend::class;
+        }
+
         if ($wsl || $mintty || $cygwin) {
             return Tty\PosixBackend::class;
         }
@@ -205,6 +219,19 @@ final class Tty
             Tty\EnvDetect::isWsl(),
             Tty\EnvDetect::isMintty(),
             Tty\EnvDetect::isCygwin(),
+            self::windowsConsoleAttached(\defined('STDIN') ? \STDIN : null),
         );
+    }
+
+    /**
+     * Whether $stream is a Windows console handle (conhost or ConPTY). PHP's
+     * Windows stream_isatty() asks GetConsoleMode, so a mintty pipe answers
+     * false here and a Windows Terminal / VS Code console answers true.
+     *
+     * @param resource|null $stream
+     */
+    private static function windowsConsoleAttached($stream): bool
+    {
+        return \PHP_OS_FAMILY === 'Windows' && \is_resource($stream) && @\stream_isatty($stream);
     }
 }

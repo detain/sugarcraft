@@ -479,7 +479,7 @@ final class ForeignMemoryImporter
         }
 
         $perms = @fileperms($real);
-        if ($perms === false || ($perms & 0o002) !== 0) {
+        if ($perms === false || (\SugarCraft\Core\Util\FileMode::enforced() && ($perms & 0o002) !== 0)) {
             return 'it is world-writable, so a memory tree found there would be whatever the last local user to '
                 . 'write in it put there, and its bodies go straight into the model\'s context';
         }

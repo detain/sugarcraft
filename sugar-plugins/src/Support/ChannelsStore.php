@@ -104,7 +104,7 @@ final class ChannelsStore
             throw new \RuntimeException("channels store {$this->path} is owned by another user");
         }
         $mode = (int) $stat['mode'] & 0o077;
-        if ($mode !== 0) {
+        if ($mode !== 0 && \SugarCraft\Core\Util\FileMode::enforced()) {
             throw new \RuntimeException("channels store {$this->path} is group/world accessible (mode " . \decoct($mode) . '); chmod 600 it');
         }
         $raw = @\file_get_contents($this->path);

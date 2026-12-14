@@ -31,13 +31,13 @@ use SugarCraft\Core\Util\Tty\WindowsBackend;
 final class BackendSelectionTest extends TestCase
 {
     /** @param class-string<\SugarCraft\Core\Util\Tty\Backend> $expected */
-    private function decide(bool $nativeWindows, bool $wsl, bool $mintty, bool $cygwin): string
+    private function decide(bool $nativeWindows, bool $wsl, bool $mintty, bool $cygwin, bool $windowsConsole = false): string
     {
         $method = new ReflectionMethod(Tty::class, 'decideBackendClass');
         $method->setAccessible(true);
 
         /** @var class-string<\SugarCraft\Core\Util\Tty\Backend> $class */
-        $class = $method->invoke(null, $nativeWindows, $wsl, $mintty, $cygwin);
+        $class = $method->invoke(null, $nativeWindows, $wsl, $mintty, $cygwin, $windowsConsole);
 
         return $class;
     }
@@ -142,5 +142,17 @@ final class BackendSelectionTest extends TestCase
             substr_count($source, 'self::decideBackendClass('),
             'both entry points must delegate to decideBackendClass() — an inlined order is the sc-40 defect returning',
         );
+    }
+
+    public function testANativeWindowsConsoleTakesTheWindowsBackendEvenUnderMsystem(): void
+    {
+        // php.exe from Git Bash on a ConPTY console: MSYSTEM is inherited,
+        // but there is no stty and no /dev/tty, only a Windows console.
+        self::assertSame(WindowsBackend::class, $this->decide(true, false, true, false, true));
+        self::assertSame(WindowsBackend::class, $this->decide(true, false, false, true, true));
+        // A real mintty pipe is not a console: the POSIX arm stays.
+        self::assertSame(PosixBackend::class, $this->decide(true, false, true, false, false));
+        // The console flag means nothing off Windows.
+        self::assertSame(PosixBackend::class, $this->decide(false, false, true, false, true));
     }
 }

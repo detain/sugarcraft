@@ -1147,7 +1147,7 @@ final readonly class EnvironmentBlock implements PromptSection
             // root already sits behind the primary jail, so referenceReadRoots
             // withholds it from the shelf (with a launch notice). Advertising
             // it here would name a root off the shelf the tools never added.
-            if ($real === $rootReal || ($rootReal !== false && str_starts_with($real, $rootReal . '/'))) {
+            if ($real === $rootReal || ($rootReal !== false && str_starts_with($real, $rootReal . DIRECTORY_SEPARATOR))) {
                 continue;
             }
             if (isset($seen[$real])) {

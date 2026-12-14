@@ -278,7 +278,7 @@ final class HomeDirectory
         }
 
         $perms = @fileperms($real);
-        if ($perms === false || ($perms & 0o002) !== 0) {
+        if ($perms === false || (\SugarCraft\Core\Util\FileMode::enforced() && ($perms & 0o002) !== 0)) {
             return null;
         }
 

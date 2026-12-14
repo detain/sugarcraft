@@ -205,7 +205,9 @@ $verify = static function (string $lib) use ($root): array {
         if (\is_link($p)) {
             $links++;
             $rp = \realpath($p);
-            if ($rp === false || !\str_starts_with($rp . '/', $root . '/')) {
+            // realpath() answers backslashes on Windows; compare one spelling.
+            $norm = static fn (string $x): string => \rtrim(\str_replace('\\', '/', $x), '/') . '/';
+            if ($rp === false || !\str_starts_with($norm($rp), $norm($root))) {
                 $escaping++;
             }
         } else {
@@ -460,7 +462,9 @@ $publishedDrift = static function (array $libs) use ($root, $srcFingerprint): ar
  * once already, costing two void suite runs.
  */
 if ($opts['mode'] === 'published') {
-    \exec('git -C ' . \escapeshellarg($root) . ' log --oneline @{u}..HEAD 2>/dev/null', $ahead, $arc);
+    // cmd.exe has no /dev/null: the redirect would create a file named `null`.
+    $devNull = \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
+    \exec('git -C ' . \escapeshellarg($root) . ' log --oneline @{u}..HEAD 2>' . $devNull, $ahead, $arc);
     $unpushed = $arc === 0 ? \count($ahead) : -1;
     if ($unpushed > 0) {
         \fwrite(\STDERR, "REFUSING: {$unpushed} unpushed commit(s) on this branch.\n");
@@ -534,7 +538,7 @@ if ($opts['mode'] === 'published') {
         }
 
         \fwrite(\STDOUT, "Injecting path-repo closure (scratch)...\n");
-        \exec('php ' . \escapeshellarg("{$root}/tools/check-path-repos.php") . ' --fix --strict-closure 2>&1', $o, $rc);
+        \exec(\escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg("{$root}/tools/check-path-repos.php") . ' --fix --strict-closure 2>&1', $o, $rc);
         \fwrite(\STDOUT, '  ' . (\end($o) ?: '') . "\n");
 
         // Supplement the require-dev gap --fix leaves behind.
@@ -622,7 +626,7 @@ if ($opts['mode'] === 'published') {
     }
 }
 
-\exec('php ' . \escapeshellarg("{$root}/tools/check-path-repos.php") . ' --no-lib-path-repos 2>&1', $g, $grc);
+\exec(\escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg("{$root}/tools/check-path-repos.php") . ' --no-lib-path-repos 2>&1', $g, $grc);
 \fwrite(\STDOUT, "\ncommitted-tree guard (--no-lib-path-repos): rc={$grc}\n");
 \exec('git -C ' . \escapeshellarg($root) . " ls-files '*/composer.lock'", $locks);
 \fwrite(\STDOUT, 'tracked per-lib composer.lock: ' . \count($locks) . " (must be 0)\n");

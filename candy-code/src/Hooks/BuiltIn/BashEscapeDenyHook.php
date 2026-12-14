@@ -368,6 +368,27 @@ final readonly class BashEscapeDenyHook implements HookInterface
             return $word;
         }
 
+        // On a Windows host, Windows spellings (`C:/x`, `C:\x`, `\x`, `..\x`)
+        // leave the root without a leading `/`, and lexicalResolve() speaks
+        // only `/`. A lone `\` or `\\` is a delimiter (`cut -d'\'`), not a
+        // path; off Windows a backslash is never a separator.
+        $windows = \DIRECTORY_SEPARATOR === '\\';
+        $windowsAnchored = $windows
+            && (preg_match('#^[A-Za-z]:#', $path) === 1 || preg_match('#^\\\\+[^\\\\]#', $path) === 1);
+        if ($windowsAnchored || ($windows && str_contains($path, '\\'))) {
+            if (!$windowsAnchored) {
+                return $this->hasDotDot($path) ? $word : null;
+            }
+            foreach ($this->roots() as $root) {
+                if (\SugarCraft\Core\Util\WindowsPath::isAbsolute($root)
+                    && \SugarCraft\Core\Util\WindowsPath::within($root, $path) !== null) {
+                    return null;
+                }
+            }
+
+            return $word;
+        }
+
         if (!str_starts_with($path, '/') && !$this->hasDotDot($path)) {
             // A plain relative word stays inside the root by construction; a
             // word that STARTS with an unknown expansion cannot be judged.
@@ -494,8 +515,16 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
     private function homeDir(): ?string
     {
-        $home = $this->home ?? (getenv('HOME') ?: null);
-        if ($home === null || $home === '' || !str_starts_with($home, '/')) {
+        $home = $this->home ?? \SugarCraft\Code\Support\HomeDirectory::resolved();
+        if ($home === null || $home === '') {
+            return null;
+        }
+        // A Windows home (USERPROFILE, `C:\Users\me`) is judged by the
+        // Windows arm of the containment check, like any drive-anchored path.
+        if (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($home)) {
+            return rtrim($home, '/\\');
+        }
+        if (!str_starts_with($home, '/')) {
             return null;
         }
 
@@ -519,7 +548,8 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
     private function hasDotDot(string $path): bool
     {
-        foreach (explode('/', $path) as $part) {
+        $separators = \DIRECTORY_SEPARATOR === '\\' ? '#[/\\\\]#' : '#/#';
+        foreach (preg_split($separators, $path) ?: [] as $part) {
             if ($part === '..') {
                 return true;
             }

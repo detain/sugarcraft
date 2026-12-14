@@ -77,7 +77,7 @@ final class Housekeeping
         if ($uid !== null && (int) $stat['uid'] !== $uid) {
             return \sprintf('active session directory %s is owned by uid %d, not by this user (uid %d)', $dir, (int) $stat['uid'], $uid);
         }
-        if (($mode & self::FOREIGN_ACCESS_BITS) !== 0) {
+        if (\SugarCraft\Core\Util\FileMode::enforced() && ($mode & self::FOREIGN_ACCESS_BITS) !== 0) {
             return \sprintf('active session directory %s is mode %04o, which grants access beyond its owner', $dir, $mode & 0o7777);
         }
         if (!\is_writable($dir)) {

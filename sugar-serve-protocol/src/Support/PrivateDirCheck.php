@@ -50,7 +50,11 @@ final class PrivateDirCheck
         if ($uid !== null && (int) $stat['uid'] !== $uid) {
             return \sprintf('%s directory %s is owned by uid %d, not by this user (uid %d)', $label, $dir, (int) $stat['uid'], $uid);
         }
-        if (($mode & 0o777) !== self::MODE) {
+        // Windows fileperms() reads 0777 for every directory and chmod cannot
+        // change it, so the mode clause would refuse every path there; the
+        // profile ACL is what keeps the directory private (sugar-core
+        // Util\FileMode carries the same rule; this lib does not depend on it).
+        if (\DIRECTORY_SEPARATOR !== '\\' && ($mode & 0o777) !== self::MODE) {
             return \sprintf('%s directory %s is mode %04o, not 0700 — fix it with: chmod 700 %s', $label, $dir, $mode & 0o7777, $dir);
         }
 

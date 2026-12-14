@@ -376,7 +376,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
             if ($jailRoot !== null) {
                 $real = realpath($absolute);
                 if ($real === false
-                    || ($rootReal !== false && $real !== $rootReal && !str_starts_with($real, $rootReal . '/'))
+                    || ($rootReal !== false && $real !== $rootReal && !str_starts_with($real, $rootReal . DIRECTORY_SEPARATOR))
                 ) {
                     $escaped++;
                     continue;

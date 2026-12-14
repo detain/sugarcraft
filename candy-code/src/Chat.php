@@ -17676,8 +17676,8 @@ final class Chat implements Model
      */
     private function mentionFor(string $path): string
     {
-        $root = rtrim($this->projectRoot(), '/');
-        if ($root !== '' && str_starts_with($path, $root . '/')) {
+        $root = rtrim($this->projectRoot(), '/\\');
+        if ($root !== '' && (str_starts_with($path, $root . '/') || str_starts_with($path, $root . \DIRECTORY_SEPARATOR))) {
             $path = substr($path, strlen($root) + 1);
         }
 
@@ -17719,10 +17719,10 @@ final class Chat implements Model
                 continue;
             }
             if (str_starts_with($path, '~/')) {
-                $home = (string) (getenv('HOME') ?: '');
-                $path = $home === '' ? $path : rtrim($home, '/') . substr($path, 1);
+                $home = (string) (\SugarCraft\Code\Support\HomeDirectory::resolved() ?? '');
+                $path = $home === '' ? $path : rtrim($home, '/\\') . substr($path, 1);
             }
-            if (!str_starts_with($path, '/') || !is_file($path)) {
+            if (!(str_starts_with($path, '/') || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($path))) || !is_file($path)) {
                 continue;
             }
             $head = (string) @file_get_contents($path, false, null, 0, 16);

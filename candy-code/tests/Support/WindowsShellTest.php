@@ -173,6 +173,37 @@ final class WindowsShellTest extends TestCase
         self::assertSame($stock, WindowsShell::bash());
     }
 
+    public function testBashSkipsTheWslLaunchersOnPathForGitBash(): void
+    {
+        // System32 comes first on every real PATH, and on a WSL host its
+        // bash.exe runs commands inside the Linux distro instead of here.
+        $systemRoot = $this->makeDir('Windows');
+        $system32 = $this->makeDir('Windows/System32');
+        $this->makeFile($system32, 'bash.exe');
+        $apps = $this->makeDir('Local/Microsoft/WindowsApps');
+        $this->makeFile($apps, 'bash.exe');
+        $git = $this->makeDir('Git/usr/bin');
+        $this->makeFile($git, 'bash.exe');
+
+        $this->arm('Windows', [
+            'PATH' => $system32 . ';' . $apps . ';' . $git,
+            'PATHEXT' => '.exe',
+            'SystemRoot' => $systemRoot,
+            'ProgramFiles' => null,
+        ]);
+        self::assertSame($git . \DIRECTORY_SEPARATOR . 'bash.exe', WindowsShell::bash());
+
+        // Only the launcher: with no other bash, the answer is the miss, so
+        // the missing-bash notice shows instead of a silent WSL run.
+        $this->arm('Windows', [
+            'PATH' => $system32 . ';' . $apps,
+            'PATHEXT' => '.exe',
+            'SystemRoot' => $systemRoot,
+            'ProgramFiles' => null,
+        ]);
+        self::assertSame('', WindowsShell::bash());
+    }
+
     public function testBashReturnsNothingWhenNeitherRungExistsAndNeverCmdExe(): void
     {
         $pf = $this->makeDir('pf2');

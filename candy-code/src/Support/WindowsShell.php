@@ -159,19 +159,41 @@ final class WindowsShell
     }
 
     /**
-     * THE bash resolution ladder, exactly one rung deep per ruling: PATH
-     * first (a Git-for-Windows install that chose "add to PATH", or MSYS2 —
-     * whatever bash.exe the user points at wins), then the stock
-     * `%ProgramFiles%\Git\bin\bash.exe` of the default installer. None: ''.
+     * THE bash resolution ladder: PATH first (a Git-for-Windows install that
+     * chose "add to PATH", or MSYS2 — whatever bash.exe the user points at
+     * wins), then the stock `%ProgramFiles%\Git\bin\bash.exe` of the default
+     * installer. None: ''.
+     *
+     * The WSL launchers are skipped on PATH: `%SystemRoot%\System32\bash.exe`
+     * (and its SysWOW64/Sysnative views) and the Store's `WindowsApps` stub.
+     * System32 sits early on every PATH, so on any host with WSL its bash.exe
+     * won, and every agent command ran inside the default Linux distro on
+     * `/mnt/<drive>` with Linux php/git (measured), not in the Windows tree
+     * the session is about.
      *
      * @return string the absolute path of a bash.exe that exists, or '' —
-     *                 never a cmd.exe path, never a bare 'bash' guess
+     *                never a cmd.exe path, never a WSL launcher, never a bare
+     *                'bash' guess
      */
     public static function bash(): string
     {
-        $found = self::locate('bash');
-        if ($found !== '') {
-            return $found;
+        $path = self::env('PATH');
+        if ($path !== null) {
+            $candidates = ['bash'];
+            foreach (self::pathExtensions('bash') as $extension) {
+                $candidates[] = 'bash' . $extension;
+            }
+            foreach (\explode(';', $path) as $dir) {
+                if ($dir === '' || self::isWslLauncherDir($dir)) {
+                    continue;
+                }
+                foreach ($candidates as $candidate) {
+                    $full = \rtrim($dir, '\\/') . \DIRECTORY_SEPARATOR . $candidate;
+                    if (\is_file($full)) {
+                        return $full;
+                    }
+                }
+            }
         }
 
         $programFiles = self::env('ProgramFiles');
@@ -183,6 +205,33 @@ final class WindowsShell
             . 'bin' . \DIRECTORY_SEPARATOR . 'bash.exe';
 
         return \is_file($candidate) ? $candidate : '';
+    }
+
+    /**
+     * Whether $dir is where Windows parks the WSL `bash.exe` launcher: the
+     * system directory under `%SystemRoot%` (or `%windir%`), in any of its
+     * three views, or a Store `WindowsApps` alias directory. Compared
+     * case-insensitively with either separator, as Windows compares paths.
+     */
+    private static function isWslLauncherDir(string $dir): bool
+    {
+        $norm = static fn (string $p): string => \strtolower(\rtrim(\str_replace('\\', '/', $p), '/'));
+        $dir = $norm($dir);
+        if (\str_ends_with($dir, '/windowsapps')) {
+            return true;
+        }
+
+        $systemRoot = self::env('SystemRoot') ?? self::env('windir');
+        if ($systemRoot === null || $systemRoot === '') {
+            return false;
+        }
+        foreach (['System32', 'SysWOW64', 'Sysnative'] as $system) {
+            if ($dir === $norm($systemRoot . '/' . $system)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

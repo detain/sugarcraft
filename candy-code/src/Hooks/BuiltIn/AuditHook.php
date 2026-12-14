@@ -838,7 +838,7 @@ final class AuditHook implements HookInterface
         }
 
         $mode = @\fileperms($directory);
-        if ($mode !== false && ($mode & self::FOREIGN_ACCESS_BITS) !== 0) {
+        if ($mode !== false && \SugarCraft\Core\Util\FileMode::enforced() && ($mode & self::FOREIGN_ACCESS_BITS) !== 0) {
             return \sprintf(
                 'audit log disabled: %s is mode %04o, which lets other users on this box reach a log of '
                 . 'every tool call and its arguments. Nothing is being recorded. Fix it with: chmod 700 %s',
@@ -922,6 +922,6 @@ final class AuditHook implements HookInterface
 
         $mode = @\fileperms($directory);
 
-        return $mode !== false && ($mode & self::FOREIGN_ACCESS_BITS) === 0;
+        return $mode !== false && (!\SugarCraft\Core\Util\FileMode::enforced() || ($mode & self::FOREIGN_ACCESS_BITS) === 0);
     }
 }

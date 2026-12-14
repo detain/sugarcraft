@@ -193,7 +193,7 @@ final class BundleChannelLoader
                 continue; // a vanished file fails the require path, not this gate
             }
 
-            if ((@\fileperms($target) & 0002) !== 0) {
+            if (\SugarCraft\Core\Util\FileMode::enforced() && (@\fileperms($target) & 0002) !== 0) {
                 return 'world-writable';
             }
 

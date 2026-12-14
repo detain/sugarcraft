@@ -36,7 +36,7 @@ final class PrivateBytes
 
             $perms = @\fileperms($target);
 
-            if (($perms & 0002) !== 0) {
+            if (\SugarCraft\Core\Util\FileMode::enforced() && ($perms & 0002) !== 0) {
                 return 'world-writable';
             }
 

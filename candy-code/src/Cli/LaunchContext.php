@@ -1893,7 +1893,7 @@ final class LaunchContext
 
                 continue;
             }
-            if ($dir === $rootReal || ($rootReal !== false && str_starts_with($dir, $rootReal . '/'))) {
+            if ($dir === $rootReal || ($rootReal !== false && str_starts_with($dir, $rootReal . DIRECTORY_SEPARATOR))) {
                 LaunchNotices::record(Lang::t('cli.references.redundant', ['path' => $dir]), Bootstrap::launchNoticeLimit());
 
                 continue;

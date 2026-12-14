@@ -428,4 +428,29 @@ final class ReadOnlyAutoAllowTest extends TestCase
         }
         @rmdir($dir);
     }
+
+    /**
+     * Windows audit S7: drive-letter, UNC and backslash spellings used to
+     * read as relative names, so `cat C:\Windows\win.ini` and
+     * `cat ..\..\secret` rode the auto-allow out of the project. On every
+     * host they now ask: on Windows they are judged against the root, and a
+     * POSIX root never contains a drive-anchored path.
+     */
+    public function testWindowsSpellingsNeverReadOutOfTheProject(): void
+    {
+        if (\DIRECTORY_SEPARATOR !== '\\') {
+            // Off Windows a backslash is a name character or a delimiter, never
+            // a separator: the Windows arm must not take these lines over.
+            self::assertTrue(ReadOnlyCommands::autoAllows("cut -d'\\' -f1 sub/notes.md", $this->root));
+            self::assertTrue(ReadOnlyCommands::autoAllows("cat 'sub\\notes.md'", $this->root));
+
+            return;
+        }
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat 'C:\\Windows\\win.ini'", $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows('cat C:/Windows/win.ini', $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat '\\\\server\\share\\x'", $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat '..\\..\\secret.txt'", $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat 'sub\\..\\..\\secret.txt'", $this->root));
+        self::assertTrue(ReadOnlyCommands::autoAllows("cat 'sub\\notes.md'", $this->root), 'a contained backslash path is still in the project');
+    }
 }

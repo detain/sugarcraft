@@ -374,7 +374,7 @@ final class HookLog
                 }
             }
 
-            return ((int) $perms & self::FOREIGN_ACCESS_BITS) === 0; // accepted at 0700 or tighter
+            return !\SugarCraft\Core\Util\FileMode::enforced() || ((int) $perms & self::FOREIGN_ACCESS_BITS) === 0; // accepted at 0700 or tighter
         }
 
         if (\function_exists('posix_geteuid')) {
@@ -384,7 +384,7 @@ final class HookLog
             }
         }
 
-        return ((int) $perms & self::FOREIGN_WRITE_BITS) === 0;
+        return !\SugarCraft\Core\Util\FileMode::enforced() || ((int) $perms & self::FOREIGN_WRITE_BITS) === 0;
     }
 
     /** Spoken, never re-derived by the caller (the audit hook's reason shape). */

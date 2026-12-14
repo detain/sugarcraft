@@ -7,7 +7,9 @@ namespace SugarCraft\Code\Permissions;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
+use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Core\Util\WindowsPath;
 
 /**
  * THE one list of shell commands that provably change nothing, and the one
@@ -388,7 +390,8 @@ final class ReadOnlyCommands
     private static function operandsStayInsideProject(string $name, array $args, ?string $projectRoot, bool $changedDirectory): bool
     {
         $root = $projectRoot === null || $projectRoot === '' ? null : rtrim($projectRoot, '/');
-        $home = \getenv('HOME');
+        // USERPROFILE stands in when HOME is unset (PowerShell, cmd.exe).
+        $home = HomeDirectory::resolved();
         $home = \is_string($home) && $home !== '' ? rtrim($home, '/') : null;
 
         // The first bare operand of a pattern-language tool is its PROGRAM,
@@ -451,7 +454,8 @@ final class ReadOnlyCommands
         }
         $anchored = $value[0] === '/' || $value[0] === '~'
             || str_starts_with($value, '$HOME') || str_starts_with($value, '${HOME}')
-            || \preg_match('#(^|/)\.\.(/|$)#', $value) === 1;
+            || self::windowsAnchored($value)
+            || \preg_match(self::dotDotPattern(), $value) === 1;
 
         return $anchored ? $value : null;
     }
@@ -466,6 +470,9 @@ final class ReadOnlyCommands
             // The home directory is where every CLI parks its credentials;
             // the auto-allow never reads it unasked, dot-file or not.
             return false;
+        }
+        if (\DIRECTORY_SEPARATOR === '\\' && (self::windowsAnchored($arg) || str_contains($arg, '\\'))) {
+            return self::windowsOperandInside($arg, $root, $home);
         }
         $escaping = $arg === '..' || str_starts_with($arg, '../')
             || \preg_match('#(^|/)\.\.(/|$)#', $arg) === 1;
@@ -495,6 +502,53 @@ final class ReadOnlyCommands
         }
 
         return self::normaliseInsideRoot($arg, $root) !== null;
+    }
+
+    /**
+     * On a Windows host, a drive-letter (`C:/x`, `C:\x`, drive-relative `C:x`)
+     * or backslash-rooted (`\x`, `\\server\share`) spelling. Git Bash and
+     * cmd.exe both open these outside the shell's directory, so none of them
+     * is "relative" even though none starts with `/`. A lone `\` or `\\` is
+     * not a path (`cut -d'\'`, `awk -F'\\'`). Off Windows these are plain
+     * names, and backslashes are regex and delimiter syntax, never separators.
+     */
+    private static function windowsAnchored(string $arg): bool
+    {
+        return \DIRECTORY_SEPARATOR === '\\'
+            && (\preg_match('#^[A-Za-z]:#', $arg) === 1 || \preg_match('#^\\\\+[^\\\\]#', $arg) === 1);
+    }
+
+    /** A `..` segment; on Windows a backslash separates segments too. */
+    private static function dotDotPattern(): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? '#(^|[/\\\\])\.\.([/\\\\]|$)#' : '#(^|/)\.\.(/|$)#';
+    }
+
+    /**
+     * One Windows-spelled operand against the project jail. A backslash `..`
+     * is refused outright (the exact cwd is not tracked, and the POSIX arm's
+     * `./..` proof does not speak backslash). An anchored spelling must land
+     * inside the root by {@see \SugarCraft\Core\Util\WindowsPath::within()} and outside the home
+     * tree, mirroring the POSIX absolute arm; a drive-relative `C:x` never
+     * normalises, so it is refused. A relative backslash path without `..`
+     * stays inside, as a relative POSIX path does.
+     */
+    private static function windowsOperandInside(string $arg, ?string $root, ?string $home): bool
+    {
+        if (\preg_match(self::dotDotPattern(), $arg) === 1) {
+            return false;
+        }
+        if (!self::windowsAnchored($arg)) {
+            return true;
+        }
+        if ($root === null || !WindowsPath::isAbsolute($root)) {
+            return false;
+        }
+        if ($home !== null && WindowsPath::isAbsolute($home) && \SugarCraft\Core\Util\WindowsPath::within($home, $arg) !== null) {
+            return false;
+        }
+
+        return \SugarCraft\Core\Util\WindowsPath::within($root, $arg) !== null;
     }
 
     /**

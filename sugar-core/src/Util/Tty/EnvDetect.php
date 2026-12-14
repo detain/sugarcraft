@@ -42,6 +42,13 @@ final class EnvDetect
             return $cached;
         }
 
+        // A '\\' PHP is a Windows build: even when WSL interop launched it, it
+        // talks to a Windows console, and the /proc probe below would only
+        // raise a warning that installed error handlers still see.
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            return $cached = false;
+        }
+
         // WSL_INTEROP is set by WSL for every process it launches.
         if (getenv('WSL_INTEROP') !== false) {
             return $cached = true;

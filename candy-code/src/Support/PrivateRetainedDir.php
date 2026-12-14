@@ -168,7 +168,11 @@ final class PrivateRetainedDir
             );
         }
 
-        if (($mode & self::FOREIGN_ACCESS_BITS) !== 0) {
+        // Windows PHP reports every directory as 0777, whatever its ACL says, so
+        // the bits mean nothing there. Spelled inline, not through sugar-core's
+        // FileMode: this class stays import-free (HookContextFilesTest's child
+        // loads it by file, with no autoloader).
+        if (\DIRECTORY_SEPARATOR !== '\\' && ($mode & self::FOREIGN_ACCESS_BITS) !== 0) {
             return sprintf(
                 '%s directory %s is mode %04o, which lets other users on this box reach the output '
                     . 'retained in it. Fix it with: chmod 700 %s',

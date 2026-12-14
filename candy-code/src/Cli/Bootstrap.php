@@ -6580,7 +6580,7 @@ public static function useMaxCost(?string $maxCost): void
             clearstatcache(true, $target);
 
             $mode = @fileperms($target);
-            if ($mode !== false && ($mode & 0002) !== 0) {
+            if ($mode !== false && \SugarCraft\Core\Util\FileMode::enforced() && ($mode & 0002) !== 0) {
                 throw new PermissionConfigException(
                     Lang::t('cli.refuse.world_writable', ['path' => $target]),
                 );

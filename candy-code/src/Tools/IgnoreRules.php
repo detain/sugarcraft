@@ -475,17 +475,25 @@ final class IgnoreRules
      */
     private function relative(string $absolutePath): ?string
     {
+        // Ignore patterns speak `/`; on Windows realpath() and the walkers
+        // answer backslashes, which made every path "outside the root" and so
+        // never ignored (vendor/, node_modules/ walked in full).
+        $root = $this->root;
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $absolutePath = str_replace('\\', '/', $absolutePath);
+            $root = str_replace('\\', '/', $root);
+        }
         $path = rtrim($absolutePath, '/');
 
-        if ($path === $this->root) {
+        if ($path === $root) {
             return '';
         }
 
-        if (!str_starts_with($path, $this->root . '/')) {
+        if (!str_starts_with($path, $root . '/')) {
             return null;
         }
 
-        return substr($path, strlen($this->root) + 1);
+        return substr($path, strlen($root) + 1);
     }
 
     /**
