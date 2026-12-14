@@ -1,0 +1,210 @@
+# candy-code's full suite on native Windows, 2026-12-13/14
+
+Host: Windows 11 Home 10.0.26300, PHP 8.4.27 NTS x64 (`F:\dev\php84-wintest\php.exe`, FFI on, no pcntl/posix), Git for Windows bash on PATH, Node via nvm4w. Every Linux run of the work below was green: ParaTest on the ssh test box, `CONSERVATION: PASS` at 34,087 tests / 801,143 assertions.
+
+Companion report: `prompt_kit/findings/windows-audit-2026-12-13.md`, the product audit that came first.
+
+## What landed
+
+| Commit | Kind | What |
+|---|---|---|
+| `eba0b225d4` | product | OpenSSL 3 config for VAPID/push keys (`OPENSSL_CONF`, `Support/OpenSslConfig`); `C:\` absolute paths in Bundle; `/`-joined skill keys in SkillLoader |
+| `d6727311dd` | tests | `HostProc`/`HostFs` helpers; SSE socket pairs use `STREAM_IPPROTO_IP` (protocol 1 is ICMP under AF_INET); env roster, mode-bit gates |
+| `ecb2cb70d2` | product | `ProcessContainment` spawns an npm shim (`codex.cmd`, `claude.cmd`) as `node <script>` (`WindowsShell::npmShimTarget`), so arguments never pass through cmd.exe; worktree and `/export --path` take `C:\`/UNC; `/export`, `/memory export` and `/context` shelf gates compare with one separator |
+| `6cfb6c490b` | tests | git, audit-hook, export and provider tests; `HostProc::spawnableSh()`; census row for the shim read |
+| `2b7d328c3a` | tests | no-posix fallback scopes (TuiErrorLog, HookContextFiles, SuspendedDelegations, AtomicFileWriter); fork-only AgentResume cases skip; StreamingCommandBackend's POSIX string command goes through `HostProc::sh` |
+
+Before these: `b11b5aca25` ("Windows: make the sugar-core and candy-code suites pass on native Windows") and the commits before it.
+
+## How the numbers below were measured
+
+Every test file that failed in the first full Windows pass (396 files) was rerun one file per process (`phpunit --do-not-fail-on-phpunit-warning <file>`, `CANDY_CODE_MCP_DISABLE=1`). The rerun overlapped batches 3 and 4, so some of their fixes are not reflected: GitCommandHandlers, AuditHook, the provider fakes, the AgentResume and posix-scope tests. Files that passed the first pass were not rerun.
+
+That run found **911 failing tests in 349 files**. The suite has 34,087 tests, so about 2.7% still fail on Windows. For comparison, the first pass after `b11b5aca25` found 1,219.
+
+The rerun output was grouped by the first cause marker in each file's failure text (`F:\dev\sc-tmp\tools\classify.php`; scratch, not committed). This is a heuristic: a file lands in one group even when its tests fail for two reasons, and "other" is what no marker matched. Groups are listed largest first.
+
+## Remaining failures, grouped by cause
+
+| Group | Tests | Files | Kind | Fix |
+|---|---:|---:|---|---|
+| Expected paths built with `/` while the product answers `realpath()`/`DirectoryIterator`'s `\` | 285 | 108 | test premise (mostly) | wrap expectations in `HostFs::native()` / compare `strtr($p, '\\', '/')`; where the product prints a mixed `C:\…/x` it is a product fix: join with `DIRECTORY_SEPARATOR` or normalize once at the boundary |
+| No cause marker matched (see the list) | 229 | 138 | mixed | per-file |
+| pcntl / posix / fork not built | 97 | 22 | platform | capability skip where the code path only exists after `pcntl_fork()`; where the product has a no-fork arm, test that arm instead |
+| Mode bits / ownership (`0600`/`0700` asserted, `owned()` refusals, world-writable fixtures) | 74 | 29 | platform | `HostFs::requireModeBits()` / `assertModeBits()` gates; ownership needs an ACL-based check, which is product work |
+| A POSIX CLI is assumed (`sh`, `printf`, `tmux`, `pdftotext`, `ctags`, `gh`, `$EDITOR`) | 42 | 9 | test premise | resolve via `HostProc::sh()` or skip on absence, as `SkillRequiresGating` needs `sh` on PATH |
+| A POSIX string command reaches cmd.exe (`'x' is not recognized…`) | 36 | 9 | test premise | route the fixture through `HostProc::sh()`; the product's string-command shell on Windows is cmd.exe by design |
+| bubblewrap sandbox | 30 | 6 | platform (Linux-only) | skip when `bwrap` is absent; these tests assume it |
+| Signals / process groups / child pid handshakes | 25 | 6 | platform + product | `WindowsTaskKill` covers tree kill; the TERM-then-KILL grace and pid-report fixtures assume POSIX signals |
+| fd-3 bridge socketpair (ScriptRunner, ScriptTool) | 22 | 2 | product | see follow-up 1 |
+| Timing (cancellation latency, idle deadlines) | 17 | 6 | product | no SIGKILL: a cancelled child is waited out through the TERM grace (StreamingCommandBackend: 3.5 s against a 1–2 s bound) |
+| FIFO (`posix_mkfifo`) | 15 | 2 | platform | interactive background shells need a FIFO; skip, or a named-pipe backend |
+| git subprocess (`no usable git on PATH`: the census asks `command -v`) | 13 | 6 | test premise | resolve git through `WindowsShell::locate('git.exe')` on Windows |
+| `php -S` stub server never binds (port probe) | 7 | 1 | test premise | inspect the stub's log; Windows binds slower and reports differently |
+| Other path-separator mismatches | 7 | 3 | test premise | as the first group |
+| AF_UNIX listen (EgressProxy) | 7 | 1 | platform | Windows PHP has no `unix://` transport; the proxy needs a loopback TCP arm |
+| `#!/bin/sh` fake spawned directly | 5 | 1 | test premise | `HostProc::spawnableSh()` |
+
+Notes on the large groups:
+
+- **Separators.** These are mostly test premise. The product hands back what the OS gives it, and the tests spell the expected path with `/`. The fix is the `HostFs::native()` pattern used throughout batches 1–4. Where the product itself prints a mixed path (`C:\Users\…\Temp/x`, from `sys_get_temp_dir() . '/'`), a person sees both separators. That is cosmetic, so tests should accept it rather than the product changing its spelling across hundreds of join sites.
+- **"Other".** Sampled causes, checked against the rerun output:
+  - NonInteractiveRefusalDocument: the test fixture declares `callable $onToken = null`. PHP 8.4 prints a Deprecated notice for that implicit nullable on stdout, ahead of the JSON. It is a one-line test fix (`?callable`), not Windows-specific; the Linux box runs an older PHP and does not see it.
+  - CheckpointRefLifecycle: the test's `gitAt()` builds a shell string with `escapeshellarg()`. On Windows that replaces `%` with a space, so `--format=%(refname)` arrives as ` (refname)`. Fix: argv-form `proc_open`.
+  - RewindFiles: the expected text is LF and the restored file is CRLF, so git's line-ending conversion is in play on this host.
+  - RuntimeNoticeSink (7): the transport pipe behaves differently. Writes are not refused when the pipe is full, and a write after the reader is gone raises nothing the test can measure. Its drain and refusal counting assume POSIX pipe semantics.
+  - SelfUpdate: the exec bit, and replacing a running `.phar`.
+  - SystemClipboard: expects tmux/xclip routes.
+  - LoginKeychain: no `security`/`secret-tool`, so the store answers `missing`.
+  - ProcessExecutor (8): the worker handshake/lease, memory pressure via `/proc/meminfo`, and a null stream at line 1199.
+
+### Files per group
+
+#### mixed separators in expected paths: 285 tests, 108 files
+
+`Tools/ToolOutputBudgetTest` (9), `Agents/ProcessExecutorTest` (8), `MCP/GitCommandHandlersProcessTest` (7), `Tools/BuiltIn/GrepInstructionWiringTest` (7), `Chat/EditorCommandTest` (6), `Context/InstructionAliasTest` (6), `Skills/ForeignSkillDiscoveryTest` (6), `StreamingDirectoryListerTest` (6), `Tui/DirectoryPickerTest` (6), `Acp/AcpPromptStreamTest` (5), `Cli/BootstrapHookFileTest` (5), `Cli/SelfUpdateTest` (5), `Context/RuleLoaderTest` (5), `Integration/McpToolWiringTest` (5), `Support/HomeDirectoryTest` (5), `Tools/BuiltIn/LspToolTest` (5), `Tools/UserTools/UserScriptToolTest` (5), `Agents/WorktreeIncludeContainmentTest` (4), `Bundles/BundleDeclinedSurfacesTest` (4), `Cli/BootstrapMcpTrustPinsTest` (4), `Context/InstructionFileLoaderTest` (4), `Context/InstructionVisibilityNoticeTest` (4), `Context/OnTouchInstructionFramingTest` (4), `Context/ProjectReferencesTest` (4), `Diagnostics/TuiErrorLogTest` (4), `LSP/LspInstallerTest` (4), `MCP/StdioMcpUserTierCwdTest` (4), `Skills/SkillDiscoveryTest` (4), `SuiteTempSandboxContractTest` (4), `Support/HookContextFilesTest` (4), `Tools/Sandbox/SeatbeltTest` (4), `Tools/WorktreeJailRoutingTest` (4), `Acp/AcpHandshakeTest` (3), `Agents/SystemPromptMemoTest` (3), `Agents/WorktreeManagerTest` (3), `Agents/WorktreeRemovalReportingTest` (3), `Chat/InstructionQuickAddTest` (3), `Cli/BootstrapProjectTrustGrantTest` (3), `Context/ImportResolverTest` (3), `Context/InstructionBudgetTest` (3), `Permissions/PerPartGrantTest` (3), `Sessions/BackgroundIpcCleanupTest` (3), `Skills/SlashSkillInvocationTest` (3), `Tools/ReadLedgerStalenessTest` (3), `Tools/Sandbox/ScopedRunnerJailTest` (3), `Backend/RemoteBackendTest` (2), `Bundles/MarketplaceRegistryTest` (2), `Channels/MsTeamsBundleWeldTest` (2), `Cli/BootstrapMcpUserScopeTest` (2), `Cli/SessionEndHookTest` (2), `Commands/McpAuthPanelRootTest` (2), `Context/InstructionDiffTurnContextTest` (2), `Context/InstructionFileLoaderMidSessionNoticeTest` (2), `Context/InstructionWalkPastRootTest` (2), `Context/PromptSourceUtf8Test` (2), `Host/Commands/InsightsHostCommandTest` (2), `Host/Commands/SkillsNewTest` (2), `Protocol/ContextInstructionWriteTest` (2), `Protocol/ContextTrustPromptTest` (2), `RuntimeTest` (2), `Server/DirBrowseTest` (2), `Support/ProjectRootTest` (2), `Tools/BuiltIn/BashWindowsSpecTest` (2), `Tools/BuiltIn/EditTest` (2), `Tools/BuiltIn/GitignoreAwarenessTest` (2), `Tools/PathJailSpillAllowTest` (2), `Tools/UndecidableIgnoreRuleNoteTest` (2), `Agents/AgentPresetRegistryTest` (1), `Agents/WorktreeManagerConfigOriginTest` (1), `Backend/StepTopRemindersTest` (1), `Bundles/BundleManifestTest` (1), `Bundles/MarketplaceTest` (1), `Chat/ChatAttachmentsTest` (1), `Cli/BootstrapSubdirectoryLaunchTest` (1), `Cli/BootstrapToolAndPermissionSettingsTest` (1), `Cli/PolicyFreshnessQuarantineTest` (1), `Cli/SubcommandsMcpImportWriteTest` (1), `Cli/UpdateCheckTest` (1), `Commands/CommandLoaderTest` (1), `Commands/CustomCommandDispatchTest` (1), `Commands/ShareLocalExportTest` (1), `Commands/SlashDispatchTest` (1), `Config/ProviderKeyStoreTest` (1), `Context/InstructionFileLoaderContainmentTest` (1), `Context/PersonalInstructionFileTest` (1), `Context/Sections/MaximsSectionTest` (1), `Hooks/BuiltIn/PostEditDiagnosticsHookTest` (1), `Host/Commands/LoopSchedulesCommandTest` (1), `Host/Commands/PlayHostCommandTest` (1), `Integration/BinCandyCodeAutoloadGuardTest` (1), `Integration/RulePathScopingWiringTest` (1), `MCP/ClaudeCodeMcpServerTest` (1), `MCP/McpClientUserMergeTest` (1), `Memory/MemorySearchIndexTest` (1), `Protocol/CommandListSkillRowsTest` (1), `Protocol/ContextTrustTargetsTest` (1), `Server/TokenReloadTest` (1), `Skills/BuiltInSkillsTest` (1), `Skills/ProposedSkillsTest` (1), `Support/AtomicFileWriterOrphanSweepTest` (1), `Support/MediaStoreTest` (1), `Support/ToolOutputSpillTest` (1), `Tools/BuiltIn/ApplyPatchTest` (1), `Tools/BuiltIn/EditMultiEditTest` (1), `Tools/BuiltIn/NotebookEditTest` (1), `Tools/Sandbox/ServerJailTest` (1), `Tools/ToolDescriptionGuidanceTest` (1), `Tools/ToolSecurityTest` (1)
+
+#### other: 229 tests, 138 files
+
+`Media/Voice/AudioRecorderTest` (8), `Diagnostics/RuntimeNoticeSinkTest` (7), `Host/Commands/ShellsCommandTest` (6), `Lint/TestRunnerTest` (6), `Session/CheckpointRefLifecycleTest` (6), `Backend/CommandBackendChildAbandonTest` (5), `Config/ThemeFileTest` (5), `Cli/LoginKeychainTest` (4), `Cli/NonInteractiveRefusalDocumentTest` (4), `Workspace/GhRunnerTest` (4), `Acp/AcpCancelTest` (3), `Attachments/ContextMentionsTest` (3), `Chat/RewindFilesTest` (3), `Commands/CommandSpecScrubbedEnvTest` (3), `Commands/MemoryImportCommandTest` (3), `Commands/RulesCommandTest` (3), `Diagnostics/RuntimeNoticeSinkStderrTest` (3), `Host/Commands/AgentsTreeCommandTest` (3), `Host/SessionHostCommandsTest` (3), `Host/TurnControllerBundleShellTest` (3), `Protocol/ChannelSubscriberFeedTest` (3), `Tools/CapabilityAwareDescriptionTest` (3), `Backend/EngineBackendTest` (2), `Chat/UndoRefusalsTest` (2), `Cli/BootstrapEnsureDirReportTest` (2), `Cli/NonInteractiveMentionsTest` (2), `Config/ReadmeSuiteFigureDriftTest` (2), `Format/FormatAutoTableTest` (2), `Hooks/AuditHookRefusalNoticeTest` (2), `Host/Commands/ReviewHostCommandTest` (2), `Host/ServedProjectCommandTrustTest` (2), `Host/SessionHostMcpSurfaceTest` (2), `LSP/LspLauncherAutoDetectTest` (2), `MCP/StdioMcpServerTest` (2), `Memory/ForeignMemoryImporterTest` (2), `Renderer/StatusLineSegmentTest` (2), `Skills/LearnedSkillsTest` (2), `SuiteChildStdinIsolationTest` (2), `Support/PtyBackendTest` (2), `Tools/BuiltIn/BashMissingRootTest` (2), `Tools/OutputTruncationTest` (2), `Tools/ShellOutputTest` (2), `Tools/UserTools/UserToolLoaderTest` (2), `Workflows/WorkflowLivePaneTest` (2), `Agents/CapabilityCardStoreTest` (1), `Agents/ForeignAgentPresetDirContainmentTest` (1), `Agents/MailboxTest` (1), `Agents/TaskListCasAndCycleTest` (1), `Agents/TaskListTest` (1), `Attachments/McpResourceMentionsTest` (1), `Backend/AutoTestReflectionTest` (1), `Backend/BackendContractWideningTest` (1), `Backend/CommandBackendTest` (1), `Chat/PaletteThemePickerTest` (1), `Chat/ReadOnlySessionTest` (1), `Chat/UndoRedoDiffCommandsTest` (1), `Chat/VoicePushToTalkTest` (1), `ClaudeCodeMcpClientTest` (1), `Cli/ArgvValueConsumptionTest` (1), `Cli/BootstrapStatusLineWiringTest` (1), `Cli/BootstrapUserConfigTest` (1), `Cli/DoctorConfigModeTest` (1), `Cli/DoctorExtensionProbesTest` (1), `Cli/LegacyMigrationTest` (1), `Cli/NonInteractiveBackendErrorExitTest` (1), `Cli/NonInteractiveProviderFailureTest` (1), `Cli/NonInteractiveStdinGraceTest` (1), `Cli/ServeArgsTest` (1), `Cli/SessionImportSubcommandTest` (1), `Cli/SessionLaunchFlagsTest` (1), `Commands/ForeignCommandDiscoveryTest` (1), `Commands/InstructionsCommandTest` (1), `Config/PolicySnapshotTest` (1), `Config/Settings/SettingsSchemaTest` (1), `Config/Settings/Validator/FormsValidatorDelegationTest` (1), `Context/MemoryBlockTest` (1), `Context/RepoMapBlockTest` (1), `Context/SymbolMapBlockTest` (1), `Hooks/AuditLogReaderTest` (1), `Hooks/HookEnvelopeTest` (1), `Hooks/HookGateE2ETest` (1), `Hooks/ScriptHookSystemMessageNoticeTest` (1), `Host/AheadOfNeedSkipRulesTest` (1), `Host/Commands/AgentsCapabilitiesCommandTest` (1), `Host/Commands/HooksLogCommandTest` (1), `Host/Commands/SkillsHistoryUndoTest` (1), `Host/Commands/UndoCommandTest` (1), `Host/ServedRuntimeNoticeDrainTest` (1), `Host/SessionHostTurnSettleWorkTest` (1), `Host/SessionTabsExtractionParityTest` (1), `Host/TranscriptProjectorMediaTest` (1), `Host/TurnControllerTest` (1), `Integration/BinCandyCodeJsonStdoutDiagnosticsTest` (1), `Integration/BinCandyCodeWiringTest` (1), `Integration/ForeignAgentPresetWiringTest` (1), `Integration/ForeignSkillWiringTest` (1), `Integration/PharCompatTest` (1), `MCP/McpClientDispatchPumpTest` (1), `MCP/McpClientTest` (1), `Media/ReelDependencyTest` (1), `Memory/ForeignMemoryImporterContainmentTest` (1), `Memory/MemoryHistoryTest` (1), `Protocol/MediaMethodsTest` (1), `Providers/ClaudeCodeInvocationThrowTest` (1), `Server/AttachResumeTest` (1), `Server/CookieSessionPersistenceTest` (1), `Server/DiscoveryReaderParityTest` (1), `Server/GatewayRecycleLoopClockTest` (1), `Server/TicketsTest` (1), `Server/TokenScopeTest` (1), `Server/TokenStoreFailClosedTest` (1), `SessionSaveLockTest` (1), `Session/SessionLiveLockHolderTest` (1), `Session/TranscriptResumeTest` (1), `Sessions/BackgroundShellWindowsArmTest` (1), `Support/AtomicFileWriterReplaceTest` (1), `Support/AtomicFileWriterTest` (1), `Support/ClassTestFloorCensusTest` (1), `Support/ClipboardImageTest` (1), `Support/CommandLoaderContainmentTest` (1), `Support/DaemonizeTest` (1), `Support/DescriptorInheritanceGuardTest` (1), `Support/FrontmatterCallSitesTest` (1), `Support/InterpolationOpenerTokenTest` (1), `Support/NonBlockingVocabularyTest` (1), `Support/PathJailContainmentTest` (1), `Support/ProcessIdentityParityTest` (1), `Support/RequirementDirectiveProvenanceTest` (1), `Support/SessionRelaunchTest` (1), `Tools/BashToolProgressTest` (1), `Tools/BuiltInToolTest` (1), `Tools/BuiltIn/DoctorBootProbeTest` (1), `Tools/BuiltIn/SkillToolResolutionTest` (1), `Tools/SubagentsToolTest` (1), `Tui/SessionPickerTest` (1), `Tui/Settings/SettingsFilesAndProfilesTest` (1), `Windows/WindowsBashSmokeTest` (1), `Workspace/PrStatusCacheTest` (1)
+
+#### pcntl/posix/fork: 97 tests, 22 files
+
+`Protocol/ShellsInputTest` (12), `Sessions/BackgroundShellInteractiveTest` (9), `Tools/InteractivePromptContainmentTest` (9), `MCP/McpBackgroundCallTest` (8), `Sessions/BackgroundShellRegistryTest` (7), `Support/ProcessContainmentPhpSetsidTest` (6), `Diagnostics/RuntimeNoticeSinkDeliveryTest` (5), `SuiteSkipRosterTest` (5), `Agents/AgentWorkerPoolForkFailureTest` (4), `Chat/HostedRuntimeNoticeWakeTest` (4), `Sessions/BackgroundSessionRunnerTest` (4), `Support/LogTest` (4), `Agents/AgentWorkerPoolTeardownForkTotalTest` (3), `MCP/ClaudeCodeMcpClientForkSafetyTest` (3), `Tools/Sandbox/EgressBridgeTest` (3), `Tools/Sandbox/EgressProxyProcessTest` (3), `Agents/SuspendedDelegationsTest` (2), `Tools/Sandbox/EgressAllowlistModeTest` (2), `BaseSystemPromptTest` (1), `Hooks/AuditHookConcurrentAppendTest` (1), `Hooks/HookLogConcurrentAppendTest` (1), `Tools/BashInteractiveBackgroundTest` (1)
+
+#### mode bits / ownership: 74 tests, 29 files
+
+`Chat/TurnHookAsyncTest` (6), `Cli/SubcommandsSessionLockGateTest` (6), `Acp/AcpPermissionBridgeTest` (5), `Permissions/ReadOnlySedAndLoopsTest` (5), `Acp/AcpSessionLoadTest` (4), `Cli/BatchModeTest` (4), `Session/SessionLockTest` (4), `Cli/BootstrapTrustedHomeOwnershipTest` (3), `Cli/SessionIdPresetTest` (3), `Hooks/HookLogTest` (3), `Support/ToolIpcFilesTest` (3), `Cli/BootstrapPermissionGateTest` (2), `Cli/BootstrapTrustGateSelfGrantTest` (2), `Cli/JsonSchemaEnvelopeTest` (2), `Cli/StreamJsonInputTest` (2), `Context/RuleLoaderContainmentTest` (2), `Permissions/ReadOnlyAwkTest` (2), `Server/StateDirTest` (2), `Session/HousekeepingTest` (2), `Sessions/BackgroundSupervisorTest` (2), `Skills/SkillPathPatternTest` (2), `Bundles/BundleInstallScopeTest` (1), `Cli/BootstrapConfigPathOverrideTest` (1), `Cli/CliLangCatalogueTest` (1), `Cli/DoctorChannelsChecksTest` (1), `Cli/SessionSubcommandsTest` (1), `Cli/UsageSubcommandTest` (1), `Protocol/PermissionAuditMethodTest` (1), `SuiteHomeSandboxContractTest` (1)
+
+#### POSIX CLI absent (sh, printf, tmux, pdftotext, ctags, gh, editor): 42 tests, 9 files
+
+`Hooks/BuiltIn/PostEditLintHookTest` (8), `Skills/SkillRequiresGatingTest` (7), `Support/SystemClipboardTest` (6), `Format/FormatRunnerTest` (5), `Hooks/BuiltIn/PostEditFormatHookTest` (4), `Tools/BuiltIn/ReadPdfTextTest` (4), `Commands/CustomCommandShellAndFileFormsTest` (3), `RepoMap/CtagsSymbolExtractorTest` (3), `Chat/BangShellTest` (2)
+
+#### cmd.exe parses a POSIX string command: 36 tests, 9 files
+
+`Tools/CapturedProcessDeadlineTest` (9), `Agents/AgentTest` (7), `Cli/BinInteractiveTtyGuardTest` (5), `Hooks/BuiltIn/AutoTestHookTest` (5), `Tools/PtyShimAutoloadResolutionTest` (4), `Cli/LspSubcommandTest` (3), `Cli/NonInteractiveUsageLedgerTest` (1), `Providers/PromptStabilityTest` (1), `SuiteChildStdinPrependResidualTest` (1)
+
+#### bubblewrap: 30 tests, 6 files
+
+`Tools/PtyRunToolTest` (8), `Tools/Sandbox/BubblewrapHardeningTest` (8), `Tools/BashSandboxTest` (6), `Support/InteractiveWindowsArmsTest` (4), `Support/InteractiveSpawnCdGuardTest` (3), `Cli/DoctorSandboxProbeTest` (1)
+
+#### signals / process tree: 25 tests, 6 files
+
+`Backend/StreamingCommandBackendTest` (11), `LSP/LspConnectionShutdownTest` (7), `ClaudeCodeMcpClientShutdownTest` (3), `LSP/LspConnectionTest` (2), `Support/WindowsTaskKillTest` (1), `Workflows/WorkflowOrphanedRunTest` (1)
+
+#### fd-3 bridge socketpair (ScriptRunner): 22 tests, 2 files
+
+`Tools/Script/ScriptRunnerTest` (16), `Tools/BuiltIn/ScriptToolTest` (6)
+
+#### timing: 17 tests, 6 files
+
+`Chat/CustomCommandShellAsyncTest` (7), `Agents/EngineExecutorTest` (3), `MCP/ClaudeCodeMcpClientDeadlineTest` (2), `Tools/BuiltIn/BashTimeoutTest` (2), `Tools/BuiltIn/GrepTimeoutTest` (2), `Tools/ToolCapSettingsTest` (1)
+
+#### FIFO: 15 tests, 2 files
+
+`Tools/ShellSendTest` (9), `Tools/BuiltIn/NonRegularFileRefusalTest` (6)
+
+#### git subprocess: 13 tests, 6 files
+
+`Context/EnvironmentBlockTest` (6), `Context/EnvironmentBlockGitTimeoutTest` (3), `Chat/AutoCommitTurnTest` (1), `Context/EnvironmentBlockGitConfigIsolationTest` (1), `Hooks/BuiltIn/AutoCommitHookTest` (1), `Host/Commands/CommitHostCommandTest` (1)
+
+#### stub server/php -S: 7 tests, 1 files
+
+`Cli/WorkflowSubcommandTest` (7)
+
+#### path separator: 7 tests, 3 files
+
+`Permissions/BashPermissionPromptTest` (5), `Server/PermissionFirstWinsTest` (1), `Tools/BuiltIn/WriteTest` (1)
+
+#### AF_UNIX socket: 7 tests, 1 files
+
+`Tools/Sandbox/EgressProxyTest` (7)
+
+#### shebang / sh script: 5 tests, 1 files
+
+`ChatTest` (5)
+
+## Windows-only skip gates
+
+Every gate below skips or narrows a test only on a host that cannot do the thing. On Linux each one runs the full assertion, which is why the Linux figure stays at 34,087 tests with 11 skips. Counts are call sites / files under `candy-code/tests` at `2b7d328c3a`.
+
+### Helper gates (`tests/Support/HostFs.php`, `tests/Support/HostProc.php`)
+
+| Gate | Sites / files | Reason on Windows |
+|---|---:|---|
+| `HostFs::symlinkOrSkip()` | 240 / 102 | `symlink()` needs SeCreateSymbolicLinkPrivilege (Developer Mode or elevation); without it there is no link to test |
+| `HostFs::symlinkIfAble()` | 3 / 2 | same; the caller keeps its non-link half |
+| `HostFs::assertModeBits()` | 135 / 65 | POSIX bits are synthetic (`0666` files, `0777` dirs even after `chmod 0600`); asserts the entry exists instead, one assertion either way |
+| `HostFs::assertModeString()` | 13 / 9 | same, for `drwx------`-style strings |
+| `HostFs::assertReportedModeBits()` | 2 / 3 | same, for a mode the product reports rather than reads |
+| `HostFs::requireModeBits()` | 9 / 5 | skips: the test judges a mode (world-writable refusal, repair) that cannot exist |
+| `FileMode::enforced()` early returns | 6 / 3 | the world-writable arm of AuditHook and friends is unreachable when modes are synthetic |
+| `HostFs::requirePosixIdentity()` | 2 / 2 | no POSIX uid/gid exists |
+| `HostFs::shellScript()` | 38 / 3 | a `.sh` fixture runs through Git Bash; skips if `bash.exe` is absent (bare `.sh` opens the editor via the file association) |
+| `HostProc::sh()` | 19 / 14 | a POSIX string command goes through `bash -c` instead of cmd.exe; skips without Git Bash |
+| `HostProc::spawnable()` | 5 / 4 | wraps a PHP fake in a `.bat` (CreateProcess runs only `.exe`/`.bat`/`.cmd`) |
+| `HostProc::spawnableSh()` | 3 / 1 | wraps a `#!/bin/sh` fake in a `.bat` calling Git Bash; skips without it |
+
+### Capability guards inside tests
+
+| Guard | Sites / files | Reason |
+|---|---:|---|
+| `function_exists('pcntl_fork')` | 177 / 131 | no pcntl on Windows PHP: forked dispatch, fork-safety and child-reap paths do not exist |
+| `function_exists('pcntl_waitpid')` | 80 / 63 | same |
+| `function_exists('posix_geteuid')` | 39 / 30 | no posix: the product uses its `noposix` / `get_current_user()` scope, and the tests mirror it |
+| `function_exists('posix_mkfifo')` | 5 / 3 | no FIFOs |
+| `HostProc::windows()` arms | 7 / 5 | provider fakes named by `.bat` path; Windows-only shapes |
+
+Most pcntl/posix guards predate this work: they protect builds without those extensions on any OS. Added in this effort: AgentResumeIpcHonestyTest (3 cases, `collect()`/`runInChild()` only run around a forked child) and the posix-scope derivations in batch 4.
+
+### Explicit skips
+
+| Test | Reason |
+|---|---|
+| `Cli/SelfUpdateTest.php:1576` | chmod carries no executable bit on NT; the Windows swap leg ends at the documented rename refusal |
+| `Support/WindowsTaskKillTest.php:521`, `:908` | needs bash to run the MSYS script |
+| `Support/WindowsTaskKillTest.php:1058` | every Windows host has `taskkill`; this leg pins the binary-missing path of a POSIX host |
+| `Tools/BuiltIn/GlobTest.php:438` | a path past MAX_PATH is refused while `LongPathsEnabled` is off |
+| `Tools/BuiltIn/GrepEngineDifferentialTest.php:204` | `symlink()` refused, so there is no link to name |
+| `Windows/WindowsBashSmokeTest.php`, `Windows/WindowsPtyRunSmokeTest.php` | platform arms: each side skips the other OS's leg |
+
+## Product follow-ups
+
+1. **ScriptRunner's fd-3 bridge cannot work on Windows** (ScriptRunnerTest 16, ScriptToolTest 6). The child talks to the parent over `php://fd/3`. Windows children inherit only fds 0–2, and there is no AF_UNIX socketpair.
+   - The fix is a loopback TCP listener plus a one-time token passed in the child's environment.
+   - The bridge carries tool calls, so this is a security-relevant redesign: bind 127.0.0.1 only, require the token before the first frame, and accept one connection.
+2. **No SIGKILL for cancellation.** A cancelled or throwing completion waits out the TERM grace (StreamingCommandBackend: 3.5 s against a 1–2 s bound). Windows needs `WindowsTaskKill` (`taskkill /T /F`) straight away on cancel, rather than a signal that is not delivered.
+3. **ProcessExecutor memory pressure reads `/proc/meminfo`.** On Windows this is always "unknown". `GlobalMemoryStatusEx` via FFI, or `wmic`/CIM, would give a real number.
+4. **`bash -c` truncation past about 8 KB.** A Git Bash `bash -c <script>` longer than roughly 8–16 KB arrives truncated. The CreateProcess command line itself allows 32,767 chars, so the cut happens later (cmd or the MSYS argument re-parse); where exactly is not pinned down.
+   - Any product path that inlines a large script into `bash -c` on Windows (hooks, custom shell commands, `!` bang commands with long heredocs) silently runs a prefix.
+   - Feed long scripts through a temp file or stdin. ScriptHookJsonStdoutTest already does this for its 20 KB payload.
+5. **Junctions are not symlinks to PHP.** `is_link()` is false and `lstat()` reports a directory for an NTFS junction (`mklink /J`), which needs no privilege.
+   - Every "refuse a linked directory" gate (PrivateRetainedDir, LineAppends, HomeDirectory::owned, the path jails' link re-checks) is blind to junctions.
+   - The jail still bounds by `realpath()`, which does resolve junctions, so the read gates hold. The "never follow a link" writes do not.
+   - The fix is a `WindowsPath::isReparsePoint()` check (FFI `GetFileAttributesW` & `FILE_ATTRIBUTE_REPARSE_POINT`) beside each `is_link()`.
+6. **Untested `str_starts_with($p, '/') ? $p : $base . '/' . $p` absolute checks.** These treat `C:\x` as relative and join it under the base, producing `base/C:\x`:
+   - `Bundle.php:513`
+   - `ReinjectionPlan.php:415`, `:446`
+   - `BashEscapeDenyHook.php:573`
+   - `GitCommandHandlers.php:1507`
+   - `PermissionRule.php:1231`, `:1270`
+   - `JailPaths.php:104`
+   - `SessionPicker.php:895`
+   - `AutoCommitter.php:800`, `:824`
+
+   The permission, jail and escape-deny sites need a security review before they change: making them recognize `C:\` changes what a rule matches. Do not change them blindly.
+7. **Ownership checks.** `owned()` and the world-writable refusals have no Windows meaning, because modes are synthetic. They currently pass by construction (`FileMode::enforced()` is false). A real check would read the owner SID and DACL (`GetNamedSecurityInfoW`); until then, the Windows trust model rests on the profile directory's default ACL.
+8. **Git's read-only object files.** Checkpoint and rewind cleanup that `unlink`s inside `.git` fails on Windows until each file is chmodded writable (GitCommandHandlersTest now does this in tearDown; CheckpointRefLifecycle and RewindFiles still fail on it). Any product path that deletes a worktree or a checkpoint ref directory by hand needs the same.
+
+## Method notes for the next pass
+
+- Always run Windows phpunit with `--do-not-fail-on-phpunit-warning`: the pcntl runner warning is always there.
+- Write output to a file, never a pipe: a stray `cat` child holds the pipe open.
+- Convert edited files to LF before shipping to Linux. The Windows checkout writes CRLF, and a CRLF test file fails the drift guards.
+- Source-scanning guards to respect when touching src:
+  - ReadPathCensusTest: every new read sink needs a verdict.
+  - ContainedPathInventoryTest: pinned per-file counts of hand-spelled `str_starts_with(…, … . '/')`.
+  - GlobDialectDifferentialTest: harvests short `*`/`?` literals.
+  - EnvRosterDriftTest: every env var read must be documented.
+  - COMPARISON.md: cites line numbers, so edits above a cited line must keep line count.
+- `stream_socket_pair()` on Windows needs `STREAM_IPPROTO_IP` as the third argument.
