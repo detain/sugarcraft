@@ -35,8 +35,11 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
  * optionally behind a {@see SandboxBackend} the caller supplies (its argv
  * makes the scratch the only writable root and the project read-only; the
  * no-network promise is the CALLER's choice of backend, exactly like Bash's).
- * A unix socketpair carries the NDJSON bridge; the parent end is
- * {@see ProcessContainment::closeOnExec()}-ed so no descendant inherits it.
+ * {@see ScriptBridgeSocket} carries the NDJSON bridge: a unix socketpair on
+ * POSIX (the child's end arrives as descriptor 3), and a token-gated loopback
+ * dial-in on Windows, where no descriptor past 2 reaches the child. The
+ * parent's own end is {@see ProcessContainment::closeOnExec()}-ed where that
+ * applies, so no descendant inherits it.
  * The loop is `stream_select` over stdout, stderr and the bridge in
  * {@see SLICE_SECONDS} slices (the bridge's write side joins while an answer
  * larger than the socket buffer is still draining to the child), calling
@@ -145,18 +148,24 @@ final class ScriptRunner
             return ScriptRun::refused('script staging failed: ' . get_class($t) . ': ' . $t->getMessage());
         }
 
-        $pair = @stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-        if ($pair === false) {
+        // The loopback shape is reachable only without a network-unsharing
+        // jail: bubblewrap's --unshare-all takes the loopback with it, so a
+        // jailed script on that host would run with no bridge at all.
+        if ($jail !== null && ScriptBridgeSocket::usesLoopback()) {
             self::discardScratch($scratch);
 
-            return ScriptRun::refused('the bridge socketpair could not be created on this host');
+            return ScriptRun::refused(
+                'the tool bridge runs over loopback on this host, which the ' . $jail->name()
+                    . ' jail unshares; refusing rather than running a jailed script with no bridge',
+            );
         }
-        [$parentEnd, $childEnd] = $pair;
-        // The parent's own end must not ride into any descendant — a held
-        // write end is the exact shape that keeps the reader from ever
-        // seeing EOF (the lesson ProcessContainment's closeOnExec doc-block
-        // tells).
-        ProcessContainment::closeOnExec($parentEnd);
+
+        $transport = ScriptBridgeSocket::open();
+        if ($transport === null) {
+            self::discardScratch($scratch);
+
+            return ScriptRun::refused('the tool bridge could not be opened on this host');
+        }
 
         $argv = [
             ...($jail?->argv($scratch, false, null, $chdir) ?? []),
@@ -175,15 +184,33 @@ final class ScriptRunner
             0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
-            3 => $childEnd,
         ];
+        if ($transport->childDescriptor() !== null) {
+            $descriptors[3] = $transport->childDescriptor();
+        }
+        // On the loopback shape the child's output goes to files in the
+        // private scratch and the parent tails them. A proc pipe cannot be
+        // read safely on Windows: stream_select reports every pipe ready
+        // whether or not it holds data, so a read of an empty stdout blocks
+        // until the child exits, and a child waiting on its bridge answer
+        // never exits. Sockets keep the select loop; files never block.
+        $fileCapture = $transport->isLoopback();
+        if ($fileCapture) {
+            $descriptors[1] = ['file', $scratch . '/stdout', 'w'];
+            $descriptors[2] = ['file', $scratch . '/stderr', 'w'];
+        }
         $pipes = [];
         $process = @\proc_open(
             ProcessContainment::spawnSpec($argv),
             $descriptors,
             $pipes,
             $chdir,
-            ProcessContainment::scrubbedEnv(),
+            // The bridge endpoint is this run's only child-environment write, and
+            // the variable name stays a literal here so the environment page's
+            // census can place it (EnvReadScanner reads scrubbedEnv maps as exports).
+            ProcessContainment::scrubbedEnv(
+                $transport->isLoopback() ? ['CANDY_CODE_SCRIPT_BRIDGE' => $transport->endpoint()] : [],
+            ),
         );
 
         $exitCode = -1;
@@ -205,19 +232,30 @@ final class ScriptRunner
         $return = null;
         $timedOut = false;
         $spawnFailed = false;
+        $bridgeFailed = false;
+        $parentEnd = null;
+        $captureFiles = [];
 
         try {
+            // attach() consumes the child's stdin (on the loopback shape it
+            // carries the token, then the pipe closes) and drops the parent's
+            // copy of the child's socket end, or no bridge read would ever see EOF.
+            $parentEnd = \is_resource($process) ? $transport->attach($process, $pipes[0]) : null;
             if (!\is_resource($process)) {
                 $spawnFailed = true;
+            } elseif ($parentEnd === null) {
+                $bridgeFailed = true;
             } else {
-                // The script reads nothing on stdin (the design closes it at
-                // once), and the PARENT's copy of the child's socket end must
-                // go now or no bridge read will ever see EOF.
-                fclose($pipes[0]);
-                fclose($childEnd);
-
                 $bridge = new ScriptBridge();
-                $readable = ['bridge' => $parentEnd, 'stdout' => $pipes[1], 'stderr' => $pipes[2]];
+                if ($fileCapture) {
+                    $captureFiles = [
+                        'stdout' => @\fopen($scratch . '/stdout', 'rb'),
+                        'stderr' => @\fopen($scratch . '/stderr', 'rb'),
+                    ];
+                    $readable = ['bridge' => $parentEnd] + $captureFiles;
+                } else {
+                    $readable = ['bridge' => $parentEnd, 'stdout' => $pipes[1], 'stderr' => $pipes[2]];
+                }
                 foreach ($readable as $stream) {
                     stream_set_blocking($stream, false);
                 }
@@ -289,10 +327,34 @@ final class ScriptRunner
                     // draining are acted on the moment the outbox empties.
                     $pump();
 
+                    if ($fileCapture) {
+                        // The status is read BEFORE the drain: a child seen
+                        // exited has written everything it will, so the drain
+                        // that follows is the last one. The loop ends only
+                        // once the bridge has reached EOF as well, so a final
+                        // return frame still in the socket is read first.
+                        $childRunning = (bool) (\proc_get_status($process)['running'] ?? false);
+                        foreach ($captureFiles as $name => $handle) {
+                            if (!\is_resource($handle)) {
+                                continue;
+                            }
+                            while (($chunk = @\fread($handle, 65_536)) !== false && $chunk !== '') {
+                                if ($name === 'stdout') {
+                                    [$stdout, $stdoutDropped] = self::appendTail($stdout, $chunk, $stdoutDropped);
+                                } else {
+                                    [$stderr, $stderrDropped] = self::appendTail($stderr, $chunk, $stderrDropped);
+                                }
+                            }
+                        }
+                        if (!$childRunning && $eof['bridge']) {
+                            break;
+                        }
+                    }
+
                     $slice = min(self::SLICE_SECONDS, max($wallSeconds - $elapsed, 0.001));
                     $watch = [];
                     foreach ($readable as $name => $stream) {
-                        if ($eof[$name] || ($name === 'bridge' && $outbox !== '')) {
+                        if ($eof[$name] || ($name === 'bridge' && $outbox !== '') || ($fileCapture && $name !== 'bridge')) {
                             continue;
                         }
                         $watch[] = $stream;
@@ -300,7 +362,13 @@ final class ScriptRunner
                     /** @var list<resource>|null $write stream_select() narrows it to the ready set, so it may come back empty */
                     $write = $outbox !== '' ? [$parentEnd] : null;
                     if ($watch === [] && $write === null) {
-                        break;
+                        if (!$fileCapture) {
+                            break;
+                        }
+                        // The bridge has closed while the child is still exiting:
+                        // nothing to select on, so pace the wait and keep the clock.
+                        \usleep((int) (self::SLICE_SECONDS * 1_000_000));
+                        continue;
                     }
 
                     $except = null;
@@ -362,11 +430,15 @@ final class ScriptRunner
                 }
             }
         } finally {
-            if (\is_resource($childEnd)) {
-                // Open only when the spawn failed — the success path closed
-                // it at once, and bridge EOF depends on it being closed.
-                fclose($childEnd);
+            foreach ($captureFiles as $handle) {
+                if (\is_resource($handle)) {
+                    \fclose($handle);
+                }
             }
+            // Releases the listener and any child end still open: the success
+            // path already dropped the child end inside attach(), and bridge
+            // EOF depends on that.
+            $transport->close();
             foreach ([$parentEnd, $pipes[0] ?? null, $pipes[1] ?? null, $pipes[2] ?? null] as $stream) {
                 if (\is_resource($stream)) {
                     fclose($stream);
@@ -389,6 +461,10 @@ final class ScriptRunner
 
         if ($spawnFailed) {
             return ScriptRun::refused('the script child could not be spawned');
+        }
+
+        if ($bridgeFailed) {
+            return ScriptRun::refused('the script child never opened the tool bridge');
         }
 
         if ($stdoutDropped > 0) {
