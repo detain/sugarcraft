@@ -380,7 +380,14 @@ final class ReadLedger
     private static function key(string $path): string
     {
         $real = @realpath($path);
+        if ($real !== false) {
+            return $real;
+        }
+        // A deleted file has no realpath, but it was recorded under its
+        // parent's: resolve that, or the entry is unreachable (on Windows the
+        // separators alone differ, so `deleted` was never reported).
+        $parent = @realpath(\dirname($path));
 
-        return $real === false ? $path : $real;
+        return $parent === false ? $path : rtrim($parent, '/\\') . \DIRECTORY_SEPARATOR . basename($path);
     }
 }

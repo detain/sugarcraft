@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Lint;
 
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
 use SugarCraft\Code\Tools\Sandbox\SandboxScope;
@@ -209,14 +210,11 @@ final class TestRunner
             $line = "exec 2>&1\n" . $this->command;
         }
 
-        $run = $this->runCaptured(
-            $line,
-            $real,
-            self::MAX_CAPTURE_BYTES,
-            $bound,
-            [],
-            $onWait,
-        );
+        // Shell syntax, so argv through ShellInvocation (see LintRunner::run()).
+        $argv = ShellInvocation::argv($line);
+        $run = $argv === null
+            ? ShellInvocation::refusedRun()
+            : $this->runCaptured($argv, $real, self::MAX_CAPTURE_BYTES, $bound, [], $onWait);
 
         return new TestReport(
             command: $this->command,
