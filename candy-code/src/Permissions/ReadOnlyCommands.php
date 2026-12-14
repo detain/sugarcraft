@@ -463,6 +463,15 @@ final class ReadOnlyCommands
     /** One operand against the project jail (see operandsStayInsideProject). */
     private static function operandInside(string $arg, ?string $root, ?string $home, bool $changedDirectory): bool
     {
+        if (\DIRECTORY_SEPARATOR === '\\' && !self::windowsAnchored($arg) && str_contains($arg, '\\')) {
+            if (\preg_match('#^\\\\+$#', $arg) === 1) {
+                return true; // a lone `\` or `\\` is a delimiter (`cut -d'\'`), not a path
+            }
+            // Git Bash opens `/c/Users/me\.ssh` and `~\.ssh` with the backslash
+            // as a separator, so judge them as their `/` spelling: the POSIX
+            // arms below then see the anchor, the home and any `..`.
+            $arg = str_replace('\\', '/', $arg);
+        }
         $tilde = $arg === '~' || str_starts_with($arg, '~/')
             || $arg === '$HOME' || str_starts_with($arg, '$HOME/')
             || $arg === '${HOME}' || str_starts_with($arg, '${HOME}/');
@@ -471,7 +480,7 @@ final class ReadOnlyCommands
             // the auto-allow never reads it unasked, dot-file or not.
             return false;
         }
-        if (\DIRECTORY_SEPARATOR === '\\' && (self::windowsAnchored($arg) || str_contains($arg, '\\'))) {
+        if (self::windowsAnchored($arg)) {
             return self::windowsOperandInside($arg, $root, $home);
         }
         $escaping = $arg === '..' || str_starts_with($arg, '../')
@@ -537,9 +546,6 @@ final class ReadOnlyCommands
     {
         if (\preg_match(self::dotDotPattern(), $arg) === 1) {
             return false;
-        }
-        if (!self::windowsAnchored($arg)) {
-            return true;
         }
         if ($root === null || !WindowsPath::isAbsolute($root)) {
             return false;

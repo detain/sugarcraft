@@ -375,10 +375,16 @@ final readonly class BashEscapeDenyHook implements HookInterface
         $windows = \DIRECTORY_SEPARATOR === '\\';
         $windowsAnchored = $windows
             && (preg_match('#^[A-Za-z]:#', $path) === 1 || preg_match('#^\\\\+[^\\\\]#', $path) === 1);
-        if ($windowsAnchored || ($windows && str_contains($path, '\\'))) {
-            if (!$windowsAnchored) {
-                return $this->hasDotDot($path) ? $word : null;
+        if ($windows && !$windowsAnchored && str_contains($path, '\\')) {
+            if (preg_match('#^\\\\+$#', $path) === 1) {
+                return null;
             }
+            // `/c/Users/me\.ssh`, `sub\..\..\x`: Git Bash opens a backslash as a
+            // separator, so judge the `/` spelling through the arms below
+            // rather than calling an unanchored backslash path relative.
+            $path = str_replace('\\', '/', $path);
+        }
+        if ($windowsAnchored) {
             foreach ($this->roots() as $root) {
                 if (\SugarCraft\Core\Util\WindowsPath::isAbsolute($root)
                     && \SugarCraft\Core\Util\WindowsPath::within($root, $path) !== null) {

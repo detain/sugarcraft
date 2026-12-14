@@ -452,5 +452,12 @@ final class ReadOnlyAutoAllowTest extends TestCase
         self::assertFalse(ReadOnlyCommands::autoAllows("cat '..\\..\\secret.txt'", $this->root));
         self::assertFalse(ReadOnlyCommands::autoAllows("cat 'sub\\..\\..\\secret.txt'", $this->root));
         self::assertTrue(ReadOnlyCommands::autoAllows("cat 'sub\\notes.md'", $this->root), 'a contained backslash path is still in the project');
+        // An unanchored backslash path is not relative when it starts at `/`,
+        // `~` or `$HOME`: Git Bash opens the backslash as a separator.
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat '/c/Users/someone\\.ssh\\id_rsa'", $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat '/etc\\passwd'", $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows("cat ~\\.ssh\\id_rsa", $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows("date '--file=/c/Users/someone\\.ssh\\id_rsa'", $this->root));
+        self::assertTrue(ReadOnlyCommands::autoAllows("cut -d'\\' -f1 sub/notes.md", $this->root), 'a lone backslash is a delimiter');
     }
 }

@@ -313,5 +313,9 @@ final class BashEscapeDenyHookTest extends TestCase
         $this->assertTrue($hook->execute($this->context("cat '..\\..\\secret.txt'"))->isDenied());
         $this->assertTrue($hook->execute($this->context("cat 'sub\\..\\..\\secret.txt'"))->isDenied());
         $this->assertTrue($hook->execute($this->context("cat 'sub\\notes.txt'"))->isAllowed());
+        // Unanchored but rooted at `/`: Git Bash opens the backslash as a separator.
+        $this->assertTrue($hook->execute($this->context("cat '/c/Users/someone\\.ssh\\id_rsa'"))->isDenied());
+        $this->assertTrue($hook->execute($this->context("cat '/etc\\passwd'"))->isDenied());
+        $this->assertTrue($hook->execute($this->context("cut -d '\\' -f1 notes.txt"))->isAllowed(), 'a lone backslash is a delimiter');
     }
 }
