@@ -104,4 +104,31 @@ final class ScriptBridgeLoopbackTest extends TestCase
         self::assertSame(['alpha', 'beta'], array_column($run->calls, 'name'));
         self::assertSame(1, $run->return, 'tools() rode the loopback bridge too');
     }
+
+    public function testAChildWritingPastTheCaptureCapIsEndedNotWaitedOutOrAllowedToFillTheDisk(): void
+    {
+        $startedAt = microtime(true);
+        $run = ScriptRunner::run(
+            code: 'for ($i = 0; $i < 20; $i++) { echo str_repeat("x", 1_048_576); } return 1;',
+            chdir: $this->projectDir,
+            dispatch: static fn (): array => ['content' => '', 'isError' => false],
+            catalog: static fn (): array => [],
+            jail: null,
+            wallSeconds: 20.0,
+        );
+
+        self::assertNull($run->refusal, (string) $run->refusal);
+        self::assertFalse($run->timedOut, 'the cap, not the clock, ended the run');
+        self::assertLessThan(15.0, microtime(true) - $startedAt);
+        self::assertNotEmpty(array_filter(
+            $run->notes,
+            static fn (string $note): bool => str_contains($note, 'wrote more than '
+                . ScriptRunner::MAX_CAPTURE_BYTES . ' bytes'),
+        ), 'the run names the breach');
+        self::assertSame(
+            str_repeat('x', ScriptRunner::MAX_OUTPUT_BYTES),
+            substr($run->stdout, -ScriptRunner::MAX_OUTPUT_BYTES),
+            'the tail that was kept is the child\'s own output',
+        );
+    }
 }
