@@ -1885,14 +1885,23 @@ final class InstructionFileLoader
      */
     private function underRoot(string $path): string
     {
-        $roots = array_unique([rtrim($this->repoRoot, '/') . '/', rtrim((string) realpath($this->repoRoot), '/') . '/']);
+        // Windows: realpath() answers the root `\`-spelled while the walk
+        // joins names with `/`, so both sides are compared `/`-spelled there.
+        $spelled = self::slashed($path);
+        $roots = array_unique([rtrim(self::slashed($this->repoRoot), '/') . '/', rtrim(self::slashed((string) realpath($this->repoRoot)), '/') . '/']);
         foreach ($roots as $root) {
-            if ($root !== '/' && str_starts_with($path, $root)) {
-                return substr($path, \strlen($root));
+            if ($root !== '/' && str_starts_with($spelled, $root)) {
+                return substr($spelled, \strlen($root));
             }
         }
 
         return $path;
+    }
+
+    /** The path `/`-spelled on Windows; unchanged elsewhere, where `\` is a filename byte. */
+    private static function slashed(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? \strtr($path, '\\', '/') : $path;
     }
 
 
@@ -2198,10 +2207,7 @@ final class InstructionFileLoader
         // Named relative to the checkout when it is inside it: the absolute
         // path would put this machine's directory layout into the prompt for
         // no information the model can use.
-        $root = rtrim($this->repoRoot, '/') . '/';
-        $shown = str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
-
-        return [$doc, Utf8Scrub::notice($replaced, $shown)];
+        return [$doc, Utf8Scrub::notice($replaced, $this->underRoot($path))];
     }
 
     /**

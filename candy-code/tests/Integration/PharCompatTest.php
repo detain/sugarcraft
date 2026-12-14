@@ -82,7 +82,7 @@ final class PharCompatTest extends TestCase
             'pcntl_exec($php,',
         ],
         'src/Lint/LintRunner.php' => [
-            'escapeshellarg(PHP_BINARY)',
+            'PosixShellQuote::quote(PHP_BINARY)',
         ],
     ];
 

@@ -187,10 +187,19 @@ trait BuildsUnifiedDiff
     {
         if (preg_match('#^(/|[A-Za-z]:[\\\\/])#', $path) === 1) {
             $base = is_string($root) && $root !== '' ? rtrim($root, '/\\\\') : '';
-            if ($base !== '' && str_starts_with($path, $base . '/')) {
+            // Windows: the jail resolves `C:\root\sub\f`, so a `\` after the
+            // root counts too, and the relative label is spelled with `/`.
+            $windows = \DIRECTORY_SEPARATOR === '\\';
+            if ($base !== '' && (str_starts_with($path, $base . '/') || ($windows && str_starts_with($path, $base . '\\')))) {
                 $path = substr($path, strlen($base) + 1);
+                if ($windows) {
+                    $path = \strtr($path, '\\', '/');
+                }
             } else {
-                return [$path, $path];
+                // `/`-spelled on Windows too: a `\` makes the label C-quoted.
+                $bare = $windows ? \strtr($path, '\\', '/') : $path;
+
+                return [$bare, $bare];
             }
         }
 

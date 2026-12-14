@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\UserTools;
 
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Tools\AcceptsHeartbeat;
@@ -29,7 +30,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * THE COMMAND, AND WHY IT CANNOT BE SPOOKED. argv is a fixed spine: the
  * program comes from the FILE (element 0 never carries a placeholder — the
  * validator refuses it at load), and model-supplied values only fill
- * `{{prop}}` holes. Then EVERY element goes through `escapeshellarg()`
+ * `{{prop}}` holes. Then EVERY element goes through {@see PosixShellQuote::quote()}
  * BEFORE the join, so a value of `; rm -rf /` is one quoted argv word of
  * the chosen program, never a second command — the pinned test is exactly
  * that string. The line is then wrapped for `bash -c` through
@@ -141,7 +142,7 @@ final readonly class UserScriptTool implements Tool, AcceptsHeartbeat, AcceptsWo
                 return $this->error(ShellInvocation::refusal());
             }
         } else {
-            $command = "bash -c " . escapeshellarg($script);
+            $command = "bash -c " . PosixShellQuote::quote($script);
         }
 
         if ($this->sandbox !== null) {
@@ -247,7 +248,7 @@ final readonly class UserScriptTool implements Tool, AcceptsHeartbeat, AcceptsWo
             $placeholders = UserToolSpec::placeholdersIn($element);
 
             if ($placeholders === []) {
-                $words[] = escapeshellarg($element);
+                $words[] = PosixShellQuote::quote($element);
 
                 continue;
             }
@@ -268,7 +269,7 @@ final readonly class UserScriptTool implements Tool, AcceptsHeartbeat, AcceptsWo
                 return null;
             }
 
-            $words[] = escapeshellarg($substituted);
+            $words[] = PosixShellQuote::quote($substituted);
         }
 
         return implode(' ', $words);

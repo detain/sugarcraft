@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Lint;
 
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Support\ToolOutputSpill;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
@@ -28,7 +29,7 @@ use SugarCraft\Code\Tools\Sandbox\SandboxScope;
  * drop the real path inside the writer's own quotes, where double quotes
  * re-expand `$(…)` in a file name; {@see unquotePlaceholder()} collapses the
  * wrapped forms back to the bare placeholder and lets the single quoting
- * escapeshellarg already applied stand alone.
+ * PosixShellQuote already applied stand alone.
  * `false`, `null` or `""` switches an extension off, the default `php` one
  * included. Anything unusable — a list, a non-string command — is ignored
  * rather than refused, the {@see \SugarCraft\Code\Config\StatusLineCommand}
@@ -107,7 +108,7 @@ final class LintRunner
      */
     public static function defaultCommands(): array
     {
-        return ['php' => escapeshellarg(PHP_BINARY) . ' -d display_errors=0 -d log_errors=1 -d error_log= -l'];
+        return ['php' => PosixShellQuote::quote(PHP_BINARY) . ' -d display_errors=0 -d log_errors=1 -d error_log= -l'];
     }
 
     /**
@@ -179,7 +180,7 @@ final class LintRunner
     /**
      * Collapse a placeholder the settings author wrapped in quotes —
      * `"{file}"`, `'{file}'`, or nestings of those — back to bare `{file}`
-     * (ISS-011). The quoting the wrapper carries is the quoting escapeshellarg
+     * (ISS-011). The quoting the wrapper carries is the quoting PosixShellQuote
      * supplies; leaving the wrapper on re-enables expansion inside double
      * quotes, and the file name is model-influenced: a file called
      * `$(id).php` executed `id` through `php -l "{file}"`. A placeholder glued
@@ -242,10 +243,15 @@ final class LintRunner
         }
 
         $display = substr($absolute, strlen($rootReal) + 1);
+        // `/`-spelled on Windows as well: the label the model reads matches
+        // the Edit diff header, and the linter (via Git Bash) accepts it.
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $display = \strtr($display, '\\', '/');
+        }
 
         $line = str_contains($command, self::FILE_PLACEHOLDER)
-            ? str_replace(self::FILE_PLACEHOLDER, escapeshellarg($display), self::unquotePlaceholder($command))
-            : $command . ' ' . escapeshellarg($display);
+            ? str_replace(self::FILE_PLACEHOLDER, PosixShellQuote::quote($display), self::unquotePlaceholder($command))
+            : $command . ' ' . PosixShellQuote::quote($display);
 
         if ($this->sandbox !== null) {
             $refusal = $this->sandbox->probe(
