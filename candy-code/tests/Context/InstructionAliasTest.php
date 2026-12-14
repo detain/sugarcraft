@@ -107,7 +107,7 @@ final class InstructionAliasTest extends TestCase
         $loader = new InstructionFileLoader($this->repoRoot);
 
         self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.local.md', 'LOCALCANARY')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
-        self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/AGENTS.md', 'AGENTSCANARY'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
+        self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/AGENTS.md', 'AGENTSCANARY')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
     }
 
     public function testAClinerulesDirectoryIsNotRead(): void
@@ -155,7 +155,7 @@ final class InstructionAliasTest extends TestCase
         $loader = new InstructionFileLoader($this->repoRoot);
 
         self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.md', 'NESTEDCLAUDE')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
-        self::assertSame(self::framedOnTouch($this->repoRoot . '/pkg/.cursorrules', 'NESTEDCURSOR'), $loader->loadForPath($this->repoRoot . '/pkg/src/a.php'));
+        self::assertSame(HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/.cursorrules', 'NESTEDCURSOR')), HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/a.php')));
     }
 
     public function testACopilotInstructionsFileIsFoundThroughItsDirectory(): void
@@ -210,13 +210,13 @@ final class InstructionAliasTest extends TestCase
         self::assertArrayHasKey(HostFs::slashed($this->repoRoot . '/vendor/dep/CLAUDE.md'), HostFs::slashed($loader->refusedPaths()));
         self::assertSame(
             'excluded by instructionsExclude',
-            $loader->refusedPaths()[$this->repoRoot . '/vendor/dep/CLAUDE.md'],
+            HostFs::slashed($loader->refusedPaths())[HostFs::slashed($this->repoRoot . '/vendor/dep/CLAUDE.md')] ?? null,
         );
         // Polarity twin of the legs above: a real file the pattern does not
         // name keeps loading normally.
         self::assertSame(
-            self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.md', 'PKGCANARY'),
-            $loader->loadForPath($this->repoRoot . '/pkg/src/b.php'),
+            HostFs::slashed(self::framedOnTouch($this->repoRoot . '/pkg/CLAUDE.md', 'PKGCANARY')),
+            HostFs::slashed($loader->loadForPath($this->repoRoot . '/pkg/src/b.php')),
         );
     }
 

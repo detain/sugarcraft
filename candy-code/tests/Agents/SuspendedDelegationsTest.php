@@ -202,7 +202,7 @@ final class SuspendedDelegationsTest extends TestCase
                 . 'still disables this user\'s suspended runs: ' . $stderr . $stdout);
             $report = json_decode($stdout, true);
             $this->assertIsArray($report, 'the child reported nothing: ' . $stdout);
-            $this->assertSame($root, $report['tempRoot'], 'the child did not run under the sandbox, so this says nothing');
+            $this->assertSame(HostFs::slashed($root), HostFs::slashed($report['tempRoot']), 'the child did not run under the sandbox, so this says nothing');
             $this->assertSame('coder', $report['agent'], 'the suspended run did not load back');
             $this->assertFileExists($root . '/candy-code-suspended-delegations-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/' . $report['id'] . '.run');
             $this->assertSame(['.', '..'], scandir($squatter), 'the run was written into the squatter\'s directory');

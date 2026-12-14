@@ -103,7 +103,8 @@ final class EditorCommandTest extends TestCase
 
         self::assertStringStartsWith('my-editor -w ', $request->command);
         self::assertFalse($request->captureOutput, 'the editor needs the real terminal');
-        self::assertStringStartsWith($this->sandbox . '/tmp/sc_editor_', $file);
+        // Windows tempnam() keeps only the first three characters of a prefix.
+        self::assertStringStartsWith(HostFs::slashed($this->sandbox . '/tmp/sc_' . (\DIRECTORY_SEPARATOR === '\\' ? '' : 'editor_')), HostFs::slashed($file));
         self::assertStringEndsWith('.md', $file);
         self::assertSame('start here', file_get_contents($file));
         HostFs::assertModeBits(0o600, $file);

@@ -788,7 +788,7 @@ final class SlashDispatchTest extends TestCase
         $this->assertNotNull($no->dirPicker());
         [$yes, $cmd] = $asking->update(new KeyMsg(KeyType::Enter));
         $this->assertNotNull($cmd, 'yes quits');
-        $this->assertSame($root . '/sub', $yes->pendingRelaunch());
+        $this->assertSame(HostFs::slashed($root . '/sub'), HostFs::slashed($yes->pendingRelaunch()));
         $this->assertSame('sess-1', $yes->currentSessionId(), 'no session is minted in this process');
 
         $missing = $this->submit('/new nope', $chat('/new nope'));

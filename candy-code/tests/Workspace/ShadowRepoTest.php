@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Workspace;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\ShadowRepo;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
@@ -75,7 +76,7 @@ final class ShadowRepoTest extends TestCase
         self::assertSame(2, $workspace['untracked']);
         self::assertSame(HostFs::slashed($this->store . '/' . sha1((string) realpath($this->project))), HostFs::slashed($workspace['gitDir']));
         self::assertSame($before, self::listing($this->project), 'no .git, no index, nothing in the project');
-        self::assertSame($this->project . "\n", file_get_contents($workspace['gitDir'] . '/' . ShadowRepo::ROOT_MARKER));
+        self::assertSame(HostFs::slashed($this->project . "\n"), HostFs::slashed(file_get_contents($workspace['gitDir'] . '/' . ShadowRepo::ROOT_MARKER)));
         self::assertStringContainsString('node_modules/', (string) file_get_contents($workspace['gitDir'] . '/info/exclude'));
         self::assertSame(
             $workspace['sha'],
@@ -141,11 +142,13 @@ final class ShadowRepoTest extends TestCase
 
     private function gitDirRun(string $gitDir, string ...$args): string
     {
-        $command = 'git --git-dir=' . escapeshellarg($gitDir);
+        // POSIX quoting through Git Bash on Windows: cmd.exe quoting would
+        // blank the `%` of a --format argument.
+        $command = 'git --git-dir=' . HostProc::shArg($gitDir);
         foreach ($args as $arg) {
-            $command .= ' ' . escapeshellarg($arg);
+            $command .= ' ' . HostProc::shArg($arg);
         }
-        exec($command . ' 2>&1', $out, $code);
+        exec(HostProc::sh($command . ' 2>&1'), $out, $code);
         self::assertSame(0, $code, $command . "\n" . implode("\n", $out));
 
         return implode("\n", $out);

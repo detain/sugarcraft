@@ -200,7 +200,7 @@ final class StdioMcpUserTierCwdTest extends TestCase
         $client->startServers();
 
         self::assertSame(HostFs::slashed($this->pinned), HostFs::slashed($this->where($client, 'proj')));
-        self::assertSame($this->pinned, $this->where($client, 'usr'));
+        self::assertSame(HostFs::slashed($this->pinned), HostFs::slashed($this->where($client, 'usr')));
     }
 
     public function testRelativeCwdIsAConfigErrorCostingOnlyItsEntry(): void

@@ -481,8 +481,8 @@ final class HomeDirectoryTest extends TestCase
 
         $this->assertSame(0, $status, "child probe failed: {$stderr}");
         $this->assertSame(
-            'PATH=' . $standIn . ' STANDBY=true',
-            $stdout,
+            HostFs::slashed('PATH=' . $standIn . ' STANDBY=true'),
+            HostFs::slashed($stdout),
             'a child that falls back to the temp-directory stand-in must say so in its own process record',
         );
     }

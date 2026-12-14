@@ -157,7 +157,7 @@ final class SkillDiscoveryTest extends TestCase
 
         $this->assertCount(2, $result);
         $this->assertContains(HostFs::slashed($projectRoot . '/.candy-code/skills/my-project-skill'), HostFs::slashed($result));
-        $this->assertContains($projectRoot . '/.candy-code/skills/another-skill', $result);
+        $this->assertContains(HostFs::slashed($projectRoot . '/.candy-code/skills/another-skill'), HostFs::slashed($result));
     }
 
     public function testDiscoverProjectSkillsReturnsAbsolutePaths(): void

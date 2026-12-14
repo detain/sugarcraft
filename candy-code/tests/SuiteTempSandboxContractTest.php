@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\ToolIpcFiles;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * What `tests/bootstrap.php`'s `TMPDIR` sandbox actually covers, pinned.
@@ -105,7 +106,7 @@ final class SuiteTempSandboxContractTest extends TestCase
             // assertions above are satisfied by a probe that cannot see a
             // change at all.
             $inherited = $this->phpProbe('echo json_encode(["tmp" => sys_get_temp_dir()]);', [self::TEMP_VAR => $target]);
-            $this->assertSame($target, $inherited['tmp'], 'the probe cannot observe a moved temp directory at all');
+            $this->assertSame(HostFs::slashed($target), HostFs::slashed($inherited['tmp']), 'the probe cannot observe a moved temp directory at all');
         } finally {
             @\rmdir($target);
         }
@@ -143,10 +144,10 @@ final class SuiteTempSandboxContractTest extends TestCase
                 ['-n'],
             );
 
-            $this->assertSame($launch, $ordered['real'], 'the cold child did not resolve its inherited TMPDIR');
+            $this->assertSame(HostFs::slashed($launch), HostFs::slashed($ordered['real']), 'the cold child did not resolve its inherited TMPDIR');
             $this->assertSame(
-                $launch,
-                $ordered['after'],
+                HostFs::slashed($launch),
+                HostFs::slashed($ordered['after']),
                 'resolve-then-export did not hold the resolved directory, so claim 1 is broken on a cold cache',
             );
 
@@ -160,8 +161,8 @@ final class SuiteTempSandboxContractTest extends TestCase
             );
 
             $this->assertSame(
-                $target,
-                $reversed['after'],
+                HostFs::slashed($target),
+                HostFs::slashed($reversed['after']),
                 'export-then-resolve did NOT move sys_get_temp_dir() on a cold interpreter. Either PHP stopped '
                     . 'reading getenv("TMPDIR") at resolution time, or this build warms the cache before user code '
                     . 'even under -n (on this box only swoole does that, and -n disables it) — re-measure the '
@@ -283,7 +284,7 @@ final class SuiteTempSandboxContractTest extends TestCase
         // included - the same route every spawning test takes.
         $child = $this->phpProbe('echo json_encode(["tmp" => sys_get_temp_dir()]);');
 
-        $this->assertSame($sandbox, $child['tmp'], 'a spawned child did not inherit the sandbox');
+        $this->assertSame(HostFs::slashed($sandbox), HostFs::slashed($child['tmp']), 'a spawned child did not inherit the sandbox');
     }
 
     /**

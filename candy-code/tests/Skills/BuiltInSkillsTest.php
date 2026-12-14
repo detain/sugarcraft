@@ -589,7 +589,7 @@ final class BuiltInSkillsTest extends TestCase
 
                 $this->assertArrayHasKey($name, $manifests, "loadAllManifests(<monorepo root>) must surface {$name}");
                 $this->assertSame(SkillOrigin::Project, $manifests[$name]['origin']);
-                $this->assertStringStartsWith($tier . '/', $manifests[$name]['sourcePath']);
+                $this->assertStringStartsWith(HostFs::slashed($tier . '/'), HostFs::slashed($manifests[$name]['sourcePath']));
             }
         } finally {
             $this->restoreHomeSandbox();

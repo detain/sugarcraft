@@ -139,6 +139,12 @@ final class BashWindowsSpecTest extends TestCase
      */
     private function armWindowsBashFixture(): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // The fake bash.exe is a `#!` script, which only a POSIX kernel can
+            // start; on a real Windows host the real Bash tests spawn the real
+            // Git Bash through this same argv.
+            self::markTestSkipped('a script cannot stand in for bash.exe under CreateProcess');
+        }
         $bin = $this->fixtureRoot . '/gitbin';
         mkdir($bin, 0o700, true);
         $bash = $bin . '/bash.exe';

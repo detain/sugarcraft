@@ -56,6 +56,12 @@ final class EnvironmentBlockGitTimeoutTest extends TestCase
      */
     private function installShim(?string $stallOn): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // CreateProcess resolves a bare `git` to git.exe only (PATHEXT is
+            // a cmd.exe rule), so no script shim can stand in for it, and the
+            // stall cannot be planted without a PE binary.
+            self::markTestSkipped('a PATH-planted git shim needs a PE binary on Windows');
+        }
         $stallPattern = $stallOn === null ? '*' : "*{$stallOn}*";
         $shim = $this->shimDir . '/git';
         file_put_contents($shim, "#!/bin/sh\n"

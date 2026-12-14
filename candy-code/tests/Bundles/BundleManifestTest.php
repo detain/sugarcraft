@@ -201,10 +201,10 @@ final class BundleManifestTest extends TestCase
             'a bare string is one entry with no class name',
         );
         self::assertSame(
-            realpath($dir) . '/subscribers/a.php',
-            $entrypoints['subscriber'][0]['path'],
+            HostFs::slashed(realpath($dir) . '/subscribers/a.php'),
+            HostFs::slashed($entrypoints['subscriber'][0]['path']),
         );
-        self::assertSame(realpath($dir) . '/subscribers/b.php', $entrypoints['subscriber'][1]['path'], 'declaration order is kept');
+        self::assertSame(HostFs::slashed(realpath($dir) . '/subscribers/b.php'), HostFs::slashed($entrypoints['subscriber'][1]['path']), 'declaration order is kept');
         self::assertSame('Hooks\\Live', $entrypoints['hook'][0]['class'], 'an object entry carries its class name');
         self::assertSame('Tools\\Two', $entrypoints['tool'][1]['class']);
         self::assertSame('', $entrypoints['tool'][0]['class'], 'an object entry without a class stays blank for the loader to refuse later');

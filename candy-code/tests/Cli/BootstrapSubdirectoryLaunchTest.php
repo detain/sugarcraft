@@ -112,7 +112,7 @@ final class BootstrapSubdirectoryLaunchTest extends TestCase
         );
 
         $decision = Bootstrap::mcpConfigDecision($this->sub);
-        self::assertSame($this->repo . '/' . Bootstrap::MCP_CONFIG_FILENAME, $decision['path']);
+        self::assertSame(HostFs::slashed($this->repo . '/' . Bootstrap::MCP_CONFIG_FILENAME), HostFs::slashed($decision['path']));
         self::assertSame(Bootstrap::MCP_UNTRUSTED, $decision['status']);
     }
 

@@ -108,13 +108,13 @@ final class ReadLedgerStalenessTest extends TestCase
         unlink($c);
 
         $this->assertSame(HostFs::slashed([$c => 'deleted', $b => 'modified']), HostFs::slashed($ledger->changedSinceRead()));
-        $this->assertSame((int) filemtime($a), $ledger->toArray()[$a]['mtime'], 'the touched entry is re-based so the next scan skips its hash');
+        $this->assertSame((int) filemtime($a), HostFs::slashed($ledger->toArray())[HostFs::slashed($a)]['mtime'], 'the touched entry is re-based so the next scan skips its hash');
 
         $notice = $ledger->notice();
         $this->assertStringStartsWith('Files changed on disk since you last read them', $notice);
-        $this->assertStringContainsString("- {$c} (deleted)", $notice);
-        $this->assertStringContainsString("- {$b}\n", $notice . "\n");
-        $this->assertStringNotContainsString($a, $notice);
+        $this->assertStringContainsString(HostFs::slashed("- {$c} (deleted)"), HostFs::slashed($notice));
+        $this->assertStringContainsString(HostFs::slashed("- {$b}\n"), HostFs::slashed($notice . "\n"));
+        $this->assertStringNotContainsString(HostFs::slashed($a), HostFs::slashed($notice));
     }
 
     public function testTheNoticeNamesAtMostTenPathsAndCountsTheRest(): void
@@ -181,7 +181,7 @@ final class ReadLedgerStalenessTest extends TestCase
 
         $this->assertFalse($result->isError());
         $this->assertTrue($ledger->has($path), 'even a one-line window records the whole file');
-        $this->assertSame(hash('xxh128', "one\ntwo\n"), $ledger->toArray()[$path]['hash'], 'hashed from the bytes the counting pass read');
+        $this->assertSame(hash('xxh128', "one\ntwo\n"), HostFs::slashed($ledger->toArray())[HostFs::slashed($path)]['hash'], 'hashed from the bytes the counting pass read');
     }
 
     public function testEditRefusesAFileThatChangedSinceItWasReadAndLeavesItUntouched(): void

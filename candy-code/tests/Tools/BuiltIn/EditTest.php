@@ -51,7 +51,7 @@ final class EditTest extends TestCase
         $this->assertTrue($result->hasDiff());
         // ISS-100: unrooted tool + absolute temp path -> bare header, no a//.
         $this->assertStringContainsString(HostFs::slashed('--- ' . $path), HostFs::slashed((string) $result->diff()));
-        $this->assertStringContainsString('+++ ' . $path, (string) $result->diff());
+        $this->assertStringContainsString(HostFs::slashed('+++ ' . $path), HostFs::slashed((string) $result->diff()));
         $this->assertStringContainsString('@@', (string)$result->diff());
     }
 
