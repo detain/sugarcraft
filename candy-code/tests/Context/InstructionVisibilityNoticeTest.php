@@ -96,7 +96,7 @@ final class InstructionVisibilityNoticeTest extends TestCase
         ini_set('error_log', $this->errorLog === false ? '' : $this->errorLog);
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

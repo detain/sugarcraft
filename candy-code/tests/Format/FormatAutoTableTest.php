@@ -31,7 +31,7 @@ final class FormatAutoTableTest extends TestCase
     protected function tearDown(): void
     {
         foreach (iterator_to_array(new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tableRoot, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tableRoot, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         ), false) as $leaf) {
             /** @var \SplFileInfo $leaf */
             $leaf->isDir() ? @rmdir($leaf->getPathname()) : @unlink($leaf->getPathname());

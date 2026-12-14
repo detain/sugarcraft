@@ -1753,7 +1753,7 @@ final class ProcessExecutorTest extends TestCase
         $srcRoot = \dirname(__DIR__, 2) . '/src';
         $offenders = [];
         $files = 0;
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcRoot));
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcRoot, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($iterator as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {
                 continue;

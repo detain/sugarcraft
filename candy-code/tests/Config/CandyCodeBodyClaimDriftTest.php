@@ -583,7 +583,7 @@ final class CandyCodeBodyClaimDriftTest extends TestCase
 
         $map = [];
         $files = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(self::SOURCE, \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator(self::SOURCE, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
         );
         foreach ($files as $file) {
             if ($file->getExtension() !== 'php') {

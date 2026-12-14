@@ -1597,7 +1597,7 @@ final class RepoMapBlockTest extends TestCase
 
         /** @var \SplFileInfo $file */
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         ) as $file) {
             $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());

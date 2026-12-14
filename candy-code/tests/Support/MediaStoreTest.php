@@ -336,7 +336,7 @@ final class MediaStoreTest extends TestCase
         $this->assertSame('doc-0', MediaStore::idOf(basename($first)));
         $this->assertSame($first, $store->pathFor('doc-0'));
         $this->assertSame('A', $store->read('doc-0'));
-        $this->assertSame(0o600, fileperms($first) & 0o777);
+        HostFs::assertModeBits(0o600, $first);
         $this->assertSame([], $this->partialEntries($store->directoryPath()));
 
         $mixedCase = $store->putDocument('C', '.HTML');
@@ -424,7 +424,7 @@ final class MediaStoreTest extends TestCase
         file_put_contents($root . '/fresh/y.png', "y\n");
         touch($root . '/fresh', time());
         file_put_contents($root . '/stray.png', "s\n");
-        symlink($root . '/fresh', $root . '/linked');
+        HostFs::symlinkOrSkip($root . '/fresh', $root . '/linked');
 
         self::assertSame(0, MediaStore::sweepExpiredDirs(0));
         self::assertDirectoryExists($root . '/aged');

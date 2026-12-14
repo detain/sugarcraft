@@ -25,6 +25,7 @@ use SugarCraft\Code\Workflows\WorkflowBuilder;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class WorkflowEngineTest extends TestCase
 {
@@ -779,8 +780,8 @@ final class WorkflowEngineTest extends TestCase
             $pauseFile = $tmpDir . '/.candy-code/workflows/.running/perm-pause-test.json';
             $this->assertFileExists($pauseFile);
             clearstatcache();
-            $this->assertSame(0o600, fileperms($pauseFile) & 0o777);
-            $this->assertSame(0o700, fileperms($tmpDir . '/.candy-code/workflows/.running') & 0o777);
+            HostFs::assertModeBits(0o600, $pauseFile);
+            HostFs::assertModeBits(0o700, $tmpDir . '/.candy-code/workflows/.running');
             $this->assertSame([], array_values(array_filter(
                 scandir(dirname($pauseFile)) ?: [],
                 // str_contains needle, no wildcard: the shape GlobDialect's

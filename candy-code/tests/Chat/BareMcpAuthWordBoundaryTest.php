@@ -56,7 +56,7 @@ final class BareMcpAuthWordBoundaryTest extends TestCase
     private static function removeMcpAuthSandbox(string $dir): void
     {
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($entries as $entry) {

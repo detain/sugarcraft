@@ -104,12 +104,12 @@ trait RunsWallClockBoundedChildTrait
     {
         $status = 0;
         $output = [];
-        exec(\sprintf(
+        exec(HostProc::sh(\sprintf(
             '%s timeout -s KILL %d %s',
             $shellPrefix,
             self::CHILD_WALL_CLOCK_BUDGET_SECONDS,
             $command,
-        ), $output, $status);
+        )), $output, $status);
 
         return [$status, $output];
     }

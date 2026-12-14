@@ -36,6 +36,7 @@ use SugarCraft\Code\Tools\BuiltIn\GenerateImage;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tui\MediaForm\MediaPresets;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Plan W7.3 (lane SECURITY): executable pins for the media feature's attack
@@ -191,7 +192,7 @@ final class SecuritySweepTest extends TestCase
         $real = $root . '/real';
         mkdir($real, 0o700);
         $link = $root . '/link';
-        symlink($real, $link);
+        HostFs::symlinkOrSkip($real, $link);
 
         $caught = null;
         try {

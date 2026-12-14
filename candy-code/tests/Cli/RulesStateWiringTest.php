@@ -661,7 +661,7 @@ final class RulesStateWiringTest extends TestCase
         }
 
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         ) as $entry) {
             /** @var \SplFileInfo $entry */

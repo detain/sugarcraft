@@ -14,6 +14,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\PathMarketplaceFixtureTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-4.b: `bundles update` — the provenance-driven refresh. Every pin here
@@ -191,7 +192,7 @@ final class BundleUpdateTest extends TestCase
         mkdir($outside . '/nested', 0777, true);
         file_put_contents($outside . '/canary.txt', 'do not touch');
         file_put_contents($outside . '/nested/keep.txt', 'still here');
-        symlink($outside, $this->root . '/alpha/escape');
+        HostFs::symlinkOrSkip($outside, $this->root . '/alpha/escape');
 
         file_put_contents($source . '/plugins/alpha/UPSTREAM.txt', 'v3 for alpha');
 

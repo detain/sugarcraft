@@ -21,6 +21,7 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\ParallelSafe;
 use SugarCraft\Code\Tools\TakesToolCallId;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * W2.1 behaviour pins for the GenerateImage tool: the fake is the transport
@@ -85,7 +86,7 @@ final class GenerateImageTest extends TestCase
         // The seed companion named the file (palette token; the off-palette
         // subseed companion never reaches the name).
         self::assertStringContainsString('-7-', basename((string) $result->imagePath()));
-        self::assertSame(0o600, fileperms((string) $result->imagePath()) & 0o777);
+        HostFs::assertModeBits(0o600, (string) $result->imagePath());
         self::assertStringContainsString('Generated 1 image', $result->content());
         self::assertStringContainsString($this->mediaRoot, $result->content());
         // save_images was never dialed: no server-store sentence on a

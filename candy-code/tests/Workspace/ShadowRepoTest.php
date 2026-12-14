@@ -154,7 +154,7 @@ final class ShadowRepoTest extends TestCase
     private static function listing(string $dir): array
     {
         $paths = [];
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS), \RecursiveIteratorIterator::SELF_FIRST);
         foreach ($iterator as $entry) {
             $paths[] = substr((string) $entry, \strlen($dir));
         }

@@ -10,6 +10,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * PRV-4 tier 2: `candy-code login <provider>`.
@@ -569,7 +570,7 @@ final class LoginSubcommandTest extends TestCase
     public function testADanglingSymlinkedConfigPathCostsTheHonestFailureAndMintsNoTarget(): void
     {
         $target = $this->dir . '/elsewhere.json';
-        $this->assertTrue(symlink($target, $this->dir . '/config.json'));
+        HostFs::assertSymlink($target, $this->dir . '/config.json');
         $this->armKeyPaste('sk-dangling-8');
 
         [$code, $out] = $this->capture(fn (): int => $this->dispatch(['login', 'openai']));

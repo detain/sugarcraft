@@ -38,7 +38,7 @@ final class NonInteractiveBackendErrorExitTest extends TestCase
     {
         if ($this->tempHome !== '' && is_dir($this->tempHome)) {
             foreach (new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempHome, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempHome, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST
             ) as $node) {
                 $node->isDir() ? @rmdir($node->getPathname()) : @unlink($node->getPathname());

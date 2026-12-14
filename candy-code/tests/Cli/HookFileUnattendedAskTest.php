@@ -65,7 +65,7 @@ final class HookFileUnattendedAskTest extends TestCase
         }
 
         foreach (array_reverse(iterator_to_array(new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandboxDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandboxDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         ), false)) as $node) {
             $node->isDir() ? @rmdir($node->getPathname()) : @unlink($node->getPathname());

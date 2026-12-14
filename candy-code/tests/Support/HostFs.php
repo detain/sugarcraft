@@ -54,6 +54,21 @@ final class HostFs
     }
 
     /**
+     * The `assertTrue(symlink($target, $link))` a fixture asserts, with the
+     * Windows refusal turned into a skip. On POSIX it is that one assertion,
+     * so the suite's assertion count is unchanged there.
+     */
+    public static function assertSymlink(string $target, string $link, string $message = ''): void
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            Assert::assertTrue(\symlink($target, $link), $message);
+
+            return;
+        }
+        self::symlinkOrSkip($target, $link);
+    }
+
+    /**
      * {@see symlinkOrSkip()} for a fixture built in `setUp()`, where only some
      * of the class's tests need the link: true once the link exists, false on
      * a Windows host that refuses it (the tests that need it then skip
@@ -86,6 +101,24 @@ final class HostFs
         if (!\SugarCraft\Core\Util\FileMode::enforced()) {
             Assert::markTestSkipped('POSIX permission bits are synthetic on this Windows host');
         }
+    }
+
+    /**
+     * Assert $path carries the permission bits $expected where the host
+     * enforces them. On Windows the bits are synthetic (see
+     * {@see requireModeBits()}), so there the assertion narrows to "the entry
+     * exists", and the rest of the test still runs instead of the whole test
+     * being skipped. On POSIX this is exactly `assertSame($expected,
+     * fileperms($path) & 0o777)`, one assertion on either host.
+     */
+    public static function assertModeBits(int $expected, string $path, string $message = ''): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::assertFileExists($path, $message);
+
+            return;
+        }
+        Assert::assertSame($expected, fileperms($path) & 0o777, $message);
     }
 
     /**

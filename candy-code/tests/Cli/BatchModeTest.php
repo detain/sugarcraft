@@ -490,7 +490,7 @@ final class BatchModeTest extends TestCase
     {
         $entries = \iterator_to_array(
             new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             ),
             false,

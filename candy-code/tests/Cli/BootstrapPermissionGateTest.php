@@ -23,6 +23,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\BackendSelectionEnvSandboxTrait;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Phase 1 item 2's construction half: the launch's
@@ -427,7 +428,7 @@ final class BootstrapPermissionGateTest extends TestCase
             $this->tempDir . '/vault/real/config.json',
             '{"permissionMode":"plan","permissionRules":[{"pattern":"Bash","action":"deny"}]}',
         );
-        symlink($this->tempDir . '/vault/real', $this->tempDir . '/home/.candy-code');
+        HostFs::symlinkOrSkip($this->tempDir . '/vault/real', $this->tempDir . '/home/.candy-code');
         chmod($this->tempDir . '/vault', 0000);
         clearstatcache();
 
@@ -452,7 +453,7 @@ final class BootstrapPermissionGateTest extends TestCase
     {
         mkdir($this->tempDir . '/dotfiles/candy-code', 0700, true);
         file_put_contents($this->tempDir . '/dotfiles/candy-code/config.json', '{"permissionMode":"plan"}');
-        symlink($this->tempDir . '/dotfiles/candy-code', $this->tempDir . '/home/.candy-code');
+        HostFs::symlinkOrSkip($this->tempDir . '/dotfiles/candy-code', $this->tempDir . '/home/.candy-code');
         clearstatcache();
 
         try {
@@ -1329,7 +1330,7 @@ final class BootstrapPermissionGateTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

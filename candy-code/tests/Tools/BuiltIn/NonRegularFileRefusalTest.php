@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Read, Edit and Write refuse a path that exists but is not a regular file
@@ -126,7 +127,7 @@ final class NonRegularFileRefusalTest extends TestCase
     public function testReadStillFollowsASymlinkToARegularFile(): void
     {
         file_put_contents($this->root . '/regular.txt', "hello\n");
-        symlink($this->root . '/regular.txt', $this->root . '/link.txt');
+        HostFs::symlinkOrSkip($this->root . '/regular.txt', $this->root . '/link.txt');
 
         $result = (new Read($this->root))->execute([
             'file_path' => 'link.txt',

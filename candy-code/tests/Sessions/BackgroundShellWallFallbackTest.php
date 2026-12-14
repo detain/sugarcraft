@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-TOOL-4.h: the no-`timeout` arm of the spawn wrapper carries its own wall.
@@ -61,7 +62,7 @@ final class BackgroundShellWallFallbackTest extends TestCase
                 self::markTestSkipped('wrapper tool ' . $tool . ' unavailable');
             }
             if (!is_link($bin . '/' . $tool)) {
-                symlink($found, $bin . '/' . $tool);
+                HostFs::symlinkOrSkip($found, $bin . '/' . $tool);
             }
         }
         if (trim((string) shell_exec('PATH=' . escapeshellarg($bin) . ' command -v timeout 2>/dev/null')) !== '') {

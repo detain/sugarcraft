@@ -401,7 +401,7 @@ final class ClientTest extends TestCase
     {
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
             \dirname(__DIR__, 3) . '/src/Media',
-            \FilesystemIterator::SKIP_DOTS,
+            \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS,
         ));
         $offenders = [];
 

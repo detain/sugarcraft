@@ -11,6 +11,7 @@ use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\SafeDelete;
 use SugarCraft\Code\Support\ToolIpcFiles;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit BG-2: a background session's IPC files are removed once it settles,
@@ -207,7 +208,7 @@ final class BackgroundIpcCleanupTest extends TestCase
         try {
             $this->assertNotSame($first, $second);
             $this->assertDirectoryExists($second);
-            $this->assertSame(0o700, fileperms($second) & 0o777);
+            HostFs::assertModeBits(0o700, $second);
         } finally {
             @unlink($second . '/' . SafeDelete::SENTINEL);
             @rmdir($second);
@@ -260,7 +261,7 @@ final class BackgroundIpcCleanupTest extends TestCase
 
         $target = $this->plantDir($this->scratch, 'target', 7200);
         $link = $this->scratch . '/' . $this->dirName();
-        symlink($target, $link);
+        HostFs::symlinkOrSkip($target, $link);
 
         $plainFile = $this->scratch . '/' . $this->dirName();
         file_put_contents($plainFile, 'not a directory');

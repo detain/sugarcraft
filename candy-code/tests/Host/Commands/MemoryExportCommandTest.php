@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\Commands\MemoryCommand;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\PinsEnglishLocaleTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `/memory export [path]` (C-CTX-3.e) — one markdown bundle of every note in
@@ -124,7 +125,7 @@ final class MemoryExportCommandTest extends TestCase
         $this->assertStringEndsWith('.md', $files[0]);
 
         $full = $this->home . '/.candy-code/exports/' . $files[0];
-        $this->assertSame(0600, fileperms($full) & 0777, 'a memory bundle lands mode 0600, like the store files it mirrors');
+        HostFs::assertModeBits(0600, $full, 'a memory bundle lands mode 0600, like the store files it mirrors');
 
         $body = (string) file_get_contents($full);
         $this->assertStringStartsWith('# Candy-Code memory export', $body);
@@ -157,7 +158,7 @@ final class MemoryExportCommandTest extends TestCase
 
         $this->assertStringContainsString($this->project . '/notes.md', $reply);
         $this->assertFileExists($this->project . '/notes.md');
-        $this->assertSame(0600, fileperms($this->project . '/notes.md') & 0777);
+        HostFs::assertModeBits(0600, $this->project . '/notes.md');
         $this->assertStringContainsString('id: ', (string) file_get_contents($this->project . '/notes.md'));
     }
 
@@ -181,7 +182,7 @@ final class MemoryExportCommandTest extends TestCase
 
         $this->assertStringContainsString($this->home . '/.candy-code/exports/keep.md', $reply);
         $this->assertFileExists($this->home . '/.candy-code/exports/keep.md');
-        $this->assertSame(0600, fileperms($this->home . '/.candy-code/exports/keep.md') & 0777);
+        HostFs::assertModeBits(0600, $this->home . '/.candy-code/exports/keep.md');
     }
 
     // ── 4. name completion: directory targets and extensionless files ───────

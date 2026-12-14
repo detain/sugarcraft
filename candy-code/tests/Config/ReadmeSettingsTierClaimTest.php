@@ -693,7 +693,7 @@ final class ReadmeSettingsTierClaimTest extends TestCase
         self::assertIsString($root);
 
         $offenders = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                 continue;
@@ -827,7 +827,7 @@ final class ReadmeSettingsTierClaimTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

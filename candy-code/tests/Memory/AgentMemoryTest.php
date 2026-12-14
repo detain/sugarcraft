@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Memory\AgentMemory;
 use SugarCraft\Code\Memory\MemoryWriter;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-AGT-3.b — the per-agent memory store: name sanitisation, the three tiers,
@@ -138,7 +139,7 @@ final class AgentMemoryTest extends TestCase
     {
         $root = $this->scratchRoot();
         $escape = $this->scratchRoot();
-        $this->assertTrue(symlink($escape, $root . '/.candy-code'));
+        HostFs::assertSymlink($escape, $root . '/.candy-code');
 
         // The gate runs after mkdir, exactly as ProjectMemoryWriter's law
         // states: creating through a pre-planted link is refused, and no store

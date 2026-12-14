@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Support;
+
+use PHPUnit\Framework\Assert;
+use SugarCraft\Code\Support\WindowsShell;
+use SugarCraft\Core\Util\Proc\WindowsPipes;
+
+/**
+ * Host-shaped child-process fixtures for tests that run on Linux and on
+ * native Windows.
+ *
+ * WHY. A test that launches `bin/candy-code` (or any PHP child) as
+ * `exec 'php' 'bin/candy-code' …` speaks POSIX sh: on Windows proc_open hands
+ * a string command to `cmd.exe /s /c`, which has no `exec` and answers
+ * "'exec' is not recognized", so the child never runs. {@see phpCommand()}
+ * keeps the exact sh string on POSIX — `exec` makes the reported pid the PHP
+ * process itself — and on Windows answers the argv-array form, which runs the
+ * binary directly and so gives the same pid guarantee without a shell.
+ *
+ * Windows pipes also ignore `stream_set_blocking(false)`: a poll loop's
+ * `stream_get_contents()` blocks until the child closes that pipe, so a child
+ * that fills its other pipe meanwhile deadlocks and the loop's deadline never
+ * runs. {@see read()} reads only what is already buffered there.
+ *
+ * Every method is the identity on POSIX hosts, so the Linux suite runs the
+ * bytes it ran before.
+ */
+final class HostProc
+{
+    public static function windows(): bool
+    {
+        return \PHP_OS_FAMILY === 'Windows';
+    }
+
+    /**
+     * The command that runs PHP_BINARY with $args: on POSIX the
+     * `exec 'php' 'a' 'b'` sh string (with $shellPrefix, such as
+     * {@see ChildOpcache::iniArgsForShell()}, spliced in verbatim after the
+     * binary), on Windows the argv array ($argvPrefix in the same seat).
+     *
+     * @param list<string> $args
+     * @param list<string> $argvPrefix the Windows spelling of $shellPrefix
+     * @return string|list<string>
+     */
+    public static function phpCommand(array $args, string $shellPrefix = '', array $argvPrefix = []): string|array
+    {
+        if (self::windows()) {
+            return [\PHP_BINARY, ...$argvPrefix, ...$args];
+        }
+
+        $command = 'exec ' . \escapeshellarg(\PHP_BINARY);
+        if ($shellPrefix !== '') {
+            $command .= ' ' . $shellPrefix;
+        }
+        foreach ($args as $arg) {
+            $command .= ' ' . \escapeshellarg($arg);
+        }
+
+        return $command;
+    }
+
+    /**
+     * The variables a Windows child cannot start without, for a test that
+     * hands its child a whitelisted environment: no `SystemRoot` and Winsock,
+     * the CRT and git's runtime fail, so the child dies before it reaches the
+     * line under test. Empty on POSIX, where `PATH` + `HOME` is a whole world.
+     *
+     * @return array<string, string>
+     */
+    public static function baseEnv(): array
+    {
+        if (!self::windows()) {
+            return [];
+        }
+        $env = [];
+        foreach (['SystemRoot', 'SystemDrive', 'WINDIR', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP'] as $name) {
+            $value = \getenv($name);
+            if (\is_string($value) && $value !== '') {
+                $env[$name] = $value;
+            }
+        }
+
+        return $env;
+    }
+
+    /**
+     * A POSIX sh command line, made runnable by `exec()` on this host.
+     *
+     * POSIX: $command itself, so the Linux suite runs the bytes it ran before.
+     * Windows: `exec()` hands its string to `cmd.exe`, which has no `HOME=x cmd`
+     * prefix, no `timeout -s KILL`, no `env -u`, and reads `&&`/quotes its own
+     * way. The sh text is written to a script and run by Git Bash (named by
+     * its absolute path, never through the `.sh` file association, which opens
+     * an editor), so the command keeps its POSIX meaning: the exit status,
+     * stdout lines and redirects `exec()` reports are bash's. The test skips
+     * on a Windows host without Git Bash.
+     */
+    public static function sh(string $command): string
+    {
+        if (!self::windows()) {
+            return $command;
+        }
+
+        $bash = WindowsShell::bash();
+        if ($bash === '') {
+            Assert::markTestSkipped('this POSIX sh fixture needs Git Bash on Windows, and none was found');
+        }
+
+        $script = self::scratchDir() . '\\cmd-' . \bin2hex(\random_bytes(6)) . '.sh';
+        \file_put_contents($script, "export PATH=\"/usr/bin:\$PATH\"\n" . $command . "\n");
+
+        return '"' . $bash . '" "' . $script . '"';
+    }
+
+    /** A per-process directory for {@see sh()} scripts, removed at shutdown. */
+    private static function scratchDir(): string
+    {
+        static $dir = null;
+        if ($dir === null) {
+            $dir = \sys_get_temp_dir() . '\\hostproc-' . \getmypid() . '-' . \bin2hex(\random_bytes(4));
+            \mkdir($dir, 0o700, true);
+            \register_shutdown_function(static function () use ($dir): void {
+                foreach (\scandir($dir) ?: [] as $name) {
+                    if ($name !== '.' && $name !== '..') {
+                        @\unlink($dir . '\\' . $name);
+                    }
+                }
+                @\rmdir($dir);
+            });
+        }
+
+        return $dir;
+    }
+
+    /** The null device's path: `/dev/null`, or `NUL` on Windows. */
+    public static function devNull(): string
+    {
+        return self::windows() ? 'NUL' : '/dev/null';
+    }
+
+    /**
+     * Whatever $pipe holds right now, without waiting for more: on POSIX the
+     * non-blocking `stream_get_contents()` a poll loop already did, on
+     * Windows only the buffered bytes.
+     *
+     * @param resource $pipe
+     */
+    public static function read($pipe): string
+    {
+        if (self::windows()) {
+            return WindowsPipes::readAvailable($pipe, 1 << 20);
+        }
+
+        return (string) \stream_get_contents($pipe);
+    }
+}

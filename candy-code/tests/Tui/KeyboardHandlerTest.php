@@ -1259,7 +1259,7 @@ final class KeyboardHandlerTest extends TestCase
         foreach (['Tui', 'Commands'] as $dir) {
             /** @var iterable<\SplFileInfo> $files */
             $files = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($src . $dir, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($src . $dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             );
             foreach ($files as $file) {
                 if ($file->getExtension() !== 'php') {

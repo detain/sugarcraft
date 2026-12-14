@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentPresetRegistry;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The anchors map's KEY, which used to be the whole boundary and was compared as
@@ -75,7 +76,7 @@ final class AgentPresetAnchorKeyTest extends TestCase
         );
 
         $agents = $root . '/.candy-code/agents';
-        symlink($outside, $agents);
+        HostFs::symlinkOrSkip($outside, $agents);
 
         return [$root, $agents];
     }

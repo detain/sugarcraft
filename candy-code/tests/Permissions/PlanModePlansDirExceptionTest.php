@@ -13,6 +13,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.7-1: `plan` mode's one write — a Markdown plan directly in
@@ -99,7 +100,7 @@ final class PlanModePlansDirExceptionTest extends TestCase
 
         try {
             rmdir($this->root . '/' . PermissionGate::PLANS_DIR);
-            symlink($outside, $this->root . '/' . PermissionGate::PLANS_DIR);
+            HostFs::symlinkOrSkip($outside, $this->root . '/' . PermissionGate::PLANS_DIR);
             $gate = new PermissionGate(PermissionMode::Plan);
 
             self::assertSame(

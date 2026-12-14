@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 
 /**
@@ -24,7 +25,9 @@ final class GlobTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->root = realpath(sys_get_temp_dir()) . '/crush-glob-' . uniqid('', true);
+        // Spelled with `/` throughout, as are the listed hits (see linesOf()),
+        // so one expectation reads the same on Linux and on Windows.
+        $this->root = strtr((string) realpath(sys_get_temp_dir()), '\\', '/') . '/crush-glob-' . uniqid('', true);
         mkdir($this->root . '/a/b/c', 0o777, true);
 
         // depth 0, 1, 2 and 3 — one .php at each level, plus non-matching
@@ -208,7 +211,7 @@ final class GlobTest extends TestCase
         // into a listing - and only for absolute paths. The primary jail
         // stays shut, and withinRoot() keeps the hits rather than filtering
         // them out as escapes.
-        $ref = realpath(sys_get_temp_dir()) . '/crush-glob-ref-' . uniqid('', true);
+        $ref = strtr((string) realpath(sys_get_temp_dir()), '\\', '/') . '/crush-glob-ref-' . uniqid('', true);
         mkdir($ref . '/src', 0o777, true);
         file_put_contents($ref . '/src/library.php', '<?php');
 
@@ -311,7 +314,7 @@ final class GlobTest extends TestCase
         $outside = $this->root . '-outside';
         mkdir($outside);
         file_put_contents($outside . '/OUTSIDE-SECRET.php', '<?php');
-        symlink($outside . '/OUTSIDE-SECRET.php', $this->root . '/a/escape.php');
+        HostFs::symlinkOrSkip($outside . '/OUTSIDE-SECRET.php', $this->root . '/a/escape.php');
 
         try {
             $result = (new Glob(root: $this->root))->execute([
@@ -332,7 +335,7 @@ final class GlobTest extends TestCase
     {
         // No root => no jail => nothing to filter against. Proves the
         // realpath() filter is jail enforcement, not a blanket symlink ban.
-        symlink($this->root . '/top.php', $this->root . '/a/linked.php');
+        HostFs::symlinkOrSkip($this->root . '/top.php', $this->root . '/a/linked.php');
 
         $this->assertContains($this->root . '/a/linked.php', $this->matchedPaths('a/*.php'));
     }
@@ -431,7 +434,9 @@ final class GlobTest extends TestCase
         for ($level = 0; $level < 19; $level++) {
             $dir .= '/' . str_repeat('d', 200);
         }
-        mkdir($dir, 0o777, true);
+        if (!@mkdir($dir, 0o777, true) && \DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('this Windows host refuses a path past MAX_PATH (LongPathsEnabled is off)');
+        }
 
         $stem = str_repeat('f', 60);
         for ($i = 0; $i < 2_400; $i++) {
@@ -870,7 +875,7 @@ final class GlobTest extends TestCase
      */
     public function testTheWalkDoesNotDescendIntoASymlinkedDirectory(): void
     {
-        symlink($this->root . '/a', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/a', $this->root . '/link');
 
         $matched = $this->matchedPaths('**/*.php');
 
@@ -1026,6 +1031,7 @@ final class GlobTest extends TestCase
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root ignores directory permissions, so there is nothing to deny');
         }
+        HostFs::requireModeBits();
 
         $locked = $this->root . '/locked';
         mkdir($locked . '/sub', 0o777, true);
@@ -1080,6 +1086,9 @@ final class GlobTest extends TestCase
             explode("\n", $content),
             static fn (string $l): bool => $l !== '' && !str_starts_with($l, '... ['),
         ));
+        // A jailed glob reports its root as the jail resolved it: `C:\a\b` on
+        // Windows. The separator is the host's spelling, not the answer.
+        $lines = array_map(static fn (string $l): string => strtr($l, '\\', '/'), $lines);
         sort($lines);
 
         return $lines;

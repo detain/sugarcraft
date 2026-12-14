@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * AUT-1's roster: the file half (0600, load refusals, reload-on-stat), the
@@ -45,7 +46,7 @@ final class ScheduleRegistryTest extends TestCase
         $registry->add(new Schedule(name: 'nightly', everySeconds: 3_600, prompt: 'run tests', nextDue: 100, root: $this->dir));
         $registry->persist();
 
-        $this->assertSame(0o600, fileperms($this->path) & 0o777);
+        HostFs::assertModeBits(0o600, $this->path);
         $document = json_decode((string) file_get_contents($this->path), true);
         $this->assertSame(ScheduleRegistry::VERSION, $document['version']);
         $this->assertSame('nightly', $document['schedules'][0]['name']);

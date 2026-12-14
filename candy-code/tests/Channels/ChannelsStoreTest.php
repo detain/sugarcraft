@@ -9,6 +9,7 @@ use SugarCraft\Code\Channels\ChannelToolPolicyService;
 use SugarCraft\Code\Channels\ChannelsStore;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\DiscardsErrorLogTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Ledger pins for the channels store (code-chat P1 step 3/8): the quarantine
@@ -53,7 +54,7 @@ final class ChannelsStoreTest extends TestCase
     {
         $this->ledger()->recordEntrypoint('/tmp/marks/private.php');
         $file = $this->configDir . '/' . ChannelsStore::FILE_NAME;
-        self::assertSame(0600, fileperms($file) & 0777, 'quarantine state is security state — no group and no world bits');
+        HostFs::assertModeBits(0600, $file, 'quarantine state is security state — no group and no world bits');
     }
 
     public function testGarbageBytesOnTheLedgerPathFailLoudlyOnEveryPolicyRead(): void

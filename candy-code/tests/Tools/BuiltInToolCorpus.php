@@ -913,7 +913,7 @@ final class BuiltInToolCorpus
 
         $files = [];
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         /** @var \SplFileInfo $file */

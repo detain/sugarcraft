@@ -10,6 +10,7 @@ use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
 use SugarCraft\Code\Support\Directories\DirectoryEntry;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The one directory listing behind `fs.listDirs` and the TUI's `/new` picker:
@@ -34,9 +35,9 @@ final class DirectoryBrowserTest extends TestCase
         \file_put_contents($this->root . '/lib/composer.json', '{}');
         \file_put_contents($this->root . '/README.md', 'a file, never listed');
         \mkdir($this->dir . '/outside', 0o700, true);
-        \symlink($this->dir . '/outside', $this->root . '/escape');
-        \symlink($this->root . '/alpha', $this->root . '/alias');
-        \symlink($this->root . '/nowhere', $this->root . '/dangling');
+        HostFs::symlinkOrSkip($this->dir . '/outside', $this->root . '/escape');
+        HostFs::symlinkOrSkip($this->root . '/alpha', $this->root . '/alias');
+        HostFs::symlinkOrSkip($this->root . '/nowhere', $this->root . '/dangling');
     }
 
     protected function tearDown(): void

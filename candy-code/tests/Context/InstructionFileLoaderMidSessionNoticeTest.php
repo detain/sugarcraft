@@ -9,6 +9,7 @@ use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tools\BuiltIn\Read;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit R1's last residual: a NESTED instruction file `loadForPath()` refuses
@@ -52,7 +53,7 @@ final class InstructionFileLoaderMidSessionNoticeTest extends TestCase
         ini_set('error_log', $this->errorLog === false ? '' : $this->errorLog);
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {
@@ -63,7 +64,7 @@ final class InstructionFileLoaderMidSessionNoticeTest extends TestCase
 
     public function testANestedInstructionFileLinkedOutOfTheCheckoutIsAnnounced(): void
     {
-        symlink($this->sandbox . '/outside/shared.md', $this->repo . '/src/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->sandbox . '/outside/shared.md', $this->repo . '/src/CLAUDE.md');
         $loader = new InstructionFileLoader($this->repo);
 
         self::assertNull($loader->loadForPath($this->repo . '/src/x.php'), 'fixture: the link is refused');
@@ -96,7 +97,7 @@ final class InstructionFileLoaderMidSessionNoticeTest extends TestCase
     /** Every later touch under the same file says nothing more. */
     public function testEachRefusalIsAnnouncedOnce(): void
     {
-        symlink($this->sandbox . '/outside/shared.md', $this->repo . '/src/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->sandbox . '/outside/shared.md', $this->repo . '/src/CLAUDE.md');
         file_put_contents($this->repo . '/src/y.php', "<?php\n");
         $loader = new InstructionFileLoader($this->repo);
 
@@ -145,7 +146,7 @@ final class InstructionFileLoaderMidSessionNoticeTest extends TestCase
      */
     public function testTheAnnouncedMarkCrossesAForkedToolChildsSessionState(): void
     {
-        symlink($this->sandbox . '/outside/shared.md', $this->repo . '/src/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->sandbox . '/outside/shared.md', $this->repo . '/src/CLAUDE.md');
         $child = new Read(instructionLoader: new InstructionFileLoader($this->repo));
         $parentLoader = new InstructionFileLoader($this->repo);
         $parent = new Read(instructionLoader: $parentLoader);

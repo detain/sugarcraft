@@ -227,7 +227,7 @@ final class MutateDriftGuardTest extends TestCase
         }
         $cache = [];
         $root = dirname(__DIR__, 2) . '/src';
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS)) as $f) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $f) {
             if ($f->getExtension() !== 'php') {
                 continue;
             }

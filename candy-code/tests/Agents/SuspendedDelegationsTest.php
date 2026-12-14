@@ -11,6 +11,7 @@ use SugarCraft\Code\Messages\SystemMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The on-disk store behind resumable Task runs. What it must never do is hand
@@ -70,8 +71,8 @@ final class SuspendedDelegationsTest extends TestCase
         $id = $store->save('coder', [new UserMessage('secret file contents')], 0);
 
         clearstatcache();
-        $this->assertSame(0o700, fileperms($this->dir) & 0o777);
-        $this->assertSame(0o600, fileperms($this->dir . '/' . $id . '.run') & 0o777);
+        HostFs::assertModeBits(0o700, $this->dir);
+        HostFs::assertModeBits(0o600, $this->dir . '/' . $id . '.run');
     }
 
     public function testMalformedUnknownAndForgottenIdsLoadNothing(): void

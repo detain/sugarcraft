@@ -79,7 +79,7 @@ final class TrustKeyDocumentationDriftTest extends TestCase
         self::assertIsString($root);
 
         $found = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                 continue;
@@ -257,7 +257,7 @@ final class TrustKeyDocumentationDriftTest extends TestCase
             . '|\b(?<!other )(two|three)\s+`?trustedProject/i';
 
         $offenders = [];
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                 continue;
             }

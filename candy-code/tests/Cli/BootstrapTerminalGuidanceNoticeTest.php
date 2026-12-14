@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * v2:a11y-F3: a launch on a TTY whose terminal identifies itself as the
@@ -136,7 +137,7 @@ final class BootstrapTerminalGuidanceNoticeTest extends TestCase
         // future extraction of chat() into a trait cannot silently scrape
         // unrelated lines — the defect the reader census exists to catch.
         $this->assertSame(
-            $bootstrapFile,
+            HostFs::native($bootstrapFile),
             $method->getFileName(),
             'buildChat() is no longer declared in ' . $bootstrapFile . '; read the body from'
                 . ' $method->getFileName() or keep the drain where it is.',

@@ -835,7 +835,7 @@ final class AppSkillDispatchTest extends TestCase
         $scanned = 0;
 
         foreach (['src', 'bin'] as $dir) {
-            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $dir));
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $dir, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
             foreach ($iterator as $file) {
                 if (!$file->isFile()) {
                     continue;

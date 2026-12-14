@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session;
 use Throwable;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class SessionTest extends TestCase
 {
@@ -196,9 +197,9 @@ final class SessionTest extends TestCase
         $this->assertFileExists($path);
         clearstatcache();
         // Transcript must never be world- or group-readable.
-        $this->assertSame(0600, fileperms($path) & 0777);
+        HostFs::assertModeBits(0600, $path);
         // The directory the lib created must be owner-only too.
-        $this->assertSame(0700, fileperms($configDir) & 0777);
+        HostFs::assertModeBits(0700, $configDir);
     }
 
     public function testSaveTightensPermissionsOnPreexistingLooseFile(): void
@@ -215,7 +216,7 @@ final class SessionTest extends TestCase
         // The setup chmod above pollutes PHP's stat cache; clear it so
         // fileperms() reflects the save()'s on-disk 0600.
         clearstatcache(true, $path);
-        $this->assertSame(0600, fileperms($path) & 0777);
+        HostFs::assertModeBits(0600, $path);
     }
 
     public function testLoadNonArrayJsonReturnsFreshSession(): void

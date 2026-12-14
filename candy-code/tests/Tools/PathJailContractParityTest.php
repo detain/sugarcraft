@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\PathJail as WorktreeJail;
 use SugarCraft\Code\Agents\PathJailConfig;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\PathJailInterface;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The guardrail for P8.14.
@@ -55,10 +56,10 @@ final class PathJailContractParityTest extends TestCase
         file_put_contents($this->outside . '/passwd', 'secret');
         file_put_contents($this->siblingPrefix . '/stolen.txt', 'sibling-prefix secret');
         file_put_contents($this->root . '/sub/here.txt', 'in-jail');
-        symlink($this->outside, $this->root . '/evil');
+        HostFs::symlinkOrSkip($this->outside, $this->root . '/evil');
         // A BROKEN link: exists, is a symlink, and is invisible to both
         // is_dir() and realpath(). See the 'dangling symlink' corpus rows.
-        symlink($this->base . '/never-created', $this->root . '/dangling');
+        HostFs::symlinkOrSkip($this->base . '/never-created', $this->root . '/dangling');
 
         $this->bound = new WorktreeJail($this->root, new PathJailConfig());
     }
@@ -353,7 +354,7 @@ final class PathJailContractParityTest extends TestCase
      */
     public function testASymlinkedRootStillContainsAndNoLongerDeniesItsOwnFiles(): void
     {
-        symlink($this->root, $this->base . '/rootlink');
+        HostFs::symlinkOrSkip($this->root, $this->base . '/rootlink');
         $jail = new WorktreeJail($this->base . '/rootlink', new PathJailConfig());
         $canonical = realpath($this->root);
 

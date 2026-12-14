@@ -15,6 +15,7 @@ use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap X-35a: `/share [md|html|json] [path]` writes the session to a local
@@ -69,8 +70,8 @@ final class ShareLocalExportTest extends TestCase
 
         $this->assertSame($exports, \dirname($path));
         $this->assertSame(1, preg_match('/^sess-42-\d{8}T\d{6}Z\.md$/', basename($path)), 'session id + UTC stamp + extension');
-        $this->assertSame(0700, fileperms($exports) & 0777);
-        $this->assertSame(0600, fileperms($path) & 0777, 'a transcript can hold secrets');
+        HostFs::assertModeBits(0700, $exports);
+        HostFs::assertModeBits(0600, $path, 'a transcript can hold secrets');
 
         $markdown = (string) file_get_contents($path);
         $this->assertStringContainsString('please fix the bug', $markdown);
@@ -115,7 +116,7 @@ final class ShareLocalExportTest extends TestCase
         $this->assertStringContainsString("to `{$expected}`", $reply->content);
         $this->assertStringContainsString('as html', $reply->content);
         $this->assertFileExists($expected);
-        $this->assertSame(0600, fileperms($expected) & 0777);
+        HostFs::assertModeBits(0600, $expected);
     }
 
     public function testAnExistingDirectoryReceivesTheDefaultFileName(): void
@@ -163,7 +164,7 @@ final class ShareLocalExportTest extends TestCase
 
         $this->assertSame(0, $exit);
         $this->assertStringContainsString("to `{$dir}/sess-42-", $output);
-        $this->assertSame(0700, fileperms($dir) & 0777);
+        HostFs::assertModeBits(0700, $dir);
     }
 
     private function slashShare(string $line): Message
@@ -207,7 +208,7 @@ final class ShareLocalExportTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Context;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Context\ProjectMemoryWriter;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The repo-local project-note writer, E25 piece 2.
@@ -140,7 +141,7 @@ final class ProjectMemoryWriterTest extends TestCase
         mkdir($outside . '/memory', 0o700, true);
         mkdir($this->root . '/.candy-code', 0o700, true);
         @rmdir($this->root . '/.candy-code');
-        symlink($outside, $this->root . '/.candy-code');
+        HostFs::symlinkOrSkip($outside, $this->root . '/.candy-code');
 
         $this->assertNull(ProjectMemoryWriter::forRoot($this->root));
         $this->assertNull(ProjectMemoryWriter::createForRoot($this->root));

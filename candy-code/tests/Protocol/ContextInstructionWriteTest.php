@@ -13,6 +13,7 @@ use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-CTX-3.c: `context.instructionWrite` is the panel's write half, and its
@@ -152,7 +153,7 @@ final class ContextInstructionWriteTest extends TestCase
         $elsewhere = $this->fixture->dir . '/elsewhere.md';
         \file_put_contents($elsewhere, "victim\n");
         \unlink($projectFile);
-        \symlink($elsewhere, $projectFile);
+        HostFs::symlinkOrSkip($elsewhere, $projectFile);
 
         $reply = $client->request('context.instructionWrite', [
             'sessionId' => $sessionId,
@@ -306,7 +307,7 @@ final class ContextInstructionWriteTest extends TestCase
         \rmdir($this->homeRoot . '/.candy-code');
         $decoy = $this->fixture->dir . '/decoy-code';
         \mkdir($decoy, 0o700, true);
-        \symlink($decoy, $this->homeRoot . '/.candy-code');
+        HostFs::symlinkOrSkip($decoy, $this->homeRoot . '/.candy-code');
         $client = $this->fixture->client();
         $sessionId = $this->fixture->session($client);
 

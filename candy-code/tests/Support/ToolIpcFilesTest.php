@@ -251,7 +251,7 @@ final class ToolIpcFilesTest extends TestCase
         file_put_contents($target, 'not ours to delete');
 
         $link = $this->dir . '/' . ToolIpcFiles::CHAT_PREFIX . 'planted.json';
-        symlink($target, $link);
+        HostFs::symlinkOrSkip($target, $link);
         touch($link, time() - 86_400);
 
         $dir = $this->dir . '/' . ToolIpcFiles::RUNTIME_PREFIX . 'dir.bin';

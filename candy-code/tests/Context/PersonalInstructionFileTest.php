@@ -9,6 +9,7 @@ use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Tests\Prompt\PromptFixture;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.14j: the operator's personal `~/.candy-code/AGENTS.md` reaches
@@ -190,7 +191,7 @@ final class PersonalInstructionFileTest extends TestCase
     {
         mkdir($this->tempDir . '/outside');
         file_put_contents($this->tempDir . '/outside/secret.md', 'SECRETCANARY');
-        symlink($this->tempDir . '/outside/secret.md', $this->personalPath());
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.md', $this->personalPath());
 
         $loader = new InstructionFileLoader($this->fixture->root());
 
@@ -247,7 +248,7 @@ final class PersonalInstructionFileTest extends TestCase
         mkdir($this->tempDir . '/home/.claude', 0o700, true);
         mkdir($this->tempDir . '/outside');
         file_put_contents($this->tempDir . '/outside/secret.md', 'SECRETCANARY');
-        symlink($this->tempDir . '/outside/secret.md', $this->claudeFallbackPath());
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.md', $this->claudeFallbackPath());
 
         $loader = new InstructionFileLoader($this->fixture->root());
 
@@ -300,7 +301,7 @@ final class PersonalInstructionFileTest extends TestCase
     {
         mkdir($this->tempDir . '/outside');
         file_put_contents($this->tempDir . '/outside/secret.md', 'SECRETCANARY');
-        symlink($this->tempDir . '/outside/secret.md', $this->personalPath());
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.md', $this->personalPath());
         mkdir($this->tempDir . '/home/.claude', 0o700, true);
         file_put_contents($this->claudeFallbackPath(), 'CLAUDECANARY');
 
@@ -324,9 +325,9 @@ final class PersonalInstructionFileTest extends TestCase
     {
         mkdir($this->tempDir . '/outside');
         file_put_contents($this->tempDir . '/outside/secret.md', 'SECRETCANARY');
-        symlink($this->tempDir . '/outside/secret.md', $this->personalPath());
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.md', $this->personalPath());
         mkdir($this->tempDir . '/home/.claude', 0o700, true);
-        symlink($this->tempDir . '/outside/secret.md', $this->claudeFallbackPath());
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.md', $this->claudeFallbackPath());
 
         $loader = new InstructionFileLoader($this->fixture->root());
 
@@ -436,7 +437,7 @@ final class PersonalInstructionFileTest extends TestCase
         file_put_contents($this->personalPath(), 'HEADCANARY');
         mkdir($this->tempDir . '/outside');
         file_put_contents($this->tempDir . '/outside/secret.md', 'SECRETCANARY');
-        symlink($this->tempDir . '/outside/secret.md', $this->soulPath());
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.md', $this->soulPath());
         file_put_contents($this->userPath(), 'USERCANARY');
 
         $loader = new InstructionFileLoader($this->fixture->root());

@@ -16,6 +16,7 @@ use SugarCraft\Code\Support\ProjectRoot;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\PathMarketplaceFixtureTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * PLG-2a: `bundles install --project` lands a bundle in the project tier,
@@ -189,7 +190,7 @@ final class BundleInstallScopeTest extends TestCase
         $source = $this->stagedBundle('demo-src', 'demo');
         $outside = $this->tempDir . '/outside';
         mkdir($outside, 0777, true);
-        symlink($outside, $this->project . '/.candy-code');
+        HostFs::symlinkOrSkip($outside, $this->project . '/.candy-code');
 
         self::assertSame(
             NonInteractive::EXIT_FAILURE,
@@ -536,7 +537,7 @@ final class BundleInstallScopeTest extends TestCase
         $linked = $this->tempDir . '/linked-tier';
         mkdir($linked, 0777, true);
         rename($staging . '/.candy-code', $linked . '/.candy-code');
-        symlink($linked . '/.candy-code', $this->project . '/.candy-code');
+        HostFs::symlinkOrSkip($linked . '/.candy-code', $this->project . '/.candy-code');
 
         file_put_contents($source . '/plugins/alpha/UPSTREAM.txt', 'v2 for alpha');
 
@@ -566,7 +567,7 @@ final class BundleInstallScopeTest extends TestCase
         $this->addPathMarketplace('demo', 'alpha', keywords: ['php']);
         $linked = $this->tempDir . '/linked-tier';
         $this->plainBundleAt($linked . '/.candy-code/bundles/alpha', 'alpha');
-        symlink($linked . '/.candy-code', $this->project . '/.candy-code');
+        HostFs::symlinkOrSkip($linked . '/.candy-code', $this->project . '/.candy-code');
 
         self::assertContains(
             'alpha',

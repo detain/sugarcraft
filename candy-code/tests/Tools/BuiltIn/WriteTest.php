@@ -11,6 +11,7 @@ use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Code\Tools\ParallelSafe;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * @see Write
@@ -227,7 +228,7 @@ final class WriteTest extends TestCase
     {
         $outsideDir = \dirname($this->root) . '/candy_code_write_out_' . uniqid((string) getmypid(), true);
         mkdir($outsideDir, 0o777, true);
-        symlink($outsideDir, $this->root . '/link');
+        HostFs::symlinkOrSkip($outsideDir, $this->root . '/link');
 
         try {
             $result = (new Write($this->root))->execute([

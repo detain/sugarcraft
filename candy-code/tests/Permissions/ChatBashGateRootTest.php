@@ -12,6 +12,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Why Chat's own two gate calls pass no project root (audit F-J3-rem(b),
@@ -38,7 +39,7 @@ final class ChatBashGateRootTest extends TestCase
         $dir = sys_get_temp_dir() . '/sc_chat_bash_root_' . bin2hex(random_bytes(6));
         mkdir($dir . '/src', 0o700, true);
         file_put_contents($dir . '/secret.txt', 'x');
-        symlink('secret.txt', $dir . '/notes');
+        HostFs::symlinkOrSkip('secret.txt', $dir . '/notes');
         $this->root = (string) realpath($dir);
     }
 

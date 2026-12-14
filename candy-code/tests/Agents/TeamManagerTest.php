@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\Team;
 use SugarCraft\Code\Agents\TeamConfig;
 use SugarCraft\Code\Agents\TeamManager;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for TeamManager - creates and manages Team aggregate roots.
@@ -617,7 +618,7 @@ final class TeamManagerTest extends TestCase
 
         $registry = $this->tempDir . '/teams/registry.json';
         clearstatcache();
-        $this->assertSame(0o600, fileperms($registry) & 0o777);
+        HostFs::assertModeBits(0o600, $registry);
         $this->assertSame([], array_values(array_filter(
             scandir(dirname($registry)) ?: [],
             static fn(string $entry): bool => str_contains($entry, '.tmp.'),

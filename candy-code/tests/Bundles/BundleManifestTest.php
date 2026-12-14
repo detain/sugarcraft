@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Bundles;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Bundles\Bundle;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for Bundle — the manifest/surface reader of a Claude-format plugin
@@ -235,7 +236,7 @@ final class BundleManifestTest extends TestCase
         file_put_contents($this->tempDir . '/outside.php', "<?php\n");
         mkdir($dir . '/channels', 0777, true);
         file_put_contents($dir . '/channels/real.php', "<?php\n");
-        symlink($this->tempDir . '/outside.php', $dir . '/channels/linked.php');
+        HostFs::symlinkOrSkip($this->tempDir . '/outside.php', $dir . '/channels/linked.php');
 
         $entrypoints = Bundle::fromDir($dir, 'user')?->entrypoints();
 
@@ -322,7 +323,7 @@ final class BundleManifestTest extends TestCase
         // A real bare manifest sits beside the link: the refusal covers the whole bundle, not one spelling.
         $dir = $this->bundle('linked-hidden', [], hidden: false);
         mkdir($dir . '/.claude-plugin', 0777, true);
-        symlink($outside, $dir . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($outside, $dir . '/.claude-plugin/plugin.json');
 
         self::assertFalse(Bundle::hasManifest($dir));
         self::assertNull(Bundle::manifestPath($dir));
@@ -337,7 +338,7 @@ final class BundleManifestTest extends TestCase
 
         $dir = $this->tempDir . '/linked-bare';
         mkdir($dir, 0777, true);
-        symlink($outside, $dir . '/plugin.json');
+        HostFs::symlinkOrSkip($outside, $dir . '/plugin.json');
 
         self::assertFalse(Bundle::hasManifest($dir));
         self::assertNull(Bundle::fromDir($dir, 'user'));
@@ -348,7 +349,7 @@ final class BundleManifestTest extends TestCase
     {
         $dir = $this->tempDir . '/dangling-hidden';
         mkdir($dir . '/.claude-plugin', 0777, true);
-        symlink($this->tempDir . '/nowhere.json', $dir . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($this->tempDir . '/nowhere.json', $dir . '/.claude-plugin/plugin.json');
 
         self::assertFalse(Bundle::hasManifest($dir));
         self::assertNull(Bundle::manifestPath($dir));
@@ -364,7 +365,7 @@ final class BundleManifestTest extends TestCase
 
         $dir = $this->tempDir . '/linked-container';
         mkdir($dir, 0777, true);
-        symlink($elsewhere, $dir . '/.claude-plugin');
+        HostFs::symlinkOrSkip($elsewhere, $dir . '/.claude-plugin');
 
         self::assertFalse(Bundle::hasManifest($dir));
         self::assertNull(Bundle::fromDir($dir, 'user'));
@@ -378,11 +379,11 @@ final class BundleManifestTest extends TestCase
 
         $hidden = $this->bundle('named-hidden', [], hidden: false);
         mkdir($hidden . '/.claude-plugin', 0777, true);
-        symlink($outside, $hidden . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($outside, $hidden . '/.claude-plugin/plugin.json');
 
         $bare = $this->tempDir . '/named-bare';
         mkdir($bare, 0777, true);
-        symlink($outside, $bare . '/plugin.json');
+        HostFs::symlinkOrSkip($outside, $bare . '/plugin.json');
 
         self::assertSame('.claude-plugin/plugin.json', Bundle::refusedManifest($hidden));
         self::assertSame('plugin.json', Bundle::refusedManifest($bare));
@@ -394,7 +395,7 @@ final class BundleManifestTest extends TestCase
         // names no file, so the real bare manifest beside it loads as before.
         $dir = $this->bundle('dangling-beside-bare', [], hidden: false);
         mkdir($dir . '/.claude-plugin', 0777, true);
-        symlink($this->tempDir . '/nowhere-at-all.json', $dir . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($this->tempDir . '/nowhere-at-all.json', $dir . '/.claude-plugin/plugin.json');
 
         self::assertSame($dir . '/plugin.json', Bundle::manifestPath($dir));
         self::assertNull(Bundle::refusedManifest($dir));
@@ -406,7 +407,7 @@ final class BundleManifestTest extends TestCase
         mkdir($dir . '/shared', 0777, true);
         file_put_contents($dir . '/shared/plugin.json', json_encode(['name' => 'shared-one']));
         mkdir($dir . '/.claude-plugin', 0777, true);
-        symlink('../shared/plugin.json', $dir . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip('../shared/plugin.json', $dir . '/.claude-plugin/plugin.json');
 
         self::assertTrue(Bundle::hasManifest($dir));
         self::assertSame($dir . '/.claude-plugin/plugin.json', Bundle::manifestPath($dir));
@@ -420,7 +421,7 @@ final class BundleManifestTest extends TestCase
         $dir = $this->tempDir . '/in-bundle-bare';
         mkdir($dir . '/docs', 0777, true);
         file_put_contents($dir . '/docs/manifest.json', json_encode(['name' => 'bare-linked']));
-        symlink('docs/manifest.json', $dir . '/plugin.json');
+        HostFs::symlinkOrSkip('docs/manifest.json', $dir . '/plugin.json');
 
         self::assertSame($dir . '/plugin.json', Bundle::manifestPath($dir));
         self::assertSame('bare-linked', Bundle::fromDir($dir, 'user')?->name);

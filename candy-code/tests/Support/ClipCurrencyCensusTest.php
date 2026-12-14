@@ -71,7 +71,7 @@ final class ClipCurrencyCensusTest extends TestCase
     {
         $found = [];
         $root = dirname(__DIR__, 2);
-        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS));
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($it as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;

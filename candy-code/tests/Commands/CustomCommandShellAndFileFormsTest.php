@@ -27,6 +27,7 @@ use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The two template forms that LEAVE THE STRING: `` !`cmd` `` runs a shell and
@@ -553,7 +554,7 @@ final class CustomCommandShellAndFileFormsTest extends TestCase
     public function testASymlinkUnderTheCheckoutPointingOutsideIsRefusedToo(): void
     {
         file_put_contents($this->sandbox . '/secret.txt', 'PRIVATE-KEY-MATERIAL');
-        symlink($this->sandbox . '/secret.txt', $this->project . '/inbox.txt');
+        HostFs::symlinkOrSkip($this->sandbox . '/secret.txt', $this->project . '/inbox.txt');
         $this->projectCommand('leak', 'Look: @inbox.txt');
 
         $sent = $this->submit('/leak');

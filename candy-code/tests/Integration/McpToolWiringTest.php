@@ -24,6 +24,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 use SugarCraft\Code\Tools\McpToolBridge;
 use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * MCP tools are REACHABLE BY THE MODEL — Phase 2 item 2.
@@ -245,7 +246,7 @@ final class McpToolWiringTest extends TestCase
     {
         $outside = $this->tempDir . '/outside.json';
         $this->writeMcpConfig($outside);
-        symlink($outside, $this->repo . '/.mcp.json');
+        HostFs::symlinkOrSkip($outside, $this->repo . '/.mcp.json');
 
         $this->assertNull(Bootstrap::mcpClient($this->repo));
         $this->assertSame([], array_filter(
@@ -2018,7 +2019,7 @@ final class McpToolWiringTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

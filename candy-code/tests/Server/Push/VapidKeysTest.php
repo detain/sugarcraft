@@ -9,6 +9,7 @@ use LogicException;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Server\Push\VapidKeys;
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * RFC 8292 VAPID key handling: one P-256 pair minted once into the serve
@@ -57,8 +58,7 @@ final class VapidKeysTest extends TestCase
     {
         VapidKeys::new($this->dir)->publicKeyBase64Url();
 
-        self::assertSame(0o600, fileperms($this->dir . '/' . StateDir::VAPID_KEY_FILE) & 0o777,
-            'the private half must never be readable by anyone but the owner');
+        HostFs::assertModeBits(0o600, $this->dir . '/' . StateDir::VAPID_KEY_FILE, 'the private half must never be readable by anyone but the owner');
     }
 
     public function testTheTokenHeaderIsTheCompactEs256Sequence(): void
@@ -166,7 +166,7 @@ final class VapidKeysTest extends TestCase
 
         $after = VapidKeys::new($this->dir)->publicKeyBase64Url();
         self::assertNotSame($before, $after);
-        self::assertSame(0o600, fileperms($path) & 0o777, 'the replacement was written through the private writer');
+        HostFs::assertModeBits(0o600, $path, 'the replacement was written through the private writer');
     }
 
     public function testAStoredKeyOnTheWrongCurveIsReplacedNotUsed(): void

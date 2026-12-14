@@ -14,6 +14,7 @@ use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-CTX-3.b: a single-line draft starting `#` (and not `##`) is a quick-add
@@ -101,8 +102,8 @@ final class InstructionQuickAddTest extends TestCase
         clearstatcache();
         $this->assertFileExists($this->personalPath);
         $this->assertSame("- remember to run tests\n", file_get_contents($this->personalPath));
-        $this->assertSame(0o600, fileperms($this->personalPath) & 0o777, 'a fresh instruction file is owner-private');
-        $this->assertSame(0o700, fileperms(dirname($this->personalPath)) & 0o777);
+        HostFs::assertModeBits(0o600, $this->personalPath, 'a fresh instruction file is owner-private');
+        HostFs::assertModeBits(0o700, dirname($this->personalPath));
 
         $row = $this->lastRow($done);
         $this->assertTrue($row->uiOnly);
@@ -124,7 +125,7 @@ final class InstructionQuickAddTest extends TestCase
 
         clearstatcache();
         $this->assertSame($before . "- second note\n", file_get_contents($this->personalPath), 'append, never rewrite');
-        $this->assertSame(0o644, fileperms($this->personalPath) & 0o777, 'the file was the user’s; its mode stays theirs');
+        HostFs::assertModeBits(0o644, $this->personalPath, 'the file was the user’s; its mode stays theirs');
     }
 
     public function testEscapeRestoresTheDraftExactlyAndWritesNothing(): void
@@ -205,7 +206,7 @@ final class InstructionQuickAddTest extends TestCase
     {
         mkdir($this->home . '/.candy-code', 0o700);
         $outside = $this->project . '/victim.md';
-        symlink($outside, $this->personalPath);
+        HostFs::symlinkOrSkip($outside, $this->personalPath);
 
         [$pending] = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# sneaky note')
             ->update(new KeyMsg(KeyType::Enter, ''));
@@ -222,7 +223,7 @@ final class InstructionQuickAddTest extends TestCase
     {
         $outside = $this->project . '/elsewhere';
         mkdir($outside, 0o700);
-        symlink($outside, $this->home . '/.candy-code');
+        HostFs::symlinkOrSkip($outside, $this->home . '/.candy-code');
 
         [$pending] = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# escaped note')
             ->update(new KeyMsg(KeyType::Enter, ''));
@@ -247,7 +248,7 @@ final class InstructionQuickAddTest extends TestCase
         $victim = $this->project . '/victim.md';
         $before = "somebody else's file\n";
         file_put_contents($victim, $before);
-        symlink($victim, $this->personalPath);
+        HostFs::symlinkOrSkip($victim, $this->personalPath);
 
         [$pending] = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# sneaky note')
             ->update(new KeyMsg(KeyType::Enter, ''));
@@ -270,7 +271,7 @@ final class InstructionQuickAddTest extends TestCase
         $afile = $this->project . '/afile.md';
         $before = "not a directory\n";
         file_put_contents($afile, $before);
-        symlink($afile, $this->home . '/.candy-code');
+        HostFs::symlinkOrSkip($afile, $this->home . '/.candy-code');
 
         [$pending] = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# note through a file')
             ->update(new KeyMsg(KeyType::Enter, ''));
@@ -290,7 +291,7 @@ final class InstructionQuickAddTest extends TestCase
     public function testADanglingDirectoryLinkIsRefusedAndCreatesNothing(): void
     {
         $ghost = $this->project . '/no-such-dir';
-        symlink($ghost, $this->home . '/.candy-code');
+        HostFs::symlinkOrSkip($ghost, $this->home . '/.candy-code');
 
         [$pending] = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# note into the void')
             ->update(new KeyMsg(KeyType::Enter, ''));
@@ -398,7 +399,7 @@ final class InstructionQuickAddTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

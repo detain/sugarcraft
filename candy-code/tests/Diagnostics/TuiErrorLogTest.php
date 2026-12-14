@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Diagnostics\TuiErrorLog;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit C2a: the TUI's `error_log` redirect, driven against a scratch home.
@@ -52,8 +53,8 @@ final class TuiErrorLogTest extends TestCase
         $expected = $this->home . '/.candy-code/logs/candy-code.log';
         self::assertSame($expected, $path);
         self::assertSame($expected, ini_get('error_log'));
-        self::assertSame(0o700, fileperms(\dirname($expected)) & 0o777);
-        self::assertSame(0o600, fileperms($expected) & 0o777);
+        HostFs::assertModeBits(0o700, \dirname($expected));
+        HostFs::assertModeBits(0o600, $expected);
 
         error_log('C2A-UNIT-PROBE');
 
@@ -73,8 +74,8 @@ final class TuiErrorLogTest extends TestCase
         $path = TuiErrorLog::install($this->home);
 
         self::assertIsString($path);
-        self::assertSame(0o600, fileperms($path) & 0o777);
-        self::assertSame(0o700, fileperms(\dirname($path)) & 0o777);
+        HostFs::assertModeBits(0o600, $path);
+        HostFs::assertModeBits(0o700, \dirname($path));
         self::assertSame(0, umask(), 'install() must restore the caller\'s umask');
     }
 
@@ -87,7 +88,7 @@ final class TuiErrorLogTest extends TestCase
 
         self::assertSame($file, TuiErrorLog::install($this->home));
         clearstatcache();
-        self::assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o600, $file);
         self::assertStringStartsWith("earlier session\n", (string) file_get_contents($file));
     }
 
@@ -104,7 +105,7 @@ final class TuiErrorLogTest extends TestCase
         self::assertSame(TuiErrorLog::MAX_BYTES + 1, filesize($file . '.1'), 'the oversized log did not become .1');
         self::assertFileDoesNotExist($file . '.2');
         self::assertLessThan(1024, filesize($file), 'the live log was not started fresh');
-        self::assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o600, $file);
     }
 
     public function testALogAtTheCapIsAppendedToRatherThanRotated(): void
@@ -166,8 +167,8 @@ final class TuiErrorLogTest extends TestCase
 
             self::assertSame($this->fallbackFile(), $path);
             self::assertSame($path, ini_get('error_log'));
-            self::assertSame(0o700, fileperms(\dirname($path)) & 0o777);
-            self::assertSame(0o600, fileperms($path) & 0o777);
+            HostFs::assertModeBits(0o700, \dirname($path));
+            HostFs::assertModeBits(0o600, $path);
         }
 
         error_log('R16-FALLBACK-PROBE');
@@ -205,7 +206,7 @@ final class TuiErrorLogTest extends TestCase
         mkdir($dir, 0o700, true);
         $target = $this->home . '/elsewhere.log';
         file_put_contents($target, '');
-        symlink($target, $dir . '/candy-code.log');
+        HostFs::symlinkOrSkip($target, $dir . '/candy-code.log');
 
         self::assertSame($this->fallbackFile(), TuiErrorLog::install($this->home, $this->tempDir()));
         self::assertSame('', (string) file_get_contents($target), 'the symlink target was written through');
@@ -224,7 +225,7 @@ final class TuiErrorLogTest extends TestCase
 
         self::assertSame($this->fallbackFile(), TuiErrorLog::install(null, $this->tempDir()));
         clearstatcache();
-        self::assertSame(0o700, fileperms($dir) & 0o777);
+        HostFs::assertModeBits(0o700, $dir);
     }
 
     /** A planted symlink in the shared temp dir is never followed. */
@@ -233,7 +234,7 @@ final class TuiErrorLogTest extends TestCase
         $elsewhere = $this->home . '/planted';
         mkdir($elsewhere, 0o700);
         mkdir($this->tempDir(), 0o700, true);
-        symlink($elsewhere, \dirname($this->fallbackFile()));
+        HostFs::symlinkOrSkip($elsewhere, \dirname($this->fallbackFile()));
 
         self::assertSame('/dev/null', TuiErrorLog::install(null, $this->tempDir()));
         self::assertFileDoesNotExist($elsewhere . '/' . TuiErrorLog::FALLBACK_FILE);

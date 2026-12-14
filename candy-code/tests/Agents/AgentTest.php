@@ -1036,7 +1036,7 @@ final class AgentTest extends TestCase
     private static function removeTree(string $dir): void
     {
         $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($iterator as $item) {
@@ -1850,7 +1850,7 @@ final class AgentTest extends TestCase
         $census = [];
         foreach ([$root . '/src', $root . '/bin'] as $scanRoot) {
             $iterator = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($scanRoot, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($scanRoot, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             );
             foreach ($iterator as $file) {
                 $path = $file->getPathname();
@@ -2838,7 +2838,7 @@ final class AgentTest extends TestCase
         $files = 0;
 
         foreach (['src', 'tests'] as $directory) {
-            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__, 2) . '/' . $directory, \FilesystemIterator::SKIP_DOTS));
+            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__, 2) . '/' . $directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($walk as $entry) {
                 if (!$entry->isFile() || $entry->getExtension() !== 'php') {
                     continue;

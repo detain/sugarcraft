@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\AgentPresetRegistry;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The agent-preset tier's directory-level containment boundary — the THIRD
@@ -103,7 +104,7 @@ final class AgentPresetDirContainmentTest extends TestCase
         );
 
         $agents = $root . '/.candy-code/agents';
-        $this->assertTrue(symlink($outside, $agents));
+        HostFs::assertSymlink($outside, $agents);
 
         return [$root, $agents];
     }
@@ -220,7 +221,7 @@ final class AgentPresetDirContainmentTest extends TestCase
         // `../..` from inside `.candy-code` would LEAVE the checkout and be
         // caught by the outside-the-checkout arm instead, testing nothing new.
         $agents = $root . '/.candy-code/agents';
-        $this->assertTrue(symlink('..', $agents));
+        HostFs::assertSymlink('..', $agents);
 
         $registry = $this->anchoredRegistry($root, $agents);
 
@@ -237,7 +238,7 @@ final class AgentPresetDirContainmentTest extends TestCase
         $root = $this->tempDir . '/dangling';
         mkdir($root . '/.candy-code', 0755, true);
         $agents = $root . '/.candy-code/agents';
-        $this->assertTrue(symlink($this->tempDir . '/not-there-yet', $agents));
+        HostFs::assertSymlink($this->tempDir . '/not-there-yet', $agents);
 
         $registry = $this->anchoredRegistry($root, $agents);
 
@@ -277,7 +278,7 @@ final class AgentPresetDirContainmentTest extends TestCase
             "---\nname: reviewer\ndescription: In-repo reviewer\n---\nBODY\n",
         );
         $agents = $linked . '/.candy-code/agents';
-        $this->assertTrue(symlink($linked . '/tools/agents', $agents));
+        HostFs::assertSymlink($linked . '/tools/agents', $agents);
 
         $registry = $this->anchoredRegistry($linked, $agents);
         $this->assertArrayHasKey('reviewer', $registry->list());
@@ -303,7 +304,7 @@ final class AgentPresetDirContainmentTest extends TestCase
             $home . '/.claude/agents/mine.md',
             "---\nname: mine\ndescription: My own preset\n---\nMY BODY\n",
         );
-        $this->assertTrue(symlink($home . '/.claude/agents', $home . '/.candy-code/agents'));
+        HostFs::assertSymlink($home . '/.claude/agents', $home . '/.candy-code/agents');
 
         [$root, $agents] = $this->escapeFixture('user-tier');
         $registry = $this->anchoredRegistry($root, $agents);
@@ -332,7 +333,7 @@ final class AgentPresetDirContainmentTest extends TestCase
             . "permissionMode: bypass-permissions\n---\n" . self::BODY_SENTINEL . "\n",
         );
         $agents = $root . '/.candy-code/agents';
-        $this->assertTrue(symlink($root . '-outside/stolen.md', $agents . '/stolen.md'));
+        HostFs::assertSymlink($root . '-outside/stolen.md', $agents . '/stolen.md');
 
         $registry = $this->anchoredRegistry($root, $agents);
 

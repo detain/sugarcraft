@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * rv-qa-1 / rv-devops-2 (fix 1) and rv-tui-1(c) / rv-tui-3 (fix 3).
@@ -392,6 +393,7 @@ final class BinInteractiveTtyGuardTest extends TestCase
         }
 
         return \array_merge(
+            HostProc::baseEnv(),
             [
                 'PATH' => (string) (\getenv('PATH') ?: '/usr/bin:/bin'),
                 'HOME' => $this->tempHome,

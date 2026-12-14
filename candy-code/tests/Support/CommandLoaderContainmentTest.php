@@ -73,7 +73,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($outside, 0755, true);
         $this->writeCommand($outside . '/leak.md', 'leak', 'SENTINEL-COMMAND-BODY');
 
-        $this->assertTrue(symlink($outside, $root . '/.candy-code/commands'));
+        HostFs::assertSymlink($outside, $root . '/.candy-code/commands');
 
         $this->assertSame([], (new CommandLoader())->loadProjectCommands($root));
     }
@@ -89,7 +89,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($root . '/.candy-code', 0755, true);
         $this->writeCommand($root . '/local.md', 'local', 'SENTINEL-COMMAND-BODY');
 
-        $this->assertTrue(symlink('..', $root . '/.candy-code/commands'));
+        HostFs::assertSymlink('..', $root . '/.candy-code/commands');
 
         $this->assertSame([], (new CommandLoader())->loadProjectCommands($root));
     }
@@ -107,7 +107,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($root . '/tools/commands', 0755, true);
         $this->writeCommand($root . '/tools/commands/deploy.md', 'deploy', 'IN-CHECKOUT-BODY');
 
-        $this->assertTrue(symlink($root . '/tools/commands', $root . '/.candy-code/commands'));
+        HostFs::assertSymlink($root . '/tools/commands', $root . '/.candy-code/commands');
 
         $commands = (new CommandLoader())->loadProjectCommands($root);
 
@@ -151,7 +151,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($home . '/.candy-code', 0o700, true);
         mkdir($outside, 0o700, true);
         $this->writeCommand($outside . '/leak.md', 'leak', 'SENTINEL-PROMPT-BODY');
-        $this->assertTrue(symlink($outside, $home . '/.candy-code/commands'));
+        HostFs::assertSymlink($outside, $home . '/.candy-code/commands');
 
         $this->useHomeSandbox($home, create: false);
 
@@ -190,7 +190,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($home . '/.candy-code', 0o700, true);
         mkdir($home . '/.claude/commands', 0o700, true);
         $this->writeCommand($home . '/.claude/commands/mine.md', 'mine', 'MY BODY');
-        $this->assertTrue(symlink($home . '/.claude/commands', $home . '/.candy-code/commands'));
+        HostFs::assertSymlink($home . '/.claude/commands', $home . '/.candy-code/commands');
 
         $this->useHomeSandbox($home, create: false);
 
@@ -235,7 +235,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($this->tempDir . '/holder', 0o755, true);
         mkdir($outside, 0o755, true);
         $this->writeCommand($outside . '/mine.md', 'mine', 'MY BODY');
-        $this->assertTrue(symlink($outside, $dir));
+        HostFs::assertSymlink($outside, $dir);
 
         $commands = (new CommandLoader())->loadFromDirectory($dir);
 
@@ -254,10 +254,7 @@ final class CommandLoaderContainmentTest extends TestCase
         mkdir($this->tempDir . '/elsewhere', 0755, true);
         $this->writeCommand($this->tempDir . '/elsewhere/stolen.md', 'stolen', 'SENTINEL-COMMAND-BODY');
 
-        $this->assertTrue(symlink(
-            $this->tempDir . '/elsewhere/stolen.md',
-            $root . '/.candy-code/commands/stolen.md',
-        ));
+        HostFs::assertSymlink($this->tempDir . '/elsewhere/stolen.md', $root . '/.candy-code/commands/stolen.md');
         $this->writeCommand($root . '/.candy-code/commands/kept.md', 'kept', 'KEPT BODY');
 
         $commands = (new CommandLoader())->loadProjectCommands($root);

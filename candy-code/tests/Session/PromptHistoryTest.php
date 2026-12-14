@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Session;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session\PromptHistory;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class PromptHistoryTest extends TestCase
 {
@@ -91,7 +92,7 @@ final class PromptHistoryTest extends TestCase
     {
         $this->history()->append('a secret pasted by mistake');
 
-        $this->assertSame(0600, fileperms($this->dir . '/prompt_history.jsonl') & 0777);
+        HostFs::assertModeBits(0600, $this->dir . '/prompt_history.jsonl');
     }
 
     public function testALimitBelowOneIsRefused(): void

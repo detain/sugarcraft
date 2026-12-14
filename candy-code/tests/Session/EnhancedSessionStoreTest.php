@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Session;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionMeta;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * @see EnhancedSessionStore
@@ -78,7 +79,7 @@ final class EnhancedSessionStoreTest extends TestCase
 
         $this->assertFileExists($this->dbPath);
         clearstatcache(true, $this->dbPath);
-        $this->assertSame(0600, fileperms($this->dbPath) & 0777);
+        HostFs::assertModeBits(0600, $this->dbPath);
     }
 
     // =========================================================================
@@ -115,7 +116,7 @@ final class EnhancedSessionStoreTest extends TestCase
             $sidecar = $this->dbPath . $suffix;
             $this->assertFileExists($sidecar);
             clearstatcache(true, $sidecar);
-            $this->assertSame(0600, fileperms($sidecar) & 0777, "sidecar {$suffix} must be owner-only");
+            HostFs::assertModeBits(0600, $sidecar, "sidecar {$suffix} must be owner-only");
         }
     }
 
@@ -130,13 +131,13 @@ final class EnhancedSessionStoreTest extends TestCase
         chmod($wal, 0644);
         chmod($shm, 0644);
         clearstatcache();
-        $this->assertSame(0644, fileperms($wal) & 0777, 'precondition: sidecar widened');
+        HostFs::assertModeBits(0644, $wal, 'precondition: sidecar widened');
 
         new EnhancedSessionStore($this->dbPath);
 
         clearstatcache();
-        $this->assertSame(0600, fileperms($wal) & 0777);
-        $this->assertSame(0600, fileperms($shm) & 0777);
+        HostFs::assertModeBits(0600, $wal);
+        HostFs::assertModeBits(0600, $shm);
         $this->assertSame($first->path(), $this->dbPath);
     }
 
@@ -164,16 +165,12 @@ final class EnhancedSessionStoreTest extends TestCase
         // (probe-proven on this box), so the reopen reaches the restriction.
         chmod($wal, 0444);
         clearstatcache();
-        $this->assertSame(0444, fileperms($wal) & 0777, 'precondition: sidecar owner-read plus group-read');
+        HostFs::assertModeBits(0444, $wal, 'precondition: sidecar owner-read plus group-read');
 
         new EnhancedSessionStore($this->dbPath);
 
         clearstatcache();
-        $this->assertSame(
-            0400,
-            fileperms($wal) & 0777,
-            'the restriction must remove the group bit and must not add the owner write bit back'
-        );
+        HostFs::assertModeBits(0400, $wal, 'the restriction must remove the group bit and must not add the owner write bit back');
 
         // Hand the still-live first connection its writable mode back before
         // teardown checkpoints and removes the sidecar.

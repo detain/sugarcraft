@@ -17,6 +17,7 @@ use SugarCraft\Code\App\MemoryConsolidatedMsg;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Usage;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.2: auto-memory consolidation — gated and throttled at the turn's
@@ -118,7 +119,7 @@ final class AutoMemoryConsolidatorTest extends TestCase
         self::assertStringContainsString('cache layer', $backend->seen[1]->content);
 
         $state = (string) file_get_contents($this->dir . '/.auto-memory-shared.json');
-        self::assertSame(0600, fileperms($this->dir . '/.auto-memory-shared.json') & 0777);
+        HostFs::assertModeBits(0600, $this->dir . '/.auto-memory-shared.json');
         self::assertStringContainsString('"s1":' . \count($longer), $state);
         self::assertCount(0, $this->home->list('project'), 'the throttle file is not a note');
     }

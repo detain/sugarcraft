@@ -70,7 +70,7 @@ final class ErrorMessageLanguageLawTest extends TestCase
     {
         $found = [];
         $root = \dirname(__DIR__, 3) . '/src';
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if (!\str_ends_with((string) $file, '.php')) {
                 continue;

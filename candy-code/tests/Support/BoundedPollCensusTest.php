@@ -33,7 +33,7 @@ final class BoundedPollCensusTest extends TestCase
         $root = dirname(__DIR__);
         $self = 'Support/BoundedPollCensusTest.php';
         $offenders = [];
-        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS));
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($it as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;

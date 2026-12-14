@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\TeamMessage;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for Mailbox — append-only JSON-lines inter-teammate messaging.
@@ -99,9 +100,9 @@ final class MailboxTest extends TestCase
         }
 
         $dir = $this->basePath . '/teammate-b';
-        $this->assertSame(0o700, fileperms($dir) & 0o777);
+        HostFs::assertModeBits(0o700, $dir);
         foreach (['inbox.jsonl', 'inbox.jsonl.read_markers'] as $file) {
-            $this->assertSame(0o600, fileperms($dir . '/' . $file) & 0o777, $file);
+            HostFs::assertModeBits(0o600, $dir . '/' . $file, $file);
         }
         clearstatcache();
         $this->assertSame(filesize($dir . '/inbox.jsonl'), $mailbox->inboxSize('teammate-b'));

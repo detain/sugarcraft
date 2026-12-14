@@ -17,6 +17,7 @@ use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\EditorCommand;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.14h: `/editor` opens $VISUAL/$EDITOR through sugar-core's
@@ -104,7 +105,7 @@ final class EditorCommandTest extends TestCase
         self::assertStringStartsWith($this->sandbox . '/tmp/sc_editor_', $file);
         self::assertStringEndsWith('.md', $file);
         self::assertSame('start here', file_get_contents($file));
-        self::assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o600, $file);
     }
 
     public function testWhatTheEditorSavedComesBackAsOnePasteAndTheFileIsRemoved(): void

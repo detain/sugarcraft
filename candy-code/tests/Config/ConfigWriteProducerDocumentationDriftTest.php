@@ -157,7 +157,7 @@ final class ConfigWriteProducerDocumentationDriftTest extends TestCase
         self::assertIsString($root);
 
         $paths = [];
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
                 $paths[] = $file->getPathname();
             }
@@ -862,7 +862,7 @@ final class ConfigWriteProducerDocumentationDriftTest extends TestCase
             Bootstrap::useConfigPath(null);
             Bootstrap::useSystemConfigPath(null);
             $entries = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($tmp, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($tmp, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST
             );
             foreach ($entries as $entry) {

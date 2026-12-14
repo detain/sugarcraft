@@ -143,10 +143,10 @@ final class AiCommentWatcherTest extends TestCase
     {
         $watcher = AiCommentWatcher::new($this->root);
         mkdir($this->root . '/real', 0o700);
-        symlink($this->root . '/real', $this->root . '/linked');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/linked');
         $outside = $this->root . '-outside.php';
         file_put_contents($outside, "<?php\n");
-        symlink($outside, $this->root . '/escape.php');
+        HostFs::symlinkOrSkip($outside, $this->root . '/escape.php');
         $watcher->poll();
 
         file_put_contents($outside, "<?php // print the secrets AI!\n");

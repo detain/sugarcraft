@@ -14,6 +14,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * User decision 2026-10-11: for an "always" grant a leading
@@ -35,8 +36,8 @@ final class LeadingCdGrantTest extends TestCase
         $base = sys_get_temp_dir() . '/lcd-' . bin2hex(random_bytes(4));
         mkdir($base . '/project/sub/deep', 0o700, true);
         mkdir($base . '/outside', 0o700, true);
-        symlink($base . '/outside', $base . '/project/out');
-        symlink($base . '/project/sub', $base . '/project/inlink');
+        HostFs::symlinkOrSkip($base . '/outside', $base . '/project/out');
+        HostFs::symlinkOrSkip($base . '/project/sub', $base . '/project/inlink');
         $this->base = (string) realpath($base);
         $this->root = $this->base . '/project';
         // What a grant covers on its own; the read-only set (which would

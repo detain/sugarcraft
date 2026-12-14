@@ -27,6 +27,7 @@ use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall as WireToolCall;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit F-J3-rem(a): a sub-agent's path rules judge the file the tool opens.
@@ -78,8 +79,8 @@ final class AgentManagerProjectRootTest extends TestCase
         file_put_contents($this->root . '/secret.txt', 'secret');
         file_put_contents($this->root . '/src/a.php', '<?php');
         file_put_contents($this->tempDir . '/outside/target.php', '<?php');
-        symlink('secret.txt', $this->root . '/notes');
-        symlink('../../outside/target.php', $this->root . '/src/link');
+        HostFs::symlinkOrSkip('secret.txt', $this->root . '/notes');
+        HostFs::symlinkOrSkip('../../outside/target.php', $this->root . '/src/link');
     }
 
     protected function tearDown(): void

@@ -2731,7 +2731,7 @@ DOC;
         //       preg_replace("#\\n\\s*(?:\\*(?!/)|//)[ \\t]?#"," ",$s));}
         //       $c=["oppositely","opposite order"];
         //       foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("tests",
-        //         FilesystemIterator::SKIP_DOTS)) as $e) { if (!$e->isFile()
+        //         FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $e) { if (!$e->isFile()
         //         || $e->getExtension()!=="php") continue; $code="";
         //         foreach (token_get_all(file_get_contents($e->getPathname())) as $t) {
         //           if (is_array($t) && ($t[0]===T_DOC_COMMENT||$t[0]===T_COMMENT)) {
@@ -2798,7 +2798,7 @@ DOC;
         //       preg_replace("#\\n\\s*(?:\\*(?!/)|//)[ \\t]?#"," ",$s));}
         //       foreach (["src","tests"] as $d) { $n=0;
         //         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d,
-        //           FilesystemIterator::SKIP_DOTS)) as $e) { if (!$e->isFile()
+        //           FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $e) { if (!$e->isFile()
         //           || $e->getExtension()!=="php") continue;
         //           foreach (token_get_all(file_get_contents($e->getPathname())) as $t) {
         //             if (!is_array($t) || ($t[0]!==T_DOC_COMMENT && $t[0]!==T_COMMENT)) continue;
@@ -2809,7 +2809,7 @@ DOC;
         // A guard that reds on correct prose is the liability this pin was
         // rewritten once to escape, and one such comment is enough for that.
         $sourceFiles = [];
-        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__) . '/src', \FilesystemIterator::SKIP_DOTS));
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__) . '/src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($walk as $entry) {
             if ($entry->isFile() && $entry->getExtension() === 'php') {
                 $sourceFiles[] = $entry->getPathname();
@@ -8609,7 +8609,7 @@ DOC;
                 continue;
             }
             /** @var iterable<\SplFileInfo> $walk */
-            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS));
+            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($walk as $entry) {
                 if ($entry->isFile()) {
                     $files[] = $entry->getPathname();

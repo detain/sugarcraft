@@ -67,7 +67,7 @@ final class SiblingSpendLedgerTest extends TestCase
         $ledger = $this->ledger();
 
         $this->assertFileExists($ledger->path());
-        $this->assertSame(0o600, fileperms($ledger->path()) & 0o777);
+        HostFs::assertModeBits(0o600, $ledger->path());
         $this->assertStringStartsWith(ToolIpcFiles::RUNTIME_PREFIX, basename($ledger->path()), 'a killed group\'s file is left to the payload sweep');
     }
 

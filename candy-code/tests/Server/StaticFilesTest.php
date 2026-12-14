@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use React\Http\Message\ServerRequest;
 use SugarCraft\Code\Server\Http\StaticFiles;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The web UI's files, served from one directory with the URL held to it —
@@ -32,7 +33,7 @@ final class StaticFilesTest extends TestCase
         \file_put_contents($this->webRoot . '/sw.js', 'self.onpush = () => {};');
         \file_put_contents($this->webRoot . '/.env', 'SECRET=1');
         \file_put_contents($this->outside, 'outside the root');
-        \symlink($this->outside, $this->webRoot . '/leak.txt');
+        HostFs::symlinkOrSkip($this->outside, $this->webRoot . '/leak.txt');
     }
 
     protected function tearDown(): void

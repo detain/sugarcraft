@@ -168,7 +168,7 @@ final class NonInteractiveSessionPersistenceTest extends TestCase
 
         $sidecars = [];
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tempDir . '/home', \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tempDir . '/home', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
         foreach ($walk as $file) {
             if (str_ends_with($file->getFilename(), '.jsonl')) {

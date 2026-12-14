@@ -157,7 +157,7 @@ final class NoRawAnsiInTranscriptTest extends TestCase
 
         $files = [];
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(self::commandsDir(), \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator(self::commandsDir(), \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
         ) as $file) {
             if (!$file instanceof \SplFileInfo || !$file->isFile() || $file->getExtension() !== 'php') {
                 continue;

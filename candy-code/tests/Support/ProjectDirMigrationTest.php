@@ -147,7 +147,7 @@ final class ProjectDirMigrationTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->project, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->project, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

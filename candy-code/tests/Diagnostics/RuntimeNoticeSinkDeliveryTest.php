@@ -1714,7 +1714,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
         foreach (['/src', '/tests'] as $subdir) {
             $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
                 $root . $subdir,
-                \FilesystemIterator::SKIP_DOTS,
+                \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS,
             ));
             foreach ($walk as $entry) {
                 if ($entry->isFile() && $entry->getExtension() === 'php') {

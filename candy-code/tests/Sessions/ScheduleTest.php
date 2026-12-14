@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Background\Schedule;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * AUT-1 boundary rows: the parse that makes the rest of the schedule path
@@ -107,7 +108,7 @@ final class ScheduleTest extends TestCase
         $base = sys_get_temp_dir() . '/w5c_root_' . bin2hex(random_bytes(6));
         mkdir($base, 0o700);
         $link = $base . '-link';
-        symlink($base, $link);
+        HostFs::symlinkOrSkip($base, $link);
 
         try {
             $viaLink = new Schedule(name: 'a', everySeconds: 60, prompt: 'p', root: $link);

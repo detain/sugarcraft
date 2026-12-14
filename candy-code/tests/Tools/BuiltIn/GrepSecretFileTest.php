@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit F-J2 — Grep must never open a secret file, whatever the ignore rules say.
@@ -56,7 +57,7 @@ final class GrepSecretFileTest extends TestCase
         // A link with an innocent name: PathJail hands grep the realpath, so a
         // named symlink arrives as `.env` and the exclude still applies — and
         // the rg door checks the same resolved name it receives.
-        symlink('.env', $this->root . '/notes.txt');
+        HostFs::symlinkOrSkip('.env', $this->root . '/notes.txt');
     }
 
     protected function tearDown(): void

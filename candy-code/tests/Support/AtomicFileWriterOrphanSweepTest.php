@@ -128,7 +128,7 @@ final class AtomicFileWriterOrphanSweepTest extends TestCase
         file_put_contents($victim, 'keep');
 
         $link = $this->dir . '/.f.txt.tmp.1111111111111111';
-        symlink($victim, $link);
+        HostFs::symlinkOrSkip($victim, $link);
         $dir = $this->dir . '/.f.txt.tmp.2222222222222222';
         mkdir($dir);
         $old = time() - AtomicFileWriter::ORPHAN_TEMP_MIN_AGE_SECONDS - 60;

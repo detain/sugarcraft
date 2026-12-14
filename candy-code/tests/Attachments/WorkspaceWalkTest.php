@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Attachments;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Attachments\WorkspaceWalk;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-WEB-7.c (source WEB-5-P3): the non-git `fs.search` listing as a memo.
@@ -100,8 +101,8 @@ final class WorkspaceWalkTest extends TestCase
         file_put_contents($this->root . '/keep/real.txt', '');
         $outside = $this->freshRoot('walk-outside');
         file_put_contents($outside . '/elsewhere.txt', '');
-        symlink($outside . '/elsewhere.txt', $this->root . '/keep/link.txt');
-        symlink($outside, $this->root . '/keep/dirlink');
+        HostFs::symlinkOrSkip($outside . '/elsewhere.txt', $this->root . '/keep/link.txt');
+        HostFs::symlinkOrSkip($outside, $this->root . '/keep/dirlink');
 
         $listing = WorkspaceWalk::listing($this->root, true);
 

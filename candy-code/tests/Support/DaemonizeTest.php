@@ -151,13 +151,13 @@ final class DaemonizeTest extends TestCase
         self::assertNotSame($facts['pid'], $facts['sid'], 'the daemon leads its session: the second fork did not happen');
         self::assertSame('/dev/null', $facts['stdin']);
         self::assertSame(Daemonize::UMASK, $facts['umask']);
-        self::assertSame(0o600, \fileperms($log) & 0o777, 'the log is created owner-only');
+        HostFs::assertModeBits(0o600, $log, 'the log is created owner-only');
     }
 
     public function testPrivateDirCreatesExactlyOwnerPrivateAndRefusesAnythingElse(): void
     {
         self::assertSame($this->dir, PrivateDir::ensure($this->dir, 'test'));
-        self::assertSame(0o700, \fileperms($this->dir) & 0o777);
+        HostFs::assertModeBits(0o700, $this->dir);
         self::assertTrue(PrivateDir::isPrivate($this->dir));
 
         \chmod($this->dir, 0o750);
@@ -166,7 +166,7 @@ final class DaemonizeTest extends TestCase
         \chmod($this->dir, 0o700);
 
         $link = $this->dir . '/link';
-        \symlink($this->dir, $link);
+        HostFs::symlinkOrSkip($this->dir, $link);
         self::assertStringContainsString('symbolic link', (string) PrivateDir::refusal($link, 'test'));
 
         $file = $this->dir . '/file';

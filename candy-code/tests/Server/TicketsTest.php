@@ -11,6 +11,7 @@ use SugarCraft\Code\Server\Auth\LoginCodes;
 use SugarCraft\Code\Server\Auth\RateLimiter;
 use SugarCraft\Code\Server\Auth\Tickets;
 use SugarCraft\Code\Server\Auth\TokenStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The credential stores behind Appendix O §8.2: single-use tickets and login
@@ -181,8 +182,8 @@ final class TicketsTest extends TestCase
         $token = $store->token();
 
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
-        self::assertSame(0o700, \fileperms($dir) & 0o777);
-        self::assertSame(0o600, \fileperms($dir . '/' . TokenStore::FILE) & 0o777);
+        HostFs::assertModeBits(0o700, $dir);
+        HostFs::assertModeBits(0o600, $dir . '/' . TokenStore::FILE);
         self::assertSame($token, TokenStore::new($dir)->token(), 'a second store reads the same token');
         self::assertTrue($store->matches($token));
         self::assertFalse($store->matches(''));
@@ -210,7 +211,7 @@ final class TicketsTest extends TestCase
 
         $link = $this->stateDir();
         \chmod($dir, 0o700);
-        \symlink($dir, $link);
+        HostFs::symlinkOrSkip($dir, $link);
         $this->expectException(\RuntimeException::class);
         TokenStore::new($link)->token();
     }

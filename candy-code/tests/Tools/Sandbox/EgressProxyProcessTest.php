@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Tools\Sandbox\EgressProxyProcess;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Launch-process pins for the egress proxy child: the private socket scaffold,
@@ -31,9 +32,9 @@ final class EgressProxyProcessTest extends TestCase
             self::assertIsString($socket);
             self::assertLessThan(100, strlen($socket), 'unix socket paths are capped near 104 bytes on macOS');
             self::assertTrue(self::socketAppears($socket), 'proxy socket never appeared: ' . self::tail($proxy->logPath()));
-            self::assertSame(0700, fileperms((string) $proxy->directory()) & 0777);
-            self::assertSame(0600, fileperms($socket) & 0777);
-            self::assertSame(0600, fileperms((string) $proxy->logPath()) & 0777);
+            HostFs::assertModeBits(0700, (string) $proxy->directory());
+            HostFs::assertModeBits(0600, $socket);
+            HostFs::assertModeBits(0600, (string) $proxy->logPath());
 
             $answer = self::askProxy($socket, "CONNECT blocked.internal:443 HTTP/1.1\r\n\r\n");
             self::assertStringStartsWith('HTTP/1.1 403', $answer, 'proxy stderr: ' . self::tail($proxy->logPath()));

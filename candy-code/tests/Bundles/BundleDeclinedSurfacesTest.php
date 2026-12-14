@@ -9,6 +9,7 @@ use SugarCraft\Code\Bundles\Bundle;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * PLG-1's loud half, P1-revised: the `.mcp.json` surface stays REFUSED — a
@@ -246,7 +247,7 @@ final class BundleDeclinedSurfacesTest extends TestCase
         $bundlesDir = $this->project . '/' . Bundle::INSTALLED_RELATIVE_PATH;
         mkdir($bundlesDir, 0777, true);
         $link = $bundlesDir . '/escapee';
-        self::assertTrue(symlink($outside, $link), 'the fixture needs a symlink for the containment guard to catch');
+        HostFs::assertSymlink($outside, $link, 'the fixture needs a symlink for the containment guard to catch');
 
         $bundles = Bootstrap::bundles($this->project);
         self::assertSame([], $bundles, 'the escaped directory contributes no bundle');

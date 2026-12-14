@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Context;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Tests\Support\FramedOnTouchTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.14j: other agents' instruction-file spellings — Gemini CLI's
@@ -276,7 +277,7 @@ final class InstructionAliasTest extends TestCase
     {
         mkdir($this->tempDir . '/outside');
         file_put_contents($this->tempDir . '/outside/secret.txt', 'SECRETCANARY');
-        symlink($this->tempDir . '/outside/secret.txt', $this->repoRoot . '/.cursorrules');
+        HostFs::symlinkOrSkip($this->tempDir . '/outside/secret.txt', $this->repoRoot . '/.cursorrules');
 
         $loader = new InstructionFileLoader($this->repoRoot);
 

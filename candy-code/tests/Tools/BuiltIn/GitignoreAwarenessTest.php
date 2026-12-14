@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Phase 8 item 7 — `.gitignore`-awareness for `Glob`/`Grep`.
@@ -197,7 +198,7 @@ final class GitignoreAwarenessTest extends TestCase
     {
         mkdir($this->root . '/loop', 0o777, true);
         file_put_contents($this->root . '/loop/One.php', "<?php\n");
-        symlink($this->root . '/loop', $this->root . '/loop/self');
+        HostFs::symlinkOrSkip($this->root . '/loop', $this->root . '/loop/self');
 
         $result = (new Glob(maxMatches: 0, maxOutputBytes: 0))->execute([
             'pattern' => '**/*.php',
@@ -214,7 +215,7 @@ final class GitignoreAwarenessTest extends TestCase
     {
         mkdir($this->root . '/real', 0o777, true);
         file_put_contents($this->root . '/real/One.php', "<?php\n");
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $content = $this->globResult('**/*.php')->content();
 
@@ -226,7 +227,7 @@ final class GitignoreAwarenessTest extends TestCase
     {
         mkdir($this->root . '/real', 0o777, true);
         file_put_contents($this->root . '/real/One.php', "<?php\n");
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $result = (new Glob())->execute([
             'pattern' => '**/*.php',
@@ -388,7 +389,7 @@ final class GitignoreAwarenessTest extends TestCase
     {
         mkdir($this->root . '/real', 0o777, true);
         file_put_contents($this->root . '/real/Hit.php', "// needle\n");
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $content = $this->grepped('needle');
 
@@ -400,7 +401,7 @@ final class GitignoreAwarenessTest extends TestCase
     {
         mkdir($this->root . '/real', 0o777, true);
         file_put_contents($this->root . '/real/Hit.php', "// needle\n");
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $result = (new Grep())->execute([
             'pattern' => 'needle',

@@ -21,6 +21,7 @@ use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Usage;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 4.3-3: a `/bg` daemon outlives the TUI that spawned it, and a
@@ -199,7 +200,7 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
 
         $recordPath = $this->indexDir() . '/' . $session->id . '.json';
         $this->assertFileExists($recordPath, 'spawnSession() leaves an index record');
-        $this->assertSame(0o600, fileperms($recordPath) & 0o777);
+        HostFs::assertModeBits(0o600, $recordPath);
         $record = json_decode((string) file_get_contents($recordPath), true);
         $this->assertSame($ipc['pid'], $record['pid']);
         $this->assertSame(getmypid(), $record['owner']['pid']);

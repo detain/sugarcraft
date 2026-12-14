@@ -91,7 +91,7 @@ final class ClassTestFloorCensusTest extends TestCase
 
         $mirrors = [];
         $words = [];
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/tests', RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/tests', RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file->getExtension() !== 'php' || $file->getPathname() === $self) {
                 continue;
             }
@@ -106,7 +106,7 @@ final class ClassTestFloorCensusTest extends TestCase
 
         $uncovered = [];
         $all = [];
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/src', RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/src', RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;
             }

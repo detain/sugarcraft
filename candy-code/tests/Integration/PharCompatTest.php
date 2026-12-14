@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\Version;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * DST-1 — the phar build (tools/build-phar.php) ships this application as a
@@ -438,7 +439,7 @@ final class PharCompatTest extends TestCase
         // already proves the door this link merely routes to.
         if (\DIRECTORY_SEPARATOR === '/') {
             $link = $root . '/candy-code-link';
-            self::assertTrue(symlink($renamed, $link));
+            HostFs::assertSymlink($renamed, $link);
 
             $viaLink = self::launch([\PHP_BINARY, $link], $this->freshPharHome());
             self::assertSame(0, $viaLink['rc'], 'symlinked-install boot rc/stderr: ' . $viaLink['err']);

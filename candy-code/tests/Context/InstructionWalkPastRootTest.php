@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Context;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Context\InstructionFileLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-CTX-4.c — two widening laws, each bounded as hard as what it widens.
@@ -242,7 +243,7 @@ final class InstructionWalkPastRootTest extends TestCase
         mkdir($lib, 0777, true);
         mkdir($mono . '/.git', 0777, true);
         $this->touch($box . '/CLAUDE.md', "BOX-TIER\n");
-        symlink($box . '/CLAUDE.md', $mono . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($box . '/CLAUDE.md', $mono . '/CLAUDE.md');
 
         $previous = getenv('HOME');
         putenv('HOME=' . $home);
@@ -357,7 +358,7 @@ final class InstructionWalkPastRootTest extends TestCase
         $home = $this->tempDir . '/home';
         mkdir($home, 0777, true);
         $this->touch($this->tempDir . '/outside.md', "OUTSIDE-HOME\n");
-        symlink($this->tempDir . '/outside.md', $home . '/link.md');
+        HostFs::symlinkOrSkip($this->tempDir . '/outside.md', $home . '/link.md');
 
         $previous = getenv('HOME');
         putenv('HOME=' . $home);

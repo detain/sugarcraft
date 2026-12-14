@@ -9,6 +9,7 @@ use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillLoader;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for SkillLoader - loads skills from directories.
@@ -767,10 +768,7 @@ SKILL
         mkdir($this->tempDir . '/linked-skill/scripts', 0777, true);
         file_put_contents($skillPath, "---\ndescription: Link test\n---\nBody");
         file_put_contents($this->tempDir . '/outside-linked.sh', 'SENTINEL-ASSET-SECRET');
-        $this->assertTrue(symlink(
-            $this->tempDir . '/outside-linked.sh',
-            $this->tempDir . '/linked-skill/scripts/run.sh',
-        ));
+        HostFs::assertSymlink($this->tempDir . '/outside-linked.sh', $this->tempDir . '/linked-skill/scripts/run.sh');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('escapes skill directory');
@@ -790,10 +788,7 @@ SKILL
         mkdir($this->tempDir . '/inside-skill/shared', 0777, true);
         file_put_contents($skillPath, "---\ndescription: Inside test\n---\nBody");
         file_put_contents($this->tempDir . '/inside-skill/shared/real.sh', 'INSIDE-ASSET');
-        $this->assertTrue(symlink(
-            $this->tempDir . '/inside-skill/shared/real.sh',
-            $this->tempDir . '/inside-skill/scripts/run.sh',
-        ));
+        HostFs::assertSymlink($this->tempDir . '/inside-skill/shared/real.sh', $this->tempDir . '/inside-skill/scripts/run.sh');
 
         $this->assertSame('INSIDE-ASSET', $loader->loadSkillAsset($skillPath, 'scripts/run.sh'));
     }
@@ -860,10 +855,7 @@ SKILL
         // skill: it loads through loadSkillAsset() (pinned above) but the
         // listing deliberately does not announce it — see the helper's
         // doc-block for the narrower-promise reasoning.
-        $this->assertTrue(symlink(
-            $this->tempDir . '/omit-skill/scripts/real.sh',
-            $this->tempDir . '/omit-skill/scripts/linked.sh',
-        ));
+        HostFs::assertSymlink($this->tempDir . '/omit-skill/scripts/real.sh', $this->tempDir . '/omit-skill/scripts/linked.sh');
 
         $this->assertSame(['scripts/real.sh'], $loader->listSkillAssets($skillPath));
     }

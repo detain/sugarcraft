@@ -949,7 +949,7 @@ final class ContainedPathInventoryTest extends TestCase
     {
         $files = [];
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->srcDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->srcDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         /** @var \SplFileInfo $file */

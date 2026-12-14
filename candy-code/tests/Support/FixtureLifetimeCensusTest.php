@@ -299,7 +299,7 @@ final class FixtureLifetimeCensusTest extends TestCase
     private static function lifetimesAtOrOver(string $root, float $limit): array
     {
         $hits = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
 
         foreach ($files as $file) {
             /** @var \SplFileInfo $file */

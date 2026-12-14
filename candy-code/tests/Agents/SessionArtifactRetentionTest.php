@@ -13,6 +13,7 @@ use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap P-D1's retention remainder (Appendix P §5.6): a session's
@@ -47,7 +48,7 @@ final class SessionArtifactRetentionTest extends TestCase
         // A link is never followed or removed.
         mkdir($this->home . '/elsewhere', 0o700);
         $this->file('elsewhere/keep.txt', $old);
-        symlink($this->home . '/elsewhere', $this->home . '/subagents/linked');
+        HostFs::symlinkOrSkip($this->home . '/elsewhere', $this->home . '/subagents/linked');
 
         $removed = AgentManager::pruneSessionArtifacts(static fn (string $id): bool => $id === 'live', $this->home);
 
@@ -110,9 +111,9 @@ final class SessionArtifactRetentionTest extends TestCase
         $this->file('exports/old.md', $old);
         $this->file('exports/fresh.md', time());
         // Neither sweeper follows a link, in either root.
-        symlink($this->home . '/media/freshsess', $this->home . '/media/linked');
+        HostFs::symlinkOrSkip($this->home . '/media/freshsess', $this->home . '/media/linked');
         $this->file('elsewhere/keep.txt', $old);
-        symlink($this->home . '/elsewhere', $this->home . '/subagents/linked');
+        HostFs::symlinkOrSkip($this->home . '/elsewhere', $this->home . '/subagents/linked');
 
         putenv('CANDY_CODE_SESSION_RETENTION_DAYS=7');
 

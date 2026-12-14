@@ -14,6 +14,7 @@ use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\RepoMapTool;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.5-4: the `RepoMap` tool over the symbol extractors, the tag
@@ -41,7 +42,7 @@ final class RepoMapToolTest extends TestCase
         $this->write('.gitignore', "ignored/\n");
         $this->write('tool.py', "class PyThing:\n    def act(self):\n        return Core()\n");
         \file_put_contents($this->base . '/outside/Secret.php', "<?php\nfinal class OutsideSecret {}\n");
-        \symlink($this->base . '/outside/Secret.php', $this->repo . '/src/Linked.php');
+        HostFs::symlinkOrSkip($this->base . '/outside/Secret.php', $this->repo . '/src/Linked.php');
 
         $this->git('init', '-q');
     }

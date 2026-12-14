@@ -12,6 +12,8 @@ use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Memory\UnreadableNotes;
 use SugarCraft\Code\Skills\SkillLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Round 39 built {@see Bootstrap::warnPermissionConfigInTranscript()} and
@@ -543,7 +545,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         foreach (['alpha', 'beta'] as $name) {
             $target = $outside . '/' . $name . '.md';
             file_put_contents($target, "---\nname: {$name}\n---\nbody\n");
-            symlink($target, $this->projectRoot . '/.candy-code/commands/' . $name . '.md');
+            HostFs::symlinkOrSkip($target, $this->projectRoot . '/.candy-code/commands/' . $name . '.md');
         }
 
         [$stderr, $notices] = $this->launch(
@@ -580,7 +582,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
     {
         $outside = $this->tmpDir . '/outside/skills';
         mkdir($outside, 0o700, true);
-        symlink($outside, $this->projectRoot . '/.candy-code/skills');
+        HostFs::symlinkOrSkip($outside, $this->projectRoot . '/.candy-code/skills');
 
         [$stderr, $notices] = $this->launch(
             '\\SugarCraft\\Code\\Cli\\Bootstrap::chat(' . var_export($this->projectRoot, true) . ");\n",
@@ -1060,7 +1062,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         // would make these launches depend on what the running tree happens
         // to carry. The script and its redirections are absolute paths, so
         // the child's cwd is otherwise meaningless to them.
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'cd %s && %stimeout -s KILL 20 %s %s >%s 2>%s',
             escapeshellarg($this->tmpDir),
             $prefix,
@@ -1068,7 +1070,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stdout = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';
@@ -1101,7 +1103,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

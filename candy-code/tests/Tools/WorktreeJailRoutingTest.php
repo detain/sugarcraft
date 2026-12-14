@@ -13,6 +13,7 @@ use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for worktree PathJail routing in Edit/Read/Bash tools.
@@ -235,7 +236,7 @@ final class WorktreeJailRoutingTest extends TestCase
     public function testReadOpensTheResolvedPathWhenTheTargetIsASymlink(): void
     {
         file_put_contents($this->worktreeRoot . '/target.txt', 'canonical bytes');
-        symlink($this->worktreeRoot . '/target.txt', $this->worktreeRoot . '/link.txt');
+        HostFs::symlinkOrSkip($this->worktreeRoot . '/target.txt', $this->worktreeRoot . '/link.txt');
 
         $result = (new Read(null, 1048576, $this->worktreeJail))->execute([
             'id' => 'call_read_symlink',
@@ -249,7 +250,7 @@ final class WorktreeJailRoutingTest extends TestCase
     public function testReadRejectsSymlinkInsideWorktreePointingOutside(): void
     {
         file_put_contents($this->outsideRoot . '/secret.txt', 'secret data');
-        symlink($this->outsideRoot . '/secret.txt', $this->worktreeRoot . '/leak.txt');
+        HostFs::symlinkOrSkip($this->outsideRoot . '/secret.txt', $this->worktreeRoot . '/leak.txt');
 
         $result = (new Read(null, 1048576, $this->worktreeJail))->execute([
             'id' => 'call_read_symlink_escape',
@@ -264,7 +265,7 @@ final class WorktreeJailRoutingTest extends TestCase
     public function testEditRejectsSymlinkInsideWorktreePointingOutside(): void
     {
         file_put_contents($this->outsideRoot . '/secret.txt', 'secret data');
-        symlink($this->outsideRoot . '/secret.txt', $this->worktreeRoot . '/leak.txt');
+        HostFs::symlinkOrSkip($this->outsideRoot . '/secret.txt', $this->worktreeRoot . '/leak.txt');
 
         $result = (new Edit(null, 1048576, $this->worktreeJail))->execute([
             'id' => 'call_edit_symlink_escape',
@@ -286,7 +287,7 @@ final class WorktreeJailRoutingTest extends TestCase
      */
     public function testWriteRejectsCreationUnderADanglingSymlink(): void
     {
-        symlink($this->outsideRoot . '/not-created-yet', $this->worktreeRoot . '/dangling');
+        HostFs::symlinkOrSkip($this->outsideRoot . '/not-created-yet', $this->worktreeRoot . '/dangling');
 
         $result = (new Write(null, $this->worktreeJail))->execute([
             'id' => 'call_write_dangling',
@@ -464,7 +465,7 @@ final class WorktreeJailRoutingTest extends TestCase
     {
         $link = dirname($this->worktreeRoot) . '/worktree-link';
         if (!is_link($link)) {
-            symlink($this->worktreeRoot, $link);
+            HostFs::symlinkOrSkip($this->worktreeRoot, $link);
         }
 
         return new PathJail($link, new PathJailConfig());

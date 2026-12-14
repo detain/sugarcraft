@@ -16,6 +16,7 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-6.b (GAP-HK-08): the hook log's write, guard and read contract.
@@ -76,7 +77,7 @@ final class HookLogTest extends TestCase
         RuntimeNoticeSink::reset();
 
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($walk as $entry) {
@@ -397,7 +398,7 @@ final class HookLogTest extends TestCase
         HookLog::pinDefaultLogFile($this->tempDir . '/' . HookLog::DEFAULT_LEAF);
 
         try {
-            self::assertTrue(symlink($outside, $this->tempDir . '/' . HookLog::DEFAULT_LEAF));
+            HostFs::assertSymlink($outside, $this->tempDir . '/' . HookLog::DEFAULT_LEAF);
             RuntimeNoticeSink::arm(crossFork: false);
             self::assertFalse((new HookLog())->record($this->hookLogEntry()));
             self::assertFileDoesNotExist($outside, 'the write never followed the link');

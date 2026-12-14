@@ -73,7 +73,7 @@ final class GitCommandHandlersProcessTest extends TestCase
 
         if (is_dir($this->tempDir)) {
             $files = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($files as $file) {

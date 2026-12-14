@@ -18,6 +18,7 @@ use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Plan W4-B: `/export [format] [file|--path <file>]` writes the transcript
@@ -71,8 +72,8 @@ final class ExportCommandTest extends TestCase
 
         $this->assertSame($exports, \dirname($path));
         $this->assertSame(1, preg_match('/^transcript-sess-42-\d{8}T\d{6}Z\.txt$/', basename($path)), 'the plan default door is plain text, and the transcript- prefix keeps /share names clear of this shelf');
-        $this->assertSame(0700, fileperms($exports) & 0777);
-        $this->assertSame(0600, fileperms($path) & 0777, 'a raw transcript can hold secrets');
+        HostFs::assertModeBits(0700, $exports);
+        HostFs::assertModeBits(0600, $path, 'a raw transcript can hold secrets');
 
         $text = (string) file_get_contents($path);
         $this->assertStringContainsString('please fix the bug', $text);
@@ -362,7 +363,7 @@ final class ExportCommandTest extends TestCase
 
         $this->assertSame(0, $exit);
         $this->assertStringContainsString("to `{$dir}/transcript-sess-42-", $output);
-        $this->assertSame(0700, fileperms($dir) & 0777);
+        HostFs::assertModeBits(0700, $dir);
     }
 
     public function testTheRowRegistersAndThePaletteActionRoundTrips(): void
@@ -479,7 +480,7 @@ final class ExportCommandTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

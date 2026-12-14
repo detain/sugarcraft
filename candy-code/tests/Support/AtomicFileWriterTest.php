@@ -45,7 +45,7 @@ final class AtomicFileWriterTest extends TestCase
 
         $this->assertSame($payload, file_get_contents($target));
         clearstatcache();
-        $this->assertSame(0o600, fileperms($target) & 0o777);
+        HostFs::assertModeBits(0o600, $target);
         $leftovers = array_values(array_filter(
             scandir($this->dir) ?: [],
             static fn(string $entry): bool => str_contains($entry, '.tmp.'),
@@ -61,7 +61,7 @@ final class AtomicFileWriterTest extends TestCase
 
         $this->assertFileExists($target);
         clearstatcache();
-        $this->assertSame(0o700, fileperms($this->dir . '/scope/deep') & 0o777);
+        HostFs::assertModeBits(0o700, $this->dir . '/scope/deep');
     }
 
     public function testNullModeLeavesTheUmaskToDecideLikeTheDirectWriteItReplaced(): void
@@ -79,7 +79,7 @@ final class AtomicFileWriterTest extends TestCase
         }
 
         clearstatcache();
-        $this->assertSame(0o644, fileperms($target) & 0o777);
+        HostFs::assertModeBits(0o644, $target);
     }
 
     public function testExplicitModeLandsBeforeThePayloadIsWritten(): void

@@ -14,6 +14,7 @@ use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\InstructionsHostCommand;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-CTX-3.a: `/instructions [open <n|path>]`.
@@ -193,7 +194,7 @@ final class InstructionsCommandTest extends TestCase
         $victim = $this->rootDir . '/victim.md';
         file_put_contents($victim, 'do not write through me' . "\n");
         mkdir(dirname($this->personalPath), 0700, true);
-        symlink($victim, $this->personalPath);
+        HostFs::symlinkOrSkip($victim, $this->personalPath);
 
         [$next, $cmd] = $this->submit('/instructions open ' . $this->personalPath);
 

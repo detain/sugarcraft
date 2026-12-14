@@ -528,7 +528,7 @@ final class DocumentParagraphsTest extends TestCase
 
         $scope = ['README.md' => self::readOrFail($lib . '/README.md')];
         foreach ([['src', 'php'], ['docs', 'md']] as [$subdir, $extension]) {
-            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($lib . '/' . $subdir));
+            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($lib . '/' . $subdir, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
             foreach ($walk as $file) {
                 if (!$file instanceof \SplFileInfo || $file->getExtension() !== $extension) {
                     continue;

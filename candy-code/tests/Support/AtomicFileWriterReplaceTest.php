@@ -48,7 +48,7 @@ final class AtomicFileWriterReplaceTest extends TestCase
     public function testADanglingSymlinkIsCreatedThroughAndSurvives(): void
     {
         $link = $this->dir . '/link';
-        symlink($this->dir . '/made.txt', $link);
+        HostFs::symlinkOrSkip($this->dir . '/made.txt', $link);
 
         AtomicFileWriter::replace($link, 'through');
 

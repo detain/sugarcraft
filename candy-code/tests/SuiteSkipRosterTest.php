@@ -10,6 +10,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tests\Integration\LiveSglangSmokeTest;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * {@see SuiteSkipRoster} -- the assertion that this suite skips the tests it is
@@ -275,7 +276,7 @@ final class SuiteSkipRosterTest extends TestCase
         mkdir($farm);
         mkdir($dir . '/sugar-core-real');
         mkdir($farm . '/sugar-spring');
-        symlink($dir . '/sugar-core-real', $farm . '/sugar-core');
+        HostFs::symlinkOrSkip($dir . '/sugar-core-real', $farm . '/sugar-core');
 
         try {
             self::assertTrue(
@@ -302,7 +303,7 @@ final class SuiteSkipRosterTest extends TestCase
         $farm = $dir . '/sugarcraft';
         mkdir($farm);
         mkdir($dir . '/sugar-core-real');
-        symlink($dir . '/sugar-core-real', $farm . '/sugar-core');
+        HostFs::symlinkOrSkip($dir . '/sugar-core-real', $farm . '/sugar-core');
 
         try {
             self::assertSame(
@@ -552,7 +553,7 @@ final class SuiteSkipRosterTest extends TestCase
         $farm = $dir . '/sugarcraft';
         mkdir($farm);
         mkdir($dir . '/sugar-core-real');
-        symlink($dir . '/sugar-core-real', $farm . '/sugar-core');
+        HostFs::symlinkOrSkip($dir . '/sugar-core-real', $farm . '/sugar-core');
 
         try {
             $roster = self::withLiveGateUnarmed(
@@ -654,7 +655,7 @@ final class SuiteSkipRosterTest extends TestCase
         $farm = $dir . '/sugarcraft';
         mkdir($farm);
         mkdir($dir . '/sugar-core-real');
-        symlink($dir . '/sugar-core-real', $farm . '/sugar-core');
+        HostFs::symlinkOrSkip($dir . '/sugar-core-real', $farm . '/sugar-core');
 
         try {
             $roster = self::withLiveGateUnarmed(

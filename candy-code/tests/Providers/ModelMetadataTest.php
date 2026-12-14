@@ -11,6 +11,7 @@ use SugarCraft\Code\Providers\CustomProvider;
 use SugarCraft\Code\Providers\ModelMetadata;
 use SugarCraft\Code\Providers\OpenAIProvider;
 use SugarCraft\Code\Providers\ProviderFactory;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.13a: the LiteLLM model database — lookup, the cache's refresh
@@ -309,7 +310,7 @@ final class ModelMetadataTest extends TestCase
         self::assertIsArray($written);
         self::assertArrayNotHasKey('sample_spec', $written, 'the cache holds the projected table, not the raw file');
         self::assertArrayNotHasKey('mode', $written['claude-sonnet-4-6']);
-        self::assertSame(0o600, fileperms($this->cachePath()) & 0o777);
+        HostFs::assertModeBits(0o600, $this->cachePath());
     }
 
     public function testAFailedDownloadKeepsTheStaleCacheAndRestartsItsClock(): void

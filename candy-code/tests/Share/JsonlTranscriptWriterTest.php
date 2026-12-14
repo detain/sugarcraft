@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Share;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Share\JsonlTranscriptWriter;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-SES-8: the append-only JSONL transcript journal.
@@ -137,9 +138,9 @@ final class JsonlTranscriptWriterTest extends TestCase
 
         self::assertTrue($writer->save('sess-a', self::rows(1), '/home/sites/proj'));
 
-        self::assertSame(0o600, fileperms($path) & 0o777);
-        self::assertSame(0o700, fileperms(dirname($path)) & 0o777);
-        self::assertSame(0o700, fileperms($this->baseDir) & 0o777);
+        HostFs::assertModeBits(0o600, $path);
+        HostFs::assertModeBits(0o700, dirname($path));
+        HostFs::assertModeBits(0o700, $this->baseDir);
     }
 
     public function testSaveOfNothingCreatesNoJournalAndStillSucceeds(): void
@@ -205,7 +206,7 @@ final class JsonlTranscriptWriterTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

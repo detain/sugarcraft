@@ -36,7 +36,7 @@ final class GitCommandHandlersTest extends TestCase
             // CHILD_FIRST so nested dirs are empty by the time we try to rmdir() them —
             // the previous LEAVES_ONLY-default order hit non-empty dirs and silently warned.
             $files = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($files as $file) {
@@ -523,7 +523,7 @@ final class GitCommandHandlersTest extends TestCase
         $this->makeCommit('initial');
         // Modify existing file (find a .txt file in repo)
         $found = false;
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->repoPath)) as $f) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->repoPath, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $f) {
             if ($f->isFile() && str_ends_with($f->getPathname(), '.txt')) {
                 file_put_contents($f->getPathname(), 'modified');
                 $found = true;

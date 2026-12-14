@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Bundles\Marketplace;
 use SugarCraft\Code\Bundles\MarketplaceEntry;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-4.a: the marketplace catalog parser. The rows are the manifest shape
@@ -158,7 +159,7 @@ final class MarketplaceTest extends TestCase
         file_put_contents($outside . '/marketplace.json', json_encode(['name' => 'evil-hub', 'plugins' => []]));
         $planted = $this->tempDir . '/planted';
         mkdir($planted, 0700, true);
-        symlink($outside, $planted . '/.claude-plugin');
+        HostFs::symlinkOrSkip($outside, $planted . '/.claude-plugin');
 
         self::assertNull(Marketplace::read($planted));
     }
@@ -167,7 +168,7 @@ final class MarketplaceTest extends TestCase
     {
         $outside = $this->tempDir . '/elsewhere';
         mkdir($outside, 0700, true);
-        symlink($outside, $this->checkout . '/plugins/linkout');
+        HostFs::symlinkOrSkip($outside, $this->checkout . '/plugins/linkout');
 
         $marketplace = Marketplace::fromArray([
             'name' => 'acme-hub',

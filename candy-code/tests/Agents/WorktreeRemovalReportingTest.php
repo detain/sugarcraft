@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\WorktreeConfig;
 use SugarCraft\Code\Agents\WorktreeIsolationMode;
 use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `removeWorktree()` CAN NOW TELL "REMOVED" FROM "STILL ON DISK", AND REFUSES
@@ -138,7 +139,7 @@ final class WorktreeRemovalReportingTest extends TestCase
         self::assertFileExists($file);
 
         $dangling = $this->tmpRoot . '/dangling';
-        symlink($this->tmpRoot . '/no-such-target', $dangling);
+        HostFs::symlinkOrSkip($this->tmpRoot . '/no-such-target', $dangling);
         self::assertFalse(self::removeDirectory($this->manager, $dangling));
         self::assertTrue(is_link($dangling));
     }
@@ -309,7 +310,7 @@ final class WorktreeRemovalReportingTest extends TestCase
         $tree = $this->tmpRoot . '/withlink';
         mkdir($tree, 0755, true);
         file_put_contents($tree . '/own.txt', 'x');
-        self::assertTrue(symlink($outside, $tree . '/link'));
+        HostFs::assertSymlink($outside, $tree . '/link');
 
         // THE PREMISE, asserted rather than asserted-about: is_dir() really
         // does answer true for this link, which is why the guard is needed.
@@ -344,7 +345,7 @@ final class WorktreeRemovalReportingTest extends TestCase
         file_put_contents($outside . '/deep/precious.txt', 'important');
 
         $link = $this->tmpRoot . '/link-as-root';
-        self::assertTrue(symlink($outside, $link));
+        HostFs::assertSymlink($outside, $link);
         self::assertTrue(is_dir($link));
 
         self::assertFalse(self::removeDirectory($this->manager, $link));
@@ -593,7 +594,7 @@ final class WorktreeRemovalReportingTest extends TestCase
         $files = [];
         $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
             $root . '/src',
-            \FilesystemIterator::SKIP_DOTS,
+            \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS,
         ));
         foreach ($walk as $entry) {
             if ($entry->isFile() && $entry->getExtension() === 'php') {

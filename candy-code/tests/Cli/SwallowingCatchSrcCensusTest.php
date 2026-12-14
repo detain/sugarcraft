@@ -248,7 +248,7 @@ final class SwallowingCatchSrcCensusTest extends TestCase
             throw new AssertionFailedError('the census lost its subject: '.$root.' is not a directory');
         }
         $files = [];
-        $walker = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $walker = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($walker as $file) {
             if ($file->isFile() && strtolower($file->getExtension()) === 'php') {
                 $files[] = $file->getPathname();

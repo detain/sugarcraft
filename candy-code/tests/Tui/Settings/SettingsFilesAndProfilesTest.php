@@ -24,6 +24,7 @@ use SugarCraft\Code\Tui\Settings\SettingsFileEditor;
 use SugarCraft\Code\Tui\Settings\SettingsProfile;
 use SugarCraft\Code\Tui\Settings\SettingsProfileMsg;
 use SugarCraft\Code\Tui\Settings\SettingsSources;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * N-P5's remainder in the settings view: a settings file opened in `$EDITOR`
@@ -183,7 +184,7 @@ final class SettingsFilesAndProfilesTest extends TestCase
         [$exported] = $exporting->update($cmd());
         self::assertStringStartsWith('Exported 1 setting to ' . $path, (string) $exported->settingsEditor?->status);
         self::assertSame(['maxToolSteps' => 33], json_decode((string) file_get_contents($path), true));
-        self::assertSame(0o600, fileperms($path) & 0o777);
+        HostFs::assertModeBits(0o600, $path);
 
         // Change the profile, then import it: staged on the chosen tier, nothing written.
         file_put_contents($path, '{"maxToolSteps": 40, "theme": "dracula"}');

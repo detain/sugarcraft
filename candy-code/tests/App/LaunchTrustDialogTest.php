@@ -97,7 +97,7 @@ final class LaunchTrustDialogTest extends TestCase
         $withDialog = [];
         $launchSeeds = [];
         $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($srcDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($srcDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
         foreach ($iterator as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {

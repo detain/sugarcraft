@@ -147,7 +147,7 @@ final class FrameCapFamilyTest extends TestCase
     {
         $root = \dirname(__DIR__) . '/src';
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         $out = [];
@@ -850,7 +850,7 @@ final class FrameCapFamilyTest extends TestCase
     {
         $root = \dirname(__DIR__) . '/src';
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         $looseOnly = [];

@@ -157,7 +157,7 @@ final class HookContextFilesTest extends TestCase
         // at create, not chmod-after, so there is no world-readable window). An
         // exact mode check, not a `& 0o077` zero test that would also pass on e.g.
         // 0o640.
-        $this->assertSame(0o600, fileperms($path) & 0o777, 'a retained overflow is not exactly owner-private');
+        HostFs::assertModeBits(0o600, $path, 'a retained overflow is not exactly owner-private');
 
         // The final path holds the whole text, and NOTHING sharing it as a name
         // prefix with a dotted suffix (e.g. a `.partial` intermediate) survives a
@@ -310,7 +310,7 @@ final class HookContextFilesTest extends TestCase
         $whereTheLinkPoints = $root . '/somewhere-else';
 
         self::assertTrue(mkdir($whereTheLinkPoints, 0o700, true));
-        self::assertTrue(symlink($whereTheLinkPoints, $planted));
+        HostFs::assertSymlink($whereTheLinkPoints, $planted);
 
         $outcome = $this->inspectDirectory($planted);
 
@@ -419,7 +419,7 @@ final class HookContextFilesTest extends TestCase
         self::assertSame($dir, $outcome['path']);
         self::assertNull($outcome['reason']);
         clearstatcache();
-        self::assertSame(0o700, fileperms($dir) & 0o777, 'the overflow directory was not created owner-exclusive');
+        HostFs::assertModeBits(0o700, $dir, 'the overflow directory was not created owner-exclusive');
     }
 
     /**
@@ -449,7 +449,7 @@ final class HookContextFilesTest extends TestCase
         $whereTheLinkPoints = $root . '/victim';
 
         self::assertTrue(mkdir($whereTheLinkPoints, 0o700, true));
-        self::assertTrue(symlink($whereTheLinkPoints, $planted));
+        HostFs::assertSymlink($whereTheLinkPoints, $planted);
 
         // THE CHILD LOADS THE ONE FILE, NOT THE autoloader. Two reasons, and the
         // second is a constraint worth naming where it is met. `HookContextFiles`

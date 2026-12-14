@@ -14,6 +14,7 @@ use SugarCraft\Code\Protocol\Methods\MemoryMethods;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * ISS-020: the `memory.*` surface is routed through MemoryWriter, the same
@@ -133,7 +134,7 @@ final class MemoryMethodsTest extends TestCase
         // the panel must be able to SEE that, per 15d-05's never-silent rule.
         $outside = $this->homeRoot . '/escape';
         \mkdir($outside, 0o700, true);
-        self::assertTrue(symlink($outside, $this->fixture->root . '/.candy-code'));
+        HostFs::assertSymlink($outside, $this->fixture->root . '/.candy-code');
 
         $result = $this->client()->call('memory.add', ['content' => 'quiet note', 'scope' => 'project']);
 

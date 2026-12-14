@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Hooks\BuiltIn\AuditHook;
 use SugarCraft\Code\Hooks\HookContext;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * E345: A REFUSED AUDIT WRITE IS ANNOUNCED, ONCE PER PROCESS.
@@ -157,7 +158,7 @@ final class AuditHookRefusalNoticeTest extends TestCase
         $real = $this->scratchDirectory();
         mkdir($real, 0o700, true);
         $link = $this->scratchDirectory();
-        symlink($real, $link);
+        HostFs::symlinkOrSkip($real, $link);
 
         $notices = $this->drainAfterUnconfiguredWriteTo($link);
 

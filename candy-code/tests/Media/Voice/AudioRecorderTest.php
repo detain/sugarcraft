@@ -15,6 +15,7 @@ use SugarCraft\Code\Media\Voice\VoiceConfig;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-TUI-6.l recorder laws: the design's argv ladder is pinned shape for
@@ -156,7 +157,7 @@ final class AudioRecorderTest extends TestCase
 
         $cache = $home . '/.candy-code/cache';
         self::assertTrue(mkdir($cache, 0o700, true));
-        self::assertTrue(symlink($elsewhere, $cache . '/voice'));
+        HostFs::assertSymlink($elsewhere, $cache . '/voice');
 
         $result = AudioRecorder::start(
             VoiceConfig::off(),
@@ -600,7 +601,7 @@ final class AudioRecorderTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

@@ -681,7 +681,7 @@ final class StdinConstantReaderCensusTest extends TestCase
     private static function phpFilesIn(string $base, string $prefix, bool $extensionless): iterable
     {
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         foreach ($it as $file) {

@@ -358,7 +358,7 @@ final class AccessorDeprecationTest extends TestCase
     private function srcFiles(): array
     {
         $files = [];
-        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../../src', \FilesystemIterator::SKIP_DOTS));
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../../src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($it as $f) {
             if ($f->isFile() && $f->getExtension() === 'php') {
                 $files[] = $f->getPathname();

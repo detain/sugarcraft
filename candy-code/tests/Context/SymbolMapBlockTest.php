@@ -52,7 +52,7 @@ final class SymbolMapBlockTest extends TestCase
         $this->optOut === false ? putenv(SymbolMapBlock::SYMBOL_MAP_OPT_OUT_ENV) : putenv(SymbolMapBlock::SYMBOL_MAP_OPT_OUT_ENV . '=' . $this->optOut);
         $this->restoreHomeSandbox();
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $file) {

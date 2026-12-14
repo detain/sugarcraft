@@ -9,6 +9,7 @@ use SugarCraft\Code\LSP\LspExchangeLock;
 use SugarCraft\Code\LSP\LspExchangeState;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The cross-process lock and shared state behind LspConnection's fork safety
@@ -255,7 +256,7 @@ final class LspExchangeLockTest extends TestCase
         try {
             [, $owner] = $this->nameParts($lock->path);
             self::assertSame((int) getmypid(), $owner);
-            self::assertSame(0600, fileperms($lock->path) & 0777);
+            HostFs::assertModeBits(0600, $lock->path);
         } finally {
             $lock->destroy();
         }

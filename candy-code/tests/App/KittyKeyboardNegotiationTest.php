@@ -107,7 +107,7 @@ final class KittyKeyboardNegotiationTest extends TestCase
         $scanned = 0;
         foreach ($roots as $root) {
             $iterator = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)
+                new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
             );
             foreach ($iterator as $file) {
                 if (!$file->isFile()) {

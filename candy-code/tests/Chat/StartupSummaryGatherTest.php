@@ -49,7 +49,7 @@ final class StartupSummaryGatherTest extends TestCase
                 continue;
             }
             $nodes = \iterator_to_array(new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             ), false);
             foreach ($nodes as $node) {

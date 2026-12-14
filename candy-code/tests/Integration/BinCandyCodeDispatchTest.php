@@ -14,6 +14,8 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Phase 0 item 3: every unrecognized or incomplete CLI flag
@@ -107,7 +109,7 @@ final class BinCandyCodeDispatchTest extends TestCase
 
         if ($this->tempHome !== '' && \is_dir($this->tempHome)) {
             $entries = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempHome, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempHome, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($entries as $entry) {
@@ -357,7 +359,8 @@ final class BinCandyCodeDispatchTest extends TestCase
             $result = $this->runBin([$outside, 'mcp', 'list'], []);
 
             $this->assertSame(0, $result['status'], 'stderr: ' . $result['stderr']);
-            $this->assertStringContainsString($outside . '/' . Bootstrap::MCP_CONFIG_FILENAME, $result['stdout']);
+            // The root is reported canonical: on Windows that is `\`-separated.
+            $this->assertStringContainsString(HostFs::native($outside) . '/' . Bootstrap::MCP_CONFIG_FILENAME, $result['stdout']);
         } finally {
             @rmdir($outside);
         }
@@ -1116,7 +1119,10 @@ final class BinCandyCodeDispatchTest extends TestCase
     {
         $result = $this->runBin(
             ['-p', 'anything'],
-            ['CANDY_CODE_BACKEND_CMD_STREAM' => 'cat > /dev/null; echo STREAMED42'],
+            // A string backend command runs in the host's shell: cmd.exe on Windows.
+            ['CANDY_CODE_BACKEND_CMD_STREAM' => HostProc::windows()
+                ? 'more > NUL & echo STREAMED42'
+                : 'cat > /dev/null; echo STREAMED42'],
         );
 
         $this->assertSame(0, $result['status'], 'stderr: ' . $result['stderr']);
@@ -2215,14 +2221,14 @@ final class BinCandyCodeDispatchTest extends TestCase
     {
         $root = \dirname(__DIR__, 2);
         // ~140 launches of the same checkout: reuse what the first one compiled.
-        $command = 'exec ' . \escapeshellarg(\PHP_BINARY) . ' ' . ChildOpcache::iniArgsForShell()
-            . ' ' . \escapeshellarg($root . '/bin/candy-code');
-        foreach ($args as $arg) {
-            $command .= ' ' . \escapeshellarg($arg);
-        }
+        $command = HostProc::phpCommand(
+            [$root . '/bin/candy-code', ...$args],
+            ChildOpcache::iniArgsForShell(),
+            ChildOpcache::iniArgs(),
+        );
 
         $descriptors = [
-            0 => ['file', '/dev/null', 'r'],
+            0 => ['file', HostProc::devNull(), 'r'],
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ];
@@ -2245,8 +2251,8 @@ final class BinCandyCodeDispatchTest extends TestCase
         $deadline = \microtime(true) + self::TIMEOUT_SECONDS;
 
         while (true) {
-            $stdout .= (string) \stream_get_contents($pipes[1]);
-            $stderr .= (string) \stream_get_contents($pipes[2]);
+            $stdout .= HostProc::read($pipes[1]);
+            $stderr .= HostProc::read($pipes[2]);
 
             $status = \proc_get_status($process);
             if ($status['running'] === false) {
@@ -2267,7 +2273,10 @@ final class BinCandyCodeDispatchTest extends TestCase
                 // survived `proc_terminate()` would wedge the suite right
                 // here — and the arm happens BEFORE the terminate so it is
                 // already ticking if that wait() never returns.
-                $this->armWatchdog($pid);
+                if (!HostProc::windows()) {
+                    // TerminateProcess on Windows cannot be survived.
+                    $this->armWatchdog($pid);
+                }
                 \proc_terminate($process, 9);
                 break;
             }
@@ -2318,6 +2327,7 @@ final class BinCandyCodeDispatchTest extends TestCase
         }
 
         return \array_merge(
+            HostProc::baseEnv(),
             [
                 'PATH' => (string) (\getenv('PATH') ?: '/usr/bin:/bin'),
                 'HOME' => $this->tempHome,

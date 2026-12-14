@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Bundles\Marketplace;
 use SugarCraft\Code\Bundles\MarketplaceRegistry;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-4.a: the user-tier marketplace store and the install gate. The floor
@@ -175,7 +176,7 @@ final class MarketplaceRegistryTest extends TestCase
         $dir = $registry->checkoutDir('acme-hub');
         self::assertNotNull($dir);
         rmdir($dir);
-        symlink($this->tempDir, $dir);
+        HostFs::symlinkOrSkip($this->tempDir, $dir);
 
         self::assertNull($registry->checkoutDir('acme-hub'));
         self::assertNull($registry->marketplace('acme-hub'));

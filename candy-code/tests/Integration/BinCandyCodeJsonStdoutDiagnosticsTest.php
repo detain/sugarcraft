@@ -48,7 +48,7 @@ final class BinCandyCodeJsonStdoutDiagnosticsTest extends TestCase
 
         if (is_dir($this->tempDir)) {
             $entries = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($entries as $entry) {

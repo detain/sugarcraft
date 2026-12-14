@@ -1388,7 +1388,7 @@ final class DescriptorInheritanceGuardTest extends TestCase
 
             /** @var \SplFileInfo $file */
             foreach (new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator((string) \realpath($lib), \FilesystemIterator::SKIP_DOTS),
+                new RecursiveDirectoryIterator((string) \realpath($lib), \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             ) as $file) {
                 if (!$file->isFile() || $file->getExtension() !== 'php') {
                     continue;
@@ -2813,7 +2813,7 @@ final class DescriptorInheritanceGuardTest extends TestCase
         $files = [];
         /** @var \SplFileInfo $file */
         foreach (new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+            new RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         ) as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $files[] = $file->getPathname();
@@ -2887,7 +2887,7 @@ final class DescriptorInheritanceGuardTest extends TestCase
         $files = [];
 
         /** @var \SplFileInfo $file */
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root)) as $file) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $files[] = $file->getPathname();
             }

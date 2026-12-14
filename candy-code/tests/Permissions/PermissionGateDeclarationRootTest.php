@@ -12,6 +12,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Permissions\ToolDeclaration;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * {@see PermissionGate::refuses()} takes no project root, and this pins WHY it
@@ -38,7 +39,7 @@ final class PermissionGateDeclarationRootTest extends TestCase
         $dir = sys_get_temp_dir() . '/sc_decl_root_' . bin2hex(random_bytes(6));
         mkdir($dir . '/src', 0o700, true);
         file_put_contents($dir . '/secret.txt', 'x');
-        symlink('secret.txt', $dir . '/notes');
+        HostFs::symlinkOrSkip('secret.txt', $dir . '/notes');
         $this->root = (string) realpath($dir);
     }
 

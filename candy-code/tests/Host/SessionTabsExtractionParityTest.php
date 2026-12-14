@@ -283,7 +283,7 @@ final class SessionTabsExtractionParityTest extends TestCase
 
         $root = \dirname(__DIR__, 2) . '/src';
         $expected = substr((string) (new \ReflectionClass(SessionDeck::class))->getFileName(), strlen($root) + 1);
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                 continue;

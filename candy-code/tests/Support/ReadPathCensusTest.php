@@ -2217,7 +2217,7 @@ final class ReadPathCensusTest extends TestCase
     private function sinksPerFile(): array
     {
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->srcDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->srcDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         return $this->sinksUnder($walk, $this->srcDir);
@@ -2238,7 +2238,7 @@ final class ReadPathCensusTest extends TestCase
 
         foreach (self::SIBLING_SOURCE_ROOTS as $root) {
             $walk = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator(\dirname(__DIR__, 3) . '/' . $root, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator(\dirname(__DIR__, 3) . '/' . $root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             );
 
             $counts += $this->sinksUnder($walk, $repoRoot);
