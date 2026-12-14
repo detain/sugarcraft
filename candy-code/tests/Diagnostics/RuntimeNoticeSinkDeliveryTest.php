@@ -342,6 +342,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testTheWiredTurnBudgetCollapsesAnOverlongBurstIntoHeadPlusOneOverflowRow(): void
     {
+        HostProc::requireUnixDatagramPair();
         RuntimeNoticeSink::arm(true);
 
         $chat = self::dispatchOneTurn(self::ownerChat());
@@ -1029,6 +1030,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testAPumpThatFindsNothingStillRenewsTheOneShotWake(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'no cross-fork transport on this host');
 
         $chat = self::ownerChat();
@@ -1084,6 +1086,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testOnlyAnAppointedChatWithATransportArmsTheWake(): void
     {
+        HostProc::requireUnixDatagramPair();
         $fanOut = static function (object $msg) use (&$fanOut): void {
             if ($msg instanceof BatchMsg) {
                 foreach ($msg->cmds as $child) {
@@ -1145,6 +1148,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testTheOneShotWatcherDisarmsItselfBeforeItNotifies(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'no cross-fork transport on this host');
 
         $loop = Loop::get();
@@ -1196,6 +1200,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testResetTakesTheReadWatcherBackOffTheLoop(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'no cross-fork transport on this host');
         self::assertFalse(RuntimeNoticeSink::isNotificationArmed());
 

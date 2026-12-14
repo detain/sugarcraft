@@ -113,7 +113,7 @@ final class ContextInstructionWriteTest extends TestCase
         self::assertNotFalse($personal, 'the sentinel resolved');
         self::assertSame(HostFs::slashed(['path' => $personal, 'bytes' => 31, 'mode' => 'append']), HostFs::slashed($result));
         self::assertSame("- keep secrets out of the logs\n", \file_get_contents($personal));
-        self::assertSame('600', \decoct((int) \fileperms($personal) & 0o777), 'a personal file is nobody else\'s');
+        HostFs::assertModeBits(0o600, $personal, 'a personal file is nobody else\'s');
 
         $again = $client->call('context.instructionWrite', [
             'sessionId' => $sessionId,
@@ -261,7 +261,7 @@ final class ContextInstructionWriteTest extends TestCase
         ]);
         self::assertSame(HostFs::slashed((string) realpath($this->homeRoot . '/.candy-code/AGENTS.md')), HostFs::slashed($ok['path']));
         self::assertSame(22, $ok['bytes']);
-        self::assertSame('600', \decoct((int) \fileperms($ok['path']) & 0o777), 'a personal file is nobody else\'s');
+        HostFs::assertModeBits(0o600, $ok['path'], 'a personal file is nobody else\'s');
     }
 
     public function testExactlyOneOfContentAndAppendMustBeSpelled(): void

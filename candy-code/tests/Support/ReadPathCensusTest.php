@@ -1608,6 +1608,13 @@ final class ReadPathCensusTest extends TestCase
                 . 'MECHANISM as Tools/Sandbox/EgressProxyProcess.php|require: the read '
                 . 'executes in the CHILD, the target is decided wholly by the PARENT.',
         ],
+        'Tools/Script/ScriptRunner.php|fopen' => [
+            'SELF_LOCATED — the loopback shape\'s stdout and stderr capture files: proc_open created '
+                . 'both under this run\'s own 0700 random-named scratch, and the parent reads them '
+                . 'bounded by the tail cap; no model-supplied path reaches either open',
+            'SELF_LOCATED — the same two capture files, opened read-only for the tail loop; the same '
+                . 'scratch, the same bound',
+        ],
         'Tools/Script/ScriptRunner.php|scandir' => [
             'NAMES_ONLY — the scratch teardown (discardScratch) lists the random-named '
                 . '0700 directory this call created, to unlink names and rmdir; content is '

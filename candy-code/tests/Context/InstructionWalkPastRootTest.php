@@ -224,7 +224,7 @@ final class InstructionWalkPastRootTest extends TestCase
             $this->assertStringContainsString('Instruction file deferred: budget (70,000 bytes', $contents[0]);
             $reasons = $loader->refusedPaths();
             $this->assertArrayHasKey(HostFs::slashed($box . '/CLAUDE.md'), HostFs::slashed($reasons));
-            $this->assertStringContainsString('61,440-byte instruction-document ceiling', $reasons[$box . '/CLAUDE.md']);
+            $this->assertStringContainsString('61,440-byte instruction-document ceiling', HostFs::slashed($reasons)[HostFs::slashed($box . '/CLAUDE.md')]);
         } finally {
             $previous === false ? putenv('HOME') : putenv('HOME=' . $previous);
         }
@@ -272,6 +272,22 @@ final class InstructionWalkPastRootTest extends TestCase
         $this->assertArrayHasKey('/etc/passwd', $flagged->refusedPaths(), 'walkToRoot does not touch the forced tier split');
     }
 
+    public function testAProjectTierDriveLetterPatternIsRefusedAsAbsoluteOnWindowsOnly(): void
+    {
+        $pattern = 'C:\\Users\\nobody\\CLAUDE.md';
+        $loader = new InstructionFileLoader($this->tempDir . '/repo', projectForcedInstructions: [$pattern]);
+        $this->assertSame([], $loader->loadForced());
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // A drive-letter path is absolute on Windows, so the project tier refuses it by name.
+            $this->assertArrayHasKey($pattern, $loader->refusedPaths());
+            $this->assertStringContainsString('absolute', $loader->refusedPaths()[$pattern]);
+        } else {
+            // Off Windows a backslash is an ordinary filename character: the pattern is
+            // relative, and the refusal never names it as absolute.
+            $this->assertStringNotContainsString('absolute', (string) ($loader->refusedPaths()[$pattern] ?? ''));
+        }
+    }
+
     public function testAProjectTierTildePatternIsRefusedByName(): void
     {
         $loader = new InstructionFileLoader($this->tempDir . '/repo', projectForcedInstructions: ['~/notes.md']);
@@ -291,6 +307,27 @@ final class InstructionWalkPastRootTest extends TestCase
         try {
             $loader = new InstructionFileLoader($this->tempDir . '/repo', [$home . '/notes/plain.md']);
             $this->assertSame(["USER-ABSOLUTE\n"], $loader->loadForced(), 'an absolute pattern from the user tier loads its contained match');
+        } finally {
+            $previous === false ? putenv('HOME') : putenv('HOME=' . $previous);
+        }
+    }
+
+    public function testAUserTierDriveLetterPatternWithBackslashesLoadsUnderTheHomeAnchor(): void
+    {
+        $home = $this->tempDir . '/home';
+        mkdir($home . '/notes', 0777, true);
+        $this->touch($home . '/notes/plain.md', "USER-DRIVE\n");
+        // On Windows the spelling is `C:\...` with backslashes, which is what a user
+        // would write; elsewhere the same file is named with plain slashes.
+        $pattern = \DIRECTORY_SEPARATOR === '\\'
+            ? str_replace('/', '\\', $home . '/notes/plain.md')
+            : $home . '/notes/plain.md';
+
+        $previous = getenv('HOME');
+        putenv('HOME=' . $home);
+        try {
+            $loader = new InstructionFileLoader($this->tempDir . '/repo', [$pattern]);
+            $this->assertSame(["USER-DRIVE\n"], $loader->loadForced(), 'a drive-letter pattern from the user tier loads its contained match');
         } finally {
             $previous === false ? putenv('HOME') : putenv('HOME=' . $previous);
         }

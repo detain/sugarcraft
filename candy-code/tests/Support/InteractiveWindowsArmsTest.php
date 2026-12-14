@@ -67,7 +67,11 @@ final class InteractiveWindowsArmsTest extends TestCase
         // and trusted the seam answer would flip this assertion to true.
         WindowsShell::setOsFamilyForTesting('Windows');
 
-        self::assertFalse(ProcessContainment::interactiveAvailable(), 'the Windows leg must defer to the vendor ConPTY probe, not to the family seam alone');
+        // On a real Windows host the vendor probe's OS leg passes, so the
+        // verdict is whatever the probe itself answers there (true where
+        // ConPTY binds); off Windows that is the refusal, i.e. false.
+        $probe = \PHP_OS_FAMILY === 'Windows' && \SugarCraft\Pty\Windows\Kernel32ConPty::supported() === null;
+        self::assertSame($probe, ProcessContainment::interactiveAvailable(), 'the Windows leg must defer to the vendor ConPTY probe, not to the family seam alone');
     }
 
     public function testTheWindowsSpawnCarriesBashDashCAndNeverBinSh(): void
@@ -110,7 +114,9 @@ final class InteractiveWindowsArmsTest extends TestCase
 
         // Off-Windows the family read short-circuits BEFORE the locate walk:
         // an env seam that accuses any read proves the POSIX cost is zero.
-        WindowsShell::setOsFamilyForTesting(null);
+        // On a real Windows host the live family IS Windows, so the POSIX
+        // family is named outright there instead of handed back to the host.
+        WindowsShell::setOsFamilyForTesting(\PHP_OS_FAMILY === 'Windows' ? 'Linux' : null);
         WindowsShell::setEnvSeamForTesting(static fn (string $name): ?string => throw new \LogicException('the POSIX path must not consult the Windows locate ladder'));
         self::assertFalse(ProcessContainment::interactiveBashMissing());
     }

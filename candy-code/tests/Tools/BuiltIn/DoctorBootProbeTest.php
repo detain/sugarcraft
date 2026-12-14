@@ -102,6 +102,25 @@ final class DoctorBootProbeTest extends TestCase
      */
     public function testReportsSafeSymbolClassesFromTheTerminalTable(): void
     {
+        // On Windows TermDb also matches its `windows-console` row through
+        // ComSpec (`...\cmd.exe`), and the doctor reports the intersection of
+        // every matched row's symbols, so the host shell would rewrite the
+        // mask this test pins for $TERM alone. Hide it for the duration.
+        $savedComSpec = \PHP_OS_FAMILY === 'Windows' ? getenv('ComSpec') : false;
+        if ($savedComSpec !== false) {
+            putenv('ComSpec');
+        }
+        try {
+            $this->assertSymbolClassesForTerm();
+        } finally {
+            if ($savedComSpec !== false) {
+                putenv('ComSpec=' . $savedComSpec);
+            }
+        }
+    }
+
+    private function assertSymbolClassesForTerm(): void
+    {
         $saved = getenv('TERM');
         putenv('TERM=linux');
         try {

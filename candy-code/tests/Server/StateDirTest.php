@@ -72,6 +72,7 @@ final class StateDirTest extends TestCase
     public function testALooseOrLinkedDirectoryIsRefused(): void
     {
         $this->open();
+        HostFs::requireModeBits();
         \chmod($this->path, 0o755);
 
         $caught = null;

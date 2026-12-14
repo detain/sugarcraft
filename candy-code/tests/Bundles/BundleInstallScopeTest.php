@@ -513,15 +513,15 @@ final class BundleInstallScopeTest extends TestCase
 
         self::assertSame(NonInteractive::EXIT_OK, $this->verb('install', $source, '--project', '--root', $this->project));
 
-        $expected = decoct(0755 & ~umask());
-        self::assertSame(
+        $expected = 0755 & ~umask();
+        HostFs::assertModeBits(
             $expected,
-            decoct(fileperms($this->project . '/.candy-code/bundles') & 0777),
+            $this->project . '/.candy-code/bundles',
             'the project bundle root is created 0755, less the umask',
         );
-        self::assertSame(
+        HostFs::assertModeBits(
             $expected,
-            decoct(fileperms($this->project . '/.candy-code') & 0777),
+            $this->project . '/.candy-code',
             'the .candy-code segment the install creates takes the same mode',
         );
     }

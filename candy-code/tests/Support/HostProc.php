@@ -236,6 +236,22 @@ final class HostProc
         return $path . '.cmd';
     }
 
+    /**
+     * Skip unless this host can make the AF_UNIX/SOCK_DGRAM pair that
+     * RuntimeNoticeSink's cross-fork transport is built on. Windows PHP
+     * cannot; the sink then runs its documented in-process backend (there
+     * is no fork on Windows for a transport to cross).
+     */
+    public static function requireUnixDatagramPair(): void
+    {
+        $pair = @\stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_DGRAM, 0);
+        if ($pair === false) {
+            Assert::markTestSkipped('no AF_UNIX datagram socket pair on this host, so the notice sink has no cross-fork transport to test');
+        }
+        \fclose($pair[0]);
+        \fclose($pair[1]);
+    }
+
     /** The null device's path: `/dev/null`, or `NUL` on Windows. */
     public static function devNull(): string
     {

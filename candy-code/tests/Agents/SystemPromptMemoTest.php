@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\SystemPromptMemo;
 use SugarCraft\Code\Context\EnvironmentBlock;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 final class SystemPromptMemoTest extends TestCase
 {
@@ -31,7 +32,10 @@ final class SystemPromptMemoTest extends TestCase
 
     private function git(string $args): void
     {
-        exec('cd ' . escapeshellarg($this->dir) . ' && git ' . $args . ' 2>&1');
+        // cmd.exe needs `cd /d` to change drive: a bare `cd` to a temp dir on
+        // another drive left the shell in the working directory, and `git init`
+        // ran there, creating a stray candy-code/.git.
+        exec((HostProc::windows() ? 'cd /d ' : 'cd ') . escapeshellarg($this->dir) . ' && git ' . $args . ' 2>&1');
     }
 
     private function block(bool $write): EnvironmentBlock

@@ -749,7 +749,11 @@ final class EnvReadScanner
                 continue;
             }
             if ($depth === 0) {
-                return ($sig[$j - 1]['id'] ?? 0) === \T_STRING && 'runCaptured' === ($sig[$j - 1]['text'] ?? '');
+                // `scrubbedEnv(` is the other child-environment writer: the script
+                // runner's bridge endpoint rides it (ScriptRunner::run), and the
+                // map it takes is written into the child the same way.
+                return ($sig[$j - 1]['id'] ?? 0) === \T_STRING
+                    && \in_array($sig[$j - 1]['text'] ?? '', ['runCaptured', 'scrubbedEnv'], true);
             }
             --$depth;
         }

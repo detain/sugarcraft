@@ -8,6 +8,7 @@ use Closure;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\PathJail;
 use SugarCraft\Code\Agents\PathJailConfig;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
 use SugarCraft\Code\Tools\UserTools\UserScriptTool;
 use SugarCraft\Code\Tools\UserTools\UserToolSpec;
@@ -149,14 +150,16 @@ final class UserScriptToolTest extends TestCase
         $tool = $this->c6eTool(['pwd'], ['path' => ['type' => 'string']]);
         $plain = $tool->execute(['path' => 'p']);
         self::assertFalse($plain->isError());
-        self::assertSame(realpath($this->root), realpath(trim($plain->content())));
+        // Windows: Git Bash's `pwd` prints `/f/dev/...`, which slashed()
+        // respells `F:/dev/...` so realpath() can resolve it.
+        self::assertSame(realpath($this->root), realpath(HostFs::slashed(trim($plain->content()))));
 
         $jailDir = sys_get_temp_dir() . '/c-tool-6-e-jail-' . uniqid('', true);
         mkdir($jailDir, 0o777, true);
         $jailed = $tool->withWorktreeJail(new PathJail($jailDir, new PathJailConfig()));
         $inside = $jailed->execute(['path' => 'p']);
         self::assertFalse($inside->isError());
-        self::assertSame(realpath($jailDir), realpath(trim($inside->content())));
+        self::assertSame(realpath($jailDir), realpath(HostFs::slashed(trim($inside->content()))));
         @rmdir($jailDir);
     }
 
@@ -175,6 +178,13 @@ final class UserScriptToolTest extends TestCase
 
     public function testTheSandboxWrapLegRunsThroughTheBackend(): void
     {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // The wrapped line is a POSIX shell string, and runCaptured() hands
+            // a string to cmd.exe there; no real backend starts on Windows
+            // (bubblewrap is Linux-only, seatbelt Darwin-only), so the leg is
+            // unreachable in production on this host.
+            self::markTestSkipped('no sandbox backend runs on Windows, and the wrapped POSIX line would reach cmd.exe');
+        }
         $marker = $this->root . '/wrap.marker';
         $tool = new UserScriptTool(
             $this->c6eSpec(['sh', '-c', 'touch "' . $marker . '"'], ['path' => ['type' => 'string']]),

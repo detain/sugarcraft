@@ -76,6 +76,29 @@ final class DaemonizeTest extends TestCase
         self::assertNull(Daemonize::startTime(0));
     }
 
+    /**
+     * Without a start time the pid alone decides: procfs or signal 0 on
+     * POSIX, Kernel32 on Windows, where neither exists and every server
+     * record, parent watchdog and IPC owner used to read as gone.
+     */
+    public function testThisProcessIsLiveAndAnExitedChildIsGoneWithoutAStartTime(): void
+    {
+        self::assertTrue(Daemonize::isSameProcess((int) \getmypid(), null), 'this very process reads as gone');
+
+        $child = \proc_open([\PHP_BINARY, '-r', 'exit(0);'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($child);
+        $pid = (int) \proc_get_status($child)['pid'];
+        \fclose($pipes[0]);
+        \stream_get_contents($pipes[1]);
+        $stderr = (string) \stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        \proc_close($child);
+
+        self::assertSame('', $stderr);
+        self::assertFalse(Daemonize::isSameProcess($pid, null), 'a child that exited and was reaped still reads as live');
+    }
+
     public function testAZombieAndAReapedChildAreGone(): void
     {
         if (!\function_exists('pcntl_fork') || Daemonize::startTime((int) \getmypid()) === null) {
@@ -160,6 +183,7 @@ final class DaemonizeTest extends TestCase
         HostFs::assertModeBits(0o700, $this->dir);
         self::assertTrue(PrivateDir::isPrivate($this->dir));
 
+        HostFs::requireModeBits();
         \chmod($this->dir, 0o750);
         self::assertFalse(PrivateDir::isPrivate($this->dir));
         self::assertStringContainsString('chmod 700', (string) PrivateDir::refusal($this->dir, 'test'));

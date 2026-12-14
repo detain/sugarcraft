@@ -216,6 +216,8 @@ final class ContextTrustPromptTest extends TestCase
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root writes into a 0500 directory regardless of its mode.');
         }
+        // The unwritable config is a 0500 directory, which synthetic mode bits cannot make.
+        HostFs::requireModeBits();
         $client = $this->fixture->client();
         $sessionId = $this->fixture->session($client);
         $this->declareMcpServers();

@@ -307,7 +307,16 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
             'root' => $this->projectRoot,
             'dir' => $this->shownConfigDir() . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot),
         ]);
-        self::assertSame(HostFs::slashed([$expected]), HostFs::slashed($notices));
+        $row = $expected;
+        if (mb_strlen($expected, 'UTF-8') > \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_MAX_CHARS) {
+            // A deep Windows TMP spells both paths long enough that the row
+            // clips (head ... tail + suffix); stderr still carries it whole.
+            $suffix = Lang::t('cli.launch.clip_suffix');
+            $tail = \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_TAIL_CHARS;
+            $head = \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_MAX_CHARS - mb_strlen($suffix, 'UTF-8') - 3 - $tail;
+            $row = mb_substr($expected, 0, $head, 'UTF-8') . ' … ' . mb_substr($expected, -$tail, null, 'UTF-8') . $suffix;
+        }
+        self::assertSame(HostFs::slashed([$row]), HostFs::slashed($notices));
         self::assertSame(1, substr_count($stderr, $expected));
         self::assertFileExists(
             $this->configDir . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot) . '/legacy.md',

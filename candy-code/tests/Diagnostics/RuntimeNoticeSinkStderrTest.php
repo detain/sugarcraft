@@ -48,6 +48,7 @@ final class RuntimeNoticeSinkStderrTest extends TestCase
     #[DataProvider('stderrDestinations')]
     public function testAnArmedTransportSinkWritesNothingToStderr(string $destination): void
     {
+        HostProc::requireUnixDatagramPair();
         $run = $this->runChild('transport', $destination);
 
         self::assertSame(0, $run['status'], 'child failed: ' . $run['stderr'] . $run['stdout']);
@@ -92,6 +93,7 @@ final class RuntimeNoticeSinkStderrTest extends TestCase
      */
     public function testAnArmedTransportSinkStillWritesToAFileDestination(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'this host could not create the transport');
 
         $log = $this->scratch . '/error.log';

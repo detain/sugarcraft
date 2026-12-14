@@ -16,6 +16,7 @@ use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Step 3.D-2: `SessionEnd` fires once as the process exits, through
@@ -103,7 +104,9 @@ final class SessionEndHookTest extends TestCase
         putenv('CANDY_CODE_BACKEND_CMD=cat');
         file_put_contents($home . '/.candy-code/hooks.yaml', \sprintf(
             "hooks:\n  SessionEnd:\n    - name: mark-end\n      command: 'printf %%s \"\$CRUSH_TOOL_INPUT\" > %s'\n",
-            $marker, // a temp path with no quote or space in it: the YAML value is single-quoted
+            // A temp path with no quote or space in it: the YAML value is single-quoted.
+            // Forward slashes, because on Windows the hook runs under bash, which eats `\`.
+            HostFs::slashed($marker),
         ));
 
         ob_start();
@@ -273,11 +276,12 @@ final class SessionEndHookTest extends TestCase
         $this->makeSandbox();
         $marker = $this->sandbox . '/done';
         $script = $this->sandbox . '/slow.sh';
-        \file_put_contents($script, "#!/bin/sh\nsleep 2\ntouch " . $marker . "\n");
+        \file_put_contents($script, "#!/bin/sh\nsleep 2\ntouch " . HostFs::slashed($marker) . "\n");
         \chmod($script, 0o755);
 
         $manager = new HookManager(new HookRegistry());
-        $manager->register(new ScriptHook('slow-finalize', HookEvent::SessionEnd, '.*', $script, '', 20.0));
+        // Slashed: Windows runs the hook command under bash -c, which eats `\`.
+        $manager->register(new ScriptHook('slow-finalize', HookEvent::SessionEnd, '.*', HostFs::slashed($script), '', 20.0));
 
         return [$manager, $marker];
     }

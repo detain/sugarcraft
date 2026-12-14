@@ -304,7 +304,7 @@ final class ProjectReferencesTest extends TestCase
         $render = $block->render();
         self::assertStringContainsString('Project references', $render);
         self::assertStringContainsString('lib-x', $render);
-        self::assertStringContainsString($this->reference, $render);
+        self::assertStringContainsString(HostFs::slashed($this->reference), HostFs::slashed($render));
         self::assertStringContainsString('repo map:', $render);
         self::assertStringContainsString('Packages in this workspace', $render, 'the capped summary rode in');
         self::assertSame($render, $block->render(), 'two renders of the same block are byte-identical');
@@ -325,7 +325,7 @@ final class ProjectReferencesTest extends TestCase
         // Relative entries advertise the same resolved place the feed reads.
         $relativeBlock = (new EnvironmentBlock($this->session, 'gpt-4o'))
             ->withSettings(['references' => ['../ref-plain']]);
-        self::assertStringContainsString($this->plain, $relativeBlock->render());
+        self::assertStringContainsString(HostFs::slashed($this->plain), HostFs::slashed($relativeBlock->render()));
         self::assertStringNotContainsString('repo map:', $relativeBlock->render(), 'a directory with no composer maps renders no summary line');
     }
 

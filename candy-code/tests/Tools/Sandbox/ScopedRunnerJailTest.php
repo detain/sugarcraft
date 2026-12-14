@@ -17,6 +17,7 @@ use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Lint\LintRunner;
 use SugarCraft\Code\Lint\TestRunner;
 use SugarCraft\Code\Support\PosixShellQuote;
+use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Sandbox\Bubblewrap;
 use SugarCraft\Code\Tools\Sandbox\SandboxFactory;
@@ -61,6 +62,12 @@ final class ScopedRunnerJailTest extends TestCase
 
     public function testInScopeRunnerLinesCarryTheJailAndOutOfScopeStaysByteIdentical(): void
     {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // Bubblewrap::probe() refuses every non-Linux host before the fake
+            // binary is spawned, so the scoped legs can only answer the
+            // refusal, which testRefusedJailDeniesTheHook... pins already.
+            self::markTestSkipped('bubblewrap is Linux-only, so no scoped runner line can carry the jail on this Windows host');
+        }
         [$root, $file] = $this->jailRunFixture();
         $plain = LintRunner::new()->withCommands(['php' => '/bin/true'])->lint($file, $root);
         // Out of scope: the executed line is EXACTLY what C-TOOL-4.d
@@ -147,8 +154,10 @@ final class ScopedRunnerJailTest extends TestCase
             }
         }
         self::assertTrue($found, 'the staged payload tempnam must ride a --ro-bind-try pair — a jail-private /tmp would otherwise HIDE it');
-        // Out of jail: the spawn spec is the command, byte-identical.
-        self::assertSame('cat { }', $this->spawnShapeOf(new ScriptHook(
+        // Out of jail: the spawn spec is the command, byte-identical (on
+        // Windows, the same command as the bash.exe -c argv ScriptHook hands
+        // every unjailed hook there).
+        self::assertSame(\PHP_OS_FAMILY === 'Windows' ? ShellInvocation::argv('cat { }') : 'cat { }', $this->spawnShapeOf(new ScriptHook(
             name: 'unjail',
             event: \SugarCraft\Code\Hooks\HookEvent::PreToolUse,
             matcher: chr(42),

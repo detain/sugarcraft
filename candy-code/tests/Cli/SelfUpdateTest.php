@@ -109,9 +109,24 @@ final class SelfUpdateTest extends TestCase
 
     protected function tearDown(): void
     {
+        WindowsShell::setOsFamilyForTesting(null);
         SelfUpdate::useErrorStreamForTesting(null);
         \fclose($this->errorStream);
         self::deleteTree($this->dir);
+    }
+
+    /**
+     * Hold a swap-mechanics test on the POSIX in-place leg it pins. On a
+     * Windows host the engine stages the relaunch dance instead (pinned by
+     * the testWindows* legs): its detached helper lands the bytes only once
+     * this process has exited, so a read-back right after the verb sees the
+     * old phar. Off Windows this is a no-op; tearDown() lifts the pin.
+     */
+    private static function pinThePosixSwapLeg(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            WindowsShell::setOsFamilyForTesting('Linux');
+        }
     }
 
     private static function deleteTree(string $path): void
@@ -425,6 +440,7 @@ final class SelfUpdateTest extends TestCase
 
     public function testTheHappySwapLeavesTheOldBytesInOneShotReserve(): void
     {
+        self::pinThePosixSwapLeg();
         self::assertNotFalse(\file_put_contents($this->livePharPath(), 'ORIGINAL-PHAR-BYTES'));
         // The empty injected key keeps this test on the swap MECHANICS; the
         // pinned default (no injection) is pinned by
@@ -493,6 +509,10 @@ final class SelfUpdateTest extends TestCase
 
     public function testRollbackRestoresByteIdenticalAndIsConsumedByTheRestore(): void
     {
+        // The synchronous restore is the POSIX leg: on Windows the rollback
+        // stages `<phar>.new` for a detached helper to land after this process
+        // exits, so the live bytes only change later (pinned separately).
+        self::pinThePosixSwapLeg();
         self::assertNotFalse(\file_put_contents($this->livePharPath(), 'ORIGINAL-PHAR-BYTES'));
         // Keyless ('') injection: this test owns the one-shot rollback
         // mechanic, not the signature leg.
@@ -785,6 +805,7 @@ final class SelfUpdateTest extends TestCase
      */
     public function testTheRealResolutionPathOrdersAgainstTheStampedArchive(): void
     {
+        self::pinThePosixSwapLeg();
         $stamped = self::mintStampedPhar('candy-code/v0.1.0');
         Help::pretendHostArchiveForTesting($stamped);
 
@@ -849,6 +870,7 @@ final class SelfUpdateTest extends TestCase
      */
     public function testThePinnedKeyLegStopsWhatItPromisesToStop(): void
     {
+        self::pinThePosixSwapLeg();
         // a. forged-but-structurally-valid signature: loud refusal either way.
         self::assertNotFalse(\file_put_contents($this->livePharPath(), 'ORIGINAL'));
         $forged = SelfUpdate::run(
@@ -1294,6 +1316,7 @@ final class SelfUpdateTest extends TestCase
      */
     public function testTheLatestChannelRollsToANewerCommit(): void
     {
+        self::pinThePosixSwapLeg();
         self::assertNotFalse(\file_put_contents($this->livePharPath(), 'DEV-INSTALLED'));
         $url = $this->releasesUrl([
             $this->stageRelease('candy-code/latest', 'DEVNEW', prerelease: true, commitish: '1a2b3c4def56789012345678901234567890abcd'),

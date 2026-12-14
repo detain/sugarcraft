@@ -106,12 +106,15 @@ final class AtomicFileWriterOrphanSweepTest extends TestCase
 
     public function testGlobMetacharactersInTheTargetNameDoNotWidenTheSweep(): void
     {
-        $target = $this->dir . '/n[1]*.md';
+        // NTFS forbids `*` in a name, so Windows keeps only the `[1]` class,
+        // which its glob() has no backslash escape for.
+        $name = HostProc::windows() ? 'n[1].md' : 'n[1]*.md';
+        $target = $this->dir . '/' . $name;
         file_put_contents($target, 'old');
         $age = AtomicFileWriter::ORPHAN_TEMP_MIN_AGE_SECONDS + 60;
-        $own = $this->plant('.n[1]*.md.tmp.0123456789abcdef', $age);
+        $own = $this->plant('.' . $name . '.tmp.0123456789abcdef', $age);
         // `[1]` as a class would match `n1`, `*` would match anything.
-        $neighbour = $this->plant('.n1zz.md.tmp.0123456789abcdef', $age);
+        $neighbour = $this->plant(HostProc::windows() ? '.n1.md.tmp.0123456789abcdef' : '.n1zz.md.tmp.0123456789abcdef', $age);
 
         AtomicFileWriter::replace($target, 'new');
 

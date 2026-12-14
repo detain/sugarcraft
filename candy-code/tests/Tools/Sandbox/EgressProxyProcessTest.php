@@ -25,6 +25,7 @@ final class EgressProxyProcessTest extends TestCase
 {
     public function testStartServesPolicyRefusalOnAPrivateSocket(): void
     {
+        self::requireUnixSockets();
         $proxy = new EgressProxyProcess(['github.com']);
         $proxy->start();
 
@@ -48,6 +49,7 @@ final class EgressProxyProcessTest extends TestCase
 
     public function testStopKillsTheRecordedGroupAndDiscardsTheScaffold(): void
     {
+        self::requireUnixSockets();
         $proxy = new EgressProxyProcess([]);
         $proxy->start();
         $socket = (string) $proxy->socketPath();
@@ -75,6 +77,7 @@ final class EgressProxyProcessTest extends TestCase
 
     public function testWrapperDeathEndsTheProxyThroughStdinEof(): void
     {
+        self::requireUnixSockets();
         $script = self::writeWrapperScript();
         $process = proc_open(
             [PHP_BINARY, $script],
@@ -303,5 +306,16 @@ final class EgressProxyProcessTest extends TestCase
         }
 
         return (string) @file_get_contents($path);
+    }
+
+    /**
+     * The proxy listens on a unix:// socket for the bubblewrap sandbox, which
+     * is Linux-only; a PHP without that transport (Windows) cannot start it.
+     */
+    private static function requireUnixSockets(): void
+    {
+        if (!\in_array('unix', \stream_get_transports(), true)) {
+            self::markTestSkipped('no unix:// socket transport on this host, so the sandbox egress proxy cannot listen');
+        }
     }
 }

@@ -742,7 +742,7 @@ final class DescriptorInheritanceGuardTest extends TestCase
                 . 'BoundedShutdown::terminateBounded() with the group id recorded while the '
                 . 'child was alive, so TERM reaches the script\'s whole process group before '
                 . 'KILL and proc_close always follows. The pre-spawn refusals (missing chdir, '
-                . 'unresolvable jail binary, staging failure, socketpair failure) hold no '
+                . 'unresolvable jail binary, staging failure, bridge-transport failure) hold no '
                 . 'handle. The short verdict rests on the CLOSING_HELPERS row for that helper; '
                 . 'if it is ever wrong this site is a long-lived exposed spawn and nothing '
                 . 'else in this file would say so.',
@@ -1987,6 +1987,11 @@ final class DescriptorInheritanceGuardTest extends TestCase
      */
     public function testNamingAHighFdDoesNotStopTheInheritance(): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // The probe reads the identity of /dev/null as the fd-3 spec's
+            // target, and a Windows proc_open has no descriptor 3 to name.
+            self::markTestSkipped('the fd-3 identity probe stats /dev/null and Windows proc_open takes no descriptor 3; the POSIX run pins the inheritance control');
+        }
         // Opened FIRST so the marker cannot be the fd the "named" spec below
         // replaces. Without this the whole comparison is luck.
         //

@@ -160,7 +160,7 @@ final class BootstrapProjectTrustGrantTest extends TestCase
         $config = json_decode((string) file_get_contents($this->home . '/.candy-code/config.json'), true);
         self::assertContains(HostFs::slashed($this->root), HostFs::slashed((array) $config['trustedProjectMcp']));
         self::assertNotNull(
-            McpTrustPins::load($this->home . '/.candy-code/' . McpTrustPins::FILENAME)->forRoot($this->root),
+            McpTrustPins::load($this->home . '/.candy-code/' . McpTrustPins::FILENAME)->forRoot((string) realpath($this->root)),
             'the door that grants MCP is the door that records its fingerprints',
         );
     }
@@ -211,6 +211,8 @@ final class BootstrapProjectTrustGrantTest extends TestCase
      */
     public function testAnUnwritableConfigIsReportedThroughTheDoorNotThrownPastIt(): void
     {
+        // A 0555 directory seals nothing where mode bits are synthetic.
+        HostFs::requireModeBits();
         $this->declareEverything();
         chmod($this->home . '/.candy-code', 0o555);
 

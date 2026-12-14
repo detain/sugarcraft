@@ -367,6 +367,7 @@ final class BundleDeclinedSurfacesTest extends TestCase
 
     public function testTrustedBundleHooksWithWorldWritableBytesRefuseThemselves(): void
     {
+        HostFs::requireModeBits();
         $root = $this->tempDir . '/loose-hooks-root';
         mkdir($root, 0777, true);
         $name = 'loose-hooks-' . getmypid();
@@ -426,9 +427,12 @@ final class BundleDeclinedSurfacesTest extends TestCase
         ]));
         chmod($this->configDir . '/config.json', 0o600);
 
+        // The strays sit in the temp dir itself, not under $root: the notice's
+        // head keeps 269 chars, and a deep Windows TMP spells a path long
+        // enough to clip the 'stray-one-' needle when the extra segment rides.
         $strays = [];
         foreach (['one', 'two'] as $slot) {
-            $strays[] = $root . '/stray-' . $slot . '-' . getmypid() . '.json';
+            $strays[] = $this->tempDir . '/stray-' . $slot . '-' . getmypid() . '.json';
         }
         foreach ($strays as $stray) {
             file_put_contents($stray, (string) json_encode([

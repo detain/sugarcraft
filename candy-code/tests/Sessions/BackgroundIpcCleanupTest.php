@@ -344,6 +344,9 @@ final class BackgroundIpcCleanupTest extends TestCase
             file_put_contents($dir . '/' . $entry, 'x');
         }
         if ($withSocket) {
+            if (!\in_array('unix', stream_get_transports(), true)) {
+                $this->markTestSkipped('this PHP has no unix:// transport (Windows), so no socket file can be planted');
+            }
             $server = stream_socket_server('unix://' . $dir . '/sess.sock', $errno, $errstr);
             $this->assertNotFalse($server, $errstr);
             fclose($server);

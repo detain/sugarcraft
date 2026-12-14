@@ -251,7 +251,7 @@ final class InstructionBudgetTest extends TestCase
         $out = $loader->loadForPath(realpath($this->fixture->root()) . '/src/x.php');
 
         self::assertSame(HostFs::slashed(InstructionFileLoader::pointer($nested, (int) filesize($nested))), HostFs::slashed($out));
-        self::assertArrayHasKey($nested, $loader->refusedPaths());
+        self::assertContains(HostFs::slashed($nested), HostFs::slashed(array_keys($loader->refusedPaths())));
     }
 
     public function testAnOversizedEnabledSkillBodyIsDeferredToAPointer(): void

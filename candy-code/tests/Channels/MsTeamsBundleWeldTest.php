@@ -62,6 +62,10 @@ final class MsTeamsBundleWeldTest extends TestCase
     protected function tearDown(): void
     {
         $this->restoreHomeSandbox();
+        // The disposed channel's session store can survive in a reference
+        // cycle with its PDO still open, and Windows refuses to unlink an
+        // open sqlite file (and its -wal/-shm): collect it first.
+        gc_collect_cycles();
         $this->removeDirectory($this->tempDir);
     }
 
@@ -189,7 +193,8 @@ final class MsTeamsBundleWeldTest extends TestCase
                     'enabled' => true,
                     'transport' => [
                         'authBaseUrl' => $serviceUrl,
-                        'jwksUrl' => 'file://' . $keysFile,
+                        // A drive path is not a URL path: Windows spells file:///F:/...
+                        'jwksUrl' => 'file://' . (\DIRECTORY_SEPARATOR === '\\' ? '/' . HostFs::slashed($keysFile) : $keysFile),
                         'insecureLoopbackProxy' => true,
                     ],
                     'access' => ['dmPolicy' => 'pairing'],

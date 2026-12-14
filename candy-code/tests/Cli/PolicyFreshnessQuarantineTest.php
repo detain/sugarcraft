@@ -284,7 +284,7 @@ final class PolicyFreshnessQuarantineTest extends TestCase
         $this->assertArrayHasKey(HostFs::slashed($this->project), HostFs::slashed($record['projectHooks']));
         $this->assertSame(
             ['old-guard|PreToolUse|true'],
-            $record['projectHooks'][$this->project],
+            HostFs::slashed($record['projectHooks'])[HostFs::slashed($this->project)],
             'the identity triple the loader compares is name|event|command'
         );
     }

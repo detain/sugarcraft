@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * D2 (RS-DRIVER b): `--input-format stream-json` turns piped stdin from a
@@ -423,7 +424,7 @@ final class StreamJsonInputTest extends TestCase
             0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
-        ], $pipes, $root, [
+        ], $pipes, $root, HostProc::baseEnv() + [
             'HOME' => $dir . '/home',
             'PATH' => getenv('PATH') ?: '/usr/bin:/bin',
             'CANDY_CODE_PROVIDER' => 'sglang',

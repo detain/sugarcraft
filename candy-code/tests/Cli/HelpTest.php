@@ -181,7 +181,13 @@ final class HelpTest extends TestCase
      * (LegacyEnv in bin/candy-code), so they are inputs, not roster entries —
      * the screen documents the one canonical spelling each variable has.
      */
-    private const UNDOCUMENTED_ON_HELP_SCREEN = [];
+    private const UNDOCUMENTED_ON_HELP_SCREEN = [
+        // Written by one Code Mode run into its own child, on the Windows bridge shape
+        // only, and read by that run's prelude; no person sets it. It is on the
+        // environment page (docs/ENVIRONMENT.md), not the help screen, so the screen
+        // carries no eleven-locale translation of an internal handshake.
+        'CANDY_CODE_SCRIPT_BRIDGE' => 'exported to a script child by the Code Mode runner; never set by a person',
+    ];
 
     /**
      * The live roster as the token scanner resolves it — the same oracle and

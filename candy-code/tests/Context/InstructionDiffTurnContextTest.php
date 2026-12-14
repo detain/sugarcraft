@@ -13,6 +13,7 @@ use SugarCraft\Code\Context\TurnContextBlock;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Runtime;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 
 /**
@@ -222,7 +223,7 @@ final class InstructionDiffTurnContextTest extends TestCase
         file_put_contents($child, "Child convention one\nChild convention two\n");
         $section = $tracker->recheck();
 
-        $this->assertStringContainsString('no diffable frozen baseline. Read ' . $child, $section);
+        $this->assertStringContainsString('no diffable frozen baseline. Read ' . HostFs::slashed($child), HostFs::slashed($section));
         $this->assertStringContainsString('imported.md (', $section, 'the child names itself in its own line label');
         $this->assertStringNotContainsString('@@', $section, 'a child has no content baseline, so it can only ever point');
         $this->assertSame(
@@ -256,8 +257,8 @@ final class InstructionDiffTurnContextTest extends TestCase
         touch($child, time() + 2); // explicit forward mtime: crossing the second is not the fixture's bet to make
         clearstatcache();
         $this->assertStringContainsString(
-            'no diffable frozen baseline. Read ' . $child,
-            $tracker->recheck(),
+            'no diffable frozen baseline. Read ' . HostFs::slashed($child),
+            HostFs::slashed($tracker->recheck()),
             'once the stat does move the child tells, even though its bytes never changed shape',
         );
     }

@@ -26,6 +26,7 @@ use SugarCraft\Code\Server\Http\StaticFiles;
 use SugarCraft\Code\Server\Server;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * ISS-114: an attachment that loses its socket used to fail the running turn
@@ -296,9 +297,12 @@ final class AttachResumeTest extends TestCase
         });
 
         $server->stop();
+        // Windows answers a connect to a closed loopback port only after it has
+        // retried the SYN (about 2 s), so the twelve refused redials outlast the
+        // usual bound there.
         self::assertTrue($this->pumpUntil(function () use (&$closes): bool {
             return $closes !== [];
-        }), 'after the bound of refused redials the loss is final');
+        }, HostProc::windows() ? 60.0 : 10.0), 'after the bound of refused redials the loss is final');
 
         self::assertFalse($host->isOpen());
         self::assertStringContainsString('gave up', $closes[0]);

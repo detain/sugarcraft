@@ -75,7 +75,7 @@ final class ToolIpcFilesTest extends TestCase
         }
 
         self::assertSame('secret', file_get_contents($file));
-        self::assertSame('0600', $this->mode($file));
+        HostFs::assertModeBits(0o600, $file);
     }
 
     /**
@@ -100,7 +100,7 @@ final class ToolIpcFilesTest extends TestCase
             umask($previous);
         }
 
-        self::assertSame('0600', $this->mode($partial));
+        HostFs::assertModeBits(0o600, $partial);
     }
 
     public function testWriteLeavesTheProcessUmaskAsItFoundIt(): void
@@ -520,13 +520,6 @@ final class ToolIpcFilesTest extends TestCase
         touch($path, time() - 86_400);
 
         return $path;
-    }
-
-    private function mode(string $path): string
-    {
-        clearstatcache(true, $path);
-
-        return substr(sprintf('%o', fileperms($path)), -4);
     }
 
     private function removeTree(string $dir): void

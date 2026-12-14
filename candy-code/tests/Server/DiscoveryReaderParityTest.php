@@ -166,6 +166,7 @@ final class DiscoveryReaderParityTest extends TestCase
         if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
             self::markTestSkipped('root reads an unreadable file, so the refusal cannot be provoked');
         }
+        HostFs::requireModeBits();
         $dir = $this->dir('token-unreadable', 0o700);
         \file_put_contents($dir . '/token', \str_repeat('ef', 32) . "\n");
         \chmod($dir . '/token', 0o000);

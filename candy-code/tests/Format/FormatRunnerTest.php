@@ -439,6 +439,11 @@ final class FormatRunnerTest extends TestCase
         $this->put('src/a.js', "one\n");
         $this->put('node_modules/.bin/prettier', "#!/bin/sh\nprintf 'two\\n' >> \"\$2\"\n");
         chmod($this->root . '/node_modules/.bin/prettier', 0o755);
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // npm's Windows install mark beside the sh script, which is what
+            // FormatAutoTable::isPresent() answers there.
+            $this->put('node_modules/.bin/prettier.cmd', "@ECHO off\r\n");
+        }
 
         try {
             $report = FormatRunner::new()->withAuto(true, true)->format('src/a.js', $this->root);
@@ -455,6 +460,7 @@ final class FormatRunnerTest extends TestCase
             $this->assertSame("one\ntwo\n", file_get_contents($this->root . '/src/a.js'));
         } finally {
             @unlink($this->root . '/node_modules/.bin/prettier');
+            @unlink($this->root . '/node_modules/.bin/prettier.cmd');
             @rmdir($this->root . '/node_modules/.bin');
             @rmdir($this->root . '/node_modules');
         }

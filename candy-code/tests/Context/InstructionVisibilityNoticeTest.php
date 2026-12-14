@@ -419,6 +419,9 @@ final class InstructionVisibilityNoticeTest extends TestCase
      */
     public function testTwoFreshDetectionsOfOneFingerprintSayTheRowOnce(): void
     {
+        // chmod 0 is the unreadable driver; with synthetic mode bits it only
+        // sets the read-only attribute and the file stays readable.
+        HostFs::requireModeBits();
         $tracker = InstructionDiffTracker::capture($this->trackerFixture());
 
         chmod($this->claude, 0o644);

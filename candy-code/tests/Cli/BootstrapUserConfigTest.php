@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Support\BackendSelectionEnvSandboxTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Isolates ~/.candy-code/config.json under a temp HOME, same convention as
@@ -103,6 +104,8 @@ final class BootstrapUserConfigTest extends TestCase
 
     public function testReadUserConfigToleratesAFileItCannotRead(): void
     {
+        // chmod 0000 leaves a file readable where mode bits are synthetic.
+        HostFs::requireModeBits();
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root reads a 0000 file regardless of its mode.');
         }
