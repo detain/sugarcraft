@@ -117,7 +117,7 @@ final class MemoryExportCommandTest extends TestCase
 
         $files = $this->shelfFiles();
         $this->assertCount(1, $files, 'the default export writes exactly one shelf file');
-        $this->assertStringContainsString(rtrim($this->home, '/') . '/.candy-code/exports/' . $files[0], $reply);
+        $this->assertStringContainsString(self::slashed(rtrim($this->home, '/') . '/.candy-code/exports/' . $files[0]), self::slashed($reply));
 
         // The name grammar: memory-<session>-<UTC stamp>.md, session id kept
         // filesystem-safe. Derive from scandir above, never a wildcard.
@@ -156,7 +156,7 @@ final class MemoryExportCommandTest extends TestCase
 
         $reply = $this->memory('export notes.md');
 
-        $this->assertStringContainsString($this->project . '/notes.md', $reply);
+        $this->assertStringContainsString(self::slashed($this->project . '/notes.md'), self::slashed($reply));
         $this->assertFileExists($this->project . '/notes.md');
         HostFs::assertModeBits(0600, $this->project . '/notes.md');
         $this->assertStringContainsString('id: ', (string) file_get_contents($this->project . '/notes.md'));
@@ -180,7 +180,7 @@ final class MemoryExportCommandTest extends TestCase
 
         $reply = $this->memory('export ~/.candy-code/exports/keep.md');
 
-        $this->assertStringContainsString($this->home . '/.candy-code/exports/keep.md', $reply);
+        $this->assertStringContainsString(self::slashed($this->home . '/.candy-code/exports/keep.md'), self::slashed($reply));
         $this->assertFileExists($this->home . '/.candy-code/exports/keep.md');
         HostFs::assertModeBits(0600, $this->home . '/.candy-code/exports/keep.md');
     }
@@ -193,11 +193,11 @@ final class MemoryExportCommandTest extends TestCase
         mkdir($this->project . '/bundle', 0700, true);
 
         $dirReply = $this->memory('export bundle');
-        $this->assertStringContainsString($this->project . '/bundle/memory-export-test-', $dirReply);
+        $this->assertStringContainsString(self::slashed($this->project . '/bundle/memory-export-test-'), self::slashed($dirReply));
         $this->assertCount(1, array_filter(scandir($this->project . '/bundle') ?: [], static fn (string $n): bool => str_starts_with($n, 'memory-')));
 
         $bareReply = $this->memory('export memoir');
-        $this->assertStringContainsString($this->project . '/memoir.md', $bareReply);
+        $this->assertStringContainsString(self::slashed($this->project . '/memoir.md'), self::slashed($bareReply));
         $this->assertFileExists($this->project . '/memoir.md');
     }
 
@@ -217,7 +217,7 @@ final class MemoryExportCommandTest extends TestCase
             // A project path still works without a home — only the default
             // location depends on one.
             $ok = $this->memory('export here.md');
-            $this->assertStringContainsString($this->project . '/here.md', $ok);
+            $this->assertStringContainsString(self::slashed($this->project . '/here.md'), self::slashed($ok));
         } finally {
             putenv('HOME=' . $this->home);
         }
@@ -233,5 +233,11 @@ final class MemoryExportCommandTest extends TestCase
         // With no notes at all the export arm answers the empty-store line,
         // never a usage line — `export` alone is a valid command.
         $this->assertStringContainsString('There are no memory notes to export.', $this->memory('export'));
+    }
+
+    /** $path with `\` spelled `/`: these checks name a file, not how the host spells it. */
+    private static function slashed(string $path): string
+    {
+        return \strtr($path, '\\', '/');
     }
 }

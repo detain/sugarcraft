@@ -178,6 +178,38 @@ final class HostProc
     }
 
     /**
+     * The path to spawn for the `#!/bin/sh` fixture at $script, as a program
+     * name handed to proc_open's argv form.
+     *
+     * POSIX: $script itself; the kernel honors the shebang. Windows:
+     * CreateProcess cannot start an extensionless script, so a `.bat` shim
+     * beside it runs it under Git for Windows' bash.exe, with `/usr/bin` put
+     * first on its PATH so the coreutils the fixture names resolve. Skips
+     * where no bash.exe exists.
+     */
+    public static function spawnableSh(string $script): string
+    {
+        if (!self::windows()) {
+            return $script;
+        }
+
+        $bash = WindowsShell::bash();
+        if ($bash === '') {
+            Assert::markTestSkipped('running a #!/bin/sh fixture on Windows needs Git for Windows\' bash.exe');
+        }
+
+        $body = (string) \file_get_contents($script);
+        if (\str_starts_with($body, '#!')) {
+            $body = (string) \substr($body, (int) \strpos($body . "\n", "\n") + 1);
+        }
+        \file_put_contents($script, "#!/bin/sh\nexport PATH=\"/usr/bin:\$PATH\"\n" . $body);
+        $shim = $script . '.bat';
+        \file_put_contents($shim, '@"' . $bash . '" "' . \strtr($script, '\\', '/') . "\" %*\r\n");
+
+        return $shim;
+    }
+
+    /**
      * $directory prepended to the PATH value $path, with this host's list
      * separator (`:` on POSIX, `;` on Windows).
      */

@@ -40,6 +40,13 @@ final class ClaudeCodeStreamJsonTest extends TestCase
 
     private string|false $savedPath = false;
 
+    /**
+     * The program name the provider spawns: the bare default, found on PATH. On
+     * Windows a bare name resolves only to an .exe or an npm node shim, and this
+     * PHP fake is neither, so there it is named by its .bat shim's full path.
+     */
+    private string $fakeBin = 'claude';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -55,7 +62,7 @@ final class ClaudeCodeStreamJsonTest extends TestCase
         $script = $this->dir . '/claude';
         file_put_contents($script, '#!' . PHP_BINARY . "\n" . self::FAKE_CLAUDE);
         chmod($script, 0o755);
-        HostProc::spawnable($script);
+        $this->fakeBin = HostProc::windows() ? HostProc::spawnable($script) : 'claude';
     }
 
     protected function tearDown(): void
@@ -298,9 +305,10 @@ final class ClaudeCodeStreamJsonTest extends TestCase
 
     private function provider(): ClaudeCodeProvider
     {
-        // A BARE name, resolved through PATH exactly as the default
+        // A BARE name on POSIX, resolved through PATH exactly as the default
         // `claude` is — the fake shadows any real CLI for this test only.
-        return new ClaudeCodeProvider(new ClaudeCodeInvocation(claudePath: 'claude', configDir: $this->dir));
+        // (Windows names the fake's shim; see $fakeBin.)
+        return new ClaudeCodeProvider(new ClaudeCodeInvocation(claudePath: $this->fakeBin, configDir: $this->dir));
     }
 
     private function request(string $prompt, ?string $systemPrompt = 'system'): CompleteRequest

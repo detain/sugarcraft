@@ -85,11 +85,11 @@ final class ExportCommandTest extends TestCase
     public function testTheRawFileKeepsWhatShareRedactsBesideIt(): void
     {
         $secret = $this->slashExport('/export out/secret-export.md');
-        $this->assertStringContainsString("to `{$this->root}/out/secret-export.md`", $secret->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/secret-export.md") . '`', $secret->content);
         $exported = (string) file_get_contents($this->root . '/out/secret-export.md');
 
         $share = $this->slashExport('/share md out/secret-share.md');
-        $this->assertStringContainsString("to `{$this->root}/out/secret-share.md`", $share->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/secret-share.md") . '`', $share->content);
         $shared = (string) file_get_contents($this->root . '/out/secret-share.md');
 
         $this->assertStringContainsString(self::SECRET, $exported, 'the ruling: local export keeps raw bytes');
@@ -124,7 +124,7 @@ final class ExportCommandTest extends TestCase
         $this->assertSame(['system', 'user', 'assistant'], $roles);
 
         $named = $this->slashExport('/export jsonl out/named');
-        $this->assertStringContainsString("to `{$this->root}/out/named.jsonl`", $named->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/named.jsonl") . '`', $named->content);
 
         $refused = $this->dispatch('/share jsonl out/should-not-exist.jsonl');
         $shareReply = $refused->history[\count($refused->history) - 1];
@@ -174,7 +174,7 @@ final class ExportCommandTest extends TestCase
         $reply = $this->slashExport('/export notes.html');
 
         $expected = realpath($this->root) . '/notes.html';
-        $this->assertStringContainsString("to `{$expected}`", $reply->content);
+        $this->assertStringContainsString('to `' . HostFs::native($expected) . '`', $reply->content);
         $this->assertStringContainsString('as html', $reply->content);
         $this->assertFileExists($expected);
         $this->assertStringStartsWith('<!DOCTYPE html>', (string) file_get_contents($expected));
@@ -184,7 +184,7 @@ final class ExportCommandTest extends TestCase
     {
         $reply = $this->slashExport('/export text out/plain');
 
-        $this->assertStringContainsString("to `{$this->root}/out/plain.txt`", $reply->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/plain.txt") . '`', $reply->content);
         $this->assertFileExists($this->root . '/out/plain.txt');
     }
 
@@ -209,7 +209,7 @@ final class ExportCommandTest extends TestCase
         $reply = $this->slashExport('/export out/two.md');
 
         $path = $this->root . '/out/two.md';
-        $this->assertStringContainsString("to `{$path}`", $reply->content);
+        $this->assertStringContainsString('to `' . HostFs::native($path) . '`', $reply->content);
         $this->assertSame([$path], glob($this->root . '/out/' . chr(42)), 'exactly one file: the second export replaced the first');
     }
 
@@ -348,7 +348,7 @@ final class ExportCommandTest extends TestCase
         $reply = $this->slashExport('/export out/notes-[seed]-[date].md');
 
         $date = date('Y-m-d');
-        $this->assertStringContainsString("to `{$this->root}/out/notes-[seed]-{$date}.md`", $reply->content, 'date fills in MediaStore format, [seed] has no export value and stays literal');
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/notes-[seed]-{$date}.md") . '`', $reply->content, 'date fills in MediaStore format, [seed] has no export value and stays literal');
         $this->assertFileExists($this->root . '/out/notes-[seed]-' . $date . '.md');
         $this->assertStringContainsString('Left in the name as typed: [seed]', $reply->content, 'and the reply says so');
     }
@@ -402,7 +402,7 @@ final class ExportCommandTest extends TestCase
 
         $rows = $host->history();
         $last = $rows[\count($rows) - 1];
-        $this->assertStringContainsString("to `{$written}`", $last->content);
+        $this->assertStringContainsString('to `' . HostFs::native($written) . '`', $last->content);
 
         $host->release();
     }

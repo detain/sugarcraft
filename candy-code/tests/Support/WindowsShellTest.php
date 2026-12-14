@@ -269,6 +269,42 @@ final class WindowsShellTest extends TestCase
         return $path;
     }
 
+    /**
+     * An npm cmd-shim names the node script it runs, so a spawn can run that
+     * script under node and never hand its arguments to cmd.exe.
+     */
+    public function testAnNpmShimResolvesToTheNodeBesideItAndTheScriptItNames(): void
+    {
+        $this->makeFile($this->fixtureRoot, 'node_modules/@acme/tool/bin/tool.js');
+        $this->makeFile($this->fixtureRoot, 'node.exe');
+        $shim = $this->makeFile($this->fixtureRoot, 'tool.cmd');
+        file_put_contents($shim, "@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\n"
+            . "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@acme\\tool\\bin\\tool.js\" %*\r\n");
+
+        self::assertSame(
+            [
+                $this->fixtureRoot . \DIRECTORY_SEPARATOR . 'node.exe',
+                $this->fixtureRoot . \DIRECTORY_SEPARATOR . implode(\DIRECTORY_SEPARATOR, ['node_modules', '@acme', 'tool', 'bin', 'tool.js']),
+            ],
+            WindowsShell::npmShimTarget($shim),
+        );
+    }
+
+    /**
+     * Any other batch file stays unresolved: spawning it would put its
+     * arguments through cmd.exe's parser.
+     */
+    public function testABatchFileThatIsNotAnNpmShimResolvesToNothing(): void
+    {
+        $this->makeFile($this->fixtureRoot, 'x.php');
+        $this->makeFile($this->fixtureRoot, 'node.exe');
+        $shim = $this->makeFile($this->fixtureRoot, 'tool.bat');
+        file_put_contents($shim, "@echo off\r\nphp \"%~dp0x.php\" %*\r\n");
+
+        self::assertNull(WindowsShell::npmShimTarget($shim));
+        self::assertNull(WindowsShell::npmShimTarget($this->fixtureRoot . '/missing.cmd'));
+    }
+
     private function makeFile(string $dir, string $relative): string
     {
         $path = $dir . '/' . $relative;

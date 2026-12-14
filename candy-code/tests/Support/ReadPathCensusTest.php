@@ -1487,6 +1487,12 @@ final class ReadPathCensusTest extends TestCase
                 . 'regular-file mtimes and unlink targets; nothing is read '
                 . 'through this listing',
         ],
+        'Support/WindowsShell.php|file_get_contents' => [
+            'PROCESS_DERIVED — npmShimTarget(): an 8 KiB head of the installed npm cmd-shim that '
+                . 'locateRunnable() found on PATH for a bare program name the caller spawns (Windows '
+                . 'only); the bytes are only matched against npm\'s fixed shim line to name the script '
+                . 'node runs, never executed or written back, and a shim that does not match is not run',
+        ],
         'Tools/BuiltIn/ApplyPatch.php|file_get_contents' => [
             'PATH_JAIL — every Update/Delete path is resolved through PathJail (or the worktree jail) before the read',
             'PATH_JAIL — the bounded pre-application read (ISS-017): cap+1 bytes of the same already-jailed path, '

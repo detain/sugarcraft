@@ -31,6 +31,13 @@ final class CodexProviderTest extends TestCase
     private string|false $savedPath = false;
 
     /**
+     * The program name the provider spawns: the bare default, found on PATH. On
+     * Windows a bare name resolves only to an .exe or an npm node shim, and this
+     * PHP fake is neither, so there it is named by its .bat shim's full path.
+     */
+    private string $fakeBin = 'codex';
+
+    /**
      * The fake: logs argv and stdin, then prints the fixture for its mode.
      * `pcntl_alarm` bounds it so a parent-side pipe deadlock fails the test
      * instead of hanging the suite.
@@ -89,7 +96,7 @@ final class CodexProviderTest extends TestCase
         $script = $this->dir . '/codex';
         file_put_contents($script, str_replace('#!PHP_BIN', '#!' . PHP_BINARY, self::FAKE_CODEX));
         chmod($script, 0o755);
-        HostProc::spawnable($script);
+        $this->fakeBin = HostProc::windows() ? HostProc::spawnable($script) : 'codex';
 
         $this->savedPath = getenv('PATH');
         putenv('PATH=' . HostProc::prependPath($this->dir, $this->savedPath));
@@ -113,7 +120,8 @@ final class CodexProviderTest extends TestCase
 
     private function codexProvider(string $model = CodexProvider::DEFAULT_MODEL, ?string $sandbox = null): CodexProvider
     {
-        return new CodexProvider(new CodexInvocation(), $model, $sandbox);
+        // A bare `codex` on POSIX; see $fakeBin for Windows.
+        return new CodexProvider(HostProc::windows() ? new CodexInvocation(codexPath: $this->fakeBin) : new CodexInvocation(), $model, $sandbox);
     }
 
     /**

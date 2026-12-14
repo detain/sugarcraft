@@ -174,7 +174,7 @@ final class AuditHookTest extends TestCase
      */
     public function testTheHomeArmRefusesAndTheTempFallbackAnswersWhenTheHomeCannotBeVouchedFor(): void
     {
-        $fallback = sys_get_temp_dir() . '/candy-code-audit-' . posix_geteuid() . '/audit.log';
+        $fallback = sys_get_temp_dir() . '/candy-code-audit-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/audit.log';
         $expected = static fn (string $why): string => $fallback;
 
         // Arm one: HOME names a directory that is not there.
@@ -185,7 +185,11 @@ final class AuditHookTest extends TestCase
             });
         });
 
-        // Arm two: HOME exists but anybody can write it.
+        // Arm two: HOME exists but anybody can write it. Only a host that
+        // enforces mode bits can make one; Windows chmod cannot.
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            return;
+        }
         $wide = $this->homeSandbox() .'/home-wide';
         mkdir($wide, 0o700);
         chmod($wide, 0o777);
@@ -219,7 +223,7 @@ final class AuditHookTest extends TestCase
         $inFallback = $this->withHome($this->homeSandbox() .'/home-missing2', fn (): string => $this->withNoDirectoryPin(static fn (): string => AuditHook::defaultLogFile()));
 
         self::assertNotSame(sys_get_temp_dir() . '/candy-code-audit.log', $inFallback);
-        self::assertStringContainsString('/candy-code-audit-' . posix_geteuid() . '/', $inFallback);
+        self::assertStringContainsString('/candy-code-audit-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/', $inFallback);
     }
 
     /**
@@ -650,6 +654,7 @@ final class AuditHookTest extends TestCase
         int $mode,
         bool $accepted,
     ): void {
+        HostFs::requireModeBits();
         $directory = $this->scratchPath('mode');
         self::assertTrue(mkdir($directory, 0o700));
         // chmod, not mkdir's argument: mkdir's mode is masked by the ambient
@@ -827,6 +832,7 @@ final class AuditHookTest extends TestCase
      */
     public function testTheGateItselfDecidesAndNotThePath(): void
     {
+        HostFs::requireModeBits();
         $directory = $this->scratchPath('gate');
         self::assertTrue(mkdir($directory, 0o700));
         self::assertTrue(chmod($directory, 0o755));
