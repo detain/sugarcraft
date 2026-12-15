@@ -215,21 +215,25 @@ final class VsCodeThemeLoader
 
             if ($foreground !== null && is_string($foreground)) {
                 $hex = self::normalizeHex($foreground);
-                if (!self::isValidHexColor($hex)) {
-                    continue;
-                }
-                foreach ($scopes as $s) {
-                    if (!is_string($s)) {
-                        // cs-11: a scalar inside a scope array (e.g. scope:[42]).
-                        continue;
+                if (self::isValidHexColor($hex)) {
+                    foreach ($scopes as $s) {
+                        if (!is_string($s)) {
+                            // A scalar inside a scope array (e.g. scope:[42]) carries no name.
+                            continue;
+                        }
+                        $root = self::scopeRoot($s);
+                        if (isset(self::SCOPE_MAP[$root])) {
+                            $map[self::SCOPE_MAP[$root]] = $hex;
+                        }
+                        // Note: we intentionally do NOT fall through to set 'foreground'
+                        // from tokenColors — editor.foreground is the base text color.
                     }
-                    $root = self::scopeRoot($s);
-                    if (isset(self::SCOPE_MAP[$root])) {
-                        $map[self::SCOPE_MAP[$root]] = $hex;
-                    }
-                    // Note: we intentionally do NOT fall through to set 'foreground'
-                    // from tokenColors — editor.foreground is the base text color.
                 }
+                // An unparseable foreground discards THAT key only. The old
+                // code `continue`d out of the whole entry, skipping the
+                // fontFamily arm below — one bad color silently evicted an
+                // unrelated property riding the same settings block. Each
+                // key is now judged on its own merit.
             }
 
             // Only a real string survives: (string)-casting an array or

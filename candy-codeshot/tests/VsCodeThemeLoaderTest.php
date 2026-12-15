@@ -380,4 +380,39 @@ final class VsCodeThemeLoaderTest extends TestCase
             unlink($fifo);
         }
     }
+
+    public function testAnInvalidForegroundEvictsThatKeyOnlyNotTheEntryFontFamily(): void
+    {
+        // One settings block carries two independent properties. The old
+        // buildPropertyMap `continue`d past an unparseable foreground, which
+        // also skipped the fontFamily arm later in the SAME iteration — a
+        // single bad color silently took an unrelated family with it.
+        $theme = VsCodeThemeLoader::fromArray([
+            'tokenColors' => [
+                [
+                    'scope'    => 'keyword',
+                    'settings' => ['foreground' => 'not-a-color', 'fontFamily' => 'Fira Code'],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('Fira Code', $theme->fontFamily);
+    }
+
+    public function testAValidForegroundStillPaintsItsScopesBesideTheFamily(): void
+    {
+        // Positive polarity of the same door: nesting the scope walk inside
+        // the validity branch must not neuter it.
+        $theme = VsCodeThemeLoader::fromArray([
+            'tokenColors' => [
+                [
+                    'scope'    => 'keyword',
+                    'settings' => ['foreground' => '#ff00ff', 'fontFamily' => 'Fira Code'],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('Fira Code', $theme->fontFamily);
+        $this->assertSame('#ff00ff', $theme->keyword);
+    }
 }
