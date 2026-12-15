@@ -384,6 +384,7 @@ foreach ($geometry-&gt;dividerColumns() as $divider) {
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public int $x, public int $y, public int $width, public int $height)</code></td><td></td></tr>
+<tr><td><code>static new(int $x, int $y, int $width, int $height): self</code></td><td>Positional factory mirroring the constructor, per the house <code>::new()</code> convention — a pure passthrough: the same four components, the same boundary guard, a fresh immutable box.</td></tr>
 <tr><td><code>static fromSize(int $width, int $height): self</code></td><td>Create a 0,0-origin region of the given dimensions.</td></tr>
 <tr><td><code>withOrigin(int $x, int $y): self</code></td><td>Translate without resizing — replaces the 4-arg constructor re-spell (sugar-style Solver.php:37 precedent) for callers that only ever move a box. A negative destination is refused loudly by the same boundary guard the constructor carries.</td></tr>
 </tbody>

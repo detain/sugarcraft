@@ -31,6 +31,16 @@ final readonly class Region
     }
 
     /**
+     * Positional factory mirroring the constructor, per the house
+     * `::new()` convention — a pure passthrough: the same four components,
+     * the same boundary guard, a fresh immutable box.
+     */
+    public static function new(int $x, int $y, int $width, int $height): self
+    {
+        return new self($x, $y, $width, $height);
+    }
+
+    /**
      * Create a 0,0-origin region of the given dimensions.
      */
     public static function fromSize(int $width, int $height): self
