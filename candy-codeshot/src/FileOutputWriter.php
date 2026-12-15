@@ -10,17 +10,23 @@ namespace SugarCraft\CodeShot;
  * never write through this class themselves.
  *
  * Honesty about durability: constructing this writer
- * opens the target with mode 'w', which TRUNCATES an existing file
- * immediately — before a single {@see write()} call happens. A failure in
- * the middle of streaming therefore leaves a partial file on disk where the
- * old content used to be; nothing is restored. There is deliberately no
+ * opens the target with mode 'c' (write, create, NOT truncate-at-open),
+ * verifies the handle against the caller's gate identity snapshot when one
+ * is supplied, and only THEN truncates — so a refusal destroys nothing.
+ * Truncation still lands at construction, before a single {@see write()}
+ * call, for every accepted open: a failure in the middle of streaming
+ * therefore still leaves a partial file on disk where the old content used
+ * to be; nothing is restored. There is deliberately no
  * temp-file-plus-rename machinery here: the CLI's single write pass either
  * completes or reports a short-write RuntimeException, and callers that
  * need atomic replacement must provide it themselves. The refusal pre-checks
  * in {@see refuseUnopenablePath()} name common open failures before fopen()
  * emits its E_WARNING; they are diagnostics, not a confinement capability —
  * path confinement lives in the CLI jail (see the --unsafe-paths docs), and
- * this class cannot see over the caller's shoulder.
+ * this class cannot see over the caller's shoulder. What the caller CAN
+ * hand over is the gate's lstat dev:ino snapshot: with it, a symlink or a
+ * swapped file planted between the caller's gate and this open is refused
+ * before the truncate; without it the writer behaves as it always has.
  */
 final class FileOutputWriter implements OutputWriter
 {
@@ -29,7 +35,16 @@ final class FileOutputWriter implements OutputWriter
     /** @var resource|null */
     private $fp;
 
-    public function __construct(string $path)
+    /**
+     * @param string $path output target
+     * @param int|null $expectedDev dev from the caller's gate lstat snapshot
+     * @param int|null $expectedIno ino from the caller's gate lstat snapshot
+     *
+     * @throws \RuntimeException when the path cannot be opened, when a
+     *         supplied identity snapshot no longer matches the handle
+     *         (refused BEFORE truncation), or the truncate itself fails
+     */
+    public function __construct(string $path, ?int $expectedDev = null, ?int $expectedIno = null)
     {
         $this->path = $path;
         // fopen() reports an unopenable path with an E_WARNING *before* it returns
@@ -42,10 +57,39 @@ final class FileOutputWriter implements OutputWriter
         // symlink racing out from under dirname()); a warning there is a real surprise.
         $this->refuseUnopenablePath($path);
 
-        $handle = fopen($path, 'w');
+        // Mode 'c' instead of the plain 'w' the early drafts used: 'w'
+        // truncates whatever it lands on AT OPEN, so the identity refusal
+        // below would already have destroyed the very bytes it exists to
+        // protect. 'c' opens for writing without truncating; verification
+        // runs first and only a passed check reaches ftruncate().
+        $handle = fopen($path, 'c');
         if ($handle === false) {
             throw new \RuntimeException("Failed to open file for writing: {$path}");
         }
+
+        if ($expectedDev !== null && $expectedIno !== null) {
+            // fstat reads the REAL file behind the handle — the dev:ino the
+            // caller's gate lstat-snapshotted must still agree, or something
+            // was swapped (or linked) into the path inside the gate→open
+            // window. Disclose: microseconds remain between the pre-checks
+            // above and this open; the snapshot narrows the race to that
+            // window, it does not abolish it — closing it fully needs an
+            // open-time O_NOFOLLOW the portable stream API does not expose.
+            $stat = fstat($handle);
+            if ($stat === false
+                || $stat['dev'] !== $expectedDev
+                || $stat['ino'] !== $expectedIno
+            ) {
+                fclose($handle);
+                throw new \RuntimeException("Failed to open file for writing: {$path} (identity changed since the caller's gate)");
+            }
+        }
+
+        if (!ftruncate($handle, 0)) {
+            fclose($handle);
+            throw new \RuntimeException("Failed to open file for writing: {$path} (truncate failed)");
+        }
+        rewind($handle);
 
         $this->fp = $handle;
     }
@@ -57,7 +101,7 @@ final class FileOutputWriter implements OutputWriter
     {
         $directory = dirname($path);
 
-        // fopen('w') follows symlinks, and every check
+        // fopen('c') follows symlinks just as 'w' did, and every check
         // below follows the link too — a path that IS a symlink would pass
         // all of them while truncating whatever it points at, anywhere the
         // process can write. The output directory being writable is no

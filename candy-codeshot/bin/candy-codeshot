@@ -132,12 +132,23 @@ function displayVersion(): string
  *  - the existing-ancestor part is realpath()-resolved, so symlink hops out
  *    of the CWD are refused;
  *  - the final component is never a symlink (lstat catches the dangling
- *    links realpath() cannot see).
+ *    links realpath() cannot see);
+ *  - the final component's dev:ino identity is snapshotted at gate time, so
+ *    every consumer open can verify BEFORE any byte flows that it landed on
+ *    the very file the gate checked — a swap race between gate and open is
+ *    refused, not followed (the font lane's doctrine, generalized).
+ *
+ * @return array{path: string, dev: int|null, ino: int|null}|null  dev/ino are
+ *    null when there was nothing to pin (the --unsafe-paths opt-out, or a
+ *    path with no existing final component yet — the open-time symlink door
+ *    stays the net there).
  */
-function candy_codeshot_confine_path(string $path, bool $unsafe): ?string
+function candy_codeshot_confine_path(string $path, bool $unsafe): ?array
 {
     if ($unsafe) {
-        return $path;
+        // Opt-out skips confinement AND identity pinning — same posture as
+        // before: the raw path, verified by nothing.
+        return ['path' => $path, 'dev' => null, 'ino' => null];
     }
     $cwd = realpath(getcwd() ?: '.');
     if ($cwd === false) {
@@ -226,7 +237,59 @@ function candy_codeshot_confine_path(string $path, bool $unsafe): ?string
         return null;
     }
 
-    return $resolved;
+    // Snapshot the final component's identity (lstat, not stat: the door
+    // above just proved it is not a link, so both agree today — lstat keeps
+    // the snapshot honest even for a not-yet-created file, answering false,
+    // which pins nothing rather than pinning a stale ancestor inode).
+    $stat = lstat($resolved);
+    return [
+        'path' => $resolved,
+        'dev' => $stat === false ? null : $stat['dev'],
+        'ino' => $stat === false ? null : $stat['ino'],
+    ];
+}
+
+/**
+ * Read a confined path WITH identity verification: the open is checked
+ * against the gate's lstat snapshot via fstat BEFORE any byte flows, so a
+ * swap in the gate→read window — the file replaced, or turned into a symlink
+ * hopping out of the jail — is refused rather than silently read. This is
+ * the font lane's "swap race refused, not silently embedded" doctrine made
+ * the house read posture.
+ *
+ * A null dev in the snapshot (opt-out, or nothing to pin yet) skips the
+ * compare — the same trust the gate already granted, never widened.
+ *
+ * @param array{path: string, dev: int|null, ino: int|null} $confined
+ * @param int $limit maximum bytes to read, mirroring the old file_get_contents
+ *                   maxlen legs (oversized blobs keep failing their guards
+ *                   loudly; a truncated theme never half-loads)
+ * @param resource|null $context optional stream context (the theme leg keeps
+ *                               its documented 10 s timeout)
+ */
+function candy_codeshot_read_confined(array $confined, int $limit, $context = null): string|false
+{
+    // @-fronted like the legs it replaces: the enumerated doors (is_file,
+    // is_readable) run first; the @ catches the un-enumerable surprise and
+    // the false return maps it to the caller's named refusal. fopen emits no
+    // warning on success, so the failOnWarning gate stays clean.
+    $handle = @fopen($confined['path'], 'rb', false, $context);
+    if ($handle === false) {
+        return false;
+    }
+    if ($confined['dev'] !== null) {
+        $stat = fstat($handle);
+        if ($stat === false
+            || $stat['dev'] !== $confined['dev']
+            || $stat['ino'] !== $confined['ino']
+        ) {
+            fclose($handle);
+            return false;
+        }
+    }
+    $bytes = stream_get_contents($handle, $limit);
+    fclose($handle);
+    return $bytes === false ? false : $bytes;
 }
 
 /**
@@ -298,17 +361,18 @@ function candy_codeshot_theme_from_file(string $path, bool $unsafe): Theme
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $path]) . "\n");
         exit(2);
     }
-    if (!is_file($confined) || !is_readable($confined)) {
+    if (!is_file($confined['path']) || !is_readable($confined['path'])) {
         fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
         exit(2);
     }
 
-    $json = file_get_contents(
+    // Identity-verified read: the gate's dev:ino snapshot must match the
+    // handle fstat reports before a byte of theme JSON flows. An identity
+    // mismatch maps to the same named refusal as any unreadable file.
+    $json = candy_codeshot_read_confined(
         $confined,
-        false,
-        stream_context_create(['options' => ['timeout' => 10]]),
-        0,
         1_000_000,
+        stream_context_create(['options' => ['timeout' => 10]]),
     );
 
     try {
@@ -517,37 +581,47 @@ if ($theme === null) {
 // '..' squashing defeats traversal (including missing-component shapes),
 // the realpath ancestor walk defeats absolute escapes and symlink hops, and
 // the final-component lstat refuses dangling links realpath() cannot see —
-// unless the operator explicitly opts out with --unsafe-paths.
+// unless the operator explicitly opts out with --unsafe-paths. Each gate
+// ALSO snapshots the final component's dev:ino identity; every later open
+// (reads below, the writer at the output leg) verifies against it before
+// bytes flow, so a swap in the gate→open window is refused, not followed.
+$inputConfine = null;
 if ($inputPath !== null) {
     $confined = candy_codeshot_confine_path($inputPath, $unsafePaths);
     if ($confined === null) {
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $inputPath]) . "\n");
         exit(2);
     }
-    $inputPath = $confined;
+    $inputConfine = $confined;
+    $inputPath = $confined['path'];
 }
+$outputConfine = null;
 if ($output !== null) {
     $confined = candy_codeshot_confine_path($output, $unsafePaths);
     if ($confined === null) {
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $output]) . "\n");
         exit(2);
     }
-    $output = $confined;
+    $outputConfine = $confined;
+    $output = $confined['path'];
 }
+$fontConfine = null;
 if ($fontPath !== null) {
     $confined = candy_codeshot_confine_path($fontPath, $unsafePaths);
     if ($confined === null) {
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $fontPath]) . "\n");
         exit(2);
     }
-    $fontPath = $confined;
+    $fontConfine = $confined;
+    $fontPath = $confined['path'];
     if (!is_file($fontPath)) {
         fwrite(STDERR, Lang::t('cli.font_not_found', ['path' => $fontPath]) . "\n");
         exit(2);
     }
     // Reject any blob without a real font signature before base64-embedding it
     // into the SVG — a hostile file could otherwise smuggle in markup/script.
-    $fontHead = @file_get_contents($fontPath, false, null, 0, 4);
+    // Identity-verified head read (the swap-race doctrine above).
+    $fontHead = candy_codeshot_read_confined($fontConfine, 4);
     if ($fontHead === false || SvgRenderer::sniffFontMime($fontHead) === null) {
         fwrite(STDERR, Lang::t('cli.font_invalid', ['path' => $fontPath]) . "\n");
         exit(2);
@@ -576,7 +650,7 @@ if ($inputPath === null && stream_isatty(STDIN)) {
 $maxInputBytes = 33_554_432;
 
 $text = $inputPath !== null
-    ? @file_get_contents($inputPath, false, null, 0, $maxInputBytes + 1)
+    ? candy_codeshot_read_confined($inputConfine, $maxInputBytes + 1)
     : stream_get_contents(STDIN, $maxInputBytes + 1);
 if ($text === false || $text === null) {
     // the only failure string that did not name
@@ -760,12 +834,14 @@ if ($output !== null) {
     ) {
         fwrite(STDERR, Lang::t('cli.format_mismatch', ['format' => $format, 'path' => $output]) . "\n");
     }
-    // The confined writer owns the output leg: it re-checks the path's
-    // identity at OPEN time (a symlink planted after the earlier gate is
-    // refused there, not followed), raises on a short write, and announces
-    // a failed close — no @-suppressed partial write can exit 0.
+    // The confined writer owns the output leg: it verifies the path's
+    // identity at OPEN time against THIS gate's dev:ino snapshot (a symlink
+    // or a swapped file planted after the earlier gate is refused there, not
+    // followed — and refusal is non-destructive: nothing truncates before
+    // the check passes), raises on a short write, and announces a failed
+    // close — no @-suppressed partial write can exit 0.
     try {
-        $writer = new FileOutputWriter($output);
+        $writer = new FileOutputWriter($output, $outputConfine['dev'], $outputConfine['ino']);
         $writer->write($result);
         $writer->close();
     } catch (\RuntimeException) {

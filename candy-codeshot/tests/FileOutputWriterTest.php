@@ -269,9 +269,11 @@ final class FileOutputWriterTest extends TestCase
 
     public function testConstructorTruncatesTheExistingTargetImmediately(): void
     {
-        // Behavior pin for the class docblock's honesty paragraph: 'w' means
-        // the old content is gone at CONSTRUCTION, before any write() — a
-        // mid-stream failure leaves a partial file. Documented, not jailed.
+        // Behavior pin for the class docblock's honesty paragraph: an ACCEPTED
+        // open ('c', verified against any supplied snapshot) still truncates
+        // at CONSTRUCTION, before any write() — a mid-stream failure leaves a
+        // partial file. Documented, not jailed. What changed with the identity
+        // arms below: the REFUSE path no longer truncates before it refuses.
         file_put_contents($this->tempFile, 'OLD CONTENT THAT MUST NOT SURVIVE');
 
         $writer = new FileOutputWriter($this->tempFile);
@@ -282,6 +284,76 @@ final class FileOutputWriterTest extends TestCase
             $writer->close();
         }
         $this->assertSame('', file_get_contents($this->tempFile));
+    }
+
+    public function testSwappedFinalComponentIsRefusedBeforeAnyTruncation(): void
+    {
+        // The race leg, deterministically driven at unit level: the caller
+        // gates file A (real lstat snapshot), a DIFFERENT file B is created
+        // (its inode is provably distinct — A still holds its own while B is
+        // born) and swapped into A's path before the open. The writer, handed
+        // A's true snapshot, must refuse on the fstat mismatch WITHOUT
+        // touching B's bytes.
+        // Red under both mutations: dropping the fstat compare (open lands
+        // on B, truncates it, writes) and reverting to fopen('w') (B is
+        // already gone at open, before the check can speak).
+        $victim = $this->tempDir . '/gate.txt';
+        file_put_contents($victim, 'ORIGINAL GATED CONTENT');
+        clearstatcache(true, $victim);
+        $gateStat = lstat($victim);
+        $this->assertIsArray($gateStat);
+
+        $replacement = $this->tempDir . '/swap-in.txt';
+        file_put_contents($replacement, 'SOMEONE ELSES FILE');
+        rename($victim, $this->tempDir . '/gate.moved');
+        rename($replacement, $victim);
+        clearstatcache(true, $victim);
+        $this->assertNotSame(
+            $gateStat['ino'],
+            lstat($victim)['ino'],
+            'fixture must land a genuinely different inode at the path',
+        );
+
+        try {
+            new FileOutputWriter($victim, $gateStat['dev'], $gateStat['ino']);
+            $this->fail('a swapped final component must be refused at open');
+        } catch (\RuntimeException $e) {
+            $this->assertMatchesRegularExpression('/identity changed since the caller\'s gate/', $e->getMessage());
+        }
+
+        $this->assertSame(
+            'SOMEONE ELSES FILE',
+            file_get_contents($victim),
+            'refusal must be non-destructive: the swap-in file keeps every byte',
+        );
+
+        try {
+            $this->assertSame(
+                'ORIGINAL GATED CONTENT',
+                file_get_contents($this->tempDir . '/gate.moved'),
+                'the moved-out original must also survive untouched',
+            );
+        } finally {
+            unlink($victim);
+            unlink($this->tempDir . '/gate.moved');
+        }
+    }
+
+    public function testMatchingGateIdentityIsAcceptedAndTruncatesNormally(): void
+    {
+        // Positive arm against an inverted compare: with a snapshot that
+        // still matches, the writer must open, truncate (verified-then-
+        // truncate), write and close exactly like the legacy path.
+        file_put_contents($this->tempFile, 'OLD CONTENT THAT MUST NOT SURVIVE');
+        clearstatcache(true, $this->tempFile);
+        $gateStat = lstat($this->tempFile);
+        $this->assertIsArray($gateStat);
+
+        $writer = new FileOutputWriter($this->tempFile, $gateStat['dev'], $gateStat['ino']);
+        $writer->write('NEW');
+        $writer->close();
+
+        $this->assertSame('NEW', file_get_contents($this->tempFile));
     }
 
     public function testExplicitCloseIsIdempotentAndSafeForTheDestructor(): void
