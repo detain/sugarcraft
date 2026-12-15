@@ -7,6 +7,11 @@ namespace SugarCraft\TreeList;
 /**
  * Generates a per-line prefix string for list rendering.
  *
+ * Dated no-direct-symbol note: the gutter vocabulary comes from
+ * treilik/bubblelister (credited at README.md :593-595), but no one-to-one
+ * Go interface symbol is claimed for this contract — the cite names the
+ * design door, not a method (sugar-treelist-046).
+ *
  * `initPrefixer()` is called once PER ITEM of a rendering pass (not once per
  * pass) to (re)initialise state and report the width reserved for prefixes;
  * `prefix()` is then called once per line of that item to produce the actual

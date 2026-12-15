@@ -10,6 +10,10 @@ use SugarCraft\TreeList\Support\AssertGlyph;
 /**
  * Default box-drawing prefixer with line numbers and tree-style borders.
  *
+ * Mirrors treilik/bubblelister.NewPrefixer() — the Go constructor whose
+ * product the field set parallels (see the new() note). Behaviour-level
+ * cite; the glyph set itself is the port's (sugar-treelist-046).
+ *
  * Renders items with:
  * - ╭ / ├ / ╰ box-drawing separators chosen by the item's POSITION in the
  *   rendered list (first / middle / last), with │ on wrap continuations

@@ -985,8 +985,11 @@ final class Model
     /**
      * Return the value at the cursor.
      *
-     * Mirrors charmbracelet/bubbles/list.Model.CursorItem (Go exposes no
-     * Get-prefixed accessor; the port drops the prefix and keeps the noun).
+     * Port of the cursor-item access from charmbracelet/bubbles/list's
+     * Model.Cursor() (the Go cursor accessor returns the selected item).
+     * The name follows treilik/bubblelister's vocabulary — Go ships no
+     * CursorItem symbol, so this is a naming lineage, not a method cite
+     * (sugar-treelist-022).
      *
      * Error strategy: fail-fast (throws). Unlike view() which catches
      * exceptions and returns an error string for resilient TUI rendering,
@@ -1222,6 +1225,10 @@ final class Model
      * Return the IDs of all items in order.
      *
      * Useful for tests to verify item identity without reflection.
+     * Lineage-local identity only: cloned models inherit the idCounter
+     * value (see the property note above), so different Model forks can
+     * mint colliding IDs — never treat these as cross-session or
+     * persistence keys (sugar-treelist-027).
      *
      * @return list<int>
      */
@@ -1254,8 +1261,11 @@ final class Model
      * to every tryItemAt()/tryCursorItem() call site (sugar-treelist-032).
      *
      * Programmer errors still throw — a junk needle or a null-returning
-     * equalsFunc is a misconfiguration, not an absence. find() stays for
-     * upstream parity.
+     * equalsFunc is a misconfiguration, not an absence. find() stays as
+     * the sentinel-returning sibling for house-convention reasons (the
+     * -1 idiom this door exists to escape; sugar-treelist-032), not for
+     * upstream parity: neither bubbles/list nor bubblelister ships a
+     * find symbol (sugar-treelist-047).
      *
      * @param string|\Stringable $value
      * @throws \InvalidArgumentException if the value is neither string nor \Stringable

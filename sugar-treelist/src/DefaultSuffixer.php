@@ -10,6 +10,10 @@ use SugarCraft\TreeList\Support\AssertGlyph;
 /**
  * Default suffixer — shows a < marker on the first line of the cursor item.
  *
+ * Mirrors treilik/bubblelister.NewSuffixer() — the Go constructor whose
+ * product the field set parallels (see the new() note). Behaviour-level
+ * cite; the single-marker shape is the port's (sugar-treelist-046).
+ *
  * The Model right-pads the content cell ONLY for lines where suffix()
  * returns a non-empty marker; every other line is emitted at its natural
  * width (there is no whole-viewport right-padding contract). The marker
