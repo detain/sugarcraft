@@ -379,17 +379,39 @@ final class WidthSumInvariantSweepTest extends TestCase
      */
     public function testCassowaryPathHoldsTheTilingLawAndIsDeterministic(): void
     {
+        // The shim-era suppressor retired here (sugar-constraints-036): a
+        // swallowed E_USER_DEPRECATED is invisible to failOnWarning's
+        // suppression blindness, so the sweep's call shape now COLLECTS
+        // deprecations and asserts them empty below — the load-bearing form
+        // CassowarySolverTest::testSolveEmitsNoDeprecation already pins for
+        // the point cases. solve() emitting none is the contract, not a
+        // tolerated noise to be muted.
         $cassowary = new CassowarySolver();
-        foreach (self::fractionSets() as $name => $base) {
-            for ($width = 1; $width <= 200; $width++) {
-                $constraints = [...array_values($base), new Fill(1)];
-                $actual = self::cassowarySolve($cassowary, Region::fromSize($width, 5), Direction::Horizontal, $constraints);
-                $again = self::cassowarySolve($cassowary, Region::fromSize($width, 5), Direction::Horizontal, $constraints);
-                $sum = array_sum(array_map(static fn (Region $r): int => $r->width, $actual));
-                $this->assertSame($width, $sum, "$name at w=$width must tile the span");
-                $this->assertEquals($actual, $again, "$name at w=$width must be deterministic");
+        $notices = [];
+        set_error_handler(
+            /** @return true */
+            static function (int $errno, string $message) use (&$notices): bool {
+                if ($errno === E_USER_DEPRECATED) {
+                    $notices[] = $message;
+                }
+                return true;
             }
+        );
+        try {
+            foreach (self::fractionSets() as $name => $base) {
+                for ($width = 1; $width <= 200; $width++) {
+                    $constraints = [...array_values($base), new Fill(1)];
+                    $actual = $cassowary->solve(Region::fromSize($width, 5), Direction::Horizontal, $constraints);
+                    $again = $cassowary->solve(Region::fromSize($width, 5), Direction::Horizontal, $constraints);
+                    $sum = array_sum(array_map(static fn (Region $r): int => $r->width, $actual));
+                    $this->assertSame($width, $sum, "$name at w=$width must tile the span");
+                    $this->assertEquals($actual, $again, "$name at w=$width must be deterministic");
+                }
+            }
+        } finally {
+            restore_error_handler();
         }
+        $this->assertSame([], $notices, 'the real simplex must never warn on the sweep call shape');
     }
 
     /**
@@ -502,17 +524,4 @@ final class WidthSumInvariantSweepTest extends TestCase
         }
     }
 
-    /**
-     * @param list<Constraint> $constraints
-     * @return list<Region>
-     */
-    private static function cassowarySolve(CassowarySolver $solver, Region $region, Direction $dir, array $constraints): array
-    {
-        set_error_handler(static fn(): bool => true, E_USER_DEPRECATED);
-        try {
-            return $solver->solve($region, $dir, $constraints);
-        } finally {
-            restore_error_handler();
-        }
-    }
 }
