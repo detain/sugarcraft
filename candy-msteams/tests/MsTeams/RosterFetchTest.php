@@ -100,6 +100,30 @@ final class RosterFetchTest extends TestCase
         self::assertSame(1, $calls, 'a warm roster never re-dials');
     }
 
+    public function testABootWarmupLeavesTheFirstRequestServed(): void
+    {
+        $body = self::rosterBody();
+        $calls = 0;
+        $transport = static function (string $url) use ($body, &$calls): string {
+            ++$calls;
+
+            return $body;
+        };
+        $loop = new StreamSelectLoop();
+        $roster = self::provider(new MsTeamsChannel(), 'https://keys.invalid/.well-known/keys', $loop, $transport);
+
+        // The boot warm-up: its cold refusal is expected and only queues the dial.
+        try {
+            $roster();
+        } catch (JwtException) {
+        }
+        $loop->run();
+
+        $keys = $roster();
+        self::assertSame([self::KID], array_keys($keys), 'the first request after boot finds the roster loaded');
+        self::assertSame(1, $calls, 'one dial, made at boot, before any request');
+    }
+
     public function testFailedBackgroundFetchStaysClosedAndAnnounces(): void
     {
         $lines = [];

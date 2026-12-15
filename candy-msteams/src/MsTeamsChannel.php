@@ -334,6 +334,17 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         });
 
         $roster = $this->rosterProvider($jwksUrl, $this->loop);
+        // A cold roster refuses by design (the dial runs on the loop, never
+        // inline), so the first Teams message after every restart used to be
+        // a 401 while the keys loaded. Queue the dial now, at boot: this call
+        // only schedules the fetch, and its cold refusal is the expected answer.
+        try {
+            $roster();
+        } catch (JwtException) {
+            // expected: the fetch is queued on the loop
+        } catch (\Throwable $e) {
+            $this->log?->warn('channels.msteams.jwks_roster_warm_failed', ['error' => $e->getMessage()]);
+        }
         foreach ($credentials as $account => $triple) {
             if (isset($this->validators[$triple['appId']])) {
                 // msteams-20 leg 032: one appId may not be claimed twice — the
