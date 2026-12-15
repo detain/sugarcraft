@@ -28,6 +28,8 @@
     ],
     "require": {
         "php": "^8.3",
+        "react/event-loop": "^1.6",
+        "react/promise": "^3.3",
         "sugarcraft/sugar-colorprofile": "dev-master",
         "sugarcraft/sugar-async": "dev-master",
         "sugarcraft/sugar-core": "dev-master",
