@@ -285,6 +285,13 @@ final class GreedySolver implements LayoutSolver
      * tests, so the order now matches {@see solve()} exactly. The compat()
      * toggles remain reachable only via an instance.
      *
+     * @deprecated sc-S12 (sugar-constraints-024): use {@see GreedySolver::new()}
+     *     plus {@see solve()} — `GreedySolver::new()->solve($area, $dir,
+     *     $constraints)` is identical to this entry (pinned by
+     *     GreedySolverTest::testStaticAndInstanceProduceSameOutput). Kept for
+     *     the legacy no-instance call shape; see that test for the migration
+     *     contract before removal in a future major.
+     *
      * @param list<Constraint> $constraints
      * @return list<Region>
      */

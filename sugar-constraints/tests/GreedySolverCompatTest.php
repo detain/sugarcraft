@@ -268,18 +268,4 @@ final class GreedySolverCompatTest extends TestCase
         );
         $this->assertSame([15, 15], self::heights($def));
     }
-
-    // ── solveStatic() stays on the DEFAULT path ─────────────────────────────
-
-    public function testSolveStaticIsAlwaysDefaultMode(): void
-    {
-        // The static parity entry point never picks up the compat toggles.
-        $rects = GreedySolver::solveStatic(
-            new Region(0, 0, 80, 5),
-            Direction::Horizontal,
-            [Constraint::length(60), Constraint::length(60)]
-        );
-
-        $this->assertSame([40, 40], self::widths($rects));
-    }
 }

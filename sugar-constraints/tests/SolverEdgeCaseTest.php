@@ -109,7 +109,7 @@ final class SolverEdgeCaseTest extends TestCase
         // Percentage(30) reserves 30; Min(10) floors at 10 and, with no
         // Fill/Max present, absorbs the whole 60-cell slack proportionally
         // (its only peer is itself) → 70.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(100, 10),
             Direction::Horizontal,
             [Constraint::percentage(30), Constraint::min(10)]
@@ -124,7 +124,7 @@ final class SolverEdgeCaseTest extends TestCase
 
     public function testMaxExactlyEqualAvailableSpaceKeepsWholeSpan(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(50, 8),
             Direction::Horizontal,
             [Constraint::max(50)]
@@ -138,7 +138,7 @@ final class SolverEdgeCaseTest extends TestCase
     {
         // Fill(1) + Max(50) over 50 cells: weights 1:50 → floor gives 0/49,
         // the whole remainder (1) lands on the first Fill.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(50, 8),
             Direction::Horizontal,
             [Constraint::fill(1), Constraint::max(50)]
@@ -154,7 +154,7 @@ final class SolverEdgeCaseTest extends TestCase
     {
         // PHP_INT_MAX + PHP_INT_MAX overflows the int sum into float; the
         // proportional pass must still round-trip to an exact tiling.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(101, 5),
             Direction::Horizontal,
             [Constraint::fill(PHP_INT_MAX), Constraint::fill(PHP_INT_MAX)]
@@ -168,7 +168,7 @@ final class SolverEdgeCaseTest extends TestCase
     {
         // Fill(PHP_INT_MAX) vs Fill(1): the tiny share floors to 0 and the
         // whole rounding remainder (1 cell) rides the first Fill → [100, 0].
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(100, 5),
             Direction::Horizontal,
             [Constraint::fill(PHP_INT_MAX), Constraint::fill(1)]
@@ -184,7 +184,7 @@ final class SolverEdgeCaseTest extends TestCase
     {
         // Demand 150 over 100 → proportional truncation; every raw size is
         // floored against the 2/3 scale and none may go negative.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(100, 4),
             Direction::Horizontal,
             [Constraint::length(60), Constraint::min(90)]
@@ -206,7 +206,7 @@ final class SolverEdgeCaseTest extends TestCase
         // only corrects a diff within the N-1 floor-loss bound of the
         // Percentage/Ratio count (0 here). A 90-cell shortfall is
         // intentional slack — nothing may inflate the Length.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(100, 3),
             Direction::Horizontal,
             [Constraint::length(10)]
@@ -220,7 +220,7 @@ final class SolverEdgeCaseTest extends TestCase
         // The vertical path flips through the same horizontal pipeline; pin
         // that the mixed Percentage+Min sizes and the tiling survive the flip.
         // Height 60 → Percentage(30)=18, Min(10) absorbs the 32-cell slack → 42.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(30, 60),
             Direction::Vertical,
             [Constraint::percentage(30), Constraint::min(10)]

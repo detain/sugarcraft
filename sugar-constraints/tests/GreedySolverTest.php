@@ -28,7 +28,7 @@ final class GreedySolverTest extends TestCase
 
     public function testPureLengthHorizontal(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::length(30), Constraint::length(25)]
@@ -42,7 +42,7 @@ final class GreedySolverTest extends TestCase
 
     public function testPureLengthVertical(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 80, 30),
             Direction::Vertical,
             [Constraint::length(3), Constraint::length(10), Constraint::length(1)]
@@ -57,7 +57,7 @@ final class GreedySolverTest extends TestCase
     public function testLengthOverflowTruncates(): void
     {
         // Total length 120 > area 80, should truncate proportionally
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 80, 24),
             Direction::Horizontal,
             [Constraint::length(60), Constraint::length(60)]
@@ -76,7 +76,7 @@ final class GreedySolverTest extends TestCase
         // [min(20), min(30), min(25)] = 75 reserved, slack=25 in 100.
         // Proportional distribution: 20→26, 30→40, 25→33 = 99; the 1-cell
         // floor loss goes to the first Min so the sizes tile the area.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::min(20), Constraint::min(30), Constraint::min(25)]
@@ -91,7 +91,7 @@ final class GreedySolverTest extends TestCase
     public function testMinTruncation(): void
     {
         // Total mins 100 > area 50, should truncate proportionally
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 50, 24),
             Direction::Horizontal,
             [Constraint::min(60), Constraint::min(40)]
@@ -121,7 +121,7 @@ final class GreedySolverTest extends TestCase
         Direction $dir,
         array $expected
     ): void {
-        $rects = GreedySolver::solveStatic($area, $dir, $constraints);
+        $rects = (GreedySolver::new())->solve($area, $dir, $constraints);
 
         $sizes = array_map(
             static fn(Region $r): int => $dir === Direction::Horizontal ? $r->width : $r->height,
@@ -191,7 +191,7 @@ final class GreedySolverTest extends TestCase
 
     public function testPureFillHorizontalEqualWeight(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 90, 24),
             Direction::Horizontal,
             [Constraint::fill(), Constraint::fill(), Constraint::fill()]
@@ -205,7 +205,7 @@ final class GreedySolverTest extends TestCase
 
     public function testPureFillVerticalEqualWeight(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 80, 50),
             Direction::Vertical,
             [Constraint::fill(), Constraint::fill()]
@@ -220,7 +220,7 @@ final class GreedySolverTest extends TestCase
     {
         // Weights 1:2:3 = 6 total parts, area=60
         // 1-part=10, 2-parts=20, 3-parts=30
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 60, 24),
             Direction::Horizontal,
             [Constraint::fill(1), Constraint::fill(2), Constraint::fill(3)]
@@ -237,7 +237,7 @@ final class GreedySolverTest extends TestCase
         // Length(20) + Min(10) + Fill(1) in 100-width area
         // Fixed: 20. Slack for min+fill: 100-20-10=70
         // fill gets all slack = 70.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::min(10), Constraint::fill(1)]
@@ -254,7 +254,7 @@ final class GreedySolverTest extends TestCase
     public function testThreePaneDashboard(): void
     {
         // Header 3, body min 10 (fills), status 1 — vertical split of 30-height area
-        $rows = GreedySolver::solveStatic(
+        $rows = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 30),
             Direction::Vertical,
             [Constraint::length(3), Constraint::min(10), Constraint::length(1)]
@@ -270,7 +270,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(20) + Min(20) + Fill(1) horizontal within body row
         $body = new Region(0, 3, 100, 26);
-        $cols = GreedySolver::solveStatic(
+        $cols = (GreedySolver::new())->solve(
             $body,
             Direction::Horizontal,
             [Constraint::length(20), Constraint::min(20), Constraint::fill(1)]
@@ -286,7 +286,7 @@ final class GreedySolverTest extends TestCase
 
     public function testEmptyConstraints(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             []
@@ -296,7 +296,7 @@ final class GreedySolverTest extends TestCase
 
     public function testSingleConstraint(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(50)]
@@ -310,7 +310,7 @@ final class GreedySolverTest extends TestCase
     public function testPurePercentageHorizontal(): void
     {
         // Percentage(30) of 100 = 30
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::percentage(30), Constraint::percentage(70)]
@@ -325,7 +325,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(20) + Percentage(50) in 100 area
         // Percentage = 50 (50% of total area = 50).
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::percentage(50)]
@@ -340,7 +340,7 @@ final class GreedySolverTest extends TestCase
     {
         // Percentage(30) + Fill in 100 area
         // Percentage = 30 (30% of 100). Fill gets remainder = 70.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::percentage(30), Constraint::fill(1)]
@@ -356,7 +356,7 @@ final class GreedySolverTest extends TestCase
     public function testPureRatioHorizontal(): void
     {
         // Ratio(1, 3) of 90 = 30; Ratio(2, 3) of 90 = 60
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 90, 24),
             Direction::Horizontal,
             [Constraint::ratio(1, 3), Constraint::ratio(2, 3)]
@@ -371,7 +371,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(10) + Ratio(1, 2) in 100 area
         // Fixed: 10. Remaining: 90. Ratio(1, 2) = 50% of total = 50.
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(10), Constraint::ratio(1, 2)]
@@ -388,7 +388,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(20) + Max(30) in 100 area
         // Max greedily takes slack (80), clamp to 30; reclaimed goes to Length
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::max(30)]
@@ -403,7 +403,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(20) + Max(10) + Fill in 100 area
         // Max gets 80, clamps to 10 (reclaims 70), goes to Fill
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::max(10), Constraint::fill(1)]
@@ -419,7 +419,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(30) + Max(20) + Fill(1) in 100 area
         // Fill gets slack (3) + reclaimed (47) = 50
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(30), Constraint::max(20), Constraint::fill(1)]
@@ -435,7 +435,7 @@ final class GreedySolverTest extends TestCase
     {
         // Percentage(50) + Max(30) in 100 area — no Fill, no Min
         // Max gets 50, clamps to 30 (reclaims 20), goes to Percentage
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::percentage(50), Constraint::max(30)]
@@ -452,7 +452,7 @@ final class GreedySolverTest extends TestCase
         // Max(10) gets 33, clamps to 10 (reclaims 23)
         // Max(20) gets 66, clamps to 20 (reclaims 46)
         // No eligible recipients for reclaimed → stays unused
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::max(10), Constraint::max(20)]
@@ -467,7 +467,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(20) + Min(10) + Max(5) in 50 area
         // Max gets 30 (50-20), clamps to 5 (reclaims 25), goes to Min
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 50, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::min(10), Constraint::max(5)]
@@ -484,7 +484,7 @@ final class GreedySolverTest extends TestCase
         // Length(30) + Max(80) in 100 area
         // Max gets 70, doesn't exceed max(80) so no clamp
         // $reclaimed would be 0, early return at line 237
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(30), Constraint::max(80)]
@@ -500,7 +500,7 @@ final class GreedySolverTest extends TestCase
         // Min(7) + Min(7) + Max(15) in 28 area
         // All mins get 7 exactly = 14, Max gets 14
         // Total = 28, no rounding needed
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 28, 24),
             Direction::Horizontal,
             [Constraint::min(7), Constraint::min(7), Constraint::max(15)]
@@ -520,7 +520,7 @@ final class GreedySolverTest extends TestCase
         // Scale mins proportionally: 80/150 = 0.533
         // Min(100) → floor(100 * 0.533) = 53, Min(50) → floor(50 * 0.533) = 26
         // Total = 53 + 26 = 79 (1 lost to rounding)
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 80, 24),
             Direction::Horizontal,
             [Constraint::min(100), Constraint::min(50)]
@@ -571,10 +571,26 @@ final class GreedySolverTest extends TestCase
         $this->assertSame(70, $rects[1]->width);
     }
 
+    /**
+     * The deliberately kept deprecation-shape pin (sc-S12,
+     * sugar-constraints-024): the ONLY test in this lib's suite that still
+     * calls the deprecated solveStatic(). It holds the contract the
+     * @deprecated tag promises — identical output to GreedySolver::new() plus
+     * solve() — and re-pins the tag itself, so retiring the entry point or
+     * dropping the marker without migrating this test goes red. New tests
+     * must use the instance form.
+     */
     public function testStaticAndInstanceProduceSameOutput(): void
     {
         $constraints = [Constraint::length(20), Constraint::min(10), Constraint::fill(1)];
         $region = new Region(0, 0, 100, 24);
+
+        $entry = new \ReflectionMethod(GreedySolver::class, 'solveStatic');
+        $this->assertTrue($entry->isStatic(), 'solveStatic() must stay callable without an instance.');
+        $doc = (string) $entry->getDocComment();
+        $this->assertStringContainsString('@deprecated', $doc, 'the legacy entry must carry the @deprecated tag.');
+        $this->assertStringContainsString('new()', $doc, 'the tag must name the GreedySolver::new() replacement.');
+        $this->assertStringContainsString('solve()', $doc, 'the tag must name the solve() replacement.');
 
         $staticRects = GreedySolver::solveStatic($region, Direction::Horizontal, $constraints);
         $instanceRects = (GreedySolver::new())->solve($region, Direction::Horizontal, $constraints);
@@ -592,7 +608,7 @@ final class GreedySolverTest extends TestCase
     {
         // 3 fills on 100 area = 33.33 each → sum would be 99.99
         // Rounding remainder goes to first Fill
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::fill(1), Constraint::fill(1), Constraint::fill(1)]
@@ -609,7 +625,7 @@ final class GreedySolverTest extends TestCase
     {
         // Length(30) + Max(5) in 80 area
         // Max greedily takes 50, clamps to 5 (reclaims 45), goes to Length
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 80, 24),
             Direction::Horizontal,
             [Constraint::length(30), Constraint::max(5)]
@@ -625,7 +641,7 @@ final class GreedySolverTest extends TestCase
     {
         // Percentage(50) + Max(10) in 100 area
         // Percentage = 50. Max gets 50, clamps to 10 (reclaims 40), goes to Percentage
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::percentage(50), Constraint::max(10)]
@@ -641,7 +657,7 @@ final class GreedySolverTest extends TestCase
     {
         // Ratio(1, 2) + Max(10) in 100 area
         // Ratio = 50. Max gets 50, clamps to 10 (reclaims 40), goes to Ratio
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::ratio(1, 2), Constraint::max(10)]
@@ -657,7 +673,7 @@ final class GreedySolverTest extends TestCase
     {
         // Two Max constraints only - reclaimed space stays unused
         // This exercises the early return when no recipients exist
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::max(10), Constraint::max(20)]
@@ -673,7 +689,7 @@ final class GreedySolverTest extends TestCase
     {
         // Test rounding remainder distribution to first recipient
         // Create a scenario where reclaimed space doesn't divide evenly
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::length(30), Constraint::max(15), Constraint::fill(1)]
@@ -697,7 +713,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testVerticalLayoutNonZeroOrigin(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(5, 7, 80, 30),
             Direction::Vertical,
             [Constraint::length(3), Constraint::length(10), Constraint::length(1)]
@@ -730,7 +746,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testHorizontalLayoutNonZeroOrigin(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(5, 7, 100, 24),
             Direction::Horizontal,
             [Constraint::length(20), Constraint::length(30), Constraint::length(25)]
@@ -759,7 +775,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testPercentageRoundingReclaimed(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::percentage(33), Constraint::percentage(33), Constraint::percentage(33)]
@@ -776,7 +792,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testRatioRoundingReclaimed(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::ratio(1, 3), Constraint::ratio(1, 3), Constraint::ratio(1, 3)]
@@ -799,7 +815,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testMaxWithAllZeroWeightFillsDistributesEqualShares(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 90, 24),
             Direction::Horizontal,
             [Constraint::max(20), Constraint::fill(0), Constraint::fill(0)]
@@ -821,7 +837,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testPureRatioDistributesCorrectly(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             new Region(0, 0, 100, 24),
             Direction::Horizontal,
             [Constraint::ratio(1, 2), Constraint::ratio(1, 2)]
@@ -866,7 +882,7 @@ final class GreedySolverTest extends TestCase
                 $constraints[] = Constraint::fill(mt_rand(1, 4));
             }
 
-            $rects = GreedySolver::solveStatic(
+            $rects = (GreedySolver::new())->solve(
                 new Region(0, 0, $total, 24),
                 Direction::Horizontal,
                 $constraints
@@ -891,7 +907,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testZeroWidthRegionProducesZeroSizedRects(): void
     {
-        $rects = GreedySolver::solveStatic(
+        $rects = (GreedySolver::new())->solve(
             Region::fromSize(0, 0),
             Direction::Horizontal,
             [Constraint::fill(1), Constraint::length(5), Constraint::percentage(50)]
@@ -913,7 +929,7 @@ final class GreedySolverTest extends TestCase
      */
     public function testGreedyOutputTilesRegionExactly(Region $region, array $constraints, Direction $dir): void
     {
-        $rects = GreedySolver::solveStatic($region, $dir, $constraints);
+        $rects = (GreedySolver::new())->solve($region, $dir, $constraints);
         $this->assertNotEmpty($rects, 'Non-empty constraint list must produce at least one rect');
 
         $axis = $dir === Direction::Horizontal ? 'width' : 'height';
