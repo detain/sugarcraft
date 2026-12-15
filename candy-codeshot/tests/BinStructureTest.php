@@ -49,6 +49,19 @@ final class BinStructureTest extends TestCase
         $this->assertLessThan($positionSymlink, $positionInstalled, 'house probe order: installed dist path second');
     }
 
+    public function testTheBinWritesItsOutputLegThroughTheConfinedWriter(): void
+    {
+        $source = file_get_contents(self::BIN);
+
+        // The historic leg was `@file_put_contents(...) === false`: a partial
+        // write reports bytes-written, not false, so a disk-full or EINTR
+        // death exited 0 under the silence operator, and the symlink door in
+        // the earlier gate could race the write. The confined writer re-
+        // checks the path at OPEN time and raises on any short write.
+        self::assertStringNotContainsString('@file_put_contents(', $source);
+        self::assertStringContainsString('new FileOutputWriter($output)', $source);
+    }
+
     public function testAMissingAutoloadRefusesLoudlyInsteadOfFatalling(): void
     {
         $dir = sys_get_temp_dir() . '/codeshot_noautoload_' . uniqid('', true);
