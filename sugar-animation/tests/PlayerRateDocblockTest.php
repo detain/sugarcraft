@@ -72,4 +72,17 @@ final class PlayerRateDocblockTest extends TestCase
         $this->assertEqualsWithDelta(99 / 100.0, $rate, 1e-9);
         $this->assertSame(2, $player->index);
     }
+
+    /**
+     * sugar-animation-055: anti-lie pin for the rate-ceiling prose — the
+     * docblock that clamps over-ceiling requests must disclose the
+     * announcement seam, so a silent re-spell of the quiet-clamp behavior
+     * reddens the docs guard instead of drifting back into the prose.
+     */
+    public function testTheFixedFpsCeilingDocDisclosesTheAnnouncement(): void
+    {
+        $src = (string) file_get_contents((string) (new \ReflectionClass(Player::class))->getFileName());
+        $this->assertStringContainsString('The clamp is ANNOUNCED', $src, 'the withFixedFps doc must name the announcement');
+        $this->assertStringContainsString('$fixedFpsClampedFrom', $src, 'the announcement seam is named in the source');
+    }
 }

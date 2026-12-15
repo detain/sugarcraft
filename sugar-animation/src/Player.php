@@ -11,6 +11,7 @@ use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -194,6 +195,10 @@ final class Player implements Model
      *        the schedule, so the real play time of the live segment is
      *        `(now - $anchor) - $epochBasePos`. Null whenever no epoch is live
      *        (initial, paused, post-reload); derived, threaded by mutate().
+     * @param ?float $fixedFpsClampedFrom sugar-animation-055 announcement: the
+     *        over-ceiling request the previous withFixedFps() replaced with
+     *        {@see self::MAX_FPS}; null whenever fixedFps is the caller own
+     *        rate (in-ceiling set, exact-ceiling set, or never set).
      */
     public function __construct(
         public readonly array $frames,
@@ -224,6 +229,12 @@ final class Player implements Model
         // via the second argument of withWatch(), never internal wiring —
         // threaded through reload paths by mutate() like any seam state.
         public readonly float|\Closure|null $watchInterval = null,
+        // sugar-animation-055: announcement companion of $fixedFps — the
+        // rejected request whenever the last withFixedFps() call was clamped
+        // to MAX_FPS, null when the current cadence is the caller own number.
+        // Seam state like $watchInterval: threaded through reload paths by
+        // mutate().
+        public readonly ?float $fixedFpsClampedFrom = null,
     ) {
         // Fail fast: a Player that cannot display its start frame is a wiring
         // bug at construction time, not a state to carry into update()/view().
@@ -291,7 +302,13 @@ final class Player implements Model
                 }
                 return [$this->anchored(($this->index - 1 + $n) % $n, $this->clockNow()), null];
             }
-            if ($msg->type === KeyType::Char && $msg->rune === 'd') {
+            // sugar-animation-025: the density toggle owns BARE 'd' only.
+            // Kitty-decoded Ctrl+D/Alt+D arrive as Char 'd' with the modifier
+            // flag set, and those presses belong to the host vocabulary.
+            // (Legacy terminals encode Ctrl+D as 0x04 — a different rune that
+            // never reached this arm, which is why the collision stayed
+            // invisible until kitty input.)
+            if ($msg->type === KeyType::Char && $msg->rune === 'd' && !$msg->ctrl && !$msg->alt) {
                 return [$this->withPreset(
                     $this->preset === Renderer::PRESET_SOLID
                         ? Renderer::PRESET_DENSITY
@@ -357,6 +374,13 @@ final class Player implements Model
         }
         $frame = $this->frames[$this->index];
         $pic   = $renderer->renderFrame($frame, $this->preset);
+
+        if ($pic === '') {
+            // sugar-animation-051: a picture with no rows must not mint a
+            // separator row. The unconditional glue above put a leading
+            // blank line over the status and pushed it off a one-row window.
+            return $this->statusLine($budget) . "\n";
+        }
 
         return $pic . "\n" . $this->statusLine($budget) . "\n";
     }
@@ -425,7 +449,9 @@ final class Player implements Model
      * {@see self::MAX_FPS} clamp to that advertised ceiling (chicle's
      * CHICLE_ANIM_FPS_MAX): past the MIN_TICK_CS arm floor a faster request
      * is indistinguishable from the ceiling, so the ceiling is made real
-     * rather than left a doc promise.
+     * rather than left a doc promise. The clamp is ANNOUNCED, not silent
+     * (sugar-animation-055): the rejected request stays readable on
+     * `$fixedFpsClampedFrom` until a later call lands inside the ceiling.
      */
     public function withFixedFps(float $fps): self
     {
@@ -434,10 +460,11 @@ final class Player implements Model
                 'sugar-animation: Player::withFixedFps() requires a positive finite fps, got ' . var_export($fps, true),
             );
         }
-        if ($fps > self::MAX_FPS) {
+        $clampedFrom = $fps > self::MAX_FPS ? $fps : null;
+        if ($clampedFrom !== null) {
             $fps = self::MAX_FPS;
         }
-        $next = $this->mutate(['fixedFps' => $fps]);
+        $next = $this->mutate(['fixedFps' => $fps, 'fixedFpsClampedFrom' => $clampedFrom]);
         if ($next->anchor === null) {
             return $next;
         }
@@ -560,7 +587,7 @@ final class Player implements Model
         ]);
     }
 
-    public function subscriptions(): ?\SugarCraft\Core\Subscriptions
+    public function subscriptions(): ?Subscriptions
     {
         return null;
     }
