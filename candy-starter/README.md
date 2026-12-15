@@ -12,7 +12,7 @@
 
 ![Terminal recording: the counter app — Up/Down change the count, q/Esc/Ctrl+C quits](.vhs/start.gif)
 
-Skeleton repo for bootstrapping a SugarCraft TUI app — part of the [SugarCraft](https://sugarcraft.github.io) family of terminal libraries and apps. Start from this template and you have a working app.
+Template repo for bootstrapping a SugarCraft TUI app — part of the [SugarCraft](https://sugarcraft.github.io) family of terminal libraries and apps. What you fork is called the **template** throughout this README (the published package is `sugarcraft/candy-starter`); start from it and you have a working app.
 
 ```bash
 composer create-project sugarcraft/candy-starter my-app --stability=dev
@@ -51,7 +51,12 @@ my-app/
 
 `bin/start` is a handful of meaningful lines: load the autoloader, build your `Model`, wrap it — `new Program(new Counter())` — and call `run()` on the instance. The Program harness owns the event loop, render tick, signal installation, raw-mode setup, and alt-screen lifecycle; you only write Models.
 
-The exit tail then checks `stopSignal()`: a signal-stopped run exits `128+N` (130 after SIGINT, 143 after `kill`) while cooperative quits keep their `0` — Ctrl+C included: on a raw-mode tty the keypress reaches `update()` as a `KeyMsg` and the demo exits through `Cmd::quit()`, so 130 is the OS-delivered-signal path only (`kill -INT`, or a terminal whose raw-mode setup never landed). That tail presumes `ext-pcntl`: without it `sugar-core` installs no POSIX handlers, so a signal takes its default disposition and kills the process mid-run — the tail never executes and `stopSignal()` never answers, leaving only the cooperative `0` reachable (on Windows, where pcntl never exists, the console Ctrl handler stops the program through that same cooperative path).
+The exit tail then checks `stopSignal()`:
+
+- **Signal-stopped run** — exits `128+N`: 130 after SIGINT, 143 after `kill`.
+- **Cooperative quit** — keeps its `0`.
+- **Ctrl+C is cooperative** — on a raw-mode tty the keypress reaches `update()` as a `KeyMsg` and the demo exits through `Cmd::quit()`, so 130 is the OS-delivered-signal path only (`kill -INT`, or a terminal whose raw-mode setup never landed).
+- **The tail presumes `ext-pcntl`** — without it `sugar-core` installs no POSIX handlers, so a signal takes its default disposition and kills the process mid-run: the tail never executes and `stopSignal()` never answers, leaving only the cooperative `0` reachable. On Windows, where pcntl never exists, the console Ctrl handler stops the program through that same cooperative path.
 
 Inside the monorepo the same script runs as `cd candy-starter && bin/start` once the package-local vendor exists (per-lib `composer install`, or `php ../scripts/refresh-deps.php --mode=linked` from inside the package — equivalently `php scripts/refresh-deps.php --mode=linked` from the repo root).
 
@@ -59,7 +64,10 @@ The autoloader resolves relative to the script's own file — the one `<package>
 
 ## Requirements
 
-PHP 8.3+ with `ext-intl` and `ext-mbstring` (both hard-required by `sugar-core`) and `ext-ffi` (required by `sugar-pty`, which arrives transitively via `sugar-core`). On Windows, `sugar-pty`'s FFI termios backend wants PHP 8.4+. The skeleton declares no `ext-*` of its own; `composer` fails loudly with a platform error if one is missing — enable it with your distro's `php-intl` / `php-mbstring` / `php-ffi` packages (`pecl install ffi` where FFI isn't bundled). A TTY-capable terminal is assumed for interactive use — color is auto-detected and, since the demo emits no palette at all, it renders cleanly in monochrome — see the `openTty` note under "Running without a terminal" for piped-stream setups. That auto-detection is the limit of the terminal intelligence: the harness emits DEC private-mode escapes unconditionally, and box-drawing and cursor support are not probed, so under `TERM=dumb` expect raw control-sequence garbage rather than a graceful degrade — run the demo in a real terminal.
+Two assumptions, nothing else:
+
+- **Extensions.** PHP 8.3+ with `ext-intl` and `ext-mbstring` (both hard-required by `sugar-core`) and `ext-ffi` (required by `sugar-pty`, which arrives transitively via `sugar-core`). On Windows, `sugar-pty`'s FFI termios backend wants PHP 8.4+. The template declares no `ext-*` of its own; `composer` fails loudly with a platform error if one is missing — enable it with your distro's `php-intl` / `php-mbstring` / `php-ffi` packages (`pecl install ffi` where FFI isn't bundled).
+- **Terminal.** A TTY-capable terminal is assumed for interactive use. Color is auto-detected and, since the demo emits no palette at all, it renders cleanly in monochrome — see the `openTty` note under "Running without a terminal" for piped-stream setups. That auto-detection is the limit of the terminal intelligence: the harness emits DEC private-mode escapes unconditionally, and box-drawing and cursor support are not probed, so under `TERM=dumb` expect raw control-sequence garbage rather than a graceful degrade — run the demo in a real terminal.
 
 Packagist carries only `dev-master` today, so the quickstart passes `--stability=dev` — `create-project` refuses a dev-only package unless told to accept it. The equivalent command shape is `composer create-project sugarcraft/candy-starter:dev-master my-app`. Release tags (`candy-starter/v*`) do not exist yet; until the first one is cut and synced, `dev-master` plus the committed `composer.lock` from the Forking checklist is the only reproducibility lever, and the flag stays required.
 
@@ -124,7 +132,7 @@ Text from outside — file contents, network responses, another user's input —
 
 Raw SGR and OSC-8 payload is an injection surface under any of the three, not a payload to pass through.
 
-The demo renders an integer it owns, so it needs none — but the line where your app starts rendering the world is exactly the line this rule bites. The fleet-wide law is hubbed in [docs/TRUST-BOUNDARY.md](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md); the starter keeps the short form.
+The demo renders an integer it owns, so it needs none — but the line where your app starts rendering the world is exactly the line this rule bites. The fleet-wide law is hubbed in [docs/TRUST-BOUNDARY.md](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md); the template keeps the short form.
 
 ## Common next steps
 
@@ -155,7 +163,7 @@ The six things you actually have to change after `create-project`:
 3. `src/` and `tests/` — replace the demo Model and its matrix; keep the `App\` / `App\Tests\` namespaces or update the PSR-4 prefixes in `composer.json` to match. Also delete or adapt the three documentation guards that ship here (`ReadmeSnippetsTest`, `ModelContractDocumentationTest`, `SiteBodyTruthTest`): they pin *this* README and site page against the interface, and go red the moment your app stops being this tutorial.
 4. `composer.lock` — the shipped `.gitignore` ignores it, which is right for this template repo but wrong for the app you fork it into: apps ship a lockfile for reproducible, auditable builds. Delete the ignore line and commit the lock.
 5. Sibling deps (`sugarcraft/sugar-core`, `sugarcraft/sugar-style`) ride `dev-master` — deliberately bleeding-edge so the template never goes stale — and there is no released constraint to pin them to yet: every SugarCraft sibling is dev-only until its first `v*` tag is cut. Your reproducibility lever is the committed `composer.lock` from item 4; switch to released constraints only once tags exist.
-6. Re-run `vendor/bin/phpunit` (or `composer test` — the skeleton ships that script alias).
+6. Re-run `vendor/bin/phpunit` (or `composer test` — the template ships that script alias).
 
 ## Testing
 
@@ -171,7 +179,15 @@ The included `tests/CounterTest.php` shows how to test `update()` deterministica
 
 ### Running without a terminal
 
-The template's own files read no environment variables — configuration is in code, via `ProgramOptions` (framerate, alt-screen takeover, mouse tracking, raw-mode details, cursor visibility; see `sugar-core`). The harness is a different story: `Program` hands `update()` a full `EnvMsg` snapshot at boot and probes color support via `ColorProfileMsg` — override the snapshot with `ProgramOptions::$environment` if that matters to you. The shipped demo runs on plain defaults: it renders on the main screen (no alt-screen takeover — that's `useAltScreen`, off by default; the distinct `inlineMode` knob is also off) at 60 fps with the cursor hidden (`hideCursor: true` is the default — pass `hideCursor: false` to leave it visible), and reaches for mouse tracking or alt-screen only when you pass the options yourself. Raw mode gates on the input stream: run the program with piped stdin (`php bin/start < /dev/null`, cron, CI) and it won't get raw mode; instead the program quits cleanly at EOF (exit 0) — pass `new ProgramOptions(exitOnStdinEof: false)` to keep running — note that `cmd | cat` redirects only the output, so stdin stays the tty. Pass `new ProgramOptions(openTty: true)` to grab `/dev/tty` for input on piped streams — it swaps the output to the tty as well, so frames stop reaching your pipe.
+The template's own files read no environment variables — configuration is in code, via `ProgramOptions` (see `sugar-core`). The harness is a different story: `Program` hands `update()` a full `EnvMsg` snapshot at boot and probes color support via `ColorProfileMsg`. The shipped demo runs on plain defaults; the knobs, one per line:
+
+- **`$environment`** — override the boot `EnvMsg` snapshot if it matters to you.
+- **`useAltScreen`** — alt-screen takeover, off by default, so the demo renders on the main screen; the distinct `inlineMode` knob is also off.
+- **framerate** — 60 fps.
+- **`hideCursor`** — `true` is the default; pass `hideCursor: false` to leave the cursor visible.
+- **mouse tracking / alt-screen** — reached only when you pass the options yourself.
+- **`exitOnStdinEof`** — raw mode gates on the input stream: run with piped stdin (`php bin/start < /dev/null`, cron, CI) and the program won't get raw mode; it quits cleanly at EOF (exit 0). Pass `new ProgramOptions(exitOnStdinEof: false)` to keep running. Note that `cmd | cat` redirects only the output, so stdin stays the tty.
+- **`openTty`** — pass `new ProgramOptions(openTty: true)` to grab `/dev/tty` for input on piped streams; it swaps the output to the tty as well, so frames stop reaching your pipe.
 
 For a scripted or cron run with no terminal, the reference is `php examples/headless.php </dev/null>`: it drives `Counter::update()` from a fixed key list, prints one line per key and then the final frame, and exits 0 when the list is spent.
 
