@@ -1589,6 +1589,103 @@ final class CliTest extends TestCase
         $this->assertStringContainsString('needs a value', $result['stderr']);
     }
 
+    // candy-codetime-STEP-04: the apply leg runs the database first, and a
+    // throw on either leg names which store completed and which did NOT.
+
+    public function testForgetApplyReportsTheDatabaseRefusedAndFilesUntouched(): void
+    {
+        $env = ['CANDY_CODETIME_DIR' => $this->dataDir];
+        $this->assertSame(0, $this->runCli(['push', 'secret', 'php', '/home/dev/a.php', '60'], null, $env)['exit']);
+        $this->assertSame(0, $this->runCli(['--backend=sqlite', 'push', 'secret', 'php', '/home/dev/b.php', '60'], null, $env)['exit']);
+        // Plant a refusal on the delete itself: the count SELECTs ride on,
+        // only the apply leg's DELETE trips. (A read-only db file cannot be
+        // planted - enforcePrivateModes chmods it back at bin startup.)
+        $db = new \SQLite3($this->dataDir . '/candy-codetime.db');
+        $db->exec("CREATE TRIGGER ct04_refuse BEFORE DELETE ON heartbeats BEGIN SELECT RAISE(ABORT, 'planted-forget-refusal'); END;");
+        $db->close();
+
+        $result = $this->runCli(['--project=secret', 'forget', '--apply'], null, $env);
+
+        $this->assertSame(1, $result['exit']);
+        $this->assertStringContainsString('forget: the database was NOT forgotten and the day files were left untouched', $result['stderr']);
+        $this->assertStringContainsString('planted-forget-refusal', $result['stderr']);
+        $this->assertStringContainsString('secret', $this->runCli(['--backend=file', 'export', 'json', '30'], null, $env)['stdout']);
+        $this->assertStringContainsString('secret', $this->runCli(['--backend=sqlite', 'export', 'json', '30'], null, $env)['stdout']);
+    }
+
+    public function testForgetApplyReportsTheDatabaseForgottenAndFilesUnrewritten(): void
+    {
+        $env = ['CANDY_CODETIME_DIR' => $this->dataDir];
+        $this->assertSame(0, $this->runCli(['push', 'secret', 'php', '/home/dev/a.php', '60'], null, $env)['exit']);
+        $this->assertSame(0, $this->runCli(['push', 'public', 'php', '/home/dev/c.php', '60'], null, $env)['exit']);
+        $this->assertSame(0, $this->runCli(['--backend=sqlite', 'push', 'secret', 'php', '/home/dev/b.php', '60'], null, $env)['exit']);
+        // Force the file rewrite to die at the stage-open: Store::forget
+        // writes a sibling .forget.tmp first, so planting that name as a
+        // directory makes the fopen('x') throw. The survivor line keeps the
+        // rewrite branch alive (an all-dropped file would unlink instead).
+        $dayFile = $this->dataDir . '/' . date('Y-m-d') . '.jsonl';
+        $blocker = $dayFile . '.forget.tmp';
+        $this->assertTrue(mkdir($blocker));
+
+        try {
+            $result = $this->runCli(['--project=secret', 'forget', '--apply'], null, $env);
+        } finally {
+            rmdir($blocker);
+        }
+
+        $this->assertSame(1, $result['exit']);
+        $this->assertStringContainsString('forget: the database was forgotten, but the day files were NOT fully rewritten', $result['stderr']);
+        // Strictly-better partial: the forgotten beats are gone from the
+        // database while the day file still holds them untouched.
+        $dbExport = $this->runCli(['--backend=sqlite', 'export', 'json', '30'], null, $env)['stdout'];
+        $this->assertStringNotContainsString('secret', $dbExport);
+        $this->assertStringNotContainsString('b.php', $dbExport);
+        $this->assertStringContainsString('/home/dev/a.php', (string) file_get_contents($dayFile));
+    }
+
+    public function testForgetApplyWithNoDatabaseStillReportsTheBothCountsLine(): void
+    {
+        $env = ['CANDY_CODETIME_DIR' => $this->dataDir];
+        $this->assertSame(0, $this->runCli(['push', 'secret', 'php', '/home/dev/a.php', '60'], null, $env)['exit']);
+
+        $result = $this->runCli(['--project=secret', 'forget', '--apply'], null, $env);
+
+        $this->assertSame(0, $result['exit']);
+        $this->assertStringContainsString('forget: removed 1 beats from the day files and 0 from the database', $result['stdout']);
+        $this->assertStringNotContainsString('secret', $this->runCli(['--backend=file', 'export', 'json', '30'], null, $env)['stdout']);
+    }
+
+    public function testForgetApplyWithNoDatabaseReportsFilesNotRewritten(): void
+    {
+        $env = ['CANDY_CODETIME_DIR' => $this->dataDir];
+        $this->assertSame(0, $this->runCli(['push', 'secret', 'php', '/home/dev/a.php', '60'], null, $env)['exit']);
+        $this->assertSame(0, $this->runCli(['push', 'public', 'php', '/home/dev/c.php', '60'], null, $env)['exit']);
+        $dayFile = $this->dataDir . '/' . date('Y-m-d') . '.jsonl';
+        $blocker = $dayFile . '.forget.tmp';
+        $this->assertTrue(mkdir($blocker));
+
+        try {
+            $result = $this->runCli(['--project=secret', 'forget', '--apply'], null, $env);
+        } finally {
+            rmdir($blocker);
+        }
+
+        $this->assertSame(1, $result['exit']);
+        $this->assertStringContainsString('forget: the day files were NOT fully rewritten', $result['stderr']);
+        $this->assertStringNotContainsString('the database was forgotten', $result['stderr']);
+    }
+
+    public function testTheForgetApplyLegRunsTheDatabaseLegLexicallyFirst(): void
+    {
+        $bin = (string) file_get_contents(dirname(__DIR__) . '/bin/candy-codetime');
+        $dbLeg = strpos($bin, '$sqlite()->forget($forgetProject');
+        $fileLeg = strpos($bin, '$store->forget($drops)');
+
+        $this->assertNotFalse($dbLeg);
+        $this->assertNotFalse($fileLeg);
+        $this->assertLessThan($fileLeg, $dbLeg, 'STEP-04: the database leg must run before the file rewrite');
+    }
+
     // CT-S43 (finding 067): the gap threshold is a reachable knob, refused
     // like every other numeric option when junked.
     public function testTheMinSecondsKnobRaisesTheGapThresholdAndJunkIsRefused(): void

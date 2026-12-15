@@ -943,11 +943,29 @@ if ($cmd === 'forget') {
         fwrite(STDOUT, Lang::t('cli.forget_hint') . "\n");
         exit(0);
     }
-    $filesRemoved = $store->forget($drops);
-    $store->invalidate();
+    // STEP-04: the database leg runs first - the beats the user asked
+    // forgotten are the more dangerous half, and a throw on the file rewrite
+    // that follows then leaves a strictly-better partial (forgotten data
+    // gone, files present). Either leg throwing prints which store completed
+    // and which did NOT before exiting 1; before this, the both-counts line
+    // only printed when both legs finished.
     $dbRemoved = 0;
-    if (is_file($dbPath)) {
-        $dbRemoved = $sqlite()->forget($forgetProject, $forgetPrefix);
+    $filesRemoved = 0;
+    $dbPresent = is_file($dbPath);
+    $phase = $dbPresent ? 'database' : 'files';
+    try {
+        if ($dbPresent) {
+            $dbRemoved = $sqlite()->forget($forgetProject, $forgetPrefix);
+        }
+        $phase = 'files';
+        $filesRemoved = $store->forget($drops);
+        $store->invalidate();
+    } catch (\Throwable $failure) {
+        fwrite(STDERR, Lang::t($phase === 'database'
+            ? 'cli.forget_failed_db'
+            : ($dbPresent ? 'cli.forget_failed_files_after_db' : 'cli.forget_failed_files'),
+            ['message' => Sanitize::untrusted($failure->getMessage())]) . "\n");
+        exit(1);
     }
     if ($filesRemoved === 0 && $dbRemoved === 0) {
         fwrite(STDOUT, Lang::t('cli.forget_none') . "\n");
