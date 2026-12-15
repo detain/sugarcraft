@@ -441,6 +441,13 @@ final class TableRenderer
     }
 
     /**
+     * One ICU character break iterator for the whole process. setText()
+     * swaps the subject in place, so painting many literal runs per line
+     * per frame pays a single allocation instead of one per call.
+     */
+    private static ?\IntlBreakIterator $characterIterator = null;
+
+    /**
      * Split a string into grapheme clusters.
      *
      * Ladder: grapheme_str_split (PHP >= 8.4 with intl), then
@@ -461,7 +468,7 @@ final class TableRenderer
             }
         }
         if (\class_exists(\IntlBreakIterator::class)) {
-            $iterator = \IntlBreakIterator::createCharacterInstance();
+            $iterator = self::$characterIterator ??= \IntlBreakIterator::createCharacterInstance();
             $iterator->setText($s);
             $out = [];
             $previous = 0;
