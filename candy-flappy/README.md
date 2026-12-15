@@ -27,7 +27,7 @@ metadata, so the CLI runs a named launch preflight instead: it prints the
 missing extension(s) and exits 2 rather than dying mid-first-frame with an
 undefined-function error.
 
-The in-game text is localized through a `lang/` catalog (16 locales;
+The in-game text is localized through a `lang/` catalog (17 locales;
 `lang/en.php` is the source of truth, and the active locale is picked up
 from `$LANG`/`$LC_ALL`). The CLI's own surface — usage, the refusal and
 warning lines, and the post-exit new-best acknowledgement — rides the same
@@ -197,7 +197,7 @@ that is the loop standing down, not a control.
 | `Renderer.php`      | Pure view — single playfield walk, ANSI-styled glyphs, rounded border.         |
 | `PipeGenerator.php` | Generates pipes with variable gap height — gap shrinks as score increases, raising difficulty. Gap starts at 6 cells, shrinks by 1 every 5 points, floors at 3. |
 | `Support/Version.php` | App-side consumer façade: carries the `TAG_PREFIX`/`CURRENT` identity, hands the running phar's path to the vendored `sugar-releases` `PharVersion` — the family's single stamp grammar since P3-8c — and so answers `--version` in the bin and the example; `tools/build-phar.php` gates every stamp through the same reader. |
-| `Lang.php`          | i18n wrapper over the sugar-core base — every user-visible board and CLI string rides `Lang::t` through the 16-locale `lang/` catalog (exact → base → `en` → raw); the pre-catalogue autoload bail is the sole fixed-English line. |
+| `Lang.php`          | i18n wrapper over the sugar-core base — every user-visible board and CLI string rides `Lang::t` through the 17-locale `lang/` catalog (exact → base → `en` → raw); the pre-catalogue autoload bail is the sole fixed-English line. |
 
 The PRNG is injected as a `Closure(int $maxInclusive): int` so unit tests can pin the pipe layout to a specific sequence — the standard SugarCraft pattern.
 

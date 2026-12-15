@@ -114,7 +114,7 @@ final class LocaleParityTest extends TestCase
         }
     }
 
-    public function testTheShippedLocaleRosterIsExactlySixteenFiles(): void
+    public function testTheShippedLocaleRosterIsExactlySeventeenFiles(): void
     {
         // The data providers above can only compare files that exist —
         // deleting a whole locale would silently shrink the shipped set and
@@ -123,7 +123,7 @@ final class LocaleParityTest extends TestCase
         sort($codes);
         $this->assertSame([
             'ar', 'cs', 'de', 'en', 'es', 'fr', 'it', 'ja',
-            'ko', 'nl', 'pl', 'pt', 'pt-br', 'ru', 'tr', 'zh-cn',
+            'ko', 'nl', 'pl', 'pt', 'pt-br', 'ru', 'tr', 'zh-cn', 'zh-tw',
         ], $codes, 'shipped locale roster changed — a count change must be a deliberate edit here');
     }
 }
