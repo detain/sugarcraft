@@ -812,7 +812,10 @@ final class Cli
      * a replace-by-rename is caught by the inode leg even inside one
      * clock second, while a same-second same-size IN-PLACE edit is not —
      * mtime is second-granular, a disclosed narrowing carried over from
-     * the old in-house token. The wiring-time tick already consumed the
+     * the old in-house token. Where stat does not report distinct dev+ino
+     * (Windows, or FAT-family volumes whose mtimes advance in two-second
+     * steps), a same-window same-size rename is caught only at the next
+     * mtime tick. The wiring-time tick already consumed the
      * first scan as a baseline; every later generation either reports no
      * change (the probe stays silent) or fires here. A decode failure
      * keeps playing stale frames and the watcher adopts the new signature
