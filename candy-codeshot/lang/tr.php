@@ -13,6 +13,7 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: beklenmeyen argüman '{arg}' - en fazla bir giriş dosyası verilebilir",
     'cli.unknown_theme'         => "candy-codeshot: bilinmeyen tema '{name}'. Bilinenler: dark, light, dracula, tokyo-night, nord veya bir JSON tema dosyası yolu",
     'cli.theme_file_unreadable' => "candy-codeshot: '{path}' tema dosyası geçerli bir JSON teması olarak okunamadı",
+    'cli.theme_no_recognized_keys' => "candy-codeshot: '{path}' tema dosyası tema biçimlerinden hiçbiri tarafından tanınan anahtar taşımıyordu — yerleşik varsayılanlarla oluşturuluyor",
     'cli.unknown_window_style'  => "candy-codeshot: bilinmeyen pencere tarzı '{style}'. Bilinenler: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: bilinmeyen biçem '{format}'. Bilinenler: svg, png",
     'cli.gd_required'           => 'candy-codeshot: PNG çıktısı için ext-gd gerekli',

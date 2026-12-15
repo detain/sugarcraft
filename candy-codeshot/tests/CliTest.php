@@ -1092,4 +1092,88 @@ final class CliTest extends TestCase
         }
         @rmdir($dir);
     }
+
+    public function testFlatPaletteThemeFileRoutesToTheFlatLoader(): void
+    {
+        // The historic router sniffed key EXISTENCE, and both dialects carry
+        // a `colors` block — so this file was fed to the VS Code reader,
+        // which reads only dotted editor.* keys and returned built-in
+        // defaults with a silent shrug. Shape routing must paint the flat
+        // theme instead: background and the keyword token both visible.
+        $theme = sys_get_temp_dir() . '/candy-codeshot-flat-theme.json';
+        $out   = sys_get_temp_dir() . '/candy-codeshot-flat-theme.svg';
+        file_put_contents($theme, json_encode([
+            'background' => '#0a0b0c',
+            'colors'     => ['keyword' => '#ff00ff'],
+        ]));
+
+        try {
+            $r = $this->runCli(
+                ['--theme', $theme, '--type', 'php', '--unsafe-paths', '-o', $out],
+                "<?php function run() {}\n",
+            );
+            self::assertSame(0, $r['exitCode'], $r['stderr']);
+            $svg = (string) file_get_contents($out);
+            self::assertStringContainsString('#0a0b0c', $svg);
+            self::assertStringContainsString('#ff00ff', $svg);
+            self::assertStringNotContainsString('no keys either theme dialect', $r['stderr']);
+        } finally {
+            foreach ([$theme, $out] as $f) {
+                if (file_exists($f)) {
+                    unlink($f);
+                }
+            }
+        }
+    }
+
+    public function testDottedColorsThemeStillRoutesToTheVsCodeLoader(): void
+    {
+        $theme = sys_get_temp_dir() . '/candy-codeshot-vs-theme.json';
+        $out   = sys_get_temp_dir() . '/candy-codeshot-vs-theme.svg';
+        file_put_contents($theme, json_encode([
+            'colors' => ['editor.background' => '#0f1e2d'],
+        ]));
+
+        try {
+            $r = $this->runCli(
+                ['--theme', $theme, '--type', 'php', '--unsafe-paths', '-o', $out],
+                "<?php function run() {}\n",
+            );
+            self::assertSame(0, $r['exitCode'], $r['stderr']);
+            self::assertStringContainsString('#0f1e2d', (string) file_get_contents($out));
+            self::assertStringNotContainsString('no keys either theme dialect', $r['stderr']);
+        } finally {
+            foreach ([$theme, $out] as $f) {
+                if (file_exists($f)) {
+                    unlink($f);
+                }
+            }
+        }
+    }
+
+    public function testThemeFileWithNoRecognizedKeysAnnouncesOnStderr(): void
+    {
+        // Neither dialect: a colors block whose keys name no palette token
+        // and carry no dotted editor.* spelling. The VS Code loader's
+        // defaults still render (exit 0), but the silence was the finding —
+        // the user must learn the file contributed nothing.
+        $theme = sys_get_temp_dir() . '/candy-codeshot-junk-theme.json';
+        $out   = sys_get_temp_dir() . '/candy-codeshot-junk-theme.svg';
+        file_put_contents($theme, json_encode(['colors' => ['purely_invented' => '#112233']]));
+
+        try {
+            $r = $this->runCli(
+                ['--theme', $theme, '--type', 'php', '--unsafe-paths', '-o', $out],
+                "<?php function run() {}\n",
+            );
+            self::assertSame(0, $r['exitCode'], $r['stderr']);
+            self::assertStringContainsString('no keys either theme dialect', $r['stderr']);
+        } finally {
+            foreach ([$theme, $out] as $f) {
+                if (file_exists($f)) {
+                    unlink($f);
+                }
+            }
+        }
+    }
 }

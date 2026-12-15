@@ -13,6 +13,7 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: 予期しない引数 '{arg}' - 入力ファイルは最大 1 件です",
     'cli.unknown_theme'         => "candy-codeshot：不明なテーマ '{name}'。既知：dark, light, dracula, tokyo-night, nord、または JSON テーマファイルへのパス",
     'cli.theme_file_unreadable' => "candy-codeshot: テーマファイル '{path}' を有効な JSON テーマとして読み込めませんでした",
+    'cli.theme_no_recognized_keys' => "candy-codeshot: テーマファイル '{path}' はいずれのテーマ形式にも認識されるキーを含んでいません — 組み込みのデフォルトで描画します",
     'cli.unknown_window_style'  => "candy-codeshot：不明なウィンドウスタイル '{style}'。既知：macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot：不明な形式 '{format}'。既知：svg, png",
     'cli.gd_required'           => 'candy-codeshot：PNG出力にはext-gdが必要です',

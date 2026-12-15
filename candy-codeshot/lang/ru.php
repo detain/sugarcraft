@@ -13,6 +13,7 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: неожиданный аргумент '{arg}' - не более одного входного файла",
     'cli.unknown_theme'         => "candy-codeshot: неизвестная тема '{name}'. Известные: dark, light, dracula, tokyo-night, nord или путь к JSON-файлу темы",
     'cli.theme_file_unreadable' => "candy-codeshot: файл темы «{path}» не удалось прочитать как допустимую тему JSON",
+    'cli.theme_no_recognized_keys' => "candy-codeshot: в файле темы «{path}» нет ключей, распознаваемых ни одним из форматов тем — отрисовка со встроенными значениями по умолчанию",
     'cli.unknown_window_style'  => "candy-codeshot: неизвестный стиль окна '{style}'. Известные: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: неизвестный формат '{format}'. Известные: svg, png",
     'cli.gd_required'           => 'candy-codeshot: ext-gd требуется для вывода PNG',

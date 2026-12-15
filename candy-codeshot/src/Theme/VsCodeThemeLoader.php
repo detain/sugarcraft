@@ -100,6 +100,35 @@ final class VsCodeThemeLoader
      *
      * @param array<string, mixed> $data
      */
+    /**
+     * Does this decoded document carry the VS Code theme SHAPE — a
+     * tokenColors array, or colors keys in the dotted `editor.*` family this
+     * loader actually reads? Routing keys on shape, not the bare existence
+     * of a `colors` block: the flat-palette format also carries `colors`,
+     * spelled with undotted token names.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function isVsCodeShape(array $data): bool
+    {
+        if (isset($data['tokenColors'])) {
+            return true;
+        }
+
+        $colors = $data['colors'] ?? null;
+        if (!is_array($colors)) {
+            return false;
+        }
+
+        foreach (array_keys($colors) as $key) {
+            if (is_string($key) && str_contains($key, '.')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function fromArray(array $data): Theme
     {
         // cs-11 (FUZZ-03): a VS Code theme is third-party JSON and scalar

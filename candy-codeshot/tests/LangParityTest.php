@@ -52,7 +52,7 @@ final class LangParityTest extends TestCase
     public function testEnglishCatalogCarriesTheTwentyNineCliKeys(): void
     {
         $en = require self::LANG_DIR . '/en.php';
-        $this->assertCount(29, $en);
+        $this->assertCount(30, $en);
         $this->assertArrayHasKey('cli.usage', $en);
         foreach (['missing_value', 'bad_number', 'png_ignores', 'highlight_rejected', 'format_mismatch', 'input_too_large', 'render_failed', 'pixels_exceeded', 'font_too_large', 'read_failed_stdin', 'unexpected_argument', 'theme_file_unreadable', 'gd_image_failed', 'gd_write_failed'] as $key) {
             $this->assertArrayHasKey('cli.' . $key, $en, "new bin message '$key' must live in en.php");
