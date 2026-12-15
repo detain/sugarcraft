@@ -187,6 +187,7 @@
             <li class="toc-h2"><a href="#demos">Demos.</a></li>
             <li class="toc-h3"><a href="#push-pop-back">Push / pop / back</a></li>
             <li class="toc-h3"><a href="#basic-crumb-trail">Basic crumb trail</a></li>
+            <li class="toc-h3"><a href="#click-a-crumb-jump-back">Click a crumb, jump back</a></li>
         </ul>
     </nav>
 
@@ -581,7 +582,7 @@ vendor/bin/phpunit</code></pre>
 <section class="section" style="background: var(--card); border-block: 1px solid var(--line);">
     <div class="container">
         <h2 id="demos">Demos.</h2>
-        <p class="lede">VHS-recorded GIFs of the basic and navigation examples. The mouse example, the click-zone reference, has a tape but no recording yet. Regenerated automatically on every push that touches the source.</p>
+        <p class="lede">VHS-recorded GIFs of the basic, navigation, and mouse examples. Regenerated automatically on every push that touches the source.</p>
         <div class="demo-grid">
             <div class="demo-card">
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-navstack/.vhs/navigation.gif" alt="Terminal recording: a scripted back-navigation walk — Home, Settings, and Display pushed, then popped one by one while the trail shrinks." onerror="this.parentElement.style.display='none'">
@@ -592,6 +593,11 @@ vendor/bin/phpunit</code></pre>
                 <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-navstack/.vhs/basic.gif" alt="Terminal recording: the Home Settings Display trail rendered plain, with a custom greater-than separator, and elided to a width-20 cap." onerror="this.parentElement.style.display='none'">
                 <h3 id="basic-crumb-trail">Basic crumb trail</h3>
                 <span class="demo-caption">Render a <code>Home › Settings › Display</code> crumb trail — default and custom separators, and width-capped left-elision.</span>
+            </div>
+            <div class="demo-card">
+                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-navstack/.vhs/mouse.gif" alt="Terminal recording: a rendered crumb trail scanned offline, with each column mapped back to its stack entry and a scripted click resolving to the crumb under it." onerror="this.parentElement.style.display='none'">
+                <h3 id="click-a-crumb-jump-back">Click a crumb, jump back</h3>
+                <span class="demo-caption">The <code>Scanner</code> / <code>hitItem()</code> pair maps each cell of a rendered trail back to its stack entry — offline, with no event loop, and zone ids carry full stack indices even when leftmost crumbs are elided.</span>
             </div>
         </div>
     </div>
