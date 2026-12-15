@@ -81,6 +81,18 @@ final class Logger
     private ?string $errorStreamPath = null;
 
     /**
+     * [sugar-log-031] Ids of streams that currently hold a torn (newline-less)
+     * record fragment: the next record written to that stream leads with a
+     * resync newline so the fragment can never fuse with a fresh record
+     * mid-line. A completed write clears the entry; an entry whose stream
+     * closed before the next write is inert — a recycled id could only ever
+     * cost one harmless leading newline, never a merge.
+     *
+     * @var array<int, true>
+     */
+    private array $tornStreams = [];
+
+    /**
      * @param Formatter|null $formatter Output formatter (defaults to TextFormatter).
      *                                   A supplied TextFormatter is adopted with the
      *                                   logger's presentation knobs winning:
@@ -269,6 +281,10 @@ final class Logger
      * still cannot land, the loss is announced on STDERR as a sanitized
      * one-line internal notice. Logging never escalates I/O failure by
      * throwing — callers inside catch blocks must not gain new exceptions.
+     *
+     * [sugar-log-031] A double short write leaves a record's tail without
+     * its newline; the next record to the same stream is then led by a
+     * resync newline, keeping every line independently parseable.
      */
     private function writeRecord(mixed $target, string $line): void
     {
@@ -280,16 +296,32 @@ final class Logger
             return;
         }
 
-        $written = @\fwrite($target, $line);
-        if ($written === \strlen($line)) {
+        // [sugar-log-031] Line atomicity: if a previous write to this very
+        // stream came back short, terminate the orphaned fragment before
+        // fresh bytes land, or logfmt/JSON readers merge two records into
+        // one line. The marker byte leads the payload but stays out of the
+        // failure excerpt, so the announced notice is byte-unchanged.
+        $id = (int) $target;
+        $payload = isset($this->tornStreams[$id]) ? "\n" . $line : $line;
+        unset($this->tornStreams[$id]);
+
+        $written = @\fwrite($target, $payload);
+        if ($written === \strlen($payload)) {
             return;
         }
 
         @\fflush($target);
-        $rest = $written === false ? $line : \substr($line, $written);
+        $rest = $written === false ? $payload : \substr($payload, $written);
         $again = @\fwrite($target, $rest);
         if ($again === \strlen($rest)) {
             return;
+        }
+
+        if (false !== $written || false !== $again) {
+            // Bytes landed without their newline — this stream is now torn.
+            // Nothing accepted means nothing landed, so there is no
+            // fragment to resync and the stream stays unmarked.
+            $this->tornStreams[$id] = true;
         }
 
         $this->reportWriteFailure(

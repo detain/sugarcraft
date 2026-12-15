@@ -1255,4 +1255,46 @@ final class LoggerTest extends TestCase
             @\rmdir($dir);
         }
     }
+
+    public function testDoubleShortWriteResyncsSoNextRecordNeverAppendsMidLine(): void
+    {
+        // [sugar-log-031] The test double short-writes BOTH the first
+        // attempt and the retry of every fwrite call. Before the fix, the
+        // second record's bytes appended directly onto the first record's
+        // torn fragment — one merged, unrecoverable line. The repair leads
+        // the next record with a resync newline: both logical lines stay
+        // recoverable and a logfmt/JSON reader never merges two records.
+        $result = Support\StderrNoticeCapture::run(<<<'PHP'
+            SugarCraft\Log\Tests\Support\ShortWriteStream::$modes = ['atom' => 'always-fail'];
+            \stream_wrapper_register('sugarlog-sw', SugarCraft\Log\Tests\Support\ShortWriteStream::class);
+            $stream = \fopen('sugarlog-sw://atom', 'w');
+            $logger = SugarCraft\Log\Logger::new(stream: $stream, reportTimestamp: false);
+            $logger->info('one');
+            $logger->info('two');
+            $logger->flush();
+            echo '[' . SugarCraft\Log\Tests\Support\ShortWriteStream::$buffers['atom'] . ']';
+            \fclose($stream);
+            \stream_wrapper_unregister('sugarlog-sw');
+            PHP);
+
+        $this->assertSame(0, $result['exitCode']);
+        // Landed bytes: record one 'I','N'; the resync newline; record two's
+        // first byte 'I'. The newline preceding any of record two's payload
+        // is the line-atomicity proof.
+        $this->assertSame("[IN\nI]", $result['stdout']);
+
+        $body = \substr($result['stdout'], 1, -1);
+        $this->assertSame(
+            ['IN', 'I'],
+            \explode("\n", $body),
+            'both logical lines must be recoverable: the torn fragment is terminated, not merged',
+        );
+
+        // Notice behaviour unchanged: one sanitized line per failed record,
+        // the same text shape as the already-pinned single-record case —
+        // and the excerpt carries the record without the marker byte.
+        $this->assertSame(2, Support\StderrNoticeCapture::lineCount($result['stderr']));
+        $this->assertStringContainsString('partial write only: INF one ', $result['stderr']);
+        $this->assertStringContainsString('partial write only: INF two ', $result['stderr']);
+    }
 }
