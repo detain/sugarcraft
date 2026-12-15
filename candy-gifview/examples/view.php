@@ -8,7 +8,7 @@ declare(strict_types=1);
  * uses). Keeps the demo self-contained — no binary GIFs in-repo. The
  * temporary file is removed again on shutdown.
  *
- * P3-2c: the byte source is sugar-animation's GifEncoder — per-frame local
+ * The byte source is sugar-animation's GifEncoder — per-frame local
  * color tables, host-invariant palette ordering and integer-keyed LZW —
  * replacing the old build that rastered a GD canvas and spliced its GIF
  * output together with header surgery.
@@ -36,7 +36,7 @@ use SugarCraft\GifView\Cli;
 if (extension_loaded('gd') === false) {
     // Encoding needs no GD, but the PLAY half below decodes through the
     // app's GD-backed intake — the refusal stays for the same reason the
-    // pre-P3-2c example needed its GD writer.
+    // pre-encoder rewrite example needed its GD writer.
     fwrite(STDERR, "candy-gifview example: ext-gd is required\n");
     exit(1);
 }
@@ -48,7 +48,7 @@ register_shutdown_function(static function () use ($path): void {
 
 /**
  * Row-major RGB24 raster for phase $phase: an 8x8 grid of color blocks,
- * sliding horizontally — the same 64-color pattern the pre-P3-2c GD build
+ * sliding horizontally — the same 64-color pattern the earlier GD build
  * painted, now expressed as plain ints instead of the old GD-canvas
  * round-trip.
  *

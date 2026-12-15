@@ -120,7 +120,7 @@ final class Cli
     }
 
     /**
-     * Ordered scan of the argument slice (P4-3d, sugar-cli era): the first
+     * Ordered scan of the argument slice (sugar-cli era): the first
      * DECISION token in argv order — help, version, or a positional that
      * breaks the file/preset/count ladder — carries its 0-based index so the
      * ordering contract of the old in-loop returns survives: the spec reports
@@ -179,7 +179,7 @@ final class Cli
     }
 
     /**
-     * The sugar-cli spec (P4-3d): option NAMES and value consumption are the
+     * The sugar-cli spec: option NAMES and value consumption are the
      * library's; every message, exit code and ordering rule stays the app's
      * own byte-identical refusal. Values are declared raw Strings on purpose:
      * parseSecondsLike(), the speed grammar and the locale roster keep
@@ -206,7 +206,7 @@ final class Cli
         // decomposed short forms); every other knob stays at its default so
         // dash-shaped values are NOT consumed (--fps --speed refuses with the
         // same bad_value '' line) and a bare `--` is the hatch. Verified
-        // against sugar-cli in the P4-3d probe (probe-cli2.log).
+        // against sugar-cli in the port-time probe.
         return ParseOptions::new()->withShortGroupingOff();
     }
 
@@ -451,7 +451,7 @@ final class Cli
         $watchInterval = null;
         $paused = false;
 
-        // P4-3d: option recognition and value consumption moved to sugar-cli
+        // Option recognition and value consumption moved to sugar-cli
         // (gifviewSpec); the ORDERING contract, every refusal message and
         // every exit code are re-implemented byte-for-byte on top of the
         // parse. Five ordered event candidates compete — help, version,
@@ -515,7 +515,7 @@ final class Cli
         $watch = $args->has('watch');
         $paused = $args->has('paused');
 
-        // P4-3d D0 note: locale ownership is UNCHANGED from the hand-rolled
+        // Locale ownership is UNCHANGED from the hand-rolled
         // loop — the pre-scan above resolves every `--lang=CODE` before the
         // first message prints, and a bare `--lang` is refused by the
         // semantic pass with the shared bad_value '' line. sugar-cli's
@@ -536,7 +536,7 @@ final class Cli
             return 1;
         }
 
-        // P3-2c: a cadence with no watcher is a contract slip — refuse loudly.
+        // A cadence with no watcher is a contract slip — refuse loudly.
         if ($watchInterval !== null && !$watch) {
             \fwrite($stderr, Lang::t('cli.interval_without_watch') . "\n");
 
@@ -636,7 +636,7 @@ final class Cli
             $player = $player->withMaxSeconds($duration);
         }
 
-        // Arm the change watcher (P4-3d): the sugar-async PollingWatcher
+        // Arm the change watcher: the sugar-async PollingWatcher
         // owns the stat signature and its per-poll stat-cache clear — the
         // cure the old in-house changeToken carried, now as a shared
         // primitive. --watch-interval is the backoff FLOOR, not a fixed
@@ -798,7 +798,7 @@ final class Cli
      * chicle's run_watch (chafa.c:908-955) destroys and recreates the
      * animation whenever the file's change counter moves; we keep the
      * re-read-on-change shape but hand the detection to the sugar-async
-     * PollingWatcher (P4-3d): its signature folds dev+ino+mtime+size, so
+     * PollingWatcher: its signature folds dev+ino+mtime+size, so
      * a replace-by-rename is caught by the inode leg even inside one
      * clock second, while a same-second same-size IN-PLACE edit is not —
      * mtime is second-granular, a disclosed narrowing carried over from
