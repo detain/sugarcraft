@@ -334,6 +334,27 @@ final class AuthMiddlewareTest extends TestCase
         self::assertSame(CookieSessions::COOKIE . '_7420', AuthMiddleware::cookieName($dial('http://127.0.0.1:7420/api/ticket')), 'cleartext keeps the bare name — __Host- requires Secure, which plaintext cannot honestly carry');
     }
 
+    public function testTwoHostLinesNeverResolveAPortOffTheJoin(): void
+    {
+        // STEP-40 r1 belt: getHeaderLine() COMMA-JOINS repeated Host lines, so
+        // '/:(\d{1,5})$/' read alone would take the LAST line's port — exactly
+        // the first-vs-last confusion the upstream guard already refuses with
+        // 421. The count===1 condition must fall back to the scheme default
+        // even when a request of this shape is reused outside that pipeline.
+        $dial = static fn (string $uri, array $headers = []): ServerRequestInterface => new ServerRequest('GET', $uri, $headers);
+
+        self::assertSame(
+            CookieSessions::COOKIE . '_80',
+            AuthMiddleware::cookieName($dial('http://127.0.0.1/', ['Host' => ['127.0.0.1:7420', 'evil.example:9999']])),
+            'a duplicate Host line yields the scheme default, never a joined port',
+        );
+        self::assertSame(
+            CookieSessions::COOKIE . '_8443',
+            AuthMiddleware::cookieName($dial('http://127.0.0.1/', ['Host' => '127.0.0.1:8443'])),
+            'paired polarity: a single Host line still names its port',
+        );
+    }
+
     public function testEveryAuthenticatedUseOfASessionIsObservedForTheExpirySweep(): void
     {
         $session = $this->signedIn();

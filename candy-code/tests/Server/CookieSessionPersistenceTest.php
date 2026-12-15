@@ -288,6 +288,33 @@ final class CookieSessionPersistenceTest extends TestCase
         self::assertSame([], $this->w2gRowHashes(), 'new() must never touch the disk');
     }
 
+    public function testACorruptSessionFileImportsNothingAndSaysSo(): void
+    {
+        // candy-code-040 r1 MINOR-2: the silent [] leg was the one place a
+        // durability failure could hide — an operator could not tell "the
+        // copy was unreadable" from "there was nothing to import". Same
+        // event, same loudness as ViewerTokens::boot()'s unreadable note;
+        // the return stays [].
+        \file_put_contents($this->w2gDir . '/' . SessionFileStore::FILE, 'not json at all');
+
+        $lines = [];
+        $store = CookieSessions::persisted(
+            TokenStore::new($this->w2gDir),
+            fn (): float => $this->w2gNow,
+            static function (string $line) use (&$lines): void {
+                $lines[] = $line;
+            },
+        );
+        $minted = $store->open();
+
+        self::assertSame(1, $store->count(), 'the corrupt copy imported nothing — only the freshly minted row stands');
+        self::assertCount(1, $lines, 'an unreadable durable copy is announced, not swallowed');
+        self::assertStringContainsString($this->w2gDir . '/' . SessionFileStore::FILE, $lines[0], 'the note names the path an operator must check');
+
+        $restarted = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        self::assertTrue($restarted->validate($minted), 'the rewritten copy is readable again — the degrade healed itself');
+    }
+
     /** @return list<string> the row hashes currently on disk */
     private function w2gRowHashes(): array
     {

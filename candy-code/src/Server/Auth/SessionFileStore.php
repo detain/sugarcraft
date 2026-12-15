@@ -115,6 +115,12 @@ final class SessionFileStore
         /** @var array<string, mixed>|false $decoded */
         $decoded = \json_decode($raw, true, 8);
         if (!\is_array($decoded) || !\is_array($decoded[self::KEY_ROWS] ?? null)) {
+            // Loud degrade (candy-code-040 r1): the copy EXISTED and could not
+            // be read as session rows — that must not be indistinguishable from
+            // a clean boot. The sibling pattern is ViewerTokens::boot()'s
+            // "imports nothing" note on the same event; the return stays [].
+            $this->logLine('the session store file is unreadable as JSON and imports nothing: ' . $this->describePath());
+
             return [];
         }
         $fingerprint = $decoded[self::KEY_FINGERPRINT] ?? null;
@@ -275,6 +281,19 @@ final class SessionFileStore
             ($this->log)($line);
         } catch (\Throwable) {
             // the log is the record of the repair, not the repair itself
+        }
+    }
+
+    /**
+     * The path for a degrade note. read() only returns bytes after a
+     * successful resolve, so the catch arm is belt, not expected route.
+     */
+    private function describePath(): string
+    {
+        try {
+            return ($this->pathResolver)();
+        } catch (\RuntimeException) {
+            return '(unresolvable state directory)';
         }
     }
 
