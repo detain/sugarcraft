@@ -94,7 +94,7 @@ final class Counter implements Model
 
     // Returns a plain string here; the Model contract also allows a
     // \SugarCraft\Core\View for per-frame extras (cursor, window
-    // title, colours — alt-screen itself is ProgramOptions):
+    // title, colors — alt-screen itself is ProgramOptions):
     // return new \SugarCraft\Core\View($frame, windowTitle: 'count ' . $this->n);
     //
     // Trust boundary: Program writes the frame to the terminal

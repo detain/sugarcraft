@@ -40,7 +40,7 @@ my-app/
 │   └── Counter.php       # demo Model: up/down/quit, styled border
 ├── tests/
 │   ├── BinStartExitTailTest.php           # pins the bin's stopSignal() exit tail (128+N)
-│   ├── CounterTest.php                    # pinned behaviour matrix — the test-shape reference
+│   ├── CounterTest.php                    # pinned behavior matrix — the test-shape reference
 │   ├── ModelContractDocumentationTest.php # README fence vs interface drift guard
 │   ├── ReadmeSnippetsTest.php             # lint+execute every README php fence
 │   └── SiteBodyTruthTest.php              # docs site body matches the README's claims
@@ -59,7 +59,7 @@ The autoloader resolves relative to the script's own file — the one `<package>
 
 ## Requirements
 
-PHP 8.3+ with `ext-intl` and `ext-mbstring` (both hard-required by `sugar-core`) and `ext-ffi` (required by `sugar-pty`, which arrives transitively via `sugar-core`). On Windows, `sugar-pty`'s FFI termios backend wants PHP 8.4+. The skeleton declares no `ext-*` of its own; `composer` fails loudly with a platform error if one is missing — enable it with your distro's `php-intl` / `php-mbstring` / `php-ffi` packages (`pecl install ffi` where FFI isn't bundled). A TTY-capable terminal is assumed for interactive use — colour is auto-detected and, since the demo emits no palette at all, it renders cleanly in monochrome — see the `openTty` note under "Forking checklist" for piped-stream setups. That auto-detection is the limit of the terminal intelligence: the harness emits DEC private-mode escapes unconditionally, and box-drawing and cursor support are not probed, so under `TERM=dumb` expect raw control-sequence garbage rather than a graceful degrade — run the demo in a real terminal.
+PHP 8.3+ with `ext-intl` and `ext-mbstring` (both hard-required by `sugar-core`) and `ext-ffi` (required by `sugar-pty`, which arrives transitively via `sugar-core`). On Windows, `sugar-pty`'s FFI termios backend wants PHP 8.4+. The skeleton declares no `ext-*` of its own; `composer` fails loudly with a platform error if one is missing — enable it with your distro's `php-intl` / `php-mbstring` / `php-ffi` packages (`pecl install ffi` where FFI isn't bundled). A TTY-capable terminal is assumed for interactive use — color is auto-detected and, since the demo emits no palette at all, it renders cleanly in monochrome — see the `openTty` note under "Forking checklist" for piped-stream setups. That auto-detection is the limit of the terminal intelligence: the harness emits DEC private-mode escapes unconditionally, and box-drawing and cursor support are not probed, so under `TERM=dumb` expect raw control-sequence garbage rather than a graceful degrade — run the demo in a real terminal.
 
 Packagist carries only `dev-master` today, so the quickstart passes `--stability=dev` — `create-project` refuses a dev-only package unless told to accept it. The equivalent command shape is `composer create-project sugarcraft/candy-starter:dev-master my-app`. Release tags (`candy-starter/v*`) do not exist yet; until the first one is cut and synced, `dev-master` plus the committed `composer.lock` from the Forking checklist is the only reproducibility lever, and the flag stays required.
 
@@ -86,7 +86,7 @@ Only the *return* of `init()` is optional — the method itself is required, and
 - cursor placement and shape
 - window title
 - taskbar progress (OSC 9;4)
-- terminal foreground/background colours (OSC 10/11)
+- terminal foreground/background colors (OSC 10/11)
 - a per-frame mouse-tracking mode
 - focus reporting
 - bracketed paste
@@ -136,7 +136,7 @@ The demo renders an integer it owns, so it needs none — but the line where you
 | Tail a log into a scrollable pane | `sugarcraft/sugar-forms` — `Viewport`    |
 | Build a multi-page wizard         | `sugarcraft/sugar-forms` — `Group`       |
 | Plot a sparkline                  | `sugarcraft/sugar-charts` — `Sparkline`  |
-| Style the frame (bold, faint, colour) | `sugarcraft/sugar-style` — `Style`, `Theme` |
+| Style the frame (bold, faint, color) | `sugarcraft/sugar-style` — `Style`, `Theme` |
 | Translate your UI strings         | Already wired: the demo frame reads `Lang::t('frame.count', ['n' => $n])` / `Lang::t('frame.hint')` from `lang/<code>.php` (16 locales, `bin/start` calls `T::setLocale(T::detect())`). Add keys to `lang/en.php` and mirror them in every locale file — `LocaleParityTest` fails on drift; codes in [LOCALES.md](https://github.com/detain/sugarcraft/blob/master/LOCALES.md) |
 | Make it `ssh`-accessible          | `sugarcraft/sugar-ssh-server`            |
 
@@ -144,7 +144,7 @@ One pattern the demo already models for you: its frame `Style` is built once int
 
 One trust note for the log-tail row: multi-line external text is exactly where CR-overwrite and bidi spoofing apply — pipe log contents (or any other foreign stream) through `Sanitize::untrustedForDisplay()` before it reaches a pane: the `untrusted()` sweep plus CR-to-LF conversion and invisible-format marking (sugar-core).
 
-Add the dep, import its classes, return them from `view()`. Most are renderers on the shared `Style`-based vocabulary — but not all of them are pure: `sugar-ssh-server` runs an authenticated server around your Program, and `sugar-core`'s `Lang` registers its locale dir on first use and reads the locale files lazily per locale (memoized after the first lookup). Check each package's own README for setup and side effects instead of assuming the render-on-call shape. The demo itself covers the happy path only — one static frame, no colour anywhere (the frame is rounded border glyphs, not a palette), and no loading or empty state — and the rows above are where you take it from there.
+Add the dep, import its classes, return them from `view()`. Most are renderers on the shared `Style`-based vocabulary — but not all of them are pure: `sugar-ssh-server` runs an authenticated server around your Program, and `sugar-core`'s `Lang` registers its locale dir on first use and reads the locale files lazily per locale (memoized after the first lookup). Check each package's own README for setup and side effects instead of assuming the render-on-call shape. The demo itself covers the happy path only — one static frame, no color anywhere (the frame is rounded border glyphs, not a palette), and no loading or empty state — and the rows above are where you take it from there.
 
 ## Forking checklist
 
@@ -157,7 +157,7 @@ The six things you actually have to change after `create-project`:
 5. Sibling deps (`sugarcraft/sugar-core`, `sugarcraft/sugar-style`) ride `dev-master` — deliberately bleeding-edge so the template never goes stale — and there is no released constraint to pin them to yet: every SugarCraft sibling is dev-only until its first `v*` tag is cut. Your reproducibility lever is the committed `composer.lock` from item 4; switch to released constraints only once tags exist.
 6. Re-run `vendor/bin/phpunit` (or `composer test` — the skeleton ships that script alias).
 
-The template's own files read no environment variables — configuration is in code, via `ProgramOptions` (framerate, alt-screen takeover, mouse tracking, raw-mode details, cursor visibility; see `sugar-core`). The harness is a different story: `Program` hands `update()` a full `EnvMsg` snapshot at boot and probes colour support via `ColorProfileMsg` — override the snapshot with `ProgramOptions::$environment` if that matters to you. The shipped demo runs on plain defaults: it renders on the main screen (no alt-screen takeover — that's `useAltScreen`, off by default; the distinct `inlineMode` knob is also off) at 60 fps with the cursor hidden (`hideCursor: true` is the default — pass `hideCursor: false` to leave it visible), and reaches for mouse tracking or alt-screen only when you pass the options yourself. Raw mode gates on the input stream: run the program with piped stdin (`php bin/start < /dev/null`, cron, CI) and it won't get raw mode; instead the program quits cleanly at EOF (exit 0) — pass `new ProgramOptions(exitOnStdinEof: false)` to keep running — note that `cmd | cat` redirects only the output, so stdin stays the tty. Pass `new ProgramOptions(openTty: true)` to grab `/dev/tty` for input on piped streams — it swaps the output to the tty as well, so frames stop reaching your pipe.
+The template's own files read no environment variables — configuration is in code, via `ProgramOptions` (framerate, alt-screen takeover, mouse tracking, raw-mode details, cursor visibility; see `sugar-core`). The harness is a different story: `Program` hands `update()` a full `EnvMsg` snapshot at boot and probes color support via `ColorProfileMsg` — override the snapshot with `ProgramOptions::$environment` if that matters to you. The shipped demo runs on plain defaults: it renders on the main screen (no alt-screen takeover — that's `useAltScreen`, off by default; the distinct `inlineMode` knob is also off) at 60 fps with the cursor hidden (`hideCursor: true` is the default — pass `hideCursor: false` to leave it visible), and reaches for mouse tracking or alt-screen only when you pass the options yourself. Raw mode gates on the input stream: run the program with piped stdin (`php bin/start < /dev/null`, cron, CI) and it won't get raw mode; instead the program quits cleanly at EOF (exit 0) — pass `new ProgramOptions(exitOnStdinEof: false)` to keep running — note that `cmd | cat` redirects only the output, so stdin stays the tty. Pass `new ProgramOptions(openTty: true)` to grab `/dev/tty` for input on piped streams — it swaps the output to the tty as well, so frames stop reaching your pipe.
 
 ## Testing
 

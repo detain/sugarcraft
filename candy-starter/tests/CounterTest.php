@@ -314,7 +314,7 @@ final class CounterTest extends TestCase
         // "stability" check, which could not disagree with anything — two
         // calls of a deterministic function agree even when both are
         // wrong. This one disagrees with every drift in border glyphs,
-        // padding, hint text, spacing, or a newly-introduced colour:
+        // padding, hint text, spacing, or a newly-introduced color:
         // flip any corner byte and the suite reddens.
         $this->assertSame(self::GOLDEN_FRAME, (new Counter(0))->view());
     }

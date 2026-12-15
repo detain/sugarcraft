@@ -188,7 +188,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">CandyStarter is the template you start from when you want a new SugarCraft terminal app. <code>composer create-project sugarcraft/candy-starter my-app --stability=dev</code> gives you a working app with a demo <code>Counter</code> Model, PHPUnit wired up, and a <code>bin/start</code> entry point. It mirrors the shape of <a href="https://github.com/charmbracelet/bubbletea-app-template">charmbracelet/bubbletea-app-template</a> (Go), so a Bubble Tea developer will recognise the Model, the update loop and the view. It is a project skeleton, not a library: you copy it, replace the Model, and keep the runtime from <a href="sugar-core.html">sugar-core</a>.</p>
+<p class="lede" style="margin-top: 28px;">CandyStarter is the template you start from when you want a new SugarCraft terminal app. <code>composer create-project sugarcraft/candy-starter my-app --stability=dev</code> gives you a working app with a demo <code>Counter</code> Model, PHPUnit wired up, and a <code>bin/start</code> entry point. It mirrors the shape of <a href="https://github.com/charmbracelet/bubbletea-app-template">charmbracelet/bubbletea-app-template</a> (Go), so a Bubble Tea developer will recognize the Model, the update loop and the view. It is a project skeleton, not a library: you copy it, replace the Model, and keep the runtime from <a href="sugar-core.html">sugar-core</a>.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer create-project sugarcraft/candy-starter my-app --stability=dev</code></pre>
@@ -229,7 +229,7 @@ cd my-app
 ├── tests/
 │   ├── BinStartExecutionTest.php          # runs bin/start: autoload refusal, q and SIGINT exits
 │   ├── BinStartExitTailTest.php           # pins the bin's stopSignal() exit tail (128+N)
-│   ├── CounterTest.php                    # pinned behaviour matrix, the test-shape reference
+│   ├── CounterTest.php                    # pinned behavior matrix, the test-shape reference
 │   ├── LangTest.php                       # the Lang facade resolves and interpolates strings
 │   ├── LocaleParityTest.php               # every locale carries the en key set
 │   ├── ModelContractDocumentationTest.php # README fence against the interface
@@ -255,7 +255,7 @@ final class Greeter implements Model
 }</code></pre>
     <p>Omit any one of the four methods and PHP refuses to instantiate the class with a <code>contains 1 abstract method</code> fatal. Only the <em>return</em> of <code>init()</code> is optional. The method itself is required, and <code>null</code> means "no startup Cmd". The same holds for <code>subscriptions()</code>, which returns <code>null</code> when the Model needs no live sources.</p>
     <p><code>update()</code> returns a fresh Model whenever state changes and the current instance when it does not. It never mutates <code>$this</code>. That is why <code>Counter</code> declares <code>public readonly int $n</code>, and why its "no change" arm can return <code>$this</code> honestly.</p>
-    <p>The contract allows <code>view()</code> to return a plain string or a <code>View</code> value object. The starter narrows the return type to <code>string</code>, which is enough for the demo. A <code>View</code> carries a cursor position and shape, a window title, taskbar progress, terminal colours, a mouse-tracking mode, focus reporting, bracketed paste and a pixel image layer. If you need any of those, widen the return type back to <code>string|View</code>.</p>
+    <p>The contract allows <code>view()</code> to return a plain string or a <code>View</code> value object. The starter narrows the return type to <code>string</code>, which is enough for the demo. A <code>View</code> carries a cursor position and shape, a window title, taskbar progress, terminal colors, a mouse-tracking mode, focus reporting, bracketed paste and a pixel image layer. If you need any of those, widen the return type back to <code>string|View</code>.</p>
 
     <h3 id="getting-messages-in" style="margin-top: 24px;">Getting messages in</h3>
     <p><code>update()</code> sees only what the harness dispatches. There are four doors in. The terminal is the first: keystrokes, mouse events, resizes and pastes arrive as <code>Msg</code> objects with no work from you. The other three are yours to wire.</p>
@@ -267,7 +267,7 @@ final class Greeter implements Model
     <p>The demo takes none of these doors. Before any of them opens, the harness dispatches boot messages (<code>EnvMsg</code>, <code>ColorProfileMsg</code> and an initial <code>WindowSizeMsg</code>). Every Model must tolerate them, and the demo's <code>update()</code> treats every non-key Msg as a no-op.</p>
 
     <h3 id="files-you-replace" style="margin-top: 24px;">Files you replace</h3>
-    <p>The skeleton has three things a real app replaces: the Model in <code>src/</code>, the import in <code>bin/start</code>, and the tests that pin the Model's behaviour. The Forking checklist below lists the exact edits.</p>
+    <p>The skeleton has three things a real app replaces: the Model in <code>src/</code>, the import in <code>bin/start</code>, and the tests that pin the Model's behavior. The Forking checklist below lists the exact edits.</p>
 
     <h3 id="tasks-and-how-to" style="margin-top: 40px;">Tasks and how-to</h3>
     <h3 id="replace-the-demo-model" style="margin-top: 16px;">Replace the demo Model</h3>
@@ -387,7 +387,7 @@ final class Frame
             ->padding(1, 2);
     }
 }</code></pre>
-    <p>The demo emits no palette, so it renders cleanly in monochrome. Add colour with the same <code>Style</code> builder, or build a palette from <code>Theme</code> in sugar-style, and keep the constant decoration memoized as shown above. Per-frame content styling can stay inline.</p>
+    <p>The demo emits no palette, so it renders cleanly in monochrome. Add color with the same <code>Style</code> builder, or build a palette from <code>Theme</code> in sugar-style, and keep the constant decoration memoized as shown above. Per-frame content styling can stay inline.</p>
 
     <h3 id="examples" style="margin-top: 40px;">Examples</h3>
     <p>Run the app with <code>./bin/start</code>. To drive the Model without a terminal, run <code>php examples/headless.php</code>. It feeds a fixed key list into <code>Counter::update()</code> and prints one line per key, then the final frame, so you can check the transitions from a script or in CI. The copyable references are the files that show the pattern end to end:</p>
@@ -396,7 +396,7 @@ final class Frame
       <li><code>examples/async-and-subscriptions.php</code>: the async walkthrough. A stable tick subscription drives the Model with no keystrokes, and <code>Cmd::promise()</code> arms both outcomes — a resolve that lands as a dispatched Msg, a rejection that surfaces as <code>ExceptionMsg</code>. A piped run stops itself at its tick bound, so CI can execute it.</li>
       <li><code>bin/start</code>: the entry point, the locale selection and the exit-code tail.</li>
       <li><code>src/Counter.php</code>: a complete Model with the four methods, a readonly state, a quit matrix and a memoized style.</li>
-      <li><code>tests/CounterTest.php</code>: the behaviour matrix. It drives <code>update()</code> with constructed messages and asserts the returned tuple.</li>
+      <li><code>tests/CounterTest.php</code>: the behavior matrix. It drives <code>update()</code> with constructed messages and asserts the returned tuple.</li>
     </ul>
     <p>The demo recording at the foot of this page is the <code>.vhs/start.tape</code> rendered by CI. It is the only recording the starter ships.</p>
 
@@ -432,7 +432,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td>Add a text input or a multi-page wizard</td><td><a href="sugar-forms.html">sugar-forms</a> (<code>TextInput</code>, <code>Group</code>)</td></tr>
 <tr><td>Render Markdown help text</td><td><a href="sugar-markdown.html">sugar-markdown</a></td></tr>
 <tr><td>Plot a sparkline or a chart</td><td><a href="sugar-charts.html">sugar-charts</a></td></tr>
-<tr><td>Style the frame with colour and emphasis</td><td><a href="sugar-style.html">sugar-style</a> (<code>Style</code>, <code>Theme</code>)</td></tr>
+<tr><td>Style the frame with color and emphasis</td><td><a href="sugar-style.html">sugar-style</a> (<code>Style</code>, <code>Theme</code>)</td></tr>
 <tr><td>Serve the app over SSH</td><td><a href="sugar-ssh-server.html">sugar-ssh-server</a></td></tr>
 </tbody>
 </table>
