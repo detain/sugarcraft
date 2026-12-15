@@ -7,9 +7,10 @@ namespace SugarCraft\AnsiParser\Codec;
 /**
  * Key-name to wire-byte encoder: the twin of the parser's decode side.
  *
- * Values are the REAL bytes a keyboard produces (arrows are `ESC [ C`, never
- * a glyph) because a driven program only believes what a terminal sends;
- * literal glyph bytes ride the paste/IME path and exercise a different parser.
+ * Values are the REAL bytes a keyboard produces (`Right` is `ESC [ C`, never a
+ * glyph; the arrows spell `ESC [ A/B/C/D`) because a driven program only
+ * believes what a terminal sends; literal glyph bytes ride the paste/IME path
+ * and exercise a different parser.
  * Names are exact and case-sensitive: `Enter`, `Esc`, `Up`, `PageDown`, `C-a`..`C-z`.
  */
 final class KeySequence

@@ -527,7 +527,7 @@ before any terminal label (`describe()`). The namespace's one-way twin is
 `KeySequence`: a key-name → wire-byte **encoder** (`TABLE`, `encode()`,
 `names()` — 40 exact, case-sensitive names; unknown or empty names yield
 `null`). Its values are the real bytes a keyboard produces, so a driven
-program believes them (`Up` is `ESC [ C`, never a glyph; literal glyph
+program believes them (`Up` is `ESC [ A`, never a glyph; literal glyph
 bytes ride the paste/IME path and exercise a different parser).
 
 | Class | Entry point | Reads |
