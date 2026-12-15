@@ -488,8 +488,10 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
   tenant is checked against the configured `tenantId`, never against a bucket
   key. The bundle parses no `X-Forwarded-For` or `Forwarded` header
   anywhere: the ship posture is a direct connection or a TLS-terminating
-  tunnel. Logged as `channels.msteams.webhook_rate_limited`
-  with `Retry-After: 2`. Behind a tunnel or reverse proxy every caller shares
+  tunnel. The refusal logs the bare event
+  `channels.msteams.webhook_rate_limited` — the log entry carries no
+  parameters — and answers the caller with an HTTP 429 response carrying a
+  `Retry-After: 2` header. Behind a tunnel or reverse proxy every caller shares
   the proxy's address, so one busy chat can throttle the rest.
 - **Outbound (Teams throttling the bot):** a `429` from Bot Framework is retried
   twice, honouring `Retry-After` up to 30 seconds (log `msteams_429`). After
