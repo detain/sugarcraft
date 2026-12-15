@@ -1616,6 +1616,17 @@ final class ContextCompactor
             $supplied = ($previousState === null ? $heuristic : $heuristic->mergedWith($previousState))->render();
         }
 
+        // SEC-007 (candy-code-148): the fold candidate passes the fence contract
+        // at ACCEPTANCE, not only in transport. All three routes — model-written,
+        // cached-fold, heuristic — land here, and this row stays: it rides every
+        // later turn as retained history. Its bytes used to meet an escape only
+        // at the NEXT fold request's prior splice (P8.S3-R1), which guards that
+        // request, not the transcript. PromptFence::escape() is the house
+        // authority: roster-tag and control-token openers lose their `<`,
+        // invisible Unicode tag characters go, every word stays. Idempotent, so
+        // re-folded escaped rows are byte-unchanged.
+        $supplied = PromptFence::escape($supplied);
+
         return [
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
             ...$summaries,
