@@ -106,16 +106,31 @@ jobs:
             exit 0
           fi
           if [ "$app" = 'candy-starter' ] \
-             || [ "$(php -r '$j = json_decode(file_get_contents($argv[1]), true); echo $j["type"] ?? "";' "$app/composer.json" 2>/dev/null)" = 'project' ]; then
+             || { [ "$(php -r '$j = json_decode(file_get_contents($argv[1]), true); echo $j["type"] ?? "";' "$app/composer.json" 2>/dev/null)" = 'project' ] \
+                  && [ ! -f "$app/tools/build-phar.php" ]; }; then
             # CS-02 (candy-starter-002): a create-project template is not a
             # phar — its release vehicle is the tagged dist Composer itself
             # downloads. Before this skip existed, minting the first
             # candy-starter/v* tag was guaranteed to detonate the build-phar
             # door below (a template has no tools/build-phar.php BY DESIGN),
-            # which is exactly why no tag ever shipped. type:project answers
-            # green for every template-shaped package; the name arm keeps the
+            # which is exactly why no tag ever shipped; the name arm keeps the
             # intent explicit for the fleet's flagship skeleton.
-            echo "::notice::$app is a create-project template (composer type: project) — it releases via tagged dist, not phar; skipping green"
+            # FLEET-SINGLETON candy-gifview-STEP-02 (narrowed 2026-12-15;
+            # class siblings candy-minesweeper-STEP-01, candy-flappy-STEP-02,
+            # candy-image-STEP-04 closed by this one arm): the old general arm
+            # keyed on composer type:project ALONE — but type:project is also
+            # the mainstream application type, so the arm swallowed every
+            # fully phar-plumbed app (codetime, files, flappy, gifview,
+            # git-server, image, mdview, minesweeper, sql, tetris) before the
+            # door below ever ran: a real <app>/v* tag noticed "create-project
+            # template", wrote proceed=false, exit 0 — publishing NOTHING,
+            # silently. The arm now matches the template shape it was meant
+            # for: project-typed AND genuinely lacking tools/build-phar.php.
+            # No composer type flips anywhere; a tag on a project-typed app
+            # WITH plumbing now builds, and an unplumbed app still exits 1
+            # red at the door below. Skip set after this predicate: exactly
+            # candy-starter.
+            echo "::notice::$app is template-shaped (composer type: project, no tools/build-phar.php) — it releases via tagged dist, not phar; skipping green"
             echo "proceed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
