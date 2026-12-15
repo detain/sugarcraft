@@ -72,7 +72,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
      * The signing-key roster is a few kilobytes of JWK JSON; a body over
      * this cap is a failed dial, never data (candy-msteams-006).
      */
-    private const ROSTER_MAX_BYTES = 262_144;
+    private const ROSTER_MAX_BYTES = 1_048_576;
 
     /** Hard bound on one roster dial — the cost Jwt's window budgets for. */
     private const ROSTER_FETCH_TIMEOUT_SECONDS = 5.0;
