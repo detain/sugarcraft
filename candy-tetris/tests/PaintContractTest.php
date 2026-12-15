@@ -67,8 +67,12 @@ final class PaintContractTest extends TestCase
         // never read as a remedy for the missing TTY.
         self::assertStringContainsString('interactive terminal', $solo);
         self::assertStringContainsString('NO_COLOR', $solo);
+        // candy-tetris-STEP-30 micro (r3 MINOR-1): the -001 reword itself is
+        // the contract — the declarative cure sentence must stay, and the
+        // pre-cure BrE spelling may never return anywhere in the refusal.
+        self::assertStringContainsString('the TTY is not', $solo);
         $lower = strtolower($solo);
-        self::assertStringNotContainsString('colour-capable', $lower);
+        self::assertStringNotContainsString('colour', $lower);
         self::assertStringNotContainsString('xterm', $lower);
         self::assertStringNotContainsString('term=', $lower);
     }
