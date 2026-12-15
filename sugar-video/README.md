@@ -68,12 +68,22 @@ Requires:
     transport pin was introduced.
 - `ext-gd` for `.gif` playback (pure-PHP fallback, no ffmpeg needed — for
   *local* files; a remote `.gif` URL routes through `ffmpeg` because the pure-PHP
-  decoder has no network transport)
+  decoder has no network transport). `GifDecoder` reads raw frame pixels
+  through GD, and its failure shape on a GD-less PHP is **degrade-and-announce,
+  never fatal**: the container walk itself is pure PHP, so text modes keep
+  playing, and a graphics-mode open falls back to the smaller native-pixel
+  grid with one `error_log` announcement per process carrying the
+  `decoder.text_sampled` message.
 - `ext-gd` built with WebP for animated `.webp` playback, via a pure-PHP
   container walk plus per-frame GD decode — no ffmpeg needed. Choosing the
   in-process route is deliberate, not a capability gap: current ffmpeg builds
   decode animated WebP fine, but the pure-PHP path needs no external
   toolchain, spawns no child, and decodes deterministically.
+  `AnimatedWebpDecoder` composites every frame through GD, and its failure
+  shape is the opposite polarity — a **loud typed refusal, never a silent
+  degradation**: when this PHP's GD lacks WebP (`imagetypes()` reports no
+  `IMG_WEBP`), `open()` throws a `RuntimeException` carrying the
+  `decoder.webp_gd_missing` message.
   The same local-only caveat applies to remote `.webp`: animated sniffing
   never touches the network, so those sources go through `ffmpeg` too. On an
   ffmpeg-less host both remote routes fail loudly with the
