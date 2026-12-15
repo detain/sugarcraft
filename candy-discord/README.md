@@ -23,9 +23,10 @@ in `docs/MATCHUPS.md`.
 7. [Approvers and approvals](#approvers-and-approvals)
 8. [Commands](#commands)
 9. [Replies and streaming](#replies-and-streaming)
-10. [Settings reference](#settings-reference)
-11. [Log events](#log-events)
-12. [Troubleshooting](#troubleshooting)
+10. [Language](#language)
+11. [Settings reference](#settings-reference)
+12. [Log events](#log-events)
+13. [Troubleshooting](#troubleshooting)
 
 ## Requirements
 
