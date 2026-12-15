@@ -47,6 +47,14 @@ final class Rest
     /** msteams-16: the drain quantum for a budgeted fetchBinary — one chunk is the most a lying header may overshoot. */
     public const MEDIA_CHUNK_BYTES = 8192;
 
+    /**
+     * candy-msteams-021: the floor budget when a caller passes NO cap — an
+     * absent budget never means an unbounded read. Mirrors the account
+     * layer's documented media.maxMb=100 default; explicit caller budgets
+     * still bind as before.
+     */
+    public const MEDIA_MAX_BYTES = 104_857_600;
+
     public const RETRY_AFTER_CAP_SECONDS = 30.0;
 
     private const ERROR_BODY_LOG_BYTES = 200;
@@ -57,16 +65,18 @@ final class Rest
 
     private TextSafety $safety;
 
-    /** Activity posts still awaiting their final settle (drain + dispose law). */
+    /** Wire arms still awaiting their final settle — POSTs, PUTs, media GETs (drain + dispose law, candy-msteams-003). */
     private int $inFlight = 0;
 
     private int $flightSeq = 0;
 
-    /** @var array<int, PromiseInterface<array<string,mixed>>> */
+    /** @var array<int, PromiseInterface<mixed>> */
     private array $flights = [];
 
-    /** @var list<TimerInterface> */
+    /** @var array<int, TimerInterface> live retry timers only — handles self-remove when they fire (candy-msteams-004). */
     private array $retryTimers = [];
+
+    private int $timerSeq = 0;
 
     public function __construct(
         private readonly TokenBroker $tokens,
@@ -106,25 +116,21 @@ final class Rest
             return \React\Promise\reject($e);
         }
 
-        $id = ++$this->flightSeq;
-        $this->inFlight++;
-        $flight = $this->request('POST', $target, $activity, self::MAX_POST_RETRIES)->finally(function () use ($id): void {
-            $this->inFlight--;
-            unset($this->flights[$id]);
-        });
-        $this->flights[$id] = $flight;
-
-        return $flight;
+        return $this->ledger(fn (): PromiseInterface => $this->request('POST', $target, $activity, self::MAX_POST_RETRIES));
     }
 
     /**
-     * Wait (bounded) for in-flight activity posts to settle; whatever is
-     * still open at the deadline is cancelled. The reactor runs only while
-     * waiting — callers are shutdown paths, not request handlers.
+     * Wait (bounded) for in-flight wire arms to settle; whatever is still open
+     * at the deadline is cancelled, and every armed retry timer is swept on
+     * EVERY exit — a disposed Rest never leaves a timer live (candy-msteams-004).
+     * The reactor runs only while waiting — callers are shutdown paths, not
+     * request handlers.
      */
     public function drain(float $seconds): void
     {
         if ($this->inFlight === 0) {
+            $this->clearRetryTimers();
+
             return;
         }
         $deadline = \microtime(true) + $seconds;
@@ -137,13 +143,12 @@ final class Rest
         $this->loop->cancelTimer($check);
 
         if ($this->inFlight === 0) {
+            $this->clearRetryTimers();
+
             return;
         }
         $this->log->warn('msteams_drain_cancelled', ['open' => $this->inFlight]);
-        foreach ($this->retryTimers as $timer) {
-            $this->loop->cancelTimer($timer);
-        }
-        $this->retryTimers = [];
+        $this->clearRetryTimers();
         foreach ($this->flights as $flight) {
             $flight->cancel();
         }
@@ -152,6 +157,8 @@ final class Rest
     /**
      * REPLACE a previously sent activity (adaptive-card retirement: the
      * same PUT the Bot Framework spec answers with the updated record).
+     * Registered in the in-flight ledger and shares the POST retry budget —
+     * a dispose must be able to abort it mid-flight (candy-msteams-003).
      *
      * @param array<string,mixed> $activity
      *
@@ -166,7 +173,7 @@ final class Rest
             return \React\Promise\reject($e);
         }
 
-        return $this->request('PUT', $target, $activity);
+        return $this->ledger(fn (): PromiseInterface => $this->request('PUT', $target, $activity, self::MAX_POST_RETRIES));
     }
 
     /**
@@ -178,12 +185,13 @@ final class Rest
      * the allowlisted platform hosts. The signed query of a legit url is
      * bearer material: error prose carries the PATH only.
      *
-     * msteams-16: with a byte budget the cap binds WHILE STREAMING — a
-     * lying-or-huge Content-Length refuses before a single body byte is
-     * read, and the drain counts bytes in fixed chunks, aborting (and
-     * closing the stream) the moment the budget is crossed. Without the
-     * budget the old full-buffer read ships verbatim (the belt at the
-     * account layer stays for callers that pass no cap).
+     * msteams-16: the cap binds WHILE STREAMING — a lying-or-huge
+     * Content-Length refuses before a single body byte is read, and the
+     * drain counts bytes in fixed chunks, aborting (and closing the
+     * stream) the moment the budget is crossed. An absent budget now
+     * defaults to MEDIA_MAX_BYTES (candy-msteams-021): no leg reads
+     * unbounded; the account-layer belt still governs the caller's own
+     * number.
      *
      * @return PromiseInterface<string>
      */
@@ -198,31 +206,43 @@ final class Rest
                 'msteams media url refused (https + Bot Framework media host required; Graph-hosted content is deferred to P3.5): ' . $host));
         }
         $safeLabel = (string) (\parse_url($url, \PHP_URL_PATH) ?: '/');
+        // candy-msteams-021: an absent budget is the platform cap, not an
+        // unlimited read — the declared-size door and the chunked drain are
+        // the only path to the bytes now.
+        $budget = $maxBytes ?? self::MEDIA_MAX_BYTES;
 
+        return $this->ledger(fn (): PromiseInterface => $this->fetchWire($url, $budget, $safeLabel, $platformMedia));
+    }
+
+    /**
+     * The media GET itself, registered as an in-flight arm (candy-msteams-003):
+     * a dispose aborts a hanging fetch just like an activity post.
+     *
+     * @return PromiseInterface<string>
+     */
+    private function fetchWire(string $url, int $budget, string $safeLabel, bool $platformMedia): PromiseInterface
+    {
         $response = $platformMedia
             ? $this->tokens->token()->then(fn (string $token): PromiseInterface => $this->http->request('GET', $url, ['Authorization' => 'Bearer ' . $token]))
             : $this->http->get($url);
 
         return $response->then(
-            function (ResponseInterface $response) use ($safeLabel, $maxBytes): string {
+            function (ResponseInterface $response) use ($safeLabel, $budget): string {
                 $status = $response->getStatusCode();
                 if ($status >= 400) {
                     throw new RestException("msteams media fetch {$status} for {$safeLabel}", $status);
                 }
                 $body = $response->getBody();
-                if ($maxBytes === null) {
-                    return (string) $body;
-                }
 
                 // msteams-16, story one — the DECLARED size, before a single
                 // body byte is read (this also closes the account layer's
                 // "declared size is a hint" trust at the fetch door):
                 $declared = $response->getHeaderLine('Content-Length');
-                if ($declared !== '' && \ctype_digit($declared) && (int) $declared > $maxBytes) {
+                if ($declared !== '' && \ctype_digit($declared) && (int) $declared > $budget) {
                     $body->close();
 
                     throw new RestException(
-                        "msteams media body refused: declares {$declared} bytes against a {$maxBytes} byte budget for {$safeLabel}",
+                        "msteams media body refused: declares {$declared} bytes against a {$budget} byte budget for {$safeLabel}",
                         0,
                         $safeLabel,
                     );
@@ -239,11 +259,11 @@ final class Rest
                         break;
                     }
                     $bytes .= $chunk;
-                    if (\strlen($bytes) > $maxBytes) {
+                    if (\strlen($bytes) > $budget) {
                         $body->close();
 
                         throw new RestException(
-                            "msteams media body refused: exceeds the {$maxBytes} byte budget for {$safeLabel}",
+                            "msteams media body refused: exceeds the {$budget} byte budget for {$safeLabel}",
                             0,
                             $safeLabel,
                         );
@@ -387,11 +407,48 @@ final class Rest
         });
     }
 
+    /**
+     * Register a wire arm with the in-flight ledger (candy-msteams-003): every
+     * outbound leg — activity POST, activity PUT, media GET — counts toward the
+     * drain window, so a dispose aborts them all, not just the posts.
+     *
+     * @template T
+     *
+     * @param callable(): PromiseInterface<T> $launch
+     *
+     * @return PromiseInterface<T>
+     */
+    private function ledger(callable $launch): PromiseInterface
+    {
+        $id = ++$this->flightSeq;
+        $this->inFlight++;
+        $flight = $launch()->finally(function () use ($id): void {
+            $this->inFlight--;
+            unset($this->flights[$id]);
+        });
+        $this->flights[$id] = $flight;
+
+        return $flight;
+    }
+
+    /** Sweep every armed retry timer — the dispose law (candy-msteams-004): the loop comes back empty. */
+    private function clearRetryTimers(): void
+    {
+        foreach ($this->retryTimers as $timer) {
+            $this->loop->cancelTimer($timer);
+        }
+        $this->retryTimers = [];
+    }
+
     /** @return PromiseInterface<null> */
     private function pause(float $seconds): PromiseInterface
     {
         return new Promise(function (callable $resolve) use ($seconds): void {
-            $this->retryTimers[] = $this->loop->addTimer($seconds, static function () use ($resolve): void {
+            // candy-msteams-004: a fired handle removes itself — the list
+            // tracks live retries, never a graveyard for the sweep to chew.
+            $id = ++$this->timerSeq;
+            $this->retryTimers[$id] = $this->loop->addTimer($seconds, function () use ($resolve, $id): void {
+                unset($this->retryTimers[$id]);
                 $resolve(null);
             });
         });

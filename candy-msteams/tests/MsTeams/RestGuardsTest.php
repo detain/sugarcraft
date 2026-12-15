@@ -389,6 +389,276 @@ final class RestGuardsTest extends TestCase
 
         self::assertSame(str_repeat('x', 512), $bytes);
     }
+
+    /**
+     * candy-msteams-003: every wire arm rides the in-flight ledger, so a drain
+     * that abandons its budget aborts an in-flight PUT too. Before the fix
+     * updateActivity returned the raw request promise, so drain early-returned
+     * (nothing registered) and the call survived dispose.
+     */
+    public function testDrainAbortsAnInFlightUpdateActivityArm(): void
+    {
+        $sink = new \stdClass();
+        $sink->cancelled = false;
+        $http = new class ($sink) extends Browser {
+            public function __construct(private readonly \stdClass $sink)
+            {
+            }
+
+            public function request($method, $url, array $headers = [], $body = null)
+            {
+                return new \React\Promise\Promise(
+                    static function (): void {
+                    },
+                    function ($_resolve, $reject): void {
+                        $this->sink->cancelled = true;
+                        $reject(new \RuntimeException('msteams fake transport aborted'));
+                    }
+                );
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+        // The token rides the broker's own transport, so warm it first: with a
+        // settled token the PUT arm builds its transport promise synchronously,
+        // exactly as the live dispatcher does before a dispose drain.
+        $this->broker->token();
+        self::runFor($this->loop, 300);
+        $rest->updateActivity('http://127.0.0.1:' . $this->api->port, 'c', 'act_1', ['type' => 'message']);
+
+        $rest->drain(0.2);
+        self::runFor($this->loop, 120);
+
+        self::assertTrue($sink->cancelled, 'the abandoned PUT arm reaches the transport canceller');
+        self::assertSame([], self::readRestProp($rest, 'flights'), 'the ledger is empty after the abort settles');
+        self::assertSame(0, self::readRestProp($rest, 'inFlight'), 'the abandoning arm decrements its ledger entry');
+    }
+
+    /**
+     * candy-msteams-003: media fetches ride the ledger too, so an abandoned
+     * drain cancels the in-flight GET instead of letting it orphan.
+     */
+    public function testDrainAbortsAnInFlightMediaFetch(): void
+    {
+        $sink = new \stdClass();
+        $sink->cancelled = false;
+        $http = new class ($sink) extends Browser {
+            public function __construct(private readonly \stdClass $sink)
+            {
+            }
+
+            public function get($url, array $headers = array())
+            {
+                return new \React\Promise\Promise(
+                    static function (): void {
+                    },
+                    function ($_resolve, $reject): void {
+                        $this->sink->cancelled = true;
+                        $reject(new \RuntimeException('msteams fake transport aborted'));
+                    }
+                );
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+        $rest->fetchBinary('http://127.0.0.1:9/media/pic.png');
+
+        $rest->drain(0.2);
+        self::runFor($this->loop, 120);
+
+        self::assertTrue($sink->cancelled, 'the abandoned media arm reaches the transport canceller');
+        self::assertSame([], self::readRestProp($rest, 'flights'), 'the ledger is empty after the abort settles');
+        self::assertSame(0, self::readRestProp($rest, 'inFlight'), 'the abandoning arm decrements its ledger entry');
+    }
+
+    /**
+     * candy-msteams-003 second half: the PUT arm now carries the same throttle
+     * budget POSTs get, so a 429 is retried within MAX_POST_RETRIES instead of
+     * surfacing on the first knock (retriesLeft defaulted to zero before).
+     */
+    public function testAnUpdateActivityRetriesOn429WithinBudget(): void
+    {
+        $sink = new \stdClass();
+        $sink->puts = 0;
+        $http = new class ($sink) extends Browser {
+            public function __construct(private readonly \stdClass $sink)
+            {
+            }
+
+            public function request($method, $url, array $headers = [], $body = null)
+            {
+                if (++$this->sink->puts === 1) {
+                    return \React\Promise\resolve(new Response(429, ['Retry-After' => '0']));
+                }
+
+                return \React\Promise\resolve(new Response(200, [], '{"id":"upd_1"}'));
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+
+        $settled = null;
+        $error = null;
+        $rest->updateActivity('http://127.0.0.1:' . $this->api->port, 'c', 'act_1', ['type' => 'message'])
+            ->then(
+                static function ($result) use (&$settled): void {
+                    $settled = $result;
+                },
+                static function ($e) use (&$error): void {
+                    $error = $e;
+                }
+            );
+        self::runFor($this->loop, 800);
+
+        self::assertSame(2, $sink->puts, 'the 429 earns a retry like every other POST arm');
+        self::assertNull($error);
+        self::assertIsArray($settled);
+        self::assertSame('upd_1', $settled['id']);
+    }
+
+    /**
+     * candy-msteams-004: a fired retry timer removes itself from the roster;
+     * before the fix pause() appended a list entry no path ever trimmed, so a
+     * chatty tenant accumulated completed handles for the session's lifetime.
+     */
+    public function testAFiredRetryTimerRemovesItselfFromTheRoster(): void
+    {
+        $sink = new \stdClass();
+        $sink->puts = 0;
+        $http = new class ($sink) extends Browser {
+            public function __construct(private readonly \stdClass $sink)
+            {
+            }
+
+            public function request($method, $url, array $headers = [], $body = null)
+            {
+                if (++$this->sink->puts === 1) {
+                    return \React\Promise\resolve(new Response(429, ['Retry-After' => '0']));
+                }
+
+                return \React\Promise\resolve(new Response(200, [], '{"id":"upd_1"}'));
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+        $rest->updateActivity('http://127.0.0.1:' . $this->api->port, 'c', 'act_1', ['type' => 'message'])
+            ->then(null, static function ($e): void {
+            });
+        self::runFor($this->loop, 800);
+
+        self::assertSame(2, $sink->puts, 'the retry fired, so its timer ran to completion');
+        self::assertSame([], self::readRestProp($rest, 'retryTimers'), 'the fired handle removed itself from the roster');
+    }
+
+    /**
+     * candy-msteams-004: the drain early-return path sweeps the roster too.
+     * Before the fix it returned without clearing anything, so timers armed by
+     * a retry that outlived the last flight kept firing after dispose.
+     */
+    public function testDrainEarlyReturnSweepsArmedRetryTimers(): void
+    {
+        $rest = $this->rest(insecure: true);
+        $fired = false;
+        $timer = $this->loop->addTimer(0.05, static function () use (&$fired): void {
+            $fired = true;
+        });
+        $roster = self::readRestProp($rest, 'retryTimers');
+        $roster[7] = $timer;
+        self::writeRestProp($rest, 'retryTimers', $roster);
+
+        $rest->drain(0.01); // inFlight is zero, so this takes the early-return leg
+        self::runFor($this->loop, 120);
+
+        self::assertFalse($fired, 'the early-return sweep cancelled the armed timer');
+        self::assertSame([], self::readRestProp($rest, 'retryTimers'), 'the sweep leaves the roster empty');
+    }
+
+    /**
+     * candy-msteams-021: an absent maxBytes is no longer an unbounded read; it
+     * falls to the platform cap, refusing the oversized body before any byte
+     * is drained from it.
+     */
+    public function testAnUncappedBinaryFetchFallsToThePlatformCap(): void
+    {
+        $oversized = 300 * 1024 * 1024;
+        $stream = new UnreadableTrackStream();
+        $http = new class ($stream, $oversized) extends Browser {
+            public function __construct(private readonly StreamInterface $bodyStream, private readonly int $declaredSize)
+            {
+            }
+
+            public function get($url, array $headers = array())
+            {
+                return \React\Promise\resolve(
+                    new Response(200, ['Content-Length' => (string) $this->declaredSize], $this->bodyStream)
+                );
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+
+        $error = null;
+        $rest->fetchBinary('http://127.0.0.1:9/media/pic.png')
+            ->then(
+                null,
+                static function ($e) use (&$error): void {
+                    $error = $e;
+                }
+            );
+
+        self::assertInstanceOf(RestException::class, $error);
+        self::assertStringContainsString('declares 314572800 bytes against a 104857600 byte budget', $error->getMessage());
+        self::assertSame(0, $stream->reads, 'the capped body is refused before a single byte is drained');
+        self::assertTrue($stream->closed, 'the refused stream is closed');
+    }
+
+    /**
+     * candy-msteams-021 companion: the platform cap defaults small bodies
+     * through whole — the hardening tightens the ceiling, it does not remove
+     * the ability to fetch within it.
+     */
+    public function testAnUncappedSmallBodyStillArrivesWhole(): void
+    {
+        $body = str_repeat('x', 512);
+        $http = new class ($body) extends Browser {
+            public function __construct(private readonly string $payload)
+            {
+            }
+
+            public function get($url, array $headers = array())
+            {
+                return \React\Promise\resolve(
+                    new Response(200, ['Content-Length' => (string) strlen($this->payload)], new FiniteStream($this->payload))
+                );
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+
+        $bytes = null;
+        $error = null;
+        $rest->fetchBinary('http://127.0.0.1:9/media/pic.png')
+            ->then(
+                static function ($result) use (&$bytes): void {
+                    $bytes = $result;
+                },
+                static function ($e) use (&$error): void {
+                    $error = $e;
+                }
+            );
+
+        self::assertNull($error);
+        self::assertSame($body, $bytes);
+    }
+
+    private static function readRestProp(Rest $rest, string $property): mixed
+    {
+        $reflection = new \ReflectionProperty(Rest::class, $property);
+        $reflection->setAccessible(true);
+
+        return $reflection->getValue($rest);
+    }
+
+    private static function writeRestProp(Rest $rest, string $property, mixed $value): void
+    {
+        $reflection = new \ReflectionProperty(Rest::class, $property);
+        $reflection->setAccessible(true);
+        $reflection->setValue($rest, $value);
+    }
 }
 
 /**
