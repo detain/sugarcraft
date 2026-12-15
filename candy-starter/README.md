@@ -165,6 +165,7 @@ The six things you actually have to change after `create-project`:
 4. `composer.lock` — the shipped `.gitignore` ignores it, which is right for this template repo but wrong for the app you fork it into: apps ship a lockfile for reproducible, auditable builds. Delete the ignore line and commit the lock.
 5. Sibling deps (`sugarcraft/sugar-core`, `sugarcraft/sugar-style`) ride `dev-master` — deliberately bleeding-edge so the template never goes stale — and there is no released constraint to pin them to yet: every SugarCraft sibling is dev-only until its first `v*` tag is cut. Your reproducibility lever is the committed `composer.lock` from item 4; switch to released constraints only once tags exist.
 6. Re-run `vendor/bin/phpunit` (or `composer test` — the template ships that script alias).
+7. `src/Lang.php` and `lang/` — the i18n seam the code commands: rename `NAMESPACE` in `src/Lang.php` to your app's name, or consciously delete that class together with the `lang/` tree — and if you trim locales, bump the `16` in `LocaleParityTest::testSixteenLocalesShip()` in the same breath. The parity guard counts shipped locales and will not move on its own.
 
 ## Testing
 

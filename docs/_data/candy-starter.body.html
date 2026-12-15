@@ -241,6 +241,7 @@ vendor/bin/phpunit</code></pre>
       <li><strong><code>composer.lock</code></strong>: the shipped <code>.gitignore</code> ignores the lock, which suits this template but not the app you fork it into. Delete the ignore line and commit the lock for reproducible builds.</li>
       <li><strong>Sibling dependencies</strong>: <code>sugarcraft/sugar-core</code> and <code>sugarcraft/sugar-style</code> ride <code>dev-master</code>. Switch to released constraints once tags exist.</li>
       <li><strong>Tests</strong>: run <code>vendor/bin/phpunit</code> (or <code>composer test</code>) after each change.</li>
+      <li><strong><code>src/Lang.php</code> and <code>lang/</code></strong>: the i18n seam the code commands. Rename <code>NAMESPACE</code> in <code>src/Lang.php</code> to your app's name, or consciously delete that class together with the <code>lang/</code> tree — and if you trim locales, bump the <code>16</code> in <code>LocaleParityTest::testSixteenLocalesShip()</code> in the same breath. The parity guard counts shipped locales and will not move on its own.</li>
     </ol>
 
     <h3 style="margin-top: 40px;">Versioning and changelog</h3>
