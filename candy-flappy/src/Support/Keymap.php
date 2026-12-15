@@ -2,9 +2,18 @@
 
 declare(strict_types=1);
 
+namespace SugarCraft\Flappy\Support;
+
+use SugarCraft\Core\Keys\KeyBindings;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\KeyReleaseMsg;
+use SugarCraft\Core\Msg\KeyRepeatMsg;
+use SugarCraft\Core\Util\AtomicJsonFile;
+use SugarCraft\Flappy\Lang;
+use RuntimeException;
+
 /**
- * candy-flappy/src/Support/Keymap.php
- *
  * The shipped key table plus the dispatcher that consults it (P4-3c).
  * Three verbs, folded out of the hand-written runes Game::update() used
  * to match inline: flap (space/enter/up/w), quit (q/esc/ctrl+c) and
@@ -31,18 +40,6 @@ declare(strict_types=1);
  * Mirrors candy-tetris Support\Bindings + Support\KeyMap (the sibling
  * app's shipped loader) per the P4-3 keymap family.
  */
-
-namespace SugarCraft\Flappy\Support;
-
-use SugarCraft\Core\Keys\KeyBindings;
-use SugarCraft\Core\KeyType;
-use SugarCraft\Core\Msg\KeyMsg;
-use SugarCraft\Core\Msg\KeyReleaseMsg;
-use SugarCraft\Core\Msg\KeyRepeatMsg;
-use SugarCraft\Core\Util\AtomicJsonFile;
-use SugarCraft\Flappy\Lang;
-use RuntimeException;
-
 final class Keymap
 {
     /**

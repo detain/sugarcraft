@@ -93,7 +93,7 @@ final class OptionsRosterTest extends TestCase
 
     public function testTtyGuardsAreStructurallyPinned(): void
     {
-        // candy-codeshot-064 (cs-31): both stream_isatty refusals are
+        // both stream_isatty refusals are
         // unreachable to this suite through runCli — it pipes every standard
         // handle, so a real TTY shape cannot exist in-process, and a PTY leg
         // is out of the sandbox's reach. Structural pins keep the contract

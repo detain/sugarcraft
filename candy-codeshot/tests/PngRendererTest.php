@@ -13,7 +13,7 @@ final class PngRendererTest extends TestCase
 {
     public static function setUpBeforeClass(): void
     {
-        // cs-21 (TEST-04): ext-gd is suggest-by-design in this lib's
+        // ext-gd is suggest-by-design in this lib's
         // composer.json, but every render() here hard-requires it - on
         // gd-less hosts the whole class used to land as ~11 RuntimeException
         // ERRORS instead of skips. One class-level guard; the scattered
@@ -121,7 +121,7 @@ final class PngRendererTest extends TestCase
 
     public function testShadowBandIsFilledInPlaceOnASingleCanvas(): void
     {
-        // cs-10: the shadow used to be a SECOND full-canvas truecolor buffer
+        // the shadow used to be a SECOND full-canvas truecolor buffer
         // blitted over the frame by a whole-canvas imagecopy — peak GD memory
         // 2x canvas for one opaque rect. With blending off the copy is
         // "rect pixels inside, transparent outside" onto the already
@@ -267,7 +267,7 @@ final class PngRendererTest extends TestCase
 
     public function testExhaustedPaletteFailsLoudlyInsteadOfCachingFalse(): void
     {
-        // cs-26: an indexed (non-truecolor) GD surface runs out of palette
+        // an indexed (non-truecolor) GD surface runs out of palette
         // entries after ~256 fresh colours; imagecolorallocate then answers
         // false AND the white fallback fails too (measured). The old code
         // cached that false and kept serving it until the `: int` return
@@ -305,7 +305,7 @@ final class PngRendererTest extends TestCase
 
     public function testSameHexReturnsTheSameCachedColour(): void
     {
-        // cs-26 cache-first invariant: values enter the cache only after
+        // cache-first invariant: values enter the cache only after
         // passing the validator, so a hit may skip the regex — repeated
         // allocations of one hex must stay one identical palette int.
         $renderer = PngRenderer::dark();

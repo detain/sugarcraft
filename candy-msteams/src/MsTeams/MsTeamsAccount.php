@@ -588,6 +588,10 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($this->pairing->isPaired($this->account, $authorId)) {
             return true;
         }
+        if ($this->isApprover($authorId)) {
+            // An approver must reach /pair before anyone is paired, or no pairing could ever be approved.
+            return true;
+        }
         if (\trim($content) === '') {
             return false; // an empty unpaired DM gets nothing to answer with
         }

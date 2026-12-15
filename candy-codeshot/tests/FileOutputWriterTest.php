@@ -84,9 +84,9 @@ final class FileOutputWriterTest extends TestCase
         new FileOutputWriter('/nonexistent/path/that/cannot/be/created/file.txt');
     }
 
-    public function testE739MissingDirectoryDoorThrowsWithoutADiagnostic(): void
+    public function testAMissingDirectoryDoorThrowsWithoutADiagnostic(): void
     {
-        // E739: fopen() used to emit "Failed to open stream" as an E_WARNING on the way to
+        // fopen() used to emit "Failed to open stream" as an E_WARNING on the way to
         // returning false, so the refusal arrived after the noise (and red under this
         // library's failOnWarning gate). The door is now a throw with the path named, and
         // nothing at all reaches the error handler.
@@ -100,7 +100,7 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringContainsString('directory does not exist', $thrown->getMessage());
     }
 
-    public function testE739DirectoryPathDoorThrowsWithoutADiagnostic(): void
+    public function testADirectoryPathDoorThrowsWithoutADiagnostic(): void
     {
         // A directory is a path the class used to warn about ("Is a directory") before it
         // refused; now it is refused by inspection.
@@ -112,7 +112,7 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringContainsString('path is a directory', $thrown->getMessage());
     }
 
-    public function testE739UnwritableExistingFileDoorThrowsWithoutADiagnostic(): void
+    public function testAnUnwritableExistingFileDoorThrowsWithoutADiagnostic(): void
     {
         // Skipped where the filesystem hands writes to anybody (a root run ignores the
         // mode bits, so fopen would genuinely succeed and there is nothing to pin).
@@ -135,15 +135,15 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringContainsString('file is not writable', $thrown->getMessage());
     }
 
-    public function testE739WritablePathStillOpensThroughThePreChecks(): void
+    public function testAWritablePathStillOpensThroughThePreChecks(): void
     {
         // Positive polarity for the door: every guard above must stay inert on a path a
         // write-open can serve.
         $writer = new FileOutputWriter($this->tempFile);
-        $writer->write('E739');
+        $writer->write('sample');
         $writer->close();
 
-        $this->assertSame('E739', file_get_contents($this->tempFile));
+        $this->assertSame('sample', file_get_contents($this->tempFile));
     }
 
     /**
@@ -238,7 +238,7 @@ final class FileOutputWriterTest extends TestCase
 
     public function testRefusesToWriteThroughASymbolicLink(): void
     {
-        // candy-codeshot-051 (cs-27): every pre-check followed the link, so a
+        // every pre-check followed the link, so a
         // symlinked target passed them all while fopen('w') truncated whatever
         // the link pointed at — a victim the writable-directory check was
         // never positioned to protect. The refusal must land BEFORE anything
@@ -269,9 +269,11 @@ final class FileOutputWriterTest extends TestCase
 
     public function testConstructorTruncatesTheExistingTargetImmediately(): void
     {
-        // Behavior pin for the class docblock's honesty paragraph: 'w' means
-        // the old content is gone at CONSTRUCTION, before any write() — a
-        // mid-stream failure leaves a partial file. Documented, not jailed.
+        // Behavior pin for the class docblock's honesty paragraph: an ACCEPTED
+        // open ('c', verified against any supplied snapshot) still truncates
+        // at CONSTRUCTION, before any write() — a mid-stream failure leaves a
+        // partial file. Documented, not jailed. What changed with the identity
+        // arms below: the REFUSE path no longer truncates before it refuses.
         file_put_contents($this->tempFile, 'OLD CONTENT THAT MUST NOT SURVIVE');
 
         $writer = new FileOutputWriter($this->tempFile);
@@ -282,6 +284,76 @@ final class FileOutputWriterTest extends TestCase
             $writer->close();
         }
         $this->assertSame('', file_get_contents($this->tempFile));
+    }
+
+    public function testSwappedFinalComponentIsRefusedBeforeAnyTruncation(): void
+    {
+        // The race leg, deterministically driven at unit level: the caller
+        // gates file A (real lstat snapshot), a DIFFERENT file B is created
+        // (its inode is provably distinct — A still holds its own while B is
+        // born) and swapped into A's path before the open. The writer, handed
+        // A's true snapshot, must refuse on the fstat mismatch WITHOUT
+        // touching B's bytes.
+        // Red under both mutations: dropping the fstat compare (open lands
+        // on B, truncates it, writes) and reverting to fopen('w') (B is
+        // already gone at open, before the check can speak).
+        $victim = $this->tempDir . '/gate.txt';
+        file_put_contents($victim, 'ORIGINAL GATED CONTENT');
+        clearstatcache(true, $victim);
+        $gateStat = lstat($victim);
+        $this->assertIsArray($gateStat);
+
+        $replacement = $this->tempDir . '/swap-in.txt';
+        file_put_contents($replacement, 'SOMEONE ELSES FILE');
+        rename($victim, $this->tempDir . '/gate.moved');
+        rename($replacement, $victim);
+        clearstatcache(true, $victim);
+        $this->assertNotSame(
+            $gateStat['ino'],
+            lstat($victim)['ino'],
+            'fixture must land a genuinely different inode at the path',
+        );
+
+        try {
+            new FileOutputWriter($victim, $gateStat['dev'], $gateStat['ino']);
+            $this->fail('a swapped final component must be refused at open');
+        } catch (\RuntimeException $e) {
+            $this->assertMatchesRegularExpression('/identity changed since the caller\'s gate/', $e->getMessage());
+        }
+
+        $this->assertSame(
+            'SOMEONE ELSES FILE',
+            file_get_contents($victim),
+            'refusal must be non-destructive: the swap-in file keeps every byte',
+        );
+
+        try {
+            $this->assertSame(
+                'ORIGINAL GATED CONTENT',
+                file_get_contents($this->tempDir . '/gate.moved'),
+                'the moved-out original must also survive untouched',
+            );
+        } finally {
+            unlink($victim);
+            unlink($this->tempDir . '/gate.moved');
+        }
+    }
+
+    public function testMatchingGateIdentityIsAcceptedAndTruncatesNormally(): void
+    {
+        // Positive arm against an inverted compare: with a snapshot that
+        // still matches, the writer must open, truncate (verified-then-
+        // truncate), write and close exactly like the legacy path.
+        file_put_contents($this->tempFile, 'OLD CONTENT THAT MUST NOT SURVIVE');
+        clearstatcache(true, $this->tempFile);
+        $gateStat = lstat($this->tempFile);
+        $this->assertIsArray($gateStat);
+
+        $writer = new FileOutputWriter($this->tempFile, $gateStat['dev'], $gateStat['ino']);
+        $writer->write('NEW');
+        $writer->close();
+
+        $this->assertSame('NEW', file_get_contents($this->tempFile));
     }
 
     public function testExplicitCloseIsIdempotentAndSafeForTheDestructor(): void
@@ -297,7 +369,7 @@ final class FileOutputWriterTest extends TestCase
 
     public function testShortWriteRaisesWhenTheKernelTruncatesTheChunk(): void
     {
-        // candy-codeshot-051 (cs-27) staged for real: RLIMIT_FSIZE makes fwrite
+        // staged for real: RLIMIT_FSIZE makes fwrite
         // return fewer bytes than the chunk, the exact short-write the writer
         // documents. Process-local limit, so it runs in a child (the census
         // scanner's scope is the root package; lib tests are exempt).
@@ -333,7 +405,7 @@ final class FileOutputWriterTest extends TestCase
 
         $this->assertSame(7, $exit, "child must report the short write, got exit {$exit} (stdout: {$stdout}, stderr: {$stderr})");
         $this->assertMatchesRegularExpression('/short write/', $stdout);
-        // The disclosed half-truth of -051: the file keeps the partial payload.
+        // The disclosed half-truth of : the file keeps the partial payload.
         $this->assertStringStartsWith('01234567', (string) @file_get_contents($path));
         @unlink($path);
     }

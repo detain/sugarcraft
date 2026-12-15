@@ -224,10 +224,10 @@ final class SvgRendererTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // cs-04 escape sweep: DEL/C1, XML-illegal scalars, invalid-UTF-8
+    // escape sweep: DEL/C1, XML-illegal scalars, invalid-UTF-8
     // conversion — the byte-scan half of the contract; the structural half
     // (the document must parse, whatever survived the sweep) rides the
-    // cs-03 oracle.
+    // oracle.
     // -------------------------------------------------------------------------
 
     public function testSweptBytesNeverReachTheDocument(): void
@@ -248,13 +248,13 @@ final class SvgRendererTest extends TestCase
     public function testXmlIllegalNoncharactersAreDropped(): void
     {
         // U+FDD0-U+FDEF noncharacters and U+FFFE/FFFF are well-formed UTF-8
-        // but libxml rejects them, killing whole documents (-015).
+        // but libxml rejects them, killing whole documents.
         $svg = SvgRenderer::dark()
             ->withTitle("t\u{FDD0}x\u{FFFE}")
             ->withWindow(false)
             ->render("line\u{FFFF}end\n");
 
-        // This is the exact -015 class the substring-only era shipped
+        // This is the exact class the substring-only era shipped
         // through: green string pins on a document nothing can parse.
         SvgOracle::assertWellFormed($svg);
         $this->assertNoIllegalControlBytes($svg);
@@ -264,7 +264,7 @@ final class SvgRendererTest extends TestCase
 
     public function testInvalidUtf8TitleConvertsHonestlyInsteadOfVanishing(): void
     {
-        // -050: htmlspecialchars silently empties non-empty invalid UTF-8.
+        // htmlspecialchars silently empties non-empty invalid UTF-8.
         // The conversion keeps the valid survivors either side of the junk
         // (the M12 rule the segment channel already uses).
         $svg = SvgRenderer::dark()
@@ -278,7 +278,7 @@ final class SvgRendererTest extends TestCase
 
     public function testOversizedSvgGeometryIsRefused(): void
     {
-        // cs-08 (-011): the 5 MB single-line repro emitted width="42000048"
+        // the 5 MB single-line repro emitted width="42000048"
         // — a document no downstream renderer can paint. The ceiling is the
         // PNG engine's 40 Mpx number; refusal happens in the layout
         // arithmetic, before the per-line loop spends any CPU.
@@ -290,9 +290,9 @@ final class SvgRendererTest extends TestCase
 
     public function testGeometryCeilingCarriesTypedFields(): void
     {
-        // candy-codeshot-021 (cs-16): the CLI localizes this refusal from the
+        // the CLI localizes this refusal from the
         // exception's typed fields, not from its English message — so the
-        // fields must be exact. (cs-31 discipline: reads, no re-derivation.)
+        // fields must be exact. (discipline: reads, no re-derivation.)
         $huge = str_repeat('x', 40_000) . "\n";
         try {
             SvgRenderer::dark()->withWindow(false)->render($huge);
@@ -350,7 +350,7 @@ final class SvgRendererTest extends TestCase
     }
 
     /**
-     * -046 fast-path semantic boundary: every escaped-under-sweep byte must
+     * fast-path semantic boundary: every escaped-under-sweep byte must
      * stay escaped when it appears in a string that is otherwise wholly
      * fast-path-safe — the exact shape a poisoned safe-set would leak.
      * (Mutation proof M2: adding `&` to XML_ESCAPE_SAFE reddens this test

@@ -144,7 +144,7 @@ final class CodeHighlighterTest extends TestCase
 
     public function testForThemePrefersImportedTokenSlots(): void
     {
-        // cs-07: an imported theme speaks for CODE. With slots set on a
+        // an imported theme speaks for CODE. With slots set on a
         // light background, the theme's own hues must win and only the null
         // slot falls back to the GitHub-Light heuristic — the pre-split
         // forTheme() never looked at slots, reddening every leg here.
@@ -170,7 +170,7 @@ final class CodeHighlighterTest extends TestCase
     }
 
     /**
-     * cs-24 (-042): the memoised hex→SGR opener cache and the single-line
+     * the memoised hex→SGR opener cache and the single-line
      * fast path must be transparent — same bytes on first call (cold cache),
      * second call (warm cache) and a virgin instance (separate cache).
      */
@@ -188,7 +188,7 @@ final class CodeHighlighterTest extends TestCase
     }
 
     /**
-     * cs-24 (-042): wrap() fast path, fragment loop and the invalid-colour
+     * wrap() fast path, fragment loop and the invalid-colour
      * sentinel pinned directly (same Closure::bind genre as the PngRenderer
      * palette pins). Expected bytes are the formula, not a second execution
      * of the code under test: single-line = open+text+reset; multi-line

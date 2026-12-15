@@ -57,9 +57,40 @@ final class BinStructureTest extends TestCase
         // write reports bytes-written, not false, so a disk-full or EINTR
         // death exited 0 under the silence operator, and the symlink door in
         // the earlier gate could race the write. The confined writer re-
-        // checks the path at OPEN time and raises on any short write.
+        // checks the path at OPEN time against the gate's identity snapshot
+        // and raises on any short write.
         self::assertStringNotContainsString('@file_put_contents(', $source);
-        self::assertStringContainsString('new FileOutputWriter($output)', $source);
+        self::assertStringContainsString('new FileOutputWriter($output, $outputConfine[', $source);
+    }
+
+    public function testTheBinCarriesGateIdentityIntoEveryConsumerOpen(): void
+    {
+        // The STEP-04 race posture, pinned at source shape (house law for
+        // timing-dependent terminal guards): the gate returns a dev:ino
+        // snapshot, every read leg opens through the verifying helper
+        // instead of raw file_get_contents, and the output leg hands its
+        // snapshot to the writer. Each needle is load-bearing: reverting a
+        // single leg to @file_get_contents reddens exactly that leg's pin;
+        // dropping the writer's identity args reddens the writer pin;
+        // reverting the gate's return shape reddens the snapshot pin.
+        $source = file_get_contents(self::BIN);
+        self::assertIsString($source);
+
+        self::assertStringContainsString(
+            '@return array{path: string, dev: int|null, ino: int|null}|null',
+            $source,
+            'the gate must document and carry the identity snapshot',
+        );
+        self::assertStringContainsString('function candy_codeshot_read_confined(', $source);
+        self::assertStringContainsString('$json = candy_codeshot_read_confined(', $source);
+        self::assertStringContainsString('candy_codeshot_read_confined($inputConfine, $maxInputBytes + 1)', $source);
+        self::assertStringContainsString('candy_codeshot_read_confined($fontConfine, 4)', $source);
+        self::assertStringContainsString('new FileOutputWriter($output, $outputConfine[', $source);
+        self::assertStringNotContainsString(
+            '@file_get_contents(',
+            $source,
+            'no confined read leg may go back to the unverified silence-operator slurp',
+        );
     }
 
     public function testAMissingAutoloadRefusesLoudlyInsteadOfFatalling(): void

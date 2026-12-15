@@ -16,8 +16,8 @@ term below.
 
 Signed single-file phars ship on the [releases
 page](https://github.com/detain/sugarcraft/releases). Every release carries a
-SHA-256 sidecar; `candy-code`/`candy-top` builds from `v0.1.1`/`v0.1.0`
-onward also carry an Ed25519 `minisig` verified against the pinned key
+SHA-256 sidecar; builds of `candy-code` (from `v0.1.1`) and `candy-top` (from
+`v0.1.0`) onward also carry an Ed25519 `minisig` verified against the pinned key
 ([SECURITY.md](../SECURITY.md)). Requirements: PHP 8.3+.
 
 ```bash

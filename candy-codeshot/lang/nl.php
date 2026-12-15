@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: onverwacht argument '{arg}' - maximaal één invoerbestand",
     'cli.unknown_theme'         => "candy-codeshot: onbekend thema '{name}'. Bekend: dark, light, dracula, tokyo-night, nord of een pad naar een JSON-themabestand",
     'cli.theme_file_unreadable' => "candy-codeshot: temabestand '{path}' kon niet als geldig JSON-thema worden gelezen",
+    'cli.theme_not_regular_file'  => "candy-codeshot: het themapad '{path}' is geen regulier bestand",
+    'cli.theme_too_large'         => "candy-codeshot: het themabestand '{path}' overschrijdt de limiet van {limit} bytes; laden geweigerd",
     'cli.theme_no_recognized_keys' => "candy-codeshot: temabestand '{path}' bevatte geen sleutels die een van beide themadialekten herkent — weergave met ingebouwde standaardwaarden",
     'cli.unknown_window_style'  => "candy-codeshot: onbekende vensterstijl '{style}'. Bekend: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: onbekend formaat '{format}'. Bekend: svg, png",

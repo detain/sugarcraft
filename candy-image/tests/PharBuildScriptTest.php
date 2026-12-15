@@ -291,9 +291,16 @@ final class PharBuildScriptTest extends TestCase
         self::assertSame(0, $rc, "shim stderr: {$err}");
         self::assertSame('', $err);
         // Byte-exact: the exit(Cli::main(...)) shim and the 'candy-image <v>'
-        // grammar; outside an archive the number is Composer's install
-        // metadata (IMG-28), which for this dev checkout answers dev-master.
-        self::assertSame("candy-image dev-master\n", $out);
+        // grammar. STEP-15 (candy-image-009): outside an archive the number is
+        // Composer's install metadata (IMG-28), so the expected line is
+        // DERIVED from the same registry entry the implementation reads — the
+        // child shim resolves this package's own vendor, so parent and child
+        // see one answer, and a future tag moves the pin with the checkout
+        // instead of reddening it.
+        $registry = \Composer\InstalledVersions::getPrettyVersion('sugarcraft/candy-image');
+
+        self::assertIsString($registry, 'this package must be known to its own install metadata');
+        self::assertSame("candy-image {$registry}\n", $out);
     }
 
     public function testTheBinShimAnswersHelpWithUsageOnStdout(): void

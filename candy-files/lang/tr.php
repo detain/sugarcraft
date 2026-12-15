@@ -117,6 +117,8 @@ Kullanım:
     'cli.dir_missing' => '{side} dizini {reason}: {dir}',
     'cli.reason_missing' => 'mevcut değil',
     'cli.reason_unreadable' => 'okunamıyor',
+    'cli.need_tty' => 'bu program etkileşimli bir uçbirim gerektirir (stdout bir TTY değil); --version ve --help boru hattıyla da çalışır',
+    'cli.printcd_need_tty' => '--print-cd, stdout dizini taşırken bir denetim uçbirimi (/dev/tty) gerektirir; etkileşimli bir kabukta çalıştırın',
     'status.deleted_trash_hint' => 'oturum çöpüne taşındı — çıkıldığında kalıcı olarak silinir (o zamana kadar u ile geri alınır)',
     'info.title' => 'Dosya bilgisi',
     'info.path' => 'Yol',

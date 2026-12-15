@@ -131,7 +131,7 @@ final class RosterFetchTest extends TestCase
     public function testOversizedRosterBodyIsRefused(): void
     {
         $lines = [];
-        $transport = static fn (string $url): string => self::rosterBody() . str_repeat(' ', 300_000);
+        $transport = static fn (string $url): string => self::rosterBody() . str_repeat(' ', 1_100_000);
         $loop = new StreamSelectLoop();
         $roster = self::provider(self::loggingChannel($lines), 'https://keys.invalid/keys', $loop, $transport);
 

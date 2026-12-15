@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: neočekávaný argument '{arg}' - jako vstup lze zadat nejvýše jeden soubor",
     'cli.unknown_theme'         => "candy-codeshot: neznámé téma '{name}'. Známá: dark, light, dracula, tokyo-night, nord, nebo cesta k souboru tématu JSON",
     'cli.theme_file_unreadable' => "candy-codeshot: soubor tématu '{path}' nelze přečíst jako platné téma JSON",
+    'cli.theme_not_regular_file'  => "candy-codeshot: cesta motivu '{path}' není normální soubor",
+    'cli.theme_too_large'         => "candy-codeshot: soubor motivu '{path}' překračuje limit {limit} bajtů; načtení zamítnuto",
     'cli.theme_no_recognized_keys' => "candy-codeshot: soubor tématu '{path}' neobsahuje žádný klíč, který by rozpoznal některý formát témat — kreslení s vestavěnými výchozími hodnotami",
     'cli.unknown_window_style'  => "candy-codeshot: neznámý styl okna '{style}'. Známé: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: neznámý formát '{format}'. Známé: svg, png",

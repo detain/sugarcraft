@@ -83,29 +83,39 @@ The rate spellings above (`--fps=N`, `--speed=N`, `--speed=Nfps`,
 writes one burst stream as fast as the scheduler allows and ignores the
 requested rate — see Requirements.
 
-Flags may appear before or after the positional `<gif>` and preset token.
-Value flags require the attached `--name=value` spelling; the space form
-(`--fps 10`) is refused. The two positionals themselves are ordered, though: the first is the file,
-the second the preset slot — `candy-gifview my.gif density` plays density,
-while `candy-gifview density my.gif` refuses with `unknown preset 'my.gif'`
-(the refusal always names the token sitting in the preset slot).
-The rate arithmetic runs on three slots. A **rate slot** is written by both
-`--fps=N` and the absolute form `--speed=Nfps` — they share the slot, so the
-last of *those* spellings wins. A **multiplier** (`--speed=N`) composes onto
-whatever the rate slot holds (the GIF's own nominal rate when the slot is
-empty), so it matters not at all whether the multiplier or the rate flag came
-first: `--fps=10 --speed=2` plays at 20 fps, and so does `--speed=2 --fps=10`.
-And a **max latch**: once any `--speed=max` has been seen it overrides
-everything else and is never cleared by a later flag — the gotcha is
-first-spelling-wins, so `--speed=max --speed=2` still burns at the ceiling,
-and `--fps=10 --speed=2 --speed=3fps` lands on 3 × 2 = 6 fps (the `Nfps`
-form overwrote the rate slot, the multiplier composed onto it). An unknown
-preset token (a typo like `densiy`) is refused with an explicit message — the
-two valid tokens are `solid` and `density`; a third positional argument is
-likewise refused. Stdin is not read: a bare `-` is treated as an ordinary
-file-path argument and is refused as `could not play '-'`. A standalone `--`
-ends option parsing outright: every token after it is an ordinary path, so a
-GIF literally named `-foo.gif` still gets its chance (`-- -foo.gif`).
+The flag grammar is one rule per bullet:
+
+- **Flag order** — flags may appear before or after the positional `<gif>`
+  and preset token.
+- **Value attachment** — value flags require the attached `--name=value`
+  spelling; the space form (`--fps 10`) is refused.
+- **Positional order** — the two positionals themselves are ordered: the
+  first is the file, the second the preset slot. `candy-gifview my.gif
+  density` plays density, while `candy-gifview density my.gif` refuses with
+  `unknown preset 'my.gif'` (the refusal always names the token sitting in
+  the preset slot).
+- **Rate slot (`--fps=N` / the absolute form `--speed=Nfps`)** — the two
+  spellings share one slot, so the last of *those* spellings wins.
+- **Multiplier (`--speed=N`)** — a second slot: composes onto whatever the
+  rate slot holds (the GIF's own nominal rate when the slot is empty), so it
+  matters not at all whether the multiplier or the rate flag came first:
+  `--fps=10 --speed=2` plays at 20 fps, and so does `--speed=2 --fps=10`.
+- **Max latch (`--speed=max`)** — the third slot: once any `--speed=max` has
+  been seen it overrides everything else and is never cleared by a later
+  flag. Its precedence law is the opposite of the rate slot's — first
+  spelling wins, not last — so `--speed=max --speed=2` still burns at the
+  ceiling.
+- **Composition worked through** — `--fps=10 --speed=2 --speed=3fps` lands
+  on 3 × 2 = 6 fps (the `Nfps` form overwrote the rate slot, the multiplier
+  composed onto it).
+- **Unknown preset token** — a typo like `densiy` is refused with an
+  explicit message; the two valid tokens are `solid` and `density`. A third
+  positional argument is likewise refused.
+- **Stdin (`-`)** — stdin is not read: a bare `-` is treated as an ordinary
+  file-path argument and is refused as `could not play '-'`.
+- **Hatch (`--`)** — a standalone `--` ends option parsing outright: every
+  token after it is an ordinary path, so a GIF literally named `-foo.gif`
+  still gets its chance (`-- -foo.gif`).
 
 The loop count stored in the file is honored:
 
@@ -190,11 +200,19 @@ The key table is fixed in the player model; keys are not rebindable.
   no check-then-read window for a growing file to slip through, and a host
   whose stat cannot express the size (32-bit over 2 GiB) fails closed, not
   open. FIFOs and devices are blocked by the `is_file()` gate ahead of the
-  open, with the engine's own refusal wording. A resident-cell budget
-  (`Cli::MAX_RESIDENT_CELLS`, 6 million frame cells for the current viewport)
-  bounds the other axis. The engine separately bounds the requested OUTPUT
-  grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the source GIF's own
-  canvas at 2 million pixels (`Decoder::MAX_TOTAL_PIXELS`).
+  open, with the engine's own refusal wording. The other axis is governed by
+  the engine's eager preflight: a total-cell budget of 2,000,000 frame cells
+  across the whole decoded window (`Decoder::MAX_TOTAL_CELLS`), checked from
+  the header before any frame drains. A file over it is refused with the
+  engine's wording relayed verbatim — `candy-gifview: could not play
+  '<file>': total cell budget exceeded (maximum 2000000 cells)` on stderr,
+  exit 1. The app's own resident-cell budget (`Cli::MAX_RESIDENT_CELLS`,
+  6 million frame cells for the current viewport) is checked while draining
+  and is defense-in-depth below that gate: any well-formed file the engine
+  accepts has already passed the smaller 2,000,000-cell ceiling, so the
+  6 million figure never binds first. The engine separately bounds the
+  requested OUTPUT grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the
+  source GIF's own canvas at 2 million pixels (`Decoder::MAX_TOTAL_PIXELS`).
 - `--watch`: the reload's decode runs synchronously inside the poll tick — a
   large replacement file can stall one tick — and a reload that trips any cap
   above keeps the stale frames rather than blanking the screen.
@@ -253,9 +271,9 @@ which this viewer does not expose) — lives in
 | `bin/candy-gifview` | Autoload probe, locale wiring (`T::setLocale(T::detect())` before the first message), and a `Cli::main()` hand-off — deliberately a thin shim. |
 | `src/Cli.php`         | Argv parsing, gd preflight, viewport sizing, intake caps, decode-failure exits, Player wiring, Program launch, and signal re-encoding (`stopSignal()` → 128+N). |
 | `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `Cli::CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
-| `src/Lang.php`    | i18n facade over the shared `T` registry, namespace `gifview` (`cli.usage`, `cli.bad_flag`, `cli.empty_flag`, `cli.bad_value`, `cli.too_many`, `cli.unexpected_value`, `cli.bad_preset`, `cli.no_frames`, `cli.cannot_play`, `cli.reason_frames_over`, `cli.reason_bytes_over`, `cli.reason_cells_over`, `cli.duration_static`, `cli.need_gd`, `cli.decoding`, `cli.truncated`, `cli.no_autoload` — all 17 keys ship in every locale file; `cli.no_autoload` exists so the parity census sees the string the bin shim prints before autoload, where translation cannot run). |
+| `src/Lang.php`    | i18n facade over the shared `T` registry, namespace `gifview` — the localized-refusal surface. The key list is `lang/en.php` and parity is enforced by `tests/LocaleParityTest.php`, so every key ships in all 16 locale files; `cli.no_autoload` exists so the parity census sees the string the bin shim prints before autoload, where translation cannot run. |
 
-Three cross-cutting behaviors of `src/Cli.php` worth knowing before reading
+Four cross-cutting behaviors of `src/Cli.php` worth knowing before reading
 the source:
 
 - The viewport sizing reserves two rows (status line + trailing newline

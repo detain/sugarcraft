@@ -49,7 +49,12 @@ composer require sugarcraft/sugar-video
 
 Requires:
 - PHP 8.3+
-- `ffmpeg` and `ffprobe` in `$PATH` for `mp4`/`avi`/`webm` playback.
+- `/usr/bin/ffmpeg` is **REQUIRED** for `mp4`/`mov`/`avi`/`webm` playback,
+  together with `ffprobe` in `$PATH`: no pure-PHP decoder exists for these
+  containers, so every frame arrives from an ffmpeg child process. The
+  package installs the binary at `/usr/bin/ffmpeg`, and the scrubbed child
+  environment searches `/usr/local/bin:/usr/bin:/bin`, so any location on
+  that set satisfies the requirement.
   The effective version floor for plain and network playback is
   **ffmpeg ≥ 4.0**. Three facts fix it in place:
   - The reconnect option block carries only options that old builds know —
@@ -76,6 +81,13 @@ Requires:
   silent but not secretly so: `AudioPlayer::start()` announces the missing
   binary once on `error_log` and stays off. Video playback is unaffected —
   audio is optional by contract.
+- `ffmpeg` is also a **build-time** dependency of the VHS renderer that
+  records the demo GIFs: the CI runner image bakes in ffmpeg and the tapes
+  are encoded through candy-vcr with `--encoder ffmpeg`
+  (`.github/workflows/vhs.yml`). The sugar-video tape itself plays the
+  synthetic pattern via the pure-PHP GIF route, so on an ffmpeg-less host
+  it degrades to the documented 1×1 `FALLBACK_GIF` frame — never a
+  missing-codec fatal.
 - A terminal with at least 256-color support for ANSI modes
 
 ## Usage
@@ -415,9 +427,8 @@ pre-encoded full-resolution PNG for the graphics rungs (a PNG-only frame uses
 `GifDecoder` and `AnimatedWebpDecoder` additionally answer
 `loopCount(): ?int` over the authored container bytes with one shared shape —
 **infinite is null, an authored play count is its integer total** (raw-0
-means forever; libnsgif's reading, mirrored by the WebP RIFF walk) — plus
-`playOnce()` for the explicitly-authored single playthrough. This is file
-state, not playback policy: the Player's own `loop` flag still decides
+means forever; libnsgif's reading, mirrored by the WebP RIFF walk). This is
+file state, not playback policy: the Player's own `loop` flag still decides
 restart-at-EOF.
 
 Two traps worth knowing before you write the host loop:

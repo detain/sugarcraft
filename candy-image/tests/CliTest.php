@@ -117,12 +117,20 @@ final class CliTest extends TestCase
     public function testRunningVersionFollowsComposerMetadataNotTheFrozenConstant(): void
     {
         // IMG-28 (candy-image-050): a frozen constant turns composer installs
-        // and git clones into liars the day a real tag ships. Outside an
-        // archive the installed version speaks — for this suite's own vendor
-        // tree (a dev checkout of the package as install root) that is
-        // 'dev-master'. The test RUNS inside the archive only in the phar
-        // smoke lanes, so the metadata arm is what answers here.
-        $this->assertSame('dev-master', Cli::runningVersion());
+        // and git clones into liars the day a real tag ships. STEP-15
+        // (candy-image-009) retires the sibling fragility: the expectation is
+        // DERIVED from the same registry entry the implementation reads
+        // (Cli::installedVersion consults getPrettyVersion of this package),
+        // so shipping a tag moves both sides together instead of reddening
+        // the suite. The pin is a wiring proof: drop the metadata arm, consult
+        // another package, or mangle the answer, and derived != reported.
+        // The frozen-constant arm keeps its own literal pins in VersionTest
+        // (withPharPath('') and the junk-stamp fallback) — that is where the
+        // compiled answer IS the thing under test.
+        $registry = \Composer\InstalledVersions::getPrettyVersion('sugarcraft/candy-image');
+
+        $this->assertIsString($registry, 'this package must be known to its own install metadata');
+        $this->assertSame($registry, Cli::runningVersion());
     }
 
     public function testMissingFileExitsUsageWithHelpOnStderr(): void

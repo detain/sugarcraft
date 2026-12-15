@@ -83,9 +83,8 @@ one from `$LC_ALL`, then `$LC_MESSAGES`, then `$LANG` at start-up — an empty n
 bogus flag — and exits 0. Any *other* unrecognized flag is refused with a usage
 note on stderr and exit code 1. The refusal is also how a *combination* of
 recognized flags is refused: at most one mode flag is accepted, so `-v -h`
-exits 1 naming every flag after the first (the first is taken as the
-mode; the surplus is what the refusal lists) rather than silently
-preferring one.
+exits 1 naming every flag after the first; a second mode flag is refused
+outright rather than silently preferring one.
 
 The terminal contracts, each pinned by its own suite:
 
@@ -99,8 +98,8 @@ The terminal contracts, each pinned by its own suite:
   restore a short frame; rows are what the notice waits for.
 - **The duel.** The VS board has one posture: 54x33, exact. There is no
   compact versus frame — the match strip, both boards and the banners all
-  need every row, so anything smaller answers the resize notice
-  (`tests/VsRendererTest.php`).
+  need every row: at or above 54x33 the match plays, below it the resize
+  notice paints (`tests/VsRendererTest.php`).
 - **No TTY, no game.** A launch with no terminal to play on — stdin or
   stdout a pipe or redirect, or `TERM=dumb` — is refused before anything
   paints: one plain line on stderr, zero escape bytes, exit code 1
@@ -450,7 +449,7 @@ the row cannot fit — `candy-tetris-086`).
 - **Modes**: VS is a second Model (`VsGame`) wrapping two `Game` instances —
   copy that pattern for a third mode rather than branching inside `Game`.
   `Game::mutate()` is `@internal` model plumbing: public in visibility
-  because `VsGame`'s seat bookkeeping calls it as a friend (~10 production
+  because `VsGame`'s seat bookkeeping calls it as a friend (8 production
   legs — epoch bumps, pause parity, over/canHold settle), while
   `VsGame::mutate()` itself stays private. Treat it as src/-only API; the
   tripwire in `tests/ConvHygieneTest.php` counts the friend legs, and

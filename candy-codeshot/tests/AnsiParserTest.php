@@ -136,7 +136,7 @@ final class AnsiParserTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // cs-23 out-of-range colour contract (one decision, two surfaces):
+    // out-of-range colour contract (one decision, two surfaces):
     // the public helper THROWS outside 0..255, the dispatch IGNORES
     // out-of-range params like xterm does — never a clamped repaint, never
     // the malformed `#2b02b02b0` the old unguarded table emitted.
@@ -144,7 +144,7 @@ final class AnsiParserTest extends TestCase
 
     public static function outOfTableIndicesProvider(): array
     {
-        // The -032 measurements: 300 produced #2b02b02b0 (a 9-digit
+        // The measurements: 300 produced #2b02b02b0 (a 9-digit
         // renderer-killer), -1 produced #ffffff (historic silent default),
         // 256 walked off the end of the $levels row.
         return ['negative five' => [-5], 'historic minus one' => [-1], 'one past the table' => [256], 'the measured repro' => [300], 'parser ceiling' => [65535]];
@@ -170,7 +170,7 @@ final class AnsiParserTest extends TestCase
     {
         // xterm ignores `38;5;999` instead of repainting #eeeeee, and the
         // README doctrine for such params is "parsed and ignored" — the
-        // old dispatch clamp was the undisclosed divergence (-066).
+        // old dispatch clamp was the undisclosed divergence.
         // The text still flows; only the colour is dropped.
         foreach ([999, 256, 300] as $index) {
             $segments = AnsiParser::parse("\x1b[38;5;{$index}mpayload");
@@ -267,7 +267,7 @@ final class AnsiParserTest extends TestCase
     }
 
     /**
-     * cs-24 (-039): the parser's per-rune validation must be OFF — the
+     * the parser's per-rune validation must be OFF — the
      * line-level normalise above the door already guarantees well-formed
      * UTF-8, so `new Parser($handler, false)` is the byte-identical hot
      * shape. Structural pin: the call site carries the false literal.
@@ -284,7 +284,7 @@ final class AnsiParserTest extends TestCase
     }
 
     /**
-     * cs-24 (-043): the cube intensities live in a class constant, and the
+     * the cube intensities live in a class constant, and the
      * constant still equals the canonical xterm formula for every 6..231
      * index (old code recomputed the local array per call; formula equality
      * here is the zero-behaviour proof for that band).
@@ -307,7 +307,7 @@ final class AnsiParserTest extends TestCase
     }
 
     /**
-     * cs-24 (-040), re-anchored by P3-1c: the rendition walk is now sugar-vterm's
+     *, re-anchored by P3-1c: the rendition walk is now sugar-vterm's
      * Sgr::applyParams(), so this lib's own engines are the canonicalizer and
      * the shape resolver. Neither may build closures per parameter or write
      * state through variable-vars — structural pin over both method bodies:
@@ -327,13 +327,13 @@ final class AnsiParserTest extends TestCase
                 ),
             );
 
-            self::assertStringNotContainsString('fn(', $body, "{$engine} must not build closures per parameter (cs-24)");
-            self::assertStringNotContainsString('$$', $body, "{$engine} must not write state through variable-vars (cs-24)");
+            self::assertStringNotContainsString('fn(', $body, "{$engine} must not build closures per parameter");
+            self::assertStringNotContainsString('$$', $body, "{$engine} must not write state through variable-vars");
         }
     }
 
     /**
-     * cs-25 (-047): a sender that re-emits an unchanged SGR must not inflate
+     * a sender that re-emits an unchanged SGR must not inflate
      * the segment list — adjacent runs with an identical style merge.
      */
     public function testAdjacentIdenticallyStyledRunsCoalesce(): void
@@ -370,7 +370,7 @@ final class AnsiParserTest extends TestCase
     public function testCoalescingNeverExceedsStyledRunCount(): void
     {
         // Segment count is bounded by the number of DISTINCT adjacent styles,
-        // the -047 inflation measure: repeated same-style emissions collapse.
+        // the inflation measure: repeated same-style emissions collapse.
         $segments = AnsiParser::parse(
             "\x1b[38;5;204mstr\x1b[38;5;204ming\x1b[38;5;204mify\x1b[0m(\x1b[0m)\x1b[0m1"
         );

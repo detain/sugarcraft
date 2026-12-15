@@ -128,7 +128,7 @@ final class ThemeTest extends TestCase
 
     public function testSyntaxTokenSlotsDefaultToNullOnBuiltInPresets(): void
     {
-        // cs-07: the built-in presets carry no syntax-token opinions, which is
+        // the built-in presets carry no syntax-token opinions, which is
         // exactly what keeps their rendered bytes identical to the pre-split
         // era — CodeHighlighter::forTheme() still applies its contrast
         // heuristic when the slots are null.

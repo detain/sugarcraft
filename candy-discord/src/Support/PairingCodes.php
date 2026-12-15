@@ -33,8 +33,7 @@ use SugarCraft\Plugins\Support\PairingEngine;
  * expired-row disk prune. This door keeps Discord's shape — the array
  * answer its callers read, the registerLiveSecrets boot hook (040), and
  * the named platform — and shares the law with the Teams bundle instead of
- * re-implementing it. The private mintCode delegator below stays on purpose
- * for the mirror suite's reflection leg.
+ * re-implementing it.
  */
 final class PairingCodes
 {
@@ -130,18 +129,5 @@ final class PairingCodes
     public function pending(string $account, ?int $now = null): array
     {
         return $this->engine->pending($account, $now);
-    }
-
-    /**
-     * 8 letters/digits from the unambiguous alphabet, collision-checked
-     * against the live pending set. random_int only — no time-seeded
-     * mt_rand. Delegator kept for the mirror suite's reflection leg; the
-     * law itself lives in the engine.
-     *
-     * @param array<string, mixed> $pending
-     */
-    private function mintCode(array $pending): string
-    {
-        return $this->engine->mintCode($pending);
     }
 }

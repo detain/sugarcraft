@@ -20,7 +20,7 @@ declare(strict_types=1);
  * the CWD, missing ext-gd).
  */
 
-// candy-codeshot-057 (a): PSR-12 §5 puts imports at the top of the file.
+// PSR-12 §5 puts imports at the top of the file.
 // They used to sit below the autoload walk, which looks like a mistake and
 // invites "tidying" them further down — it is not load-bearing: `use` is a
 // compile-time alias only, no class is touched before the require below.
@@ -48,7 +48,7 @@ $autoloadCandidates = [
     __DIR__ . '/../../vendor/autoload.php',
 ];
 
-// candy-codeshot-055: the archive identity is probed through the one
+// the archive identity is probed through the one
 // runningArchivePath() below (PHP binds unconditional top-level functions at
 // compile time, so calling it here is legal even though the declaration
 // follows). A phar build stamps THIS file as the archive stub: under
@@ -132,12 +132,23 @@ function displayVersion(): string
  *  - the existing-ancestor part is realpath()-resolved, so symlink hops out
  *    of the CWD are refused;
  *  - the final component is never a symlink (lstat catches the dangling
- *    links realpath() cannot see).
+ *    links realpath() cannot see);
+ *  - the final component's dev:ino identity is snapshotted at gate time, so
+ *    every consumer open can verify BEFORE any byte flows that it landed on
+ *    the very file the gate checked — a swap race between gate and open is
+ *    refused, not followed (the font lane's doctrine, generalized).
+ *
+ * @return array{path: string, dev: int|null, ino: int|null}|null  dev/ino are
+ *    null when there was nothing to pin (the --unsafe-paths opt-out, or a
+ *    path with no existing final component yet — the open-time symlink door
+ *    stays the net there).
  */
-function candy_codeshot_confine_path(string $path, bool $unsafe): ?string
+function candy_codeshot_confine_path(string $path, bool $unsafe): ?array
 {
     if ($unsafe) {
-        return $path;
+        // Opt-out skips confinement AND identity pinning — same posture as
+        // before: the raw path, verified by nothing.
+        return ['path' => $path, 'dev' => null, 'ino' => null];
     }
     $cwd = realpath(getcwd() ?: '.');
     if ($cwd === false) {
@@ -226,7 +237,59 @@ function candy_codeshot_confine_path(string $path, bool $unsafe): ?string
         return null;
     }
 
-    return $resolved;
+    // Snapshot the final component's identity (lstat, not stat: the door
+    // above just proved it is not a link, so both agree today — lstat keeps
+    // the snapshot honest even for a not-yet-created file, answering false,
+    // which pins nothing rather than pinning a stale ancestor inode).
+    $stat = lstat($resolved);
+    return [
+        'path' => $resolved,
+        'dev' => $stat === false ? null : $stat['dev'],
+        'ino' => $stat === false ? null : $stat['ino'],
+    ];
+}
+
+/**
+ * Read a confined path WITH identity verification: the open is checked
+ * against the gate's lstat snapshot via fstat BEFORE any byte flows, so a
+ * swap in the gate→read window — the file replaced, or turned into a symlink
+ * hopping out of the jail — is refused rather than silently read. This is
+ * the font lane's "swap race refused, not silently embedded" doctrine made
+ * the house read posture.
+ *
+ * A null dev in the snapshot (opt-out, or nothing to pin yet) skips the
+ * compare — the same trust the gate already granted, never widened.
+ *
+ * @param array{path: string, dev: int|null, ino: int|null} $confined
+ * @param int $limit maximum bytes to read, mirroring the old file_get_contents
+ *                   maxlen legs (oversized blobs keep failing their guards
+ *                   loudly; a truncated theme never half-loads)
+ * @param resource|null $context optional stream context (the theme leg keeps
+ *                               its documented 10 s timeout)
+ */
+function candy_codeshot_read_confined(array $confined, int $limit, $context = null): string|false
+{
+    // @-fronted like the legs it replaces: the enumerated doors (is_file,
+    // is_readable) run first; the @ catches the un-enumerable surprise and
+    // the false return maps it to the caller's named refusal. fopen emits no
+    // warning on success, so the failOnWarning gate stays clean.
+    $handle = @fopen($confined['path'], 'rb', false, $context);
+    if ($handle === false) {
+        return false;
+    }
+    if ($confined['dev'] !== null) {
+        $stat = fstat($handle);
+        if ($stat === false
+            || $stat['dev'] !== $confined['dev']
+            || $stat['ino'] !== $confined['ino']
+        ) {
+            fclose($handle);
+            return false;
+        }
+    }
+    $bytes = stream_get_contents($handle, $limit);
+    fclose($handle);
+    return $bytes === false ? false : $bytes;
 }
 
 /**
@@ -262,7 +325,7 @@ function candy_codeshot_int_flag(string $option, ?string $value, int $max = PHP_
 }
 
 /**
- * cs-19 (G2, -027): `--theme` accepts the five built-ins OR a path to a
+ * `--theme` accepts the five built-ins OR a path to a
  * JSON theme file — upstream ships dozens of themes the library loaders
  * could read but the CLI never reached. A value is path-like when it
  * carries a directory separator or a .json suffix; everything else stays
@@ -279,14 +342,15 @@ function candy_codeshot_looks_like_theme_path(string $name): bool
  * Resolve a path-like --theme value to a Theme or exit 2 with a localized
  * refusal (every arm writes its own line, like the font/input doors).
  *
- * The path rides the cs-02 gate, never a bypass: confinement first (the
+ * The path rides the gate, never a bypass: confinement first (the
  * same cli.path_outside_cwd refusal as every other path), then the
  * regular-file door. The bytes are read once with the loaders' own doors
- * (10 s timeout, 1 MB cap — a truncated blob fails the parse loudly, it
- * never half-loads) and sniffed per the loader contracts: a top-level
- * object carrying VS Code's `colors` or `tokenColors` keys goes to
- * VsCodeThemeLoader, anything else tries the flat-palette loader. Both
- * fromArray doors are total post-cs-11, so the only remaining refusals
+ * (10 s timeout, 1 MB cap — a file filling the cap is refused by size
+ * BEFORE parsing, and a truncated blob never half-loads) and sniffed by shape, not key presence: a document
+ * written in the flat-palette dialect (a recognized top-level key or
+ * token-named `colors`) goes to FlatPaletteThemeLoader even though VS Code
+ * files carry `colors` too; anything else goes to VsCodeThemeLoader. Both
+ * fromArray doors are total since the hardening pass, so the only remaining refusals
  * are unreadable and unparseable shapes. Built-ins win on collision:
  * `--theme dark` is Theme::dark() even when a ./dark exists.
  */
@@ -297,18 +361,45 @@ function candy_codeshot_theme_from_file(string $path, bool $unsafe): Theme
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $path]) . "\n");
         exit(2);
     }
-    if (!is_file($confined) || !is_readable($confined)) {
+    if (!is_file($confined['path'])) {
+        // A directory (or FIFO/socket) named like a theme gets its own
+        // sharper reason — mirroring the loaders' 'path is not a regular
+        // file' door — so the user is never sent to debug the JSON syntax
+        // of a path that cannot hold any. A genuinely missing file keeps
+        // the unreadable refusal; the invalid-JSON wording stays reserved
+        // for parse failures further down.
+        if (file_exists($confined['path'])) {
+            fwrite(STDERR, Lang::t('cli.theme_not_regular_file', ['path' => $path]) . "\n");
+            exit(2);
+        }
+        fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
+        exit(2);
+    }
+    if (!is_readable($confined['path'])) {
         fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
         exit(2);
     }
 
-    $json = file_get_contents(
+    // Identity-verified read: the gate's dev:ino snapshot must match the
+    // handle fstat reports before a byte of theme JSON flows. An identity
+    // mismatch maps to the same named refusal as any unreadable file.
+    $json = candy_codeshot_read_confined(
         $confined,
-        false,
-        stream_context_create(['options' => ['timeout' => 10]]),
-        0,
         1_000_000,
+        stream_context_create(['options' => ['timeout' => 10]]),
     );
+    if ($json === false) {
+        fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
+        exit(2);
+    }
+    // The read caps at the same 1 MB as the loaders' doors: filling the cap
+    // means the file is at least that big. Say so BY SIZE, instead of letting
+    // the truncated blob die in the generic invalid-JSON arm with the wrong
+    // reason (a too-large-but-otherwise-valid theme was refused as unparseable).
+    if (strlen($json) >= 1_000_000) {
+        fwrite(STDERR, Lang::t('cli.theme_too_large', ['path' => $path, 'limit' => '1000000']) . "\n");
+        exit(2);
+    }
 
     try {
         $data = $json === false ? null : json_decode($json, true, 512, JSON_THROW_ON_ERROR);
@@ -381,7 +472,7 @@ while (($arg = array_shift($argv)) !== null) {
         case '--border-radius': $borderRadius = candy_codeshot_int_flag('--border-radius', array_shift($argv), MAX_BORDER_RADIUS); $sawBorderRadius = true; break;
         case '--window-style':
             $styleRaw = candy_codeshot_flag_value('--window-style', array_shift($argv));
-            // candy-codeshot-065: fold like --theme does (case- and
+            // fold like --theme does (case- and
             // underscore-insensitive). The raw compare made `--theme Tokyo_Night`
             // work while the equally reasonable `--window-style MacOS` exited 2.
             $styleKey = strtolower(str_replace('_', '-', $styleRaw));
@@ -402,7 +493,7 @@ while (($arg = array_shift($argv)) !== null) {
             break;
         case '--highlight':
             $hlFormat = candy_codeshot_flag_value('--highlight', array_shift($argv));
-            // candy-codeshot-067: the old shape accepted anything in the three
+            // the old shape accepted anything in the three
             // slots — `3:7:banana.svg` parsed, landed XML-escaped in the fill
             // and painted NOTHING (silent failure, zero diagnostics), while
             // 18-digit numbers saturated to PHP_INT_MAX and passed end>=start
@@ -456,7 +547,7 @@ while (($arg = array_shift($argv)) !== null) {
             fwrite(STDOUT, Lang::t('cli.usage') . "\n");
             exit(0);
         case '--':
-            // candy-codeshot-056: POSIX option terminator — every token after
+            // POSIX option terminator — every token after
             // `--` is an operand, never a flag. The first names the input
             // file; extras are rejected by their own name.
             while (($operand = array_shift($argv)) !== null) {
@@ -469,7 +560,7 @@ while (($arg = array_shift($argv)) !== null) {
             }
             break 2;
         case '-':
-            // The conventional stdin alias (-056): reading stdin is already
+            // The conventional stdin alias: reading stdin is already
             // the default when no path is supplied, so the alias is accepted
             // as a no-op — and refused by name only when a real path has
             // already claimed the input.
@@ -482,7 +573,7 @@ while (($arg = array_shift($argv)) !== null) {
             if ($inputPath === null && !str_starts_with($arg, '-')) {
                 $inputPath = $arg;
             } elseif (!str_starts_with($arg, '-')) {
-                // -056: a second operand was mis-named "unrecognized flag" —
+                // a second operand was mis-named "unrecognized flag" —
                 // nothing about `notes.txt` looks like a flag.
                 fwrite(STDERR, Lang::t('cli.unexpected_argument', ['arg' => $arg]) . "\n");
                 exit(2);
@@ -501,7 +592,7 @@ $theme = match (strtolower(str_replace('_', '-', $themeName))) {
     'nord'        => Theme::nord(),
     default       => null,
 };
-// cs-19 (G2): not one of the five folded names — if the value reads as a
+// not one of the five folded names — if the value reads as a
 // path, hand it to the confined theme-file lane (which exits 2 on every
 // refusal); only true name-shaped misses reach the known-list message.
 if ($theme === null && candy_codeshot_looks_like_theme_path($themeName)) {
@@ -516,37 +607,47 @@ if ($theme === null) {
 // '..' squashing defeats traversal (including missing-component shapes),
 // the realpath ancestor walk defeats absolute escapes and symlink hops, and
 // the final-component lstat refuses dangling links realpath() cannot see —
-// unless the operator explicitly opts out with --unsafe-paths.
+// unless the operator explicitly opts out with --unsafe-paths. Each gate
+// ALSO snapshots the final component's dev:ino identity; every later open
+// (reads below, the writer at the output leg) verifies against it before
+// bytes flow, so a swap in the gate→open window is refused, not followed.
+$inputConfine = null;
 if ($inputPath !== null) {
     $confined = candy_codeshot_confine_path($inputPath, $unsafePaths);
     if ($confined === null) {
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $inputPath]) . "\n");
         exit(2);
     }
-    $inputPath = $confined;
+    $inputConfine = $confined;
+    $inputPath = $confined['path'];
 }
+$outputConfine = null;
 if ($output !== null) {
     $confined = candy_codeshot_confine_path($output, $unsafePaths);
     if ($confined === null) {
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $output]) . "\n");
         exit(2);
     }
-    $output = $confined;
+    $outputConfine = $confined;
+    $output = $confined['path'];
 }
+$fontConfine = null;
 if ($fontPath !== null) {
     $confined = candy_codeshot_confine_path($fontPath, $unsafePaths);
     if ($confined === null) {
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $fontPath]) . "\n");
         exit(2);
     }
-    $fontPath = $confined;
+    $fontConfine = $confined;
+    $fontPath = $confined['path'];
     if (!is_file($fontPath)) {
         fwrite(STDERR, Lang::t('cli.font_not_found', ['path' => $fontPath]) . "\n");
         exit(2);
     }
     // Reject any blob without a real font signature before base64-embedding it
     // into the SVG — a hostile file could otherwise smuggle in markup/script.
-    $fontHead = @file_get_contents($fontPath, false, null, 0, 4);
+    // Identity-verified head read (the swap-race doctrine above).
+    $fontHead = candy_codeshot_read_confined($fontConfine, 4);
     if ($fontHead === false || SvgRenderer::sniffFontMime($fontHead) === null) {
         fwrite(STDERR, Lang::t('cli.font_invalid', ['path' => $fontPath]) . "\n");
         exit(2);
@@ -567,7 +668,7 @@ if ($inputPath === null && stream_isatty(STDIN)) {
     fwrite(STDERR, Lang::t('cli.stdin_tty') . "\n");
 }
 
-// cs-08 (-011): the read legs used to slurp unlimited bytes (30 MB of
+// the read legs used to slurp unlimited bytes (30 MB of
 // binary cost 66 s of CPU before the engine even saw it). House number
 // 32 MiB, the font-embed precedent (SvgRenderer::MAX_EMBEDDED_FONT_BYTES);
 // both legs read AT MOST cap+1 bytes so the refusal never pays for the
@@ -575,10 +676,10 @@ if ($inputPath === null && stream_isatty(STDIN)) {
 $maxInputBytes = 33_554_432;
 
 $text = $inputPath !== null
-    ? @file_get_contents($inputPath, false, null, 0, $maxInputBytes + 1)
+    ? candy_codeshot_read_confined($inputConfine, $maxInputBytes + 1)
     : stream_get_contents(STDIN, $maxInputBytes + 1);
 if ($text === false || $text === null) {
-    // candy-codeshot-095 (cs-34): the only failure string that did not name
+    // the only failure string that did not name
     // its subject. File legs quote the path (Lang::t's choke sweeps it); the
     // stdin leg gets its own message — there is no path to show.
     fwrite(STDERR, ($inputPath !== null
@@ -587,7 +688,7 @@ if ($text === false || $text === null) {
     exit(1);
 }
 if (strlen($text) > $maxInputBytes) {
-    // candy-codeshot-033: the ceiling is announced in human magnitude —
+    // the ceiling is announced in human magnitude —
     // "32 MiB (33,554,432 bytes)" — never a bare 8-digit wall.
     $limitLabel = $maxInputBytes % 1_048_576 === 0
         ? intdiv($maxInputBytes, 1_048_576) . ' MiB (' . number_format($maxInputBytes) . ' bytes)'
@@ -668,7 +769,7 @@ if ($format === 'png') {
         // Existence, confinement and signature checks already ran above, so
         // withFont's own not-found throw is unreachable from this CLI today;
         // the catch stays as the fail-closed net for a file deleted between
-        // the check and the embed. (candy-codeshot-098: this comment used to
+        // the check and the embed. (this comment used to
         // say "was existence/sniffed" — the grammar was as broken as the
         // sentence claims the legs are not.)
         try {
@@ -686,7 +787,7 @@ if ($format === 'png') {
             // Unreachable from the CLI today: the parse gate rejects
             // `--highlight 0:5` / `5:3` before any renderer is built. The
             // catch stays as the fail-closed net for renderer-contract drift,
-            // mirroring the withFont leg above. candy-codeshot-073 pinned
+            // mirroring the withFont leg above. pinned
             // exactly this note: the frame is localized while {reason}
             // carries the engine's English message — a drift that only
             // surfaces if the parse gate and this contract ever disagree,
@@ -704,7 +805,7 @@ try {
     $result = $renderer->render($text);
 } catch (\SugarCraft\CodeShot\Support\OutputTooLarge $e) {
     // The two actionable engine conditions ride their own catalog keys
-    // (candy-codeshot-021): a pixel-ceiling refusal is not a mystery
+    //: a pixel-ceiling refusal is not a mystery
     // "rendering failed" — the user's language names the canvas, the cap
     // and the lever to pull.
     fwrite(STDERR, Lang::t('cli.pixels_exceeded', [
@@ -712,7 +813,7 @@ try {
         'width'  => $e->width,
         'height' => $e->height,
         'pixels' => $e->pixels,
-        // candy-codeshot-033: the cap reads digit-grouped, the pixels keep the
+        // the cap reads digit-grouped, the pixels keep the
         // raw actual — house shape is raw-actual + labeled ceiling.
         'cap'    => $e->capLabel(),
     ]) . "\n");
@@ -725,7 +826,7 @@ try {
     ]) . "\n");
     exit(2);
 } catch (\SugarCraft\CodeShot\Support\GdImageCreateFailed $e) {
-    // candy-codeshot-030: the two GD engine failures ride their own catalog
+    // the two GD engine failures ride their own catalog
     // keys, so the operator reads "could not create the image" in their
     // language instead of the English engine line laundered through the
     // generic frame below.
@@ -739,7 +840,7 @@ try {
     // exhaustion and other engine surprises) must exit with a diagnostic, not
     // an uncaught fatal. The engine message is NOT trusted — it can carry a
     // confined-but-arbitrary argv path whose basename Linux lets bear
-    // ESC/CSI bytes — but since candy-codeshot-021 every stderr row here,
+    // ESC/CSI bytes — but since every stderr row here,
     // this one included, lands through Lang::t, whose interpolation choke
     // sweeps each parameter via Sanitize::untrustedForDisplay(). The CSI
     // bytes die at that choke; a CWD file named with them still cannot
@@ -759,12 +860,14 @@ if ($output !== null) {
     ) {
         fwrite(STDERR, Lang::t('cli.format_mismatch', ['format' => $format, 'path' => $output]) . "\n");
     }
-    // The confined writer owns the output leg: it re-checks the path's
-    // identity at OPEN time (a symlink planted after the earlier gate is
-    // refused there, not followed), raises on a short write, and announces
-    // a failed close — no @-suppressed partial write can exit 0.
+    // The confined writer owns the output leg: it verifies the path's
+    // identity at OPEN time against THIS gate's dev:ino snapshot (a symlink
+    // or a swapped file planted after the earlier gate is refused there, not
+    // followed — and refusal is non-destructive: nothing truncates before
+    // the check passes), raises on a short write, and announces a failed
+    // close — no @-suppressed partial write can exit 0.
     try {
-        $writer = new FileOutputWriter($output);
+        $writer = new FileOutputWriter($output, $outputConfine['dev'], $outputConfine['ino']);
         $writer->write($result);
         $writer->close();
     } catch (\RuntimeException) {

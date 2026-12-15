@@ -76,12 +76,22 @@ final class Cli
 
     /**
      * Frame-count × viewport-cells budget for the resident frame list,
-     * checked while draining the decoder. The 6 million cells cover the
-     * engine's full 256-frame window only up to about 23,437 cells per
-     * frame (256 × 23,438 crosses the budget); at a 60,000-cell viewport a
-     * 256-frame file therefore refuses on frame 101. It exists so a wide
-     * terminal's decode stays bounded well before the engine's own per-frame
-     * grid ceilings (Decoder::MAX_CELLS / MAX_TOTAL_PIXELS) become the only defence.
+     * checked while draining the decoder. On well-formed input this check
+     * never binds first: the engine's eager preflight — Decoder::MAX_TOTAL_CELLS,
+     * 2,000,000 cells across the whole decoded window, refused from the header
+     * before any frame drains — dominates it, since 2,000,000 < 6,000,000. It
+     * stands as defense-in-depth for the drain path itself. The arithmetic is
+     * illustrative, not reachable: 6 million cells cover the engine's full
+     * 256-frame window only up to about 23,437 cells per frame (256 × 23,438
+     * crosses the budget), and at a 60,000-cell viewport a 256-frame file
+     * would trip this check on frame 101 — but such a file (256 × 60,000 =
+     * 15,360,000 cells) is refused by the preflight long before any frame
+     * drains.
+     *
+     * Decision (candy-gifview-STEP-03): lowering or re-scoping this budget so
+     * its own refusal could actually win was DECLINED — that is a behaviour
+     * change beyond the doc defect being fixed; the honest move is disclosure
+     * here and in the README Limits.
      */
     public const MAX_RESIDENT_CELLS = 6_000_000;
 

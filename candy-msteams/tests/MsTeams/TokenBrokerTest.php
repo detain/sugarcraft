@@ -51,7 +51,7 @@ final class TokenBrokerTest extends TestCase
         self::assertIsArray($call);
         self::assertStringContainsString('grant_type=client_credentials', $call['body']);
         self::assertStringContainsString('client_id=a-1', $call['body']);
-        self::assertStringContainsString('scope=api.botframework.com%2F.default', $call['body']);
+        self::assertStringContainsString('scope=https%3A%2F%2Fapi.botframework.com%2F.default', $call['body']);
         self::assertSame('/t-9/oauth2/v2.0/token', $call['path'], 'without an authTenant the authority is the tenant');
         self::assertTrue($broker->hasFreshToken());
     }

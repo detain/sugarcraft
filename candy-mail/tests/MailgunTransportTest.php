@@ -167,6 +167,34 @@ final class MailgunTransportTest extends TestCase
         $this->assertStringNotContainsString('filename="evil"name', $body);
     }
 
+    public function testFilenameBackslashCannotSwallowTheClosingQuote(): void
+    {
+        // candy-mail-001: the bytes `evil\"; x-custom="1` used to emit
+        // filename="evil\"; x-custom="smuggled-style" unescaped — RFC 2045
+        // reads `\"` as data, ENDS the filename quoted-string at the next
+        // literal quote, and x-custom rides the part header as a smuggled
+        // parameter. The backslash leg percent-encodes it (%5C) so every
+        // remaining quote is a delimiter: exactly four on the line.
+        $att   = Attachment::fromContent('x', 'evil\\"; x-custom="1');
+        $email = new Email(from: ['a@example.com'], to: ['b@example.com'], body: 'b', attachments: [$att]);
+        [, $body] = (new MailgunProbe('key-1', 'mg.example.com'))->multipart($email);
+
+        $this->assertStringContainsString('filename="evil%5C%22; x-custom=%221"', $body);
+        $this->assertStringNotContainsString('filename="evil\\"', $body);
+
+        $line = '';
+        foreach (\explode("\r\n", $body) as $l) {
+            if (\str_starts_with($l, 'Content-Disposition: form-data; name="attachment"')) {
+                $line = $l;
+                break;
+            }
+        }
+        $this->assertNotSame('', $line, 'attachment disposition line must be present');
+        // form-data carries no quotes; name="attachment" and filename="..."
+        // are the only parameters — no smuggled third parameter can exist.
+        $this->assertSame(4, \substr_count($line, '"'), $line);
+    }
+
     public function testNoSubjectUsesTheProviderDefaultLikeResend(): void
     {
         $email = new Email(from: ['a@example.com'], to: ['b@example.com'], body: 'x');

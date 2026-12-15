@@ -18,6 +18,7 @@ use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
+use SugarCraft\Code\Protocol\Methods\SessionMethods;
 use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
@@ -828,6 +829,14 @@ final class InProcessHostServicesTest extends TestCase
         $methods->add(MethodSpec::new('probe.raw', Scope::Read, 'Test probe.', $handler));
 
         return $this->probe = Dispatcher::new($this->fixture->context, $methods);
+    }
+
+    public function testTheTeamsBundleDeclaresItsMinterIdentityAndOthersKeepTheDefault(): void
+    {
+        self::assertSame('candy-code-msteams-bundle', InProcessHostServices::clientNameFor('candy-msteams'));
+        self::assertSame(InProcessHostServices::DEFAULT_CLIENT_NAME, InProcessHostServices::clientNameFor('candy-discord'));
+        self::assertSame(InProcessHostServices::DEFAULT_CLIENT_NAME, InProcessHostServices::clientNameFor('some-other-bundle'));
+        self::assertContains(InProcessHostServices::clientNameFor('candy-msteams'), SessionMethods::RESERVED_NAME_MINTERS);
     }
 
     /** Calls `probe.raw` through the in-process door of $dispatcher, after the hello the door needs. */

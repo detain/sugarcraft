@@ -11,7 +11,7 @@ use SugarCraft\Core\I18n\Lang as BaseLang;
  *
  * Wraps the shared {@see \SugarCraft\Core\I18n\T} registry with the
  * `'navstack'` namespace baked in. Translated strings live in
- * {@see ../lang/en.php}.
+ * `lang/en.php`.
  *
  * SCOPE: this library currently renders no translatable PROSE — its
  * only user-visible strings are the breadcrumb separator and the

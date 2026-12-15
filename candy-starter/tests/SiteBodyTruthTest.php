@@ -16,7 +16,10 @@ use PHPUnit\Framework\TestCase;
  * contract requires, WHERE the copyable examples live, and what the entry
  * point costs — are asserted here. In a standalone split-repo clone the
  * monorepo docs tree is absent and each test skips loudly rather than
- * failing for the wrong reason.
+ * failing for the wrong reason. Alongside the body legs sits the README
+ * census arm (candy-starter-002/010): the 'Every shipped file' tree must
+ * enumerate exactly the tracked set — the drift guard the old tree
+ * annotation advertised in words but never ran.
  */
 final class SiteBodyTruthTest extends TestCase
 {
@@ -101,5 +104,105 @@ final class SiteBodyTruthTest extends TestCase
             $body,
             'run() belongs to the sugar-core dependency; the API table must say so',
         );
+    }
+
+    /**
+     * README census arm (candy-starter-002/010): the tree under
+     * 'Every shipped file, and what it demonstrates:' must name exactly
+     * the tracked set. Directory nodes may aggregate by naming their
+     * children in the comment (lang/, examples/); every other file
+     * appears as its own leaf. Skips loudly outside a git checkout — a
+     * create-project artifact has no tracked set to diff against.
+     */
+    public function testTheReadmeTreeEnumeratesEveryTrackedFile(): void
+    {
+        $declared = $this->readmeTreeFiles((string) file_get_contents(dirname(__DIR__) . '/README.md'));
+        $this->assertNotEmpty($declared, 'the README census fence parsed to nothing — the block shape changed');
+
+        $tracked = $this->trackedFiles();
+        if ($tracked === null) {
+            $this->markTestSkipped('not a git checkout — the README census arm needs the tracked-file set');
+        }
+
+        $missing = array_values(array_diff($tracked, $declared));
+        $phantom = array_values(array_diff($declared, $tracked));
+        $this->assertSame([], $missing, 'the README tree omits tracked files: ' . implode(', ', $missing));
+        $this->assertSame([], $phantom, 'the README tree names files that are not tracked: ' . implode(', ', $phantom));
+    }
+
+    /**
+     * Parse the census fence into package-relative paths.
+     *
+     * @return list<string>
+     */
+    private function readmeTreeFiles(string $readme): array
+    {
+        $at = strpos($readme, 'Every shipped file, and what it demonstrates:');
+        $this->assertNotFalse($at, 'the README census claim disappeared — the tree guard needs its anchor');
+
+        $open = strpos($readme, '```', $at);
+        $this->assertNotFalse($open, 'no fence follows the census claim');
+        $close = strpos($readme, '```', $open + 3);
+        $this->assertNotFalse($close, 'the census fence is never closed');
+
+        $declared = [];
+        $stack = [];
+        $seenRoot = false;
+
+        foreach (preg_split('/\r\n|\r|\n/', substr($readme, $open + 3, $close - $open - 3)) as $raw) {
+            // Fold the box-drawing glyphs to ASCII so indentation is plain byte math.
+            $line = strtr($raw, ['│' => '|', '├' => '+', '└' => '\\', '─' => '-']);
+            if (!preg_match('/^((?:(?:\|   |    ))*)([+\\\\]-{2} )?(.*)$/', $line, $m)) {
+                continue;
+            }
+            $rest = trim($m[3]);
+            if ($rest === '') {
+                continue;
+            }
+            $depth = intdiv(strlen($m[1]), 4) + ($m[2] !== '' ? 1 : 0);
+
+            $hash = strpos($rest, ' #');
+            $name = rtrim($hash === false ? $rest : substr($rest, 0, $hash));
+            $comment = $hash === false ? '' : substr($rest, $hash + 2);
+
+            if ($depth === 0) {
+                $this->assertSame('my-app/', $name, 'the census fence must open at the my-app/ root node');
+                $this->assertFalse($seenRoot, 'the census fence carries a second root node');
+                $seenRoot = true;
+                $stack = [];
+                continue;
+            }
+
+            if (str_ends_with($name, '/')) {
+                array_splice($stack, 0, $depth);
+                $stack[] = $name;
+                // Aggregation: a directory node may name its child files in its comment.
+                if (preg_match_all('/\b([a-z0-9][a-z0-9.-]*\.php)\b/', $comment, $found)) {
+                    foreach (array_unique($found[1]) as $child) {
+                        $declared[] = implode('', $stack) . $child;
+                    }
+                }
+                continue;
+            }
+
+            $declared[] = implode('', array_slice($stack, 0, $depth)) . $name;
+        }
+
+        return $declared;
+    }
+
+    /**
+     * @return list<string>|null tracked package files relative to the package dir, or null when git cannot answer
+     */
+    private function trackedFiles(): ?array
+    {
+        $out = [];
+        $status = 0;
+        exec('git -C ' . escapeshellarg(dirname(__DIR__)) . ' ls-files 2>/dev/null', $out, $status);
+        if ($status !== 0) {
+            return null;
+        }
+
+        return array_map(static fn (string $line): string => trim($line, "/\r\n"), $out);
     }
 }

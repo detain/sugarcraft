@@ -289,7 +289,7 @@ final class LayoutCalculatorTest extends TestCase
     }
 
     /**
-     * cs-25 (-045) measured pass-count pin: layout walks every line ONCE.
+     * measured pass-count pin: layout walks every line ONCE.
      * Restoring any second maxCols walk — in the calculator or around it in
      * a renderer — shifts the delta even though the output bytes stay
      * identical, which is exactly why bytes alone cannot pin this.
@@ -316,7 +316,7 @@ final class LayoutCalculatorTest extends TestCase
     }
 
     /**
-     * cs-30 (-057b/c): the @return shape label must match the MEASURED types.
+     * the @return shape label must match the MEASURED types.
      * Cell sizes are float, so contentWidth/contentHeight/totalW/totalH are
      * doubles; maxCols, gutter, headerHeight and shadowMargin are ints.
      */

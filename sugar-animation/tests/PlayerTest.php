@@ -94,6 +94,57 @@ final class PlayerTest extends TestCase
         $this->assertSame(Renderer::PRESET_SOLID, $p->preset);
     }
 
+    /**
+     * sugar-animation-025: the density toggle must ignore MODIFIED d —
+     * kitty-decoded Ctrl+D and Alt+D arrive as Char 'd' with a flag set and
+     * belong to the host; only an unmodified press flips the preset.
+     */
+    public function testDensityToggleIgnoresModifiedPresses(): void
+    {
+        $p = new Player($this->frames(2), preset: Renderer::PRESET_SOLID);
+        [$ctrl, ] = $p->update(new KeyMsg(KeyType::Char, 'd', ctrl: true));
+        $this->assertSame(Renderer::PRESET_SOLID, $ctrl->preset, 'Ctrl+D must not flip the preset');
+        [$alt, ] = $p->update(new KeyMsg(KeyType::Char, 'd', alt: true));
+        $this->assertSame(Renderer::PRESET_SOLID, $alt->preset, 'Alt+D must not flip the preset');
+        [$plain, ] = $p->update(new KeyMsg(KeyType::Char, 'd'));
+        $this->assertSame(Renderer::PRESET_DENSITY, $plain->preset, 'unmodified d still toggles');
+    }
+
+    /**
+     * sugar-animation-055: the MAX_FPS clamp is now ANNOUNCED, not quiet —
+     * an over-ceiling request stays readable on fixedFpsClampedFrom, and an
+     * in-ceiling (or exact-ceiling) set clears the announcement again.
+     */
+    public function testAboveCeilingFixedFpsIsAnnounced(): void
+    {
+        $p = new Player($this->frames(2));
+        $over = $p->withFixedFps(1e9);
+        $this->assertSame(Player::MAX_FPS, $over->fixedFps, 'the ceiling itself stays enforced at both edges');
+        $this->assertSame(1e9, $over->fixedFpsClampedFrom, 'the rejected request is announced, not swallowed');
+        $inside = $p->withFixedFps(24.0);
+        $this->assertSame(24.0, $inside->fixedFps);
+        $this->assertNull($inside->fixedFpsClampedFrom, 'an unmodified rate announces nothing');
+        $edge = $p->withFixedFps(Player::MAX_FPS);
+        $this->assertSame(Player::MAX_FPS, $edge->fixedFps);
+        $this->assertNull($edge->fixedFpsClampedFrom, 'exactly the ceiling is the caller own number, not a substitution');
+    }
+
+    /**
+     * sugar-animation-031: subscriptions() must speak through the file's
+     * use-import, never an inline fully-qualified name — the source shape is
+     * the contract, and the resolved signature is pinned alongside it.
+     */
+    public function testSubscriptionsSignatureSpeaksThroughTheImport(): void
+    {
+        $src = (string) file_get_contents((string) (new \ReflectionClass(Player::class))->getFileName());
+        $this->assertStringContainsString("use SugarCraft\\Core\\Subscriptions;\n", $src, 'Player.php must import Subscriptions');
+        $this->assertStringNotContainsString('\\SugarCraft\\Core\\Subscriptions', $src, 'no inline FQCN for Subscriptions may survive');
+        $returnType = (new \ReflectionMethod(Player::class, 'subscriptions'))->getReturnType();
+        $this->assertInstanceOf(\ReflectionNamedType::class, $returnType);
+        $this->assertTrue($returnType->allowsNull(), 'the nullable shape is unchanged — import only, no behavior drift');
+        $this->assertSame('SugarCraft\\Core\\Subscriptions', $returnType->getName());
+    }
+
     public function testEmptyFramesRendersGracefully(): void
     {
         $p = new Player([]);

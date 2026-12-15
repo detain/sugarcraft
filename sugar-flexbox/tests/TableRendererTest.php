@@ -708,4 +708,73 @@ final class TableRendererTest extends TestCase
         }
         $this->assertGreaterThan(10, $seen, 'the corpus actually carried SGR sequences to compare');
     }
+
+    /**
+     * The Intl step of the cluster ladder must reuse ONE process-static
+     * IntlBreakIterator instead of allocating one per literal run per line
+     * per frame. Reuse is pinned by object identity across calls, and the
+     * reused iterator is pinned to produce byte-identical output — a stale
+     * subject or a missed rewind would shift the second frame's clusters.
+     */
+    public function testTheIntlCharacterIteratorIsHeldProcessStaticAcrossCalls(): void
+    {
+        if (!\class_exists(\IntlBreakIterator::class)) {
+            $this->markTestSkipped('the Intl ladder branch is not available without ext-intl');
+        }
+        if (\function_exists('grapheme_str_split')) {
+            $this->markTestSkipped('grapheme_str_split shadows the Intl branch on PHP >= 8.4');
+        }
+
+        $source = (string) \file_get_contents((new \ReflectionClass(TableRenderer::class))->getFileName());
+        $this->assertSame(1, \substr_count($source, 'createCharacterInstance('), 'the class carries exactly one iterator allocation site');
+        $this->assertStringContainsString(
+            'self::$characterIterator ??= \IntlBreakIterator::createCharacterInstance();',
+            $source,
+            'the allocation is behind a memoised ??= guard, not a per-call new'
+        );
+
+        $graphemes = new \ReflectionMethod(TableRenderer::class, 'graphemes');
+        $graphemes->setAccessible(true);
+        $memo = new \ReflectionProperty(TableRenderer::class, 'characterIterator');
+        $memo->setAccessible(true);
+
+        $alpha = 'a漢b';
+        $firstCall = $graphemes->invoke(null, $alpha);
+        $iteratorBefore = $memo->getValue();
+        $this->assertInstanceOf(\IntlBreakIterator::class, $iteratorBefore, 'the first call arms the process-static memo');
+
+        $graphemes->invoke(null, 'x');
+        $this->assertSame($iteratorBefore, $memo->getValue(), 'the next run reuses the SAME iterator object');
+
+        $this->assertSame($firstCall, $graphemes->invoke(null, $alpha), 'a reused iterator yields byte-identical clusters for the original subject');
+        $this->assertSame(['a', '漢', 'b'], $firstCall, 'the Intl branch really produced cluster-correct splits on the wide fixture');
+    }
+
+    public function testGraphemeLadderBranchesStayClusterCorrectAcrossRepeatedCalls(): void
+    {
+        if (!\class_exists(\IntlBreakIterator::class) && !\function_exists('grapheme_str_split')) {
+            $this->markTestSkipped('cluster-aware splitting requires ext-intl or PHP >= 8.4');
+        }
+
+        $graphemes = new \ReflectionMethod(TableRenderer::class, 'graphemes');
+        $graphemes->setAccessible(true);
+
+        $zwjFamily = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}";
+        $cases = [
+            'empty' => ['', []],
+            'ascii' => ['abc', ['a', 'b', 'c']],
+            'wide' => ['a漢b', ['a', '漢', 'b']],
+            'combining' => ["e\u{0301}x", ["e\u{0301}", 'x']],
+            'zwj-family' => [$zwjFamily, [$zwjFamily]],
+            'regional-flag' => ["\u{1F1F5}\u{1F1F1}", ["\u{1F1F5}\u{1F1F1}"]],
+        ];
+        // Interleave a second subject between every fixture so each expected
+        // array is produced by a setText-reused iterator, never a cold one.
+        foreach ($cases as $label => [$input, $expected]) {
+            $this->assertSame(\str_split('interlude'), $graphemes->invoke(null, 'interlude'), $label . ': interlude stays correct');
+            $got = $graphemes->invoke(null, $input);
+            $this->assertSame($expected, $got, $label);
+            $this->assertSame($input, implode('', $got), $label . ': round trip');
+        }
+    }
 }

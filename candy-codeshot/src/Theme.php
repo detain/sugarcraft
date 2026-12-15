@@ -21,7 +21,7 @@ use SugarCraft\Core\Util\Palettes;
  * below, which freeze has no equivalent for. Built-in presets cover the
  * common dark / light / Dracula / Tokyo Night / Nord palettes.
  *
- * Chrome and syntax are two separate axes (cs-07): the window buttons,
+ * Chrome and syntax are two separate axes: the window buttons,
  * border and gutter are chrome, and imported themes may only paint the
  * syntax slots — {@see \SugarCraft\CodeShot\Theme\VsCodeThemeLoader} and
  * {@see \SugarCraft\CodeShot\Theme\FlatPaletteThemeLoader} route token scopes

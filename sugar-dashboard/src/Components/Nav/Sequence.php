@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\Nav;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 
 /**
@@ -219,47 +220,60 @@ final class Sequence implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Title
         [$tl, $tr, $bl, $br, $h, $v] = $this->getStyleChars();
         $title = 'Sequence Diagram';
-        $titleX = intval(($width - strlen($title)) / 2);
-        $result .= $tl . str_repeat('─', $titleX - 1) . $title . str_repeat('─', $width - 2 - $titleX - strlen($title)) . $tr . "\n";
+        // sugar-dashboard-003: cell-based centering with the segments summed to
+        // the pane width — the old byte math left the top-right corner one cell
+        // short of the side borders.
+        $titleCells = Width::of($title);
+        $titleX = max(1, intdiv($width - $titleCells, 2));
+        $result .= $tl . str_repeat('─', $titleX - 1) . $title
+            . str_repeat('─', max(0, $width - 2 - $titleCells - $titleX + 1)) . $tr . "\n";
 
-        // Participant headers
+        // Participant headers.
+        //
+        // sugar-dashboard-003: the box width used to be strlen() (BYTES), so an
+        // emoji/CJK label inflated past its column, the centered padding went
+        // negative, and str_repeat(' ', $negative) crashed with a ValueError.
+        // Width is now measured in CELLS and the box clamps to the column, so
+        // padding can never be negative. The trailing gap closes the column
+        // exactly (the old `- 1` left every header row a cell short of the
+        // frame), and each row is finally padded to the pane width so the
+        // right border aligns with the frame rows above and below.
         $headerLine = $v;
         foreach ($participantPositions as $info) {
             $participant = $info['participant'];
-            $x = $info['x'];
             $label = $participant->label;
-            $labelLen = strlen($label);
 
-            // Box the participant name
-            $boxWidth = max(8, $labelLen + 2);
-            $padding = intval(($colWidth - $boxWidth) / 2);
+            // Box the participant name (cell-based, clamped to the column).
+            $boxWidth = max(2, min(max(8, Width::of($label) + 2), $colWidth));
+            $padding = max(0, intdiv($colWidth - $boxWidth, 2));
 
             $headerLine .= str_repeat(' ', $padding);
             if ($participant->color !== null) {
                 $headerLine .= $participant->color->toFg(ColorMode::profile());
             }
-            $headerLine .= '┌' . str_repeat('─', $boxWidth - 2) . '┐';
+            $headerLine .= '┌' . str_repeat('─', max(0, $boxWidth - 2)) . '┐';
             if ($participant->color !== null) {
                 $headerLine .= Ansi::reset();
             }
-            $headerLine .= str_repeat(' ', $colWidth - $padding - $boxWidth - 1);
+            $headerLine .= str_repeat(' ', max(0, $colWidth - $padding - $boxWidth));
         }
-        $headerLine .= $v;
+        $headerLine = Width::padRight($headerLine, $width - 1) . $v;
         $result .= $headerLine . "\n";
 
-        // Participant names
+        // Participant names (same cell-based clamp; label truncated and padded
+        // in cells, never bytes — str_pad on a multi-cell label overflowed).
         $nameLine = $v;
         foreach ($participantPositions as $info) {
             $participant = $info['participant'];
             $label = $participant->label;
-            $boxWidth = max(8, strlen($label) + 2);
-            $padding = intval(($colWidth - $boxWidth) / 2);
+            $boxWidth = max(2, min(max(8, Width::of($label) + 2), $colWidth));
+            $padding = max(0, intdiv($colWidth - $boxWidth, 2));
 
             $nameLine .= str_repeat(' ', $padding);
-            $nameLine .= '│' . str_pad($label, $boxWidth - 2) . '│';
-            $nameLine .= str_repeat(' ', $colWidth - $padding - $boxWidth - 1);
+            $nameLine .= '│' . Width::padRight(Width::truncate($label, max(0, $boxWidth - 2)), max(0, $boxWidth - 2)) . '│';
+            $nameLine .= str_repeat(' ', max(0, $colWidth - $padding - $boxWidth));
         }
-        $nameLine .= $v;
+        $nameLine = Width::padRight($nameLine, $width - 1) . $v;
         $result .= $nameLine . "\n";
 
         // Bottom of participant boxes
@@ -267,14 +281,14 @@ final class Sequence implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         foreach ($participantPositions as $info) {
             $participant = $info['participant'];
             $label = $participant->label;
-            $boxWidth = max(8, strlen($label) + 2);
-            $padding = intval(($colWidth - $boxWidth) / 2);
+            $boxWidth = max(2, min(max(8, Width::of($label) + 2), $colWidth));
+            $padding = max(0, intdiv($colWidth - $boxWidth, 2));
 
             $bottomLine .= str_repeat(' ', $padding);
-            $bottomLine .= '╰' . str_repeat('─', $boxWidth - 2) . '╯';
-            $bottomLine .= str_repeat(' ', $colWidth - $padding - $boxWidth - 1);
+            $bottomLine .= '╰' . str_repeat('─', max(0, $boxWidth - 2)) . '╯';
+            $bottomLine .= str_repeat(' ', max(0, $colWidth - $padding - $boxWidth));
         }
-        $bottomLine .= $v;
+        $bottomLine = Width::padRight($bottomLine, $width - 1) . $v;
         $result .= $bottomLine . "\n";
 
         // Separator line
@@ -350,16 +364,24 @@ final class Sequence implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             // Add message label above the arrow
             if ($this->showLabels) {
                 $result .= $v . str_repeat(' ', $width - 2) . $v . "\n";
-                $labelX = intval(($minX + $maxX) / 2) - intval(strlen($message->label) / 2);
+                // Cell-based centering; the lead is clamped so a wide label
+                // can never drive str_repeat negative (sugar-dashboard-003).
+                $labelCells = Width::of($message->label);
+                $labelX = max(0, intval(($minX + $maxX) / 2) - intdiv($labelCells, 2));
+                $available = max(0, $width - 2 - $labelX);
+                $labelText = $labelCells > $available ? Width::truncate($message->label, $available) : $message->label;
                 $labelLine = str_repeat(' ', $labelX);
                 if ($messageColor !== null) {
                     $labelLine .= $messageColor->toFg(ColorMode::profile());
                 }
-                $labelLine .= $message->label;
+                $labelLine .= $labelText;
                 if ($messageColor !== null) {
                     $labelLine .= Ansi::reset();
                 }
-                $result .= $v . str_pad($labelLine, $width - 2) . $v . "\n";
+                // Width::padRight skips SGR bytes when measuring: str_pad here
+                // counted the escape's BYTES as screen cells, pulling the right
+                // border inward on every styled label (CALIBER bug #1).
+                $result .= $v . Width::padRight($labelLine, $width - 2) . $v . "\n";
             }
 
             $messageRow++;

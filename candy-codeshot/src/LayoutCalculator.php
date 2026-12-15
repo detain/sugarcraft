@@ -13,7 +13,7 @@ use SugarCraft\Core\Util\Width;
 final class LayoutCalculator
 {
     /**
-     * Cumulative count of painted-column walks ever run (cs-25, -045).
+     * Cumulative count of painted-column walks ever run (, ).
      * Layout vs paint share ONE width walk: every line is measured here,
      * once, and the segment paint loop only advances x by per-segment
      * widths it already needs. The counter is the pass-count pin

@@ -24,7 +24,7 @@ final class VsCodeThemeLoader
     use SanitizesFontFamily;
 
     /**
-     * Maps TextMate scope roots to Theme syntax-token slots (cs-07).
+     * Maps TextMate scope roots to Theme syntax-token slots ().
      *
      * The tokenColors array cascades last-wins (see buildPropertyMap),
      * which is VS Code's own documented precedence, so a theme repeating
@@ -53,7 +53,7 @@ final class VsCodeThemeLoader
      * Load a Theme from a VS Code JSON theme file at `$path`.
      *
      * Only a regular, readable file is opened: `file_exists` alone admits
-     * FIFOs and sockets, whose untimed read would block forever (candy-codeshot-049).
+     * FIFOs and sockets, whose untimed read would block forever ().
      * The read carries a 10 s stream timeout — an honest backstop only for
      * stream-wrapper paths (a hung NFS regular file cannot be interrupted by
      * it, which is exactly why the is_file door above is the real defense) —
@@ -61,7 +61,7 @@ final class VsCodeThemeLoader
      * JSON then fails to parse (JsonException) rather than silently loading
      * half a theme.
      *
-     * @throws \InvalidArgumentException if the path is not a regular readable file, or cannot be read.
+     * @throws \InvalidArgumentException if the path is not a regular readable file, cannot be read, or the decoded contents are not a JSON object.
      * @throws \JsonException if the (possibly truncated) contents are not valid JSON.
      */
     public static function load(string $path): Theme
@@ -89,9 +89,17 @@ final class VsCodeThemeLoader
             throw new \InvalidArgumentException("Failed to read VS Code theme file: {$path}");
         }
 
-        /** @var array<string, mixed> $data */
         $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
 
+        // A top-level scalar or null decodes fine but is not a theme: it
+        // rides the published InvalidArgumentException contract here, before
+        // the typed fromArray could turn it into an off-contract TypeError
+        // for library-direct callers.
+        if (!is_array($data)) {
+            throw new \InvalidArgumentException('theme file must contain a JSON object');
+        }
+
+        /** @var array<string, mixed> $data */
         return self::fromArray($data);
     }
 
@@ -131,7 +139,7 @@ final class VsCodeThemeLoader
 
     public static function fromArray(array $data): Theme
     {
-        // cs-11 (FUZZ-03): a VS Code theme is third-party JSON and scalar
+        // a VS Code theme is third-party JSON and scalar
         // shapes were live TypeErrors past the documented @throws —
         // {"colors":42} crashed resolveColor's array parameter. Mirror the
         // Flat-palette loader's total-function behavior: a section that is not
@@ -154,7 +162,7 @@ final class VsCodeThemeLoader
         ], '#30363d');
 
         // Token scopes now feed only the syntax slots; chrome comes from UI
-        // keys alone (cs-07). The gutter still backs off to the theme's
+        // keys alone (). The gutter still backs off to the theme's
         // comment color when the theme carries no editorLineNumber key —
         // reading chrome and code in one hue is the older house default, and
         // a UI key always wins over that fallback.
@@ -213,7 +221,7 @@ final class VsCodeThemeLoader
      *
      * Later entries win: VS Code applies tokenColors top-to-bottom, so a
      * theme that repeats or broadens a scope overrides its earlier value.
-     * (The pre-cs-07 first-wins flip inverted that cascade; the traffic
+     * (The pre-first-wins flip inverted that cascade; the traffic
      * lights tinting from `keyword` was the same mis-mapping's other face.)
      *
      * Foreground is NOT mapped from tokenColors — editor.foreground in
@@ -226,7 +234,7 @@ final class VsCodeThemeLoader
     {
         $map = [];
         foreach ($tokenColors as $entry) {
-            // cs-11: tokenColors entries are third-party too — a scalar
+            // tokenColors entries are third-party too — a scalar
             // element would fatal on $entry['scope'].
             if (!is_array($entry)) {
                 continue;

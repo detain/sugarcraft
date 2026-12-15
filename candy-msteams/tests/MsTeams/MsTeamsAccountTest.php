@@ -367,6 +367,16 @@ final class MsTeamsAccountTest extends TestCase
         self::assertSame([], $this->api->calls);
     }
 
+    public function testAnUnpairedApproverCanApproveFromADirectMessage(): void
+    {
+        $this->buildFace(['dmPolicy' => 'pairing', 'approvalRoster' => ['boss']]);
+        $code = (string) $this->pairing->request('default', 'u2')['code'];
+        $this->face->handleActivity($this->activity('boss', '/pair approve ' . $code));
+        $this->settle();
+        self::assertTrue($this->pairing->isPaired('default', 'u2'), 'the approver reached /pair without being paired first');
+        self::assertSame(['Paired u2.'], $this->postedTexts());
+    }
+
     public function testPairApproveAndListSpeakThroughTheChannelSurface(): void
     {
         $this->buildFace(['dmPolicy' => 'pairing', 'approvalRoster' => ['boss']]);

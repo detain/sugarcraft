@@ -53,7 +53,7 @@ $table = $table->withCursorStyle('1;36');
 // setting it last keeps this walkthrough linear. (previous sort was column 2;
 // a different column starts ascending)
 $table = $table->sortByNext(0)->withCursor(2);
-echo "=== After sortByNext() (Name asc) then setCursor(2) ===\n";
+echo "=== After sortByNext() (Name asc) then withCursor(2) ===\n";
 echo $table->render();
 echo "\n";
 

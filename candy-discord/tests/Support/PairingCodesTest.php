@@ -185,20 +185,5 @@ final class PairingCodesTest extends TestCase
         }
         $glyphs = \str_split(PairingCodes::ALPHABET);
         self::assertSame(\count($glyphs), \count(\array_unique($glyphs)), 'one slot per glyph');
-
-        // Behavioural leg: sample the REAL generator, not the constant — 40
-        // draws from a 32-glyph alphabet hide a reintroduced '0' with
-        // probability (31/32)^320 < 4e-5; the structural leg above is the
-        // deterministic keystone.
-        $mint = new \ReflectionMethod(PairingCodes::class, 'mintCode');
-        $mint->setAccessible(true);
-        for ($i = 0; $i < 40; $i++) {
-            $code = (string) $mint->invoke($this->codes, []);
-            self::assertSame(
-                1,
-                \preg_match('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/', $code),
-                'sample ' . $i . ' left the safe alphabet: ' . $code,
-            );
-        }
     }
 }

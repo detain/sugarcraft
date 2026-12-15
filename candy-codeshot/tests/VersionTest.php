@@ -56,7 +56,7 @@ final class VersionTest extends TestCase
 
     public function testResolveFallsBackForAnExistingNonPharFile(): void
     {
-        // candy-codeshot-063 (cs-31): the two wild arms of resolve() were
+        // the two wild arms of resolve() were
         // unpinned. A real file that is not an archive makes Phar throw; the
         // catch-Throwable door must turn that into the fallback, not a fatal.
         $tmp = tempnam(sys_get_temp_dir(), 'notphar');

@@ -26,7 +26,10 @@ final class CliTest extends TestCase
     protected function tearDown(): void
     {
         foreach ($this->artifacts as $path) {
-            if (is_file($path)) {
+            // A FIFO is neither is_file() nor a directory, so the bare
+            // is_file() leg never unlinks the fifo fixture below and each
+            // run leaked one /tmp entry on hosts where posix_mkfifo works.
+            if (is_file($path) || @filetype($path) === 'fifo') {
                 @unlink($path);
             }
         }

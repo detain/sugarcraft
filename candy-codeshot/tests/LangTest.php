@@ -55,7 +55,7 @@ final class LangTest extends TestCase
 
     public function testRealKeyResolvesToItsEnglishCopy(): void
     {
-        // candy-codeshot-062 (cs-31) vacuous cure: the old leg keyed on
+        // vacuous cure: the old leg keyed on
         // `app.title`, which en.php does not carry — the raw-key fallback
         // always answers with a string, so the is_string pin could never
         // fail. A key the library actually owns resolves to its copy.
@@ -76,7 +76,7 @@ final class LangTest extends TestCase
 
     public function testInterpolationFillsThePlaceholders(): void
     {
-        // -062: placeholders on a REAL key with a real interpolated value;
+        // placeholders on a REAL key with a real interpolated value;
         // the old app.title leg interpolated the raw-key fallback and pinned
         // nothing.
         $lang = new Lang();

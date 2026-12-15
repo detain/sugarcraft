@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: argomento inatteso '{arg}' - al massimo un file di input",
     'cli.unknown_theme'         => "candy-codeshot: tema sconosciuto '{name}'. Conosciuti: dark, light, dracula, tokyo-night, nord o un percorso a un file tema JSON",
     'cli.theme_file_unreadable' => "candy-codeshot: il file tema '{path}' non è stato letto come un tema JSON valido",
+    'cli.theme_not_regular_file'  => "candy-codeshot: il percorso del tema '{path}' non è un file regolare",
+    'cli.theme_too_large'         => "candy-codeshot: il file del tema '{path}' supera il limite di {limit} byte; caricamento rifiutato",
     'cli.theme_no_recognized_keys' => "candy-codeshot: il file tema '{path}' non conteneva alcuna chiave riconosciuta da entrambi i dialetti tema — rendering con i valori predefiniti integrati",
     'cli.unknown_window_style'  => "candy-codeshot: stile finestra sconosciuto '{style}'. Conosciuti: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: formato sconosciuto '{format}'. Conosciuti: svg, png",

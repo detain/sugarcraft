@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: وسيط غير متوقع '{arg}' - ملف إدخال واحد كحد أقصى",
     'cli.unknown_theme'         => "candy-codeshot: سمة غير معروفة '{name}'. المعروفة: dark, light, dracula, tokyo-night, nord أو مسار ملف سمة JSON",
     'cli.theme_file_unreadable' => "candy-codeshot: تعذر قراءة ملف السمة '{path}' كسمة JSON صالحة",
+    'cli.theme_not_regular_file'  => "candy-codeshot: مسار السمة '{path}' ليس ملفًا منتظمًا",
+    'cli.theme_too_large'         => "candy-codeshot: ملف السمة '{path}' يتجاوز حد {limit} بايت؛ تم رفض التحميل",
     'cli.theme_no_recognized_keys' => "candy-codeshot: ملف السمة '{path}' لا يحتوي على أي مفاتيح يتعرف إليها أي من نمطي السِمات؛ سيُعرض باستخدام الإعدادات المدمجة",
     'cli.unknown_window_style'  => "candy-codeshot: نمط نافذة غير معروف '{style}'. المعروفة: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: صيغة غير معروفة '{format}'. المعروفة: svg, png",

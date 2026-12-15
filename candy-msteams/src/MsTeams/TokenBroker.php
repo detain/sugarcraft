@@ -12,7 +12,7 @@ use React\Http\Browser;
 /**
  * The bot token: an AAD v2 client_credentials exchange against
  * `{authBase}/{authority}/oauth2/v2.0/token` for scope
- * `api.botframework.com/.default`, cached until 60 s before its expiry and
+ * `https://api.botframework.com/.default`, cached until 60 s before its expiry and
  * de-duplicated while in flight (a webhook burst must not mint a token per
  * activity). The authority is `authTenant` when the account names one (a
  * multi-tenant registration mints against `botframework.com`) and
@@ -26,7 +26,7 @@ use React\Http\Browser;
  */
 final class TokenBroker
 {
-    public const SCOPE = 'api.botframework.com/.default';
+    public const SCOPE = 'https://api.botframework.com/.default';
 
     /**
      * Seconds a failed exchange keeps the broker from dialling AAD again.

@@ -9,7 +9,7 @@ use SugarCraft\CodeShot\AnsiParser;
 use SugarCraft\CodeShot\TabStops;
 
 /**
- * cs-05 — tab expansion rides a running column counter.
+ * — tab expansion rides a running column counter.
  *
  * The historic execute() re-measured the whole pending buffer with
  * `Width::of($this->textBuf)` AND looped over every flushed segment on each
@@ -124,9 +124,9 @@ final class TabExpansionPerfTest extends TestCase
         self::assertSame(str_repeat(' ', 5) . 'b', $segments[1]->text);
 
         // Two flushes before the tab: 2 + 3 cells, pad 3.
-        // cs-25 DISCLOSED re-pin: `SGR 7` (inverse) is untracked, so the
+        // DISCLOSED re-pin: `SGR 7` (inverse) is untracked, so the
         // state does not change at that dispatch — the run after it is
-        // style-identical to the bold "bbb" and merges into it (-047).
+        // style-identical to the bold "bbb" and merges into it.
         // The cell accounting above is untouched: the flush pays its cells
         // before the merge decision.
         $segments = AnsiParser::parse("aa\u{1b}[1mbbb\u{1b}[7m\tc");

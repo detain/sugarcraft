@@ -19,7 +19,7 @@ use SugarCraft\Core\Util\Palettes;
  * {@see AnsiParser} → SVG/PNG path unchanged, so the two renderers need no
  * per-token awareness of their own.
  *
- * No single class is mirrored (candy-codeshot-059): upstream, this job is
+ * No single class is mirrored: upstream, this job is
  * alecthomas/chroma's, reached through freeze via glamour; here the lexer is
  * sugar-core's shared primitive and the color map is this library's.
  *
@@ -55,7 +55,7 @@ final class CodeHighlighter
     ) {}
 
     /**
-     * Memoized `$hex => opening SGR` (cs-24, -042). Keyed by the color itself,
+     * Memoized `$hex => opening SGR` (, ). Keyed by the color itself,
      * so a shared preset instance can never hand one theme's opener to another:
      * equal keys mean equal bytes by construction. Empty string marks a color
      * too malformed to wrap.
@@ -153,7 +153,7 @@ final class CodeHighlighter
      */
     private function wrap(string $hex, string $text): string
     {
-        // cs-24 (-042): the SGR opener depends only on $hex, so it is built
+        // the SGR opener depends only on $hex, so it is built
         // once per color and memoized; single-line tokens (the overwhelming
         // majority) skip explode/implode entirely. Byte-identical output —
         // the corpus snapshot pins prove it.

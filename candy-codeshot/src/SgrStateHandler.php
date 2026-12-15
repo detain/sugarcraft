@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// candy-codeshot-058: this directive used to sit ABOVE declare() — the lib's
+// this directive used to sit ABOVE declare() — the lib's
 // only first-line-rule breaker. A leading comment before declare is legal
 // PHP but reads as a file-level annotation; the ignore belongs to the code
 // below, so it lives below.
@@ -29,7 +29,7 @@ use SugarCraft\Vterm\Sgr\Sgr;
  * colon groups riding on as independent SGRs — findings/candy-codeshot.md
  * item 30), canonicalized before the library sees it. SGR meaning follows
  * ECMA-48 §14.1.1 and xterm's ctlseqs for the extended color spellings
- * (candy-codeshot-083 retired the phantom upstream cite years before the
+ * (retired the phantom upstream cite years before the
  * real dependency landed). This is a plain token handler: it accumulates
  * SGR state and forwards styled segments through the callback given to its
  * constructor — it is not a renderer and not a TEA Program of its own.
@@ -47,7 +47,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
 
     /**
      * Running cell-count of the current line, decomposed so a tab needs no
-     * re-measure (cs-05: the historic per-HT `Width::of($this->textBuf)` plus
+     * re-measure (the historic per-HT `Width::of($this->textBuf)` plus
      * a walk over EVERY flushed segment made a line of T tabs cost O(T·W) —
      * measured 16.4 s at 10k tabs, >230 s at 40k):
      *  - `$flushedCells` — width of every segment the flush callback has
@@ -206,7 +206,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
 
         // The flush closes the pending run into one segment: pay its still
         // open cells into the flushed counter before the callback empties
-        // the buffer (cs-05 running count).
+        // the buffer (running count).
         $this->flushedCells += $this->committedCells + Width::of($this->lastCluster);
         $this->committedCells = 0;
         $this->lastCluster = '';
@@ -265,7 +265,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
      *    re-emitted in vterm's canonical flat spelling (extendedForm()),
      *    including the pinned flat fallback that reaches across `;`
      *    boundaries (`38:2::;1;2;3` → #000001) and the consume-without-paint
-     *    of an out-of-table index (`38;5;999`, cs-23/-066).
+     * of an out-of-table index (`38;5;999`).
      *
      * @param list<int>  $params Flattened SGR parameters; -1 marks an omitted one.
      * @param list<bool> $flags  Colon continuation flags pushed by the parser.
@@ -422,7 +422,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * The flat `38;5;N` / `38;2;R;G;B` reading, as it has always been applied.
      * Mode 5 consumes its index slot and paints nothing when the slot misses
      * the 0..255 table (xterm ignores the whole form rather than clamping to
-     * a neighbour — cs-23/-066). Mode 2 consumes three components and coerces
+     * a neighbour). Mode 2 consumes three components and coerces
      * each to 8 bits (the oversized `38;2;999;0;0` → #ff0000 pin). A
      * truncated group consumes nothing at all, so the walk re-reads the tail
      * as independent SGRs — historic behavior strict ECMA-48 would consume,
@@ -443,7 +443,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
                 // keeps the walk non-empty. An empty walk is
                 // indistinguishable from a bare `ESC[m` to vterm's
                 // full-reset rule, and the historic pen simply rode on
-                // this index (cs-23/-066; the out-of-table `38;5;999`
+                // this index (the out-of-table `38;5;999`
                 // keeps the previous color instead of repainting).
                 return [[self::INERT_PARAMETER], $start + 2];
             }

@@ -21,10 +21,18 @@ declare(strict_types=1);
  *
  * Any extra arguments are passed to the CLI. Stdin at end of file ends
  * playback at once, and --duration times the run only when stdin is a
- * terminal, so a timed run goes under a pseudo-terminal:
+ * terminal, so a timed run goes under a pseudo-terminal. The wrapper
+ * spelling is OS-family specific because script(1) differs:
  *
  *   php examples/view.php
- *   COLUMNS=80 LINES=24 script -qfec 'php examples/view.php --duration=1' /dev/null
+ *   GNU util-linux script(1):
+ *     COLUMNS=80 LINES=24 script -qfec 'php examples/view.php --duration=1' /dev/null
+ *   BSD/macOS script(1):
+ *     COLUMNS=80 LINES=24 script -q /dev/null php examples/view.php --duration=1
+ *
+ * Native Windows ships no script(1) at all; everywhere else, a plain
+ * `php examples/view.php --duration=1` inside an already-sized terminal
+ * (80x24, say) runs the timed demo without any wrapper.
  */
 require __DIR__ . '/../vendor/autoload.php';
 
