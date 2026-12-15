@@ -120,6 +120,10 @@ final class VersionTest extends TestCase
             'dev non-hex run refused' => ['dev-zzzzzzz', null],
             'over-segmented version refused' => ['1.2.3.4', null],
             'trailing junk refused' => ['9.9.9x', null],
+            // candy-image-015: a malevolent archive stamped with escape
+            // bytes must meet the same refusal — the grammar is a closed
+            // character set, so no sweep is needed on the version line.
+            'escape bytes refused' => ["\x1b[2J", null],
             'bare v refused' => ['v', null],
             'bare prefix refused' => ['candy-image/', null],
         ];

@@ -73,6 +73,17 @@ final class Cli
      * identified by \Phar::running(false), which is exactly the real path the
      * \Phar constructor wants here (the class file only ever runs when
      * required from inside the archive, never as the stub itself).
+     *
+     * candy-image-015 (stdout carve-out, stated at the source the stdout
+     * version line draws from): every answer here is either grammar-closed or
+     * first-party. The archive arm passes only {@see
+     * \SugarCraft\Releases\PharVersion::normalizeStamp()} survivors — bare
+     * `X.Y.Z` or `dev-<7..40 hex>` / `dev-build` — junk (including forged
+     * escape sequences) is dropped to the fallback, never half-parsed
+     * (VersionTest's junk pin); the metadata arm answers from this package's
+     * own install registry; the last resort is the compiled constant. So the
+     * `--version` and usage writes in run() may emit this value on STDOUT
+     * un-swept; the err() sweep law stays universal on STDERR.
      */
     public static function runningVersion(): string
     {
@@ -559,10 +570,15 @@ final class Cli
 
             switch ($kind) {
                 case 'help':
+                    // candy-image-015 carve-out: first-party lang static — the
+                    // stdout writes in this block never carry foreign bytes.
                     \fwrite($stdout, Lang::t('cli.usage') . "\n");
 
                     return self::EXIT_OK;
                 case 'version':
+                    // candy-image-015 carve-out: runningVersion() is grammar-
+                    // closed or first-party (see its docblock), so this line
+                    // reaches the terminal unswept by contract, not by chance.
                     \fwrite($stdout, 'candy-image ' . self::runningVersion() . "\n");
 
                     return self::EXIT_OK;
