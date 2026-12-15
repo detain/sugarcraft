@@ -99,7 +99,7 @@ flag parsing — the exec report stays line-mode.
 position as `@<hex>` — the position column sequin prints. It is what lets you
 locate a line inside a multi-megabyte capture: the offset is the true input
 position, so it stays exact even for the sequences whose reported bytes are
-normalised (an ST-terminated OSC reports one terminator byte but consumed
+normalised (an ST-terminated OSC reports one terminator byte but consumes
 two). Offsets count from zero across the whole source — file, pipe, or the
 child's output stream under `-- cmd` — and a normal segment's offset plus its
 reported bytes lands exactly on the next segment's offset.
