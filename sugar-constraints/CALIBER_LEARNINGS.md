@@ -10,6 +10,11 @@ Pattern: Extracted Cassowary + Greedy layout solvers into sugar-constraints in s
 > Golden-parity pins now live in this lib's suite against **sugar-panels**'s
 > own golden tests (compat mode); sugar-style consumes via `SolverFactory`
 > rather than serving as the parity source.
+> **ERRATUM 2026-12-13:** Historical again — the shim ended. `3543167db1`
+> re-armed `CassowarySolver` as a real bounded two-phase simplex on the owner
+> directive (upstream plan, 2026-12): "It is a feature, not a shim."
+> GreedySolver remains the default; "delegating shim today" is no longer
+> current truth.
 Anti-pattern: None identified yet.
 Source: step-03 ai/sugar-constraints-new
 
@@ -39,6 +44,12 @@ Source: ai/sugar-constraints-solver-deprecate
 > sugar-style's `Layout\Solver` calls `solve()` on every split when
 > `SUGARCRAFT_LAYOUT_SOLVER=cassowary` selects it via `SolverFactory`, so the
 > `E_USER_DEPRECATED` warning DOES fire downstream. The rest of the row stands.
+> **ERRATUM 2026-12-13:** Historical. The delegation ended the same way:
+> `3543167db1` re-armed this class as a real two-phase simplex on the owner
+> directive (upstream plan, 2026-12, "It is a feature, not a shim") — `solve()`
+> no longer delegates WHOLLY to `GreedySolver`; the two are now independent
+> solvers with pinned divergences (tests/CassowarySolverTest.php). The rest of
+> the row stands.
 
 ## 2026-09-22 — Dock layout primitive (src/Dock/*)
 
