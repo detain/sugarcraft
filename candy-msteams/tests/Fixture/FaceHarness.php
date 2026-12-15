@@ -75,8 +75,11 @@ trait FaceHarness
 
     /**
      * @param \Closure(): float|null $clock injected throttle clock; null = wall time
+     * @param string $tenantId STEP-29: the configured tenant the face guards
+     *                         (empty = no tenant floor). Defaulted, so every
+     *                         existing call site is untouched.
      */
-    protected function buildFace(array $cfg, ?\Closure $clock = null, ?\SugarCraft\Plugins\Bridge\ServeClient $serve = null): void
+    protected function buildFace(array $cfg, ?\Closure $clock = null, ?\SugarCraft\Plugins\Bridge\ServeClient $serve = null, string $tenantId = ''): void
     {
         $rest = new Rest(new TokenBroker(
             ['appId' => self::HARNESS_APP_ID, 'appPassword' => 'p', 'tenantId' => 't'],
@@ -92,7 +95,7 @@ trait FaceHarness
             ['queue' => ['mode' => 'steer']],
         );
         $this->face = new MsTeamsAccount('default', self::HARNESS_APP_ID, $rest, $router, $cfg, Log::silent(),
-            $this->pairing, $this->safety, $this->loop, '', $clock);
+            $this->pairing, $this->safety, $this->loop, $tenantId, $clock);
         $router->addChannel($this->face, 'default');
     }
 
@@ -115,11 +118,15 @@ trait FaceHarness
         return $this->served;
     }
 
-    /** A face over the live FakeServe bridge, with u1 already paired. */
-    protected function serveFace(array $cfg, ?\Closure $clock = null): void
+    /**
+     * A face over the live FakeServe bridge, with u1 already paired.
+     * $tenantId (STEP-29) configures the tenant floor; default empty keeps
+     * every existing call site byte-compatible.
+     */
+    protected function serveFace(array $cfg, ?\Closure $clock = null, string $tenantId = ''): void
     {
         $this->store->writeMsteamsPairing('default', [], ['u1']);
-        $this->buildFace($cfg, $clock, $this->bridge);
+        $this->buildFace($cfg, $clock, $this->bridge, $tenantId);
     }
 
     protected function serviceUrl(): string
@@ -127,10 +134,16 @@ trait FaceHarness
         return 'http://127.0.0.1:' . $this->api->port;
     }
 
-    /** An inbound activity shaped like a Bot Framework POST body. */
-    protected function activity(string $fromId, string $text, string $conversationType = 'personal', array $entities = [], string $type = 'message', string $id = ''): array
+    /**
+     * An inbound activity shaped like a Bot Framework POST body.
+     * The optional channelData (STEP-29 / candy-msteams-031) rides the body
+     * ONLY when named, so every default call stays byte-identical — it is
+     * what lets a fixture drive the tenant door's
+     * `conversation.tenantId ?? channelData.tenant.id` fallback leg.
+     */
+    protected function activity(string $fromId, string $text, string $conversationType = 'personal', array $entities = [], string $type = 'message', string $id = '', ?array $channelData = null): array
     {
-        return [
+        $activity = [
             'type' => $type,
             'id' => $id !== '' ? $id : 'act-' . \substr(\md5($fromId . $text . $conversationType . $type . \count($entities)), 0, 8),
             'serviceUrl' => $this->serviceUrl(),
@@ -139,6 +152,11 @@ trait FaceHarness
             'text' => $text,
             'entities' => $entities,
         ];
+        if ($channelData !== null) {
+            $activity['channelData'] = $channelData;
+        }
+
+        return $activity;
     }
 
     /** Run the loop for $ms milliseconds of real time. */
