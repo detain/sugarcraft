@@ -135,7 +135,7 @@ composer global require sugarcraft/candy-mail
 
 | Need | Extension | Without it |
 |------|-----------|------------|
-| Any TLS — STARTTLS or port-465 implicit | `ext-openssl` | named refusal (`smtp.openssl_missing`) before dialling; only plain SMTP works |
+| Any TLS — STARTTLS or port-465 implicit | `ext-openssl` | named refusal (`smtp.openssl_missing`) before dialing; only plain SMTP works |
 | The Resend transport | `ext-curl` | named refusal (`resend.curl_missing`) at send time; SMTP is unaffected |
 | The Mailgun transport | `ext-curl` | named refusal (`mailgun.curl_missing`) at send time; SMTP is unaffected |
 | The forked fake-server test legs | `pcntl` (dev only) | dialogue suites skip (or fail loudly under `CANDY_MAIL_REQUIRE_DIALOGUE_TESTS=1`) |
@@ -186,7 +186,7 @@ The request is a hand-assembled `multipart/form-data` POST to
 Attachments ride `attachment`, inline (cid) images ride `inline` with the Content-ID
 as the part filename, and extension headers ride `h:<Name>`. The hardening matches
 the Resend transport (TLS peer verification, TLS 1.2 floor, no ambient proxy, key
-masked in `__debugInfo()`, serialisation refused).
+masked in `__debugInfo()`, serialization refused).
 
 ### Compose TUI
 
@@ -280,14 +280,14 @@ same type on every host. To send a different type, read the bytes yourself and p
   only mechanisms this client does not speak (CRAM-MD5, OAUTHBEARER) gets the
   named refusal — never a blind command guess.
 - **Opt out (trusted networks only).** `->withRequireTls(false)` restores the historical
-  opportunistic behaviour for the STARTTLS upgrade itself; it does not re-open the
+  opportunistic behavior for the STARTTLS upgrade itself; it does not re-open the
   credential floor above.
 - **Self-signed / private CAs.** Peer verification is always on (never blanket-disable
   `verify_peer`). Point the handshake at your bundle with `->withCaFile('/path/ca.pem')`;
   it feeds both the implicit-TLS stream context and the STARTTLS upgrade.
 - **Missing `ext-openssl` is a named refusal.** Without the extension an encrypted
   connection used to die as an opaque stream error (or, worse, after the relay had seen
-  `STARTTLS`). The transport now refuses by name before dialling SMTPS and before sending
+  `STARTTLS`). The transport now refuses by name before dialing SMTPS and before sending
   `STARTTLS` — the same posture as Resend's `ext-curl` refusal.
 - **Message integrity.** Attachment filenames and MIME types pass the same CR/LF gate as
   subjects and addresses; MIME part parameters are RFC 2045-quoted.
@@ -318,7 +318,7 @@ same type on every host. To send a different type, read the bytes yourself and p
   `CANDY_MAIL_SMTP_CA_FILE`; there is no blanket `verify_peer` off switch, the
   verification options stay pinned ON at both TLS attach points.
 - **IP-literal relays.** Verification pins `peer_name` to the configured host, so
-  dialling a relay by IP requires that address in the server's certificate SAN
+  dialing a relay by IP requires that address in the server's certificate SAN
   set (IP SANs are uncommon in commercial certs). Point at the relay's hostname
   instead, and route name resolution wherever you need to.
 - **No base-URL override for SMTP today.** `host`/`port` are the entire dial
@@ -483,7 +483,7 @@ arrive later, out-of-band, at the envelope sender. `quit()` deliberately
 swallows farewell errors — by then the message is already queued, and a
 protocol blip during the goodbye must not latch a false failure over a
 successful accept. For CI, `--render` is the pre-flight wire check: it prints
-the exact MIME document without dialling anything. (The success banner's
+the exact MIME document without dialing anything. (The success banner's
 literal value stays "Email sent" in all 17 catalogs — renaming it churns
 every translation for a wording win the README now carries honestly; decision
 recorded here per CM-18.)
@@ -491,7 +491,7 @@ recorded here per CM-18.)
 Error **messages** follow the standard `LC_ALL`/`LC_MESSAGES`/`LANG` environment (17
 locales ship); the usage/help text is English by design. Examples under `examples/`
 are offline-safe: without real credentials they print the composed message instead of
-dialling any API.
+dialing any API.
 
 ## Internationalisation
 
@@ -548,7 +548,7 @@ cd candy-mail && composer install && vendor/bin/phpunit -c phpunit.xml
 ```
 
 411 tests, 2,021 assertions (PHP 8.3, PHPUnit 10.5). The suite includes fork-based
-loopback fake-server tests for the SMTP conversation; no external network is ever dialled.
+loopback fake-server tests for the SMTP conversation; no external network is ever dialed.
 
 ## Deprecated accessors
 

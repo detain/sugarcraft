@@ -20,7 +20,7 @@ use SugarCraft\Async\CancellationToken;
  *    upgraded via STARTTLS. TLS is REQUIRED by default — if the server does
  *    not advertise STARTTLS (or the upgrade fails), the send throws instead
  *    of falling back to plaintext. {@see withRequireTls(false)} restores the
- *    historical opportunistic behaviour for trusted networks only.
+ *    historical opportunistic behavior for trusted networks only.
  *
  * Peer certificates are verified in both modes; the handshake itself carries
  * a TLS 1.2 protocol floor on every encrypted path (implicit connect and
@@ -66,7 +66,7 @@ final class SmtpTransport implements Transport
      * upgrade, and deliberately NOT cleared on disconnect — the success
      * banner calls name() after quit() has closed the socket, and the
      * transport it reports must describe the channel the mail actually
-     * travelled, not the current (gone) socket state.
+     * traveled, not the current (gone) socket state.
      */
     private bool $sessionEncrypted = false;
     /** EHLO capability snapshot — lastResponse is clobbered by later replies. */
@@ -137,7 +137,7 @@ final class SmtpTransport implements Transport
         // cannot recover from: an empty or illegal host used to surface as an
         // opaque stream_socket_client URL error, a zero timeout produced the
         // split infinite-connect/instant-read personality, and an out-of-range
-        // port dialled garbage. Refuse all three loudly, named, here.
+        // port dialed garbage. Refuse all three loudly, named, here.
         if ($host === '' || !self::isValidHost($host)) {
             throw new \InvalidArgumentException(Lang::t('smtp.invalid_host', ['host' => $host]));
         }
@@ -175,11 +175,11 @@ final class SmtpTransport implements Transport
      * REQUIRED TLS is the constructor default: with the
      * flag on, a server that does not offer STARTTLS (or a failed upgrade)
      * throws instead of sending credentials/mail in the clear. Pass false to
-     * opt back into opportunistic behaviour — trusted networks only.
+     * opt back into opportunistic behavior — trusted networks only.
      * Immutable per repo convention: yields a fresh, unconnected clone.
      *
      * CM-64 exemption from the house Mutable-trait pattern, recorded: the TLS
-     * flags are deliberately not constructor parameters (a dialled host must
+     * flags are deliberately not constructor parameters (a dialed host must
      * never inherit an implicit-TLS posture from a parsed port by accident),
      * so clone-and-reset is the fitting wither - mutate() would route session
      * state through the ctor's grammar gates it does not belong to.
@@ -201,7 +201,7 @@ final class SmtpTransport implements Transport
      * yields a fresh, unconnected clone.
      *
      * CM-64 exemption from the house Mutable-trait pattern, recorded: the TLS
-     * flags are deliberately not constructor parameters (a dialled host must
+     * flags are deliberately not constructor parameters (a dialed host must
      * never inherit an implicit-TLS posture from a parsed port by accident),
      * so clone-and-reset is the fitting wither - mutate() would route session
      * state through the ctor's grammar gates it does not belong to.
@@ -273,7 +273,7 @@ final class SmtpTransport implements Transport
     }
 
     /**
-     * Refuse serialisation outright: a serialised transport is a
+     * Refuse serialization outright: a serialized transport is a
      * plaintext credential on disk or in a cache, and unserialize() of it
      * resurrected a live credentialed sender. Transports are cheap to build
      * where they are used; there is nothing worth persisting in one.
@@ -320,7 +320,7 @@ final class SmtpTransport implements Transport
      */
     public function send(Email $email, ?CancellationToken $token = null): void
     {
-        // Fail fast if already cancelled
+        // Fail fast if already canceled
         if ($token !== null && $token->isCancelled()) {
             throw new \RuntimeException(Lang::t('smtp.send_cancelled'));
         }
@@ -588,7 +588,7 @@ final class SmtpTransport implements Transport
         // CM-24 typing: PHPStan models the answer as 0|bool; the docs' int 1
         // (older runtimes answered 1) and the live-pinned bool true
         // (TlsChannelTest) are both real, so both arms stay strict and the
-        // analyser's provable-true claim on `!== 1` is exempted — surgically,
+        // analyzer's provable-true claim on `!== 1` is exempted — surgically,
         // see the dated rule in phpstan.neon.
         $crypto = @\stream_socket_enable_crypto($this->socket, true, self::TLS_CRYPTO_METHODS);
         if ($crypto !== 1 && $crypto !== true) {
@@ -840,7 +840,7 @@ final class SmtpTransport implements Transport
         // passed it through as a knowingly over-long line (obs-fold cannot
         // resplit it either). Refuse at build time, naming the field, before
         // anything reaches the wire. Splittable values keep the documented
-        // soft-wrap behaviour. Budget 997 = 998 minus the continuation WSP.
+        // soft-wrap behavior. Budget 997 = 998 minus the continuation WSP.
         foreach (\explode(' ', $value) as $token) {
             if (\strlen($token) > 997) {
                 throw new \InvalidArgumentException(Lang::t('email.header_too_long', ['field' => $field]));

@@ -34,7 +34,7 @@ final class ResendTransport implements Transport
      *                        option, not a silent second constructor door.
      *                        The seam exists so the response arms (success,
      *                        api_error + truncation, network error) are
-     *                        behavioural pins over a forked fake API instead
+     *                        behavioral pins over a forked fake API instead
      *                        of reflection-only tautologies.
      */
     public function __construct(#[\SensitiveParameter] string $apiKey = '', string $apiUrl = '')
@@ -133,7 +133,7 @@ final class ResendTransport implements Transport
     }
 
     /**
-     * Refuse serialisation outright — the API key would ride the wire
+     * Refuse serialization outright — the API key would ride the wire
      * of any cache/session that stored this transport. Build it where used.
      *
      * @throws \RuntimeException always

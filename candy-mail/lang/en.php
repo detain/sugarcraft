@@ -12,7 +12,7 @@ return [
     // Mailer.php
     'mailer.no_recipient' => 'Email must have at least one recipient (to, cc, or bcc)',
     'mailer.no_from' => 'Email must have a from address',
-    'mailer.send_cancelled' => 'Send cancelled before it started',
+    'mailer.send_cancelled' => 'Send canceled before it started',
 
     // SmtpTransport.php
     'smtp.send_failed' => 'SMTP send failed: {message}',
@@ -24,14 +24,14 @@ return [
     'smtp.no_response' => 'Server sent no response',
     'smtp.empty_response' => 'Server sent empty response',
     'smtp.unexpected_response' => 'Unexpected SMTP response: {response}',
-    'smtp.send_cancelled' => 'SMTP send cancelled before it started',
+    'smtp.send_cancelled' => 'SMTP send canceled before it started',
     'smtp.write_error' => 'Failed to write to SMTP server',
     'smtp.incomplete_write' => 'Incomplete write to SMTP server',
     'smtp.invalid_helo_host' => 'HELO host {helo} is not a valid hostname (letters, digits, dots, and hyphens only)',
     'smtp.auth_unavailable' => 'The SMTP server {host} did not advertise AUTH; refusing to relay unauthenticated because credentials are configured',
     'smtp.response_too_long' => 'SMTP server response exceeded the size limit',
     'smtp.response_timeout' => 'SMTP server response exceeded the time budget',
-    'transport.not_serializable' => 'A transport holding credentials cannot be serialised or re-imported; construct it where it is used',
+    'transport.not_serializable' => 'A transport holding credentials cannot be serialized or re-imported; construct it where it is used',
 
     // Email.php
     'email.crlf_in_address' => 'CRLF injection detected in email address',
@@ -43,7 +43,7 @@ return [
     'email.invalid_header_char' => 'The {field} header contains forbidden control characters (printable text only)',
 
     // ResendTransport.php
-    'resend.send_cancelled' => 'Resend send cancelled before it started',
+    'resend.send_cancelled' => 'Resend send canceled before it started',
     'resend.curl_missing' => 'ext-curl is required for the Resend transport (SMTP transport needs no extensions for plain SMTP; ext-openssl is required for TLS)',
     'resend.no_api_key' => 'Resend transport has no API key: pass one to the constructor or set RESEND_API_KEY',
     'resend.network_error' => 'Resend network error: {error}',
@@ -93,7 +93,7 @@ return [
     'attachment.filename_too_long' => 'Attachment filename exceeds the {limit}-octet ceiling (a Content-Disposition parameter cannot be split and filesystems cap names at 255 bytes).',
 
     // CM-11 Mailgun transport + CM-33 compose TUI
-    'mailgun.send_cancelled' => 'Mailgun send cancelled before it started',
+    'mailgun.send_cancelled' => 'Mailgun send canceled before it started',
     'mailgun.curl_missing' => 'ext-curl is required for the Mailgun transport (SMTP transport needs no extensions for plain SMTP; ext-openssl is required for TLS)',
     'mailgun.no_api_key' => 'Mailgun transport has no API key: pass one to the constructor or set MAILGUN_API_KEY',
     'mailgun.no_domain' => 'Mailgun transport has no sending domain: pass one to the constructor',

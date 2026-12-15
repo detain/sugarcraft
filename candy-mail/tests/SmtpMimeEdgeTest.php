@@ -213,7 +213,7 @@ final class SmtpMimeEdgeTest extends TestCase
 
     public function testReadResponseRefusesAnEmptyReplyLine(): void
     {
-        // Behavioural pin: a reply stream whose first line is empty trips
+        // Behavioral pin: a reply stream whose first line is empty trips
         // the named empty_response refusal — not a reflection-shape assert.
         // (A bare LF answers '' from stream_get_line; a CRLF line lands in
         // the unexpected-code guard after the CR is trimmed.)
@@ -242,7 +242,7 @@ final class SmtpMimeEdgeTest extends TestCase
 
     public function testSendRawRefusesAFailedWrite(): void
     {
-        // Behavioural pin: fwrite on a read-only memory stream returns false
+        // Behavioral pin: fwrite on a read-only memory stream returns false
         // without warning — sendRaw must surface it as the named write_error
         // refusal rather than continue as if the bytes had shipped. (A
         // short-count write answers the incomplete_write arm instead; both

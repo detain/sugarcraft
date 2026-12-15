@@ -74,11 +74,11 @@ final class PharBuildScriptTest extends TestCase
         // vendor EXCLUSIVE. The composer-mode else arm was widened by the C1
         // fix: a bare `../vendor` require fataled every consumer install
         // (composer symlinks the bin, so __DIR__ lands inside vendor/), and
-        // the ladder below is pinned behaviourally in BinDispatchTest — the
+        // the ladder below is pinned behaviorally in BinDispatchTest — the
         // candidate literals are pinned here so neither arm can silently
         // shrink back.
         // CM-26: the code-shape pins below carry whitespace-tolerant regexes
-        // — a behaviour-preserving re-wrap or alignment must not redden the
+        // — a behavior-preserving re-wrap or alignment must not redden the
         // guard; the tokens, order and quoting do. Message literals stay
         // exact on purpose (they are the human-visible contract).
         self::assertMatchesRegularExpression('/hostArchiveFrom\(\s*\\\\Phar::running\(\s*false\s*\)\s*,\s*__FILE__\s*\)/', $bin);

@@ -10,7 +10,7 @@ use PHPUnit\Framework\SkippedWithMessageException;
  * CM-60: forked-dialogue coverage is a hard gate in CI, an honest skip
  * locally.
  *
- * Every transport behaviour worth trusting (EHLO negotiation, STARTTLS
+ * Every transport behavior worth trusting (EHLO negotiation, STARTTLS
  * upgrade, DATA framing, the Resend HTTP conversation) is pinned against a
  * forked fake server. When pcntl is missing those tests skip - and a green
  * shard that silently skipped its security dialogue reads exactly like a

@@ -403,7 +403,7 @@ final class CliTest extends TestCase
     public function testEnvFlagRefusesWordsItCannotInterpret(): void
     {
         // M-B: a typo in a security switch ('ture') used to silently disable
-        // REQUIRE_TLS. Unrecognised values must fail loudly instead.
+        // REQUIRE_TLS. Unrecognized values must fail loudly instead.
         foreach (['ture', '2', 'maybe', 'y', 'nope', 'x'] as $garbage) {
             $this->setEnv('CANDY_MAIL_SMTP_REQUIRE_TLS', $garbage);
             try {

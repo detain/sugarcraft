@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  * Run: RESEND_API_KEY=re_xxx php examples/basic.php
  * Without RESEND_API_KEY it prints the composed MIME message instead of
- * dialling — the examples never send real mail unless you give them a key.
+ * dialing — the examples never send real mail unless you give them a key.
  */
 
 require __DIR__ . '/../vendor/autoload.php';

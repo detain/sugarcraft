@@ -55,7 +55,7 @@ final class ResendTransportTest extends TestCase
     {
         // The old comment claimed send() does not validate recipients — it
         // guards the envelope BEFORE any HTTP work. Assert the refusal
-        // directly; the unreachable URL proves nothing was ever dialled.
+        // directly; the unreachable URL proves nothing was ever dialed.
         $transport = new ResendTransport('re_test_key_123', 'http://127.0.0.1:1/emails');
 
         $this->expectException(\InvalidArgumentException::class);
@@ -85,7 +85,7 @@ final class ResendTransportTest extends TestCase
             $this->assertStringContainsString('SMTP', $en['resend.cid_unsupported']);
             $this->assertStringContainsString('Mailgun', $en['resend.cid_unsupported']);
 
-            // The unreachable URL proves nothing was dialled before the refusal.
+            // The unreachable URL proves nothing was dialed before the refusal.
             $transport = new ResendTransport('re_test_key_123', 'http://127.0.0.1:1/emails');
             try {
                 $transport->send($email);
@@ -435,7 +435,7 @@ final class ResendTransportTest extends TestCase
     }
 
     /**
-     * CM-59: a pre-cancelled token refuses before any HTTP work. The
+     * CM-59: a pre-canceled token refuses before any HTTP work. The
      * apiUrl seam (CM-08) points at a closed loopback port so the
      * counterfactual - a network failure instead of the cancellation
      * sentence - stays deterministic and never leaves the box.
@@ -449,7 +449,7 @@ final class ResendTransportTest extends TestCase
         $email = new Email(['from@example.com'], ['to@example.com'], 'Subject', 'Body');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Resend send cancelled before it started');
+        $this->expectExceptionMessage('Resend send canceled before it started');
 
         $transport->send($email, $source->token());
     }

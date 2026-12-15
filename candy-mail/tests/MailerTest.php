@@ -40,13 +40,13 @@ final class MailerTest extends TestCase
         $email = new Email(['from@example.com'], ['to@example.com'], 'Subject', 'Body');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('cancelled');
+        $this->expectExceptionMessage('canceled');
 
         try {
             $mailer->send($email, $token);
         } finally {
             // Transport send() must NOT have been reached
-            $this->assertFalse($fake->wasSendCalled(), 'Transport send() should not be reached when token is pre-cancelled');
+            $this->assertFalse($fake->wasSendCalled(), 'Transport send() should not be reached when token is pre-canceled');
         }
     }
 

@@ -16,7 +16,7 @@ use SugarCraft\Async\CancellationToken;
  *
  * Same hardening as {@see ResendTransport}: TLS peer verification on, TLS 1.2
  * floor, ambient proxy autodetection switched off (the Basic credential must
- * not ride a relay the caller never chose), serialisation refused, key masked
+ * not ride a relay the caller never chose), serialization refused, key masked
  * in __debugInfo().
  *
  * SugarCraft-only transport: charmbracelet/pop speaks SMTP only, so there is
@@ -242,7 +242,7 @@ final class MailgunTransport implements Transport
     }
 
     /**
-     * Serialise the parts as multipart/form-data.
+     * Serialize the parts as multipart/form-data.
      *
      * @return array{0: string, 1: string} [boundary, body]
      */

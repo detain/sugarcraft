@@ -286,7 +286,7 @@ final class BinDispatchTest extends TestCase
 
     public function testBootstrapFindsTheConsumerProjectAutoloaderInAVendorLayout(): void
     {
-        // C1 behaviour pin: composer installs bins as symlinks, so at runtime
+        // C1 behavior pin: composer installs bins as symlinks, so at runtime
         // __DIR__ is <project>/vendor/sugarcraft/candy-mail/bin — the package
         // local ../vendor does not exist there and the old bare require
         // fataled for every consumer install. The ladder must land on the
@@ -310,7 +310,7 @@ final class BinDispatchTest extends TestCase
 
     public function testBootstrapPrefersThePackageLocalVendorWhenBothExist(): void
     {
-        // Order pin (behavioural): a monorepo checkout carries BOTH a
+        // Order pin (behavioral): a monorepo checkout carries BOTH a
         // package-local vendor and (via the same ladder arithmetic) an
         // outer autoload; the local one must win so the lib boots against
         // its own linked siblings.
@@ -335,7 +335,7 @@ final class BinDispatchTest extends TestCase
     public function testBootstrapFailsLoudWhenNoAutoloadCandidateExists(): void
     {
         // Neither candidate exists: exit 1 with the named failure — never a
-        // silent success and never an unlabelled fatal.
+        // silent success and never an unlabeled fatal.
         $binSource = (string) \file_get_contents(\dirname(__DIR__) . '/bin/candy-mail');
         $root = $this->makeTree([
             'nowhere/candy-mail/bin/candy-mail' => $binSource,
@@ -804,15 +804,15 @@ final class BinDispatchTest extends TestCase
         // cannot regress back into text matching.
         //
         // CM-26: the two POSITIVE literal pins are gone — the same-process
-        // wiring they grep for is already pinned behaviourally by
+        // wiring they grep for is already pinned behaviorally by
         // testRenderRefusesToPreviewOverABrokenTransportConfig (broken
         // config must exit 1, never preview) and
         // testRenderFallbackPreviewHonoursHeloWithNoTransportConfigured
         // (the no-transport catch really produces the preview). What no
-        // behaviour test can see is the FORBIDDEN pattern's return — both
+        // behavior test can see is the FORBIDDEN pattern's return — both
         // text-matching and type-catching agree inside one locale'd
         // process — so only the anti-pattern arm stays, and it is immune
-        // to behaviour-preserving renames by construction.
+        // to behavior-preserving renames by construction.
         $bin = (string) file_get_contents(__DIR__ . '/../bin/candy-mail');
         $this->assertStringNotContainsString("!== Lang::t('cli.no_transport')", $bin);
     }
@@ -943,7 +943,7 @@ final class BinDispatchTest extends TestCase
     {
         // POP_KERNEL_PANIC maps to a CANDY_MAIL_KERNEL_PANIC nothing ever
         // reads; the old code printed a warning inventing a migration target.
-        // Silence is the honest behaviour for an inert import.
+        // Silence is the honest behavior for an inert import.
         $result = $this->runCli(['--version'], extraEnv: ['POP_KERNEL_PANIC' => '1']);
 
         $this->assertSame(0, $result['status']);
@@ -1034,7 +1034,7 @@ final class BinDispatchTest extends TestCase
 
         try {
             // Carry leg: POP_SMTP_TLS=0 alone must reach REQUIRE_TLS and let
-            // the plaintext send succeed (old behaviour: silently ignored,
+            // the plaintext send succeed (old behavior: silently ignored,
             // requireTls stayed on, send refused).
             $carried = $this->runCli(
                 ['--to', 'b@example.com'],

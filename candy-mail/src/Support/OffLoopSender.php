@@ -124,7 +124,7 @@ final class OffLoopSender
         }
 
         if ($result->cancelled()) {
-            throw new \RuntimeException('send cancelled');
+            throw new \RuntimeException('send canceled');
         }
 
         if ($result->timedOut()) {
