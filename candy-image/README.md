@@ -105,7 +105,8 @@ terminal-size rescue rungs, and being inside `tmux` is what makes the
 default `--passthrough=auto` wrap frames in its envelope.
 
 **No released version yet.** Packagist serves `dev-master` only — there is
-no tag and no branch-alias — so in a project with the default
+no *release* tag (the only tag, `candy-image/latest`, is the rolling phar's
+channel anchor below) and no branch-alias — so in a project with the default
 `minimum-stability: stable`, a bare `composer require sugarcraft/candy-image`
 cannot resolve.
 Ask for the dev package explicitly (the Packagist version badge above
