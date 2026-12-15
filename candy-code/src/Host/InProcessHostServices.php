@@ -124,10 +124,17 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     /** The routed-event sink of this client, made when it first follows a session of another root. */
     private ?InProcessEventSink $sink = null;
 
+    /** The identity every in-process client declares unless its bundle is a named minter. */
+    public const DEFAULT_CLIENT_NAME = 'candy-code.in-process';
+
+    /** The Teams bridge's identity: `candy-code-msteams-bundle` is on SessionMethods::RESERVED_NAME_MINTERS. */
+    public const MSTEAMS_CLIENT_NAME = 'candy-code-msteams-bundle';
+
     private function __construct(
         private readonly Dispatcher $dispatcher,
         private readonly LoopInterface $loop,
         private readonly ?Gateway $gateway,
+        private readonly string $clientName = self::DEFAULT_CLIENT_NAME,
     ) {
         $this->pending = new \SplQueue();
     }
@@ -137,9 +144,19 @@ final class InProcessHostServices implements HostServices, RootedHostServices
      * calls and events of sessions on other roots route through it (PL-5c-A); without one, the
      * door serves the primary root only.
      */
-    public static function new(Dispatcher $dispatcher, LoopInterface $loop, ?Gateway $gateway = null): self
+    public static function new(Dispatcher $dispatcher, LoopInterface $loop, ?Gateway $gateway = null, string $clientName = self::DEFAULT_CLIENT_NAME): self
     {
-        return new self($dispatcher, $loop, $gateway);
+        return new self($dispatcher, $loop, $gateway, $clientName);
+    }
+
+    /**
+     * The hello identity a channel bundle's client declares. The Teams bridge mints
+     * `agent:` session names, which the wire refuses unless the client is a named minter, so
+     * it declares its own minter identity; every other bundle keeps the default.
+     */
+    public static function clientNameFor(string $bundle): string
+    {
+        return $bundle === 'candy-msteams' ? self::MSTEAMS_CLIENT_NAME : self::DEFAULT_CLIENT_NAME;
     }
 
     /**
@@ -150,7 +167,7 @@ final class InProcessHostServices implements HostServices, RootedHostServices
      */
     public static function bundleFactory(Dispatcher $dispatcher, LoopInterface $loop, ?Gateway $gateway = null): \Closure
     {
-        return static fn (string $bundle): HostServices => self::new($dispatcher, $loop, $gateway);
+        return static fn (string $bundle): HostServices => self::new($dispatcher, $loop, $gateway, self::clientNameFor($bundle));
     }
 
     /**
@@ -230,7 +247,7 @@ final class InProcessHostServices implements HostServices, RootedHostServices
         return $this->dispatcher->invoke($client, ServerMethods::HELLO, [
             'minProtocol' => Dispatcher::PROTOCOL,
             'maxProtocol' => Dispatcher::PROTOCOL,
-            'client' => ['name' => 'candy-code.in-process', 'version' => $context->version()],
+            'client' => ['name' => $this->clientName, 'version' => $context->version()],
             'caps' => [],
         ]);
     }
