@@ -3,19 +3,19 @@
 ## Reporting a vulnerability
 
 If you discover a security vulnerability in any SugarCraft library,
-**please do not open a public issue**. Instead, email
+**report it privately using the "Report a vulnerability" form on the
+security tab** — GitHub private-vulnerability reporting is enabled on
+this repository and is the **primary** private intake channel.
+**Please do not open a public issue.**
+
+If the form is unavailable or you prefer mail, email
 <!-- codacy ignore Agentlinter_security_no-pii-exposure -->
-**`detain@interserver.net`** (intentionally public for security vulnerability reports) with:
+**`detain@interserver.net`** (intentionally public for security vulnerability reports) as the secondary route with:
 
 - The library affected (e.g. `candy-scriptui`, `sugar-markdown`).
 - A description of the vulnerability and its impact.
 - Steps to reproduce — minimum working example preferred.
 - Your name / handle for the credit (optional).
-
-GitHub private-vulnerability reporting is enabled on this repository and
-is the **primary** private intake channel — use the "Report a
-vulnerability" form on the security tab. The email address above is the
-secondary route, for when the form is unavailable or you prefer mail.
 
 You can expect:
 
