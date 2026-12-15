@@ -78,6 +78,11 @@ works — inline-protocol rendering is a different route, offered by
 | `--help` / `-h`       | Print the usage line (localised) and exit 0.                      |
 | `--version` / `-v`    | Print the version stamp and exit 0.                               |
 
+The rate spellings above (`--fps=N`, `--speed=N`, `--speed=Nfps`,
+`--speed=max`) pace the on-terminal loop. Off a terminal the viewer
+writes one burst stream as fast as the scheduler allows and ignores the
+requested rate — see Requirements.
+
 Flags may appear before or after the positional `<gif>` and preset token.
 The two positionals themselves are ordered, though: the first is the file,
 the second the preset slot — `candy-gifview my.gif density` plays density,
@@ -140,12 +145,21 @@ The key table is fixed in the player model; keys are not rebindable.
   60×24 cell grid. A probe failure can therefore never surface as a crash —
   the worst answer is the fallback grid.
 - Off a terminal the viewer does not refuse: it plays to stdout as a raw
-  escape stream and still expects its quit keys on stdin. An animation the
-  GIF itself never bounds (no finite loop count) repeats forever, so with
-  stdin at EOF — `/dev/null`, a closed pipe — the run **never ends on its
-  own; it runs until killed**. For scripted or CI use pass `--duration=N`,
-  or wrap the call in `timeout(1)`: `timeout 5 bin/candy-gifview loop.gif
-  </dev/null` — the wrapper returns 124 when the timer kills the viewer.
+  escape stream — one bounded burst through the decoded window — and
+  exits **0 on its own**. Measured: an unbounded-loop GIF (no finite loop
+  count) completes off a TTY in a fraction of a second regardless of the
+  delays in the file or the `--fps`/`--speed` rates requested, because
+  rate options bind on a terminal only and a stream plays as fast as the
+  scheduler allows. The repeat-forever case belongs to a real terminal
+  (PTY), where the loop is paced and stopped by its quit keys on stdin —
+  with stdin at EOF there are no quit keys, so the viewer writes its one
+  burst pass and returns. For scripted or CI use, `--duration=N` bounds
+  playback by schedule. The `timeout(1)` recipe is PTY-scope guidance:
+  run from a terminal, `timeout 5 bin/candy-gifview loop.gif` returns 124
+  when the timer ends the never-self-stopping viewer (a signal-stopped
+  run itself exits `128 + signum`); the same command with stdin redirected
+  from `/dev/null` finishes its burst and returns 0 long before the timer
+  can fire.
 - **Platforms**: Linux, macOS and WSL2 are supported. Because sizing now goes
   through the façade, sugar-pty's `SUGARCRAFT_LIBC` rescue environment variable
   is no longer load-bearing for the viewer. On hosts with `ffi.enable=0` the
