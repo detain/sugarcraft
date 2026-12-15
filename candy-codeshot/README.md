@@ -338,9 +338,13 @@ Build a custom theme via the `Theme` constructor — set background / foreground
 property — `->highlight` — a nullable string and the default `--highlight`
 color; all five bundled presets set their own). VS Code theme JSON and the library's flat-palette JSON can be
 imported straight from the CLI with `--theme <path.json>`: the path rides
-the same CWD confinement as every other file argument, VS Code files are
-sniffed by their `colors` / `tokenColors` keys and anything else is read
-as a flat palette. An imported VS Code theme repaints the *code* too:
+the same CWD confinement as every other file argument, and the dialect is
+chosen by shape — a flat palette announces itself through its top-level
+keys or token-named `colors`, a VS Code file through `tokenColors` or
+dotted `editor.*` color keys — so a flat file's `colors` block no longer
+mis-routes it into the VS Code reader. A file in neither dialect falls to
+the VS Code reader with built-in defaults and says so on stderr.
+An imported VS Code theme repaints the *code* too:
 its `tokenColors` fill the theme's keyword / string / number / comment
 slots, which `CodeHighlighter::forTheme()` reads, and slots the file
 leaves empty fall back to accents chosen for the theme's brightness (the

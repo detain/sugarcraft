@@ -106,6 +106,39 @@ final class FlatPaletteThemeLoader
      *
      * @param array<string, mixed> $data
      */
+    /** Keys the flat-palette schema reads at the document's top level. */
+    private const RECOGNIZED_KEYS = ['background', 'foreground', 'border', 'lineNumberColor', 'fontFamily'];
+
+    /**
+     * Does this decoded document carry the flat-palette SHAPE — a recognized
+     * top-level key, or a colors block naming at least one token this palette
+     * maps? Routing keys on shape, not the bare existence of a `colors`
+     * block: dotted `editor.*` color keys are the VS Code dialect instead.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function isFlatPaletteShape(array $data): bool
+    {
+        foreach (self::RECOGNIZED_KEYS as $key) {
+            if (array_key_exists($key, $data)) {
+                return true;
+            }
+        }
+
+        $colors = $data['colors'] ?? null;
+        if (!is_array($colors)) {
+            return false;
+        }
+
+        foreach (array_keys($colors) as $token) {
+            if (is_string($token) && isset(self::TOKEN_MAP[$token])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function fromArray(array $data): Theme
     {
         $colors = $data['colors'] ?? [];

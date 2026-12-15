@@ -321,11 +321,22 @@ function candy_codeshot_theme_from_file(string $path, bool $unsafe): Theme
         exit(2);
     }
 
-    $isVsCode = isset($data['colors']) || isset($data['tokenColors']);
+    // Shape discrimination, not existence sniffing: a document written in
+    // the flat-palette dialect (a recognized top-level key or token-named
+    // colors) goes to the flat loader even though VS Code files carry
+    // `colors` too. Anything else lands on the VS Code loader — including a
+    // colors block in NEITHER dialect, which answers with documented
+    // defaults. Silence there would render themeless without a word.
+    if (FlatPaletteThemeLoader::isFlatPaletteShape($data)) {
+        return FlatPaletteThemeLoader::fromArray($data);
+    }
 
-    return $isVsCode
-        ? VsCodeThemeLoader::fromArray($data)
-        : FlatPaletteThemeLoader::fromArray($data);
+    $theme = VsCodeThemeLoader::fromArray($data);
+    if (!VsCodeThemeLoader::isVsCodeShape($data)) {
+        fwrite(STDERR, Lang::t('cli.theme_no_recognized_keys', ['path' => $path]) . "\n");
+    }
+
+    return $theme;
 }
 
 /** Ceilings for the numeric geometry flags (generous: nobody wants 512px of padding). */
