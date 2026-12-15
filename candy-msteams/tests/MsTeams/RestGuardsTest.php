@@ -122,6 +122,10 @@ final class RestGuardsTest extends TestCase
         self::assertInstanceOf(RestException::class, $error);
         self::assertStringContainsString('429', (string) $error->getMessage());
         self::assertSame(4, $this->activityPosts(), 'warm-up plus the attempt and exactly two retries, then give up');
+        // candy-msteams-010 era (STEP-10 retry leg): bounded growth. The
+        // exhausted 429 chain — 1 + MAX_POST_RETRIES deep — leaves NO timer
+        // behind, so a sustained outage cannot pile up roster entries.
+        self::assertSame([], self::readRestProp($rest, 'retryTimers'), 'the exhausted retry chain leaves an empty timer roster');
     }
 
     public function testRetryAfterIsCappedAndDefaultsToOneSecond(): void
@@ -389,6 +393,7 @@ final class RestGuardsTest extends TestCase
         });
 
         self::assertSame(str_repeat('x', 512), $bytes);
+        self::assertTrue($stream->closed, 'candy-msteams-021: the resolved media body closes too, not just the refusals');
     }
 
     /**
@@ -616,15 +621,16 @@ final class RestGuardsTest extends TestCase
     public function testAnUncappedSmallBodyStillArrivesWhole(): void
     {
         $body = str_repeat('x', 512);
-        $http = new class ($body) extends Browser {
-            public function __construct(private readonly string $payload)
+        $stream = new FiniteStream($body);
+        $http = new class ($stream) extends Browser {
+            public function __construct(private readonly StreamInterface $bodyStream)
             {
             }
 
             public function get($url, array $headers = array())
             {
                 return \React\Promise\resolve(
-                    new Response(200, ['Content-Length' => (string) strlen($this->payload)], new FiniteStream($this->payload))
+                    new Response(200, ['Content-Length' => (string) $this->bodyStream->getSize()], $this->bodyStream)
                 );
             }
         };
@@ -644,6 +650,55 @@ final class RestGuardsTest extends TestCase
 
         self::assertNull($error);
         self::assertSame($body, $bytes);
+        self::assertTrue($stream->closed, 'candy-msteams-021: an uncapped small body that arrives whole also arrives closed');
+    }
+
+    /**
+     * candy-msteams-021 (STEP-10 close leg): the ordinary request() arm read
+     * `(string) $response->getBody()` and resolved every branch (401/429/4xx/
+     * 204/decode) on a stream nobody closed — the fetchBinary refusals were
+     * the only disciplined readers. The double below answers the activity
+     * send with one trackable body; after the send resolves, the stream must
+     * report closed. Retry growth stays count-bounded (E646 holds: bounded
+     * by MAX_POST_RETRIES numbers, never by a new wall-clock).
+     */
+    public function testAnOrdinaryResponseClosesItsBodyAfterTheResolve(): void
+    {
+        $stream = new FiniteStream('{"id":"act_9"}');
+        $sink = new \stdClass();
+        $sink->posts = 0;
+        $http = new class ($stream, $sink) extends Browser {
+            public function __construct(private readonly StreamInterface $bodyStream, private readonly \stdClass $sink)
+            {
+            }
+
+            public function request($method, $url, array $headers = [], $body = null)
+            {
+                ++$this->sink->posts;
+
+                return \React\Promise\resolve(new Response(200, [], $this->bodyStream));
+            }
+        };
+        $rest = $this->rest(insecure: true, http: $http);
+
+        $settled = null;
+        $error = null;
+        $rest->sendActivity('http://127.0.0.1:' . $this->api->port, 'c', ['type' => 'message', 'text' => 'hi'])
+            ->then(
+                static function ($result) use (&$settled): void {
+                    $settled = $result;
+                },
+                static function ($e) use (&$error): void {
+                    $error = $e;
+                }
+            );
+        self::runFor($this->loop, 300);
+
+        self::assertNull($error);
+        self::assertIsArray($settled);
+        self::assertSame('act_9', $settled['id'] ?? null);
+        self::assertSame(1, $sink->posts, 'the green arm resolves on the first response');
+        self::assertTrue($stream->closed, 'candy-msteams-021: the ordinary POST response body closes right after the read');
     }
 
     /**
@@ -1072,6 +1127,8 @@ final class FiniteStream implements StreamInterface
 {
     private int $at = 0;
 
+    public bool $closed = false;
+
     public function __construct(private readonly string $bytes)
     {
     }
@@ -1083,6 +1140,7 @@ final class FiniteStream implements StreamInterface
 
     public function close(): void
     {
+        $this->closed = true;
     }
 
     public function detach()

@@ -277,43 +277,47 @@ final class Rest
                 }
                 $body = $response->getBody();
 
-                // msteams-16, story one — the DECLARED size, before a single
-                // body byte is read (this also closes the account layer's
-                // "declared size is a hint" trust at the fetch door):
-                $declared = $response->getHeaderLine('Content-Length');
-                if ($declared !== '' && \ctype_digit($declared) && (int) $declared > $budget) {
-                    $body->close();
-
-                    throw new RestException(
-                        "msteams media body refused: declares {$declared} bytes against a {$budget} byte budget for {$safeLabel}",
-                        0,
-                        $safeLabel,
-                    );
-                }
-
-                // msteams-16, story two — the ACTUAL drain in fixed chunks: a
-                // lying header (small claim, endless stream) trips HERE, at
-                // most one chunk past the cap, and the stream is closed at
-                // the door — no silent 100 MB buffer.
-                $bytes = '';
-                while (!$body->eof()) {
-                    $chunk = $body->read(self::MEDIA_CHUNK_BYTES);
-                    if ($chunk === '') {
-                        break;
-                    }
-                    $bytes .= $chunk;
-                    if (\strlen($bytes) > $budget) {
-                        $body->close();
-
+                // candy-msteams-021 (STEP-10 close leg): no path may resolve a
+                // body without closing it. The refusal arms closed at the door;
+                // the finally now releases the stream on the whole-body return
+                // too — and on any read failure mid-drain.
+                try {
+                    // msteams-16, story one — the DECLARED size, before a single
+                    // body byte is read (this also closes the account layer's
+                    // "declared size is a hint" trust at the fetch door):
+                    $declared = $response->getHeaderLine('Content-Length');
+                    if ($declared !== '' && \ctype_digit($declared) && (int) $declared > $budget) {
                         throw new RestException(
-                            "msteams media body refused: exceeds the {$budget} byte budget for {$safeLabel}",
+                            "msteams media body refused: declares {$declared} bytes against a {$budget} byte budget for {$safeLabel}",
                             0,
                             $safeLabel,
                         );
                     }
-                }
 
-                return $bytes;
+                    // msteams-16, story two — the ACTUAL drain in fixed chunks: a
+                    // lying header (small claim, endless stream) trips HERE, at
+                    // most one chunk past the cap, and the stream is released in
+                    // the finally — no silent 100 MB buffer.
+                    $bytes = '';
+                    while (!$body->eof()) {
+                        $chunk = $body->read(self::MEDIA_CHUNK_BYTES);
+                        if ($chunk === '') {
+                            break;
+                        }
+                        $bytes .= $chunk;
+                        if (\strlen($bytes) > $budget) {
+                            throw new RestException(
+                                "msteams media body refused: exceeds the {$budget} byte budget for {$safeLabel}",
+                                0,
+                                $safeLabel,
+                            );
+                        }
+                    }
+
+                    return $bytes;
+                } finally {
+                    $body->close();
+                }
             },
             function (\Throwable $e) use ($safeLabel): never {
                 // msteams-20 leg 028: a wire failure can embed the FULL
@@ -407,7 +411,13 @@ final class Rest
             return $this->http->request($method, $target['url'], $headers, $payload)->then(
                 function (ResponseInterface $response) use ($method, $target, $body, $retriesLeft): array|PromiseInterface {
                     $status = $response->getStatusCode();
-                    $raw = (string) $response->getBody();
+                    // candy-msteams-021 (STEP-10 close leg): the body is read
+                    // exactly once and the stream released before branching;
+                    // every arm below (401/429/4xx/204/decode) runs on a closed
+                    // stream, and the 429 retry reads its OWN fresh response.
+                    $stream = $response->getBody();
+                    $raw = (string) $stream;
+                    $stream->close();
                     if ($status === 401) {
                         // The token went stale mid-flight (tenant rotation):
                         // drop the cache so the NEXT call re-mints, and
