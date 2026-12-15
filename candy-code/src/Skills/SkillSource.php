@@ -10,7 +10,7 @@ use SugarCraft\Code\Theme;
 /**
  * Where a Skill/AgentPreset definition was discovered on disk. Surfaced in
  * the palette/menu as a provenance badge so a user importing a foreign
- * .agents/skills, .claude/skills or .opencode/skills tree can tell native
+ *.agents/skills,.claude/skills or.opencode/skills tree can tell native
  * candy-code content apart from an imported one.
  */
 enum SkillSource: string

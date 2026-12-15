@@ -10,23 +10,23 @@ use SugarCraft\Async\Retry;
 use SugarCraft\Async\SynchronousLoop;
 
 /**
- * Heartbeat progress loop (plan W1.5) — mystage fact (a) made executable.
+ * Heartbeat progress loop — made executable.
  *
  * EngineBackend's 120 s COMPLETE_TIMEOUT_SECONDS is an IDLE ceiling re-armed
  * per streamed frame, so any long-running generation tool MUST beat it while
  * waiting. This loop is the reusable beat source: it polls
  * `/sdapi/v1/progress?skip_current_image=<bool>` and fires `$heartbeat()`
  * on EVERY poll BEFORE sleeping — the per-frame re-arm law, so a silent 120 s
- * render never dies inside its first interval. W2.1/W5.3 wire the shape into
+ * render never dies inside its first interval. Later wiring folds the shape into
  * AcceptsHeartbeat::executeWithHeartbeat(array $args, \Closure $heartbeat).
  *
- * Bounding doctrine (E646): there is NO wall-clock deadline here. The loop
+ * Bounding doctrine: there is NO wall-clock deadline here. The loop
  * ends on the caller's done-sentinel ($isCancelled doubles as it), on a
  * server-reported finished frame, or after MAX_CONSECUTIVE_POLL_FAILURES
  * consecutive poll failures — bounded fail-fast with a give-up reason naming
  * the last error, never a hang and never an unbounded retry storm.
  *
- * Co-tenant honesty (§4.6): /progress reads the SHARED Gradio UI-state
+ * Co-tenant honesty: /progress reads the SHARED Gradio UI-state
  * singleton. Frames may interleave other jobs — monotonicity is NOT assumed
  * and progress is reported raw; a server-side finished flag is ADVISORY (it
  * may reflect another job). Callers awaiting their OWN generation keep the
@@ -47,10 +47,10 @@ final class ProgressLoop
      * @param callable():bool            $isCancelled   done-sentinel checked between polls
      * @param (callable(string):void)|null $onPreviewFrame receives current_image b64 when the server sent one
      * @param (callable(ProgressState):void)|null $onFrame every accepted frame — the MediaJob feed:
-     *        `fn ($s) => $job = $job->withProgressFrame($s->raw)` (ring-bounded inside MediaJob, W1.5 seam)
-     * @param (callable(float):void)|null $sleeper pacing seam (sugar-readline E713 pattern): tests
+     * `fn ($s) => $job = $job->withProgressFrame($s->raw)` (ring-bounded inside MediaJob seam)
+     * @param (callable(float):void)|null $sleeper pacing seam (sugar-readline pacing pattern): tests
      *        inject a zero-real-time fake; production defaults to usleep of the interval. This paces
-     *        POLL CADENCE — it is not, and may never become, a request deadline (E646).
+     * POLL CADENCE — it is not, and may never become, a request deadline.
      *
      * @throws SdException when the interval is non-positive or above Retry::MAX_BACKOFF_SECONDS
      */
@@ -179,16 +179,16 @@ final class ProgressLoop
     /**
      * Interrupt passthrough (progress-control surface lives beside the loop
      * that watches it). A1111's interrupt is GLOBAL server state, not scoped
-     * to our task (§4.6). Two-stage: $afterCurrent rides the
+     * To our task. Two-stage: $afterCurrent rides the
      * interrupt_after_current header so the CURRENT image finishes first
-     * (§4.7); immediate aborts the job in flight.
+     *; immediate aborts the job in flight.
      */
     public static function requestInterrupt(Client $c, bool $afterCurrent = false): void
     {
         $c->interrupt($afterCurrent);
     }
 
-    /** Skip the current batch item — likewise GLOBAL state (§4.6). */
+ /** Skip the current batch item — likewise GLOBAL state . */
     public static function requestSkip(Client $c): void
     {
         $c->skip();

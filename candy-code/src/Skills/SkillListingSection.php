@@ -11,7 +11,7 @@ namespace SugarCraft\Code\Skills;
  * at what stability; this class owns WHAT its bytes are: the fence opener, the
  * provenance preamble, the proactive-use mandate, the level-1 listing lines
  * from {@see SkillMatcher::listForPrompt()}, and the closer. Extracting it
- * keeps audit 15d-02's fence geometry in one file that can be cited, reused,
+ * keeps an earlier change fence geometry in one file that can be cited, reused
  * and re-shaped without a second copy drifting in `src/Runtime.php`.
  *
  * GEOMETRY (the same opener + body + closer shape as the instruction fences):
@@ -41,7 +41,7 @@ final class SkillListingSection
 
     /**
      * The one-line provenance preamble rendered directly under the opener
-     * (audit 15d-02, fix step 1).
+     *.
      *
      * WHY THE LISTING IS FENCED AT ALL. Before this, the "Available skills"
      * caption and its lines sat outside every fence, in the slot the harness's

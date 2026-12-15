@@ -71,7 +71,7 @@ final class ClaudeCodeMcpServer implements McpServer
      * args could flip the CLI into a permissionless mode, which is why the
      * entry shape is `type`-only in the first place.
      *
-     * ISS-043: the default was `['--mcp']` — a flag the Claude CLI has never
+     * The default was `['--mcp']` — a flag the Claude CLI has never
      * accepted. The documented way to serve MCP over stdio is the SUBCOMMAND
      * `claude mcp serve`; handed `--mcp` the CLI printed usage and exited, so
      * every stock install's only correct config was the one nobody could
@@ -205,7 +205,7 @@ final class ClaudeCodeMcpServer implements McpServer
      * handshake — then the START-TIME `tools/list` the cache exists to hold.
      *
      * Both legs wait on the client's handshake budget (the stdio sibling's
-     * sixty-second start ceiling, audit MCP-3), not on the ~1s counted poll
+     * sixty-second start ceiling), not on the ~1s counted poll
      * they used to share, so a `claude mcp serve` that boots slowly is no
      * longer skipped. An unanswered or refused handshake throws — the same
      * runtime-failure family {@see \SugarCraft\Code\MCP\McpClient::startServer()}
@@ -215,7 +215,7 @@ final class ClaudeCodeMcpServer implements McpServer
      */
     public function start(): void
     {
-        // ISS-043: connect() failures get the argv appended. The old shape —
+        // Connect() failures get the argv appended. The old shape —
         // "Failed to spawn MCP process: claude" for a CLI that printed usage
         // and exited on the never-existing `--mcp` flag — told an operator
         // staring at the wrong default nothing about WHAT was run; the args
@@ -239,7 +239,7 @@ final class ClaudeCodeMcpServer implements McpServer
         } catch (\Throwable $failure) {
             $this->client->disconnect();
 
-            // ISS-043: same argv decoration as connect()'s wrapper — a
+            // Same argv decoration as connect()'s wrapper — a
             // tools/list that never answers is most often a CLI that printed
             // usage on a bogus flag and exited, and the only way an operator
             // sees the difference is if the failure names the argv. The
@@ -316,7 +316,7 @@ final class ClaudeCodeMcpServer implements McpServer
     }
 
     /**
-     * The spawn arguments for a failure message (ISS-043): quoted piece by
+     * The spawn arguments for a failure message: quoted piece by
      * piece, the BINARY PATH deliberately absent — the class law that every
      * refusal names the config key and never the operator's path holds here
      * too; the ARGS are what a wrong default corrupts, and they are the
@@ -343,23 +343,23 @@ final class ClaudeCodeMcpServer implements McpServer
      * @return array<mixed> the same shape discipline
      *         {@see StdioMcpServer::callTool()} established: a result object
      *         passes through, an error answer becomes the readable
-     *         `['error' => ...]` tool result rather than an exception.
+     *         `['error' =>...]` tool result rather than an exception.
      */
     public function callTool(string $toolName, array $args): array
     {
-        // The client coerces an empty top level to `{}` itself (MCP-1); the
+        // The client coerces an empty top level to `{}` itself; the
         // nested empty objects the assoc decode flattened to `[]` are restored
-        // here, where the start-time tool table holds the schema (audit MCP-9).
+        // here, where the start-time tool table holds the schema.
         $response = $this->client->callTool($toolName, ArgumentShape::conform($args, $this->inputSchemaOf($toolName)));
 
-        // (ISS-044) A JSON-RPC ERROR IS THE SERVER'S ANSWER, not a transport
+        //  A JSON-RPC ERROR IS THE SERVER'S ANSWER, not a transport
         // failure — the words it chose are the diagnosis, and masking them to a
         // flat 'Tool call failed' left the model arguing with a wall. Same
         // keep-the-server's-words discipline {@see \SugarCraft\McpClient\HttpMcpServer::callTool()}
         // shipped for ISS-093(c). The no-result branch keeps its own sentence
         // because it means something different: a reply that was neither a
         // result nor an error is a broken envelope, and nothing truer can be
-        // said. A DEADLINE here stays deliberately absent (E646 blanket-timeout
+        // Said. A DEADLINE here stays deliberately absent (blanket-timeout
         // ban): the bounded timeout shape for abandoned calls rides the
         // exchange() failure, whose message this method now preserves on its
         // way through the bridge's catch passthrough.

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Media\Sd;
 
 /**
- * Origin pin for all media SD egress (plan W1.3).
+ * Origin pin for all media SD egress .
  *
- * WHY THIS EXISTS INSTEAD OF WebFetch'S DIALING (mystage fact (c), W0
+ * WHY THIS EXISTS INSTEAD OF WebFetch'S DIALING (, W0
  * finding #3 — binding law): `src/Tools/BuiltIn/WebFetch.php` carries an SSRF
  * blocklist whose whole purpose is refusing LAN and private hosts — which is
  * EXACTLY where an SD server legitimately lives (a box on the local network).

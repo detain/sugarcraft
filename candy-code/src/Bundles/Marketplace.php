@@ -9,7 +9,7 @@ namespace SugarCraft\Code\Bundles;
  * A parsed `.claude-plugin/marketplace.json` — the catalog file a marketplace
  * checkout carries, listing the plugins that marketplace offers.
  *
- * CC-new #12 (plan_comparison.md §3, C-EXT-4.a): Claude's marketplace format,
+ * Claude's marketplace format,
  * with no Go upstream to port, so no `Mirrors` cite applies. Parsing is the
  * only job this file does: it turns manifest bytes into a name, an owner, and
  * a list of {@see MarketplaceEntry} rows, refusing every row whose name or

@@ -92,7 +92,7 @@ final class SkillManager
      *
      * Every loser is recorded, not dropped silently: each skill a later
      * registration replaces lands in {@see skipped()} naming the skill that
-     * took its name (audit 15d-03), through {@see SkillLoader::recordShadowing()}
+     * Took its name, through {@see SkillLoader::recordShadowing()}
      * — the one record every merge uses, so the launch notice counts it.
      * That property is only true because {@see SkillLoader} follows symlinked
      * skill directories — while it did not, half of a tree could be invisible
@@ -124,7 +124,7 @@ final class SkillManager
         $native = $this->loader->manifestTiers($projectRoot);
 
         // Who holds each name so far, so every later registration that replaces
-        // one is RECORDED rather than silent (audit 15d-03): the registry is
+        // One is RECORDED rather than silent: the registry is
         // last-write-wins and keeps no trace of what a write displaced. Keyed
         // exactly as the registry keys — by the skill's own name, with PHP's
         // integer-string coercion applying identically to both arrays — so a
@@ -147,7 +147,7 @@ final class SkillManager
             }
 
             foreach ($native[$tier->value] ?? [] as $manifest) {
-                // The backstop for audit 15d-01: loadSkillManifest() now types every
+                // The backstop for audit 15d-01: loadSkillManifest now types every
                 // field (SkillFrontmatter), so this should not throw — but this loop
                 // runs at launch on files a cloned repository chose, and the one
                 // thing it must never do is take the launch down. A throw here is

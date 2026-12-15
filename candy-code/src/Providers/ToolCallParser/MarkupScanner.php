@@ -114,7 +114,7 @@ final readonly class MarkupScanner
      *
      * `end` is the byte offset just past the span - past the close tag, or
      * the content's length for an unclosed one - so a caller can cut the
-     * whole envelope out of the content it was found in (audit 15a A8:
+     * whole envelope out of the content it was found in (A8:
      * recovered markup must not stay in the assistant's text).
      *
      * @return list<array{body: string, offset: int, end: int, closed: bool}>

@@ -115,7 +115,7 @@ final class AttachmentEncoding
      * bytes into a URL string: the chat image and chat `file` legs of
      * {@see openAiContent()} above, and both media parts of the Responses
      * tool row in {@see \SugarCraft\Code\Providers\Concerns\OpenAiResponsesWire}
-     * (C-PRV-2.b folded the image return through it, the file
+     * (an earlier change folded the image return through it, the file
      * part) — one format for pasted bytes no matter which wire emits them.
      */
     public static function dataUrl(string $mediaType, string $bytes): string

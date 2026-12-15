@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Media\Sd;
 
 /**
- * Minimal typed HTTP response carried across the SdTransport seam (plan W1.2).
+ * Minimal typed HTTP response carried across the SdTransport seam .
  *
  * Only what the media layer actually branches on: status class, content type,
  * raw bytes. Headers are deliberately absent — every current decision

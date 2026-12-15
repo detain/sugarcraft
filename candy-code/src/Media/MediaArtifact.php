@@ -9,15 +9,15 @@ use SugarCraft\Core\Concerns\Mutable;
 /**
  * One produced media output — the unit a MediaResponse carries.
  *
- * Part of plan W1.1 (plan_crush_media.md). A1111 returns base64 blobs inline
- * (sdapi §4.2 `images[]`), the save_images path returns only file paths on
+ * Part of. A1111 returns base64 blobs inline
+ * (sdapi `images[]`), the save_images path returns only file paths on
  * server disk, and SGLang-Diffusion's async video jobs hand back a downloadable
- * file (W0.1 probe: /v1/videos contract) — three arrival shapes, one artifact.
+ * file — three arrival shapes, one artifact.
  * Which of `path`/`bytes` is populated tells the consumer nothing else; the
  * renderer lane (W6) decides display, the persistence lane (W5) decides where
  * bytes land.
  *
- * Artifact-bytes-never-cross-wire law (crush_media §10.1, W6.4): toArray()
+ * Artifact-bytes-never-cross-wire law : toArray()
  * deliberately OMITS `bytes` — the serialisable form is for transcripts,
  * checkpoints and the web/ACP media channel where large payloads must ride a
  * file reference, not the JSON echo. fromArray() therefore round-trips every
@@ -28,7 +28,7 @@ final readonly class MediaArtifact
 {
     use Mutable;
 
-    /** Display-protocol hints the renderer may advertise (sugar-image ladder; crush_media §2 vocabulary). */
+ /** Display-protocol hints the renderer may advertise (sugar-image ladder; vocabulary). */
     public const PROTOCOL_HINTS = ['sixel', 'kitty', 'iterm2', 'halfblock'];
 
     private function __construct(
@@ -73,7 +73,7 @@ final readonly class MediaArtifact
     }
 
     /**
-     * Parsed A1111 infotext of this image (the §4.2 `info` JSON's infotexts[]
+     * Parsed A1111 infotext of this image (the sdapi `info` JSON infotexts[]
      * row): parameters plus free-form extras. Kept as a bag — its schema is
      * server-version-owned, not ours.
      *
@@ -85,8 +85,8 @@ final readonly class MediaArtifact
     }
 
     /**
-     * Filename-token values for the W1.9 token-templated save names; the
-     * per-batch all_seeds list rides here too (plan W4.5), which is why they
+ * Filename-token values for the token-templated save names; the
+ * per-batch all_seeds list rides here too, which is why they
      * serialize but bytes do not.
      *
      * @return array<string, mixed>
@@ -175,7 +175,7 @@ final readonly class MediaArtifact
             );
         }
         if (array_key_exists('bytes', $data)) {
-            throw new \InvalidArgumentException('MediaArtifact::fromArray(): "bytes" is never serialized (artifact-bytes-never-cross-wire, crush_media §10.1)');
+ throw new \InvalidArgumentException('MediaArtifact::fromArray(): "bytes" is never serialized (artifact-bytes-never-cross-wire,)');
         }
         $artifact = self::new($kind);
         foreach (['path' => 'withPath', 'protocol_hint' => 'withProtocolHint'] as $key => $method) {

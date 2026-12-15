@@ -12,7 +12,7 @@ use SugarCraft\Core\Concerns\Mutable;
  * resolved inside the checkout) and — once the registry stamps it — the pinned
  * commit the checkout was read at.
  *
- * CC-new #12 (plan_comparison.md §3, C-EXT-4.a): the marketplace vocabulary is
+ * The marketplace vocabulary is
  * Claude's, but no Go upstream implements it, so there is nothing to mirror
  * and no port cite to make. What IS mirrored is this package's own rules: the
  * name grammar is the bundle-name rule

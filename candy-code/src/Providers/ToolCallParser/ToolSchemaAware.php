@@ -11,7 +11,7 @@ namespace SugarCraft\Code\Providers\ToolCallParser;
  * A SEPARATE INTERFACE RATHER THAN A WIDENED ONE. `ToolCallParserInterface`
  * is a shipped strategy seam with three implementations, and only a parser
  * whose markup carries no type information
- * ({@see MinimaxXmlFallbackToolCallParser}, audit 15a A9) has any use for a
+ * ({@see MinimaxXmlFallbackToolCallParser} A9) has any use for a
  * schema. Widening the seam would force a no-op onto
  * {@see OpenAiArrayToolCallParser}, whose server-decoded JSON is already
  * typed. The provider asks `instanceof ToolSchemaAware` - a question about a

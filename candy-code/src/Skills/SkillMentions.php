@@ -36,7 +36,7 @@ use SugarCraft\Code\Tools\BuiltIn\SkillTool;
  * removed) substituted there, as {@see SkillTool::substituteArguments()} does
  * for the tool; one that does not is attached unchanged, because the prompt
  * itself already says what to do. A `context: fork` skill attaches NO body —
- * it attaches the order to invoke it through the Skill tool (C-EXT-2.c),
+ * it attaches the order to invoke it through the Skill tool,
  * where the forked sub-agent, not the parent model, reads the instructions.
  *
  * At most {@see MAX_MENTIONS} skills per prompt; later ones get a notice.
@@ -51,7 +51,7 @@ final class SkillMentions
 
     /**
      * What a `$`-mention of a `context: fork` skill attaches instead of the
-     * body (C-EXT-2.c): the order to route through the Skill tool, which is
+     * body: the order to route through the Skill tool, which is
      * where the fork actually runs — `%1$s` is the mentioned name, `%2$s`
      * {@see SkillTool::ARGUMENTS_PLACEHOLDER}, so the attachment's text
      * reaches the model with the rest of the prompt already substituted.
@@ -227,7 +227,7 @@ final class SkillMentions
                 continue;
             }
 
-            // Forked skills (C-EXT-2.c): a `context: fork` skill's `$`-mention
+            // Forked skills: a `context: fork` skill's `$`-mention
             // (and the `/name` form rewritten into one) attaches the directive
             // to invoke it through the Skill tool, not its body. The body is
             // the fork's sub-agent's task text; inlining it here would put the
@@ -301,7 +301,7 @@ final class SkillMentions
             return null;
         }
 
-        // Fold-and-print, the disclosed lane B choice (review MINOR-3): control
+        // Fold-and-print, the disclosed lane B choice : control
         // characters are collapsed to spaces so the printed name stays one inert
         // line like every other model-chosen string the transcript shows — a
         // exotic-spelling name still yields a label, never a refusal. Only what

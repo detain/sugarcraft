@@ -26,7 +26,7 @@ use Symfony\Component\Yaml\Yaml;
  * `user` for `~/.claude/settings.json`, `project` for a trusted project's
  * `.claude/settings.json`, `local` for its `.claude/settings.local.json`.
  * The SAME event at the SAME index in two different tiers therefore each
- * keeps its row instead of refusing the launch (C-EXT-1.b — under the old
+ * Keeps its row instead of refusing the launch (under the old
  * `cc:{event}:{index}` spelling a user file and a project file agreeing on
  * one name took the whole launch down). The `cc:` prefix means a CC entry
  * can never claim a native `hooks.yaml` guard's name and never collides with
@@ -55,8 +55,8 @@ use Symfony\Component\Yaml\Yaml;
  * not there is a no-op.
  *
  * `type` RUNS `command`, `http` AND `prompt`; the rest of the type question is
- * SKIP-AND-RECORD (C-EXT-1.b widened what v1:F-1 had covered, C-EXT-6.c gave
- * `http` a runner, C-EXT-6.d gave `prompt` one — the model's own
+ * SKIP-AND-RECORD (widened in stages:
+ * `http` a runner, gave `prompt` one — the model's own
  * `{"ok":bool,"reason":string}` reply is its verdict shape). CC's newer
  * `agent` and `mcp_tool` types still have no
  * verdict shape for candy-code to read — a script hook answers with an exit
@@ -86,9 +86,9 @@ use Symfony\Component\Yaml\Yaml;
  * payload can neither forge the fence's markers nor outrank the fixed system
  * prompt. Like an exec reviewer's, the verdict call rides the title backend
  * and spends nothing the chat's /budget accounting sees; the entry's
- * `timeout` is validated and deliberately never applied to that call (E646).
+ * `timeout` is validated and deliberately never applied to that call.
  *
- * SKIP-AND-RECORD FOR WHAT CANNOT RUN (v1:F-1, widened by C-EXT-1.b): CC's
+ * SKIP-AND-RECORD FOR WHAT CANNOT RUN (later widened): CC's
  * `Notification` event has no {@see HookEvent} case, and neither do the
  * newer events CC keeps shipping (plan ruling R3 for the native dialect
  * stands untouched). A FOREIGN file is not candy-code's to enforce against:
@@ -106,13 +106,13 @@ use Symfony\Component\Yaml\Yaml;
  * HookConfig's own verdicts refuse the launch by name, because those files
  * DID ask for a guard and candy-code cannot honestly run half of one.
  * The native `hooks.yaml` keeps the hard event refusal unchanged — that
- * file is candy-code's own dialect, and R3's reasoning was always about it.
+ * file is candy-code's own dialect, and reasoning was always about it.
  *
  * Relative commands are NOT anchored to the settings file's directory, and
  * that is CC's own semantics rather than an omission: Claude Code runs hook
  * commands with the project as cwd, and {@see ScriptHook} spawns with
  * `$context->projectRoot` — the pair already agree. ({@see HookConfig}'s
- * ISS-039 anchoring keys off the native user file's realpath, so it
+ * Anchoring keys off the native user file's realpath, so it
  * correctly does not fire for these paths.)
  *
  * WHAT THE NATIVE VALIDATOR CAN NEVER SAY, AND THE DIALECT IT NEEDS. Two CC
@@ -166,7 +166,7 @@ final class ClaudeSettingsHooks
     private static array $skippedEvents = [];
 
     /**
-     * Entry-level skips (C-EXT-1.b): hook types that are not `command` and
+     * Entry-level skips: hook types that are not `command` and
      * keys this dialect does not speak, keyed by the skipped name — what kind
      * of skip it was first seen as, how many groups carried it, under which
      * events, and in which files. Drains on the same aggregate as
@@ -178,7 +178,7 @@ final class ClaudeSettingsHooks
 
     /**
      * The PHYSICAL groups whose every usable entry was skipped because the
-     * group's EVENT had no case (C-EXT-1.b round 2): keyed
+     * group's EVENT had no case: keyed
      * `source\0event\0group-index`, so the same group can never be counted
      * twice no matter how many names were recorded for it. The per-name
      * `groups` counters above stay what they always were — a diagnostic of
@@ -209,14 +209,14 @@ final class ClaudeSettingsHooks
      * file that carries either is not a file that means something else — and
      * what the loader does with each is the pair of bullets in the "What is
      * read from a Claude settings file" section of `docs/HOOKS.md`. `url`,
-     * `headers` and `allowedEnvVars` are the three C-EXT-6.c added for the
+     * `headers` and `allowedEnvVars` are the three an earlier change added for the
      * `http` type, and this parser only COPIES them: whether an `http` entry
      * may carry a `command`, or a `command` entry a `url`, is
      * {@see HookConfig}'s verdict, not a second opinion from here. They are
      * keys of THIS dialect only: a native `hooks.yaml` entry carrying either
      * of the two CC-only ones is still refused by {@see HookConfig}.
      * `prompt` and `model` join the COPIED set for the `prompt` type
-     * (C-EXT-6.d); they are keys of BOTH dialects — the native validator
+     * they are keys of BOTH dialects — the native validator
      * reads them itself — so nothing here decides whether an entry may
      * carry them.
      */
@@ -406,7 +406,7 @@ final class ClaudeSettingsHooks
                 }
 
                 // What this group holds that cannot run, keyed by skipped
-                // name => the kind of skip it was FIRST seen as (C-EXT-1.b).
+                // name => the kind of skip it was FIRST seen as.
                 // Recorded once per group so the aggregate's group count
                 // stays honest when several entries repeat one skip.
                 $groupSkips = [];
@@ -420,7 +420,7 @@ final class ClaudeSettingsHooks
 
                     $unknownKeys = array_diff(array_keys($entry), self::ENTRY_KEYS);
                     if ($unknownKeys !== []) {
-                        // Skip-and-record whole (C-EXT-1.b): CC grows keys on
+                        // Skip-and-record whole: CC grows keys on
                         // real hooks (`if`, `once`), and a foreign file that
                         // asks for behaviour this dialect cannot speak is the
                         // same outage blast radius as an unmappable event or
@@ -449,10 +449,10 @@ final class ClaudeSettingsHooks
                             );
                         }
 
-                        // Skip-and-record by type name (C-EXT-1.b), same
+                        // Skip-and-record by type name, same
                         // reasoning as the unknown-key arm above. `http` left
-                        // this arm when C-EXT-6.c gave it a runner and
-                        // `prompt` left it when C-EXT-6.d gave it one (the
+                        // this arm when an earlier change gave it a runner and
+                        // `prompt` left it when an earlier change gave it one (the
                         // model's JSON ok/reason reply is its verdict shape);
                         // `agent` and `mcp_tool` still have nothing here to
                         // read a verdict from.
@@ -477,7 +477,7 @@ final class ClaudeSettingsHooks
                         // refusal in HookConfig fires on it: the row is
                         // ambiguous, and this parser does not get to choose
                         // which half of it to run. The same superseded-copy
-                        // algebra covers `prompt` (C-EXT-6.d): an `http` entry
+                        // algebra covers `prompt`: an `http` entry
                         // carrying a `prompt`, or a `prompt` entry carrying a
                         // `command`, arrives at the ONE validator ambiguous
                         // and leaves the launch refused by name.
@@ -527,7 +527,7 @@ final class ClaudeSettingsHooks
 
                 if ($groupSkips !== []) {
                     // ONE physical group, however many different names it
-                    // carried (C-EXT-1.b round 2): this is the census the
+                    // carried: this is the census the
                     // launch row's group figure is built from, so a group
                     // holding a `prompt` entry AND an `if` key is one group
                     // that contributed no guard, not two.
@@ -588,7 +588,7 @@ final class ClaudeSettingsHooks
 
     /**
      * The unsupported entry types and keys this process's CC parses have
-     * skipped so far (C-EXT-1.b).
+     * skipped so far.
      *
      * @return array<string, array{kind: string, groups: int, events: array<string, true>, files: array<string, true>}>
      */
@@ -599,7 +599,7 @@ final class ClaudeSettingsHooks
 
     /**
      * The distinct physical hook groups this process's CC parses skipped
-     * anything in (C-EXT-1.b, round 2) — the census behind the launch row's
+     * anything in — the census behind the launch row's
      * "%d hook group(s)". Keyed `source\0event\0group-index`; the union of
      * the two per-kind sets is what makes the figure honest: a group that
      * carried two different skips is still one group, which summing the

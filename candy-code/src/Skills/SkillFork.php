@@ -9,7 +9,7 @@ use SugarCraft\Code\Agents\Effort;
 use SugarCraft\Code\Context\EnvironmentBlock;
 
 /**
- * Shared vocabulary of the `context: fork` execution path (C-EXT-2.c).
+ * Shared vocabulary of the `context: fork` execution path.
  *
  * Two channels run a forked skill and they must not disagree about WHAT
  * forks: the model-driven one — {@see \SugarCraft\Code\Tools\BuiltIn\SkillTool}
@@ -68,7 +68,7 @@ final class SkillFork
      * cwd, no git state, no platform and no date.
      *
      * Captured here rather than left to `Agent::systemPrompt()`'s
-     * last-resort `EnvironmentBlock::capture(getcwd(), ...)` for the reasons
+     * last-resort `EnvironmentBlock::capture(getcwd(),...)` for the reasons
      * `Bootstrap::agentManager()` already established for the agent roster:
      *
      *   - At `$root`, not the process directory. The block renders the
@@ -84,7 +84,7 @@ final class SkillFork
      *   - Under the `env.*` settings (roadmap N-P4d), as the main session's
      *     block is.
      *
-     * The effort rides the constructor (C-EXT-2.c): a skill's `effort:` now
+     * The effort rides the constructor: a skill's `effort:` now
      * selects the run's reasoning effort, and NULL IS NOT MEDIUM — an
      * undeclared skill sends nothing and lets the provider's own per-model
      * default stand, exactly as before this field was read.

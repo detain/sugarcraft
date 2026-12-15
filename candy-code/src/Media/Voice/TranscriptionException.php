@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Media\Voice;
 use RuntimeException;
 
 /**
- * Why one transcription did not happen (C-TUI-6.l).
+ * Why one transcription did not happen.
  *
  * THE KEY NEVER RIDES ALONG. Every message here is built from a status
  * code, a reason phrase, or a sanitized excerpt of the endpoint's own

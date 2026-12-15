@@ -74,7 +74,7 @@ final class LspLauncher
     public const DEFAULT_TIMEOUT_SECONDS = 10.0;
 
     /**
-     * The handshake's own bound (rv-tui-2), in seconds.
+     * The handshake's own bound, in seconds.
      *
      * `Bootstrap::app()` builds the tool set — and with it the LSP client —
      * BEFORE the first frame paints, so this handshake is the pre-paint block
@@ -424,7 +424,7 @@ final class LspLauncher
     private function start(LspConnectionInterface $connection, array $server): ?string
     {
         try {
-            // rv-tui-2: the connect budget is the HANDSHAKE's, never the
+            // The connect budget is the HANDSHAKE's, never the
             // server's full per-request timeout — this exchange happens
             // pre-paint. `min()` so a config that asks for a tighter timeout
             // still gets its own number.

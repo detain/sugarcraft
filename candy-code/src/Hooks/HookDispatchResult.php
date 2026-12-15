@@ -19,7 +19,7 @@ namespace SugarCraft\Code\Hooks;
  * populated `$modifiedInput`, so {@see HookDispatcher::dispatch()} could
  * re-scan a rewrite, agree with it, and then hand its caller an ALLOW that
  * described the arguments the rewrite REPLACED. A sanitizing hook rewriting
- * `rm -rf /` into `rm -rf ./build` was silently defeated on that path, since
+ * `rm -rf /` into `rm -rf./build` was silently defeated on that path, since
  * MODIFY is the documented way to say "allowed, with rewritten input".
  *
  * @see HookEvent for event-specific block semantics

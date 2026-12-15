@@ -19,12 +19,12 @@ use SugarCraft\Code\Tui\Components\PaneLabel;
  * prices every model from.
  *
  * WHAT IT REPLACES. {@see CustomProvider} answered a fixed 128,000-token
- * window and $0 for every model behind it — which until ISS-023 included
+ * Window and $0 for every model behind it — which until included
  * the `anthropic` type, whose models bill real money — and models whose real
  * window is 200k or 1M, so the context tiers fired at the wrong point. The
  * native `AnthropicProvider` carries its own tables and does not consult this
  * one; `openai` and `custom` are its only provider readers of the figures.
- * PRV-1 (§6.5) adds a second kind of reader, {@see candidates()}: the model
+ * An earlier change adds a second kind of reader, {@see candidates()}: the model
  * palette and `models all` enumerate names for ANY provider type from the
  * same table. {@see OpenAIProvider} answered 0
  * ("unknown") for a model its built-in table did not list. Both now consult
@@ -74,7 +74,7 @@ final class ModelMetadata
 {
     /**
      * Knowledge cutoffs by model-family token, matched case-insensitively as
-     * a substring of the model id (C-CTX-4). {@see \SugarCraft\Code\Context\EnvironmentBlock::capture()}
+     * a substring of the model id. {@see \SugarCraft\Code\Context\EnvironmentBlock::capture()}
      * renders one frozen `Knowledge cutoff:` line from this table when — and
      * only when — the session model hits a row; an unknown family renders
      * NOTHING. That asymmetry is the whole design: a stale or guessed cutoff
@@ -164,7 +164,7 @@ final class ModelMetadata
     private const MAX_RATE_PER_TOKEN = 1.0;
 
     /**
-     * PRV-1 (MAJOR-1): the leading segments that are LiteLLM ROUTING
+     * The leading segments that are LiteLLM ROUTING
      * NAMESPACES — provider names the project's own set of hosted
      * transports plus the common hosted families. A table key starting
      * with one of these followed by `/` is an alias for the provider's
@@ -388,7 +388,7 @@ final class ModelMetadata
     }
 
     /**
-     * PRV-1 (§6.5): the model names this database knows, for filling the
+     * The model names this database knows, for filling the
      * model palette and `models all` without any provider round trip.
      *
      * WITHOUT a $providerHint every entry is a table key verbatim, so
@@ -429,7 +429,7 @@ final class ModelMetadata
      * are price fallbacks, not selectable models. The result is sorted
      * for stable palette order and capped at $limit rows when given.
      *
-     * CONTAINMENT (fx/palette-sec review MINOR-1): every entry passes
+     * CONTAINMENT : every entry passes
      * {@see PaneLabel::of()} before it is offered. The table's keys are
      * remote wire bytes — the download is parsed by {@see json_decode()},
      * and a JSON *escape* (`\u001b`) is well-formed where a raw control
@@ -494,7 +494,7 @@ final class ModelMetadata
     }
 
     /**
-     * PRV-1 (MAJOR-1): the native endpoint id a `{prefix}/{id}` routing
+     * The native endpoint id a `{prefix}/{id}` routing
      * alias stands for, or null to drop the row from a family-filtered
      * palette (unknown or foreign prefix, junk remainder).
      */

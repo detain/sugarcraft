@@ -20,7 +20,7 @@ use SugarCraft\McpClient\McpRouter as LibraryMcpRouter;
 
 final class McpClient
 {
-    // E710 moved the foreign-spelling vocabulary — the TYPE_ALIASES map and
+    // Moved the foreign-spelling vocabulary — the TYPE_ALIASES map and
     // normalizeEntry() — into {@see McpForeignTranslate}, the ONE table the
     // `candy-code mcp import` translator and this loader share. The read here
     // is byte-identical to what it was; only the home of the constants moved,
@@ -32,7 +32,7 @@ final class McpClient
 
     /**
      * Names of entries skipped because the config says `enabled: false`
-     * (E708). Collected per {@see startServers()} run and reported WITH the
+     * Collected per {@see startServers()} run and reported WITH the
      * build failures rather than dropped in silence — the silent half is what
      * made a disabled opencode server indistinguishable from a running one.
      *
@@ -41,7 +41,7 @@ final class McpClient
     private array $disabledServers = [];
 
     /**
-     * Names of entries the admission check declined (audit MCP-5) in the last
+     * Names of entries the admission check declined in the last
      * {@see startServers()} run — not started, and not a config error: the
      * caller that supplied the check reports them.
      *
@@ -84,7 +84,7 @@ final class McpClient
     public const DENY_SETTINGS_KEY = 'disabledMcpServers';
 
     /**
-     * Server-name pattern => "deny" (E696). Fed at launch from the
+     * Server-name pattern => "deny". Fed at launch from the
      * `disabledMcpServers` setting by
      * {@see \SugarCraft\Code\Cli\Bootstrap::mcpClient()}: a matching
      * server is never started ({@see startServer()}), and the map is applied
@@ -99,7 +99,7 @@ final class McpClient
     private array $deniedServers = [];
 
     /**
-     * ISS-042: http entries whose start() was refused for credentials
+     * Http entries whose start() was refused for credentials
      * (401/403), server name => [endpoint URL, HTTP status]. Recorded, never
      * thrown: the runtime class keeps its silent-skip contract for everything
      * that is not an auth refusal, and an auth refusal's silence was the
@@ -132,7 +132,7 @@ final class McpClient
     private array $launchOrder = [];
 
     /**
-     * MCP-1/MCP-2 surface readout: the ONE launch-time pass over the provider
+     * Surface readout: the ONE launch-time pass over the provider
      * servers' rosters, kept for display and command materialization so the
      * `/mcp` panel and the Chat construction never pay a second exchange and
      * no keystroke path ever blocks on a server.
@@ -143,7 +143,7 @@ final class McpClient
      * bounded resource and prompt rows as of the moment the surface first asked, and
      * nothing that ENFORCES reads it.
      *
-     * C-MCP-2.b: the resources leg keeps the bounded ROWS, not a size —
+     * The resources leg keeps the bounded ROWS, not a size —
      * `mcp.resources` answers them on the wire while the panel's count rides
      * derived through {@see startedSnapshot()}.
      *
@@ -153,14 +153,14 @@ final class McpClient
     private ?array $surfaceRosters = null;
 
     /**
-     * C-MCP-2.b: rows the surface pass keeps per resource provider. The live
+     * Rows the surface pass keeps per resource provider. The live
      * {@see listResources()} round trip stays unbounded-by-us (page caps ride
      * the transport); this is only the display snapshot's memory bound.
      */
     private const SURFACE_RESOURCE_ROWS_KEPT = 200;
 
     /**
-     * MCP-7: the raw config entry seen for each server name at `startServers()`
+     * The raw config entry seen for each server name at `startServers()`
      * time (project and user tiers alike, denied and disabled ones included —
      * this is metadata about the FILE, not an admission record). The lazy-shape
      * decision reads the per-entry `eager` flag from here, so the answer to
@@ -173,7 +173,7 @@ final class McpClient
     private array $entriesByName = [];
 
     /**
-     * C-MCP-4.b: server names disabled for the CURRENT process by
+     * Server names disabled for the CURRENT process by
      * `/mcp disable <server>` (name => true). Lives beside
      * {@see $denyPatterns} but is NOT one of its entries: the settings map is
      * operator-authored GLOBS frozen at launch, this set is exact names
@@ -230,12 +230,12 @@ final class McpClient
         // array $entry, string $tierPath): bool`. Evaluated on the bytes this
         // client itself loaded, so there is no window between a check and the
         // start in which `.mcp.json` could change. Null admits everything, as
-        // before. MCP-3 appends `$tierPath`: the file that entry was read
+        // Before. an earlier change appends `$tierPath`: the file that entry was read
         // from, so the grant site can tell its two tiers apart. A 3-param
         // closure still mounts — PHP hands extra arguments to user functions
         // that ignore them.
         private readonly ?\Closure $admit = null,
-        // MCP-3: the operator tier file, read after the project file and
+        // The operator tier file, read after the project file and
         // shadowed by it name for name. Empty string = no user tier for this
         // client. Neither path is re-adjudicated here: containment and trust
         // were decided at the grant site, and an entry that lost its verdict
@@ -244,7 +244,7 @@ final class McpClient
     ) {
         // Injectable so tests can supply a MockHandler-backed client; defaults to
         // a real client for production use.
-        // MCP-4 (audit re-run F-1): the client-level default refuses redirects
+        // The client-level default refuses redirects
         // too — every http/sse leg inherits the no-egress posture even if a
         // future call site forgets its per-request option (the transports set
         // it per-request as the load-bearing gate; this is the belt).
@@ -281,7 +281,7 @@ final class McpClient
      * branch takes precedence over the launch client's `unrestricted` flag:
      * routing checks `agentPreset` first in listTools()/callTool().
      *
-     * C-MCP-4.b spells out what that copying means for a mid-session
+     * Spells out what that copying means for a mid-session
      * `/mcp disable`: the clone inherits the refusals armed up to fork time,
      * and later toggles on the launch client never reach a handle already
      * forked — the toggle takes effect from the NEXT turn, not the running one.
@@ -295,7 +295,7 @@ final class McpClient
     }
 
     /**
-     * MCP-7: the config entries this client read during `startServers()`,
+     * The config entries this client read during `startServers()`,
      * keyed by server name, project tier winning each shared name (the
      * shadow-safe record point is inside `startServer()`). Metadata only —
      * the lazy-shape decision's `eager` lookup.
@@ -324,7 +324,7 @@ final class McpClient
      * Install the `mcp` sandboxScope jail for stdio servers.
      *
      * Same BEFORE-the-start posture as {@see self::setDenyPatterns()} (the
-     * E696 law): `Bootstrap::mcpClient()` installs this before `startServers()`
+     * Law): `Bootstrap::mcpClient()` installs this before `startServers()`
      * so no server can be built without the jail decision. A non-null
      * `$refusal` — the probe said the jail cannot start — makes every scoped,
      * non-opted server refuse through {@see self::stdioJailPrefix()} rather
@@ -335,7 +335,7 @@ final class McpClient
      *                             directory, and the fallback spawn cwd
      *                             (the per-server cwd rides the jail's
      *                             `--chdir`, so a user-tier `$HOME` cwd from
-     *                             C-MCP-1 survives the jail without making
+     *                             an earlier change survives the jail without making
      *                             `$HOME` writable)
      */
     public function setSandbox(?SandboxBackend $jail, ?string $refusal, string $writableRoot): void
@@ -346,7 +346,7 @@ final class McpClient
     }
 
     /**
-     * C-MCP-4.b: refuse CALLS to $server for the rest of this process unless
+     * Refuse CALLS to $server for the rest of this process unless
      * $server was already refused by a launch deny pattern or the active
      * preset — this adds a refusal, it never rescues one. The toggle is exact
      * by name (never a glob), takes effect through
@@ -360,7 +360,7 @@ final class McpClient
     }
 
     /**
-     * C-MCP-4.b: undo {@see disableForSession()} in this process. Only ever
+     * Undo {@see disableForSession()} in this process. Only ever
      * lifts a session refusal — a name still matched by a launch deny pattern
      * stays denied, because the settings map is operator-authored and frozen
      * at launch; telling `/mcp enable` it had rescued such a server would be
@@ -372,7 +372,7 @@ final class McpClient
     }
 
     /**
-     * C-MCP-4.b: the session refusals currently armed, exact server names.
+     * The session refusals currently armed, exact server names.
      *
      * @return list<string>
      */
@@ -382,7 +382,7 @@ final class McpClient
     }
 
     /**
-     * C-MCP-4.b: the ONE wording every session refusal carries — the fix is
+     * The ONE wording every session refusal carries — the fix is
      * named inside the refusal, because a model told only "not allowed" will
      * not know a human armed it mid-session and how to walk it back.
      */
@@ -402,7 +402,7 @@ final class McpClient
      * @throws \RuntimeException naming every entry whose CONFIG could not be
      *         built — an unrecognised `type` — AFTER all of them have been
      *         attempted, so the throw no longer decides which servers get to
-     *         exist, and (E708) naming SEPARATELY every entry the config
+     *  exist, and naming SEPARATELY every entry the config
      *         itself disabled (`enabled: false`) and that was therefore not
      *         started — a deliberate skip is reported, not dropped. A server
      *         whose `start()` merely fails is skipped silently,
@@ -454,7 +454,7 @@ final class McpClient
         $this->startups = [];
         $this->launchOrder = [];
 
-        // MCP-3: read in tier order (project first) with one rule — a name the
+        // Read in tier order (project first) with one rule — a name the
         // first tier declared is not started twice. The shadow test runs
         // BEFORE the shape check, so a shadowed user entry is invisible to
         // every report; the higher tier owns the name, including owning the
@@ -467,7 +467,7 @@ final class McpClient
                 }
                 $declaredNames[] = $name;
 
-                // ISS-091: the shape check rides HERE, in the loop, rather than
+                // The shape check rides HERE, in the loop, rather than
                 // relying on {@see startServer()}'s typed parameters. `declare
                 // (strict_types=1)` is in force: a JSON key like `"1"` arrives from
                 // json_decode as an INT key (PHP casts numeric-string keys), and a
@@ -510,7 +510,7 @@ final class McpClient
             );
         }
 
-        // E708: a purely disabled file still reports. A `false` the reader
+        // A purely disabled file still reports. A `false` the reader
         // ignores is the same silent-drop class as an `environment` map read
         // nowhere — the operator configured a decision and deserves to see it
         // honoured, not inferred from a server that quietly never appears.
@@ -615,7 +615,7 @@ final class McpClient
         try {
             $fiber->isStarted() ? $fiber->resume() : $fiber->start();
         } catch (HttpMcpAuthRequiredException $e) {
-            // ISS-042: a host that is down is routine, a server merely not
+            // A host that is down is routine, a server merely not
             // logged in has a one-command fix. Recorded here, not in the
             // build-failure aggregate, which is for config only.
             $this->authRequired[$name] = [
@@ -623,7 +623,7 @@ final class McpClient
                     ? $server->endpoint()
                     : '',
                 'status' => $e->status,
-                // MCP-4: the transport rides the row; `sse` shares the exception.
+                // The transport rides the row; `sse` shares the exception.
                 'transport' => $server instanceof SseMcpServer ? 'sse' : 'http',
             ];
             $this->recordStrippedSecretEnv($name, $server);
@@ -805,7 +805,7 @@ final class McpClient
 
     /**
      * The http entries the last {@see startServers()} run refused for
-     * credentials, name => [endpoint URL, HTTP status] (ISS-042). Empty
+     * credentials, name => [endpoint URL, HTTP status]. Empty
      * unless one answered 401/403 during its handshake.
      *
      * @return array<string, array{url: string, status: int}>
@@ -882,22 +882,22 @@ final class McpClient
     /**
      * Pump every STARTED stdio server's stderr once, between exchanges.
      *
-     * E440's dispatch side from this angle: the client owns the server set, so
+     * dispatch side from this angle: the client owns the server set, so
      * a caller that knows no exchange is in flight (the parent between turns)
      * can refresh all diagnostic tails in one call instead of holding server
      * handles. The instanceof narrowing is deliberate — {@see McpServer} does
      * NOT grow a pumpStderr(): a pump needs a real inbound channel behind it.
-     * The spawned children carry fd 2; since C-MCP-3.c the SSE transport also
+     * The spawned children carry fd 2; since the SSE transport also
      * carries its persistent GET stream (and the streamable-HTTP arm will
      * carry one when its operator opts in) — those are drained here. The
      * Git arm owns no such channel, and making it answer with a no-op would
      * advertise a capability its transport cannot have.
      *
      * Same per-server contract as {@see StdioMcpServer::pumpStderr()} —
-     * bounded, idempotent, never throws on a torn-down server. E699 widens
+     * Bounded, idempotent, never throws on a torn-down server. an earlier change widens
      * the narrowing to {@see ClaudeCodeMcpServer}, which is the second
      * SPAWNED child this client can own — the law is "only a spawned child
-     * has an fd 2", and now exactly two classes qualify. C-MCP-3.c adds the
+     * Has an fd 2", and now exactly two classes qualify. an earlier change adds the
      * GET-stream elseif: the desk-bearing non-spawn arms, whose "stderr" is
      * the inbound event stream the same law admits.
      */
@@ -936,7 +936,7 @@ final class McpClient
      * {@see GitMcpServer::listTools()} all return arrays built during the
      * handshake or constructor), so enumerating it costs no traffic.
      *
-     * C-MCP-4.b: a row gains `disabled: true` when the server is under a
+     * A row gains `disabled: true` when the server is under a
      * session refusal. It rides beside the real `up`/`tools` counts rather
      * than zeroing them — the refusal is a routing fact, the process is still
      * alive, and the panel shows both truths. Like everything else here, the
@@ -970,10 +970,10 @@ final class McpClient
                 'tools' => count($server->listTools()),
             ];
 
-            // MCP-1 panel count: derived from the rows remembered by the
+            // Panel count: derived from the rows remembered by the
             // surface pass ({@see primeSurfaceRosters()}), never a fresh
             // exchange — the zero-traffic property of this readout is
-            // unchanged, and C-MCP-2.b's row storage keeps the panel's key an
+            // unchanged, and row storage keeps the panel's key an
             // int exactly as before. An absent key means never asked or
             // refused, which is the truth the panel must not paper over by
             // inventing `0`.
@@ -987,7 +987,7 @@ final class McpClient
             }
         }
 
-        // ISS-042: a server that refused for credentials never registered, so
+        // A server that refused for credentials never registered, so
         // the loop above cannot see it — yet it is exactly the live-but-down
         // row the panel exists to show (declared, transport known, zero tools,
         // not up). `auth-required` names WHY the human can fix it, riding the
@@ -995,7 +995,7 @@ final class McpClient
         // through the same `not up` path), while the notice carries the fix.
         // Placed AFTER the started rows so the map's key order keeps
         // "came up first", and the empty case leaves the map byte-identical
-        // to every pre-ISS-042 pin.
+ // to every pin.
         foreach ($this->authRequired as $name => $row) {
             $rows[$name] = [
                 'transport' => $row['transport'] ?? 'http',
@@ -1031,7 +1031,7 @@ final class McpClient
      *      `sse` was not a typo hazard invented for the test — it is a transport
      *      the MCP specification defines, and at measurement time this port had
      *      not implemented it, so the first `.mcp.json` carrying one silently
-     *      disabled every OTHER server in the file. (MCP-4 closed the transport
+     * disabled every OTHER server in the file. (an earlier change closed the transport
      *      gap: `sse` is now a built arm. The hazard this route measured — an
      *      unknown type escaping the guard — is what the `match`-inside-try
      *      restructure fixed, and the isolation pin keeps an un-built name,
@@ -1065,11 +1065,11 @@ final class McpClient
      * every entry has been attempted. The runtime catch also widens from
      * `\RuntimeException` to `\Throwable`, which is route 3.
      *
-     * E708 — before anything is constructed, the entry is READ: an
+     * Before anything is constructed, the entry is READ: an
      * `enabled: false` declines to start and is collected for the report, and
      * a foreign `type` name is translated through
      * {@see McpForeignTranslate::TYPE_ALIASES}; the entry itself is
-     * canonicalised by {@see McpForeignTranslate::normalizeEntry()} (E710
+     * Canonicalised by {@see McpForeignTranslate::normalizeEntry()}
      * moved both into the shared table the importer calls too). The
      * non-string `type` deliberately rides into {@see buildServer()}'s typed
      * parameter UNtranslated rather than being special-cased here: the `match`
@@ -1082,8 +1082,8 @@ final class McpClient
      */
     private function startServer(string $name, array $config, string $tierPath = ''): ?string
     {
-        // MCP-7: shadow-safe record point — startServers() only ever calls
-        // this for the tier that declared the name (MCP-3), so the entry the
+        // Shadow-safe record point — startServers() only ever calls
+        // this for the tier that declared the name, so the entry the
         // lazy-shape decision reads is the entry the launch honours.
         $this->entriesByName[$name] = $config;
         $type = $config['type'] ?? 'stdio';
@@ -1201,7 +1201,7 @@ final class McpClient
                     $tool->description,
                     $tool->inputSchema,
                     $tool->serverName,
-                    // Roadmap 5.11-1 parity: annotations ride through, or a
+                    // Parity: annotations ride through, or a
                     // server's readOnlyHint would never reach the gate.
                     $tool->annotations,
                 )
@@ -1219,7 +1219,7 @@ final class McpClient
      * @param array<string, mixed> $config
      * @param string $tierPath the file this entry was read from ('' when the
      *        launch carries no tier provenance); the `stdio` arm resolves it
-     *        into a spawn directory through {@see stdioSpawnCwd()} — C-MCP-1,
+     * into a spawn directory through {@see stdioSpawnCwd()},
      *        so a server never silently runs with the checkout it was launched
      *        from as its view of "here"
      */
@@ -1244,7 +1244,7 @@ final class McpClient
             // negative falls back to the default rather than inventing a
             // zero bound, the same policy `startTimeout` enforces.
             //
-            // `cwd` (C-MCP-1) picks where the child starts: an absolute
+            // `cwd` picks where the child starts: an absolute
             // existing directory on the entry wins, otherwise the approving
             // tier decides — never the launch position of the parent. See
             // {@see self::stdioSpawnCwd()} for the rules and the reason.
@@ -1261,7 +1261,7 @@ final class McpClient
                 // this server and no user-tier opt-out exempted it) — read here so
                 // the Keys census and the factory agree on the spelled key.
                 spawnPrefix: $this->stdioJailPrefix($name, $tierPath, $config['sandbox'] ?? null, $this->stdioSpawnCwd($config['cwd'] ?? null, $tierPath)),
-                // C-MCP-3: declared capabilities + a default answer desk
+                // Declared capabilities + a default answer desk
                 // over the spawn root itself; see the two helpers below.
                 cwd: $this->stdioSpawnCwd($config['cwd'] ?? null, $tierPath),
                 serverCapabilities: self::stdioClientCapabilities(),
@@ -1274,20 +1274,20 @@ final class McpClient
                 url: $config['url'] ?? '',
                 headers: $this->resolveEnv($config['headers'] ?? []),
                 httpClient: $this->httpClient,
-                // E695: the http arm was the ONLY consumer of the auth store;
-                // MCP-4's `sse` arm joins it under the same lazy posture —
+                // The http arm was the ONLY consumer of the auth store;
+                // `sse` arm joins it under the same lazy posture —
                 // stdio/git-only configs still never touch
                 // ~/.local/share/candy-code/mcp-auth.json. Tests pass
                 // an explicit store backed by a temp path for hermeticity.
                 bearerResolver: $this->bearerResolver(),
-                // ISS-042: `toolTimeout` was stdio-only; an http entry naming
+                // `toolTimeout` was stdio-only; an http entry naming
                 // 300 got the shared client's fixed 30 s and no way to say
                 // otherwise. Same resolver, same positive-finite policy —
                 // unset or nonsense takes HttpMcpServer's default, which now
                 // equals stdio's 120 rather than the old implicit 30.
                 toolTimeoutSeconds: self::toolTimeout($config['toolTimeout'] ?? null)
                     ?? HttpMcpServer::DEFAULT_TOOL_TIMEOUT_SECONDS,
-                // C-MCP-3.c: the two desk legs. `stream: true` (http only)
+                // The two desk legs. `stream: true` (http only)
                 // opens the opt-in inbound GET channel after the handshake —
                 // strict true, any other spelling (absent, a string, 1)
                 // stays on the buffered POST default, the same positive-only
@@ -1300,7 +1300,7 @@ final class McpClient
                     $this->stdioSpawnCwd($config['cwd'] ?? null, $tierPath) ?? ''
                 ))->handler(),
             ),
-            // MCP-4: the legacy 2024-11-05 HTTP+SSE transport. Same config
+            // The legacy 2024-11-05 HTTP+SSE transport. Same config
             // shape as `http` (`url`, `headers`, `toolTimeout`) — the wire
             // differs, not the entry. {@see SseMcpServer} carries the
             // security law that makes the arm safe: the stream's `endpoint`
@@ -1320,7 +1320,7 @@ final class McpClient
                 ))->handler(),
             ),
             // `timeout` (seconds per git invocation, hooks included) is
-            // OPTIONAL — audit R18. GitCommandHandlers::configuredTimeout()
+            // OPTIONAL —. GitCommandHandlers::configuredTimeout
             // honours only a positive number, like `startTimeout` above, so
             // the config can move the bound but never switch it off.
             'git' => new GitMcpServer(
@@ -1330,7 +1330,7 @@ final class McpClient
                     timeoutSeconds: GitCommandHandlers::configuredTimeout($config['timeout'] ?? null),
                 ),
             ),
-            // E699: the gated transport. Deliberately NOT `new ClaudeCodeMcpServer`
+            // The gated transport. Deliberately NOT `new ClaudeCodeMcpServer`
             // with args threaded from $config: the ENTRY carries no spawn keys at
             // all — the repository does not name this binary — and the grant is
             // read from the OPERATOR tier (Bootstrap::claudeMcpGrant(), same file
@@ -1356,7 +1356,7 @@ final class McpClient
     }
 
     /**
-     * Resolve where a `stdio` entry's child process starts (C-MCP-1).
+     * Resolve where a `stdio` entry's child process starts.
      *
      * Two inputs, one answer. An explicit directory spelled by the entry wins
      * when it is a string, absolute, and an existing directory — anything else
@@ -1384,7 +1384,7 @@ final class McpClient
      * McpTrustPins::UNPINNED_KEYS would be wrong on purpose: moving where a
      * server runs moves what it loads.
      *
-     * C-MCP-3 gives the same answer a second consumer: the default
+     * Gives the same answer a second consumer: the default
      * {@see McpServerRequests} built next to this resolution answers
      * `roots/list` with exactly this directory, so a server asking "where
      * is the workspace?" hears the root its entry was approved for, never
@@ -1437,7 +1437,7 @@ final class McpClient
      *   the child to unconfined.
      * - otherwise: the backend's argv with the writable root = the trust
      *   root, and the resolved per-server cwd riding `--chdir` — so a
-     *   user-tier `$HOME` cwd (C-MCP-1) survives the jail without `$HOME`
+     *  user-tier `$HOME` cwd survives the jail without `$HOME`
      *   becoming writable.
      *
      * @param mixed  $spelled the raw `sandbox` entry value
@@ -1475,7 +1475,7 @@ final class McpClient
     }
 
     /**
-     * The client capabilities a stdio server may ask against (C-MCP-3):
+     * The client capabilities a stdio server may ask against:
      * `roots` with a fixed list (listChanged false — we never push a
      * `notifications/roots/list_changed`), and `elicitation` as the empty
      * object the spec's shape requires (the flag is the capability; the
@@ -1522,7 +1522,7 @@ final class McpClient
      */
     public function listTools(): array
     {
-        // E677: mount the idle pump at the dispatch caller. Before any
+        // Mount the idle pump at the dispatch caller. Before any
         // exchange entered through this class begins, every started stdio
         // child gets the bounded between-turns drain its pump documented
         // ({@see pumpStderr()}) — so the servers NOT being called this
@@ -1561,7 +1561,7 @@ final class McpClient
      *
      * @param (\Closure(): void)|null $onWait the caller's wait beat (item 0.4-b)
      * @param McpServerRequests|null $serverRequests per-call server-request
-     *        answers (C-MCP-3): pass a set to answer this call's
+     *  answers: pass a set to answer this call's
      *        `elicitation/create` with a real approver (or route its
      *        `notifications/progress` to a live sink) instead of the
      *        build-time defaults. Only transports implementing
@@ -1588,17 +1588,17 @@ final class McpClient
             throw new \RuntimeException("MCP server not allowed for this agent: $serverName");
         }
 
-        // E677: see listTools() — pump idle children before entering an
+        // See listTools() — pump idle children before entering an
         // exchange, so a flooding child on ANOTHER server is drained here and
         // this server's own between-turns bytes are already absorbed.
         $this->pumpStderr();
 
         // The wait beat (item 0.4-b) reaches the stdio transport only: it is
         // the one whose call can legitimately outlast the other transports.
-        // `http` carries its own per-call ceiling (ISS-042: the entry's
+        // `http` carries its own per-call ceiling (the entry's
         // `toolTimeout`, default 120 s like stdio — no longer the shared
         // client's fixed 30 s), and `claude-mcp` speaks through its own client.
-        // C-MCP-3: with a per-call answer set attached, the call rides the
+        // With a per-call answer set attached, the call rides the
         // interleaving seam so an `elicitation/create` mid-call can reach the
         // caller's approver instead of the build-time cancel default.
         if ($serverRequests !== null && $server instanceof AnswersServerRequests) {
@@ -1615,7 +1615,7 @@ final class McpClient
      * the active agent preset's allowlist (and any deny patterns), or via the
      * explicit $unrestricted escape hatch when no preset is attached.
      *
-     * C-MCP-4.b: a session refusal ({@see disableForSession()}) answers false
+     * A session refusal ({@see disableForSession()}) answers false
      * ahead of both arms — it is a refusal ADDED to whatever the launch
      * routing decided, never a rescue from it.
      */
@@ -1644,7 +1644,7 @@ final class McpClient
                 continue;
             }
 
-            // C-MCP-4.b: the unrestricted arm's roster is NOT filtered by the
+            // The unrestricted arm's roster is NOT filtered by the
             // session set (cache law — the roster stands, the CALL is refused),
             // so this direct-to-transport route needs the same refusal the
             // named ladder carries; without it the toggle would leak by name.
@@ -1662,7 +1662,7 @@ final class McpClient
     }
 
     /**
-     * MCP-1 wire half: every allowed provider server's CURRENT resource
+     * Wire half: every allowed provider server's CURRENT resource
      * roster, keyed by server name (resources are addressed by URI, so the
      * server that owns one must travel with it — unlike the flat tool merge).
      *
@@ -1671,7 +1671,7 @@ final class McpClient
      * deny pattern or a preset allowlist hides a server's resources exactly
      * as surely as it hides its tools, and with no preset attached nothing
      * is listed unless $unrestricted was explicitly set (fail-closed). The
-     * E677 idle pump mounts here too, at the dispatch caller.
+     * Idle pump mounts here too, at the dispatch caller.
      *
      * Servers that do not implement {@see McpResourceProvider} are skipped,
      * not refused — capability absence is ordinary (a git-MCP server has no
@@ -1681,7 +1681,7 @@ final class McpClient
      */
     public function listResources(): array
     {
-        $this->pumpStderr(); // E677, see listTools()
+        $this->pumpStderr(); // See listTools()
 
         $resources = [];
 
@@ -1730,13 +1730,13 @@ final class McpClient
             throw new \RuntimeException("MCP server does not provide resources: $serverName");
         }
 
-        $this->pumpStderr(); // E677, see listTools()
+        $this->pumpStderr(); // See listTools()
 
         return $server->readResource($uri);
     }
 
     /**
-     * MCP-2 wire half: every allowed provider server's CURRENT prompt
+     * Wire half: every allowed provider server's CURRENT prompt
      * roster, keyed by server name. Gate parity exactly as documented on
      * {@see listResources()} — same predicate, same skip rules, same
      * fail-closed posture pump at the dispatch caller.
@@ -1748,7 +1748,7 @@ final class McpClient
      */
     public function listPrompts(): array
     {
-        $this->pumpStderr(); // E677, see listTools()
+        $this->pumpStderr(); // See listTools()
 
         $prompts = [];
 
@@ -1797,7 +1797,7 @@ final class McpClient
             throw new \RuntimeException("MCP server does not provide prompts: $serverName");
         }
 
-        $this->pumpStderr(); // E677, see listTools()
+        $this->pumpStderr(); // See listTools()
 
         return $server->prompt($name, $arguments);
     }
@@ -1831,7 +1831,7 @@ final class McpClient
         if ($this->surfaceRosters !== null) {
             return;
         }
-        $this->pumpStderr(); // E677, see listTools()
+        $this->pumpStderr(); // See listTools()
 
         $roster = [];
         foreach ($this->servers as $name => $server) {
@@ -1842,7 +1842,7 @@ final class McpClient
             $entry = ['resources' => null, 'prompts' => null];
             if ($server instanceof McpResourceProvider) {
                 try {
-                    // C-MCP-2.b: the bounded ROWS, not a size — the panel's
+                    // The bounded ROWS, not a size — the panel's
                     // count and the `mcp.resources` wire rows both derive from
                     // this one snapshot; neither pays a second exchange.
                     $entry['resources'] = \array_slice($server->listResources(), 0, self::SURFACE_RESOURCE_ROWS_KEPT);
@@ -1913,7 +1913,7 @@ final class McpClient
      * so both halves of McpRouter's enforcement (allowlist + deny patterns)
      * are actually wired through, not just the allowlist.
      *
-     * C-MCP-4.b: session refusals ({@see disableForSession()}) are stripped
+     * Session refusals ({@see disableForSession()}) are stripped
      * from the server map BEFORE construction, never appended to $denyPatterns
      * — the settings map is fnmatch glob vocabulary, and a session toggle is
      * an exact name that must not gain wildcard reach by riding it. The
@@ -1934,7 +1934,7 @@ final class McpClient
      *
      * Containment and trust are decided at the grant site, {@see
      * \SugarCraft\Code\Cli\Bootstrap::mcpConfigDecision()}, which is what put
-     * `$configPath` (and since MCP-3 `$userConfigPath`) into this client; an
+     * `$configPath` (and since `$userConfigPath`) into this client; an
      * entry that lost its verdict arrives as an EMPTY path, and this method
      * re-reads rather than re-adjudicates. That is {@see
      * \SugarCraft\Core\Util\PathJail}'s house rule stated where the
@@ -1960,7 +1960,7 @@ final class McpClient
      * toolset; the inventory arm already refused to stay silent about these
      * three.
      *
-     * MCP-3: the E41(c) law now applies PER FILE, and a broken user file throws
+     * The E41(c) law now applies PER FILE, and a broken user file throws
      * for the same reason a broken project file always did — naming ITSELF.
      * The project tier is read first and precedence (project wins a shared
      * name) is applied by the walk in {@see startServers()}, not here; this
@@ -2009,7 +2009,7 @@ final class McpClient
     /**
      * A bounded entry's `toolTimeout` as written, or null for "nothing
      * usable": only a positive, finite JSON number is honoured. Both bounded
-     * transports read it (stdio since cl-4, http since ISS-042), and null
+     * Transports read it (stdio since cl-4, http since ), and null
      * resolves to each server's own DEFAULT_TOOL_TIMEOUT_SECONDS in its
      * constructor (see buildServer()). The parser reports what the config
      * SAYS; the ceiling policy lives on the servers, one place each.
@@ -2028,7 +2028,7 @@ final class McpClient
     /**
      * `${VAR}` and `${VAR:-default}` expansion inside config values.
      *
-     * (ISS-093(e)) SUBSTRING occurrences, not only whole-value ones: a URL
+     * SUBSTRING occurrences, not only whole-value ones: a URL
      * like `https://$HOST/mcp` is a legitimate config that used to reach the
      * wire with the `${HOST}` braces still in it, because the old form was
      * anchored `^…$` and never even considered a value that merely CONTAINS a

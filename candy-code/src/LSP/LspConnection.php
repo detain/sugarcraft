@@ -30,7 +30,7 @@ final class LspConnection implements LspConnectionInterface
 
     /**
      * JSON-RPC request ids — monotonic in the process that connected, and
-     * `<pid>-<nonce>-<n>` in any forked process (audit B1): a counter copied
+     * `<pid>-<nonce>-<n>` in any forked process: a counter copied
      * into every forked turn would hand two processes the same id on one
      * shared stdout, and a SIGKILLed call's late reply to the next fork.
      * Unique ids are half of fork safety; the other half is {@see $lock}.
@@ -38,7 +38,7 @@ final class LspConnection implements LspConnectionInterface
     private readonly RequestIdSequence $ids;
 
     /**
-     * FORK SAFETY (audit B7) — the LSP twin of the stdio MCP transport's
+     * FORK SAFETY — the LSP twin of the stdio MCP transport's
      * ({@see \SugarCraft\McpClient\StdioMcpServer}'s FORK SAFETY note). The server is
      * started by one process and may be used from pcntl_fork()ed turns and
      * sub-agents, each holding copies of these pipes. So:
@@ -336,7 +336,7 @@ final class LspConnection implements LspConnectionInterface
         $this->requestTimeout = $timeout;
         $this->ids->claim();
 
-        // E672: once the containment wrapper fronts the spawn, a bogus
+        // Once the containment wrapper fronts the spawn, a bogus
         // binary NO LONGER fails inside posix_spawn() — `setsid` itself
         // starts, and the exec failure surfaces only as the child's exit
         // status. The pre-check keeps the fail-fast contract on the call
@@ -361,10 +361,10 @@ final class LspConnection implements LspConnectionInterface
         $this->ownerPid = (int) getmypid();
         $this->notesSeen = 0;
 
-        // E672/E674: choke-point spec + env; a language server is configured
+        // Choke-point spec + env; a language server is configured
         // third-party code and its own env keys ride last.: the
         // sandboxScope prefix (empty unless the `lsp` scope jails this server)
-        // prepends here — the E672 pre-check above still names $command itself,
+        // Prepends here — the pre-check above still names $command itself
         // and the prefix only rides the spawn argv.
         $this->process = @proc_open(
             ProcessContainment::spawnSpec([...$this->spawnPrefix, $command, ...array_values($this->serverArgs)]),
@@ -679,7 +679,7 @@ final class LspConnection implements LspConnectionInterface
         // send. A predicate that answers "usable" for a session that can never
         // send again is the one thing worse than no predicate.
         //
-        // The latch is SHARED (audit B7): another process sharing this server
+        // The latch is SHARED: another process sharing this server
         // may have broken the framing since this one last exchanged. The state
         // file is replaced atomically, so reading it unlocked is safe.
         if (!$this->framingBroken && $this->lock !== null && $this->exchangeDepth === 0
@@ -863,7 +863,7 @@ final class LspConnection implements LspConnectionInterface
      *     needed it.
      *
      * HOW THE LOOP DIFFERS FROM {@see \SugarCraft\McpClient\StdioMcpServer::writeLine()},
-     * which is the nearest fixed site (E442 records that a third copy must read
+     * Which is the nearest fixed site (records that a third copy must read
      * the differences before copying either):
      *
      *  a. STDERR IS NOT IN THE `select()` READ SET; it is drained unconditionally
@@ -978,7 +978,7 @@ final class LspConnection implements LspConnectionInterface
 
     /**
      * The write loop of {@see writeMessage()}, over raw frame bytes — also used
-     * to finish a frame a dead holder left half-written (audit B7).
+     * to finish a frame a dead holder left half-written.
      *
      * Inside an exchange every pass is RECORDED in the shared state: the frame
      * once, then the count sent so far, with an in-flight mark around each
@@ -1130,7 +1130,7 @@ final class LspConnection implements LspConnectionInterface
         if ($remaining !== $total || !$owed) {
             $this->recordFrameDone();
         } elseif ($this->exchangeState !== null) {
-            // ...with NO write in flight: every caller gives up outside the
+            //...with NO write in flight: every caller gives up outside the
             // syscall. The in-memory record may still carry an in-flight mark
             // whose store did not land, and endExchange() writes this record
             // back — left set, a later store that lands would tell the next
@@ -1163,7 +1163,7 @@ final class LspConnection implements LspConnectionInterface
      * Bring the language server down in BOUNDED time, and make sure it is DEAD.
      *
      * WHAT THIS USED TO BE: `proc_terminate()` immediately followed by
-     * `proc_close()`. E366 asked which of the two failure modes that produces —
+     * `proc_close`. an earlier change asked which of the two failure modes that produces —
      * an orphan, or an indefinite block — and the answer is MEASURED, not
      * inferred. On this host (PHP 8.3.6, Linux 6.8), against a direct child that
      * installs a no-op SIGTERM handler and then loops for eight seconds, the
@@ -1181,7 +1181,7 @@ final class LspConnection implements LspConnectionInterface
      * instantly) but never WAITS for a live one — it abandons it. So an
      * `LspConnection` that simply went out of scope left a language server
      * running, reparented to pid 1, holding every descriptor above 2 that this
-     * process had open when it spawned. That is E366's shape exactly, and it is
+     * process had open when it spawned. That is shape exactly, and it is
      * why the destructor below exists.
      *
      * Now: SIGTERM, a bounded poll, signal 9, then `proc_close()` — the one
@@ -1202,7 +1202,7 @@ final class LspConnection implements LspConnectionInterface
     {
         // A forked process holds COPIES of the pipes; the server belongs to the
         // owner, which may still be serving it while siblings are mid-exchange
-        // (audit B7). Close our copies and forget — no drain (fd 2 is the
+        // Close our copies and forget — no drain (fd 2 is the
         // owner's to read), no signal, no reap, no lock-file unlink.
         if ($this->process !== null && !$this->isOwnerProcess()) {
             foreach ($this->pipes ?? [] as $pipe) {
@@ -1248,10 +1248,10 @@ final class LspConnection implements LspConnectionInterface
             }
         }
 
-        // E673: read the group WHILE alive — servers that fork helpers die
+        // Read the group WHILE alive — servers that fork helpers die
         // whole instead of orphaning them past disconnect(). Read BEFORE the
         // exit grace too: the grace's proc_get_status() reaps an exited leader,
-        // after which the group would read as absent (ISS-014).
+        // after which the group would read as absent.
         $group = ProcessContainment::groupId($this->process);
         if ($exitGrace > 0.0 && is_resource($this->process)) {
             BoundedShutdown::hasExited($this->process, $exitGrace);
@@ -1472,7 +1472,7 @@ final class LspConnection implements LspConnectionInterface
             // `(int)` on a non-numeric header gives 0, which consumes nothing and
             // is the same class of desynchronisation one size down.
             //
-            // The upper bound is E506's own case: see {@see MAX_FRAME_BYTES}.
+            // The upper bound is own case: see {@see MAX_FRAME_BYTES}.
             if ($contentLength < 1 || $contentLength > self::MAX_FRAME_BYTES) {
                 $this->readBuffer = '';
                 $this->pendingContentLength = null;
@@ -1598,10 +1598,10 @@ final class LspConnection implements LspConnectionInterface
      * is an ordinary amount of stderr, not a pathological one.
      *
      * DRAIN CADENCE — WHICH PASSES RUN THIS, AND WHY NOTHING RUNS IT ON A TIMER.
-     * E475 filed the gap; E503 measured it (a server flooding fd 2 while the
+     * Filed the gap; an earlier change measured it (a server flooding fd 2 while the
      * parent idles blocks, and the very next exchange frees it ~20 ms in —
      * a stall, not a deadlock). WHAT WAS CLAIMED as the fix: "fd 2 on the
-     * ReactPHP loop". WHAT IS TRUE (E537, measured against this tree's actual
+     * ReactPHP loop". WHAT IS TRUE (measured against this tree's actual
      * dispatch): `Chat`'s parallel tool dispatch FORKS ONE CHILD PER CALL and
      * the parent's loop services callbacks every 50 ms while that child sits
      * inside an exchange on INHERITED fds — mounting fd 2 on the parent's loop
@@ -1620,7 +1620,7 @@ final class LspConnection implements LspConnectionInterface
      *  4. once in {@see stopProcess()}, before the signal ladder; and
      *  5. ON DEMAND at a point between exchanges, from the owner process only
      *     WHILE the dispatch layer actually calls {@see pumpStderr()} — the
-     *     seam E537's own STEP asks that layer to run, since only it knows
+     *  seam own STEP asks that layer to run, since only it knows
      *     when no forked call is in flight. (1)–(4) are what an ACTIVE
      *     exchange guarantees; (5) is an offered pass, not a standing drain.
      *
@@ -1628,7 +1628,7 @@ final class LspConnection implements LspConnectionInterface
      * window — a process that is neither pumping nor calling
      * {@see pumpStderr()}, where (5)'s on-demand pass simply never runs. No
      * drain INSIDE this class can close that safely under fork-per-tool-call;
-     * covering it is the dispatch layer's concern per E537 — a `Chat`/
+     * Covering it is the dispatch layer's concern per — a `Chat`/
      * `Runtime` change, which is a different lane's file.
      */
     private function drainStderr(): void
@@ -1640,7 +1640,7 @@ final class LspConnection implements LspConnectionInterface
         // `is_resource()`, NOT `@`. A pipe belonging to a process that has been
         // `proc_close()`d is a CLOSED resource, and `fread()` on one raises a
         // TypeError — which `@` does NOT suppress, because it is an exception
-        // and not a diagnostic. That is the same mistake E367 found one file
+        // and not a diagnostic. That is the same mistake an earlier change found one file
         // over, where an `@stream_get_contents()` on an fclose'd pipe meant the
         // RuntimeException it was building was never constructed at all. Found
         // here by `LspConnectionTest::testProcessDiesMidRead`, which kills the
@@ -1693,14 +1693,14 @@ final class LspConnection implements LspConnectionInterface
      * entry. This method adds the on-demand between-exchanges pass: one
      * call, one bounded drain, nothing more. A LONG idle window is therefore
      * drained only at the instants the owner chooses to call — owning that
-     * rhythm, or accepting E503's stall (freed ~20 ms into the very next
+     * rhythm, or accepting stall (freed ~20 ms into the very next
      * exchange, a stall not a deadlock), is the DISPATCH layer's concern per
-     * E537, not this method's.
+     * Not this method's.
      *
      * WHY THIS IS A CALLER-PUMPED SEAM AND NOT A TIMER. This class owns no
      * loop handle — {@see __construct()} takes a server path and argv and
-     * nothing else — and the loop-mount remedy E475/E503 once named was
-     * measured (E537) to be WRONG for this tree: `Chat` forks one child per
+     * nothing else — and the loop-mount remedy once named was
+     * measured to be WRONG for this tree: `Chat` forks one child per
      * tool call, a forked child runs exchanges on the inherited pipes while
      * the parent's loop turns every 50 ms, and an fd-2 reader on that loop
      * means two processes destructively reading one pipe. The bytes land in
@@ -1708,7 +1708,7 @@ final class LspConnection implements LspConnectionInterface
      * the other's lines, silently. So the class does not schedule its own
      * idle drain; it offers one, and the DISPATCH layer — the only code that
      * knows no forked call is in flight, e.g. the parent between turns —
-     * decides when to call it. That is E537's STEP, delivered from this side:
+     * decides when to call it. That is STEP, delivered from this side:
      * the seam lives here, the judgement of WHEN lives there.
      *
      * THE CONTRACT, stated exactly because a violation is the silent defect
@@ -1843,7 +1843,7 @@ final class LspConnection implements LspConnectionInterface
     }
 
     // -------------------------------------------------------------------------
-    // Cross-process exchanges (audit B7) — see the FORK SAFETY note on $lock
+    // Cross-process exchanges — see the FORK SAFETY note on $lock
     // -------------------------------------------------------------------------
 
     /**

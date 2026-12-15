@@ -168,7 +168,7 @@ final readonly class MinimaxXmlFallbackToolCallParser implements ToolCallParserI
     }
 
     /**
-     * WHERE EACH DIAGNOSTIC GOES, AND THE RULE IS THE SIBLING'S (E170/E171).
+     * WHERE EACH DIAGNOSTIC GOES, AND THE RULE IS THE SIBLING'S.
      * {@see DsmlToolCallParser::parseDsml()} states it in full: a notice goes
      * on the mid-session transcript seam,
      * {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()}, if and
@@ -179,7 +179,7 @@ final readonly class MinimaxXmlFallbackToolCallParser implements ToolCallParserI
      * FOUR OF THIS CLASS'S EIGHT ARE ON THE SEAM: every envelope fenced, an
      * `<invoke>` with no readable name, an invoke refused whole, and an
      * unclosed invoke with no parameter recovered. The other four describe a
-     * call that still fired (including {@see coerceValue()}'s audit 15a A9
+     * Call that still fired (including {@see coerceValue()}'s
      * type-mismatch fallback), or a parameter-level refusal whose consequence
      * the invoke-level notice already reports. Both sides are counted from the
      * token stream by
@@ -187,7 +187,7 @@ final readonly class MinimaxXmlFallbackToolCallParser implements ToolCallParserI
      * 3 and 6 rather than written down here as a pair of integers.
      *
      * The calls (null when none was recovered) plus the span of every
-     * envelope that contributed at least one (audit 15a A8).
+     * Envelope that contributed at least one.
      */
     private function parseXml(string $content): TextualRecovery
     {
@@ -325,13 +325,13 @@ final readonly class MinimaxXmlFallbackToolCallParser implements ToolCallParserI
     /**
      * Parameter values arrive as raw text with no type information, yet tools
      * declare typed JSON-Schema inputs - so the type comes from the TOOL, not
-     * from the text (audit 15a A9).
+     * From the text.
      *
      * THE DEFECT THIS REPLACES. Until A9 any value that json-decoded to an
      * array was decoded, whatever the tool declared. `<invoke name="Write">`
      * with `<parameter name="content">{"name": "acme/x", "require": {}}`
      * therefore handed `Write` a PHP ARRAY for a string-typed `content`, so
-     * writing or editing any JSON file (composer.json, package.json, a .json
+     * writing or editing any JSON file (composer.json, package.json, a.json
      * fixture) through this parser failed or wrote the wrong value. Text
      * that LOOKS like JSON is not evidence that the tool wants JSON.
      *

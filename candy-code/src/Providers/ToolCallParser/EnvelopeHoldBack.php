@@ -46,7 +46,7 @@ final readonly class EnvelopeHoldBack
      *
      * @param list<string> $markers {@see EnvelopeAware::envelopeMarkers()}.
      * @return array{0: string, 1: string, 2: bool} `[emit, hold, markerFound]`,
-     *         where `emit . hold === $pending`.
+     *         where `emit. hold === $pending`.
      */
     public static function split(string $pending, array $markers): array
     {

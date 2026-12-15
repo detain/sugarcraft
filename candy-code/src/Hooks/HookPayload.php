@@ -10,7 +10,7 @@ use SugarCraft\Code\Share\JsonlTranscriptWriter;
 /**
  * The JSON a hook is asked to act on, in the shape every transport sends it.
  *
- * C-EXT-6.c (LATE) moved this out of {@see ScriptHook}, where it began as the
+ * Moved this out of {@see ScriptHook}, where it began as the
  * bytes written to a script's stdin, because a hook that is dialled over HTTP
  * is consulted about the SAME call and must see the same object: session id,
  * cwd, event name, tool name, tool arguments, tool response, transcript path.

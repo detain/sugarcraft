@@ -44,10 +44,10 @@ use SugarCraft\Core\Util\AtomicJsonFile;
  * Expiry math is stamp-compare, never a timer: like
  * {@see \SugarCraft\Code\Server\Auth\ExpiringSecrets} the class takes an
  * injectable clock closure and consults it lazily inside calls, so this file
- * arms nothing on the event loop (E646-clean — nothing here can become a
+ * arms nothing on the event loop (timer-clean — nothing here can become a
  * wall-clock bound on a serving path).
  *
- * Redaction-before-storage (§9.4): every string leaf of a payload passes the
+ * Redaction-before-storage: every string leaf of a payload passes the
  * core {@see SecretRedactor} plus a URL-credential sweep BEFORE any size cut
  * or write — the order law {@see \SugarCraft\Code\Hooks\HookLogEntry} learned
  * the hard way (cut first lets a secret straddling the boundary survive the
@@ -367,7 +367,7 @@ final class ChannelInboundLog
     }
 
     /**
-     * Lazy maintenance on call, never on a timer (E646): age out pending
+     * Lazy maintenance on call, never on a timer: age out pending
      * rows to dead, prune acked/dead rows past the window, and shed the
      * oldest terminal rows past the cap — pending rows are never dropped,
      * which is what keeps "never lose" true while the file stays bounded.

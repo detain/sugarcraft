@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 /**
- * C-PRV-1: one table of which model FAMILIES think at all, and how large a
+ * One table of which model FAMILIES think at all, and how large a
  * reply they may spend thinking inside of — the Anthropic and Gemini
  * families, which are the two whose wires carry a thinking-token budget.
  *
@@ -16,7 +16,7 @@ namespace SugarCraft\Code\Providers;
  * lived in no one place. This is the single home every shaper consults:
  * {@see AnthropicProvider}, {@see VertexProvider} (both its arms),
  * {@see GeminiProvider} and {@see BedrockProvider} (its Claude-family ids).
- * C-PRV-5.a reuses the ceiling leg for budget clamping.
+ * Reuses the ceiling leg for budget clamping.
  *
  * Honesty about the numbers: the family GENERATIONS here are documented
  * upstream facts (Anthropic introduced extended thinking with

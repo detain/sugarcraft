@@ -12,9 +12,9 @@ use SugarCraft\Code\Media\MediaResponse;
 /**
  * Decoder from raw sdapi JSON envelopes into lane a's MediaResponse /
  * MediaArtifact shapes — the "parsing the actual sdapi JSON into this shape
- * is W1.4's Response builder" seam MediaResponse's docblock names.
+ * Is Response builder" seam MediaResponse's docblock names.
  *
- * THE GRID-PREPEND LAW (mystage §1.3, crush_media §4.2): a generation
+ * THE GRID-PREPEND LAW : a generation
  * response's images[] may start with the batch GRID, not a sample. The tell
  * is info.index_of_first_image === 1 — then images[0] is the grid and the
  * real samples follow it. artifacts and grid are exposed as SEPARATE slots
@@ -22,7 +22,7 @@ use SugarCraft\Code\Media\MediaResponse;
  * the index key is missing or 0, NO grid is assumed (all images are samples)
  * — the parse never invents a grid it cannot see evidence for.
  *
- * THE INFOTEXT SHIFT LAW (plan W1.4, upstream ui.js infotexts.unshift): the
+ * THE INFOTEXT SHIFT LAW : the
  * companions do NOT share one alignment. info.all_seeds / info.all_subseeds
  * are per-REAL-IMAGE lists that align to the sample slot; but when the grid
  * is prepended the server also prepends the GRID's infotext at infotexts[0],
@@ -114,7 +114,7 @@ final class Response
             if (isset($infotexts[$infoSlot]) && is_string($infotexts[$infoSlot])) {
                 $artifact = $artifact->withInfotext(Infotext::parse($infotexts[$infoSlot]));
             }
-            // Filename-token carriers (plan W4.5): per-sample seed rides the
+ // Filename-token carriers : per-sample seed rides the
             // tokenValues bag; only attached when the list lines up with the
             // sample count, so a desynced server can never mislabel an image.
             if ($allSeeds !== [] && count($allSeeds) === count($samples)) {

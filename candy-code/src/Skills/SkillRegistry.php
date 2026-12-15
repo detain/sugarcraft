@@ -241,7 +241,7 @@ final class SkillRegistry
 
     /**
      * Every requirement in $requires that this host does not meet, as
-     * human-readable items (`CLI gh`, `env GITHUB_TOKEN`, ...). Empty means
+     * human-readable items (`CLI gh`, `env GITHUB_TOKEN`,...). Empty means
      * the skill is available.
      *
      * - `bins`: every name must be an executable on `PATH`.
@@ -310,7 +310,7 @@ final class SkillRegistry
 
     /**
      * This host's platform in `process.platform` spelling (`linux`, `darwin`,
-     * `win32`, `freebsd` ...), which is what `os:` lists are written in.
+     * `win32`, `freebsd`...), which is what `os:` lists are written in.
      */
     public static function currentPlatform(): string
     {
@@ -559,7 +559,7 @@ final class SkillRegistry
                 // Both loaders validate `paths:` (SkillFrontmatter), but a Skill
                 // can also be built directly and register()ed; a non-string entry
                 // reaching pathMatches() would throw out of SkillPathNudge AFTER
-                // an Edit/Write already landed (audit 15d-01). Never a match.
+                // An Edit/Write already landed. Never a match.
                 if (!is_string($pattern)) {
                     continue;
                 }
@@ -658,8 +658,8 @@ final class SkillRegistry
      * was previously green over. (2) A
      * seeded differential fuzz — 200,000 trials per seed at each of
      * `mt_srand(1)`, `(20260822)`, `(987654321)` and `(42)`; pattern alphabet
-     * `[a b / * ** *** ? . [ab] [!a] [a-c] [\d] []] [[:alpha:]] \* \] x - _ p
-     * h]`, path alphabet `[a b / x . p h \n - _ * [ ] c 5 \]`, both 1-8
+     * `[a b / * ** *** ?. [ab] [!a] [a-c] [\d] []] [[:alpha:]] \* \] x - _ p
+     * h]`, path alphabet `[a b / x. p h \n - _ * [ ] c 5 \]`, both 1-8
      * tokens, PHP 8.3.6 — which reports 0 narrowings on every seed and 14-17
      * widenings, every widening a leading globstar BY CAUSE and not merely by
      * prefix: strip the leading star run and the old predicate claims the
@@ -712,7 +712,7 @@ final class SkillRegistry
      * `src/` + 8 path segments + a filename, 40,000 pairs, 0.31x-0.33x — but
      * the segments' CONTENT was never spelled out, so the corpus could not be
      * re-taken honestly, and the band inherited whatever the first generator
-     * happened to build (backlog E115). WHAT IS MEASURED NOW: the same five
+     * Happened to build. WHAT IS MEASURED NOW: the same five
      * patterns (`**\/*.php`, `src/**\/*.php`, `a/**\/b/**\/c/**\/d`,
      * `docs/**\/*.md`, `**\/node_modules/**`) x 40 deterministic `src/` paths
      * — 8 segments plus a filename cycling `.php`/`.md`/`.js`/`.json` — with
@@ -914,7 +914,7 @@ final class SkillRegistry
     }
 
     /**
-     * Swap the whole discovered roster in place (C-EXT-3.a, `/skills reload`).
+     * Swap the whole discovered roster in place.
      *
      * The object identity survives — every holder of this registry (the
      * engine's `$skillRegistry`, the workspace's `skills`, every App built

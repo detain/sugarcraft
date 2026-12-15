@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Media\Sd;
 
 /**
- * One decoded /sdapi/v1/progress frame (crush_media §4.7 + §4.6).
+ * One decoded /sdapi/v1/progress frame .
  *
  * The server-side math readers can audit raw replies against:
  *

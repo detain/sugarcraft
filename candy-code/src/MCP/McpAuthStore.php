@@ -40,7 +40,7 @@ final class McpAuthStore
      * Default factory: an McpAuthStore over a default OAuthClientRegistration.
      *
      * Mirrors the house `::new()` law (AGENTS.md — factories mirror upstream;
-     * `::create()` is a refused second vocabulary, rv-php-4).
+     * `::create` is a refused second vocabulary).
      */
     public static function new(): self
     {

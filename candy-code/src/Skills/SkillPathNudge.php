@@ -324,7 +324,7 @@ final class SkillPathNudge
      * listing uses too: collapsed to one line, fence-escaped, then clipped. This
      * entry sits INSIDE `<system-reminder>…</system-reminder>`, so a
      * description that could close it, or open another, would forge the
-     * harness's own voice out of a cloned checkout (audit 15d-02) — the reason
+     * Harness's own voice out of a cloned checkout — the reason
      * {@see \SugarCraft\Code\Context\RulePathNudge} escapes its entries too.
      * There is no line-boundary fallback behind the clip — an entry IS one
      * line — so the byte cut is the only cut.

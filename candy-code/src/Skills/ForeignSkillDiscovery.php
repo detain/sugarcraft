@@ -26,7 +26,7 @@ final class ForeignSkillDiscovery
      * the merge loop is last-write-wins.
      *
      * This rule came first, and the native tiers have since been brought into
-     * line with it ({@see SkillOrigin::precedence()}, audit 15d-03(b)): the
+     * line with it ({@see SkillOrigin::precedence}, audit 15d-03(b)): the
      * difference that once justified two orders — a native project skill is
      * "something you put in your own repo" — does not hold, since a native
      * `.candy-code/skills` arrives with a clone exactly as a `.claude/skills`
@@ -39,7 +39,7 @@ final class ForeignSkillDiscovery
      * prompt text rather than shell. A project's foreign skill is still
      * IMPORTED and still offered — it just cannot displace a name the user
      * already has, and the loss is recorded in the loader's
-     * {@see SkillLoader::skipped()} (audit 15d-03: this shadowing was the one
+     * {@see SkillLoader::skipped} (this shadowing was the one
      * still silent after the native and cross-convention ones were reported).
      *
      * @return array<string, Skill> keyed by skill name, tagged SkillSource::Claude
@@ -98,7 +98,7 @@ final class ForeignSkillDiscovery
      * checkout and do not depend on a home at all.
      *
      * The third element of each entry is the {@see SkillOrigin} the tree's skills
-     * are badged with in the system-prompt listing (audit 15d-02): the project
+     * Are badged with in the system-prompt listing: the project
      * tree arrived with the checkout, the user tree is the operator's own.
      *
      * @return array<string, array{0: string|null, 1: string|null, 2: SkillOrigin}>

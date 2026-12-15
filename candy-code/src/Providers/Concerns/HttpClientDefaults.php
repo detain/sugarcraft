@@ -76,7 +76,7 @@ use Psr\Http\Message\RequestInterface;
  * both set, the identical request streamed its tokens at t=6.01s, 9.01s and
  * 12.01s, each delivered as it arrived.
  *
- * ISS-024: `timeout` on the stream path bounds DNS + TCP + TLS + the
+ * `timeout` on the stream path bounds DNS + TCP + TLS + the
  * response-HEADER read, so reusing the connect budget for it made a 15s
  * "connect" setting silently cap how long a server may think before it sends
  * its head. The two bounds are now decoupled: the connect budget is enforced
@@ -110,7 +110,7 @@ use Psr\Http\Message\RequestInterface;
  * Bedrock does not ride this middleware: the AWS SDK builds its own handler
  * stack, so nothing pushed by {@see guzzleClient()} sees its requests. Its
  * ConverseStream calls nevertheless DO carry `@http.stream` (measured,
- * ISS-075), so the SDK hands them to StreamHandler, where a bare
+ * so the SDK hands them to StreamHandler, where a bare
  * `http.connect_timeout` is discarded exactly as above - which is why
  * {@see \SugarCraft\Code\Providers\BedrockProvider} mirrors this trait's
  * bounds into its own `http` array instead of routing through here.
@@ -161,7 +161,7 @@ trait HttpClientDefaults
      * Escape hatch for deployments this default is wrong for - a satellite
      * link, or a lab box that needs it far shorter. Follows the existing
      * `CANDY_CODE_*` `getenv()` convention (`CANDY_CODE_SEARCH_ENDPOINT`,
-     * `CANDY_CODE_MODEL`, ...) rather than introducing a new config
+     * `CANDY_CODE_MODEL`,...) rather than introducing a new config
      * mechanism for one scalar.
      */
     private const CONNECT_TIMEOUT_ENV = 'CANDY_CODE_CONNECT_TIMEOUT';
@@ -189,7 +189,7 @@ trait HttpClientDefaults
 
     /**
      * How long a streaming request may wait for the response HEAD (status +
-     * headers) once the connection itself is alive — ISS-024.
+     * Headers) once the connection itself is alive.
      *
      * This is the value the stream transport's `timeout` option carries. It
      * used to be the connect bound (15s), which conflated two failures: a
@@ -220,7 +220,7 @@ trait HttpClientDefaults
     private const STREAM_HEADER_TIMEOUT_CONFIG_KEY = 'streamHeaderTimeoutSeconds';
 
     /**
-     * Request option that skips the ISS-024 connect pre-flight for one
+     * Request option that skips the connect pre-flight for one
      * request. Production never sets it; capture-style tests that swap the
      * terminal handler (so no real dial ever happens) use it to keep the
      * pre-flight from rejecting on the deliberately-unresolvable `.invalid`
@@ -242,7 +242,7 @@ trait HttpClientDefaults
      * active transfer (measured 18x in 3s); the consumer's job is "something
      * is alive", which one beat per second states plainly. Throttling here
      * rather than in every caller keeps a confused consumer from being
-     * hammered, and keeps the E524 guarantee (a beat lands while the socket
+     * Hammered, and keeps the guarantee (a beat lands while the socket
      * is silent) intact - the first tick of every request fires immediately,
      * because the throttle clock starts one full interval in the past.
      */
@@ -253,12 +253,12 @@ trait HttpClientDefaults
      *
      * Returns `[]` for no callback - so `+ self::heartbeatOptions(...)` on a
      * request-options array is byte-neutral for every request that does not
-     * ask to be watched (the E493 consumer half landed at round 71: the
+     * Ask to be watched (the consumer half landed: the
      * forked batch turn is the first caller that asks; everything else -
      * sync paths and un-forked callers - still answers `[]` here).
      * Otherwise one `progress` entry: Guzzle hands it to
      * `CURLOPT_PROGRESSFUNCTION` on the curl path and drives it from body
-     * reads on the stream path, which is the ONLY mechanism E524 measured to
+     * reads on the stream path, which is the ONLY mechanism an earlier change measured to
      * fire inside a blocking transfer (pcntl signals cannot).
      *
      * The wrapper is fail-soft twice over: every throw from the consumer's
@@ -339,12 +339,12 @@ trait HttpClientDefaults
      *
      * Both are set with `??=` so an explicit per-request value still wins.
      *
-     * ISS-024 decoupling: the connect budget is enforced here by an explicit
+     * Decoupling: the connect budget is enforced here by an explicit
      * TCP pre-flight (the transport's `timeout` cannot isolate the connect
      * phase from the head-wait), and `timeout` itself carries the dedicated,
      * generous header bound.
      *
-     * ISS-024 review fix: that whole translation was assuming Guzzle's
+     * Review fix: that whole translation was assuming Guzzle's
      * `Proxy::wrapStreaming()` actually fronts this request. It does not when
      * `allow_url_fopen` is Off and cURL is loaded - `Utils::chooseHandler()`
      * then builds the PLAIN curl handler, the `stream` option is ignored, and
@@ -413,7 +413,7 @@ trait HttpClientDefaults
     }
 
     /**
-     * ISS-024: dial the target's TCP socket under the CONNECT budget alone,
+     * Dial the target's TCP socket under the CONNECT budget alone,
      * before handing a stream-routed request to a transport that must fold
      * connect and head-wait into one number.
      *
@@ -497,7 +497,7 @@ trait HttpClientDefaults
 
     /**
      * The head/idle bounds for a stream request the PLAIN curl handler will
-     * serve (ISS-024 review fix). cURL has no per-phase read deadline: its
+     * serve. cURL has no per-phase read deadline: its
      * only timeout is total, so the bound rides the progress callback
      * instead, which libcurl rings periodically THROUGHOUT a transfer - idle
      * included. Before the first received byte the elapsed silence answers
@@ -624,7 +624,7 @@ trait HttpClientDefaults
      * ['stream'])` - AND `Utils::chooseHandler()`'s fopen gate: the wrapper
      * (and with it the stream semantics of `timeout`/`read_timeout`) exists
      * only when `allow_url_fopen` lets Guzzle build a stream handler at all.
-     * ISS-024 review fix: before the gate, `allow_url_fopen=Off` + cURL was
+     * Review fix: before the gate, `allow_url_fopen=Off` + cURL was
      * mislabelled as stream-served and the header bound became a total
      * deadline; that shape is now {@see curlServesStreamInstead()}'s.
      *
@@ -644,7 +644,7 @@ trait HttpClientDefaults
     }
 
     /**
-     * The third shape the routing table answers with (ISS-024 review fix):
+     * The third shape the routing table answers with:
      * a stream-flagged request that the PLAIN curl handler will actually
      * serve, because `allow_url_fopen` denied Guzzle its stream wrapper.
      *
@@ -729,7 +729,7 @@ trait HttpClientDefaults
     }
 
     /**
-     * The response-head budget for a stream-routed request (ISS-024): the
+     * The response-head budget for a stream-routed request: the
      * `streamHeaderTimeoutSeconds` setting, else
      * {@see STREAM_HEADER_TIMEOUT_SECONDS}. It replaces the connect bound in
      * the transport's `timeout` slot, so it is the answer to "how long may a
@@ -770,7 +770,7 @@ trait HttpClientDefaults
      * file must cost the DEFAULT bounds, never a provider client.
      *
      * Inside a turn this is the snapshot the turn took at its start
-     * ({@see \SugarCraft\Code\Providers\HttpSettingsSnapshot}, AUD §7 rank
+     * ({@see \SugarCraft\Code\Providers\HttpSettingsSnapshot}, rank
      * 51), so every request of the turn reads one config; outside a turn it
      * is read live.
      *

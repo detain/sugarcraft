@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Media;
 use SugarCraft\Core\Concerns\Mutable;
 
 /**
- *  * Form-shaped generation knobs — the caller-side parameter tree, plan W1.1.
+ * * Form-shaped generation knobs — the caller-side parameter tree,.
  *
  * The wire surface lives on MediaRequest; this object is what a Wave-3 form
  * (G-1..G-5 tabs) and the config presets bind against: same guarded fields as
@@ -359,7 +359,7 @@ final readonly class GenerationParams
 
     // ——— value accessors ———
 
-    // ——— Prompt block (crush_media §4.2, plan Appendix F) ———
+ // ——— Prompt block ———
 
     public function negativePrompt(): ?string
     {
@@ -574,7 +574,7 @@ final readonly class GenerationParams
         return $this->refinerSwitchAt;
     }
 
-    // ——— img2img block (crush_media §4.3, plan Appendix F) ———
+ // ——— img2img block ———
 
     public function resizeMode(): ?int
     {
@@ -634,7 +634,7 @@ final readonly class GenerationParams
     // ——— fluent setters (XSet law: every setter marks the field explicitly set;
     //      pass null to record an explicit None, omit the call to leave unset) ———
 
-    // ——— Prompt block (crush_media §4.2, plan Appendix F) ———
+ // ——— Prompt block ———
 
     public function withNegativePrompt(?string $value): self
     {
@@ -663,7 +663,7 @@ final readonly class GenerationParams
     public function withSubseedStrength(?float $value): self
     {
             if ($value < 0.0 || $value > 1.0) {
-                throw new \InvalidArgumentException(__METHOD__ . '(): "subseed_strength must be within 0..1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping (plan W1.1)"');
+ throw new \InvalidArgumentException(__METHOD__ . '(): "subseed_strength must be within 0..1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping "');
             }
 
         return $this->mutate(['subseedStrength' => $value, 'subseedStrengthSet' => true]);
@@ -695,7 +695,7 @@ final readonly class GenerationParams
     public function withBatchSize(?int $value): self
     {
             if ($value < 1) {
-                throw new \InvalidArgumentException(__METHOD__ . '(): "batch_size must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping (plan W1.1)"');
+ throw new \InvalidArgumentException(__METHOD__ . '(): "batch_size must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping "');
             }
 
         return $this->mutate(['batchSize' => $value, 'batchSizeSet' => true]);
@@ -705,7 +705,7 @@ final readonly class GenerationParams
     public function withNIter(?int $value): self
     {
             if ($value < 1) {
-                throw new \InvalidArgumentException(__METHOD__ . '(): "n_iter must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping (plan W1.1)"');
+ throw new \InvalidArgumentException(__METHOD__ . '(): "n_iter must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping "');
             }
 
         return $this->mutate(['nIter' => $value, 'nIterSet' => true]);
@@ -739,7 +739,7 @@ final readonly class GenerationParams
         return $this->mutate(['enableHr' => $value, 'enableHrSet' => true]);
     }
 
-    /** On txt2img this is the hires second-pass denoise (§4.2); on img2img it is the primary knob (§4.3). Same field, different meaning per route — the request shape, not the DTO, carries that distinction. */
+ /** On txt2img this is the hires second-pass denoise ; on img2img it is the primary knob . Same field, different meaning per route — the request shape, not the DTO, carries that distinction. */
     public function withDenoisingStrength(?float $value): self
     {
         return $this->mutate(['denoisingStrength' => $value, 'denoisingStrengthSet' => true]);
@@ -771,13 +771,13 @@ final readonly class GenerationParams
         return $this->mutate(['hrSecondPassSteps' => $value, 'hrSecondPassStepsSet' => true]);
     }
 
-    /** Mirrors hr_resize_x: nonzero overrides hr_scale server-side (§4.2). */
+ /** Mirrors hr_resize_x: nonzero overrides hr_scale server-side . */
     public function withHrResizeX(?int $value): self
     {
         return $this->mutate(['hrResizeX' => $value, 'hrResizeXSet' => true]);
     }
 
-    /** Mirrors hr_resize_y: with hr_resize_x, nonzero overrides hr_scale (§4.2). */
+ /** Mirrors hr_resize_y: with hr_resize_x, nonzero overrides hr_scale . */
     public function withHrResizeY(?int $value): self
     {
         return $this->mutate(['hrResizeY' => $value, 'hrResizeYSet' => true]);
@@ -862,7 +862,7 @@ final readonly class GenerationParams
         return $this->mutate(['tokenMergingRatioHr' => $value, 'tokenMergingRatioHrSet' => true]);
     }
 
-    /** Mirrors refiner_checkpoint (§4.2, SD3/Refiner flows). */
+ /** Mirrors refiner_checkpoint . */
     public function withRefinerCheckpoint(?string $value): self
     {
         return $this->mutate(['refinerCheckpoint' => $value, 'refinerCheckpointSet' => true]);
@@ -873,9 +873,9 @@ final readonly class GenerationParams
         return $this->mutate(['refinerSwitchAt' => $value, 'refinerSwitchAtSet' => true]);
     }
 
-    // ——— img2img block (crush_media §4.3, plan Appendix F) ———
+ // ——— img2img block ———
 
-    /** 0 stretch, 1 crop, 2 fill (§4.3). */
+ /** 0 stretch, 1 crop, 2 fill . */
     public function withResizeMode(?int $value): self
     {
         return $this->mutate(['resizeMode' => $value, 'resizeModeSet' => true]);
@@ -907,7 +907,7 @@ final readonly class GenerationParams
         return $this->mutate(['inpaintFullRes' => $value, 'inpaintFullResSet' => true]);
     }
 
-    /** API default 0, UI default 32 (§4.3) — why leaving it unset differs from setting 0. */
+ /** API default 0, UI default 32 — why leaving it unset differs from setting 0. */
     public function withInpaintFullResPadding(?int $value): self
     {
         return $this->mutate(['inpaintFullResPadding' => $value, 'inpaintFullResPaddingSet' => true]);
@@ -919,13 +919,13 @@ final readonly class GenerationParams
         return $this->mutate(['inpaintingMaskInvert' => $value, 'inpaintingMaskInvertSet' => true]);
     }
 
-    /** img2img-only (§4.3). */
+ /** img2img-only . */
     public function withInitialNoiseMultiplier(?float $value): self
     {
         return $this->mutate(['initialNoiseMultiplier' => $value, 'initialNoiseMultiplierSet' => true]);
     }
 
-    /** Edit-models channel (§4.3). */
+ /** Edit-models channel . */
     public function withImageCfgScale(?float $value): self
     {
         return $this->mutate(['imageCfgScale' => $value, 'imageCfgScaleSet' => true]);

@@ -9,7 +9,7 @@ use SugarCraft\Plugins\Provenance\SourceRecord;
 /**
  * The marketplace install provenance record: `<bundle>/.candy-code-source.json`.
  *
- * CC-new #12 (plan_comparison.md §3, C-EXT-4.a): no upstream spells this
+ * No upstream spells this
  * file, so the shape is ours — `{marketplace, name, sourceType, repo, url,
  * sha, installedAt}`. It answers the question `bundles list` can otherwise
  * never answer: was this directory cloned here by an install, or did it

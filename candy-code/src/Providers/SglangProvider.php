@@ -71,7 +71,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     private const WARNING_EXCERPT_LIMIT = 240;
 
     /**
-     * Audit A11: the fate clause for a call whose arguments did not decode on
+     * The fate clause for a call whose arguments did not decode on
      * a declared-complete end. The call is still emitted, carrying
      * {@see \SugarCraft\Code\Tools\ToolCall::argumentsError()}, and Runtime
      * answers it with that error without running the tool - so the warning
@@ -104,12 +104,12 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     private \ArrayObject $truncationRiskWarned;
 
     /**
-     * Audit 15a A18: the once-per-provider memo for {@see serverInfo()} -
+     * The once-per-provider memo for {@see serverInfo()} -
      * key `loaded` once the loader has run (success OR failure, so a dead
      * server is asked once, not on every frame), key `info` holding the
      * {@see SglangServerInfo} or null, and key `reportedServedModel` holding
      * a served name a forked turn child reported ({@see noteServedModel()},
-     * audit 15b-35). An object behind a once-assigned
+     * ). An object behind a once-assigned
      * property for the same `final readonly class` reason as
      * {@see $truncationRiskWarned}.
      *
@@ -134,7 +134,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * are one short sentence, so this only exists to stop a pathological
      * server that echoes a whole request into `message` from walling the
      * Chat pane - the exact readability failure this extraction fixes.
-     * Aliased so an in-stream error frame (audit A2) is clipped identically.
+     * Aliased so an in-stream error frame is clipped identically.
      */
     private const ERROR_MESSAGE_DISPLAY_LIMIT = ProviderStreamException::MESSAGE_DISPLAY_LIMIT;
 
@@ -146,14 +146,13 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * the buffered tool-call flush frame in {@see completeStream()} as
      * truncated or set {@see CompleteResponse::$truncated} in
      * {@see parseResponse()}. Membership no longer decides WHETHER the
-     * stream flushes: since audit 15a A4 a clean `stop`-style end flushes
+     * Stream flushes: since a clean `stop`-style end flushes
      * its leftover fragments too, unflagged, and only `error` - deliberately
      * NOT in this set, it names Q8's error-body surfacing - skips the flush.
      * A stream that closes with `[DONE]` but no `finish_reason` counts as
      * truncated - that is the `null` arm at the call site, not a member of
      * this list. A stream that dies before BOTH (hard cut) does not reach the
      * flush at all: it throws {@see ProviderStreamException::prematureEnd()}
-     * (audit 15a A3).
      *
      * @var list<string>
      */
@@ -161,7 +160,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
 
     /**
      * The model a generic `sglang` launch asks for when nobody named one, and
-     * the STATIC FALLBACK behind the served model (audit A26).
+     * the STATIC FALLBACK behind the served model.
      *
      * WHAT SKYNET2 SERVES, re-read 2026-10-02 from its own `GET /model_info`:
      * `served_model_name: "Qwen/Qwen3.8-Flash-Next-FP8"`, `tool_call_parser:
@@ -170,7 +169,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * the model that server ran from 2026-08-20, itself the replacement of
      * `MiniMax-M2.7` - and its docblock still said skynet2 served it, so every
      * launch relying on the default asked for a model the server no longer
-     * had and, since A18's discovery, drew the family-mismatch notice too.
+     * had and, since discovery, drew the family-mismatch notice too.
      *
      * NOT THE WHOLE ANSWER ANY MORE, because a third transcription would go
      * stale exactly as the first two did. When discovery is armed
@@ -373,7 +372,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * later compaction math in this plan needs the RAW ceiling beside the
      * safe window.
      *
-     * DECAYED, AND KEPT AS IS ON PURPOSE (audit 15a A18): the same server
+ * DECAYED, AND KEPT AS IS ON PURPOSE: the same server
      * reported `max_req_input_len` **999,994** on 2026-10-02. That figure is
      * now READ LIVE ({@see SglangServerInfo}) whenever the server answers, so
      * this transcription only ever applies when it cannot be asked - and then
@@ -396,7 +395,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *   {@see DEEPSEEK_V4_CONTEXT_WINDOW}'s docblock makes at length; it
      *   applies verbatim here.
      * - 4,096: output headroom - what was this provider's flat default
-     * `max_tokens` when the figure was derived (; since audit 15a A18
+     * `max_tokens` when the figure was derived (; since
      *   the default is derived per request, {@see defaultMaxTokens()}, and
      *   4,096 survives as {@see CONTEXT_WINDOW_OUTPUT_HEADROOM} and as the
      *   floor {@see MIN_DEFAULT_MAX_TOKENS}). Input and generated output share
@@ -412,7 +411,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * The raw constants stay exposed so the margin can be re-tuned without
      * re-deriving the evidence.
      *
-     * FALLBACK ONLY since audit 15a A18: {@see contextWindow()} derives the
+     * FALLBACK ONLY since : {@see contextWindow()} derives the
      * same formula from the live `/server_info` first (995,898 on
      * 2026-10-02) and reaches this constant only when discovery is not armed
      * or failed.
@@ -437,7 +436,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     private const LEGACY_DEFAULT_CONTEXT_WINDOW = 196_608;
 
     /**
-     * Audit 15a A18 (revised, user decision 2026-10-02): the largest
+     * The largest
      * `max_tokens` this class sends when the caller named none - the user's
      * recommended output cap for current large-context models.
      *
@@ -522,7 +521,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * The `reasoning_effort` level names the deployed server accepts.
      *
      * Measured, not read off a card: POSTing `reasoning_effort: "bogus"` to
-     * skynet2 on 2026-08-20 returns `{"object":"error", ... code:400}` whose
+     * skynet2 on 2026-08-20 returns `{"object":"error",... code:400}` whose
      * message carries the server's own pydantic literal set,
      * `literal['none','minimal','low','medium','high','xhigh','max']`, plus a
      * second `constrained-float` alternative. DeepSeek-V4-Flash's card names
@@ -575,7 +574,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     ];
 
     /**
-     * @param ToolCallParserInterface|null $toolCallParser W1.A6 (§12 D6): the
+     * @param ToolCallParserInterface|null $toolCallParser — the
      *        client-side mirror of SGLang's own `--tool-call-parser` flag.
      *        Left null the provider uses {@see OpenAiArrayToolCallParser} over
      *        {@see argumentDecoder()} (wrapped in DSML when it adopts a served
@@ -642,7 +641,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
          */
         private ?string $sessionAffinityId = null,
         /**
-         * Audit 15a A18: reads the live server's limits
+         * Reads the live server's limits
          * ({@see SglangServerInfo::discover()}), run at most ONCE per
          * provider by {@see serverInfo()}. Null (the default) means "never
          * ask", which keeps a directly-constructed provider - every test, every
@@ -654,14 +653,14 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
          */
         private ?\Closure $serverInfoLoader = null,
         /**
-         * Audit 15b-15: the `sglang` provider block's `supportsVision` key -
+         * The `sglang` provider block's `supportsVision` key -
          * true/false overrides what discovery says, null (the default) defers
          * to {@see SglangServerInfo::$imageUnderstanding}. See
          * {@see supportsVision()}.
          */
         private ?bool $supportsVision = null,
         /**
-         * ISS-073 review fix: the operator's `contextWindow` for this model,
+         * Review fix: the operator's `contextWindow` for this model,
          * carried from the provider block (or the user tier) by
          * {@see ProviderFactory::createSglang()}; null for none. It outranks
          * even a discovered window - an operator who sets the knob means it,
@@ -681,7 +680,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * @param bool $discoverServerInfo Audit 15a A18: arm a once-per-provider
+     * @param bool $discoverServerInfo arm a once-per-provider
      *        read of the server's `/model_info` + `/server_info`
      *        ({@see SglangServerInfo::discover()}). Off by default so this
      *        factory stays I/O-free at construction AND afterwards unless a
@@ -698,7 +697,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         ?string $sessionAffinityId = null,
         bool $discoverServerInfo = false,
         ?bool $supportsVision = null,
-        // ISS-073 review fix: see the promoted docblock on __construct().
+        // Review fix: see the promoted docblock on __construct().
         ?int $contextWindowOverride = null,
     ): self {
         $headers = [
@@ -805,7 +804,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     private function warnAboutServerMismatch(SglangServerInfo $info): void
     {
         $served = $info->servedModelName;
-        // Audit A26: a provider built on the DEFAULT id adopts the served
+        // A provider built on the DEFAULT id adopts the served
         // model ({@see addressedToServedModel()}), so there is no configured
         // id for the served one to contradict. Before, the generic default
         // drew this notice against skynet2 on every launch that relied on it.
@@ -859,7 +858,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * Audit A26: whether this provider treats the server's own model as the
+     * Whether this provider treats the server's own model as the
      * one to talk to - discovery armed AND built on {@see DEFAULT_MODEL},
      * which is the id {@see ProviderFactory::defaultConfig()} stamps when
      * nobody named a model. A provider built on any other id was given a
@@ -914,7 +913,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * Audit A26: `$request` re-addressed to the model the server reports
+     * `$request` re-addressed to the model the server reports
      * serving, when this provider {@see adoptsServedModel()} and the request
      * names the default id - otherwise `$request` itself.
      *
@@ -963,7 +962,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A6 (§12 D6): the truncation-aware `function.arguments` decoder, handed
+     * The truncation-aware `function.arguments` decoder, handed
      * out so a parser built *outside* this class still reports the §12 D5
      * MiniMax `</parameter>` truncation instead of silently degrading to no
      * arguments.
@@ -999,20 +998,20 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         return true;
     }
 
-    /** PRV-1 (§6.5): the configured base, normalized for memo identity. */
+    /** The configured base, normalized for memo identity. */
     public function catalogKey(): ?string
     {
         return rtrim($this->baseUrl, '/');
     }
 
-    /** PRV-1: one bounded `GET {base}/models`; the server's answer or null. */
+    /** One bounded `GET {base}/models`; the server's answer or null. */
     public function listModels(): ?array
     {
         return OpenAiModelsEndpoint::fetch($this->baseUrl, $this->apiKey);
     }
 
     /**
-     * C-PRV-5.c: the async sibling of {@see listModels()} — same bounded
+     * The async sibling of {@see listModels()} — same bounded
      * read on the event loop, resolves to exactly what the sync ask
      * returns, never rejects. `$sender` is the endpoint's test seam;
      * production callers pass nothing.
@@ -1030,7 +1029,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * Roadmap 2.7-2: every model SGLang serves continues a final assistant
+     * Every model SGLang serves continues a final assistant
      * turn on `continue_final_message` (see {@see buildParams()}), so a
      * length-stopped or dropped reply is continued exactly.
      */
@@ -1091,11 +1090,11 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A6 (§12 D8), now MODEL-AWARE - and it had to become so, because the
+     * MODEL-AWARE now - and it had to become so, because the
      * single figure it used to return was measured on a model this server no
      * longer runs.
      *
-     * AND NOW LIVE FIRST (audit 15a A18, 2026-10-02). When a discovery loader
+     * AND NOW LIVE FIRST. When a discovery loader
      * is armed ({@see ProviderFactory::createSglang()} arms it) and the server
      * answered, the window is DERIVED from what it reported:
      * `min(context_length, max_req_input_len − 4096)`
@@ -1140,7 +1139,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *   That constant's docblock is the long form of the arithmetic.
      * - {@see LEGACY_DEFAULT_CONTEXT_WINDOW} = 196,608 for everything else.
      *   That is the `--context-length 196608` the MiniMax-M2.7 skynet2 launch
-     *   command pinned (§12), which is what this method returned
+     * Command pinned, which is what this method returned
      *   unconditionally before. It is retained EXACTLY, so a MiniMax
      *   deployment's tiers do not move. That flag is a fact about the MiniMax
      *   deployment ONLY and does not carry across: `/server_info` reports
@@ -1177,7 +1176,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      */
     public function contextWindow(): int
     {
-        // ISS-073 review fix: the operator's explicit number outranks every
+        // Review fix: the operator's explicit number outranks every
         // derived answer below, discovery included - the `sglang` schema row
         // admits the key and this is where it lands.
         if ($this->contextWindowOverride !== null) {
@@ -1214,7 +1213,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         try {
             // 'headers' here (not client defaults) so the affinity header also
             // rides injected clients - see SessionAffinity::sessionAffinityHeaders().
-            // heartbeatOptions() is [] unless E493's caller supplied a
+            // heartbeatOptions() is [] unless caller supplied a
             // progress closure, so the spread is byte-neutral otherwise.
             $response = $this->httpClient->post('chat/completions', [
                 'json' => $params,
@@ -1263,7 +1262,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 'json' => $params,
                 'stream' => true,
                 'headers' => $this->sessionAffinityHeaders($request->sessionId),
-                // ISS-076: same forwarding as the batch site above - the
+                // Same forwarding as the batch site above - the
                 // streaming path is what the engine's idle timer measures, and
                 // until here nothing on it could heartbeat through a
                 // pre-first-frame stall.
@@ -1318,13 +1317,13 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             $assembledContent = '';
             $sawStructuredToolCalls = false;
 
-            // Audit 15a A9: the parser that recovery uses, carrying THIS
+            // The parser that recovery uses, carrying THIS
             // request's tool schemas - resolved once per stream, not per
             // chunk, and the same resolution complete() uses, so the batch
             // and streaming paths type a recovered argument identically.
             $toolCallParser = $this->toolCallParserFor($request);
 
-            // Audit 15a A8: the HOLD-BACK. A parser that recovers calls from
+            // The HOLD-BACK. A parser that recovers calls from
             // markup in the text names the literals that can open an
             // envelope; from the first byte that could be one, content stops
             // being yielded and waits here, because a painted chunk cannot be
@@ -1367,7 +1366,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // it as ignorable noise that can ride a `tool_calls` finish.
             $streamFinishReason = null;
 
-            // Audit 15a A3: whether the `data: [DONE]` sentinel arrived. With
+            // Whether the `data: [DONE]` sentinel arrived. With
             // $streamFinishReason it is how the end of the loop tells a
             // stream the server CLOSED from one the transport CUT - Guzzle's
             // StreamHandler reports a dropped connection as a plain eof().
@@ -1380,13 +1379,13 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 foreach ($lines->feed($stream->read(8192)) as $line) {
                     $line = trim($line);
 
-                    // Audit 15a A5: `data:` with or without the one optional
+                    // `data:` with or without the one optional
                     // space - the spec's reading, which some gateways rely on.
                     $payload = SseData::value($line);
                     if ($payload !== null) {
                         $sawDone = $sawDone || $payload === '[DONE]';
                         $data = json_decode($payload, true);
-                        // Audit 15a A2: an error raised after the 200 went out
+                        // An error raised after the 200 went out
                         // (context overflow, abort, OOM) arrives as an SSE
                         // frame, not a status. It matches neither branch
                         // below, so it used to be dropped and the turn ended
@@ -1407,7 +1406,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                         // the whole chain short-circuits to the previous
                         // value.
                         $streamFinishReason = $data['choices'][0]['finish_reason'] ?? $streamFinishReason;
-                        // Audit 15a A4: a finish frame may carry `"delta":
+                        // A finish frame may carry `"delta":
                         // null` (or no delta at all). It still has to reach
                         // parseChunk(), because a `tool_calls` finish is what
                         // drains the fragment buffer through the normal
@@ -1499,7 +1498,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // sentinel, and a clean end must not be mistaken for a cut.
             $sawDone = $sawDone || SseData::isDone($lines->partial());
 
-            // Audit 15a A3: EOF with neither a `finish_reason` nor `[DONE]` is
+            // EOF with neither a `finish_reason` nor `[DONE]` is
             // a cut connection (proxy idle-timeout, server restart, reset),
             // not an answer - "The fix is to chan" used to come back as a
             // final, untruncated reply. Throw a TRANSIENT failure, this
@@ -1514,7 +1513,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 throw ProviderStreamException::prematureEnd('SGLANG request failed: ');
             }
 
-            // §Q7 + audit 15a A4: the silent-loss window. The
+            // §Q7 + A4: the silent-loss window. The
             // structured path assembles only on `finish_reason: "tool_calls"`,
             // so a buffer still holding fragments here was never emitted.
             // Two kinds of end leave it that way:
@@ -1563,7 +1562,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             $recovered = $recovery?->calls();
 
             if ($recovered !== null) {
-                // Audit 15a A8: the content is what was held back with every
+                // The content is what was held back with every
                 // recovered envelope cut out - normally nothing at all, or
                 // the prose a model wrote after its call. What was yielded
                 // above stays as it was ({@see TextualRecovery::
@@ -1619,7 +1618,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                     truncated: $streamEndedTruncated,
                 );
             } elseif (in_array($streamFinishReason, self::TRUNCATED_FINISH_REASONS, true)) {
-                // E707 (round 81): the other half of the same truth. A
+                // The other half of the same truth. A
                 // `length`/`abort` end with NOTHING left to flush used to
                 // lose the stop signal entirely - the text chunks that
                 // streamed were indistinguishable from a clean turn by the
@@ -1627,7 +1626,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 // content, zero billing, same inertness argument as the flush
                 // above) states it. A `[DONE]` with NO finish frame is NOT
                 // included: the flag's contract is what the wire said, and a
-                // hard cut with neither already threw (audit 15a A3).
+                // Hard cut with neither already threw.
                 yield new CompleteResponse(content: '', truncated: true);
             }
 
@@ -1637,7 +1636,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 // transcript buffer is untouched, and `Runtime::runStreaming()`
                 // already folds one of these per-chunk into the turn's
                 // Usage::sum() (the same channel Vertex's message_start /
-                // message_delta pair bills through; the E456 comment there
+                // Message_delta pair bills through; the comment there
                 // names "usage-only" as an expected chunk shape). Emitted
                 // last, after any recovery chunk, so the bill is the stream's
                 // terminal event and `[DONE]` stays inert. The parsed Usage
@@ -1715,7 +1714,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     /**
      * Extracts the `data[*].embedding` vectors from a decoded
      * `/v1/embeddings` body, refusing anything that is not that shape (audit
-     * A17) - a non-JSON body, a missing or non-list `data`, or an item with
+ * - a non-JSON body, a missing or non-list `data`, or an item with
      * no array `embedding` used to collapse silently into `[]`.
      *
      * @return list<array<mixed>>
@@ -1744,7 +1743,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A3 (§12 D4): builds the full `/v1/chat/completions` body.
+     * Builds the full `/v1/chat/completions` body.
      *
      * Before this, the entire request surface was `model`, `messages`,
      * `temperature`, `max_tokens`, `tools` (+ `stream`), so none of SGLang's
@@ -1807,7 +1806,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             'temperature' => $request->temperature ?? self::defaultTemperature($request->model),
             // Placeholder for the key's POSITION only: the default needs the
             // finished body to estimate the prompt, so it is filled in just
-            // before the return - see defaultMaxTokens() (audit 15a A18).
+ // before the return - see defaultMaxTokens().
             // An explicit value (`maxOutputTokens`) is sent untouched.
             'max_tokens' => $request->maxTokens ?? self::LEGACY_DEFAULT_MAX_TOKENS,
 
@@ -1918,7 +1917,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             $params['tools'] = $this->formatTools($request->tools);
         }
 
-        // Roadmap 2.7-2: a request that ends on the assistant's own partial
+        // A request that ends on the assistant's own partial
         // reply asks for the REST of that message (a length-stopped reply, a
         // dropped stream — see ReplyContinuation). SGLang renders the final
         // assistant turn open, with no generation prompt after it, only when
@@ -1937,7 +1936,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * Audit 15a A18 (revised, user decision 2026-10-02): the `max_tokens` to
+     * The `max_tokens` to
      * send when the caller named none -
      * `min(262144, total_window − estimated_prompt − safety_margin)`.
      *
@@ -1948,7 +1947,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * 2. the per-family fallback table, keyed on the id this request is
      *    addressed to (the same key the sampling defaults use):
      *    {@see DEEPSEEK_V4_TOTAL_WINDOW}, {@see QWEN3_NEXT_TOTAL_WINDOW};
-     * 3. otherwise the pre-A18 {@see LEGACY_DEFAULT_MAX_TOKENS}, unclamped: a
+ * 3. otherwise the {@see LEGACY_DEFAULT_MAX_TOKENS}, unclamped: a
      *    model whose window nobody measured keeps the conservative 4096
      *    rather than a guess at 262,144.
      *
@@ -2438,7 +2437,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * points its baseUrl straight at the server, so it cannot lean on
      * opencode's out-of-band merge proxy.
      *
-     * IN PLACE, NOT HOISTED (step 1.A-1). Until 1.A-1 every history system
+     * IN PLACE, NOT HOISTED. Until the hoist every history system
      * row was hoisted into that leading row, so each cancellation marker,
      * compaction notice or queued-prompt notice rewrote message 0 and voided
      * the RadixAttention prefix for the whole conversation. A system row
@@ -2465,7 +2464,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * generated it. Rows without tool calls are left alone: the templates
      * discard reasoning on the final answer of a finished exchange, so
      * sending it there would only add bytes. The same rule covers earlier
-     * turns: since structured replay (step 1.B-2) EngineBackend rebuilds a
+     * Turns: since structured replay  EngineBackend rebuilds a
      * recorded turn's tool-call steps with their reasoning, so a past step
      * replays exactly as it was generated, while its final answer still
      * goes without.
@@ -2484,7 +2483,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         // exactly as before.
         $rows = array_map(function (Message $msg) use ($replayReasoning) {
             return match (true) {
-                // Audit 15b-15: inlined files, plus image_url parts when an
+                // Inlined files, plus image_url parts when an
                 // image was attached (only ever handed to a vision provider).
                 $msg instanceof UserMessage => ['role' => 'user', 'content' => AttachmentEncoding::openAiContent($msg)],
                 // array_filter drops a null/'' reasoning_content exactly as
@@ -2512,7 +2511,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
 
     /**
      * The one placement rule for system content on an OpenAI-shaped wire
-     * (step 1.A-1), shared with {@see CustomProvider}: rows already formatted
+     *, shared with {@see CustomProvider}: rows already formatted
      * by a provider's `formatMessages()`, the request-level prompt, out comes
      * the body's `messages` list.
      *
@@ -2614,7 +2613,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A6 (§12 D6): tool-call decoding now runs through the injected
+     * Tool-call decoding now runs through the injected
      * {@see ToolCallParserInterface} instead of the `tool_calls[]` walk that
      * used to be inlined byte-identically here, in `CustomProvider` and in
      * `OpenAIProvider`. Behaviour for a server-parsed response is unchanged -
@@ -2646,13 +2645,13 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         $choice = $data['choices'][0] ?? [];
         $message = $choice['message'] ?? [];
 
-        // `$toolCallParser` is complete()'s request-scoped parser (audit 15a
+        // `$toolCallParser` is complete's request-scoped parser (audit 15a
         // A9, {@see toolCallParserFor()}); null only for a caller with no
         // request in hand, which gets the schema-less parser.
         $toolCallParser ??= $this->resolvedToolCallParser();
 
         if ($toolCallParser instanceof EnvelopeAware) {
-            // Audit 15a A8, batch half: a call recovered from markup in the
+            // , batch half: a call recovered from markup in the
             // text is cut out of that text before anything reads it, so the
             // assistant message holds the prose and the structured call -
             // not the call twice. Cut from the RAW content, which is what the
@@ -2865,7 +2864,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * The configured parser; failing that, audit A26's choice for an ADOPTED
+     * The configured parser; failing that, audit choice for an ADOPTED
      * served model (`$servedModel`, when this provider adopts one), so a
      * server that turns out to serve DeepSeek-V4 still gets the DSML safety
      * net {@see ProviderFactory::createSglang()} arms for a configured one;
@@ -2886,7 +2885,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
 
     /**
      * The resolved parser, told the declared parameter types of the tools
-     * THIS request offers when it can use them (audit 15a A9).
+     * THIS request offers when it can use them.
      *
      * A text-scanning fallback such as
      * {@see ToolCallParser\MinimaxXmlFallbackToolCallParser} receives every
@@ -2962,7 +2961,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * has no such key, so it returns null immediately. A deployment on the
      * default parser sees no behaviour change whatsoever.
      *
-     * THE MARKUP DOES NOT STAY IN THE TEXT (audit 15a A8). This docblock used
+     * THE MARKUP DOES NOT STAY IN THE TEXT. This docblock used
      * to record, as a known gap, that the recovered envelope was still in the
      * content streamed to the screen and into the transcript - so the user saw
      * raw markup, and the next request carried every call twice: once as that
@@ -3017,9 +3016,9 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * Composes two independent per-chunk concerns: W1.A1 (§12 D2) tool-call
-     * fragment reassembly via {@see reassembleStreamedToolCalls()}, and W1.A2
-     * (§12 D3) reasoning/content splitting via {@see extractReasoning()}.
+     * Composes two independent per-chunk concerns: tool-call
+     * fragment reassembly via {@see reassembleStreamedToolCalls}, and
+     * reasoning/content splitting via {@see extractReasoning()}.
      * Kept as separate methods (rather than one inlined rewrite) so each
      * plan step's logic stays a single, independently reviewable unit.
      *
@@ -3027,21 +3026,21 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      */
     private function parseChunk(array $data, array &$toolCallBuffer = [], bool $thinkingOn = false, bool &$seenFirstContent = false): CompleteResponse
     {
-        // Audit 15a A4: a finish frame may say `"delta": null`; it is still
+        // A finish frame may say `"delta": null`; it is still
         // parsed (its finish_reason drains the tool-call buffer), as an empty
         // delta.
         $delta = is_array($data['choices'][0]['delta'] ?? null) ? $data['choices'][0]['delta'] : [];
         $finishReason = $data['choices'][0]['finish_reason'] ?? null;
 
-        // W1.A1 (§12 D2) fragment reassembly through the trait shared with
+        // W1.A1  fragment reassembly through the trait shared with
         // CustomProvider and OpenAIProvider (X-31a). The fragments are
         // buffered FIRST (a null finish only accumulates) so the raw payloads
         // are still in hand when the server declares the calls complete: the
-        // trait decodes them quietly, and W1.A4's truncation-aware diagnostics
+        // trait decodes them quietly, and an earlier change truncation-aware diagnostics
         // ({@see decodeToolArguments()}, MiniMax-specific) are this provider's
         // to emit. The `arguments` both decodes produce are identical - the
         // object, else [] - and an undecodable payload still rides as
-        // `argumentsError` (audit A11) with its raw string (A23).
+        // `argumentsError` with its raw string.
         //
         // ON ANY OTHER END the buffer is intentionally left intact (§Q7/A4):
         // abandoning it was 's silent-loss bug, and
@@ -3054,7 +3053,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             self::decodeToolArguments($fragment['arguments'] ?? '', (string) ($fragment['name'] ?? ''));
         }
 
-        // W1.A2 (§12 D3), applied per chunk here: Case 1 (delta.reasoning_content
+        // W1.A2, applied per chunk here: Case 1 (delta.reasoning_content
         // present) is unambiguous per chunk. Case 2 (raw <think> markup inline in
         // content, e.g. under minimax-append-think) is a known, accepted
         // limitation - a </think> closer straddling a chunk boundary won't be
@@ -3145,7 +3144,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * {@see reassembleStreamedToolCalls()}'s `tool_calls` assembly. Called by
      * {@see completeStream()} once per stream, whenever fragments are still
      * buffered at the end - after a truncated end (see
-     * `TRUNCATED_FINISH_REASONS`) and, since audit 15a A4, after a clean end
+     * `TRUNCATED_FINISH_REASONS`) and, since , after a clean end
      * that never declared its calls (`stop` and the like; `$cleanEndReason`
      * names it). Only `error` ends skip it - see the call site.
      *
@@ -3162,12 +3161,12 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *
      * THE RULE, AND WHY IT DIFFERS FROM THE CLEAN-FINISH RULE: on a
      * `tool_calls` finish the server declares every call complete, so
-     * W1.A4's doctrine there is "decode, and if the payload still broke,
+     * an earlier change doctrine there is "decode, and if the payload still broke
      * keep the call alive with empty arguments and say so". On a truncated
      * end the server has declared the opposite - the turn was cut - so an
      * argument payload that does not decode is not "a call that ran with
      * wrong arguments", it is a call that was never finished, and executing
-     * it is the exact silent-corruption failure W1.A4 exists to stop.
+     * It is the exact silent-corruption failure an earlier change exists to stop.
      * Complete-JSON args are therefore EMITTED; anything else is DROPPED -
      * never emitted half-decoded - and each drop names itself through
      * {@see malformedArgumentsWarning()}, reused with a fate clause saying
@@ -3212,7 +3211,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             $raw = $tc['arguments'] ?? '';
 
             if (is_array($raw)) {
-                // Pre-decoded server payload (the tolerance W1.A4 documents):
+                // Pre-decoded server payload (the tolerance an earlier change documents):
                 // already structured, nothing ran off the end of it.
                 $calls[] = ToolCall::fromArray([
                     'id' => $tc['id'] ?? '',
@@ -3276,7 +3275,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 'id' => $tc['id'] ?? '',
                 'name' => $name,
                 'arguments' => $decoded,
-                // Audit A23: replayed verbatim in history.
+                // Replayed verbatim in history.
                 'rawArguments' => $rawString,
             ]);
         }
@@ -3285,7 +3284,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A4 (§12 D5): decodes a tool call's `arguments` payload, replacing the
+     * Decodes a tool call's `arguments` payload, replacing the
      * `json_decode(...) ?? []` that both parse paths used to share.
      *
      * That idiom collapses three very different outcomes - "the model sent no
@@ -3306,7 +3305,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * must hand it to a parser built before any provider instance exists.
      *
      * BOTH OF THIS METHOD'S DIAGNOSTICS ARE ON THE MID-SESSION TRANSCRIPT SEAM
-     * (E192), and the rule that put them there is the one the two tool-call
+     * and the rule that put them there is the one the two tool-call
      * parsers' class doc-blocks state: a notice goes to
      * {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()} if and
      * only if the emitter did not produce what the caller asked for. It did
@@ -3315,7 +3314,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * is the unrecoverable shape
      * {@see \SugarCraft\Code\Providers\ToolCallParser\DsmlToolCallParser}
      * refuses outright rather than fire. The decode result is still `[]`
-     * (W1.A4 keeps the turn alive), but since audit A11 the call no longer
+ * But since the call no longer
      * RUNS with it: every caller also stamps
      * {@see \SugarCraft\Code\Tools\ToolCall::argumentsErrorFor()} onto the
      * call, and Runtime returns that error to the model as the tool result.
@@ -3370,7 +3369,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A4 (§12 D5): classifies an `arguments` payload that failed to decode.
+     * Classifies an `arguments` payload that failed to decode.
      *
      * A payload that stops without ever closing its outermost `{`/`[` is the
      * signature of the MiniMax-M2.x truncation bug - the parser cut the value
@@ -3394,7 +3393,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * §Q7 added the $fate clause: it replaces only the final "what happens
      * to the call" sentence, per branch. The flush passes a "dropped, not
      * executed" fate because that is what §Q7 does with an incomplete
-     * payload. Audit A11 made it required: the W1.A4 default ("defaulting to
+     * Payload. made it required: the default ("defaulting to
      * no arguments") stopped being true once a declared-complete call with
      * broken arguments became an error result instead of a `[]` run, so
      * {@see decodeToolArguments()} now passes {@see REFUSED_FATE}.
@@ -3433,7 +3432,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
     }
 
     /**
-     * W1.A4 (§12 D5) part (1): warns when the tool result about to be fed back
+     * Part (1): warns when the tool result about to be fed back
      * to the model carries the literal `</parameter>`.
      *
      * File reads, `.tape`/HTML/XML/PHP bodies and Edit/Write echoes are the
@@ -3478,7 +3477,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * message would miss n-1 of them, and a multi-tool coding turn is
      * precisely where a risky file body shows up.
      *
-     * DELIBERATELY LEFT ON `error_log()` WHEN E192 MOVED THIS CLASS'S OTHER TWO
+     * DELIBERATELY LEFT ON `error_log` WHEN AN EARLIER CHANGE MOVED THIS CLASS'S OTHER TWO
      * DIAGNOSTICS TO THE SEAM, and the routing rule is what decides it rather
      * than a judgement about how interesting the line is. The rule asks whether
      * the emitter produced what the caller asked for; here it did. Nothing
@@ -3491,7 +3490,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * rest of the session. `error_log()` is unclipped, costs no tokens, and is
      * what a log trawl wants from a prediction.
      *
-     * RATE-LIMITED TO ONCE PER TOOL-CALL ID (audit C2(b)). The trailing-run
+     * RATE-LIMITED TO ONCE PER TOOL-CALL ID. The trailing-run
      * rule above stops a result being re-flagged on LATER turns, but not on a
      * re-issue of the SAME history: this runs from {@see buildParams()} on
      * every request, and {@see \SugarCraft\Code\Runtime}'s transient-failure
@@ -3633,18 +3632,18 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * line plus the RAW response body clipped to ~2KB, and Chat renders
      * exactly that in {@see \SugarCraft\Code\Chat::scheduleBackendCompletion()}'s
      * rejection handler - so before this extraction the user
-     * read `Client error: ... {"object":"error","message":"Unexpected...`
+     * read `Client error:... {"object":"error","message":"Unexpected...`
      * JSON garbage instead of the one sentence the server wrote for them.
      *
      * Body shapes tried in order: FLAT `message` FIRST because that is the
      * MEASURED SGLang error object (:
-     * `{"object":"error","message":"Unexpected reasoning effort X. ...","type":"BadRequest","code":400}`;
+     * `{"object":"error","message":"Unexpected reasoning effort X....","type":"BadRequest","code":400}`;
      * second: `{"object":"error","message":"System message must be at the
-     * beginning.", ...}`), then the OpenAI-style NESTED `error.message` the
+     * beginning.",...}`), then the OpenAI-style NESTED `error.message` the
      * spec names, for servers that speak that dialect instead.
      *
      * CLASSIFICATION SAFETY: callers keep the identical
-     * `RuntimeException($prefix . $text, 0, $e)` wrap - only $text's source
+     * `RuntimeException($prefix. $text, 0, $e)` wrap - only $text's source
      * changes. TransientFailure::isTransient() walks getPrevious() to the
      * Guzzle exception's status code, so 400 stays permanent and 5xx/408/429
      * stay retried (pinned by TransientFailureTest's sglang-shape cases).

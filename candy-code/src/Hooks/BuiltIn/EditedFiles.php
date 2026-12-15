@@ -11,8 +11,8 @@ use SugarCraft\Code\Tools\Edit\PatchParser;
  * The files a finished file-changing call names, for the post-edit hooks
  * (lint, LSP diagnostics, auto-commit, auto-test).
  *
- * `Write` and `Edit` name one file in `file_path`; `ApplyPatch` (roadmap
- * 3.I-3) names every file its patch adds, updates, moves (both ends) or
+ * `Write` and `Edit` name one file in `file_path`; `ApplyPatch`
+ * names every file its patch adds, updates, moves (both ends) or
  * deletes. Each hook decides what to do with a path that no longer exists —
  * all of them skip it today, so a deleted or moved-away file is neither
  * linted nor committed.

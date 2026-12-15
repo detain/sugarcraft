@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Providers;
 /**
  * The seam for providers whose wire speaks a SERVICE-TIER switch.
  *
- * C-PRV-3.a (plan_comparison). The `serviceTier` setting — the words
+ * The switch itself:
  * `default` or `fast` in the user's config — is not a wire value, and the
  * wire value is not a word the user types. Each vendor spells its own
  * premium lane: the OpenAI surface carries `service_tier: "priority"`, the
@@ -32,7 +32,7 @@ namespace SugarCraft\Code\Providers;
  * rides per-turn history. Mirroring the sibling `ShapesReasoningEffort`
  * doctrine: the roster is deliberately narrow — a provider that does not
  * implement this is NOT silently ignored; the gate answers false honestly
- * and the launch notice (C-PRV-3.b) says so in prose instead of the wire
+ * and the launch notice says so in prose instead of the wire
  * quietly dropping what the user asked for.
  *
  * The billing half is part of the contract: a fast-tiered provider answers
@@ -40,7 +40,7 @@ namespace SugarCraft\Code\Providers;
  * vendor's price table is tier-keyed and the premium is NOT derivable from
  * a model-keyed lookup. Zero billing plus the `unpricedModel` signal is
  * the honest ledger; guessing a multiplier would fabricate dollars.
- * Tier-priced tables are the C-PRV-3.b seam, named in both providers.
+ * Tier-priced tables are the seam, named in both providers.
  */
 interface ShapesServiceTier
 {

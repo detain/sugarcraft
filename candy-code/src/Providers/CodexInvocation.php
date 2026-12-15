@@ -10,7 +10,7 @@ use SugarCraft\Code\Support\WindowsPipes;
 /**
  * Encapsulates a Codex CLI (`codex exec`) invocation.
  *
- * PRV-4 mirrors the claude-code transport template: the prompt rides STDIN
+ * Mirrors the claude-code transport template: the prompt rides STDIN
  * (the `-` operand — measured against codex-cli 0.154.0, which prints
  * "Reading additional input from stdin..." and reaches the request stage),
  * never argv, for the same `MAX_ARG_STRLEN` reason spelled out in
@@ -25,7 +25,7 @@ use SugarCraft\Code\Support\WindowsPipes;
  * turn.completed / turn.failed / bare error) plus the binary's serde schema
  * for the payload fields (agent_message text, TokenUsage buckets). This is
  * the house defense doctrine: pin what was measured, name what was not.
- * C-PRV-4.b (2026-10-29) extended the record on the SAME installed release:
+ * A follow-up extended the record on the SAME installed release:
  * `codex exec --help` was read live for the isolation and schema flags —
  * `--ignore-user-config` ("Do not load $CODEX_HOME/config.toml… authentication
  * still uses CODEX_HOME"), `--output-schema <FILE>`, and the three accepted
@@ -80,7 +80,7 @@ final readonly class CodexInvocation
      * The trailing `-` is what makes the CLI read the prompt from stdin for a
      * fresh run AND for `exec resume` (both help texts state it).
      *
-     * The sandbox posture changed under C-PRV-4.b: this method used to say
+     * The sandbox posture changed under : this method used to say
      * NOTHING about `-s` unless the operator configured one, which left the
      * child running under whatever authority its own ~/.codex/config.toml
      * granted — a plan-mode turn could still edit files. {@see
@@ -105,7 +105,7 @@ final readonly class CodexInvocation
     {
         $args = ['exec', ...$this->baseArgs(), '--json'];
 
-        // C-PRV-4.b (§6.2 ruling): isolation on by default for the codex
+        // Isolation on by default for the codex
         // route. Verified in `codex exec --help` at PROBED_CODEX_VERSION: the
         // flag drops $CODEX_HOME/config.toml — foreign MCP servers, profiles,
         // and any sandbox default it carries — while authentication keeps
@@ -124,7 +124,7 @@ final readonly class CodexInvocation
             $args[] = (string) $options['sandbox'];
         }
 
-        // C-PRV-1: `-c <key=value>` is verified in `codex exec --help`
+        // `-c <key=value>` is verified in `codex exec --help`
         // (0.154.0) as an exec-level config override. The value is the
         // TOML spelling the CLI parses; the provider has already filtered
         // it to a member of its level table.
@@ -198,7 +198,7 @@ final readonly class CodexInvocation
     {
         $cmd = array_merge([$this->codexPath], $args);
 
-        // E672 doctrine, twin of ClaudeCodeInvocation::execute(): once the
+        // Doctrine, twin of ClaudeCodeInvocation::execute(): once the
         // containment wrapper fronts the spawn, a bogus codexPath exec-fails
         // INSIDE the wrapper and would surface only as exit 127 attributed to
         // the run. Pre-check keeps the typed spawn-failure contract.
@@ -210,7 +210,7 @@ final readonly class CodexInvocation
             throw new ProviderException('Failed to start Codex process');
         }
 
-        // E672/E674 choke-point spec + env. NO overrides: `codex` needs no key
+        // Choke-point spec + env. NO overrides: `codex` needs no key
         // this class owns — OPENAI_API_KEY rides the inherited environment and
         // the subscription token lives in ~/.codex, exactly as the operator's
         // own `codex` invocation would read them.

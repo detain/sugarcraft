@@ -174,7 +174,7 @@ trait ToolSchema
      * it had taken no arguments at all. Anything json_encode() still cannot
      * represent throws instead of being silently rewritten.
      *
-     * Audit A23: re-encoding is the FALLBACK. A call that arrived as wire
+     * Re-encoding is the FALLBACK. A call that arrived as wire
      * JSON replays that string verbatim
      * ({@see \SugarCraft\Code\Tools\ToolCall::rawArguments()}),
      * because no encode of the decoded array can be faithful: `{}` and `[]`

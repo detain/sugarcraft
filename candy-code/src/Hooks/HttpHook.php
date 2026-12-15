@@ -13,7 +13,7 @@ use SugarCraft\Core\Util\Sanitize;
 /**
  * A hook consulted over HTTP instead of by spawning a script.
  *
- * C-EXT-6.c (LATE, GAP-HK-03) closes the gap where a `type: http` entry — the
+ * This closes the gap where a `type: http` entry — the
  * shape Claude Code documents for a guard that lives in another process, or on
  * another machine — was skipped and recorded, so it silently never ran. The
  * question it is asked is the SAME object a script hook receives on stdin
@@ -65,7 +65,7 @@ use SugarCraft\Core\Util\Sanitize;
  * not approved anything, and the native file says so in its own terms.
  *
  * A HOOK IS NOT A MODEL CALL, so the standing ban on a blanket total-request
- * timeout (E646) does not bind this path: that rule protects a generation that
+ * timeout does not bind this path: that rule protects a generation that
  * legitimately runs for minutes. A hook is one request inside a chain that
  * already has a budget, and its `timeout:` is a key the user wrote themselves;
  * honouring it with a per-request transport timeout is exactly what that key

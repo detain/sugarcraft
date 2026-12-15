@@ -9,17 +9,17 @@ use GuzzleHttp\Exception\GuzzleException;
 use SugarCraft\Code\Providers\Concerns\HttpClientDefaults;
 
 /**
- * The production SdTransport (plan W1.3): Guzzle behind the house
+ * The production SdTransport : Guzzle behind the house
  * connect-bound policy, every URL composed and pinned by {@see UrlGuard}.
  *
- * BOUNDING DOCTRINE (E646 blanket-timeout ban, crush_media §10.1-2, and the
+ * BOUNDING DOCTRINE (blanket-timeout ban,, and the
  * HttpClientDefaults docblock law this class inherits by `use`): the connect
  * phase is bounded (DNS+TCP+TLS, env/settings overridable); a generation POST
  * is NEVER given a wall-clock total timeout — an SD render on a loaded card
  * legitimately runs minutes past any flat ceiling, so killing by total time
  * would abort real work rather than hangs. Liveness during such a render is
- * the caller loop's job: W2.1's tool beats EngineBackend's IDLE ceiling
- * through W1.5's ProgressLoop, not through a Guzzle option. The one carve-out
+ * The caller loop's job: tool beats EngineBackend's IDLE ceiling
+ * Through ProgressLoop, not through a Guzzle option. The one carve-out
  * is caller-SUPPLIED: request()/requestWithHeaders() accept an explicit
  * per-request total budget, used solely by the discovery GET ladder (R1
  * MAJOR-2 — wiring DISCOVERY_TIMEOUT_SECONDS honestly, never self-imposed).
@@ -173,7 +173,7 @@ final class GuzzleTransport implements MultipartSdTransport
 
             // The ONLY total-timeout door in this class, and it opens on an
             // explicit caller-supplied budget: discovery GETs pass the 3.0 s
-            // ladder ceiling (SglangServerInfo-sanctioned E646 exception —
+ // ladder ceiling (SglangServerInfo-sanctioned exception —
             // a probe must never hang startup on a deaf LAN host). Callers
             // that pass null — every generation POST — keep the connect-bound
             // only shape above; nothing here sets a total on its own initiative.

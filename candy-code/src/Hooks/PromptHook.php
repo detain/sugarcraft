@@ -17,7 +17,7 @@ use SugarCraft\Core\Util\Sanitize;
  *
  * Claude Code's newer hook types include `prompt`, whose runner asks a model
  * the hook author's question and reads the model's JSON reply as the verdict.
- * C-EXT-6.d gives that shape a home here: one tool-less completion on the
+ * Gives that shape a home here: one tool-less completion on the
  * TITLE backend ({@see \SugarCraft\Code\Cli\Bootstrap::titleBackend()}), the
  * hook's `prompt` as the ask with `$ARGUMENTS` replaced by the same hook
  * payload a script would have received on stdin, and a reply that must be one
@@ -38,7 +38,7 @@ use SugarCraft\Core\Util\Sanitize;
  *
  * WHY THIS CLASS IS NOT A {@see BoundedHookInterface}, and that is law rather
  * than oversight. Applying the entry's `timeout` here would mean a blanket
- * total-request timeout on an LLM call, which E646 forbids — a slow provider
+ * Total-request timeout on an LLM call, which an earlier change forbids — a slow provider
  * answer is not a dead provider answer, and killing the request mid-token
  * loses an answer that was arriving. The precedent is
  * {@see \SugarCraft\Code\Permissions\ExecReviewer}, which rides the same

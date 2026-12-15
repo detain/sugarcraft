@@ -10,7 +10,7 @@ use SugarCraft\Code\Support\WindowsPipes;
 /**
  * Encapsulates a Claude Code CLI invocation.
  *
- * THE PROMPT TRAVELS ON STDIN, NEVER IN ARGV (audit 15a A12). `claude -p`
+ * THE PROMPT TRAVELS ON STDIN, NEVER IN ARGV. `claude -p`
  * with no positional prompt reads it from stdin — measured against CLI
  * 2.1.287, `echo hi | claude -p --output-format stream-json --verbose` reaches
  * the request stage. The prompt is the whole flattened transcript, and Linux
@@ -35,7 +35,7 @@ final readonly class ClaudeCodeInvocation
     public const PROBED_CLAUDE_VERSION = '2.1.312';
 
     /**
-     * The `--setting-sources` value C-PRV-4.a isolation sends.
+     * The `--setting-sources` value the isolation guard sends.
      *
      * The CLI's own list is `user, project, local`; dropping `user` is the
      * whole point — `user` is the `~/.claude` settings source, the one
@@ -86,7 +86,7 @@ final readonly class ClaudeCodeInvocation
     /**
      * Build the base command arguments.
      *
-     * NO `--output-format` HERE (audit 15a A12). This used to open with
+ * NO `--output-format` HERE. This used to open with
      * `--output-format json`, and {@see printModeArgs()} then appended the
      * format the caller actually asked for, so every streaming spawn carried
      * the flag twice. The CLI happens to keep the last one, but the format is
@@ -127,17 +127,17 @@ final readonly class ClaudeCodeInvocation
      * `systemPromptFile` (a path from {@see spillSystemPrompt()}) wins over
      * `systemPrompt`; the two are never both sent.
      *
-     * `bare` (ISS-078) appends `--bare`, which makes the CLI skip OAuth and
+     * `bare` appends `--bare`, which makes the CLI skip OAuth and
      * the keychain entirely - so an API key is required while it is on, and
      * a subscription login is only reachable with it off. The provider owns
      * the decision ({@see ClaudeCodeProvider::options()}); this method just
      * translates the flag.
      *
-     * `isolate` (C-PRV-4.a) appends the narrowed isolation trio —
+     * `isolate` appends the narrowed isolation trio —
      * `--setting-sources`, `--strict-mcp-config`, `--disable-slash-commands`
      * — and lives only alongside `bare: false`; here, too, the provider
      * owns the decision and this method only translates. `permissionMode`
-     * (C-PRV-4.a) is already the CLI's own spelling, translated from the
+     *  is already the CLI's own spelling, translated from the
      * host gate's {@see \SugarCraft\Code\Permissions\PermissionMode} by
      * {@see ClaudeCodeProvider::options()} — a key that arrived is a mode
      * the host holds.
@@ -160,7 +160,7 @@ final readonly class ClaudeCodeInvocation
             $args[] = '--bare';
         }
 
-        // C-PRV-4.a: narrowed isolation for the subscription route. The
+        // Narrowed isolation for the subscription route. The
         // provider sends this key only when `isolate` is on AND `bare` is
         // off — a bare spawn already skips hooks, plugins, MCP and user
         // settings wholesale, and `--setting-sources`/`--strict-mcp-config`/
@@ -211,7 +211,7 @@ final readonly class ClaudeCodeInvocation
             $args[] = $options['permissionMode'];
         }
 
-        // C-PRV-1: `--effort <level>` verified in `claude --help` at
+        // `--effort <level>` verified in `claude --help` at
         // 2.1.306 (list low, medium, high, xhigh, max — the same five
         // rungs EffortBudget carries). The provider filters the value; a
         // key that arrived is a level by construction.
@@ -232,13 +232,13 @@ final readonly class ClaudeCodeInvocation
      *                      prompt, see the class docblock.
      * @throws ProviderException when the child fails to start (null exitCode) or
      *                           exits non-zero (exitCode carries the shell code).
-     *                           It IS-A \RuntimeException — see E664 below.
+     *                           It IS-A \RuntimeException — see below.
      */
     public function execute(array $args, ?callable $onChunk = null, string $stdin = ''): string
     {
         $cmd = array_merge([$this->claudePath], $this->baseArgs(), $args);
 
-        // E672: once the containment wrapper fronts the spawn, a bogus
+        // Once the containment wrapper fronts the spawn, a bogus
         // claudePath NO LONGER fails inside posix_spawn() — `setsid` itself
         // starts and the exec failure surfaces only as exit 127 attributed to
         // the RUN, laundering this site's typed spawn-failure contract into
@@ -249,12 +249,12 @@ final readonly class ClaudeCodeInvocation
                 ? is_executable($this->claudePath)
                 : ProcessContainment::locateOnPath($this->claudePath) !== '')
         ) {
-            // E664: typed throw, exit code null = the child never spawned —
+            // Typed throw, exit code null = the child never spawned —
             // the SAME shape the !is_resource branch below carries.
             throw new ProviderException('Failed to start Claude Code process');
         }
 
-        // E672/E674: choke-point spec + env; the three auth keys ride as
+        // Choke-point spec + env; the three auth keys ride as
         // overrides. Empty-string values are dropped by proc_open() itself
         // (measured, recorded in ProcessContainment), so an unset key stays
         // unset rather than reaching the child as ''.
@@ -290,7 +290,7 @@ final readonly class ClaudeCodeInvocation
             if ($staged !== null) {
                 @unlink($staged);
             }
-            // E664 (E27(a) family): this execute() is the SECOND Claude Code
+            // E664 (E27(a) family): this execute is the SECOND Claude Code
             // subprocess site — the provider owns the first two, since retyped
             // in lane Q. Identical pattern: typed throw, exit code null = the
             // child never spawned.
@@ -397,7 +397,7 @@ final readonly class ClaudeCodeInvocation
         }
 
         if ($exitCode !== 0 && $exitCode !== -1) {
-            // E664: the shell exit code now rides as STRUCTURE on
+            // The shell exit code now rides as STRUCTURE on
             // ProviderException::$exitCode, never as the exception code, so
             // TransientFailure::statusCode() cannot misread a shell 429 or a
             // 128+signal death as an HTTP status. The message is byte-stable

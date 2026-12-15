@@ -10,7 +10,7 @@ use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * The registry behind C-MCP-3.d: a bridged/dispatched MCP call that outlives
+ * The registry for calls that outlive the background threshold: a bridged/dispatched MCP call that outlives
  * the background threshold keeps running in a forked child, and its eventual
  * answer lands here as a payload file this user's home owns alone.
  *
@@ -38,7 +38,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * it never signals the child. The child's own bound stays exactly what it was
  * before this file existed — its transport's `toolTimeout` — which is the
  * standing law against blanket wall-clock ceilings on a live model/server
- * exchange (E646's family). The threshold is a product hand-off point, fixed
+ * exchange (family). The threshold is a product hand-off point, fixed
  * by the caller, injectable in tests.
  */
 final class McpBackgroundCalls
@@ -104,7 +104,7 @@ final class McpBackgroundCalls
      *
      * WHY THE TURN DOOR IS HERE AND NOT AT THE CALL SITES: production arms the
      * dial where a turn binds its channels to the tool list
-     * ({@see \SugarCraft\Code\Backend\EngineBackend}, the C-MCP-3.d arm of the
+     * ({@see \SugarCraft\Code\Backend\EngineBackend}, the arm of the
      * `AcceptsToolProgress` bind), so a copy of an MCP tool that leaves that
      * bind — a sub-agent's narrowed bridge, a workflow step, a programmatic
      * {@see \SugarCraft\Code\Tools\McpToolBridge::execute()} on a tool that
@@ -128,7 +128,7 @@ final class McpBackgroundCalls
      * one-shot result mailbox); the plan does not require a long call to
      * background while it is asking, so the cheaper honest rule wins: an
      * ask-capable or tail-capable call simply is never backgrounded, and every
-     * promise about elicitations reaching the human stays the C-MCP-3.b
+     * Promise about elicitations reaching the human stays the
      * promise, made of one process. The cost is disclosed in docs/MCP.md: on a
      * turn that has bound either channel, a long call keeps blocking, exactly
      * as it did before this feature existed.

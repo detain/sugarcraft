@@ -16,7 +16,7 @@ use SugarCraft\Code\Support\WindowsShell;
  * git_history (log, show, blame, reflog), git_commits (add, commit, amend,
  * revert, reset), and git_branches (list, create, delete, checkout).
  *
- * EVERY ARGUMENT IS MODEL-CONTROLLED (audit GIT-1). Two invariants hold for
+ * EVERY ARGUMENT IS MODEL-CONTROLLED. Two invariants hold for
  * every handler, and both are enforced before any process is spawned:
  *
  *  - No value lands where git still reads options: refs, names and keys
@@ -34,7 +34,7 @@ final readonly class GitCommandHandlers
     /**
      * Wall-clock ceiling for one git invocation, hooks included.
      *
-     * WHY a ceiling at all (audit GIT-2): `gitCommit` runs the repository's
+     * WHY a ceiling at all: `gitCommit` runs the repository's
      * hooks, which are arbitrary programs — a hook that waits on the network
      * or a prompt nobody can answer used to hang the turn forever. WHY this
      * large: a pre-commit hook running a test suite or a linter is the normal
@@ -514,7 +514,7 @@ final readonly class GitCommandHandlers
     public function gitAdd(array $paths = [], ?string $path = null): GitOperationResult
     {
         if ($paths === []) {
-            // Stage all files: git add .
+            // Stage all files: git add.
             return $this->execGit(
                 command: ['git', 'add', '.'],
                 operation: 'git_add',
@@ -1392,7 +1392,7 @@ final readonly class GitCommandHandlers
             );
         }
 
-        // Guard: verify this is actually a git repository by checking for .git directory
+        // Guard: verify this is actually a git repository by checking for.git directory
         // git walks up parent directories by default, which would give false positives
         $gitDirPath = $workDir . '/.git';
         if (!is_dir($gitDirPath) && !is_file($gitDirPath)) {
@@ -1474,7 +1474,7 @@ final readonly class GitCommandHandlers
     /**
      * The directory a call runs in, or the reason it may not run anywhere.
      *
-     * WHY: the per-call `path` is model-supplied, and before audit GIT-1 it
+     * WHY: the per-call `path` is model-supplied, and before  it
      * REPLACED the configured repository outright — `gitReset(mode: hard)`,
      * `gitBranchDelete` or `gitCommit` could be aimed at any repository on
      * disk. It is now resolved against, and contained in, the configured root
@@ -1621,7 +1621,7 @@ final readonly class GitCommandHandlers
      * The environment git runs with: the INHERITED one, through the package's
      * containment filter, minus the repository-locating variables.
      *
-     * WHY inherited (audit GIT-2): this used to be just PATH and HOME, which
+     * WHY inherited: this used to be just PATH and HOME, which
      * dropped SSH_AUTH_SOCK (SSH remotes), GNUPGHOME (signed commits), LANG,
      * and every variable a hook needs. {@see ProcessContainment::env()} is the
      * one env builder every child of this package goes through: it copies

@@ -26,7 +26,7 @@ final class SkillLoader
     private const ASSET_SUBDIRS = ['scripts', 'references', 'assets'];
 
     /**
-     * How many resource paths a body load announces (C-EXT-2).
+     * How many resource paths a body load announces.
      *
      * OpenCode's sample size: a skill that bundles fifty reference files does
      * not need fifty lines per load — the model needs to learn the resources
@@ -218,7 +218,7 @@ final class SkillLoader
      * enumerating somebody's filesystem instead. The framing is pinned by
      * {@see \SugarCraft\Code\Tests\Config\DocFigureProseDriftTest::testSkillDirectoryCapIsFramedAsARunawayGuard()}
      * — the sentence this replaces priced the headroom as a fixed magnitude
-     * above an unpinned estimate of a real tree's size, the E633 defect (a
+     * Above an unpinned estimate of a real tree's size, the defect (a
      * figure asserted, the conclusion resting on it never pinned, and not
      * checkable from this file at all).
      */
@@ -306,7 +306,7 @@ final class SkillLoader
      * user's own trust level.
      *
      * `$seen` is keyed by `realpath()` because following links reintroduces
-     * cycles the plain walk could not have: `skills/a -> ..` is a directory
+     * cycles the plain walk could not have: `skills/a ->..` is a directory
      * tree with no bottom. Visiting each real directory once terminates on any
      * such loop and also stops a skill reachable by two paths being read twice.
      * Keying by the WALKED path instead would not terminate — the two spellings
@@ -543,7 +543,7 @@ final class SkillLoader
     }
 
     /**
-     * Load project skills from .candy-code/skills/.
+     * Load project skills from.candy-code/skills/.
      *
      * @return array<string, Skill>
      */
@@ -552,7 +552,7 @@ final class SkillLoader
         // $projectRoot is passed on, not merely used to build the path: it is
         // the boundary the skills DIRECTORY is itself held inside. See
         // {@see skillFilesIn()}'s $anchoredIn for the escape that leaves open.
-        // Walked up to the repository on a subdirectory launch (audit 15d-13
+        // Walked up to the repository on a subdirectory launch
         // (b)), path and anchor together.
         $projectRoot = ProjectRoot::resolve($projectRoot);
 
@@ -606,7 +606,7 @@ final class SkillLoader
      * its path relative to $baseDir (so sibling skills sharing a leaf dirname
      * don't collide); a top-level skill keeps its own name.
      *
-     * $baseDir is trimmed of trailing slashes first (audit 15d-18): slicing
+     * $baseDir is trimmed of trailing slashes first: slicing
      * `strlen($baseDir) + 1` bytes off a `skills/` spelling cut one byte into
      * the skill's own directory name, so `skills/deploy/SKILL.md` keyed as
      * `/` and a nested `skills/a/b/SKILL.md` as `/b`. The walk strips at most
@@ -711,7 +711,7 @@ final class SkillLoader
             throw new \RuntimeException(Lang::t('host.skills.err.manifest-missing', ['dir' => $skillDir]));
         }
 
-        // HEAD ONLY, through the bounded reader (audit 15d-27): this stage wants
+        // HEAD ONLY, through the bounded reader: this stage wants
         // the frontmatter, and used to read the whole file to find it — a
         // repository's 50 MB SKILL.md was loaded whole at every launch. A file
         // over the whole-file ceiling is refused here rather than listed: its
@@ -740,7 +740,7 @@ final class SkillLoader
         // The description is listed in the system prompt, and the YAML parse
         // refuses invalid UTF-8 outright — one Latin-1 byte used to drop the
         // whole skill or, past the parse, fail every request's JSON encode
-        // (audit 15d-08). Too small a field for a note; the body read carries
+        //. Too small a field for a note; the body read carries
         // one ({@see loadSkillBody()}).
         // The parse reads the same bounded text the closer guard judged: a
         // closer whose `---` straddles the window edge is in the tail, not in
@@ -757,7 +757,7 @@ final class SkillLoader
         // The raw YAML values used to go straight into this array and on to
         // SkillRegistry::registerFromManifest()'s typed Skill constructor,
         // OUTSIDE every catch: one `paths: src/**` in a cloned repository's
-        // skill was an uncaught TypeError at launch (audit 15d-01). Typed here
+        // Skill was an uncaught TypeError at launch. Typed here
         // instead, a bad field throws inside loadManifestsFromDirectory()'s
         // catch and becomes a recorded skip.
         $meta = SkillFrontmatter::fromParsed($parsed, $name);
@@ -818,13 +818,13 @@ final class SkillLoader
      * designed to backfill just-in-time via loadSkillBody(), called from
      * Tools\BuiltIn\SkillTool::execute() -- and that tool IS registered into
      * Bootstrap::tools() now, so the backfill half is production reachable.
-     * This paragraph said "not yet registered ... not yet reachable from
+     * This paragraph said "not yet registered... not yet reachable from
      * bin/candy-code (tracked separately: section 7 item 2 /
      * W3.S8)" for several rounds after W3.S8 shipped; see
      * {@see SkillManager::loadAll()} for the same correction and for the tests
      * that hold it.
      *
-     * Foreign-imported skills (.claude/skills, .opencode/skills) are merged one
+     * Foreign-imported skills (.claude/skills,.opencode/skills) are merged one
      * layer up: {@see SkillManager::loadAll()} interleaves them with
      * {@see manifestTiers()} tier by tier, so a user's foreign skill outranks a
      * project's native one while a native skill still wins inside its own tier.
@@ -1059,12 +1059,12 @@ final class SkillLoader
             throw new \RuntimeException(Lang::t('host.skills.err.file-missing', ['path' => $skillPath]));
         }
 
-        // Bounded (audit 15d-27): the prompt budget caps what is spliced, not
+        // Bounded: the prompt budget caps what is spliced, not
         // what is read, so this is the read's own ceiling.
         $content = SkillFileReader::read($skillPath, 'SKILL.md');
 
         // Same scrub and same trailing note as {@see Skill::parse()}, so the
-        // lazy body and the eager one are the same bytes (audit 15d-08).
+        // Lazy body and the eager one are the same bytes.
         $content = Utf8Scrub::announced($content, "the SKILL.md of skill \"" . basename(dirname($skillPath)) . '"');
 
         // Strip frontmatter to get body
@@ -1088,7 +1088,7 @@ final class SkillLoader
 
         // $relativePath is what the model typed, and every refusal below quotes
         // it back into result content — a newline-bearing value would forge
-        // extra lines there, the same channel audit 15d-08 closed for names and
+        // extra lines there, the same channel closed for names and
         // descriptions. ONE folded display value for all of them, through the
         // house SkillPromptLine::field() idiom the SkillTool refusals already
         // ride. $skillPath itself is registry-supplied (a directory the loader
@@ -1135,7 +1135,7 @@ final class SkillLoader
 
     /**
      * Stage 3 companion to {@see loadSkillAsset()}: the resource paths bundled
-     * beside a skill's SKILL.md, for announcement in a body result (C-EXT-2).
+     * beside a skill's SKILL.md, for announcement in a body result.
      *
      * A body that references `scripts/helper.php` is only loadable through the
      * `asset` argument if the model learns the file EXISTS; until the body

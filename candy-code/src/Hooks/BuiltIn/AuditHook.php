@@ -31,7 +31,7 @@ use SugarCraft\Code\Support\HomeDirectory;
  * is absent (`=! WITHHELD: <reason>`) when no single hook did.
  *
  * ONE RECORD PER CALL THAT RAN, and never the excerpt of a withheld one (audit
- * R7). The registry runs this hook LAST in its chain
+ *. The registry runs this hook LAST in its chain
  * ({@see \SugarCraft\Code\Hooks\HookRegistry::findMatches()}), so
  * {@see execute()} writes its `=>` line only once every other hook has
  * permitted the output. A chain that withholds returns before reaching it, and
@@ -41,7 +41,7 @@ use SugarCraft\Code\Support\HomeDirectory;
  * Every interpolated field goes through {@see field()}, so a field cannot
  * end the line early, and the input is capped at {@see INPUT_CAP_BYTES}.
  * Every EXCERPT additionally passes through {@see secretFree()} before it is
- * cut (ISS-059): `curl -H "Authorization: Bearer …"` and the first lines of a
+ * cut: `curl -H "Authorization: Bearer …"` and the first lines of a
  * `cat ~/.config/gh/hosts.yml` land as `[REDACTED]`, not as themselves, in
  * all three record shapes.
  *
@@ -53,14 +53,14 @@ use SugarCraft\Code\Support\HomeDirectory;
  * ordinary run writes every tool call it makes to whatever
  * {@see defaultLogFile()} answers. It is not a fallback nothing reaches.
  *
- * WHY THIS CLASS IS NO LONGER `final readonly` (E345, E351). It carries two
+ * WHY THIS CLASS IS NO LONGER `final readonly`. It carries two
  * pieces of PROCESS state now — the once-per-process notice latch behind
  * {@see noticeRefusalOnce()} and the test-only directory seam behind
  * {@see pinDefaultLogDirectory()} — and MEASURED on PHP 8.3.6, a `readonly`
  * class cannot declare a static property AT ALL: both
  * `private static bool $x = false;` and `private static bool $x;` are fatal
  * ("Readonly property cannot have default value" / "Static property cannot be
- * readonly"). E345 anticipated this cost as "process state on a class that has
+ * Readonly"). an earlier change anticipated this cost as "process state on a class that has
  * none". NOTHING ABOUT AN INSTANCE CHANGED: `$logFile` and `$ownsPath` are
  * each declared `readonly` individually, so the immutability a caller can
  * observe is exactly what it was; what moved is the keyword, not the
@@ -83,7 +83,7 @@ final class AuditHook implements HookInterface
     /**
      * How much of a call's input any record keeps (audit F-H2). The input used
      * to be logged whole, so every `Write` copied the entire file it wrote
-     * into an unbounded log (rotation came later, with ISS-059 — the cap still
+     * Into an unbounded log (rotation came later, with  — the cap still
      * earns its keep: a rotated log is not a licence to write megabytes per
      * line). 4 KiB holds every ordinary command line and path set; what is cut
      * is named with its full length, so the record still says how big the call
@@ -92,7 +92,7 @@ final class AuditHook implements HookInterface
     public const INPUT_CAP_BYTES = 4096;
 
     /**
-     * The size at which the default log is rolled into `audit.log.1` (ISS-059).
+     * The size at which the default log is rolled into `audit.log.1`.
      *
      * 5 MiB holds tens of thousands of records — comfortably a working week of
      * ordinary use — while keeping the pair bounded at ~10 MiB, so an audit
@@ -156,12 +156,12 @@ final class AuditHook implements HookInterface
 
     /**
      * A directory {@see defaultLogDirectory()} answers with instead of the
-     * production one, or null for the production one (E351).
+     * production one, or null for the production one.
      *
      * THE SUITE WAS WRITING TO THE PRODUCTION PATH AND NOTHING REMOVED IT.
      * OBSERVED on this box during round 49: `/tmp/candy-code-audit-1000/`,
      * `drwx------`, its `audit.log` grown to 29165 bytes by a phpunit run and
-     * by no real `candy-code`. `AuditHookTest` was rewritten at E298
+     * By no real `candy-code`. `AuditHookTest` was rewritten at
      * specifically to stop driving writes at this default and no longer does;
      * the leak is every OTHER suite that reaches
      * {@see \SugarCraft\Code\Hooks\HookManager::registerBuiltIns()}, which
@@ -222,15 +222,15 @@ final class AuditHook implements HookInterface
     /**
      * Where this hook writes when nobody says.
      *
-     * WHAT THE JUSTIFICATION FOR THIS PATH SAID (E298, and the inventory row
+     * WHAT THE JUSTIFICATION FOR THIS PATH SAID (and the inventory row
      * in `tests/Support/ProcessUniqueTempNameTest.php` that carried it): the
-     * default was `sys_get_temp_dir() . '/candy-code-audit.log'`, one fixed
+     * default was `sys_get_temp_dir(). '/candy-code-audit.log'`, one fixed
      * name, and the fixed name was the INTENDED behaviour — "an audit log that
      * moves every run is not an audit log, and a caller who wants a private
      * one passes it in". What was wrong was a test that drove the production
      * default, wrote it and unlinked it.
      *
-     * WHAT IS TRUE NOW (E328). That argument is still right and is kept: the
+     * WHAT IS TRUE NOW. That argument is still right and is kept: the
      * name is still fixed, so `tail -f` on it works across runs. What it did
      * not account for is WHO ELSE can reach the name. `sys_get_temp_dir()` is
      * world-writable and its leaf was shared by every user on the box, so a
@@ -272,11 +272,11 @@ final class AuditHook implements HookInterface
      *
      * WHY THIS IS A STATIC METHOD RATHER THAN A CONSTANT: the uid is a
      * property of the running process, so there is nothing to declare —
-     * and since ISS-059 the sentence covers the FALLBACK naming, because
+     * and since the sentence covers the FALLBACK naming, because
      * the primary answer is the user's own home directory, chosen by
      * {@see defaultLogDirectory()}.
      *
-     * AND EVERY EXCERPT IS SCRUBBED BEFORE IT IS CUT (ISS-059,
+     * AND EVERY EXCERPT IS SCRUBBED BEFORE IT IS CUT —
      * {@see secretFree()}): the guards above keep other users off the file;
      * the redactor keeps the file from being a secret collector for whoever
      * legitimately reads it — the operator, a backup, a bug report attached
@@ -290,7 +290,7 @@ final class AuditHook implements HookInterface
     /**
      * The per-user directory {@see defaultLogFile()} sits in.
      *
-     * WHAT IS TRUE NOW (ISS-059). The production default moved under the
+     * WHAT IS TRUE NOW. The production default moved under the
      * user's home — `<home>/.candy-code/audit` — because a tmp that is a
      * tmpfs wipes the trail on reboot, and an audit log that survives only
      * until the next restart is close to no audit log at all. The home arm
@@ -336,7 +336,7 @@ final class AuditHook implements HookInterface
      * mechanism would have gone looking for a uid comparison to fix and found
      * none.
      *
-     * IT DEFERS TO {@see pinDefaultLogDirectory()} FIRST (E351), and the pin
+     * IT DEFERS TO {@see pinDefaultLogDirectory()} FIRST, and the pin
      * is a test seam that production never sets. The guards below are NOT
      * skipped for a pinned directory: {@see append()} still refuses one that
      * is a symlink, is not a directory, is not this euid's, or is reachable by
@@ -429,7 +429,7 @@ final class AuditHook implements HookInterface
      * answering whether the line was written.
      *
      * The call RAN, and this is its ONLY record: the chain returned at the
-     * refusing hook, before reaching this one (see the class note, audit R7),
+     * refusing hook, before reaching this one (see the class note, audit R7)
      * so no `=>` line holds an excerpt of what was withheld. It keeps the
      * reason — which otherwise only the model read — and, when one hook owns
      * the refusal, that hook's name ({@see HookResult::refusingHook()}).
@@ -459,7 +459,7 @@ final class AuditHook implements HookInterface
     /**
      * $input cut to {@see INPUT_CAP_BYTES}, with the original length named.
      *
-     * SINCE ISS-059 the caller hands this ALREADY-REDACTED text, so the named
+     * The caller hands this ALREADY-REDACTED text, so the named
      * length is the length of the scrubbed input, not of the raw call — a
      * `[REDACTED]` standing in for a longer secret counts as eleven bytes.
      * The number still bounds how big the call was from above minus that
@@ -477,7 +477,7 @@ final class AuditHook implements HookInterface
 
     /**
      * $text with every secret {@see SecretRedactor} recognises replaced by
-     * its marker (ISS-059).
+     * its marker.
      *
      * REDACT FIRST, CUT SECOND, and the order is the whole design. The
      * redactor's patterns match against text; cut first and you show it a
@@ -614,7 +614,7 @@ final class AuditHook implements HookInterface
             return false;
         }
 
-        // SIZE ROTATION (ISS-059): the default leaf is rolled into a single
+        // SIZE ROTATION: the default leaf is rolled into a single
         // `audit.log.1` before the append that would carry it past
         // {@see ROTATE_AT_BYTES}, so the trail survives a reboot (the home
         // move) without growing without bound (this). Gated on $ownsPath like
@@ -669,7 +669,7 @@ final class AuditHook implements HookInterface
     }
 
     /**
-     * Move $log to `$log.1` when it has passed {@see ROTATE_AT_BYTES} (ISS-059).
+     * Move $log to `$log.1` when it has passed {@see ROTATE_AT_BYTES}.
      *
      * `rename()` moves the whole file atomically, including whatever another
      * writer appended between the stat and the rename — that content rides
@@ -692,7 +692,7 @@ final class AuditHook implements HookInterface
     /**
      * Announce, ONCE PER PROCESS, that this hook is not recording.
      *
-     * WHY IT IS NOT SILENT ANY MORE (E345). {@see append()} answers `false`
+     * WHY IT IS NOT SILENT ANY MORE. {@see append()} answers `false`
      * and {@see execute()} discards the answer, so an operator whose audit
      * directory has been squatted — or merely made by hand — learned nothing
      * until they went looking. An audit log that silently stops recording is
@@ -705,15 +705,15 @@ final class AuditHook implements HookInterface
      * write to influence; a `HookResult::deny()` would be a lie about a call
      * that happened, and throwing would take down a run over a log line.
      *
-     * WHY NOT `HookResult::allow('<message>')`, WHICH E345 OFFERED AS THE
+     * WHY NOT `HookResult::allow('<message>')`, WHICH AN EARLIER CHANGE OFFERED AS THE
      * ALTERNATIVE — MEASURED, AND IT HAS NO CONSUMER. The `HookResult` a
      * `PostToolUse` run answers with is DISCARDED at both of its call sites:
      * {@see \SugarCraft\Code\Runtime}'s `postToolUse()` call ignores the
      * return value entirely, and {@see \SugarCraft\Code\Chat::applyPostToolUse()}
      * calls it and then returns the tool result unchanged. A message put there
-     * reaches nobody. E345 said to check before designing; this is the check.
+     * reaches nobody. The rule: check before designing; this is the check.
      *
-     * WHY ONCE, WHICH IS THE WHOLE REASON THE COST ARGUMENT DIES. E345's
+     * WHY ONCE, WHICH IS THE WHOLE REASON THE COST ARGUMENT DIES. an earlier change
      * objection to a notice was that on a squatted box it is one line per tool
      * call for the whole run — the shape that trains an operator to ignore
      * stderr. One line is the whole of what needs saying, and the latch is
@@ -793,7 +793,7 @@ final class AuditHook implements HookInterface
      * hope about it.
      *
      * THE MODE ARM IS SPELLED WITH ITS REMEDY AND THE OTHER TWO ARE NOT, and
-     * that asymmetry is the point (E345's amendment). The symlink and
+     * that asymmetry is the point (amendment). The symlink and
      * foreign-owner arms fire only when something is genuinely amiss and an
      * operator has a reason to go looking. The MODE arm fires on a directory
      * the operator created themselves, by hand, with an ordinary `mkdir -p`
@@ -872,7 +872,7 @@ final class AuditHook implements HookInterface
      *
      * THE MODE IS CHECKED ON THE ACCEPT PATH AND NOT ONLY SET ON THE CREATE
      * PATH, and the two arms are not the same arm. WHAT THIS GUARD DID WHEN IT
-     * LANDED (E328): `mkdir()` at {@see DEFAULT_DIRECTORY_MODE}, then owner,
+     * LANDED: `mkdir()` at {@see DEFAULT_DIRECTORY_MODE}, then owner,
      * and nothing looked at the mode of a directory that already existed.
      * MEASURED on PHP 8.3.6 under umask 0002, against this exact method: a
      * pre-existing `0777` directory owned by this euid was ACCEPTED, was not

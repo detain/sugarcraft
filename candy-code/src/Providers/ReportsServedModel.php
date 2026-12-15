@@ -9,7 +9,7 @@ namespace SugarCraft\Code\Providers;
  * with, and can say which.
  *
  * {@see SglangProvider} built on its default id adopts whatever model the
- * server reports serving (audit A26), so the wire carries the served name
+ * server reports serving, so the wire carries the served name
  * while every label in the TUI — read off the configured id — kept showing
  * the static default. The served name is discovered lazily, and on the TUI's
  * path usually inside the `pcntl_fork()`ed turn child, whose memory dies with

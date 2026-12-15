@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Media\Video;
 use SugarCraft\Code\Media\Capability\EndpointFamily;
 
 /**
- * The video frame-count ladder (plan_crush_media §6.2, W5.3): a diffusion
+ * The video frame-count ladder: a diffusion
  * video model only accepts frame counts of the form 8k+1, and each recorded
  * model class publishes a closed set of rungs — Wan 81/121, LTX 121/193/257
  * (every one of them ≡ 1 mod 8). The "snap slider to the valid ladder" law is
@@ -31,7 +31,7 @@ final class FrameLadder
     public const STRIDE = 8;
 
     /**
-     * Rung sets recorded from live model contracts (plan §6.2): every rung is
+ * Rung sets recorded from live model contracts : every rung is
      * 8k+1 and the top rung is the ceiling we refuse to snap past.
      *
      * Keyed by the EndpointFamily WIRE STRING — PHP const arrays cannot key on
@@ -42,7 +42,7 @@ final class FrameLadder
     public const LADDERS = [
         // Wan2.2 (81/121) and LTX-Video (121/193/257) rungs, unified: the
         // sglang-diffusion family fronts both model classes on one /v1/videos
-        // route, so the contract records the union (mystage §7 field rows).
+ // route, so the contract records the union .
         'sglang-diffusion' => [81, 121, 193, 257],
     ];
 

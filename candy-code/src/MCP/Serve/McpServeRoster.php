@@ -18,7 +18,7 @@ use SugarCraft\Code\Tools\Tool;
 /**
  * The read-only tool set `mcp serve` exposes to an external MCP client.
  *
- * C-MCP-5.a (plan_comparison §6 ruling, CONFIRMED wording): the serve verb is
+ * The serve verb is
  * STDIO-ONLY with a READ-ONLY roster. This class is where "read-only" is
  * written down exactly once: the five wire names below are the whole surface,
  * and each one must still classify as {@see ToolPermissionClass::Read} in the

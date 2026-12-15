@@ -41,7 +41,7 @@ final readonly class Skill
         // here is what SkillRegistry re-checks and what toArray() reports.
         /** @var array{bins?:list<string>,anyBins?:list<string>,env?:list<string>,os?:list<string>} */
         public array $requires = [],
-        // The roster agent a `context: fork` skill runs in (C-EXT-2.c). Empty
+        // The roster agent a `context: fork` skill runs in. Empty
         // means the default preset — see SkillFork::agentName(). Ignored for a
         // `thread` skill, like every other fork-shaped field.
         public string $agent = '',
@@ -57,7 +57,7 @@ final readonly class Skill
         if (!is_file($path)) {
             throw new \RuntimeException("Failed to read skill file: $path");
         }
-        // Bounded (audit 15d-27): this is the eager read every foreign skill and
+        // Bounded: this is the eager read every foreign skill and
         // every `enabledSkills` body goes through, and a repository chooses the
         // file. Over the ceiling is the same RuntimeException a read failure
         // was, so each caller's existing skip or notice reports it.
@@ -84,7 +84,7 @@ final readonly class Skill
      */
     public static function parse(string $content, string $name, string $sourcePath = ''): self
     {
-        // Valid UTF-8 BEFORE anything reads it (audit 15d-08): the YAML parse
+        // Valid UTF-8 BEFORE anything reads it: the YAML parse
         // refuses invalid bytes, which skipped the whole skill, and a body that
         // got past it went into the system prompt raw and failed the JSON
         // encode of every request. The note is appended at the end of the file,
@@ -193,7 +193,7 @@ final readonly class Skill
      * {@see SkillPromptLine} exists: both are text from whoever shipped the
      * skill, and a body that could close a fence or open a `<system-reminder>`
      * would speak in the harness's voice. Enabling a skill is the user's choice,
-     * which makes this the lower-risk channel of audit 15d-02, not a trusted one.
+     * which makes this the lower-risk channel of, not a trusted one.
      * The name is also collapsed to one line, because it heads a markdown
      * section; the body keeps its newlines — it IS the skill's instructions.
      */
@@ -241,7 +241,7 @@ final readonly class Skill
     }
 
     /**
-     * The same skill with its body replaced. Kept narrow on purpose: ISS-035
+     * The same skill with its body replaced. Kept narrow on purpose:
      * only ever grafts a body read from the skill's own `sourcePath` onto the
      * registry-verified identity (name, tier badge, `paths:`, `requires:`) —
      * re-resolving the whole object through {@see fromFile()} would silently
@@ -254,7 +254,7 @@ final readonly class Skill
 
     /**
      * Resolve the body of a stage-1 manifest skill from its own on-disk
-     * source (ISS-035).
+     * source.
      *
      * `SkillRegistry::registerFromManifest()` builds rows with `content: ''`
      * — the manifest pass carries only the cheap frontmatter. When such a row

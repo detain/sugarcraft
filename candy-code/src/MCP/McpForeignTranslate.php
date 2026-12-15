@@ -7,7 +7,7 @@ namespace SugarCraft\Code\MCP;
 /**
  * THE ONE VOCABULARY for reading FOREIGN MCP config spellings.
  *
- * E710 promoted the tables that {@see McpClient::startServer()} grew in E708
+ * Promoted the tables that {@see McpClient::startServer()} grew in
  * (the type-alias map and the entry canonicaliser) to this class so the
  * `candy-code mcp import claude|opencode|claude-project <path>` translator and the launch
  * path read foreign spellings through the SAME renames. That sharing is the
@@ -21,7 +21,7 @@ namespace SugarCraft\Code\MCP;
  * additionally re-types the alias into the emitted entry, canonicalises key
  * ORDER, and records, as plain sentences, every rename it performed — because
  * a translation that printed a different file without saying what moved is
- * the silent-drop class E708 closed on the load side. The whole-document
+ * the silent-drop class an earlier change closed on the load side. The whole-document
  * entry points below are the importer's; {@see normalizeEntry()} and
  * {@see TYPE_ALIASES} are the shared core both sides use.
  */
@@ -52,7 +52,7 @@ final class McpForeignTranslate
      * (see {@see NESTED_CONTAINERS}), and that nesting is what distinguishes
      * the dialect, not the name. It is a READ source only — an import from it
      * lands wherever the operator puts the printed block (or, since
-     * C-MCP-4.d, the user tier with `--write user`); the per-project blocks of
+     * The user tier with `--write user`); the per-project blocks of
      * a foreign file are never written back.
      *
      * @var array<string, string>
@@ -112,7 +112,7 @@ final class McpForeignTranslate
      * AFTER the array's own pieces, because the array is a whole argv and the
      * `args` key extends it.
      *
-     * E710 note: the loader and the importer both call THIS method; it is the
+     * Note: the loader and the importer both call THIS method; it is the
      * shared vocabulary its class doc-block argues for. The importer adds the
      * emitted-side concerns (alias re-typed into the entry, key order,
      * `enabled: true` stripped once the decision it states is honoured) in
@@ -288,7 +288,7 @@ final class McpForeignTranslate
             if ($canonical === null) {
                 // The entry declined to run; saying so IS the translation —
                 // dropping it quietly would rebuild, at import time, the
-                // exact silent skip E708 closed at launch time.
+                // exact silent skip an earlier change closed at launch time.
                 $notes[] = \sprintf('dropped "%s" — its own "enabled": false declines to start', $name);
                 continue;
             }
@@ -319,7 +319,7 @@ final class McpForeignTranslate
             }
             // `${VAR}` in a value is not literal here: {@see McpClient::resolveEnv()}
             // expands it from THIS machine's environment at launch (whole-value
-            // only before ISS-093(e); substring occurrences now too, which is
+            // Only before (e); substring occurrences now too, which is
             // exactly why an importer must warn — the old behavior left the
             // braces in place and made the operator's URL quietly wrong in a
             // different way). Either reading, the imported entry is only

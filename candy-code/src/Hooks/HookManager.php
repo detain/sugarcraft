@@ -18,7 +18,7 @@ final class HookManager
 {
     /**
      * How many times one turn's `Stop` / `SubagentStop` chain may refuse to
-     * let it end (step 3.D-2) before the turn ends anyway. Each refusal costs
+     * Let it end  before the turn ends anyway. Each refusal costs
      * a provider call, so a hook that never lets go is bounded here as well
      * as by the turn's step ceiling and spend cap.
      */
@@ -220,8 +220,8 @@ final class HookManager
                 continue;
             }
 
-            // C-EXT-6.c (LATE): the entry says which kind of hook it is, and
-            // the kind decides the class. C-EXT-6.d added the third arm: a
+            // The entry says which kind of hook it is, and
+            // the kind decides the class. an earlier change added the third arm: a
             // `prompt` row builds a {@see PromptHook} on the launch's title
             // backend. All three builders read the SAME vetted row, and the
             // command and http arms hand their verdict to {@see
@@ -380,7 +380,7 @@ final class HookManager
     /**
      * The first verdict {@see preToolUse()} or {@see postToolUse()} returned
      * that asked the run to stop — a script hook's JSON `"continue": false`
-     * (step 3.D-1, {@see HookResult::haltsTurn()}) — or null when none has.
+     * ({@see HookResult::haltsTurn}) — or null when none has.
      *
      * The verdict itself already refused the call it was raised on; this is
      * how the turn loop that owns the chain learns the hook wanted MORE than
@@ -413,7 +413,7 @@ final class HookManager
      * back here. This lives on HookManager rather than HookResult because a
      * HookResult is a readonly value with no notion of a user or a session.
      *
-     * An {@see ApprovalVerdict} (roadmap 1.C-2) settles the same way as its
+     * An {@see ApprovalVerdict} settles the same way as its
      * `permits()` bit, and a refusing verdict's feedback — a user's note, or
      * the reason nobody could answer — is appended to the hook's question
      * ({@see ApprovalVerdict::denialMessage()}) rather than replacing it, so
@@ -471,7 +471,7 @@ final class HookManager
     /**
      * Post-tool-use hook execution.
      *
-     * FAIL-CLOSED ON A THROW (audit R6). The call has already run, so a hook
+     * FAIL-CLOSED ON A THROW. The call has already run, so a hook
      * that throws cannot unwind anything — but it has vetted nothing, and the
      * hooks queued behind it never ran. It is reported as a DENY naming the
      * hook that threw, which both tool paths turn into withheld output, exactly
@@ -479,7 +479,7 @@ final class HookManager
      * which noted it next to the output and showed the model every byte the
      * rest of the chain would have judged.
      *
-     * The audit hook runs LAST in this chain (audit R7, see
+     * The audit hook runs LAST in this chain (see
      * {@see HookRegistry::findMatches()}), so a refusal or a throw reaches the
      * caller before it has logged an excerpt of the refused output.
      */
@@ -574,7 +574,7 @@ final class HookManager
     }
 
     /**
-     * Stop hook execution (step 3.D-2): the agent answered without calling a
+     * Stop hook execution : the agent answered without calling a
      * tool and is about to end its turn.
      *
      * Context smuggling follows {@see self::sessionStart()}: `toolName` is the
@@ -609,7 +609,7 @@ final class HookManager
     }
 
     /**
-     * SubagentStop hook execution (step 3.D-2): a delegated run — a `Task`
+     * SubagentStop hook execution : a delegated run — a `Task`
      * sub-agent, or an agent a workflow stage runs ({@see runAsSubagent()}) —
      * answered without calling a tool and is about to end. Same verdict
      * contract as {@see stop()}, applied to the SUB-AGENT's turn: a refusal
@@ -623,7 +623,7 @@ final class HookManager
     }
 
     /**
-     * SessionEnd hook execution (step 3.D-2): the process is about to exit —
+     * SessionEnd hook execution : the process is about to exit —
      * once, after the TUI's program loop returns (`bin/candy-code`) or after
      * a `-p` run's answer is printed
      * ({@see \SugarCraft\Code\Cli\NonInteractive::fireSessionEnd()}).
@@ -659,7 +659,7 @@ final class HookManager
 
     /**
      * The prompt a `Stop` / `SubagentStop` refusal sends back to the agent
-     * (step 3.D-2): the hook's reason, said to be the hook's and not the
+     * : the hook's reason, said to be the hook's and not the
      * user's, so the model knows why it is asked to carry on.
      */
     public static function stopFeedback(HookResult $verdict, HookEvent $event): string
@@ -718,7 +718,7 @@ final class HookManager
 
     /**
      * Run $run as a DELEGATED run, so a turn it drives ends on `SubagentStop`
-     * rather than `Stop` (step 3.D-2).
+     * Rather than `Stop`.
      *
      * WHY A SCOPE AND NOT A FLAG ON THE ENGINE: a `Task` sub-agent's engine
      * already carries its grant, which is how

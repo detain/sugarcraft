@@ -9,7 +9,7 @@ use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Support\AtomicFileWriter;
 
 /**
- * The versioned store of LEARNED skills — the live half of C-EXT-3.e, under
+ * The versioned store of LEARNED skills — the live half of it.e, under
  * owner ruling R-EXT-2 (plan §6.3): a model-written skill goes live
  * immediately and every landing is announced with an undo door, so the
  * history kept here is what makes that undo real.

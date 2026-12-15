@@ -6,7 +6,7 @@ namespace SugarCraft\Code\MCP;
 
 /**
  * The elicitation/create wire shape, mapped to and from the ask-a-human
- * vocabulary (C-MCP-3).
+ * vocabulary.
  *
  * MCP's `elicitation/create` carries a `requestedSchema` of
  * `{"type":"object","properties":{...},"required":[...]}` — a FLAT set of

@@ -25,7 +25,7 @@ use SugarCraft\Code\Permissions\ShellWords;
  *
  * HOW IT READS A COMMAND (audit F-J5). The first version split the raw string
  * on whitespace, so every spelling bash treats as a separator or a redirection
- * hid the path inside a larger token — `cat</etc/shadow`, `cd ..;ls`,
+ * hid the path inside a larger token — `cat</etc/shadow`, `cd..;ls`,
  * `echo x >/tmp/out` were all allowed — while `> /dev/null` and
  * `/usr/bin/php -v` were denied. It now judges the words bash will produce,
  * via the shared quote-aware {@see ShellWords} tokenizer:
@@ -50,8 +50,8 @@ use SugarCraft\Code\Permissions\ShellWords;
  * fed to an interpreter, glued short options (`-o/tmp/x`), and anything a
  * program opens on its own. Relative paths are judged against the root even
  * after an in-command `cd sub`: resolving against the shallowest directory the
- * command can be in is the conservative choice, so `cd sub && cat ../x` is
- * over-denied rather than `cd nope; cat ../../x` under-denied.
+ * command can be in is the conservative choice, so `cd sub && cat../x` is
+ * over-denied rather than `cd nope; cat../../x` under-denied.
  */
 final readonly class BashEscapeDenyHook implements HookInterface
 {
@@ -101,7 +101,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
     public function matcher(): string
     {
-        // ISS-002: the shell roster IS the matcher. `PtyRun` types the same
+        // The shell roster IS the matcher. `PtyRun` types the same
         // paths at a live prompt that `Bash` spawns them from, so `^Bash$`
         // left the interactive driver outside the jail check entirely.
         // ShellSubjectToolsCompletenessTest pins the construction.
@@ -111,7 +111,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
     public function execute(HookContext $context): HookResult
     {
         // Every text the call puts through the shell — `command`, and for
-        // PtyRun each decoded keystroke step (ISS-002): a `cat /etc/shadow`
+        // PtyRun each decoded keystroke step: a `cat /etc/shadow`
         // TYPED at a spawned root shell escapes the workspace just as hard
         // as one spawned directly.
         foreach (ShellSubjectTools::judgedShellTexts($context->toolName, $context->toolArgs) as $command) {

@@ -25,9 +25,9 @@ final readonly class ProviderFactory
     use HttpClientDefaults;
 
     /**
-     * @param ModelMetadata|null $modelMetadata Roadmap 5.13a: the model
+     * @param ModelMetadata|null $modelMetadata the model
      *        database the `openai` and `custom` providers consult between the
-     *        operator's settings and their built-in fallbacks. (ISS-023 took
+     * operator's settings and their built-in fallbacks. (an earlier change took
      *        `anthropic` off this list: the native Messages provider ships
      *        its own family price and window tables, like Vertex and Bedrock.)
      *        Null (every production construction) is {@see ModelMetadata::new()},
@@ -91,7 +91,7 @@ final readonly class ProviderFactory
     private const CONFIG_PATH = '.candy-code/config.dev.json';
 
     /**
-     * Cheap per-type defaults for auxiliary calls (ISS-077): session
+     * Cheap per-type defaults for auxiliary calls: session
      * titling, `/btw`, goal judgements and prompt suggestions are a handful
      * of output tokens, so when the user names no `titleModel` the tool-less
      * backend picks one of these instead of billing the provider block's
@@ -120,13 +120,13 @@ final readonly class ProviderFactory
     private const TYPE_SCHEMAS = [
         'openai' => [
             'required' => ['apiKey'],
-            // rv-enduser-1: the wire target of every other type is settable;
+            // The wire target of every other type is settable;
             // `openai` was the one stuck to the SDK's hardcoded host, which
             // made gateways and self-hosted compat servers require renaming
             // the block to `custom` and re-declaring everything.
             'optional' => ['baseUrl', 'organization', 'model', 'modelPrices', 'contextWindow', 'supportsVision', 'fallbackModels', 'api'],
         ],
-        // C-PRV-2.c: Azure OpenAI speaks the OpenAI wire on a per-resource
+        // Azure OpenAI speaks the OpenAI wire on a per-resource
         // host. The schema cannot express "resource OR baseUrl" (one-of is
         // enforced in createAzure with a message naming the template), so
         // only the credential is required here.
@@ -142,10 +142,10 @@ final readonly class ProviderFactory
             'required' => ['claudePath'],
             'optional' => ['model', 'bare', 'isolate', 'fallbackModels'],
         ],
-        // PRV-4: `codexPath` mirrors `claudePath` (the binary to spawn); no
+        // `codexPath` mirrors `claudePath` (the binary to spawn); no
         // apiKey key exists on purpose — subscription auth rides `codex login`
         // upstream and OPENAI_API_KEY rides the inherited environment.
-        // C-PRV-4.b: `isolate` mirrors the claude-code row (default true) —
+        // `isolate` mirrors the claude-code row (default true) —
         // it decides whether the child also reads $CODEX_HOME/config.toml.
         'codex' => [
             'required' => ['codexPath'],
@@ -163,7 +163,7 @@ final readonly class ProviderFactory
             'required' => ['projectId'],
             'optional' => ['location', 'model', 'modelPrices', 'thinkingBudget', 'promptCache', 'fallbackModels', 'contextWindow'],
         ],
-        // PRV-3: the native API-key Gemini arm. No `location`/`projectId` -
+        // The native API-key Gemini arm. No `location`/`projectId` -
         // that is the whole point beside `vertex` - and no `promptCache`:
         // the Gemini wire marks nothing ({@see GeminiProvider} states the
         // doctrine), so the key would select nothing.
@@ -171,7 +171,7 @@ final readonly class ProviderFactory
             'required' => ['apiKey'],
             'optional' => ['baseUrl', 'model', 'modelPrices', 'thinkingBudget', 'fallbackModels', 'contextWindow'],
         ],
-        // C-PRV-2.c: an OpenRouter preset of the OpenAI-compatible shape —
+        // An OpenRouter preset of the OpenAI-compatible shape —
         // the same keys `custom` takes, with the base and the attribution
         // headers defaulted (an explicit `baseUrl` still overrides, e.g.
         // for a regional endpoint).
@@ -225,7 +225,7 @@ final readonly class ProviderFactory
         // Create the appropriate provider
         $provider = $this->instantiateProvider($type, $config);
 
-        // Roadmap 5.13b: a block naming `fallbackModels` is wrapped, so every
+        // A block naming `fallbackModels` is wrapped, so every
         // reader of this one factory call — the session, the turn child that
         // rebuilds it from the same block, the title and summary backends —
         // inherits the chain. Each fallback is THIS block with only `model`
@@ -278,13 +278,13 @@ final readonly class ProviderFactory
     }
 
     /**
-     * The `mediaKinds` provider-block key (plan_crush_media W1.8 step 2):
+     * The `mediaKinds` provider-block key:
      * which media this endpoint generates — a subset of `image` and `video`.
      * A single string is a one-kind list. Unknown words are dropped and
      * duplicates collapse in input order — the tolerant posture of
      * {@see self::configuredFallbackModels()}, because a provider that throws
      * while being built degrades the whole launch to `echo`. Public as the
-     * seam the media router (W1.9+) reads kinds through; `create()` itself
+     * seam the media router reads kinds through; `create` itself
      * does not consume the key yet.
      *
      * @return list<'image'|'video'>
@@ -345,8 +345,8 @@ final readonly class ProviderFactory
      *
      * THE SAME `__DIR__`-RELATIVE, CONTAINMENT-FREE CONSTRUCTION AS THE NINTH READ
      * PATH, and it was on neither inventory. `WorktreeConfig::new()` read
-     * `__DIR__ . '/../../../.candy-code/config.json'` with no gate of any kind and
-     * was closed a round ago; this read `__DIR__ . '/../../.candy-code/config.dev.json'`
+     * `__DIR__. '/../../../.candy-code/config.json'` with no gate of any kind and
+     * was closed a round ago; this read `__DIR__. '/../../.candy-code/config.dev.json'`
      * the same way, and its contents decide which provider a launch talks to —
      * `baseUrl` and `apiKey` included — through {@see fromProjectConfig()},
      * {@see projectProviderConfig()} and, at launch,
@@ -400,7 +400,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Creates a provider from the project's .candy-code/config.dev.json
+     * Creates a provider from the project's.candy-code/config.dev.json
      * (or an explicit override path).
      *
      * Without $name, the provider named by the config file's
@@ -503,14 +503,14 @@ final readonly class ProviderFactory
     }
 
     /**
-     * C-PRV-2.c: Azure OpenAI's OpenAI-compatible endpoint root template;
+     * Azure OpenAI's OpenAI-compatible endpoint root template;
      * `%s` is the resource name. The data-plane path `/openai/v1/` serves
      * both chat/completions and responses for deployed models.
      */
     private const AZURE_BASE_TEMPLATE = 'https://%s.openai.azure.com/openai/v1/';
 
     /**
-     * C-PRV-2.c: OpenRouter's documented API root (an OpenAI-compatible
+     * OpenRouter's documented API root (an OpenAI-compatible
      * wire) and the attribution headers its rankings request — the
      * homepage of this package and its name, matching the header guidance
      * at https://openrouter.ai/docs. An operator `headers` block overrides
@@ -538,13 +538,13 @@ final readonly class ProviderFactory
      * bin/candy-code's $CANDY_CODE_PROVIDER backend selection calls exactly
      * `$factory->create($factory->defaultConfig($providerType))` - it has no
      * other hook into the provider system. Before a name is rejected as
-     * unknown, fall back to the project's .candy-code/config.dev.json
+     * unknown, fall back to the project's.candy-code/config.dev.json
      * 'providers' map: this is what makes 'dev-sglang' (config.dev.json's own
      * 'defaultProvider') a name $CANDY_CODE_PROVIDER can actually select,
      * without bin/candy-code needing any awareness of fromProjectConfig().
      *
      * @param string $type The provider type, or a name declared under
-     *     'providers' in .candy-code/config.dev.json (e.g. 'dev-sglang')
+     *     'providers' in.candy-code/config.dev.json (e.g. 'dev-sglang')
      * @return array<string, mixed> Default configuration for the type
      * @throws \InvalidArgumentException When type is neither a built-in type
      *     nor a name declared in the project's provider config
@@ -565,7 +565,7 @@ final readonly class ProviderFactory
                 'type' => 'openai',
                 'apiKey' => getenv('OPENAI_API_KEY') ?: '',
                 'organization' => getenv('OPENAI_ORG_ID') ?: null,
-                // rv-enduser-1: same env-var shape as anthropic's line below.
+                // Same env-var shape as anthropic's line below.
                 // Null means "the SDK's own api.openai.com", and the provider
                 // only calls withBaseUri() when it is set, so an unset env is
                 // byte-identical to before.
@@ -605,7 +605,7 @@ final readonly class ProviderFactory
             ],
             'sglang' => [
                 'type' => 'sglang',
-                // rv-enduser-1: OPENAI_BASE_URL is the one endpoint variable
+                // OPENAI_BASE_URL is the one endpoint variable
                 // operators already export for OpenAI-compatible servers
                 // (rv-sec's `providers` ask names it too); the localhost URL
                 // stays the fallback when it is unset.
@@ -619,7 +619,7 @@ final readonly class ProviderFactory
                 // {@see SglangProvider::DEFAULT_MODEL} rather than repeated as
                 // a literal, so the id cannot drift between the two files.
                 //
-                // And since audit A26 the id is a FALLBACK: the provider built
+ // And since the id is a FALLBACK: the provider built
                 // from it sends the model the server reports serving instead
                 // (SglangProvider::addressedToServedModel()), so the next
                 // redeploy does not leave this default naming a gone model.
@@ -659,7 +659,7 @@ final readonly class ProviderFactory
             'bedrock' => [
                 'type' => 'bedrock',
                 'region' => 'us-east-1',
-                // Sourced from the provider rather than repeated (audit A20):
+                // Sourced from the provider rather than repeated:
                 // this literal still named the bare foundation-model id after
                 // the provider's own default moved to the inference-profile id
                 // that Claude 4.x on-demand throughput requires, so the one
@@ -671,7 +671,7 @@ final readonly class ProviderFactory
                 'type' => 'vertex',
                 'projectId' => getenv('GCP_PROJECT_ID') ?: '',
                 'location' => 'us-central1',
-                // ISS-025: the previous default, claude-3-sonnet@20240229,
+                // The previous default, claude-3-sonnet@20240229,
                 // is a retired model - Anthropic retired Claude 3 Sonnet
                 // (2025-07-21) and Vertex has shut the endpoint down, so a
                 // fresh vertex config failed every request with "publisher
@@ -720,7 +720,7 @@ final readonly class ProviderFactory
 
     /**
      * Looks up $name under 'providers' in the project's
-     * .candy-code/config.dev.json, for defaultConfig()'s fallback.
+     *.candy-code/config.dev.json, for defaultConfig()'s fallback.
      *
      * Returns null - never throws - when the config file is absent,
      * unreadable, invalid JSON, or simply doesn't declare $name, so
@@ -810,7 +810,7 @@ final readonly class ProviderFactory
 
     /**
      * Required config key => the environment variable that answers it,
-     * per provider type (rv-enduser-3).
+     * per provider type.
      *
      * A missing `apiKey` today says "requires 'apiKey' to be set" — true, and
      * useless to someone who has never seen a config block. The env var is the
@@ -828,13 +828,13 @@ final readonly class ProviderFactory
         'sglang' => ['baseUrl' => 'OPENAI_BASE_URL'],
         'bedrock' => ['region' => 'AWS_REGION'],
         'vertex' => ['projectId' => 'GCP_PROJECT_ID'],
-        // PRV-3: the native Gemini front door. GEMINI_API_KEY is Google's
+        // The native Gemini front door. GEMINI_API_KEY is Google's
         // own documented variable name for the aiplatform key (the
         // GOOGLE_API_KEY synonym is deliberately NOT read here - one name,
         // one meaning, and this package names no env a config parser does
         // not also honour).
         'gemini' => ['apiKey' => 'GEMINI_API_KEY'],
-        // C-PRV-2.c: the two new front doors. Azure's variable name is
+        // The two new front doors. Azure's variable name is
         // Microsoft's own documented one; OPENROUTER_API_KEY follows the
         // one-name-one-meaning rule the Gemini row states.
         'azure' => ['apiKey' => 'AZURE_OPENAI_API_KEY'],
@@ -855,7 +855,7 @@ final readonly class ProviderFactory
             if (!isset($config[$key]) || (is_string($config[$key]) && trim($config[$key]) === '')) {
                 $hint = self::REQUIRED_KEY_ENVS[$type][$key] ?? null;
 
-                // User-visible launch refusal: framing keyed (G-13), the type,
+                // User-visible launch refusal: framing keyed, the type,
                 // key and env-var names stay literal tokens.
                 throw new \RuntimeException(
                     $hint === null
@@ -867,7 +867,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * The refusal every unknown-name seam raises (rv-enduser-3).
+     * The refusal every unknown-name seam raises.
      *
      * "Unknown provider type: opnenai" used to be the whole sentence, leaving
      * the typo to rediscover the valid set by reading source. The prefix stays
@@ -944,7 +944,7 @@ final readonly class ProviderFactory
         // verbatim, including the assistants=v2 beta header it sets; only the
         // injected HTTP client differs. `withProject()` is omitted because its
         // default is already null and nothing here configures a project.
-        // rv-enduser-1: an explicit baseUrl (providers map or the
+        // An explicit baseUrl (providers map or the
         // OPENAI_BASE_URL default above) redirects the wire; absent/null it is
         // NOT passed, so the factory's own api.openai.com default rides the
         // exact same code path as before this key existed.
@@ -961,7 +961,7 @@ final readonly class ProviderFactory
 
         $model = $config['model'] ?? 'gpt-4o';
 
-        // C-PRV-2.a: the block's `api` key picks the wire. Absent/null is
+        // The block's `api` key picks the wire. Absent/null is
         // the historical chat arm byte-for-byte; anything else must be one
         // of the two names, refused at build with the sandbox key's
         // precedent prose (an unknown spelling that reached the provider
@@ -987,27 +987,27 @@ final readonly class ProviderFactory
             $client,
             $model,
             self::modelPricesFor($config),
-            // Audit A13: the operator's window for this model, for one the
+            // The operator's window for this model, for one the
             // built-in table does not size (or sizes wrongly).
             self::configuredContextWindow(
                 $config['contextWindow'] ?? self::userTierSetting('contextWindow'),
                 $model,
             ),
-            // Audit 15b-15 residual: null leaves vision to the model table;
+            // Residual: null leaves vision to the model table;
             // the block's key overrides it.
             self::configuredSupportsVision($config['supportsVision'] ?? null),
-            // Roadmap 5.13a: the model database, between the operator's
+            // The model database, between the operator's
             // figures above and the built-in tables.
             $this->modelMetadata(),
-            // PRV-1 (§6.5): the catalog asks the endpoint the completions go
+            // The catalog asks the endpoint the completions go
             // to — the config/OPENAI_BASE_URL base when set, the SDK's own
             // default otherwise (the exact URI \OpenAI::client() would use).
-            // PRV-1 MINOR-1: the keyless default base is refused by the
+            // MINOR-1: the keyless default base is refused by the
             // provider's own door (OpenAIProvider::askableCatalogBase()),
             // mirroring `models all`; the literal lives in one place now.
             is_string($baseUrl) && trim($baseUrl) !== '' ? trim($baseUrl) : OpenAIProvider::SDK_DEFAULT_BASE,
             is_string($config['apiKey'] ?? null) && $config['apiKey'] !== '' ? $config['apiKey'] : null,
-            // C-PRV-2.a: the wire choice + the org header the raw arm needs.
+            // The wire choice + the org header the raw arm needs.
             api: $api,
             organization: is_string($config['organization'] ?? null)
                 && trim($config['organization']) !== ''
@@ -1017,7 +1017,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * C-PRV-2.c: Azure OpenAI. The endpoint speaks the OpenAI wire, so the
+     * Azure OpenAI. The endpoint speaks the OpenAI wire, so the
      * provider class is {@see OpenAIProvider} under the `azure` name; what
      * differs is the credential shape (the `api-key` header, never
      * `Authorization`) and the base (per-resource host, or an explicit
@@ -1096,7 +1096,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * C-PRV-2.c: OpenRouter — an `openAiCompatible` preset of the `custom`
+     * OpenRouter — an `openAiCompatible` preset of the `custom`
      * shape: the documented base, the attribution headers OpenRouter uses
      * for its rankings, and `openai/gpt-4o` as a model id that exists in
      * their catalogue. Every other key is the `custom` block's own menu
@@ -1139,7 +1139,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Roadmap 5.13a: the database handed to every provider that consults one
+     * The database handed to every provider that consults one
      * — the injected instance, else the production one.
      */
     private function modelMetadata(): ModelMetadata
@@ -1148,7 +1148,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Normalises the `contextWindow` setting (audit A13) for `$model`.
+     * Normalises the `contextWindow` setting for `$model`.
      *
      * Two shapes, because the operator's two questions differ: a NUMBER is
      * "this provider's window", applied to whatever model it runs; an OBJECT,
@@ -1170,9 +1170,9 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Normalises the `thinkingBudget` setting (audit A21 b): -1 (dynamic),
+ * Normalises the `thinkingBudget` setting: -1 (dynamic),
      * 0 (off) or a positive token count; anything else is no setting, for
-     * {@see configuredContextWindow()}'s tolerant reason. C-PRV-5.a added one
+     * {@see configuredContextWindow}'s tolerant reason. an earlier change added one
      * loud exception inside the tolerated parse: a WHOLE number above the
      * configured model's family output ceiling is refused at launch with the
      * floor-refusal's shape, because the wire can only ever send it clamped
@@ -1205,7 +1205,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * CTX-1 (§6.3): the same `thinkingBudget` setting read for the ANTHROPIC
+     * CTX-1: the same `thinkingBudget` setting read for the ANTHROPIC
      * arm, where the number is a `budget_tokens` the Messages API will be
      * sent - so the tolerance of {@see configuredThinkingBudget()} is wrong
      * here: silently dropping a value the user paid a Spend-class setting to
@@ -1216,7 +1216,7 @@ final readonly class ProviderFactory
      * unset-`${VAR}` placeholder, 0). Everything reaching the provider is
      * therefore trusted: a whole number inside the family's thinking window
      * (at or above the protocol floor, at or below the family's published
-     * output ceiling - the upper refusal is C-PRV-5.a's, mirroring the
+     * output ceiling - the upper refusal is an earlier change, mirroring the
      * floor's shape; an id outside both families keeps only the floor leg).
      *
      * `-1` is deliberately refused rather than reinterpreted: it is Gemini's
@@ -1252,7 +1252,7 @@ final readonly class ProviderFactory
             ));
         }
 
-        // C-PRV-5.a: the same loud shape at the other end of the window. The
+        // The same loud shape at the other end of the window. The
         // family's published output ceiling is the largest budget the wire
         // can ever send for this configured model (thinking tokens spend from
         // inside it), so a number above it is a setting that cannot mean
@@ -1276,7 +1276,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Normalises the `extraBody` setting (audit A10): an object of top-level
+     * Normalises the `extraBody` setting: an object of top-level
      * request fields, or `[]`. Only the SHAPE is checked here (null, `''` -
      * an unset `${VAR}` placeholder - and non-arrays mean none); the KEYS are
      * {@see CustomProvider}'s to validate, so the refusal of `extra_body`
@@ -1317,7 +1317,7 @@ final readonly class ProviderFactory
      * map when it carries one (the narrower statement), else the user-tier
      * setting ({@see userTierModelPrices()}). One helper for the three
      * providers with a price table - OpenAI, Vertex and Bedrock - because
-     * audit A15 found the second two never received the user's map at all,
+ * found the second two never received the user's map at all,
      * while Chat's unpriced-model notice told the user to set it.
      *
      * @param array<string, mixed> $config
@@ -1378,7 +1378,7 @@ final readonly class ProviderFactory
      */
     private function createAnthropic(array $config): ProviderInterface
     {
-        // ISS-023: the `anthropic` type is a native Messages-API provider, no
+        // The `anthropic` type is a native Messages-API provider, no
         // longer an OpenAI-compat CustomProvider. The wire document, family
         // pricing, context-window table and prompt-cache marking all live in
         // AnthropicMessagesWire, shared with Vertex's `:rawPredict` arm, so a
@@ -1417,10 +1417,10 @@ final readonly class ProviderFactory
 
         $invocation = new ClaudeCodeInvocation(claudePath: $claudePath);
 
-        // ISS-078: `bare` defaults to true. Turning it off is the operator's
+        // `bare` defaults to true. Turning it off is the operator's
         // deliberate choice to let the CLI keep its normal setting sources
         // (subscription login reachable) at the cost of the --bare isolation.
-        // C-PRV-4.a: `isolate` defaults to true and only bites when `bare` is
+        // `isolate` defaults to true and only bites when `bare` is
         // off — it narrows the un-bare child back down (project/local setting
         // sources, own MCP config, no slash-commands/skills) without taking
         // subscription auth off the table.
@@ -1433,12 +1433,12 @@ final readonly class ProviderFactory
     }
 
     /**
-     * PRV-4: the codex arm. Auth is intentionally absent from this method —
+     * The codex arm. Auth is intentionally absent from this method —
      * it lives in `codex login` upstream (~/.codex) or the inherited
      * OPENAI_API_KEY, and this product never mints, stores, or routes a codex
      * credential.
      *
-     * C-PRV-4.b: `isolate` defaults to true (the §6.2 ruling, twin of the
+     * `isolate` defaults to true (the §6.2 ruling, twin of the
      * claude-code arm) — the child drops $CODEX_HOME/config.toml with
      * `--ignore-user-config`, so foreign MCP servers, profiles and sandbox
      * defaults never reach the spawn (auth still uses CODEX_HOME); `false`
@@ -1470,7 +1470,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Normalises the optional claude-code `bare` flag (ISS-078) the same way
+     * Normalises the optional claude-code `bare` flag the same way
      * {@see configuredDiscoverServerInfo()} normalises its flag: absent or
      * empty means the default (true here), real booleans ride through, and
      * boolean-ish strings parse; anything else fails loudly rather than
@@ -1500,12 +1500,12 @@ final readonly class ProviderFactory
     }
 
     /**
-     * C-PRV-4.a: normalises the optional claude-code `isolate` flag exactly
+     * Normalises the optional claude-code `isolate` flag exactly
      * as {@see configuredBare()} normalises its own — absent or empty means
      * the default (true here, isolation ON), real booleans ride through,
      * boolean-ish strings parse, anything else fails loudly. An isolation
      * decision that silently picked a side on a typo is how surprise
-     * loads of ~/.claude hooks start happening. C-PRV-4.b shares this
+     * Loads of ~/.claude hooks start happening. an earlier change shares this
      * normaliser with the codex route, where the same typo would silently
      * load a foreign ~/.codex/config.toml instead.
      */
@@ -1533,7 +1533,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * W1.A6 (§12 D6): selects the client-side tool-call parser from the
+     * Selects the client-side tool-call parser from the
      * optional `toolCallParser` config key. OMITTING THE KEY DOES NOT MEAN
      * `'openai'` - it means {@see defaultToolCallParserFor()}, which derives
      * the parser from the MODEL: `dsml` for the DeepSeek-V4 family, `openai`
@@ -1582,7 +1582,7 @@ final readonly class ProviderFactory
             // literal stamped here would keep applying after someone edits
             // `model` to a different family.
             //
-            // EXCEPT for the default id with discovery on (audit A26): that
+            // EXCEPT for the default id with discovery on: that
             // provider talks to whatever the server serves, which is not
             // known until discovery runs, so the unnamed parser is left null
             // and the provider picks it from the served model at request
@@ -1598,16 +1598,16 @@ final readonly class ProviderFactory
             // keys); values ride to the server untouched, where the Jinja
             // template is the authority on them.
             extraTemplateKwargs: self::configuredTemplateKwargs($config['templateKwargs'] ?? null),
-            // Audit 15a A18: read the live server's limits once per provider
+            // Read the live server's limits once per provider
             // (lazily - construction stays I/O-free), so the context window
             // and the default `max_tokens` follow the deployment instead of a
             // transcription of it. On by default; `"discoverServerInfo":
             // false` turns it off for a proxy that blocks the root endpoints.
             discoverServerInfo: $discover,
-            // Audit 15b-15: null leaves the answer to discovery's
+            // Null leaves the answer to discovery's
             // `has_image_understanding`; the block's key overrides it.
             supportsVision: self::configuredSupportsVision($config['supportsVision'] ?? null),
-            // ISS-073 review fix: the `sglang` TYPE_SCHEMAS row admits
+            // Review fix: the `sglang` TYPE_SCHEMAS row admits
             // `contextWindow`; without this sink the key was a silent no-op -
             // block key first, user-tier fallback, map-or-scalar (same
             // normaliser the other arms use).
@@ -1652,7 +1652,7 @@ final readonly class ProviderFactory
     }
 
     /**
-     * Normalises the optional `discoverServerInfo` flag (audit 15a A18).
+ * Normalises the optional `discoverServerInfo` flag.
      *
      * Absent, null and `''` all mean ON - `''` being what
      * {@see resolveEnvVars()} yields for an unset `${VAR}` placeholder, the
@@ -1710,7 +1710,7 @@ final readonly class ProviderFactory
      * 2026-08-20). The cast therefore has to exist. What it also does is turn
      * `"reasoningEffort": 1` into `1.0`, which is the ONE float just outside
      * SGLang's bound: measured the same day, the server answers HTTP 400
-     * `{"object":"error", ...}` naming `le: 0.99`, and it does so on EVERY
+     * `{"object":"error",...}` naming `le: 0.99`, and it does so on EVERY
      * completion rather than at build time.
      *
      * So the construction-time guarantee {@see SglangProvider}'s constructor
@@ -1857,7 +1857,7 @@ final readonly class ProviderFactory
      *   DSML opt-in would have meant the DEFAULT model was the one with no
      *   safety net. That is the asymmetry that justifies diverging, not a
      *   general preference for armed fallbacks - and it still holds for any
-     *   DeepSeek-V4 deployment, configured or (audit A26) adopted as the
+     *  DeepSeek-V4 deployment, configured or adopted as the
      *   served model of a default launch.
      *
      * GATED ON {@see SglangProvider::isDeepSeekV4()}, reused rather than
@@ -1872,7 +1872,7 @@ final readonly class ProviderFactory
      * error directions are strictly better than the status quo.
      *
      * QWEN3.8 GETS `openai`, AND THAT IS CORRECT - re-checked against the live
-     * server for audit 15a A18 on 2026-10-02. skynet2's `/model_info` reports
+     * server for on 2026-10-02. skynet2's `/model_info` reports
      * `served_model_name: "Qwen/Qwen3.8-Flash-Next-FP8"` with
      * `tool_call_parser: "qwen3_coder"`, so SGLang itself decodes the model's
      * `<tool_call><function=…>` markup and returns the standard OpenAI
@@ -1888,7 +1888,7 @@ final readonly class ProviderFactory
     private function defaultToolCallParserFor(string $model): ToolCallParserInterface
     {
         // The rule lives on the provider, which also applies it to a served
-        // model it adopts at request time (audit A26).
+        // model it adopts at request time.
         return SglangProvider::defaultToolCallParserFor($model);
     }
 
@@ -1923,10 +1923,10 @@ final readonly class ProviderFactory
             region: $config['region'],
             model: $model,
             modelPrices: self::modelPricesFor($config),
-            // Audit A15: Converse cache points after the system prompt and
+            // Converse cache points after the system prompt and
             // the conversation, unless the operator turned them off.
             promptCache: self::promptCacheEnabled($config),
-            // ISS-073 review fix: the `bedrock` TYPE_SCHEMAS row admits
+            // Review fix: the `bedrock` TYPE_SCHEMAS row admits
             // `contextWindow`; without this sink the key was a silent no-op -
             // block key first, user-tier fallback, map-or-scalar (same
             // normaliser the other arms use).
@@ -1939,7 +1939,7 @@ final readonly class ProviderFactory
 
     /**
      * Whether a provider built from `$config` marks prompt-cache breakpoints
-     * (audit A15): on unless something turns it off.
+     * on unless something turns it off.
      *
      * `CANDY_CODE_DISABLE_PROMPT_CACHE` wins - the environment outranks
      * settings for every flag of this shape, and it is the one switch that
@@ -1990,16 +1990,16 @@ final readonly class ProviderFactory
             location: $config['location'] ?? 'us-central1',
             model: $model,
             modelPrices: self::modelPricesFor($config),
-            // Audit A21 (b): how much of a Gemini reply's output budget
+            // (b): how much of a Gemini reply's output budget
             // thinking may spend. User-tier only - raising it raises spend.
             thinkingBudget: self::configuredThinkingBudget(
                 $config['thinkingBudget'] ?? self::userTierSetting('thinkingBudget'),
                 $model,
             ),
-            // Audit A15: `cache_control` breakpoints on the Anthropic arm
+            // `cache_control` breakpoints on the Anthropic arm
             // (system, last tool, conversation tail), unless turned off.
             promptCache: self::promptCacheEnabled($config),
-            // ISS-073: the `contextWindow` setting now reaches every wire
+            // The `contextWindow` setting now reaches every wire
             // that has a per-family table, vertex included - block key
             // first, user-tier fallback, map-or-scalar both accepted (same
             // normaliser the openai/anthropic/custom arms use).
@@ -2011,10 +2011,10 @@ final readonly class ProviderFactory
     }
 
     /**
-     * PRV-3: the native API-key Gemini arm. Same setting surface as the
+     * The native API-key Gemini arm. Same setting surface as the
      * vertex Gemini arm reads (modelPrices, the A21 thinkingBudget — same
      * configuredThinkingBudget parser, since it is the SAME wire value —
-     * and the ISS-073 contextWindow), minus the GCP half: no projectId,
+     * And the contextWindow), minus the GCP half: no projectId
      * location, ADC or promptCache knob. A user whose block says `gemini`
      * gets the Google first-party endpoint, full stop.
      *
@@ -2052,15 +2052,15 @@ final readonly class ProviderFactory
             apiKey: $config['apiKey'] ?? null,
             supportsStreaming: $config['supportsStreaming'] ?? true,
             supportsFunctionCalling: $config['supportsFunctionCalling'] ?? true,
-            // Audit A10: server-specific top-level body fields (for example
+            // Server-specific top-level body fields (for example
             // SGLang's `separate_reasoning`), which used to have a
             // constructor seam and no config key. The provider block's own
             // map wins; else the user-tier setting, which a project may not
             // set - a field such as `n` multiplies what every request bills.
             extraBody: self::configuredExtraBody($config['extraBody'] ?? self::userTierSetting('extraBody')),
-            // Audit 15b-15: opt-in, per provider block - see the constructor.
+            // Opt-in, per provider block - see the constructor.
             supportsVision: self::configuredSupportsVision($config['supportsVision'] ?? null) ?? false,
-            // Roadmap 5.13a: precedence is the operator's settings (the block's
+            // Precedence is the operator's settings (the block's
             // own keys, else the user tier — both user-only, so a checkout
             // cannot inflate the window), then the model database, then the
             // provider's built-in 128k / $0.
@@ -2070,14 +2070,14 @@ final readonly class ProviderFactory
                 $config['contextWindow'] ?? self::userTierSetting('contextWindow'),
                 $config['model'],
             ),
-            // C-PRV-2.c: the block's own extra request headers; the
+            // The block's own extra request headers; the
             // provider validates the shape and refuses its owned names.
             headers: self::configuredHeaders($config['headers'] ?? null, $config['name'] ?? 'custom'),
         );
     }
 
     /**
-     * C-PRV-2.c: the `headers` config key — an extra request-header map
+     * The `headers` config key — an extra request-header map
      * for OpenAI-compatible wires that need attribution or gateway fields
      * (OpenRouter's HTTP-Referer/X-Title pair is the preset case). Absent
      * or null is the empty map, byte-identical to before the key existed;

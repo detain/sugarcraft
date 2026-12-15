@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Media\Sd;
 use RuntimeException;
 
 /**
- * A transport that is wired but reaches nothing (plan W1.2 default).
+ * A transport that is wired but reaches nothing .
  *
  * Used when no provider is configured or a lane deliberately dials discovery
  * down: every request raises, which the fail-open probe ladder converts

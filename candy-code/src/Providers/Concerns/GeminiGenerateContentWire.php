@@ -21,7 +21,7 @@ use SugarCraft\Code\Usage;
  * `contents` rendering, unary and streamed response parsing, and the
  * `usageMetadata` fold.
  *
- * PRV-3 lifted this out of {@see \SugarCraft\Code\Providers\VertexProvider}
+ * Lifted this out of {@see \SugarCraft\Code\Providers\VertexProvider}
  * intact - the wire documents this trait builds and parses are
  * byte-identical to what that class produced before the move (proved by a
  * captured offline fixture sweep, 46 keys, re-run in the same commit), and
@@ -50,9 +50,9 @@ use SugarCraft\Code\Usage;
  * - the Gemini arm shares that trait's DEFAULT_TEMPERATURE,
  * TRUNCATED_STOP_REASONS, usageInt(), cost(), systemInstruction(),
  * stopSequences(), prematureEndChunk(), modelId() and pricing family with
- * the Vertex arms by design (PRV-3 moved the code, it did not fork it) - and
+ * the Vertex arms by design - and
  * it must define the promoted private property `$thinkingBudget` (?int) with
- * that meaning — PRV-2 (§6.5) extended the meaning, not the type: null now
+ * That meaning — an earlier change extended the meaning, not the type: null now
  * means "derive from the request's effort tier when it names one, else send
  * nothing" — alongside the AMW property trio `$defaultModel`,
  * `$modelPrices`, `$promptCache`.
@@ -106,12 +106,12 @@ trait GeminiGenerateContentWire
         try {
             $pendingUsage = null;
 
-            // E707 (round 81): parked by parseGeminiChunk() when a candidate
+            // Parked by parseGeminiChunk() when a candidate
             // closes with the ceiling finishReason; a hard transport cut
             // never sets it, which is the honest "did not see" answer.
             $lengthStopped = false;
 
-            // Audit 15a A3: whether any candidate closed with a finishReason.
+            // Whether any candidate closed with a finishReason.
             // A cut stream ends readAll() quietly, so falling out of the loop
             // proves nothing; Gemini states the end on the last candidate.
             // An error chunk (a blocked prompt) counts too: it already
@@ -141,7 +141,7 @@ trait GeminiGenerateContentWire
                 yield self::prematureEndChunk($this->geminiWireHostLabel() . ' streamGenerateContent: ');
             }
 
-            // E707: the flag-only frame rides BEFORE the terminal usage emit -
+            // The flag-only frame rides BEFORE the terminal usage emit -
             // the fold above the provider consumes every frame, so the stop
             // verdict reaches the turn even when the closing candidate
             // carried no text of its own.
@@ -236,7 +236,7 @@ trait GeminiGenerateContentWire
             'temperature' => $request->temperature ?? self::DEFAULT_TEMPERATURE,
         ];
 
-        // Audit A21 (b): NO `maxOutputTokens` UNLESS ONE WAS ASKED FOR.
+        // (b): NO `maxOutputTokens` UNLESS ONE WAS ASKED FOR.
         // Gemini 2.5 thinks by default and its thought tokens spend from this
         // same budget, so the 4096 this used to send (the Anthropic arm's
         // REQUIRED default, borrowed) let a hard prompt finish `MAX_TOKENS`
@@ -246,7 +246,7 @@ trait GeminiGenerateContentWire
         // option and was declined: older Gemini models cap output at 8,192
         // and Vertex answers a larger value with a 400, so any one number is
         // wrong for one family. `maxOutputTokens` in settings still sends.
-        // C-PRV-5.a adds the other direction of the same family law: when a
+        // Adds the other direction of the same family law: when a
         // ceiling WAS asked for AND the id is inside a known family, the
         // request is trimmed to that family's published output maximum, so a
         // hand-raised number cannot 400 the turn the way an over-large
@@ -259,12 +259,12 @@ trait GeminiGenerateContentWire
         }
 
         // The other half of A21 (b): how much of that budget thinking may
-        // take. PRV-2 (§6.5) added a second door: with no operator number
+        // Take. an earlier change added a second door: with no operator number
         // configured, a named effort tier DERIVES the budget — tiers map to
         // >= 1024 tokens, so the derivation can never manufacture the 0/-1
         // shapes that live only on the settings side. With neither, no
         // `thinkingConfig` goes out and the model's own default stands — the
-        // exact pre-A21(b) body. C-PRV-5.a added a third cause for the
+ // exact (b) body. an earlier change added a third cause for the
         // omission: on a family that never had `thinkingConfig` at all (the
         // 1-series and 2.0 - a number of ANY spelling there is the 400 the
         // omission prevents), the resolved value is dropped whole. On a
@@ -318,7 +318,7 @@ trait GeminiGenerateContentWire
         // `responseJsonSchema` - takes the subset path, and every other id,
         // a 2.5 or newer or a served name outside both families the table
         // knows, keeps the standard-document field. That is the whole of
-        // PRV-3-P1's 400: the subset message has no `$schema`, no `$defs`
+        // 400: the subset message has no `$schema`, no `$defs`
         // and no dollar-spelled `additionalProperties` - it spells the last
         // two dollar-less (`ref`, `defs`) - so a hand-written JSON Schema
         // forwarded verbatim carried keys the arm cannot name.
@@ -519,7 +519,7 @@ trait GeminiGenerateContentWire
                 continue;
             }
 
-            // Audit 15b-15: a user turn's inlined files and inlineData images.
+            // A user turn's inlined files and inlineData images.
             $parts = $msg instanceof UserMessage
                 ? AttachmentEncoding::geminiParts($msg)
                 : ($msg->content() === '' ? [] : [['text' => $msg->content()]]);
@@ -571,7 +571,7 @@ trait GeminiGenerateContentWire
      * ever returned. That is a statement about parts only: Gemini 2.5 still
      * THINKS by default, and the tokens it spends doing so arrive in
      * `usageMetadata.thoughtsTokenCount`, which {@see parseUsageMetadata()}
-     * folds into the usage (audit A21 a). Whoever enables thought parts
+ * folds into the usage. Whoever enables thought parts
      * closes the text half.
      *
      * @param array<string, mixed> $data
@@ -606,7 +606,7 @@ trait GeminiGenerateContentWire
             $model,
         );
 
-        // E707 (round 81): a truncated unary answer is the one the ceiling
+        // A truncated unary answer is the one the ceiling
         // stopped, not the model - the candidate's finishReason says which.
         $firstCandidate = $candidates[0] ?? null;
 
@@ -689,7 +689,7 @@ trait GeminiGenerateContentWire
 
         $candidates = is_array($event['candidates'] ?? null) ? $event['candidates'] : [];
 
-        // E707 (round 81): the finishReason lands on the LAST candidate
+        // The finishReason lands on the LAST candidate
         // chunk, which routinely carries no text at all - so the verdict is
         // parked in the by-ref flag the generator owns rather than attached
         // to whichever frame happens to exist. streamGemini() turns a parked
@@ -772,7 +772,7 @@ trait GeminiGenerateContentWire
      * traffic type, and thoughts) - so `cacheCreationTokens` is null on
      * every parse, the recorded "API reports none" outcome, never invented.
      *
-     * THINKING TOKENS ARE OUTPUT (audit A21 a). Gemini 2.5 thinks by default
+ * THINKING TOKENS ARE OUTPUT. Gemini 2.5 thinks by default
      * even with no `thinkingConfig` in the request - omitting it only hides
      * the thought PARTS - and `thoughtsTokenCount` reports that thinking
      * separately from `candidatesTokenCount`, which EXCLUDES it. Google bills
@@ -802,11 +802,11 @@ trait GeminiGenerateContentWire
         $prompt = $promptRaw ?? 0;
         $candidates = $candidatesRaw ?? 0;
 
-        // Audit A21 (a): thinking is billed output - see the docblock.
+        // (a): thinking is billed output - see the docblock.
         $thoughtsRaw = self::usageInt($usageMetadata['thoughtsTokenCount'] ?? null);
         $output = $candidates + max(0, $thoughtsRaw ?? 0);
 
-        // Audit A15: unknown Gemini families bill the 0.0 lower bound with
+        // Unknown Gemini families bill the 0.0 lower bound with
         // their name carried, never a silent zero. The cached subset of the
         // prompt bills at the cache-read rate and the rest at the input rate
         // (the cache half of A15): `cachedContentTokenCount` is INSIDE
@@ -836,7 +836,7 @@ trait GeminiGenerateContentWire
     /**
      * Whose name the Gemini-arm diagnostics carry - 'Vertex' or 'Gemini'.
      * Each host's spellings are the exact literals its arm emitted before
-     * the PRV-3 extraction.
+     * the extraction.
      */
     abstract protected function geminiWireHostLabel(): string;
 

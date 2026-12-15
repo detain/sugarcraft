@@ -10,17 +10,17 @@ use SugarCraft\Code\Media\Sd\SdException;
 /**
  * One decoded read of a video job's status endpoint.
  *
- * Mirrors plan_crush_media.md W5.2: `status(taskId)` answers with the job's
+ * Mirrors: `status(taskId)` answers with the job's
  * state, progress, ETA and — once done — the result reference the fetch step
  * consumes. Decoding is tolerant of omitted keys exactly like
  * {@see \SugarCraft\Code\Media\Sd\ProgressState} (servers legitimately
  * withhold progress while a job is still queued), but the STATUS VOCABULARY
  * is closed: an unrecognized state word is a protocol error, never a silent
  * "keep polling" — a done job wearing a new label would otherwise poll
- * forever against an E646-unbounded loop.
+ * forever against an unbounded loop.
  *
  * `resultRef` is INGRESS material (raw url / file_path / b64 shapes per
- * plan §5.4 rows 1-4): it exists only to feed {@see JobClient::fetch()} and
+ * the docs): it exists only to feed {@see JobClient::fetch()} and
  * must never be echoed to a transcript — nothing downstream sees a b64
  * string (fact (f)).
  */
@@ -55,7 +55,7 @@ final readonly class JobSnapshot
         'interrupted' => MediaJobStatus::Cancelled,
     ];
 
-    /** Result-bearing keys a done job may carry (§5.4 ingestion shapes). */
+ /** Result-bearing keys a done job may carry . */
     private const RESULT_KEYS = ['url', 'file_path', 'videoPath', 'b64_json', 'b64'];
 
     /**
@@ -105,7 +105,7 @@ final readonly class JobSnapshot
 
     /**
      * The status key is `status` on every recorded contract (sglang
-     * VideoResponse, W0.1); `state` is the A1111-internal spelling we accept
+ * VideoResponse,); `state` is the A1111-internal spelling we accept
      * as a documented courtesy. Anything else fails at fromArray().
      *
      * @param  array<string, mixed>  $payload

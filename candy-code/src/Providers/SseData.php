@@ -8,7 +8,7 @@ namespace SugarCraft\Code\Providers;
  * The value of one SSE `data` field line, read the way the event-stream spec
  * says to read it.
  *
- * WHY IT EXISTS (audit 15a A5). The OpenAI-compatible stream loops matched the
+ * WHY IT EXISTS. The OpenAI-compatible stream loops matched the
  * literal prefix `data: ` - colon AND space. The spec (WHATWG HTML, "event
  * stream interpretation") makes that space optional: the field name ends at
  * the colon, and ONE leading U+0020 of the value is dropped if present. Some

@@ -23,7 +23,7 @@ use SugarCraft\Code\Permissions\ShellWords;
  *
  * QUOTING IS NOT ONE OF THOSE EVASIONS ANY MORE. The patterns used to run
  * against the raw command only, and they want whitespace directly before the
- * flag, so `rm '-rf' x`, `rm "-rf" x` and `find . '-delete'` — byte-identical
+ * flag, so `rm '-rf' x`, `rm "-rf" x` and `find. '-delete'` — byte-identical
  * argv to the unquoted spelling once bash removes the quotes — passed (audit
  * F-P1, measured through the full built-in chain under the shipped
  * `bypass-permissions` default). Each pattern now also runs against
@@ -72,14 +72,14 @@ final readonly class ConfirmRemoveHook implements HookInterface
      * heuristic.
      */
     private const DANGEROUS_PATTERNS = [
-        // rm with short-form recursive/force flags (-r, -f, -rf, -rfv, ...).
+        // rm with short-form recursive/force flags (-r, -f, -rf, -rfv,...).
         '/\brm\b[^\n]*\s-[a-z]*[rf]/i',
         // rm with GNU long-form flags: --recursive / --force, and the
         // unambiguous abbreviations GNU getopt accepts for them (`--rec`,
         // `--forc`) — the step-0 breaker in PermissionGate counts those, and
         // this hook is documented as asking about everything that breaker refuses.
         '/\brm\b[^\n]*\s--(?:r(?:e(?:c(?:u(?:r(?:s(?:i(?:ve?)?)?)?)?)?)?)?|f(?:o(?:r(?:ce?)?)?)?)(?!\w)/i',
-        // find ... -delete wipes every matched entry.
+        // find... -delete wipes every matched entry.
         '/\bfind\b[^\n]*\s-delete\b/i',
         // shred overwrites files irrecoverably.
         '/\bshred\b/i',
@@ -108,7 +108,7 @@ final readonly class ConfirmRemoveHook implements HookInterface
 
     public function matcher(): string
     {
-        // ISS-002: the roster IS the matcher. `PtyRun` runs the same `/bin/sh -c`
+        // The roster IS the matcher. `PtyRun` runs the same `/bin/sh -c`
         // command and TYPES more shell text at the live prompt it spawns, so an
         // `^Bash$` matcher let the interactive driver step around this
         // guard-rail wholesale. ShellSubjectToolsCompletenessTest pins the
@@ -127,7 +127,7 @@ final readonly class ConfirmRemoveHook implements HookInterface
         }
 
         // Every text the call puts through the shell: `command`, and for PtyRun
-        // each decoded step (ISS-002). A `rm -rf build` typed at a spawned
+        // each decoded step. A `rm -rf build` typed at a spawned
         // prompt is the same footgun as one spawned directly.
         foreach (ShellSubjectTools::judgedShellTexts($context->toolName, $context->toolArgs) as $command) {
             $parsed = ShellWords::parse($command);

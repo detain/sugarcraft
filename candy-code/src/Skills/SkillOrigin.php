@@ -15,7 +15,7 @@ namespace SugarCraft\Code\Skills;
  * with whatever repository was cloned, so it LOADS ungated but its
  * `allowed-tools` pre-approves nothing until the root is trusted (MAJOR-6,
  * {@see ActiveSkillEffects::preApprovalsHonoured()}) — so it is also the half
- * the system-prompt listing badges (audit 15d-02, fix step 3): every listing
+ * the system-prompt listing badges: every listing
  * line opens with a tag such as `[project]` or `[user, foreign: claude]`, so a
  * one-line repository description cannot pass for something the operator or
  * the harness shipped.

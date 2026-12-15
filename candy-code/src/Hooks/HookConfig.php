@@ -19,7 +19,7 @@ use Symfony\Component\Yaml\Yaml;
  *   PreToolUse:
  *     - name: confirm-deploy      # optional; defaults to `command`
  *       matcher: '^Bash$'
- *       command: ./hooks/confirm-deploy.sh
+ *       command:./hooks/confirm-deploy.sh
  *       description: Ask before anything touches production
  *       disabled: false           # optional; true keeps the entry out of the chain
  *       timeout: 30               # optional seconds; default
@@ -90,12 +90,12 @@ final class HookConfig
         'model',
     ];
 
-    /** The kind of hook that runs a script. The default, and the only one this format had until C-EXT-6.c. */
+    /** The kind of hook that runs a script. The default, and the only one this format had until. */
     public const TYPE_COMMAND = 'command';
 
     /**
      * The kind of hook that POSTs the payload to a URL
-     * ({@see HttpHook}). Since C-EXT-6.c (GAP-HK-03), which is also the day a
+     * ({@see HttpHook}). This is also the day a
      * `hooks.yaml` entry could make the host dial out — so the URL is resolved
      * through the same SSRF rule `WebFetch` answers to, and the payload it is
      * sent is the same one a script would have received.
@@ -103,11 +103,11 @@ final class HookConfig
     public const TYPE_HTTP = 'http';
 
     /**
-     * The kind of hook that asks a model ({@see PromptHook}). Since C-EXT-6.d,
+     * The kind of hook that asks a model ({@see PromptHook}). Since the
      * the Claude Code `type: prompt` parity row: the entry carries a `prompt`
      * to ask and an optional `model` to ask it with, and the verdict is the
      * model's own `{"ok":bool,"reason":string}` reply. The completion rides
-     * the title backend with only the provider's connect timeout — E646, the
+     * The title backend with only the provider's connect timeout, the
      * ExecReviewer precedent — which is why the entry's `timeout` key is
      * validated like every other kind's and applied to nothing.
      */
@@ -270,7 +270,7 @@ final class HookConfig
             );
         }
 
-        // ISS-039: the user's own hook file is the ONE tier whose script files
+        // The user's own hook file is the ONE tier whose script files
         // travel with the config rather than with any repository, and today a
         // RELATIVE FIRST TOKEN executes with cwd = whatever project is open -
         // so `./hooks/confirm-deploy.sh`, the exact shape the documented
@@ -375,9 +375,9 @@ final class HookConfig
                 }
 
                 // THE FIRST TOKEN ONLY. `./` opens are rewritten
-                // unconditionally (ISS-039 as first shipped); a bare relative
+                // unconditionally; a bare relative
                 // token is rewritten ONLY when it names a real file inside
-                // the config directory - `bash ./x.sh`, a PATH lookup, an
+                // the config directory - `bash./x.sh`, a PATH lookup, an
                 // escaping `../x.sh` and a token naming nothing all keep
                 // running exactly as typed. See {@see anchorToUserTier()}
                 // for the gate and why each refused spelling stays refused.
@@ -427,13 +427,13 @@ final class HookConfig
                 // stays lenient because it is not being changed in this bundle.
                 //
                 // `is_finite()` IS THE HALF THAT MAKES THE SENTENCE BELOW TRUE.
-                // Without it `timeout: .inf` — and every literal that overflows
+                // Without it `timeout:.inf` — and every literal that overflows
                 // to infinity, `1e400` among them — walked straight through:
                 // `is_float(INF)` is true and `INF > 0` is true, so
                 // `$deadline = microtime(true) + INF` is an instant nothing ever
                 // reaches and the unbounded wait this key exists to remove is
                 // back, behind an error message promising it could not be asked
-                // for. MEASURED at fc597e81: `timeout: .inf` parsed to INF and
+                // for. MEASURED at fc597e81: `timeout:.inf` parsed to INF and
                 // a real ScriptHook on `sleep 300` under an 8-second external
                 // clock returned exit 124, never at all.
                 //
@@ -472,7 +472,7 @@ final class HookConfig
                 }
 
                 // Same no-coercion rule as `disabled`: this key NARROWS what
-                // bypass-permissions may auto-answer (ISS-040), so a truthy
+                // bypass-permissions may auto-answer, so a truthy
                 // string silently reading as `true` — or as `false` — would
                 // move a security bound by a typo. `unattendedAsk: true` on a
                 // `disabled: true` entry is inert by construction: the roster
@@ -713,7 +713,7 @@ final class HookConfig
      * The directory user-tier relative commands resolve against — the home
      * config directory {@see \SugarCraft\Code\Cli\Bootstrap::hookFiles()}
      * builds the user file path from, spelled the same way on purpose:
-     * `HomeDirectory::owned() . '/.candy-code'`, matched on
+     * `HomeDirectory::owned(). '/.candy-code'`, matched on
      * {@see realpath()} so a symlinked route to the very same file still
      * recognises it and a merely-similar string does not.
      *
@@ -738,7 +738,7 @@ final class HookConfig
     }
 
     /**
-     * The ISS-039 rewrite, widened by review: which user-tier first tokens
+     * The rewrite, widened by review: which user-tier first tokens
      * get anchored to the config directory, and which are left exactly as
      * typed.
      *
@@ -760,12 +760,12 @@ final class HookConfig
      * pre-039 behaviour of running as typed against the repo cwd, so the
      * rewrite can never invent a path the user did not write, and PATH
      * lookups (`x.sh`, no slash at all), interpreted commands
-     * (`bash ./x.sh`, `echo …`), absolute paths and `~`/URL spellings are
+     * (`bash./x.sh`, `echo …`), absolute paths and `~`/URL spellings are
      * each refused by the token's own shape.
      *
      * The `./` arm stays unconditional — it can only mean "this directory",
      * and a missing file there reports loudly at run time, which is the
-     * documented ISS-039 behaviour pinned by the pre-widening tests.
+     * Documented behaviour pinned by the pre-widening tests.
      */
     private static function anchorToUserTier(string $command, string $base): string
     {

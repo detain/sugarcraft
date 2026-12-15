@@ -70,12 +70,12 @@ final readonly class OpenAiArrayToolCallParser implements ToolCallParserInterfac
                 'id' => (string) ($tc['id'] ?? ''),
                 'name' => $name,
                 'arguments' => $this->decodeArguments($tc['function']['arguments'] ?? '', $name),
-                // Audit A11: classified independently of the injected decoder,
+                // Classified independently of the injected decoder,
                 // whose contract returns arguments only, so a payload that
                 // decoded to `[]` because it was broken is refused by Runtime
                 // rather than run - with or without a decoder injected.
                 'argumentsError' => ToolCall::argumentsErrorFor($tc['function']['arguments'] ?? null),
-                // Audit A23: the wire string itself, so history replays what
+                // The wire string itself, so history replays what
                 // the model sent rather than a lossy re-encode of the decode.
                 // ToolCall keeps it only if it decodes to the arguments above.
                 'rawArguments' => $tc['function']['arguments'] ?? null,

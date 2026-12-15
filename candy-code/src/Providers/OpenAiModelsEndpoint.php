@@ -16,7 +16,7 @@ use SugarCraft\Code\Tui\Components\PaneLabel;
 use function React\Promise\resolve;
 
 /**
- * PRV-1 (§6.5): one bounded `GET {root}/v1/models` against an
+ * One bounded `GET {root}/v1/models` against an
  * OpenAI-compatible endpoint — the listing route `openai`, `custom` and
  * `sglang` all speak — shared by every {@see HasModelCatalog} provider and
  * by `models all`.
@@ -99,7 +99,7 @@ final class OpenAiModelsEndpoint
     }
 
     /**
-     * The async sibling of {@see fetch()} (C-PRV-5.c): the same single
+     * The async sibling of {@see fetch()}: the same single
      * bounded `GET {base}/models`, dispatched on the event loop instead of
      * the calling thread, so a palette open starts the read and answers at
      * once on the tiers already in the memo. The rule is about LLM

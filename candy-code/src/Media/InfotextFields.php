@@ -10,11 +10,11 @@ namespace SugarCraft\Code\Media;
  * Mirrors the label vocabulary of stable-diffusion-webui
  * `modules/images.py::create_infotext` and the legacy-spelling normalisation
  * of `modules/infotext_utils.py` / `infotext_versions.py`, as recorded in
- * plan_crush_media.md §3.5/§3.6 (Appendix F).
+ * Mirrors the payload field layout.
  *
- * SLOTS is the canonical emission skeleton in the exact §3.5 order; each slot
+ * SLOTS is the canonical emission skeleton in the exact wire order; each slot
  * resolves its value from the DTO first, then from the caller's extras map,
- * then from the §2.10 sampler-knob region, so the codec can byte-replay a
+ * then from the sampler-knob region, so the codec can byte-replay a
  * parsed string without rehydrating every field. CONDITIONAL slots (Variation
  * pair, Tiling, Hires) are gated in Infotext::emit, not here.
  *
@@ -31,7 +31,7 @@ namespace SugarCraft\Code\Media;
 final class InfotextFields
 {
     /**
-     * Canonical label => snake field, in §3.5 emit-slot order.
+     * Canonical label => snake field, in emit-slot order.
      *
      * @var array<string, string>
      */

@@ -61,7 +61,7 @@ final readonly class CompleteResponse
          *
          * Batch: every chat provider's parse seam now reads its own wire
          * stop field and sets it — Sglang from the choice's `finish_reason`,
-         * and E707 (round 81) widened that to OpenAI, Custom, Vertex
+         * And   widened that to OpenAI, Custom, Vertex
          * (Anthropic `stop_reason` and Gemini `finishReason` routes), Bedrock
          * and the ClaudeCode envelope. Stream: the flag rides whichever frame
          * carries the stop signal on each wire (Sglang's §Q7 flush frame, the
@@ -77,7 +77,7 @@ final readonly class CompleteResponse
          * field is each provider's honest statement about the frames it read,
          * not an across-the-board guarantee.
          *
-         * CONSUMED since E707 (round 81): Runtime ORs the flag across a
+         * CONSUMED since (round 81): Runtime ORs the flag across a
          * turn's chunks into the assistant message, the engine carries it to
          * Chat, and the settle arm appends one transcript notice when a reply
          * stopped at the output ceiling. Whether a truncated batch should
@@ -104,7 +104,7 @@ final readonly class CompleteResponse
          *
          * CORRECTED IN PLACE when the fold landed (E17 follow-through): WHAT
          * IT SAID: "NULL IS THE ORDINARY ANSWER TODAY. No construction site
-         * in `src/` passes it yet ... widening Runtime's fold ... is the
+         * in `src/` passes it yet... widening Runtime's fold... is the
          * follow-through." WHAT IS TRUE NOW: every split-reading provider
          * passes its parsed document whole at its usage-bearing construction
          * sites, and `Runtime`'s fold prefers that carrier, falling back to
@@ -112,7 +112,7 @@ final readonly class CompleteResponse
          * usage document and no document at all still answer identically.
          * Null remains ordinary where no split exists: stream deltas (which
          * carry no usage), EchoProvider, and error arms. (ClaudeCodeProvider
-         * left this list with audit A25: its CLI's usage document is the
+         * Left this list with : its CLI's usage document is the
          * Anthropic bucket split, now parsed and carried.) A null still means "the split was not carried",
          * never "the split is zero" — see the
          * Usage docblock's "Zero is not the same as unknown".
@@ -144,11 +144,11 @@ final readonly class CompleteResponse
          */
         public ?bool $errorContextOverflow = null,
         /**
-         * CTX-1 (§6.3): the Anthropic family's SIGNED thinking blocks, in
+         * CTX-1: the Anthropic family's SIGNED thinking blocks, in
          * the wire's own shape, for replay on the next request of the same
          * conversation — `[['type' => 'thinking', 'thinking' => string,
          * 'signature' => string], ['type' => 'redacted_thinking', 'data' =>
-         * string], ...]`.
+         * string],...]`.
          *
          * WHY A SEPARATE FIELD BESIDE `$reasoning`: `reasoning` is prose for
          * the human ticker — display text, sign-agnostic and safe to drop.

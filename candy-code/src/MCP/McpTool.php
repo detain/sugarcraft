@@ -113,7 +113,7 @@ final readonly class McpTool
      * {@see \SugarCraft\Code\Cli\Bootstrap::mcpClient()} does — one server
      * answering `{"tools":[{"name":5}]}` and one answering correctly:
      *
-     *     startServers() THREW TypeError ... Argument #1 ($name) must be of type
+     *     startServers() THREW TypeError... Argument #1 ($name) must be of type
      *     string, int given
      *     -> the well-formed server was never started, 0 tools visible
      *

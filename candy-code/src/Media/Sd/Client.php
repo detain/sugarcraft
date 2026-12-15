@@ -7,8 +7,8 @@ namespace SugarCraft\Code\Media\Sd;
 use SugarCraft\Code\Media\MediaRequest;
 
 /**
- * Typed sdapi client (plan W1.3) plus the sglang-diffusion IMAGE dialect
- * (plan W7, flipping Appendix C-1's detectable-unimplemented ruling): the only
+ * Typed sdapi client plus the sglang-diffusion IMAGE dialect
+ * : the only
  * door through which the media layer speaks to a Stable-Diffusion webui, and
  * the only place its error shape is decided. The sglang methods share the
  * guard, transport, judge and envelope laws above; they speak the OpenAI-ish
@@ -25,14 +25,14 @@ use SugarCraft\Code\Media\MediaRequest;
  *   often a proxy — answered without JSON); transports that never got an
  *   HTTP answer become one with status 0. Nothing raw is ever rethrown.
  * - `init_images`, `mask` and pngInfo's `image` accept base64 with OR without
- *   a `data:` prefix; the prefix is stripped at this edge (mystage §5.4
+ *   a `data:` prefix; the prefix is stripped at this edge (the A1111
  *   ingestion row 1), because the A1111 validator only takes bare b64 while
  *   every clipboard around it carries data-URIs.
  * - Zero ReactPHP, zero timers, zero wall-clock ceilings in this file: the
  *   connect bound lives in GuzzleTransport, liveness of long renders lives in
- *   W1.5's ProgressLoop beating the tool-level idle ceiling (E646 law).
+ * ProgressLoop beating the tool-level idle ceiling .
  *
- * Base-URL resolution precedence (W1.8's config rows, lane e's EnvRoster
+ * Base-URL resolution precedence (config rows, lane e's EnvRoster
  * obligation): explicit constructor override > the CANDY_CODE_SD_BASE_URL
  * environment variable (read literally in {@see resolveBaseUrl()} — the
  * literal is what the env-roster guard requires) > the layered `sd.baseUrl`
@@ -87,7 +87,7 @@ final class Client
 
     /**
      * Build on an explicit base (tests, and any caller that resolved config
-     * itself — W1.8's fromConfig seam is this method's natural caller).
+     * Itself — fromConfig seam is this method's natural caller).
      */
     public static function withBase(
         string $base,
@@ -207,7 +207,7 @@ final class Client
         return $this->post(Endpoints::IMG2IMG, $this->generationBody($request), 'img2img');
     }
 
-    // ------------------------------------------- sglang image dialect (plan W7, C-1 flip)
+ // ------------------------------------------- sglang image dialect
 
     /**
      * sdapi-only knobs with no field in either sglang-diffusion image schema
@@ -508,7 +508,7 @@ final class Client
 
     /**
      * Live progress. `$withPreview` flips `skip_current_image` so the payload
-     * carries the sampling preview frame's b64 (§4.7) — off by default, the
+     * Carries the sampling preview frame's b64 — off by default, the
      * frame is large.
      *
      * @return array<string, mixed>
@@ -522,9 +522,9 @@ final class Client
     }
 
     /**
-     * A1111's two-stage interrupt (§4.7): first press sets
+     * A1111's two-stage interrupt: first press sets
      * `interrupt_after_current`, the next interrupts immediately. Global
-     * shared-UI state, NOT per-task — documented per §4.6 co-tenant hazard.
+     * shared-UI state, NOT per-task — documented as a co-tenant hazard.
      */
     public function interrupt(bool $afterCurrent = false): SdTransportResult
     {
@@ -637,7 +637,7 @@ final class Client
      * Project MediaRequest's wire array through the three edge laws: data-URI
      * strip on the b64 fields, the save_images derivation — the A1111
      * handler OVERWRITES do_not_save_samples/do_not_save_grid from save_images
-     * (§4.2 note), so we set them ourselves the same way unless the caller
+ *, so we set them ourselves the same way unless the caller
      * already stated them (an explicit field still wins, per-request) — and
      * the explicit-null drop of {@see stripExplicitNulls}().
      *
@@ -680,15 +680,15 @@ final class Client
      *
      * The DTO keeps set-to-null distinct from unset — MediaRequest::toArray()
      * emits nulls for XSet fields on purpose, so fromArray(toArray())
-     * round-trips exactly (class docblock, plan W1.1). The WIRE, however,
+ * round-trips exactly (class docblock). The WIRE, however,
      * cannot tell "clear to default" from null: A1111's request models are
      * generated dynamically with EVERY field typed `Optional[T]` whose default
-     * is the processing `__init__` default (plan_crush_media.md Appendix F,
+ * is the processing `__init__` default:
      * PydanticModelGenerator row) — so a key sent as null VALIDATES (no 422)
      * and then pushes Python `None` into processing arithmetic, where an
      * ABSENT key is filled from the server's own defaults table
      * (`set_defaults`). Omit therefore equals default on sdapi, and a stale-
-     * clear row collapsed by the W3.5 disclosure machinery ("enable_hr":null,
+ * clear row collapsed by the disclosure machinery ("enable_hr":null,
      * "hr_scale":null) means exactly "revert to defaults" — which is what
      * dropping the key says. The strip is applied HERE, at the transport
      * boundary, never in the DTO, so both laws hold: bookkeeping round-trips,
@@ -711,7 +711,7 @@ final class Client
     /**
      * data: URIs are clipboard-shaped base64; sdapi wants the payload alone.
      * Anything not shaped like a data URI passes through untouched (including
-     * the http(s) init-image URLs img2img accepts per §1.3 — those are NOT
+     * the http(s) init-image URLs img2img accepts — those are NOT
      * b64 and the server fetches them).
      */
     private static function stripDataUri(string $value): string
@@ -743,7 +743,7 @@ final class Client
      * Every dialled path funnels through the endpoint registry: canonical
      * names pass through, the twelve legacy clauses rewrite or refuse, and
      * nothing unregistered ever reaches the transport (the client maps,
-     * never guesses — plan W1.4).
+ * never guesses —).
      */
     private function resolve(string $path): string
     {

@@ -30,7 +30,7 @@ use SugarCraft\Code\Usage;
  * The Anthropic Messages wire: request shaping, response parsing, streamed
  * event decoding, family pricing and prompt-cache marking.
  *
- * ISS-023 lifted this out of {@see \SugarCraft\Code\Providers\VertexProvider}
+ * Lifted this out of {@see \SugarCraft\Code\Providers\VertexProvider}
  * intact - the wire document is byte-identical to what that class built
  * before the move; only three labels changed shape, into the hooks below.
  * Two providers now speak it: Vertex's `:rawPredict` arm, and the native
@@ -92,7 +92,7 @@ trait AnthropicMessagesWire
     public const TOOL_RESULT_IMAGE_MAX_BYTES = 256 * 1024;
 
     /**
-     * (GAP-TL-20): how many RAW bytes a PDF riding a tool_result may
+     * : how many RAW bytes a PDF riding a tool_result may
      * carry to enter the model's context as a `document` block. One mebibyte,
      * an ORDER OF MAGNITUDE below the 20MiB user @-mention cap
      * ({@see FileMentions::DOCUMENT_MAX_BYTES}) — and deliberately not that
@@ -116,7 +116,7 @@ trait AnthropicMessagesWire
     private const DEFAULT_MAX_TOKENS = 4096;
     private const DEFAULT_TEMPERATURE = 0.7;
     /**
-     * CTX-1 (§6.3): the smallest `budget_tokens` the Messages API accepts for
+     * CTX-1: the smallest `budget_tokens` the Messages API accepts for
      * extended thinking - it answers anything under 1024 with a 400, so the
      * floor is a protocol constant, not a taste level, and the boundary
      * parse in `ProviderFactory::configuredAnthropicThinkingBudget()` refuses
@@ -133,7 +133,7 @@ trait AnthropicMessagesWire
      */
     private const THINKING_TEMPERATURE = 1.0;
     /**
-     * E707 (round 81): the two vocabularies this class routes between for the
+     * The two vocabularies this class routes between for the
      * one event each - a reply stopped by the OUTPUT ceiling. Anthropic
      * publishers say `max_tokens` in `stop_reason`; Gemini publishers say
      * `MAX_TOKENS` in a candidate's `finishReason`. Both strings sit in one
@@ -170,7 +170,7 @@ trait AnthropicMessagesWire
 
     /**
      * How many continuation requests ONE paused turn may raise - a COUNT of
-     * legs, not a duration: the standing E646 ban is on wall-clock kills of
+     * legs, not a duration: the standing ban is on wall-clock kills of
      * LLM calls, and bounding the loop by requests is the sanctioned shape.
      * A turn still pausing when the budget runs out is disclosed in the
      * reply's Sources notice rather than retried forever.
@@ -179,7 +179,7 @@ trait AnthropicMessagesWire
 
     /**
      * Built-in USD-per-1K list rates, keyed by normalised model FAMILY
-     * ({@see pricingFamily()}) => [input, output] (audit A15).
+     * ({@see pricingFamily()}) => [input, output].
      *
      * WHY A TABLE AND NOT 0.0: `costPer1kTokens()` used to answer a flat
      * `0.0` "placeholder" for every model, so a paid Claude turn reported a
@@ -235,7 +235,7 @@ trait AnthropicMessagesWire
     ];
     /**
      * Built-in USD-per-1K CACHE rates, keyed by the same normalised family as
-     * {@see PRICE_TABLE} => [read, write] (audit A15, the cache half).
+     * {@see PRICE_TABLE} => [read, write].
      *
      * Claude: Anthropic's published multipliers on the family's own input
      * rate - a cache READ (`cache_read_input_tokens`) bills at 0.1x, a cache
@@ -290,7 +290,7 @@ trait AnthropicMessagesWire
      * `cache_control` mark is not sent to them (an unsupported model's answer
      * to one is not something this repo can measure without credentials, and
      * the safe reading of "unknown" is not to ask). Claude 3 Sonnet is the one
-     * retired family Vertex served without it - retired enough that ISS-025
+     * Retired family Vertex served without it - retired enough that
      * removed it from being this provider's factory default id.
      *
      * @var list<string>
@@ -323,7 +323,7 @@ trait AnthropicMessagesWire
      * @return null|float USD per 1K tokens, or null when neither the operator
      *         `$modelPrices` map nor {@see PRICE_TABLE} names a rate for the
      *         model - the loud-unknown answer {@see ProviderInterface} asks
-     *         for (audit A15: this used to be a flat placeholder `0.0`).
+     *         for (this used to be a flat placeholder `0.0`).
      *
      * Lookup order: the operator's entry for the RAW id, then the operator's
      * entry for the normalised family, then the built-in family row. Once
@@ -468,7 +468,7 @@ trait AnthropicMessagesWire
         return str_contains(strtolower($model), 'claude');
     }
     /**
-     * Roadmap 2.7-2: the Anthropic Messages API (rawPredict) continues a
+     * The Anthropic Messages API (rawPredict) continues a
      * trailing assistant turn as a prefill, so a cut-off Claude reply is asked
      * for its exact rest. Gemini and the legacy route take no prefill and are
      * asked with a user row instead. A Claude model that refuses prefill
@@ -493,7 +493,7 @@ trait AnthropicMessagesWire
     // Anthropic (rawPredict / streamRawPredict) request shaping
     // -------------------------------------------------------------------------
     /**
-     * CTX-1 (§6.3): the host's extended-thinking budget for THIS request's
+     * CTX-1: the host's extended-thinking budget for THIS request's
      * wire, or null to send no `thinking` field at all (the default, and the
      * exact pre-CTX-1 body). A host that answers non-null commits to the
      * protocol triangle that {@see anthropicBody()} enforces - budget >=
@@ -501,7 +501,7 @@ trait AnthropicMessagesWire
      * and to replaying the signed blocks {@see anthropicBlocks()} carries.
      * The budget must be boundary-parsed or boundary-BUILT: a configured
      * value is trusted because the factory refuses a malformed
-     * `thinkingBudget` at construction, and a PRV-2-derived value is safe
+     * `thinkingBudget` at construction, and a budget-derived value is safe
      * because {@see EffortBudget::thinkingTokens()} cannot answer below
      * the floor. A host whose budget depends on the request (the effort
      * tier) reads it here rather than in the body builder, so the body,
@@ -525,20 +525,20 @@ trait AnthropicMessagesWire
      */
     private function anthropicBody(CompleteRequest $request, bool $stream): array
     {
-        // PRV-2 (§6.5): resolved ONCE so the body triangle and the signed-
+        // Resolved ONCE so the body triangle and the signed-
         // block replay gate can never answer with two different budgets for
         // one request - the hook may now read the request's effort tier,
         // and a per-message re-read would be re-deriving, not caching.
         $thinkingBudget = $this->anthropicThinkingBudget($request);
 
-        // C-PRV-5.a: the family table gets the last word before the triangle
+        // The family table gets the last word before the triangle
         // is computed. A family that predates extended thinking answers as if
         // no budget existed at all - on `claude-3-5-*` a `thinking` arm is a
         // server-side 400, so a configured number or an effort tier is
         // DROPPED here, not resent. A family that thinks has its budget
         // clamped into the family's published output ceiling, with the
         // protocol floor standing under it. An id outside every known family
-        // keeps the pre-C-PRV-5 behavior byte-for-byte: the table refuses
+ // keeps the behavior byte-for-byte: the table refuses
         // nothing it does not know. (modelId() is the same resolution the
         // cache-breakpoint mark below uses - request model first, default
         // second - so both read one answer.)
@@ -591,12 +591,12 @@ trait AnthropicMessagesWire
             ));
         }
 
-        // CTX-1 (§6.3): extended thinking, once the host's budget hook is on.
+        // CTX-1: extended thinking, once the host's budget hook is on.
         // The protocol pins three fields together, so they move together:
         // `thinking.budget_tokens` must be >= MIN_THINKING_BUDGET,
         // `temperature` must be exactly 1, and `max_tokens` must be larger
         // than the budget - the answer cannot fit inside the thoughts. The
-        // max_tokens floor of budget x 1.5 is deliberate headroom; C-PRV-5.a
+        // Max_tokens floor of budget x 1.5 is deliberate headroom;
         // then caps the field at the family's published output ceiling, which
         // CAN shrink an explicit request ceiling the raw `max()` above would
         // have sent, and the equal-to-ceiling collision above keeps the
@@ -657,7 +657,7 @@ trait AnthropicMessagesWire
     }
     /**
      * Marks the body's prompt-cache breakpoints through {@see CacheBreakpoints}
-     * (audit A15) - the system prompt, the last tool and the conversation
+     *  - the system prompt, the last tool and the conversation
      * tail, re-derived from scratch on every request, which is every step of
      * an agentic turn.
      *
@@ -749,7 +749,7 @@ trait AnthropicMessagesWire
     /**
      * The top-level Anthropic `system` field as a per-block text array.
      *
-     * One `['type' => 'text', 'text' => ...]` entry per
+     * One `['type' => 'text', 'text' =>...]` entry per
      * {@see CompleteRequest::$systemBlocks} element, in order, each text
      * verbatim: the blocks already carry their own inter-layer separators
      * as leading bytes (that is the DTO's cut), so nothing is joined here.
@@ -809,7 +809,7 @@ trait AnthropicMessagesWire
      * @param array<Message> $messages
      * @param int|null $thinkingBudget the request's resolved budget, threaded
      *        from {@see anthropicBody()} — it gates the signed-block replay
-     *        (PRV-2 made it request-derived, so the walk takes the answer
+     * (an earlier change made it request-derived, so the walk takes the answer
      *        instead of re-asking the hook per message)
      * @return array<int, array{role: string, content: array<int, array<string, mixed>>}>
      */
@@ -884,14 +884,14 @@ trait AnthropicMessagesWire
             return [$block];
         }
 
-        // Audit 15b-15: a user turn's inlined files and its image blocks.
+        // A user turn's inlined files and its image blocks.
         if ($msg instanceof UserMessage) {
             return AttachmentEncoding::anthropicBlocks($msg);
         }
 
         $blocks = [];
 
-        // CTX-1 (§6.3): signed thinking blocks replay FIRST. While extended
+        // CTX-1: signed thinking blocks replay FIRST. While extended
         // thinking is on, the Messages API refuses a tool turn whose assistant
         // history dropped the thinking blocks that preceded its tool_use
         // blocks - the signature is the chain of custody - so every stored
@@ -902,7 +902,7 @@ trait AnthropicMessagesWire
         // exactly the body shape it got before CTX-1.
         if ($thinkingBudget !== null && $msg instanceof AssistantMessage) {
             foreach ($msg->thinkingBlocks() as $block) {
-                // C-PRV-2.b: the carrier list is shared fleet-wide, so it
+                // The carrier list is shared fleet-wide, so it
                 // can hold the OpenAI Responses arm's tagged items (a store
                 // replayed under a provider switch, or a future cross-family
                 // fold). The Messages API 400s on a content block it does
@@ -976,7 +976,7 @@ trait AnthropicMessagesWire
      * every image-bearing turn. On those wires the caption travels alone, and
      * the caption names its own visibility; the bytes stay in the
      * human-visible tool-result channel.
-     * C-PRV-2.b TRUTH-PATCH: that objection was always about the CHAT wire
+     * TRUTH-PATCH: that objection was always about the CHAT wire
      * and still describes it. The Responses sibling does not need the
      * smuggle — its `function_call_output` row takes a parts list natively,
      * so images ride the tool's own row over there ({@see
@@ -1011,7 +1011,7 @@ trait AnthropicMessagesWire
         return AttachmentEncoding::anthropicImage($mediaType, $bytes);
     }
     /**
-     * (GAP-TL-20): the PDF a tool carried enters the model's
+     * : the PDF a tool carried enters the model's
      * context as a `document` block inside this `tool_result`, under the
      * same explicit chain as {@see toolResultImage()} — error rows are text
      * by construction, the tool must have carried bytes, this provider must
@@ -1217,7 +1217,7 @@ trait AnthropicMessagesWire
         // turn mid-search and asks the CALLER to resend with the partial
         // assistant reply — server blocks included, they are the receipt of
         // what it searched — appended VERBATIM. Bounded by leg count, never
-        // by a clock (E646): a provider that keeps pausing stops at
+        // by a clock: a provider that keeps pausing stops at
         // MAX_PAUSED_TURN_CONTINUATIONS and the shortfall is disclosed in
         // the Sources notice below.
         $assistantTurns = [];
@@ -1276,7 +1276,7 @@ trait AnthropicMessagesWire
         // Usage's doctrine, as in SglangProvider::parseResponse()).
         // E17: the whole parsed document also leaves on `usage:` — the unary
         // reply's input/output/cache buckets now cross into Runtime.
-        // E707 (round 81): the unary Anthropic answer states its own ending.
+        // The unary Anthropic answer states its own ending.
         return new CompleteResponse(
             content: $text,
             reasoning: $reasoning !== '' ? $reasoning : null,
@@ -1348,7 +1348,7 @@ trait AnthropicMessagesWire
         // a thinking-enabled model puts a `thinking` block first, and a
         // tool-calling turn ends in one `tool_use` block per call.
         //
-        // CTX-1 (§6.3) closed the extended-thinking round-trip that lived
+        // CTX-1 closed the extended-thinking round-trip that lived
         // here as a KNOWN-INCOMPLETE SEAM: the signature now rides out of
         // this method on CompleteResponse::$thinkingBlocks, AssistantMessage
         // stores it, and {@see anthropicBlocks()} replays the block first on
@@ -1510,7 +1510,7 @@ trait AnthropicMessagesWire
      * The unary `tokensUsed` stays `input + output`, exactly as before:
      * whether Anthropic's own view of a turn's billable total includes cache
      * tokens is a pricing-visible question outside this step's Goal,
-     * REPORTED, not changed. The DOLLAR figure does include them (audit A15,
+     * REPORTED, not changed. The DOLLAR figure does include them (
      * the cache half): since this class marks breakpoints, most of a long
      * agentic prompt arrives as cache reads, and a cost that priced only
      * `input_tokens` would bill the turn for the few tokens after the last
@@ -1526,7 +1526,7 @@ trait AnthropicMessagesWire
         $cacheRead = self::usageInt($usage['cache_read_input_tokens'] ?? null);
         $cacheCreation = self::usageInt($usage['cache_creation_input_tokens'] ?? null);
 
-        // Audit A15: an unknown model bills the 0.0 lower bound WITH its name
+        // An unknown model bills the 0.0 lower bound WITH its name
         // on the carrier, so the transcript notice and the spend-cap
         // disclosure can tell "unpriced" from "free".
         $cost = $this->cost($model, $inputTokens, $outputTokens, $cacheRead ?? 0, $cacheCreation ?? 0);
@@ -1682,7 +1682,7 @@ trait AnthropicMessagesWire
                 return null;
             }
 
-            // CTX-1 (§6.3): a thinking block opens its buffer the same way a
+            // CTX-1: a thinking block opens its buffer the same way a
             // tool call does - text arrives in `thinking_delta`s and the
             // signature in a trailing `signature_delta`, and neither can be
             // replayed until the block closes. A `redacted_thinking` block is
@@ -1935,7 +1935,7 @@ trait AnthropicMessagesWire
         // carrier document names ONLY its own side's tokens, never the whole
         // parsed document (see ACCOUNTING OWNERSHIP below), so the summed
         // turn still cannot double-bill. The `message_start` gate counts the
-        // cache buckets as input-side tokens (audit A15, the cache half):
+        // cache buckets as input-side tokens:
         // once this class marked breakpoints, a start whose whole prompt was
         // a cache hit - `input_tokens` 0 beside a positive cache read - is a
         // real, billed event, and the old input-only gate dropped it, cost
@@ -2000,7 +2000,7 @@ trait AnthropicMessagesWire
         }
 
         if ($type === 'message_delta') {
-            // E707 (round 81): on this wire the terminal `message_delta` is
+            // On this wire the terminal `message_delta` is
             // where `delta.stop_reason` lands, so the stream's capacity stop
             // IS observable - unlike a hard transport cut. The flag rides the
             // same frame the usage lands on; a ceiling stop that somehow
@@ -2091,7 +2091,7 @@ trait AnthropicMessagesWire
      *    search counts, added to the pre-pause leg's already-billed frames),
      *    the merged continuation text, and the full Sources notice over
      *    every URL the turn surfaced. Bounded by leg count, never a clock
-     *    (E646) — the same shape as the unary pause loop.
+     *  — the same shape as the unary pause loop.
      *
      * @param array<string, mixed> $body the streamed request body
      * @param array<string, mixed> $pauseState the accumulator from {@see parseAnthropicChunk()}
@@ -2189,7 +2189,7 @@ trait AnthropicMessagesWire
 
     /**
      * The isError chunk both stream arms yield for a stream that ended before
-     * its terminal signal (audit 15a A3) - this class's convention for a
+     * Its terminal signal - this class's convention for a
      * failure, carrying {@see ProviderStreamException::prematureEnd()}'s
      * message and TRANSIENT verdict so the two arms and the OpenAI-shaped
      * providers cannot word or classify the cut differently.
@@ -2216,7 +2216,7 @@ trait AnthropicMessagesWire
     }
     /**
      * USD for one priced side or both, or null when a side that BILLED tokens
-     * has no rate on file (audit A15).
+     * has no rate on file.
      *
      * A side with no tokens needs no rate: the streaming Anthropic arm prices
      * `message_start` as `cost($model, $in, 0)` and `message_delta` as
@@ -2226,7 +2226,7 @@ trait AnthropicMessagesWire
      * {@see Usage::$unpricedModel} - the accounting itself stays at the 0.0
      * lower bound.
      *
-     * Cache tokens are priced at their own rates (audit A15, the cache half;
+     * Cache tokens are priced at their own rates (the cache half;
      * {@see cacheCostPer1kTokens()}): `$cacheReadTokens` and
      * `$cacheWriteTokens` are DISJOINT from `$inputTokens` on every caller -
      * Anthropic's `input_tokens` counts only what follows the last
@@ -2279,7 +2279,7 @@ trait AnthropicMessagesWire
      * the same document — {@see \SugarCraft\Code\Providers\GeminiProvider::complete()}
      * and {@see \SugarCraft\Code\Providers\VertexProvider::complete()} are
      * its only two call sites, and `GeminiProviderTest` censuses exactly
-     * that (PRV-3 review CRITICAL-2: the helper exists for both or for
+     * The rule: the helper exists for both or for
      * neither, never as a claim).
      *
      * Duck-typed on `getResponse()` rather than on a Guzzle class: the SDK
@@ -2326,7 +2326,7 @@ trait AnthropicMessagesWire
      * every observed Anthropic/Gemini event (the largest captured frame is a
      * fraction of it) and closes the memory-DoS shape where a hostile proxy
      * or a desynced stream never emits a newline and the accumulator grows
-     * without bound. PRV-3 review CRITICAL-1: the read(8192) slice size in
+     * without bound. The read(8192) slice size in
      * the transports is chunk GRANULARITY, not a cap - without this bound a
      * frame may straddle any number of reads.
      */
@@ -2393,7 +2393,7 @@ trait AnthropicMessagesWire
             // The bound is measured on the WIRE line, CR included - a frame
             // is refused for what it cost the accumulator, not for what
             // survives trim(). Checked before any dispatch or yield: the
-            // offending document must never reach a parser (CRITICAL-1).
+ // offending document must never reach a parser.
             if (strlen($line) > self::MAX_SSE_FRAME_BYTES) {
                 throw new ProviderException(
                     'SSE frame exceeds the ' . self::MAX_SSE_FRAME_BYTES . '-byte bound ('

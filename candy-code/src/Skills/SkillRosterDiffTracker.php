@@ -9,8 +9,8 @@ use SugarCraft\Code\Context\PromptFence;
 /**
  * Fingerprints the live skill roster at session freeze and reports, each
  * turn, what `/skills reload` (or an in-place registry edit) has moved since
- * then (C-EXT-3.a; the roster sibling of
- * {@see \SugarCraft\Code\Context\InstructionDiffTracker()}).
+ * then — the roster sibling of
+ * {@see \SugarCraft\Code\Context\InstructionDiffTracker}.
  *
  * WHY THIS EXISTS. `/skills reload` swaps the discovered roster inside the
  * ONE registry object the engine, the workspace and every App share

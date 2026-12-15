@@ -8,18 +8,18 @@ use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Code\Protocol\Schema\Schema;
 
 /**
- *  * One sdapi generation request — the full txt2img (§4.2) plus img2img (§4.3)
- * parameter surface as one tolerant shape, plan W1.1 (plan_crush_media.md).
+ * * One sdapi generation request — the full txt2img plus img2img
+ * Parameter surface as one tolerant shape,.
  *
  * Mirrors stable-diffusion-webui's StableDiffusionProcessingTxt2Img and
  * StableDiffusionProcessingImg2Img API-mode fields; wire names are the exact
- * snake_case spellings from api.txt (crush_media Appendix F §4.2/§4.3). One
+ * snake_case spellings from api.txt . One
  * class rather than two because every img2img field is accepted by the
  * txt2img dataclass path too (the handler just ignores what does not apply),
- * and the route choice is the caller's (W1.4's Request builders), not the
+ * And the route choice is the caller's (Request builders), not the
  * DTO's.
  *
- * House laws pinned here (plan W1.1):
+ * House laws pinned here :
  * - Unset != zero: each field carries a paired sentinel; toArray() emits ONLY
  *   explicitly-set fields, so a never-touched request serialises to {} and the
  *   SERVER defaults (seed=-1 random, steps=20 UI / 50 API, batch 1 …) apply.
@@ -27,7 +27,7 @@ use SugarCraft\Code\Protocol\Schema\Schema;
  * - No value coercion: only three domain refusals exist (subseed_strength in
  *   0..1, batch_size >= 1, n_iter >= 1); everything else passes through
  *   untouched. Wave-3 forms own clamping/sliders.
- * - Unknown wire keys are tolerated, collected, and re-emitted (§4.1) so
+ * - Unknown wire keys are tolerated, collected, and re-emitted so
  *   forward-compatible extras survive round-trips; keys on the API_NOT_ALLOWED
  *   or NOT_SUPPORTED_V1 rosters are refused by name instead.
  * - Explicit null on the wire parses to set-with-null — the None → "opts
@@ -115,7 +115,7 @@ final readonly class MediaRequest
         ['mask_round', 'maskRound', 'b', null],
     ];
     /**
-     * Fields sdapi's API mode REFUSES in the request (crush_media §4.1, plan
+ * Fields sdapi's API mode REFUSES in the request (, plan
      * Appendix F): server-owned internals, legacy aliases, or fields the handler
      * re-derives. Parsed requests carrying one of these fail fast with this
      * exact vocabulary rather than being silently dropped or forwarded.
@@ -137,7 +137,7 @@ final readonly class MediaRequest
     ];
 
     /**
-     * Wire fields this v1 deliberately does not model (crush_media §4.3):
+ * Wire fields this v1 deliberately does not model :
      * latent_mask is init=False on the upstream dataclass — only the script/UI
      * canvas side sets it, so an API-level refusal is honest and the reason is
      * discoverable at the throw site.
@@ -145,7 +145,7 @@ final readonly class MediaRequest
      * @var array<string, string>
      */
     public const NOT_SUPPORTED_V1 = [
-        'latent_mask' => 'UI/canvas-side only (upstream init=False, crush_media §4.3)',
+ 'latent_mask' => 'UI/canvas-side only (upstream init=False,)',
     ];
 
     private function __construct(
@@ -336,7 +336,7 @@ final readonly class MediaRequest
     }
 
     /**
-     * Tolerated extension keys (§4.1 tolerance law): unknown wire names collected
+ * Tolerated extension keys : unknown wire names collected
      * here survive parse → toArray round-trips so a forge-style extra_params or a
      * future sdapi addition is never silently destroyed by a DTO rewrite.
      *
@@ -375,8 +375,8 @@ final readonly class MediaRequest
     }
 
     /**
-     * The sdapi JSON body: only explicitly-set fields, in canonical §4.2-then-
-     * §4.3 order, then tolerated unknown keys (§4.1). Unset fields are ABSENT —
+     * The sdapi JSON body: only explicitly-set fields, in canonical
+     * wire order, then tolerated unknown keys. Unset fields are ABSENT —
      * never null, never a DTO-invented default — so the server defaults own what
      * the caller did not decide.
      *
@@ -398,7 +398,7 @@ final readonly class MediaRequest
     }
 
     /**
-     * Parse an sdapi JSON body at the boundary (plan W1.1): every key routes
+ * Parse an sdapi JSON body at the boundary : every key routes
      * through the same guarded withers the builder UI will use, so a hand-typed
      * payload cannot skip the three domain refusals. Explicit null means
      * "set-to-null" (the None → opts semantics), never "absent".
@@ -415,7 +415,7 @@ final readonly class MediaRequest
             $spec = self::specByKey()[$key] ?? null;
             if ($spec === null) {
                 if (in_array($key, self::API_NOT_ALLOWED, true)) {
-                    throw new \InvalidArgumentException(__METHOD__ . "(): '{$key}' is not accepted in API mode (crush_media §4.1)");
+ throw new \InvalidArgumentException(__METHOD__ . "(): '{$key}' is not accepted in API mode ");
                 }
                 if (isset(self::NOT_SUPPORTED_V1[$key])) {
                     throw new \InvalidArgumentException(__METHOD__ . "(): '{$key}' is not supported in v1 — " . self::NOT_SUPPORTED_V1[$key]);
@@ -432,7 +432,7 @@ final readonly class MediaRequest
 
     /**
      * Build a wire request from the form-shaped parameter object plus the
-     * free-text prompt (plan W1.1): only fields the params carry are mapped, so
+ * free-text prompt : only fields the params carry are mapped, so
      * unset stays unset end-to-end and the server defaults survive.
      */
     public static function mediaRequestFrom(GenerationParams $params, string $prompt): self
@@ -451,7 +451,7 @@ final readonly class MediaRequest
 
     /**
      * Inverse projection: the modelled-knob subset of this request as form
-     * params (§4.2). Client-internal fields (send_images, force_task_id, …) and
+     * Params. Client-internal fields (send_images, force_task_id, …) and
      * payload fields (init_images, mask, …) have no home in GenerationParams by
      * design and are dropped — prompt too, which is why the projection is not
      * claimed to be a total inverse of mediaRequestFrom.
@@ -495,7 +495,7 @@ final readonly class MediaRequest
     }
 
     /**
-     * The v1 submit-surface vocabulary (plan W6.2): the tool-arg names a
+ * The v1 submit-surface vocabulary : the tool-arg names a
      * generation request accepts, each with its schema, as ONE shared map —
      * {@see \SugarCraft\Code\Tools\BuiltIn\GenerateImage::inputSchema()}
      * renders its model-facing JSON from it, and
@@ -536,7 +536,7 @@ final readonly class MediaRequest
 
     // ——— value accessors ———
 
-    // ——— Prompt block (crush_media §4.2, plan Appendix F) ———
+ // ——— Prompt block ———
 
     public function prompt(): ?string
     {
@@ -823,7 +823,7 @@ final readonly class MediaRequest
         return $this->infotext;
     }
 
-    // ——— img2img block (crush_media §4.3, plan Appendix F) ———
+ // ——— img2img block ———
 
     public function initImages(): ?array
     {
@@ -898,7 +898,7 @@ final readonly class MediaRequest
     // ——— fluent setters (XSet law: every setter marks the field explicitly set;
     //      pass null to record an explicit None, omit the call to leave unset) ———
 
-    // ——— Prompt block (crush_media §4.2, plan Appendix F) ———
+ // ——— Prompt block ———
 
     public function withPrompt(?string $value): self
     {
@@ -932,7 +932,7 @@ final readonly class MediaRequest
     public function withSubseedStrength(?float $value): self
     {
             if ($value < 0.0 || $value > 1.0) {
-                throw new \InvalidArgumentException(__METHOD__ . '(): "subseed_strength must be within 0..1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping (plan W1.1)"');
+ throw new \InvalidArgumentException(__METHOD__ . '(): "subseed_strength must be within 0..1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping "');
             }
 
         return $this->mutate(['subseedStrength' => $value, 'subseedStrengthSet' => true]);
@@ -964,7 +964,7 @@ final readonly class MediaRequest
     public function withBatchSize(?int $value): self
     {
             if ($value < 1) {
-                throw new \InvalidArgumentException(__METHOD__ . '(): "batch_size must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping (plan W1.1)"');
+ throw new \InvalidArgumentException(__METHOD__ . '(): "batch_size must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping "');
             }
 
         return $this->mutate(['batchSize' => $value, 'batchSizeSet' => true]);
@@ -974,7 +974,7 @@ final readonly class MediaRequest
     public function withNIter(?int $value): self
     {
             if ($value < 1) {
-                throw new \InvalidArgumentException(__METHOD__ . '(): "n_iter must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping (plan W1.1)"');
+ throw new \InvalidArgumentException(__METHOD__ . '(): "n_iter must be >= 1, given ' . $value . ' — refusal, not coercion: Wave-3 form owns clamping "');
             }
 
         return $this->mutate(['nIter' => $value, 'nIterSet' => true]);
@@ -1008,7 +1008,7 @@ final readonly class MediaRequest
         return $this->mutate(['enableHr' => $value, 'enableHrSet' => true]);
     }
 
-    /** On txt2img this is the hires second-pass denoise (§4.2); on img2img it is the primary knob (§4.3). Same field, different meaning per route — the request shape, not the DTO, carries that distinction. */
+ /** On txt2img this is the hires second-pass denoise ; on img2img it is the primary knob . Same field, different meaning per route — the request shape, not the DTO, carries that distinction. */
     public function withDenoisingStrength(?float $value): self
     {
         return $this->mutate(['denoisingStrength' => $value, 'denoisingStrengthSet' => true]);
@@ -1040,13 +1040,13 @@ final readonly class MediaRequest
         return $this->mutate(['hrSecondPassSteps' => $value, 'hrSecondPassStepsSet' => true]);
     }
 
-    /** Mirrors hr_resize_x: nonzero overrides hr_scale server-side (§4.2). */
+ /** Mirrors hr_resize_x: nonzero overrides hr_scale server-side . */
     public function withHrResizeX(?int $value): self
     {
         return $this->mutate(['hrResizeX' => $value, 'hrResizeXSet' => true]);
     }
 
-    /** Mirrors hr_resize_y: with hr_resize_x, nonzero overrides hr_scale (§4.2). */
+ /** Mirrors hr_resize_y: with hr_resize_x, nonzero overrides hr_scale . */
     public function withHrResizeY(?int $value): self
     {
         return $this->mutate(['hrResizeY' => $value, 'hrResizeYSet' => true]);
@@ -1131,7 +1131,7 @@ final readonly class MediaRequest
         return $this->mutate(['tokenMergingRatioHr' => $value, 'tokenMergingRatioHrSet' => true]);
     }
 
-    /** Mirrors refiner_checkpoint (§4.2, SD3/Refiner flows). */
+ /** Mirrors refiner_checkpoint . */
     public function withRefinerCheckpoint(?string $value): self
     {
         return $this->mutate(['refinerCheckpoint' => $value, 'refinerCheckpointSet' => true]);
@@ -1144,7 +1144,7 @@ final readonly class MediaRequest
 
     // ——— Output control / meta ———
 
-    /** Mirrors override_settings: arbitrary opts patch for the request lifetime; values may be ${ENV} placeholders that A1111 interpolates (§4.2). */
+ /** Mirrors override_settings: arbitrary opts patch for the request lifetime; values may be ${ENV} placeholders that A1111 interpolates . */
     public function withOverrideSettings(?array $value): self
     {
         return $this->mutate(['overrideSettings' => $value, 'overrideSettingsSet' => true]);
@@ -1155,7 +1155,7 @@ final readonly class MediaRequest
         return $this->mutate(['overrideSettingsRestoreAfterwards' => $value, 'overrideSettingsRestoreAfterwardsSet' => true]);
     }
 
-    /** Mirrors do_not_save_samples. Note: the sdapi handler derives it from send_images/save_images semantics server-side (§4.2) — set it only when deliberately overriding. */
+ /** Mirrors do_not_save_samples. Note: the sdapi handler derives it from send_images/save_images semantics server-side — set it only when deliberately overriding. */
     public function withDoNotSaveSamples(?bool $value): self
     {
         return $this->mutate(['doNotSaveSamples' => $value, 'doNotSaveSamplesSet' => true]);
@@ -1176,7 +1176,7 @@ final readonly class MediaRequest
         return $this->mutate(['comments' => $value, 'commentsSet' => true]);
     }
 
-    /** Mirrors script_name: legacy single-script channel; modern scripts ride alwayson_scripts (§4.2). */
+ /** Mirrors script_name: legacy single-script channel; modern scripts ride alwayson_scripts . */
     public function withScriptName(?string $value): self
     {
         return $this->mutate(['scriptName' => $value, 'scriptNameSet' => true]);
@@ -1198,25 +1198,25 @@ final readonly class MediaRequest
         return $this->mutate(['saveImages' => $value, 'saveImagesSet' => true]);
     }
 
-    /** Shape: {"Script Title": {"args": [...]}} keyed by display name — the script-name registry is /sdapi/v1/scripts (W1.4), args are script-private payloads this layer passes through untouched (§4.5). */
+ /** Shape: {"Script Title": {"args": [...]}} keyed by display name — the script-name registry is /sdapi/v1/scripts, args are script-private payloads this layer passes through untouched . */
     public function withAlwaysonScripts(?array $value): self
     {
         return $this->mutate(['alwaysonScripts' => $value, 'alwaysonScriptsSet' => true]);
     }
 
-    /** Client-chosen task pin (§4.6): lets the caller know the queue id before submit; the server accepts or ignores it. Request-side only — never appears in GenerationParams. */
+ /** Client-chosen task pin : lets the caller know the queue id before submit; the server accepts or ignores it. Request-side only — never appears in GenerationParams. */
     public function withForceTaskId(?string $value): self
     {
         return $this->mutate(['forceTaskId' => $value, 'forceTaskIdSet' => true]);
     }
 
-    /** Server-side paste-apply channel (§4.2): an infotext string whose parsed parameters fill unset fields. Request-side only. */
+ /** Server-side paste-apply channel : an infotext string whose parsed parameters fill unset fields. Request-side only. */
     public function withInfotext(?string $value): self
     {
         return $this->mutate(['infotext' => $value, 'infotextSet' => true]);
     }
 
-    // ——— img2img block (crush_media §4.3, plan Appendix F) ———
+ // ——— img2img block ———
 
     /** Base64 image strings (no data: prefix per §4.3); payload bytes live on the request, never on GenerationParams. */
     public function withInitImages(?array $value): self
@@ -1224,13 +1224,13 @@ final readonly class MediaRequest
         return $this->mutate(['initImages' => $value, 'initImagesSet' => true]);
     }
 
-    /** 0 stretch, 1 crop, 2 fill (§4.3). */
+ /** 0 stretch, 1 crop, 2 fill . */
     public function withResizeMode(?int $value): self
     {
         return $this->mutate(['resizeMode' => $value, 'resizeModeSet' => true]);
     }
 
-    /** Base64 PNG; white repaints, black keeps (§4.3). */
+ /** Base64 PNG; white repaints, black keeps . */
     public function withMask(?string $value): self
     {
         return $this->mutate(['mask' => $value, 'maskSet' => true]);
@@ -1262,7 +1262,7 @@ final readonly class MediaRequest
         return $this->mutate(['inpaintFullRes' => $value, 'inpaintFullResSet' => true]);
     }
 
-    /** API default 0, UI default 32 (§4.3) — why leaving it unset differs from setting 0. */
+ /** API default 0, UI default 32 — why leaving it unset differs from setting 0. */
     public function withInpaintFullResPadding(?int $value): self
     {
         return $this->mutate(['inpaintFullResPadding' => $value, 'inpaintFullResPaddingSet' => true]);
@@ -1274,19 +1274,19 @@ final readonly class MediaRequest
         return $this->mutate(['inpaintingMaskInvert' => $value, 'inpaintingMaskInvertSet' => true]);
     }
 
-    /** img2img-only (§4.3). */
+ /** img2img-only . */
     public function withInitialNoiseMultiplier(?float $value): self
     {
         return $this->mutate(['initialNoiseMultiplier' => $value, 'initialNoiseMultiplierSet' => true]);
     }
 
-    /** Edit-models channel (§4.3). */
+ /** Edit-models channel . */
     public function withImageCfgScale(?float $value): self
     {
         return $this->mutate(['imageCfgScale' => $value, 'imageCfgScaleSet' => true]);
     }
 
-    /** Return the untouched init images in the response array (§4.3). */
+ /** Return the untouched init images in the response array . */
     public function withIncludeInitImages(?bool $value): self
     {
         return $this->mutate(['includeInitImages' => $value, 'includeInitImagesSet' => true]);

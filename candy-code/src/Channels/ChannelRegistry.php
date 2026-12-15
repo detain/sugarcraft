@@ -332,7 +332,7 @@ final class ChannelRegistry
      * The payload law is ENFORCED here: an envelope that does not survive a
      * JSON round-trip is refused at the door (logged), because delivering a
      * lossy array would hand a channel a lie about what the session said.
-     * A fault inside onEvent() is logged and swallowed — the CWPD-9 law that
+     * A fault inside onEvent is logged and swallowed — the law that
      * the feed's listener must outlive any one consumer. (This method cannot
      * break the feed; it throws nothing — every failure path ends in a log
      * line and a return.)

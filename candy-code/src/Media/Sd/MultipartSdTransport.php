@@ -6,12 +6,12 @@ namespace SugarCraft\Code\Media\Sd;
 
 /**
  * Widening seam over {@see HeaderAwareSdTransport} for the routes the live
- * servers post as MULTIPART FORMS rather than JSON bodies (plan W7 sglang
- * adapter; the W0.1 openapi capture proves `POST /v1/videos`,
+ * servers post as MULTIPART FORMS rather than JSON bodies (the sglang
+ * adapter; the openapi capture proves `POST /v1/videos`,
  * `POST /v1/images/edits` and friends take `multipart/form-data` — FastAPI's
  * shape for file-bearing requests).
  *
- * The same capability law the header seam was cut under (lane a, §4.7): the
+ * The same capability law the header seam was cut under: the
  * generic JSON seam stays frozen, form neediness is stated as a capability,
  * tested for with instanceof at the call site, and answered with an honest
  * protocol error on transports that do not speak it — never smuggled through
@@ -28,7 +28,7 @@ interface MultipartSdTransport extends HeaderAwareSdTransport
      * @param array<string, scalar|\BackedEnum>  $fields  form fields; enums are sent as their ->value
      * @param list<array{name: string, filename: string, contents: string}>  $files  binary parts (name = form field, contents = raw bytes)
      * @param ?float $totalTimeoutSeconds per-request total bound, NULL for
-     *      generation POSTs — see {@see SdTransport::request()} for the E646 law.
+ * generation POSTs — see {@see SdTransport::request()} for the timeout law.
      */
     public function requestMultipart(
         string $method,

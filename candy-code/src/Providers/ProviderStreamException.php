@@ -10,7 +10,7 @@ namespace SugarCraft\Code\Providers;
  *
  * WHY THIS EXISTS
  * ---------------
- * OpenAI-compatible servers (SGLang, vLLM, ...) commit to `200 OK` the moment
+ * OpenAI-compatible servers (SGLang, vLLM,...) commit to `200 OK` the moment
  * a stream opens. A failure raised after that point - the prompt turned out
  * to exceed the context window, the request was aborted, the scheduler ran
  * out of memory - can no longer change the status line, so it arrives as one

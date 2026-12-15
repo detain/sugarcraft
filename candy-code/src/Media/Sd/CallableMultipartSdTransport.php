@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 /**
  * Test-side twin of {@see CallableSdTransport} that also speaks the multipart
- * capability (plan W7 sglang adapter). It exists as a SEPARATE class — not an
+ * capability . It exists as a SEPARATE class — not an
  * extra interface on the plain fake — so fakes that must stay
  * NOT header-capable (the Client interrupt refusal pin drives the plain
  * transport for exactly that reason) keep their shape.

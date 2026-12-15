@@ -8,7 +8,7 @@ use RuntimeException;
 
 /**
  * The one failure type the media SD layer raises, shaped after the sdapi error
- * envelope (plan W1.3, citing the mystage §1.1 contract verified against the
+ * envelope (citing the contract verified against the
  * A1111 tree): every sdapi error is the JSON
  * `{error, detail, body, errors}` carrying the exception's `status_code`,
  * else 500.

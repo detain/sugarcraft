@@ -11,14 +11,14 @@ namespace SugarCraft\Code\Media\Sd;
  * routes (SGLANG_IMAGE_ROUTES), which deliberately does NOT join CANONICAL
  * because the clone-snapshot roster guard only certifies stock-A1111 paths.
  *
- * Doctrine (mystage fact (h), plan W1.4): THE CLIENT MAPS, NEVER GUESSES. A
+ * Doctrine (,): THE CLIENT MAPS, NEVER GUESSES. A
  * caller — or a copied curl line from a 2022 forum post — handing us a legacy
  * spelling gets either a deterministic rewrite to the live route or an
  * SdException naming the closest registered candidate; nothing is silently
  * passed through to a 404.
  *
  * Provenance: canonical paths verified against the A1111 tree snapshot in
- * plan_crush_media.md Appendix F §1.2 ("verified against this tree", clone
+ * Per the upstream contract ("verified against this tree", clone
  * @82a973c — the clone itself was absent from disk when this table was cut,
  * see tests/fixtures/sd/clone-routes.txt header). Deliberately NOT exposed,
  * allowlist-by-omission: /train/*, /create/*, /sdapi/v1/server-kill|-restart|
@@ -118,7 +118,7 @@ final class Endpoints
     public const SGLANG_IMAGES_EDITS = '/v1/images/edits';
 
     /**
-     * The sglang image dialect's named routes (plan W7 adapter). They ride a
+ * The sglang image dialect's named routes . They ride a
      * SEPARATE registry from CANONICAL on purpose: the EndpointsTest
      * clone-snapshot guard proves every CANONICAL path exists in the stock
      * A1111 api.py, and these do not — they come from the W0 openapi capture
@@ -174,7 +174,7 @@ final class Endpoints
 
     /**
      * Legacy spellings (pre-2023 sd-webui API era and neighbouring dialects)
-     * with a live equivalent. The twelve mystage-(h) clauses arrive as
+     * with a live equivalent. The twelve legacy-path clauses arrive as
      * fourteen concrete spellings — the per-tab progress/skip/interrupt
      * clause expands to three.
      *

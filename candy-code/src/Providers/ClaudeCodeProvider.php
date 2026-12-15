@@ -34,7 +34,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     public function __construct(
         private ClaudeCodeInvocation $invocation,
         private string $defaultModel = 'claude-sonnet-4-6',
-        // ISS-078: `--bare` makes the CLI skip OAuth and the keychain
+        // `--bare` makes the CLI skip OAuth and the keychain
         // entirely (measured behavior documented in Claude 2.1.301's own
         // --help), which is the isolation we want by default - but it also
         // means a Pro/Max subscriber with no API key can never authenticate.
@@ -42,7 +42,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
         // operator deliberately chooses subscription login over isolation;
         // see options() for the trade-off note.
         private bool $bare = true,
-        // C-PRV-4.a: the subscription route's narrowed isolation. Default
+        // The subscription route's narrowed isolation. Default
         // ON, because an operator turning `bare` off chose the login, not
         // the foreign settings — with `isolate` the child still loses the
         // user's `~/.claude` setting sources, its ambient MCP servers and
@@ -51,13 +51,13 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
         // repo's own project MCP servers through the child). Ignored when
         // `bare` is true — bare already skips everything these flags do.
         private bool $isolate = true,
-        // C-PRV-4.a: the host gate's mode for THIS turn, installed per-turn
+        // The host gate's mode for THIS turn, installed per-turn
         // by EngineBackend through {@see withHostPermissionMode()}. Null is
         // "no verdict from the host" and sends no `--permission-mode` —
-        // exactly the pre-C-PRV-4.a argv.
+ // exactly the argv.
         private ?PermissionMode $hostMode = null,
     ) {
-        // C-PRV-4.a honest disclosure (brief item 5): the probe at
+        // Honest disclosure (brief item 5): the probe at
         // ClaudeCodeInvocation::PROBED_CLAUDE_VERSION found NO non-bare
         // switch that skips CLAUDE.md auto-discovery or auto-memory, so
         // `isolate` cannot claim full isolation and this launch notice says
@@ -85,7 +85,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     }
 
     /**
-     * Whether this provider spawns the CLI with `--bare` (ISS-078).
+     * Whether this provider spawns the CLI with `--bare`.
      */
     public function bare(): bool
     {
@@ -93,7 +93,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     }
 
     /**
-     * Whether the subscription route carries C-PRV-4.a's isolation trio.
+     * Whether the subscription route carries isolation trio.
      * Only meaningful when {@see bare()} is false — a bare spawn isolates
      * wholesale and this flag changes nothing on that path.
      */
@@ -103,7 +103,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     }
 
     /**
-     * C-PRV-4.a: a clone bound to the host gate's current mode. The engine
+     * A clone bound to the host gate's current mode. The engine
      * calls this at the head of every turn ({@see
      * \SugarCraft\Code\Backend\EngineBackend::withHostPermissionMode()}),
      * which is what makes Shift+Tab reach the child.
@@ -210,7 +210,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
 
         try {
             // The prompt is the stdin payload, never an argv string - see
-            // ClaudeCodeInvocation's class docblock (audit 15a A12).
+ // ClaudeCodeInvocation's class docblock.
             $output = $this->invocation->execute(
                 $this->invocation->printModeArgs($this->options('json', $request, $spill)),
                 stdin: $prompt,
@@ -227,7 +227,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     /**
      * The printModeArgs() options both paths share.
      *
-     * `bare` (ISS-078) rides the constructor flag. With it true (the
+     * `bare` rides the constructor flag. With it true (the
      * default) every spawn is isolated: the CLI reads no OAuth token, no
      * keychain entry, and no user-level state, so an API key (or
      * `apiKeyHelper`) is REQUIRED and a subscription login is not reachable.
@@ -243,7 +243,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
         $options = [
             'format' => $format,
             'bare' => $this->bare,
-            // C-PRV-4.a: the trio is the subscription route's compromise —
+            // The trio is the subscription route's compromise —
             // it is moot (and stays off the argv) when `--bare` already
             // skips hooks, plugins, MCP and user settings wholesale.
             'isolate' => $this->isolate && !$this->bare,
@@ -251,7 +251,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             'systemPromptFile' => $systemPromptFile,
         ];
 
-        // C-PRV-4.a: the host gate's mode, translated to the child's own
+        // The host gate's mode, translated to the child's own
         // spelling. Null hostMode (no gate bound this turn) sends nothing —
         // the flag had no producer before this step, and an absent verdict
         // from the host must not quietly become a default grant in the
@@ -268,7 +268,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             $options['allowedTools'] = implode(',', $toolNames);
         }
 
-        // C-PRV-1: `claude --help` (2.1.306 installed here; design-verified
+        // `claude --help` (2.1.306 installed here; design-verified
         // unchanged at 2.1.311) shows `--effort <level>` listing low,
         // medium, high, xhigh, max — exactly {@see EffortBudget::levels()},
         // so a named rung passes through by name. A float dial value is not
@@ -287,7 +287,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
     {
         $prompt = $this->buildPrompt($request->messages);
 
-        // E672: the wrapper-fronts-spawn pre-check, twin of
+        // The wrapper-fronts-spawn pre-check, twin of
         // ClaudeCodeInvocation::execute() — under `setsid` a bogus claudePath
         // starts the WRAPPER fine and the exec failure would surface only as
         // exit 127 inside the stream, not as this site's typed throw. Ahead of
@@ -302,7 +302,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             throw new ProviderException('Failed to start Claude Code process');
         }
 
-        // Audit 15a A12: `stream-json` with `--verbose` and
+        // `stream-json` with `--verbose` and
         // `--include-partial-messages` (printModeArgs() adds both), the prompt
         // on stdin, and an oversized system prompt spilled to a file - each
         // the fix for one of the three ways this path failed every turn.
@@ -312,7 +312,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
         // Open process directly - cannot use yield inside a closure passed to execute()
         $cmd = array_merge([$this->invocation->claudePath()], $this->invocation->baseArgs(), $args);
 
-        // E672/E674: choke-point spec + env; the three auth keys ride as
+        // Choke-point spec + env; the three auth keys ride as
         // overrides (see ClaudeCodeInvocation for the same routing).
         // Windows: the prompt rides a staged file descriptor (a stdin pipe write
         // blocks past 4 KiB) and the output pipes are polled with fstat, since
@@ -481,7 +481,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
                         continue;
                     }
 
-                    // NDJSON, ONE JSON OBJECT PER LINE (audit 15a A12). This
+ // NDJSON, ONE JSON OBJECT PER LINE. This
                     // used to accept only `data: `-prefixed lines, the SSE
                     // framing of the HTTP API underneath; the CLI's
                     // stream-json prints bare objects, so every line was
@@ -507,7 +507,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             }
         } finally {
             // A `finally` IN A GENERATOR, and it is load-bearing. A consumer that
-            // `break`s out of `foreach ($provider->completeStream(...) as ...)`
+            // `break`s out of `foreach ($provider->completeStream(...) as...)`
             // destroys this generator mid-body, and PHP runs this block when it
             // does. Without it the `proc_open()` handle is simply dropped — and
             // MEASURED on this host, dropping a handle whose child is still
@@ -515,7 +515,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             // resource destructor reaps an already-exited child but never waits
             // for a live one, so an abandoned stream left a `claude` process
             // running under pid 1, holding every descriptor above 2 this process
-            // had open when it spawned (E366). `BoundedShutdown::terminateBounded()` sends no
+            // had open when it spawned. `BoundedShutdown::terminateBounded()` sends no
             // signal at all to a child that has already exited, so the normal
             // completion below pays nothing for this.
             foreach ($pipes as $pipe) {
@@ -699,7 +699,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
 
         foreach ($messages as $msg) {
             $parts[] = match (true) {
-                // Audit 15b-15: the CLI prompt is text only - files inlined, images named.
+                // The CLI prompt is text only - files inlined, images named.
                 $msg instanceof UserMessage => "User: {$msg->textOnly()}",
                 $msg instanceof AssistantMessage => "Assistant: {$msg->content()}",
                 $msg instanceof SystemMessage => "System: {$msg->content()}",
@@ -741,12 +741,12 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             );
         }
 
-        // The `usage:` carrier rides here too since audit A25: the CLI's
+        // The `usage:` carrier rides here too since : the CLI's
         // usage document is the Anthropic bucket split, so this wire is a
         // split-reading one like the API providers (see {@see parseUsage()},
         // which also explains why the measured CLI's total used to read 0).
         //
-        // E707: `stop_reason` rides this envelope only on CLI builds that
+        // `stop_reason` rides this envelope only on CLI builds that
         // surface it; when the key is absent the flag stays false - the
         // honest "the wire did not say", never a count-derived guess.
         $costUsd = (float) ($data['total_cost_usd'] ?? 0.0);
@@ -790,7 +790,7 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
             );
         }
 
-        // E707 (round 81): the stream relays the Anthropic event frame, and
+        // The stream relays the Anthropic event frame, and
         // the terminal `message_delta` carries `delta.stop_reason` - a
         // ceiling end rides the (otherwise inert) empty frame for this event.
         return new CompleteResponse(
@@ -824,13 +824,13 @@ final readonly class ClaudeCodeProvider implements ProviderInterface, RebindsMod
                 // provider as `tool_call_id`, and that is what decides the
                 // alphabet.
                 //
-                // WHAT E329's FIX SAID, and why it is rewritten rather than
+                // WHAT FIX SAID, and why it is rewritten rather than
                 // dropped: this site spelled `uniqid('tool_…_')`, a literal
                 // prefix followed by the same microtime suffix the bare call
                 // returns, so the prefix contributed ZERO cross-process entropy
-                // and the site belonged to the family E329 swept. That reasoning
+                // And the site belonged to the family an earlier change swept. That reasoning
                 // is still right and is why the bare form is not coming back.
-                // WHAT IS TRUE NOW (E352): the sweep's replacement was
+                // WHAT IS TRUE NOW: the sweep's replacement was
                 // `uniqid(…, true)`, whose more-entropy flag appends a PERIOD and
                 // eight more hex digits — putting a `.` into a protocol field
                 // whose character set nobody had weighed. A downstream consumer

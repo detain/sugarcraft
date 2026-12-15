@@ -444,7 +444,7 @@ final class GitMcpServer implements McpServer
         // that slot, not the one the schema advertised — and an unknown name
         // would surface as a bare PHP "Unknown named parameter" error; both
         // are refused here with a message that says what was wrong. The
-        // VALUES are then the handler's to validate (audit GIT-1): see
+        // VALUES are then the handler's to validate: see
         // GitArgument and GitCommandHandlers::resolveWorkDir().
         $declared = array_map(
             static fn (\ReflectionParameter $p): string => $p->getName(),

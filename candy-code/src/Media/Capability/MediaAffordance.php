@@ -11,10 +11,10 @@ use SugarCraft\Code\Media\Voice\VoiceConfig;
 use SugarCraft\Code\Providers\ProviderFactory;
 
 /**
- * The serve-mode media flags (plan_crush_media W6.7, plan lines 838-847):
+ * The serve-mode media flags :
  * what a client may offer WITHOUT dialing anything.
  *
- * The plan's formula verbatim (:839): "derived from W1.8 config ∩ W1.2
+ * The plan's formula verbatim (:839): "derived from config ∩
  * probe", refreshed by a boot-time config read with no probe on the serve
  * boot path (:844) — so every input here is a setting or a static door,
  * never a socket. Fail-open means the advertisement can never throw and can
@@ -31,22 +31,22 @@ use SugarCraft\Code\Providers\ProviderFactory;
  *    reading both tools use); `EndpointFamily::isImplemented()` is the image
  *    authority (C-1) — GenerateImage.php:345 refuses on exactly this door.
  *  - VIDEO: a family must be BOTH implemented (C-1) AND carry a recorded
- *    video job contract ({@see JobClient::videoContract()}, the W5.3 video
+ * video job contract ({@see JobClient::videoContract()}, the video
  *    authority — GenerateVideo.php:509). The W7 sglang adapter landed the
  *    first family that satisfies both: sglang-diffusion offers image AND
- *    video, while sdapi stays the image-only door. The W6.7-era structural
+ *    video, while sdapi stays the image-only door. The structural
  *    never-both tripwire was the loud alarm this flip was required to pass
  *    through — it fired at W7 and was re-read to the both-offers world in
  *    `tests/Media/MediaAffordanceTest`, which now pins each family's exact
  *    offer set. When a lane flips either door for one family, the flags
  *    flip with it.
  *  - KINDS: an absent or empty `mediaKinds` roster means "everything the
- *    host can do" — the W1.8 config-authority fail-open both tools carry
+ * host can do" — the config-authority fail-open both tools carry
  *    (GenerateImage.php:352, GenerateVideo.php:515).
  *  - TRANSCRIBE: the voice door, independent of the SD base — true exactly
  *    when `voice.baseUrl` names an endpoint, the same
  *    {@see VoiceConfig::enabled()} predicate the transport itself refuses
- *    on (C-TUI-6.n). No key presence is required to advertise it: a bad key
+ * On. No key presence is required to advertise it: a bad key
  *    fails the call loudly, and no socket is dialed to answer the flag.
  *  - BASE URL: nothing is offered over no server — {@see Client::resolveBaseUrl()}
  *    is the single base authority (env > `sd.baseUrl` > `mediaBaseUrl`); a

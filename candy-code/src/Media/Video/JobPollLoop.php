@@ -14,14 +14,14 @@ use SugarCraft\Code\Media\Sd\SdException;
  * The minutes-long video analogue of
  * {@see \SugarCraft\Code\Media\Sd\ProgressLoop}.
  *
- * Mirrors plan_crush_media.md W5.2 step 4: poll cadence 1 s DEFAULT (video
+ * Mirrors: poll cadence 1 s DEFAULT (video
  * frames cost seconds — the 0.5 s image cadence is wrong here), still
  * heartbeat-per-poll so the 120 s idle watchdog never fires on a healthy
- * render, still NO wall-clock bound (E646 law — the loop is bounded by the
+ * render, still NO wall-clock bound (law — the loop is bounded by the
  * job's own lifecycle plus the caller's cancel, never by a stopwatch),
  * still cancel-aware between polls.
  *
- * W5.2 ruling on the plan's "extract a shared loop IF ≥80 % body" test:
+ * Ruling on the plan's "extract a shared loop IF ≥80 % body" test:
  * measured at build time — the shared skeleton (poll → try/catch failure cap
  * → heartbeat → cancel → sleep) is ~35 of ProgressLoop's ~70 loop lines;
  * the remaining mass is preview-frame plumbing, the `wantsPreview`
@@ -30,7 +30,7 @@ use SugarCraft\Code\Media\Sd\SdException;
  * machine and the snapshot channel. Forcing a `ProgressSource` interface
  * would widen the IMAGE types (ProgressState gains a job-shaped sibling
  * contract) for no dedup gain under the 80 % bar, so the plan's alternative
- * branch applies: sibling class sharing the doctrine. ProgressLoop's W1.5
+ * Branch applies: sibling class sharing the doctrine. ProgressLoop's
  * tests stay green untouched — that is the plan's stated guard for this
  * ruling.
  */

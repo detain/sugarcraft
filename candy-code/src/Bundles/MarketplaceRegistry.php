@@ -12,8 +12,8 @@ use SugarCraft\Core\Util\AtomicJsonFile;
  * The user-tier record of ADDED marketplaces — and the gate every install from
  * one must pass.
  *
- * CC-new #12 (plan_comparison.md §3, C-EXT-4.a). The file is
- * `~/.candy-code/marketplaces.json`, `{version: 1, marketplaces: [row, ...]}`
+ * The record:
+ * `~/.candy-code/marketplaces.json`, `{version: 1, marketplaces: [row,...]}`
  * with rows `{name, sourceType, source, sha, addedAt}`, written through
  * {@see AtomicJsonFile} at 0600 under a home {@see HomeDirectory::owned()}
  * vouchsafed, exactly like every other store in this family. Checkouts live

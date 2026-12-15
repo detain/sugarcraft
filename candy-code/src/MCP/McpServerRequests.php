@@ -6,7 +6,6 @@ namespace SugarCraft\Code\MCP;
 
 /**
  * The product's answer desk for MCP server-originated requests
- * (C-MCP-3).
  *
  * A stdio server sharing our pipe may ask us things mid-call: `ping`
  * (answer it), `roots/list` (we advertise exactly one root — the project

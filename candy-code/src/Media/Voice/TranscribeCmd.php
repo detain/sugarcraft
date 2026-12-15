@@ -17,7 +17,7 @@ use SugarCraft\Core\Msg;
 use Throwable;
 
 /**
- * Runs one transcription off the TUI thread (C-TUI-6.l).
+ * Runs one transcription off the TUI thread.
  *
  * MIRRORS {@see \SugarCraft\Code\Config\StatusLineCommand::cmd()} exactly:
  * a forked child does the HTTP work, the parent loop polls it with
@@ -30,7 +30,7 @@ use Throwable;
  * THE LATCH, NOT THE TIMEOUT, bounds concurrency: one in-flight transcription
  * at a time, a second cmd() while the first runs returns null and the caller
  * keeps waiting. There is deliberately no wall-clock kill on the request
- * (E646): the Transcriber's connect bound plus its low-speed stall abort
+ * : the Transcriber's connect bound plus its low-speed stall abort
  * already bound dead pipes; a slow-but-live whisper endpoint is allowed to
  * finish. The take itself is capped by the recorder's own `-d`/`trim`.
  *

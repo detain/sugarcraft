@@ -9,7 +9,7 @@ use SugarCraft\Code\Support\HookContextFiles;
 /**
  * The JSON a hook answers with, read once for every transport that can carry it.
  *
- * C-EXT-6.c (LATE) moved this out of {@see ScriptHook}, where it began as the
+ * Moved this out of {@see ScriptHook}, where it began as the
  * stdout parser of exit 0, because a hook that POSTs the same payload receives
  * its verdict the same way: as one JSON object on the response body carrying
  * `decision` / `reason` / `continue` / `updatedInput` / `additionalContext`.
@@ -151,7 +151,7 @@ final class HookEnvelope
         $note = $field('additionalContext', 'additionalContext');
         $updated = $field('updatedInput', 'updatedInput');
 
-        // ISS-090(e): TOP LEVEL ONLY — Claude Code documents both as envelope
+        // TOP LEVEL ONLY — Claude Code documents both as envelope
         // fields, not hookSpecificOutput ones, and reading them through
         // $field() would invent a per-tool spelling the spec does not carry.
         $suppress = $envelope->suppressOutput ?? null;
@@ -191,7 +191,7 @@ final class HookEnvelope
             ));
         }
 
-        // C-EXT-6.a: a string `systemMessage` is HONORED — as a notice to the
+        // A string `systemMessage` is HONORED — as a notice to the
         // HUMAN, never as model context. Placed after every malformed return
         // above so a broken envelope records nothing, and before every verdict
         // below so an allow, a stop, a deny and an ask all still show the line
@@ -220,10 +220,10 @@ final class HookEnvelope
             );
         }
 
-        // ISS-090(e): `suppressOutput: true` kills the hook's output. Our only
+        // `suppressOutput: true` kills the hook's output. Our only
         // output-borne surface is the additional-context note; the deny reason
         // and the ask question are verdicts, not output, and Claude Code's own
-        // renderer keeps showing those. C-EXT-6.a completes the pair: a notice
+        // Renderer keeps showing those. an earlier change completes the pair: a notice
         // is not output, so suppressing does not hide it.
         if ($suppress === true) {
             $note = null;

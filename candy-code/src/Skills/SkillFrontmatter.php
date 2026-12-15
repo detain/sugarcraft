@@ -12,7 +12,7 @@ use SugarCraft\Code\Lang;
  * both {@see Skill::parse()} (eager, foreign trees) and
  * {@see SkillLoader::loadSkillManifest()} (Stage-1, native trees) go through.
  *
- * WHY IT EXISTS (audit 15d-01). Both readers used to hand raw YAML values
+ * WHY IT EXISTS. Both readers used to hand raw YAML values
  * straight to {@see Skill}'s typed constructor. YAML types what the author
  * wrote, not what the field means: `description: 2024-01-01` is an int
  * timestamp, `paths: src/**` is a string, `context: [fork]` is a list. The
@@ -59,7 +59,7 @@ use SugarCraft\Code\Lang;
  * \SugarCraft\Code\Tools\BuiltIn\SkillTool} runs it through
  * {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool::runForkedSkill()} on the
  * turn's bound Task, in the roster preset `agent` names (default `coder`)
- * (C-EXT-2.c). The current inert list is
+ * The current inert list is
  * {@see \SugarCraft\Code\Support\FrontmatterKeyAudit::INERT}, not this
  * comment: the launch names every skill that sets one (or a key this class
  * does not read at all), and the step that wires a field deletes its entry
