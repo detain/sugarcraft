@@ -109,7 +109,7 @@ Only the *return* of `init()` is optional — the method itself is required, and
 
 A plain-string app may narrow — but if you ever want any of those extras, your return type must widen back to `string|View`.
 
-This shape is the Elm-style Model–Update–View architecture. State lives on the value object, transitions are pure functions, side effects (timers, HTTP, file I/O) get *scheduled* as Cmds rather than executed inline. The demo schedules only `Cmd::quit()`; `sugar-core`'s `Cmd` also offers `every()`, `tick()`, `promise()` and friends — return one from `init()` or `update()` and the harness runs it, feeding whatever `Msg` it produces back through `update()`.
+This shape is the Elm-style Model–Update–View architecture — `src/Counter.php`'s class docblock carries its canonical definition, and the demo implements it. The demo schedules only `Cmd::quit()`; `sugar-core`'s `Cmd` also offers `every()`, `tick()`, `promise()` and friends — return one from `init()` or `update()` and the harness runs it, feeding whatever `Msg` it produces back through `update()`.
 
 `update()` returns the next `Model` — a fresh instance whenever state changes, the current one whenever it doesn't. It never mutates `$this`: that's why the demo declares `public readonly int $n`, and why the "no change" arm can honestly return `$this`.
 
@@ -131,13 +131,7 @@ The demo takes none of these doors (no subscriptions, no promises, no external `
 
 `Program` writes whatever `view()` returns to the terminal **unmediated**. The styled frame is the one place your bytes become the user's screen. So render only text you control.
 
-Text from outside — file contents, network responses, another user's input — goes through a sugar-core sanitizer first: `use SugarCraft\Core\Util\Sanitize;`, then whichever of its three policies the destination calls for.
-
-- `Sanitize::untrusted()` strips terminal-control payload but deliberately preserves the private-use arena U+E000–U+F8FF. Widening that sweep would eat legitimate image-overlay markers and Nerd Font glyphs.
-- `Sanitize::untrustedForDisplay()` adds CR-to-LF conversion and invisible-format marking on top of the `untrusted()` sweep — the policy for multi-line rendered text, where CR-overwrite and bidi spoofing are the threat (see the log-tail note in "Common next steps").
-- `Sanitize::untrustedForMarkedFrames()` makes the same sweep as `untrusted()` and additionally clears the `sugar-mouse` zone sentinels U+E000/U+E001. A frame carrying image/mouse-zone markers needs that extra sweep, because forged zone markers ride exactly those two bytes. Those markers are machinery outside the Model contract itself: View's image layer, `ImageOverlay::marker()`, the `Panes` helper.
-
-Raw SGR and OSC-8 payload is an injection surface under any of the three, not a payload to pass through.
+Text from outside — file contents, network responses, another user's input — goes through a sugar-core sanitizer first: `use SugarCraft\Core\Util\Sanitize;`, then whichever of its three policies the destination calls for. In short: `untrusted()` is the plain terminal-control sweep, `untrustedForDisplay()` layers on the CR and invisible-format handling multi-line panes need (see the log-tail note in "Common next steps"), and `untrustedForMarkedFrames()` additionally sweeps the zone sentinels a frame carrying image/mouse-marker machinery needs. `src/Counter.php`'s `view()` carries the per-policy detail — it is the code — and raw SGR and OSC-8 payload is an injection surface under all three, not a payload to pass through.
 
 The demo renders an integer it owns, so it needs none — but the line where your app starts rendering the world is exactly the line this rule bites. The fleet-wide law is hubbed in [docs/TRUST-BOUNDARY.md](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md); the template keeps the short form.
 
@@ -166,7 +160,7 @@ Add the dep, import its classes, return them from `view()`. Most are renderers o
 The six things you actually have to change after `create-project`:
 
 1. `composer.json` — rename `name` (and `description`) to your app.
-2. `bin/start` — swap the `use App\Counter;` import for your own Model.
+2. `bin/start` — swap the `use App\Counter;` import and the `new Counter()` inside the `new Program(...)` call for your own Model.
 3. `src/` and `tests/` — replace the demo Model and its matrix; keep the `App\` / `App\Tests\` namespaces or update the PSR-4 prefixes in `composer.json` to match. Also delete or adapt the three documentation guards that ship here (`ReadmeSnippetsTest`, `ModelContractDocumentationTest`, `SiteBodyTruthTest`): they pin *this* README and site page against the interface, and go red the moment your app stops being this tutorial.
 4. `composer.lock` — the shipped `.gitignore` ignores it, which is right for this template repo but wrong for the app you fork it into: apps ship a lockfile for reproducible, auditable builds. Delete the ignore line and commit the lock.
 5. Sibling deps (`sugarcraft/sugar-core`, `sugarcraft/sugar-style`) ride `dev-master` — deliberately bleeding-edge so the template never goes stale — and there is no released constraint to pin them to yet: every SugarCraft sibling is dev-only until its first `v*` tag is cut. Your reproducibility lever is the committed `composer.lock` from item 4; switch to released constraints only once tags exist.

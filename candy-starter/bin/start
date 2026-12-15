@@ -8,10 +8,8 @@
  * forked this template. The Program harness (event loop, render
  * tick, signal handling, raw-mode setup, alt-screen lifecycle) is
  * production-ready out of the box — you just write the Model. Msgs
- * reach `update()` through four doors: the terminal is the harness's,
- * while `subscriptions()`, `Cmd::promise()` resolutions and the
- * public `Program::send()` are the three you wire — all four are
- * spelled out in the README's "Getting Msgs in".
+ * reach `update()` through four doors, all of them spelled out in the
+ * README's "Getting Msgs in".
  * Supports an opt-in panic handler via `Log::installPanicHandler()`
  * (uncomment below).
  */

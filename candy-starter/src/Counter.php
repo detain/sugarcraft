@@ -112,8 +112,9 @@ final class Counter implements Model
     // carrying View image-layer / ImageOverlay::marker() / Panes
     // markers needs, because forged zone markers ride exactly those
     // two bytes. Raw SGR and OSC-8 payload is an injection surface
-    // under any of the three, not payload. The full form lives in this
-    // package's README "Trust boundary" section.
+    // under any of the three, not payload. This note is the detail;
+    // the README's "Trust boundary" keeps the short form, and the
+    // fleet-wide law is hubbed in docs/TRUST-BOUNDARY.md.
     // Mirrors charmbracelet/bubbletea-app-template/Model.view — the
     // current frame, rendered as a plain string here.
     // The frame's strings go through Lang::t() — one key pair

@@ -107,6 +107,40 @@ final class SiteBodyTruthTest extends TestCase
     }
 
     /**
+     * Fork-checklist parity arm (candy-starter-013): item 2 must name BOTH
+     * replacement sites on both prose surfaces. bin/start constructs the
+     * demo Model inside `new Program(...)` — swapping only the import does
+     * not rebind the entry point. The site body always said this while the
+     * README undercounted one site (the drift the finding recorded); this
+     * arm pins the copies against each other AND against the code, so the
+     * undercount can never silently return.
+     */
+    public function testTheForkChecklistEntrySwapNamesBothSitesOnBothSurfaces(): void
+    {
+        $body = $this->body();
+        if ($body === null) {
+            $this->markTestSkipped('monorepo docs tree not present in this clone');
+        }
+
+        $readme = (string) file_get_contents(dirname(__DIR__) . '/README.md');
+        $this->assertMatchesRegularExpression(
+            '/^2\. `bin\/start`[^\n]*use App\\\\Counter;[^\n]*new Counter\(\)[^\n]*$/m',
+            $readme,
+            'README forking item 2 must name both swap sites: the use App\\Counter import AND the new Counter() construction',
+        );
+        $this->assertMatchesRegularExpression(
+            '/swap the <code>use App\\\\Counter;<\/code> import, and the <code>new Counter\(\)<\/code> in the <code>new Program\(\.\.\.\)<\/code> call/',
+            $body,
+            'the site body must keep naming both replacement sites',
+        );
+        // Ground truth: the entry point really carries both sites — the
+        // pin guards the prose against the code, not against a fixed string.
+        $bin = (string) file_get_contents(dirname(__DIR__) . '/bin/start');
+        $this->assertStringContainsString('use App\Counter;', $bin);
+        $this->assertStringContainsString('new Program(new Counter())', $bin);
+    }
+
+    /**
      * README census arm (candy-starter-002/010): the tree under
      * 'Every shipped file, and what it demonstrates:' must name exactly
      * the tracked set. Directory nodes may aggregate by naming their
