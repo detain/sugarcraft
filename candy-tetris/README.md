@@ -83,9 +83,8 @@ one from `$LC_ALL`, then `$LC_MESSAGES`, then `$LANG` at start-up — an empty n
 bogus flag — and exits 0. Any *other* unrecognized flag is refused with a usage
 note on stderr and exit code 1. The refusal is also how a *combination* of
 recognized flags is refused: at most one mode flag is accepted, so `-v -h`
-exits 1 naming every flag after the first (the first is taken as the
-mode; the surplus is what the refusal lists) rather than silently
-preferring one.
+exits 1 naming every flag after the first; a second mode flag is refused
+outright rather than silently preferring one.
 
 The terminal contracts, each pinned by its own suite:
 
