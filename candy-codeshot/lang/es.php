@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: estilo de ventana desconocido '{style}'. Conocidos: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: formato desconocido '{format}'. Conocidos: svg, png",
     'cli.gd_required'           => 'candy-codeshot: ext-gd es obligatorio para la salida PNG',
+    'cli.gd_image_failed'       => 'candy-codeshot: no se pudo crear la imagen',
+    'cli.gd_write_failed'       => 'candy-codeshot: no se pudo escribir el PNG',
     'cli.font_not_found'        => "candy-codeshot: archivo de fuente no encontrado: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' no es un archivo de fuente válido (se esperaba TTF, OTF, WOFF o WOFF2)",
     'cli.bad_highlight'         => "candy-codeshot: formato de resaltado inválido '{format}'. Use inicio:fin (p. ej. 3:7) o inicio:fin:#color (p. ej. 3:7:#fffbe6)",

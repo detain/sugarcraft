@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: onbekende vensterstijl '{style}'. Bekend: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: onbekend formaat '{format}'. Bekend: svg, png",
     'cli.gd_required'           => 'candy-codeshot: ext-gd is vereist voor PNG-uitvoer',
+    'cli.gd_image_failed'       => 'candy-codeshot: de afbeelding kon niet worden gemaakt',
+    'cli.gd_write_failed'       => 'candy-codeshot: de PNG kon niet worden geschreven',
     'cli.font_not_found'        => "candy-codeshot: lettertypebestand niet gevonden: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' is geen geldig lettertypebestand (verwacht TTF, OTF, WOFF of WOFF2)",
     'cli.bad_highlight'         => "candy-codeshot: ongeldig markeringformaat '{format}'. Gebruik begin:einde (bijv. 3:7) of begin:einde:#kleur (bijv. 3:7:#fffbe6)",

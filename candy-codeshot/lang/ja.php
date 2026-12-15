@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot：不明なウィンドウスタイル '{style}'。既知：macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot：不明な形式 '{format}'。既知：svg, png",
     'cli.gd_required'           => 'candy-codeshot：PNG出力にはext-gdが必要です',
+    'cli.gd_image_failed'       => 'candy-codeshot：画像を作成できませんでした',
+    'cli.gd_write_failed'       => 'candy-codeshot：PNG を書き込めませんでした',
     'cli.font_not_found'        => "candy-codeshot：フォントファイルが見つかりません：'{path}'",
     'cli.font_invalid'          => "candy-codeshot：'{path}'は有効なフォントファイルではありません（TTF、OTF、WOFFまたはWOFF2が必要）",
     'cli.bad_highlight'         => "candy-codeshot：不正なハイライト形式 '{format}'。開始:終了（例 3:7）または開始:終了:#色（例 3:7:#fffbe6）を使用してください",

@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: неизвестный стиль окна '{style}'. Известные: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: неизвестный формат '{format}'. Известные: svg, png",
     'cli.gd_required'           => 'candy-codeshot: ext-gd требуется для вывода PNG',
+    'cli.gd_image_failed'       => 'candy-codeshot: не удалось создать изображение',
+    'cli.gd_write_failed'       => 'candy-codeshot: не удалось записать PNG',
     'cli.font_not_found'        => "candy-codeshot: файл шрифта не найден: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' не является допустимым файлом шрифта (ожидались TTF, OTF, WOFF или WOFF2)",
     'cli.bad_highlight'         => "candy-codeshot: неверный формат подсветки '{format}'. Используйте начало:конец (например, 3:7) или начало:конец:#цвет (например, 3:7:#fffbe6)",

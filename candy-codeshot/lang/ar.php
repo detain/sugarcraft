@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: نمط نافذة غير معروف '{style}'. المعروفة: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: صيغة غير معروفة '{format}'. المعروفة: svg, png",
     'cli.gd_required'           => 'candy-codeshot: امتداد gd مطلوب لإخراج PNG',
+    'cli.gd_image_failed'       => 'candy-codeshot: تعذر إنشاء الصورة',
+    'cli.gd_write_failed'       => 'candy-codeshot: تعذر كتابة ملف PNG',
     'cli.font_not_found'        => "candy-codeshot: لم يتم العثور على ملف الخط: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' ليس ملف خط صالح (المتوقع TTF أو OTF أو WOFF أو WOFF2)",
     'cli.bad_highlight'         => "candy-codeshot: صيغة تظليل غير صالحة '{format}'. استخدم البداية:النهاية (مثل 3:7) أو البداية:النهاية:#اللون (مثل 3:7:#fffbe6)",

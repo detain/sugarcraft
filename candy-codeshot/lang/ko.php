@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: 알 수 없는 창 스타일 '{style}'. 알려진 스타일: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: 알 수 없는 형식 '{format}'. 알려진 형식: svg, png",
     'cli.gd_required'           => 'candy-codeshot: PNG 출력에는 ext-gd가 필요합니다',
+    'cli.gd_image_failed'       => 'candy-codeshot: 이미지를 만들 수 없습니다',
+    'cli.gd_write_failed'       => 'candy-codeshot: PNG를 쓸 수 없습니다',
     'cli.font_not_found'        => "candy-codeshot: 글꼴 파일을 찾을 수 없습니다: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}'는 유효한 글꼴 파일이 아닙니다 (TTF, OTF, WOFF 또는 WOFF2 필요)",
     'cli.bad_highlight'         => "candy-codeshot: 잘못된 강조 형식 '{format}'. 시작:끝 (예: 3:7) 또는 시작:끝:#색 (예: 3:7:#fffbe6)을 사용하세요",

@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot：未知的窗口样式 '{style}'。已知：macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot：未知的格式 '{format}'。已知：svg, png",
     'cli.gd_required'           => 'candy-codeshot：PNG 输出需要 ext-gd',
+    'cli.gd_image_failed'       => 'candy-codeshot：无法创建图像',
+    'cli.gd_write_failed'       => 'candy-codeshot：无法写入 PNG',
     'cli.font_not_found'        => "candy-codeshot：找不到字体文件：'{path}'",
     'cli.font_invalid'          => "candy-codeshot：'{path}' 不是有效的字体文件（期望 TTF、OTF、WOFF 或 WOFF2）",
     'cli.bad_highlight'         => "candy-codeshot：无效的高亮格式 '{format}'。请使用 开始:结束（例如 3:7）或 开始:结束:#颜色（例如 3:7:#fffbe6）",

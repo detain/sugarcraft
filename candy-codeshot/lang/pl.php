@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: nieznany styl okna '{style}'. Znane: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: nieznany format '{format}'. Znane: svg, png",
     'cli.gd_required'           => 'candy-codeshot: ext-gd jest wymagany do wyjścia PNG',
+    'cli.gd_image_failed'       => 'candy-codeshot: nie udało się utworzyć obrazu',
+    'cli.gd_write_failed'       => 'candy-codeshot: nie udało się zapisać pliku PNG',
     'cli.font_not_found'        => "candy-codeshot: nie znaleziono pliku czcionki: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' nie jest prawidłowym plikiem czcionki (oczekiwano TTF, OTF, WOFF lub WOFF2)",
     'cli.bad_highlight'         => "candy-codeshot: nieprawidłowy format podświetlenia '{format}'. Użyj start:koniec (np. 3:7) lub start:koniec:#kolor (np. 3:7:#fffbe6)",

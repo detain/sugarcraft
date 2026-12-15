@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: neznámý styl okna '{style}'. Známé: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: neznámý formát '{format}'. Známé: svg, png",
     'cli.gd_required'           => 'candy-codeshot: ext-gd je vyžadován pro výstup PNG',
+    'cli.gd_image_failed'       => 'candy-codeshot: obrázek se nepodařilo vytvořit',
+    'cli.gd_write_failed'       => 'candy-codeshot: soubor PNG se nepodařilo zapsat',
     'cli.font_not_found'        => "candy-codeshot: soubor písma nenalezen: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' není platný soubor písma (očekáváno TTF, OTF, WOFF nebo WOFF2)",
     'cli.bad_highlight'         => "candy-codeshot: neplatný formát zvýraznění '{format}'. Použijte start:konec (např. 3:7) nebo start:konec:#barva (např. 3:7:#fffbe6)",

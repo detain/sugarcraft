@@ -165,7 +165,7 @@ final class PngRenderer
 
         $img = imagecreatetruecolor((int) $totalW, (int) $totalH);
         if ($img === false) {
-            throw new \RuntimeException('Failed to create GD image resource.');
+            throw new Support\GdImageCreateFailed();
         }
 
         // Fill with transparent first for shadow blending.
@@ -264,7 +264,7 @@ final class PngRenderer
         imagedestroy($img);
         if (!$ok) {
             ob_end_clean();
-            throw new \RuntimeException('imagepng() failed to produce output.');
+            throw new Support\GdWriteFailed();
         }
         $png = ob_get_clean();
         return $png;

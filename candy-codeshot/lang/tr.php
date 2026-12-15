@@ -16,6 +16,8 @@ return [
     'cli.unknown_window_style'  => "candy-codeshot: bilinmeyen pencere tarzı '{style}'. Bilinenler: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: bilinmeyen biçem '{format}'. Bilinenler: svg, png",
     'cli.gd_required'           => 'candy-codeshot: PNG çıktısı için ext-gd gerekli',
+    'cli.gd_image_failed'       => 'candy-codeshot: görüntü oluşturulamadı',
+    'cli.gd_write_failed'       => 'candy-codeshot: PNG yazılamadı',
     'cli.font_not_found'        => "candy-codeshot: yazı tipi dosyası bulunamadı: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' geçerli bir yazı tipi dosyası değil (TTF, OTF, WOFF veya WOFF2 bekleniyordu)",
     'cli.bad_highlight'         => "candy-codeshot: geçersiz vurgu biçemi '{format}'. Kullanım: baş:bitiş (örn. 3:7) veya baş:bitiş:#renk (örn. 3:7:#fffbe6) kullanın",

@@ -712,10 +712,20 @@ try {
         'path' => $e->path,
     ]) . "\n");
     exit(2);
+} catch (\SugarCraft\CodeShot\Support\GdImageCreateFailed $e) {
+    // candy-codeshot-030: the two GD engine failures ride their own catalog
+    // keys, so the operator reads "could not create the image" in their
+    // language instead of the English engine line laundered through the
+    // generic frame below.
+    fwrite(STDERR, Lang::t('cli.gd_image_failed') . "\n");
+    exit(2);
+} catch (\SugarCraft\CodeShot\Support\GdWriteFailed $e) {
+    fwrite(STDERR, Lang::t('cli.gd_write_failed') . "\n");
+    exit(2);
 } catch (\Throwable $e) {
-    // Mid-render engine refusals that have no dedicated key (GD resource
-    // failures, palette exhaustion) must exit with a diagnostic, not an
-    // uncaught fatal. The engine message is NOT trusted — it can carry a
+    // Mid-render engine refusals that have no dedicated key (palette
+    // exhaustion and other engine surprises) must exit with a diagnostic, not
+    // an uncaught fatal. The engine message is NOT trusted — it can carry a
     // confined-but-arbitrary argv path whose basename Linux lets bear
     // ESC/CSI bytes — but since candy-codeshot-021 every stderr row here,
     // this one included, lands through Lang::t, whose interpolation choke
