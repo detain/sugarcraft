@@ -17,6 +17,7 @@ return [
     'channels.discord.ack.stop' => 'Interruzione del turno in corso…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" richiede un approvatore configurato (approvals.approvers). Rispondi una volta o nega, oppure chiedi a un approvatore.',
     'channels.discord.approval.asked' => '`{tool}` vuole essere eseguito — consentire?',
+    'channels.discord.approval.closed' => '⛔ Le approvazioni sono chiuse: questo bot non ha un approvatore configurato, quindi le risposte sono negate. Configura approvals.approvers o ammetti esplicitamente le risposte nella conversazione con approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Approvazione scaduta.',
     'channels.discord.approval.not_permitted' => '⛔ Non sei autorizzato a rispondere alle approvazioni qui.',
     'channels.discord.approval.not_yours' => '⛔ Non sei tu a dover rispondere a questa approvazione.',

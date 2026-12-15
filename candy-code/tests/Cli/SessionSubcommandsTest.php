@@ -9,11 +9,13 @@ use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Cli\ParsedArgs;
 use SugarCraft\Code\Cli\Subcommands;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Session\SessionResolver;
 use SugarCraft\Code\Session\TitleSource;
+use SugarCraft\Code\Support\ReservedSessionGrammar;
 use SugarCraft\Code\Usage;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -284,6 +286,27 @@ final class SessionSubcommandsTest extends TestCase
             $this->usageDoor(['session', 'rename', 'sess-main-0001', 'agent:spy']),
         );
         self::assertSame('login work', $this->store->getSession('sess-main-0001')['name'], 'nothing was renamed');
+    }
+
+    /**
+     * candy-code-016 (STEP-88): the reserved-prefix refusal is catalogue
+     * copy, not a hardcoded English string — under a non-en locale the
+     * sentence resolves through the de catalogue (the exact-bytes pin
+     * above proves the en half; reverting refusalMessage() to a literal
+     * reddens THIS arm, not that one).
+     */
+    public function testTheReservedPrefixRefusalTravelsThroughTheLangCatalogue(): void
+    {
+        $german = require \dirname(__DIR__, 2) . '/lang/de.php';
+
+        $translated = Lang::inLocale('de', static fn (): string => ReservedSessionGrammar::refusalMessage());
+
+        self::assertSame(
+            $german['cli.session.rename.reserved'],
+            $translated,
+            'the refusal resolves through the de catalogue, not a hardcoded string',
+        );
+        self::assertStringNotContainsString('session-name prefix', $translated, 'the German copy carries no English sentence');
     }
 
     // ── show / rename / pin / archive / delete ───────────────────────────

@@ -200,10 +200,15 @@ you expect pairing to work.
 `approvals.approvers` is the Discord user-id roster allowed to answer
 permission prompts and to approve pairing codes.
 
-- **Empty roster**: any user in the conversation where the ask was presented
-  may answer `once` or `deny`. `always` is refused ("needs a configured
-  approver") and the ask stays open. The refusal is posted in the ask's own
-  conversation.
+- **Empty roster (the default)**: fail-closed. Every answer — `once`,
+  `always` and `deny` alike — is refused in the ask's own conversation and
+  the permission wire is untouched; the ask then resolves by the host's own
+  default when `approvals.ttlMinutes` lapses. The posture announces itself
+  once at boot (owner ruling D-1, security branch b).
+- **Explicit open posture**: set `approvals.open: true` to opt in to the
+  wide answer: any user in the conversation where the ask was presented may
+  then answer `once` or `deny`; `always` is still refused ("needs a
+  configured approver"). This too announces itself once at boot.
 - **Configured roster**: only the listed users can answer. Anyone else is
   refused on the wire with `is not an approver`.
 
@@ -300,7 +305,8 @@ when a key is absent.
 | `outbound.typing` / `outbound.suppressEmbeds` | `true` / `true` | Typing indicator and link embeds. |
 | `media.*` | `maxMb` 100, `maxTotalMb` 50 | Attachment caps: per file, and per batch (shared across concurrent messages; rows past it are skipped with a disclosed note). |
 | `approvals.enabled` | `true` | Buttons on; `false` uses the text fallback. |
-| `approvals.approvers` | `[]` | Approver user ids (empty roster: no `always`, no pairing approvals). |
+| `approvals.approvers` | `[]` | Approver user ids. Empty is fail-closed (see `approvals.open`) and approves no pairing. |
+| `approvals.open` | `false` | Explicit opt-in to same-conversation `once`/`deny` answers with an empty roster. |
 | `approvals.ttlMinutes` | `30` | How long a presented ask waits. |
 | `slash.deploy` | `true` | Register slash commands on startup. |
 | `slash.ephemeral` | `true` | Make slash replies ephemeral. |
@@ -358,6 +364,10 @@ appear in any of them — they are redaction secrets.
 - **DMs get a pairing code but nothing happens after approval**: check the
   approver roster. `/pair grant` by a user not on `approvals.approvers` is
   refused, and an empty roster admits no one.
+- **Every approval answer is refused**: the roster is empty and the open
+  posture was not opted into — the bundle is fail-closed by default (D-1(b)).
+  Add your user id under `approvals.approvers`, or set
+  `approvals.open: true` if you want the conversation to answer.
 - **`/approve` says the answer was refused**: the answer came from another
   conversation, carried a stale nonce (the card is from before a restart or
   after the ask was already answered), or came from a user not on the roster.

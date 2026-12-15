@@ -17,6 +17,7 @@ return [
     'channels.discord.ack.stop' => 'Прерываю текущий ход…',
     'channels.discord.approval.always_needs_approver' => '⛔ «always» требует настроенного утверждающего (approvals.approvers). Ответьте один раз или отклоните, либо обратитесь к утверждающему.',
     'channels.discord.approval.asked' => 'Разрешить выполнить `{tool}`?',
+    'channels.discord.approval.closed' => '⛔ Утверждения закрыты: у этого бота нет настроенных утверждающих, поэтому ответы отклоняются. Настройте approvals.approvers или явно разрешите ответы в разговоре через approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Одобрение просрочено.',
     'channels.discord.approval.not_permitted' => '⛔ Вам не разрешено отвечать на запросы утверждения здесь.',
     'channels.discord.approval.not_yours' => '⛔ Отвечать на это одобрение — не вам.',

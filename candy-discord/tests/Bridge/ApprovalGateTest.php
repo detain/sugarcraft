@@ -12,6 +12,12 @@
  * rejects first on the wire; retirement clears the nonce so a stale card
  * cannot double-answer; and the documented post-restart /approve
  * recovery still binds through the session's own conversation.
+ *
+ * D-1(b) (candy-discord-004, 2026-12): the empty roster is no longer the
+ * open posture by default — enabled + empty + no opt-in is FAIL-CLOSED.
+ * This suite's gate pins run under the explicit `approvals.open: true`
+ * opt-in (presentAsk()'s default), and the fail-closed default gets its
+ * own pins below.
  */
 
 declare(strict_types=1);
@@ -173,7 +179,7 @@ final class ApprovalGateTest extends TestCase
         $this->router->answerByAskId('ask_9', 'once', ['userId' => 'peer-1', 'name' => 'P'], $nonce, self::DM_KEY, 'button');
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen, 'a legitimate bound click answers — documented empty-roster = same-conversation everyone stands');
+        self::assertSame(1, $this->serve->respondSeen, 'a legitimate bound click answers — under the explicit open opt-in the same-conversation everyone still stands');
         self::assertSame('once', $this->serve->lastReply);
     }
 
@@ -266,8 +272,9 @@ final class ApprovalGateTest extends TestCase
     {
         // Post-restart recovery (§7.5): the ask was never presented in
         // THIS process; a /approve arriving on the session's own
-        // conversation binds lazily and answers.
-        $this->bootRouter();
+        // conversation binds lazily and answers. Under D-1(b) this
+        // recovery admits only in the explicitly opted-in open posture.
+        $this->bootRouter(['approvals' => ['open' => true]]);
         $this->inboundDm('bind me', false, 'm-1');
 
         $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
@@ -301,26 +308,87 @@ final class ApprovalGateTest extends TestCase
 
     // ── harness ──
 
-    public function testBootPostureWarnsOnceOnOpenRosterOnly(): void
+    /**
+     * D-1(b) (candy-discord-004): enabled + empty roster + no opt-in is the
+     * fail-closed default and refuses EVERY verdict — `once`, `deny` and
+     * `always` alike — before anything reaches the permission wire. The ask
+     * itself is untouched (it resolves by the host's own ttl default); the
+     * refusal lands in the ask's conversation.
+     */
+    public function testFailClosedDefaultRefusesEvenABoundValidOnceAnswer(): void
+    {
+        $nonce = $this->presentAsk(['approvals' => ['enabled' => true]]);
+
+        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'peer-1', 'name' => 'P'], $nonce, self::DM_KEY, 'button');
+        self::runFor($this->loop, 300);
+
+        self::assertSame(0, $this->serve->respondSeen, 'the fail-closed default must not let the same-conversation everyone reach the wire');
+        $this->assertContainsClosedNotice();
+    }
+
+    public function testFailClosedDefaultRefusesDenyAndAlwaysAlike(): void
+    {
+        $nonce = $this->presentAsk(['approvals' => ['enabled' => true]]);
+
+        $this->router->answerByAskId('ask_9', 'deny', ['userId' => 'peer-1', 'name' => 'P'], $nonce, self::DM_KEY, 'button');
+        $this->router->answerByAskId('ask_9', 'always', ['userId' => 'peer-1', 'name' => 'P'], $nonce, self::DM_KEY, 'button');
+        self::runFor($this->loop, 300);
+
+        self::assertSame(0, $this->serve->respondSeen, 'even a deny press is refused: the ask resolves by the host default, not by an unpermitted clicker');
+        $this->assertContainsClosedNotice();
+    }
+
+    public function testFailClosedDefaultRefusesThePostRestartTextRecoveryToo(): void
+    {
+        $this->bootRouter(['approvals' => ['enabled' => true]]);
+        $this->inboundDm('bind me', false, 'm-1');
+
+        $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
+        self::runFor($this->loop, 300);
+
+        self::assertSame(0, $this->serve->respondSeen, 'fail-closed is not bypassed by the ask-first recovery path');
+    }
+
+    public function testTheExplicitOpenOptInIsTheDocumentedWideAnswerPath(): void
+    {
+        $nonce = $this->presentAsk(['approvals' => ['enabled' => true, 'open' => true]]);
+
+        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'peer-1', 'name' => 'P'], $nonce, self::DM_KEY, 'button');
+        self::runFor($this->loop, 300);
+
+        self::assertSame(1, $this->serve->respondSeen, 'approvals.open: true is the explicit opt-in and admits exactly as the old default did');
+        self::assertSame('once', $this->serve->lastReply);
+    }
+
+    public function testBootPosturesAnnounceThemselvesContentFree(): void
     {
         $capture = static function (array &$rows): Log {
             return new Log(static function (string $line) use (&$rows): void {
                 $rows[] = $line;
             });
         };
+        /** @param list<string> $rows */
+        $filter = static fn (array $rows, string $needle): array => \array_values(\array_filter($rows, static fn (string $r): bool => \str_contains($r, $needle)));
+
+        $closedRows = [];
+        new ConversationRouter($this->bridge, $this->map, $capture($closedRows), new TextSafety(), $this->loop, ['approvals' => ['enabled' => true]]);
+        self::assertCount(1, $filter($closedRows, 'approvals_closed_no_roster'), 'the fail-closed default must announce itself exactly once at boot');
+        self::assertSame([], $filter($closedRows, 'approvals_open_roster'), 'fail-closed is not the open posture — no open warning');
 
         $openRows = [];
-        new ConversationRouter($this->bridge, $this->map, $capture($openRows), new TextSafety(), $this->loop, ['approvals' => ['enabled' => true]]);
-        $open = \array_values(\array_filter($openRows, static fn (string $r): bool => \str_contains($r, 'approvals_open_roster')));
-        self::assertCount(1, $open, 'an enabled approval posture with an empty roster must announce itself exactly once at boot');
+        new ConversationRouter($this->bridge, $this->map, $capture($openRows), new TextSafety(), $this->loop, ['approvals' => ['enabled' => true, 'open' => true]]);
+        self::assertCount(1, $filter($openRows, 'approvals_open_roster'), 'an opted-in empty roster is the open posture — it must say so once at boot');
+        self::assertSame([], $filter($openRows, 'approvals_closed_no_roster'));
 
         $gatedRows = [];
         new ConversationRouter($this->bridge, $this->map, $capture($gatedRows), new TextSafety(), $this->loop, ['approvals' => ['enabled' => true, 'approvers' => ['boss']]]);
-        self::assertSame([], \array_filter($gatedRows, static fn (string $r): bool => \str_contains($r, 'approvals_open_roster')), 'a configured roster is not the open posture — no warning');
+        self::assertSame([], $filter($gatedRows, 'approvals_open_roster'), 'a configured roster is not the open posture — no warning');
+        self::assertSame([], $filter($gatedRows, 'approvals_closed_no_roster'), 'a configured roster is not the closed posture — no warning');
 
         $offRows = [];
         new ConversationRouter($this->bridge, $this->map, $capture($offRows), new TextSafety(), $this->loop, ['approvals' => ['enabled' => false]]);
-        self::assertSame([], \array_filter($offRows, static fn (string $r): bool => \str_contains($r, 'approvals_open_roster')), 'buttons-off posture is a presentation choice, not an open-roster boot warning');
+        self::assertSame([], $filter($offRows, 'approvals_open_roster'), 'buttons-off posture is a presentation choice, not an open-roster boot warning');
+        self::assertSame([], $filter($offRows, 'approvals_closed_no_roster'), 'buttons-off posture names no approvals wall either');
     }
 
     /** @param array<string,mixed> $policy */
@@ -344,6 +412,12 @@ final class ApprovalGateTest extends TestCase
     /** @param array<string,mixed> $policy */
     private function presentAsk(array $policy = []): string
     {
+        // The gate suite pins answer mechanics under the OPEN posture, which
+        // D-1(b) made an explicit opt-in; the fail-closed default has its
+        // own pins (testFailClosedDefault*).
+        if ($policy === []) {
+            $policy = ['approvals' => ['open' => true]];
+        }
         $this->bootRouter($policy);
         $this->inboundDm('bind me', false, 'm-1');
         $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
@@ -378,6 +452,19 @@ final class ApprovalGateTest extends TestCase
             }
         }
         self::fail('expected the loud deny line delivered to the ask conversation; got: ' . \json_encode(\array_map(
+            static fn (string $s): string => OutboundChunker::len($s) . 'b:' . \substr($s, 0, 40),
+            $this->face->delivered,
+        )));
+    }
+
+    private function assertContainsClosedNotice(): void
+    {
+        foreach ($this->face->delivered as $chunk) {
+            if (\str_contains($chunk, \CandyCode\Bundles\Discord\Lang::t('channels.discord.approval.closed'))) {
+                return;
+            }
+        }
+        self::fail('expected the fail-closed deny line delivered to the ask conversation; got: ' . \json_encode(\array_map(
             static fn (string $s): string => OutboundChunker::len($s) . 'b:' . \substr($s, 0, 40),
             $this->face->delivered,
         )));

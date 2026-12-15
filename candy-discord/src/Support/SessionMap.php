@@ -155,7 +155,10 @@ final class SessionMap implements \SugarCraft\Plugins\Bridge\SessionStore
      * belong to a live dispatch — an inbound reaches its confirm within
      * seconds — so it is treated as orphaned even without a boot in
      * between. Re-claims refresh seen_at, so a poison id that keeps
-     * crashing only replays once per horizon, and pruneSeen deletes it.
+     * crashing only replays once per horizon. pruneSeen is judged by that
+     * last touch: an id that keeps being re-claimed stays inside the prune
+     * horizon while the storm lasts and is deleted only once the replays
+     * stop — not mid-storm (candy-discord-058 precision).
      */
     public const CLAIM_GRACE_SECONDS = 300;
 
@@ -220,7 +223,11 @@ final class SessionMap implements \SugarCraft\Plugins\Bridge\SessionStore
         return $row === false ? null : (string) $row['state'];
     }
 
-    /** Trim the dedupe ledger to $keep days so the sidecar stays bounded. */
+    /**
+     * Trim the dedupe ledger to $keep days so the sidecar stays bounded.
+     * Rows are judged by their last touch: a re-claimed id refreshes
+     * seen_at and survives the cut while its replays continue (058).
+     */
     public function pruneSeen(int $days = 7): void
     {
         $this->store->pruneSeen($days);

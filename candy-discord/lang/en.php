@@ -17,6 +17,7 @@ return [
     'channels.discord.ack.stop' => 'Interrupting the running turn…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" needs a configured approver (approvals.approvers). Answer once or deny, or ask an approver.',
     'channels.discord.approval.asked' => '`{tool}` wants to run — allow it?',
+    'channels.discord.approval.closed' => '⛔ Approvals are closed: this bot has no approver roster, so answers are refused. Configure approvals.approvers, or opt in to same-conversation answers with approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Approval expired.',
     'channels.discord.approval.not_permitted' => '⛔ You are not permitted to answer approvals here.',
     'channels.discord.approval.not_yours' => '⛔ This approval is not yours to answer.',

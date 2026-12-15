@@ -17,6 +17,7 @@ return [
     'channels.discord.ack.stop' => '実行中のターンを中断しています…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" には承認者の設定が必要です（approvals.approvers）。一度だけ許可するか拒否するか、承認者に確認してください。',
     'channels.discord.approval.asked' => '`{tool}` を実行してよいですか？',
+    'channels.discord.approval.closed' => '⛔ 承認が閉じられています: このボットには承認者が設定されていないため、回答は拒否されます。approvals.approvers を設定するか、approvals.open: true で明示的にこの会話での応答を許可してください。',
     'channels.discord.approval.expired' => '⌛ 承認の有効期限が切れました。',
     'channels.discord.approval.not_permitted' => '⛔ ここで承認に回答する権限がありません。',
     'channels.discord.approval.not_yours' => '⛔ この承認に回答する権限がありません。',

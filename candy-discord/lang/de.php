@@ -17,6 +17,7 @@ return [
     'channels.discord.ack.stop' => 'Laufender Durchgang wird unterbrochen…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" braucht einen konfigurierten Freigebenden (approvals.approvers). Antworte einmal oder lehne ab, oder frage einen Freigebenden.',
     'channels.discord.approval.asked' => '`{tool}` möchte ausgeführt werden – erlauben?',
+    'channels.discord.approval.closed' => '⛔ Freigaben sind geschlossen: Dieser Bot hat keine Freigebenden konfiguriert, Antworten werden daher abgelehnt. Konfiguriere approvals.approvers oder erlaube Antworten im Gespräch ausdrücklich mit approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Genehmigung abgelaufen.',
     'channels.discord.approval.not_permitted' => '⛔ Du darfst hier keine Freigaben beantworten.',
     'channels.discord.approval.not_yours' => '⛔ Du darfst diese Freigabe nicht beantworten.',

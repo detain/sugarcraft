@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Support;
 
+use SugarCraft\Code\Lang;
+
 /**
  * The reserved bridge session-name grammar, enforced at every LOCAL rename
  * surface (m54, reviews-1111).
@@ -21,8 +23,13 @@ namespace SugarCraft\Code\Support;
  * picker, the CLI `session rename` verb and the automatic titler, none of
  * which have a CallContext to allow-list a minter against).
  *
- * The refusal message is byte-identical to the wire-side text on purpose:
- * one grammar, one sentence, whichever door the name tried.
+ * The refusal sentence is ONE shared string: the wire arm calls
+ * refusalMessage() too, so one grammar really means one sentence on
+ * whichever door the name tried. Since candy-code-STEP-88 (candy-code-016)
+ * that sentence is catalogue copy — it travels through
+ * {@see \SugarCraft\Code\Lang::t()} and translates with the rest of the
+ * rename copy; the English bytes are unchanged, pinned by the catalogue
+ * itself and by the CLI usage-door assertion.
  */
 final class ReservedSessionGrammar
 {
@@ -32,7 +39,7 @@ final class ReservedSessionGrammar
     /** The refusal sentence, shared verbatim with the wire-side arm. */
     public static function refusalMessage(): string
     {
-        return 'the "agent:" session-name prefix is reserved for bridge channel policy';
+        return Lang::t('cli.session.rename.reserved');
     }
 
     public static function isReserved(string $name): bool

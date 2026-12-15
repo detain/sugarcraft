@@ -28,6 +28,7 @@ use SugarCraft\Code\Session\Import\ImportFormat;
 use SugarCraft\Code\Session\Import\ImportRefusedException;
 use SugarCraft\Code\Session\Import\SessionImportLedger;
 use SugarCraft\Code\Session\Import\SessionImporter;
+use SugarCraft\Code\Support\ReservedSessionGrammar;
 use SugarCraft\Code\Util\Exporter;
 use SugarCraft\McpClient\Protocol\JsonRpc;
 
@@ -52,7 +53,7 @@ final class SessionMethods
      * {@see \SugarCraft\Code\Channels\ChannelToolPolicyService()} reads as its
      * per-channel tool-policy handle.
      */
-    public const RESERVED_NAME_PREFIX = 'agent:';
+    public const RESERVED_NAME_PREFIX = ReservedSessionGrammar::PREFIX;
 
     /**
      * Client identities (the `client.name` they declare in `server.hello`)
@@ -204,7 +205,7 @@ final class SessionMethods
         }
 
         throw RpcError::invalidParams(
-            'the "agent:" session-name prefix is reserved for bridge channel policy',
+            ReservedSessionGrammar::refusalMessage(),
             'reserved_session_name',
         );
     }

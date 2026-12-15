@@ -19,17 +19,28 @@ use SugarCraft\Plugins\Bridge\ServeClient;
  * Discord platform's error rendering, media classification and approval
  * roster boot notice layered on top.
  *
- * APPROVAL POSTURE (docs/SPEC.md §7.9): `policy['approvals']` shapes presentation.
- * The configured roster is ONE wall (empty = documented everyone); a boot in
- * that posture logs one content-free `approvals_open_roster` row. Behind it
- * rides the C-1 answer gate, and a button's per-user allowance stays a
- * platform courtesy. The core enforces both walls; see
- * {@see ConversationRouterCore::answerApproval()}.
+ * APPROVAL POSTURE (docs/SPEC.md §7.9, D-1(b) since candy-discord-004):
+ * `policy['approvals']` shapes presentation AND admission. The configured
+ * roster is ONE wall; behind it rides the C-1 answer gate, and a button's
+ * per-user allowance stays a platform courtesy. The core enforces both
+ * walls; see {@see ConversationRouterCore::answerApproval()}. With
+ * `enabled` (the default) and an empty roster this bundle is FAIL-CLOSED
+ * unless the operator opts into `approvals.open: true`: every verdict
+ * answer is refused below, and the boot row names the posture
+ * content-free (`approvals_closed_no_roster` / `approvals_open_roster`).
  *
  * MUTABLE ON PURPOSE: it mirrors live session state.
  */
 final class ConversationRouter extends ConversationRouterCore
 {
+    /**
+     * D-1(b) (candy-discord-004): `enabled` is honored only with a non-empty
+     * roster or the explicit `approvals.open: true` opt-in. True here means
+     * neither held: the boot posture is fail-closed and answerApproval()
+     * refuses every verdict before anything reaches the wire.
+     */
+    private readonly bool $approvalsFailClosed;
+
     public function __construct(
         ServeClient $serve,
         SessionMap $map,
@@ -49,13 +60,44 @@ final class ConversationRouter extends ConversationRouterCore
             $policy,
         );
         $approvals = (array) ($policy['approvals'] ?? []);
+        $enabled = (bool) ($approvals['enabled'] ?? true);
         $roster = (array) ($approvals['approvers'] ?? $policy['approvers'] ?? []);
-        if ((bool) ($approvals['enabled'] ?? true) && $roster === []) {
-            // Operator truth (candy-discord-002): an empty roster is an OPEN
-            // posture — any paired voice in the ask's conversation may answer
-            // once/deny. Say so once at boot; content-free by design.
-            $this->log->warn('approvals_open_roster');
+        $open = (bool) ($approvals['open'] ?? false);
+        // Owner ruling D-1(b): enabled + empty roster is NO LONGER the open
+        // posture by default — it is fail-closed unless `approvals.open: true`
+        // says otherwise. Both postures announce themselves once at boot;
+        // content-free by the bundle's log law (candy-discord-002 truth kept:
+        // the operator must never guess which wall they are standing behind).
+        $this->approvalsFailClosed = $enabled && $roster === [] && !$open;
+        if ($enabled && $roster === []) {
+            $this->log->warn($this->approvalsFailClosed ? 'approvals_closed_no_roster' : 'approvals_open_roster');
         }
+    }
+
+    /**
+     * D-1(b): in the fail-closed posture nobody answers. `once`, `always`
+     * and `deny` alike are refused LOUD and visibly in the ask's own
+     * presentation conversation, and the permission wire is NOT touched —
+     * the ask resolves by the host's own default when its ttl lapses. With
+     * a roster or the explicit open opt-in the core walls run unchanged.
+     */
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    {
+        if ($this->approvalsFailClosed) {
+            $this->log->warn('approval_answer_closed', ['ask' => $askId, 'actor' => (string) ($actor['userId'] ?? ''), 'verdict' => $verdict]);
+            $key = $this->askConversation[$askId] ?? null;
+            $ref = $this->askRef[$askId] ?? null;
+            if ($key !== null && \is_array($ref)) {
+                $channel = $this->channelFor($key);
+                if ($channel !== null) {
+                    $this->deliver($channel, $ref, $this->t('approval.closed'));
+                }
+            }
+
+            return;
+        }
+
+        parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
     }
 
     /** Chat-safe reason (015): a ServeError renders by kind, everything else keeps its message. */
@@ -153,6 +195,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approve.resolved_default' => 'channels.discord.approve.resolved_default',
             'approve.hint' => 'channels.discord.approve.hint',
             'approval.always_needs_approver' => 'channels.discord.approval.always_needs_approver',
+            'approval.closed' => 'channels.discord.approval.closed',
             'approval.refused' => 'channels.discord.approval.refused',
             'approval.not_yours' => 'channels.discord.approval.not_yours',
             'replay.gap' => 'channels.discord.replay.gap',

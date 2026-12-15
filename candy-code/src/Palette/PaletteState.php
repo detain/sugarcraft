@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Palette;
 
+use SugarCraft\QuickPick\Selection;
+
 /**
  * Immutable state for the Ctrl+P command palette. `mode` selects which item
  * list is being browsed ('root' → {@see PaletteAction::all()}, 'providers'
@@ -11,6 +13,11 @@ namespace SugarCraft\Code\Palette;
  * names) - this class carries only the mode tag, not the items themselves, so
  * it stays a plain data tuple; the mode's actual item list is resolved on
  * demand by {@see \SugarCraft\Code\Chat::paletteMatches()}.
+ *
+ * STEP-88 (finding candy-code-094): the selection-cursor algebra — the
+ * wrapping step and the accept-side clamp — rides the shared
+ * {@see Selection} VO of sugar-quickpick, one machine with the search
+ * overlays; this class keeps only the app-mode state the VO cannot carry.
  *
  * `provider` (roadmap N-P3b) names the provider a 'models' list belongs to,
  * and is null in every other mode: the model ids of one provider mean nothing
@@ -28,6 +35,18 @@ namespace SugarCraft\Code\Palette;
  * S-X06 (2026-11-13): this class's with*() methods hand-carry their constructor
  * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
  * its guard live in tests/Support/MutateDriftGuardTest.php.
+ *
+ * Twin machinery census (candy-code-STEP-88, candy-code-094): this is the
+ * fleet's second selection/filter state machine beside sugar-quickpick
+ * (consumed by Tui/HistorySearch and Tui/MessagePicker). KEPT LOCAL ON
+ * PURPOSE: the overlay must carry app-mode state — the mode tag, the N-P3b
+ * provider identity, the E3 queryCursor — that sugar-quickpick does not
+ * model, so merging into it would push app concepts into the lib. The
+ * selection-cursor algebra (clamp-into-range, move-with-wrap, width-capped
+ * filter text, the VO clamp here) is the honest extraction candidate for a
+ * future sugar-quickpick public API — a cross-lib design move deliberately
+ * NOT taken in an app lane. Pinned laws: PaletteStateQueryCapTest (cap and
+ * caret clamp), PaletteScrollAnchorTest (row painting invariants).
  */
 final class PaletteState
 {
@@ -94,6 +113,28 @@ final class PaletteState
     public function withSelectedIndex(int $selectedIndex): self
     {
         return new self($this->mode, $this->query, $selectedIndex, $this->queryCursor, $this->provider);
+    }
+
+    /**
+     * Step the row selection by $delta (either sign) with wrap over a hit
+     * list of $count rows; vacuous on an empty one. The algebra is sugar-
+     * quickpick's {@see Selection} (STEP-88, finding candy-code-094), the
+     * same machine the search overlays' arrows drive.
+     */
+    public function moveSelected(int $delta, int $count): self
+    {
+        return $this->withSelectedIndex(Selection::at($this->selectedIndex)->movedBy($delta, $count)->index);
+    }
+
+    /**
+     * The selection brought into a list of $count rows — the accept/paint
+     * shape for a filter that may have shrunk under a stale cursor. Clicks
+     * never clamp: refusing an out-of-range row is the caller's law, which
+     * tests/PaletteClickTest.php pins.
+     */
+    public function clampedSelectedIndex(int $count): int
+    {
+        return Selection::at($this->selectedIndex)->clampedInto($count)->index;
     }
 
     /**
