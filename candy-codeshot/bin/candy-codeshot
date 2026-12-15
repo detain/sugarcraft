@@ -283,9 +283,10 @@ function candy_codeshot_looks_like_theme_path(string $name): bool
  * same cli.path_outside_cwd refusal as every other path), then the
  * regular-file door. The bytes are read once with the loaders' own doors
  * (10 s timeout, 1 MB cap — a truncated blob fails the parse loudly, it
- * never half-loads) and sniffed per the loader contracts: a top-level
- * object carrying VS Code's `colors` or `tokenColors` keys goes to
- * VsCodeThemeLoader, anything else tries the flat-palette loader. Both
+ * never half-loads) and sniffed by shape, not key presence: a document
+ * written in the flat-palette dialect (a recognized top-level key or
+ * token-named `colors`) goes to FlatPaletteThemeLoader even though VS Code
+ * files carry `colors` too; anything else goes to VsCodeThemeLoader. Both
  * fromArray doors are total since the hardening pass, so the only remaining refusals
  * are unreadable and unparseable shapes. Built-ins win on collision:
  * `--theme dark` is Theme::dark() even when a ./dark exists.
