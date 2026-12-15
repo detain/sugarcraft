@@ -21,7 +21,6 @@ use CandyCode\Bundles\MsTeams\Support\PairingCodes;
 use CandyCode\Bundles\MsTeams\Support\QueueGate;
 use CandyCode\Bundles\MsTeams\Support\RateLimiter;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
-use CandyCode\Bundles\MsTeams\Support\SigningKeys;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -136,9 +135,6 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
     private int $dialAttempts = 0;
 
     private ?TimerInterface $dialTimer = null;
-
-    /** The off-path signing-key roster (candy-msteams-STEP-12): admission only reads its cache. */
-    private ?SigningKeys $roster = null;
 
     public function __construct()
     {
