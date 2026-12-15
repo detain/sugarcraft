@@ -125,6 +125,10 @@ By default the filter is a **contiguous, case-folded substring match with an
 anchor bias**: a candidate is kept only when the first match starts in the
 **first half** of the item text. The rule is measured in Unicode codepoints,
 not bytes, so multibyte values (é, 日, emoji) halve where a user would expect.
+The fold is plain per-codepoint `mb_strtolower`, so context-sensitive cases do not
+work: Turkish dotted `İ` folds to `i` + combining dot, and typing `istanbul`
+finds no match in an `İstanbul` corpus — supply a folded corpus or a
+`withFilterFn()` predicate if that locale matters.
 Worked misses: `ry` does not match `cherry` (its first hit starts past the
 midpoint — the accepted window is positions `[0, len/2)`, so a hit beginning
 exactly at the halfway point is already rejected), and `e` does not match
@@ -470,6 +474,12 @@ dropped, and counted by `droppedOversizedLines()`), and short-write verification
 with rollback on the append fast path. Hosts keep selection history by injecting
 values read from that store into `withItems()`; ordinals stay positional
 (`FilteredItem` numbers are display seeds, not archive keys).
+
+One caution for hosts that reach past selections: `filterText()` returns the filter
+**raw as typed** — control bytes, newlines, and invalid UTF-8 included
+(`type("\xff\xfe")` stores `fffe`; `type("a\nb")` stores `610a62`) — so guard or
+sweep it yourself before writing it into `FileHistory`; the untrusted-text path
+protects the screen, not the store.
 
 ## API — HelpBar
 

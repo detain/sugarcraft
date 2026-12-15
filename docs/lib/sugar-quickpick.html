@@ -468,7 +468,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <tr><td><code>clickRow(int $index): self</code></td><td>Aim the cursor at the row the user clicked; selected() then answers that item. The index is a filtered ordinal — pair it with itemAtRowZoneId() from the same hit, never with a raw screen row, which would count header and hint rows too.</td></tr>
 <tr><td><code>isShown(): bool</code></td><td></td></tr>
 <tr><td><code>cursor(): int</code></td><td></td></tr>
-<tr><td><code>filterText(): string</code></td><td></td></tr>
+<tr><td><code>filterText(): string</code></td><td>The filter exactly as typed — raw, unswept (-016). Control bytes, newlines, and invalid UTF-8 can be present; guard before persisting (see type() and the README history-persistence section).</td></tr>
 <tr><td><code>numbered(): bool</code></td><td>Whether rows carry printed ordinals (see withNumbered()).</td></tr>
 <tr><td><code>filterAtCap(): bool</code></td><td>True once the filter holds MAX_FILTER_LENGTH codepoints: appended input is then refused and the header edge shows the overflow indicator (filterChrome()).</td></tr>
 <tr><td><code>selected(): ?Item</code></td><td>Returns the currently selected item, or null if the cursor is out of bounds (e.g., empty filtered list).</td></tr>

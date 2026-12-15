@@ -804,6 +804,17 @@ final class QuickPick
      * so a paste accepted at 255 landed whole past 256). At exactly 256 the
      * filter shows the overflow indicator and further input is refused;
      * `filterAtCap()` is the accessor for that state.
+     *
+     * The filter text is stored RAW, exactly as typed (-016): no control
+     * sweep and no newline repair runs on the append path, so
+     * `type("\xff\xfe")` leaves the bytes `fffe` in the filter and
+     * `type("a\nb")` leaves `610a62`. Rendering stays safe — the filter
+     * header is written through the untrusted-text path — but the bytes
+     * live on in persisted state: a host that saves `filterText()` (for
+     * example into sugar-readline's `FileHistory`) must guard them itself
+     * before writing. Sweeping inside `type()` was considered and
+     * deliberately not taken: it would change what `filterText()` returns,
+     * which is the host's contract to sanitize.
      */
     public function type(string $chars): self
     {
@@ -1022,6 +1033,11 @@ final class QuickPick
         return $this->cursor;
     }
 
+    /**
+     * The filter exactly as typed — raw, unswept (-016). Control bytes,
+     * newlines, and invalid UTF-8 can be present; guard before persisting
+     * (see type() and the README history-persistence section).
+     */
     public function filterText(): string
     {
         return $this->filterText;
