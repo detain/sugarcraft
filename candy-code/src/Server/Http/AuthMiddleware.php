@@ -280,7 +280,11 @@ final class AuthMiddleware
     public static function cookieName(ServerRequestInterface $request, array $trustedProxies = []): string
     {
         $port = $request->getUri()->getPort();
-        if ($port === null && \preg_match('/:(\d{1,5})$/', $request->getHeaderLine('Host'), $m) === 1) {
+        // Only a single Host line may name the port: the guard upstream
+        // refuses pairs, and this helper must not read a port off a PSR-7
+        // comma join even if it is ever reused outside that pipeline.
+        if ($port === null && \count($request->getHeader('Host')) === 1
+            && \preg_match('/:(\d{1,5})$/', $request->getHeaderLine('Host'), $m) === 1) {
             $port = (int) $m[1];
         }
         if ($port === null) {

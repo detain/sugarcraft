@@ -20,7 +20,7 @@ final class HostAndOriginGuardTest extends TestCase
 {
     private ?ServerRequestInterface $passed = null;
 
-    /** @param array<string, string> $headers */
+    /** @param array<string, string|list<string>> $headers */
     private function guarded(ServerConfig $config, string $method, string $path, array $headers): ResponseInterface
     {
         $this->passed = null;
@@ -61,6 +61,47 @@ final class HostAndOriginGuardTest extends TestCase
     {
         self::assertSame(421, $this->guarded(self::config(), 'GET', '/', ['Host' => 'a b'])->getStatusCode());
         self::assertSame(421, $this->guarded(self::config(), 'GET', '/', ['Host' => 'x@127.0.0.1'])->getStatusCode());
+    }
+
+    public function testTwoHostLinesAreRefusedExplicitly(): void
+    {
+        // candy-code-044: the old code 421ed a duplicate Host only because
+        // the PSR-7 comma join tripped normaliseAuthority()'s character
+        // class. The refusal must be named, not accidental — even when the
+        // first line is one this server answers to.
+        foreach ([['127.0.0.1:7420', '127.0.0.1:7420'], ['127.0.0.1:7420', 'evil.example']] as $lines) {
+            $response = $this->guarded(self::config(), 'GET', '/', ['Host' => $lines]);
+
+            self::assertSame(421, $response->getStatusCode(), \implode(' / ', $lines));
+            self::assertStringContainsString('more than one Host header', (string) $response->getBody());
+            self::assertNull($this->passed);
+        }
+    }
+
+    public function testTwoOriginLinesAreRefusedExplicitly(): void
+    {
+        // Even a pair of individually benign lines: the refusal is against
+        // the duplication, not against one value losing a whitelist race.
+        $upgrade = $this->guarded(self::config(), 'GET', '/ws', [
+            'Host' => '127.0.0.1:7420',
+            'Upgrade' => 'websocket',
+            'Origin' => ['http://127.0.0.1:7420', 'https://ui.example.com'],
+        ]);
+        self::assertSame(403, $upgrade->getStatusCode());
+        self::assertStringContainsString('more than one Origin header', (string) $upgrade->getBody());
+        self::assertNull($this->passed);
+
+        self::assertSame(403, $this->guarded(self::config(), 'POST', '/api/ticket', [
+            'Host' => '127.0.0.1:7420',
+            'Origin' => ['http://127.0.0.1:7420', 'http://127.0.0.1:7420'],
+        ])->getStatusCode());
+
+        // A safe request never consults Origin: two lines cannot refuse it,
+        // the same scope a single bad Origin keeps.
+        self::assertSame(204, $this->guarded(self::config(), 'GET', '/', [
+            'Host' => '127.0.0.1:7420',
+            'Origin' => ['http://evil.example', 'http://also.evil'],
+        ])->getStatusCode());
     }
 
     public function testAllowedHostsAndARemoteBindAddressAreAnswered(): void

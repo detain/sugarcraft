@@ -20,7 +20,8 @@ use SugarCraft\Code\Server\ServerConfig;
  *   ({@see ServerConfig::reachableHosts()} — literal IPs of this host, which
  *   no rebinding page can send) and `--allowed-host` / `server.allowedHosts`
  *   are answered; anything else is 421, naming the host and the way to
- *   allow it.
+ *   allow it, and a request carrying the `Host` line more than once is
+ *   421 outright — never first-line-wins by accident.
  * - **Origin — CSWSH and CSRF.** On every upgrade and every non-GET request a
  *   present `Origin` must be this server's own origin (the validated `Host`,
  *   over http or https) or one of `server.allowedOrigins`; anything else,
@@ -29,6 +30,7 @@ use SugarCraft\Code\Server\ServerConfig;
  *   and {@see AuthMiddleware} then refuses the two credentials a browser
  *   carries ambiently (the cookie and a ticket), so only an explicit bearer
  *   token or token subprotocol can authenticate an origin-less request.
+ *   A second `Origin` line is 403 outright, on the same principle.
  */
 final class HostAndOriginGuard
 {
@@ -57,6 +59,15 @@ final class HostAndOriginGuard
 
     public function __invoke(ServerRequestInterface $request, callable $next): mixed
     {
+        // Two lines saying `Host` are refused up front, not left to chance.
+        // PSR-7 joins them with ", " and normaliseAuthority() would reject
+        // the comma — but which leg of the pattern happens to trip on the
+        // join is an accident, and first-line-wins is exactly the shape a
+        // request smuggler probes. (candy-code-044)
+        if (\count($request->getHeader('Host')) > 1) {
+            return Responses::error(421, 'host_refused', 'a request carrying more than one Host header is refused');
+        }
+
         $host = self::normaliseAuthority($request->getHeaderLine('Host'));
         if ($host === null) {
             return Responses::error(421, 'host_refused', 'this server does not answer to that host name');
@@ -76,6 +87,12 @@ final class HostAndOriginGuard
 
         if (!self::isStateChanging($request)) {
             return $next($request->withAttribute(self::ATTR_ORIGIN, self::ORIGIN_UNCHECKED));
+        }
+
+        // The same refusal for `Origin`: a joined pair must never reach the
+        // comparison legs, however harmless each line reads on its own.
+        if (\count($request->getHeader('Origin')) > 1) {
+            return Responses::error(403, 'origin_refused', 'a request carrying more than one Origin header is refused');
         }
 
         $origin = $request->getHeaderLine('Origin');
