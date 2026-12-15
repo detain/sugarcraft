@@ -1175,6 +1175,7 @@ final class Manager implements Model
             }
             return [
                 $this->withStatus(Lang::t('status.opening_pager', ['name' => $label])),
+                // candy-files-008: no env channel at the Cmd::exec seam - the pager child inherits our full environment.
                 Cmd::exec([...$argv, $full]),
             ];
         }
@@ -1185,6 +1186,7 @@ final class Manager implements Model
         }
         return [
             $this->withStatus(Lang::t('status.opening_editor', ['name' => $label])),
+            // candy-files-008: no env channel at the Cmd::exec seam - the editor child inherits our full environment.
             Cmd::exec([...$editor, $full]),
         ];
     }
@@ -1210,6 +1212,7 @@ final class Manager implements Model
         }
         return [
             $this->withStatus(Lang::t('status.running', ['name' => $label])),
+            // candy-files-008: no env channel at the Cmd::exec seam - the run child inherits our full environment.
             Cmd::exec([$full]),
         ];
     }
@@ -1619,6 +1622,7 @@ final class Manager implements Model
         }
         return [
             $this->withStatus(Lang::t('status.opening_default', ['name' => $label])),
+            // candy-files-008: no env channel at the Cmd::exec seam - the opener child inherits our full environment.
             Cmd::exec([...$prefix, Pane::join($pane->cwd, $entry->name)]),
         ];
     }
