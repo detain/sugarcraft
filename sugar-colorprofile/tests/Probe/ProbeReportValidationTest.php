@@ -18,7 +18,7 @@ final class ProbeReportValidationTest extends TestCase
     public function testConstructorRejectsUnknownCapabilityKey(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('unknown capability key(s): not-a-capability');
+        $this->expectExceptionMessage('Unknown capability key(s): not-a-capability');
 
         new ProbeReport(['not-a-capability' => 'env:WHATEVER']);
     }
@@ -26,7 +26,7 @@ final class ProbeReportValidationTest extends TestCase
     public function testConstructorNamesEveryUnknownKey(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('unknown capability key(s): bogus-one, bogus-two');
+        $this->expectExceptionMessage('Unknown capability key(s): bogus-one, bogus-two');
 
         new ProbeReport(['bogus-one' => 'fallback', 'bogus-two' => 'fallback']);
     }

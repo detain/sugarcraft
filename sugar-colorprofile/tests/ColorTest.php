@@ -454,7 +454,7 @@ final class ColorTest extends TestCase
     public function testFromNameRejectsUnknownName(): void
     {
         $this->expectException(\OutOfBoundsException::class);
-        $this->expectExceptionMessage('unknown color name: chartreuse');
+        $this->expectExceptionMessage('Unknown color name: chartreuse');
         Color::fromName('chartreuse');
     }
 
