@@ -17,11 +17,9 @@ use SugarCraft\Core\Concerns\Mutable;
  * methods, or build the whole mix with named arguments in one expression.
  *
  * @example
- * ```php
- * $options = new EscapeDecoderOptions(enableMouse: false);
- * $options = $options->withKitty(false);   // derives; $options is unchanged
- * $decoder = new EscapeDecoder($options);
- * ```
+ *   $options = new EscapeDecoderOptions(enableMouse: false);
+ *   $options = $options->withKitty(false);   // derives; $options is unchanged
+ *   $decoder = new EscapeDecoder($options);
  */
 final class EscapeDecoderOptions
 {

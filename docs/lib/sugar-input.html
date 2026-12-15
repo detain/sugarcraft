@@ -467,7 +467,7 @@ while (!$driver->isEof()) {
 <tr><td><code>__construct(?callable $commandRunner = null, ?callable $ttyProbe = null)</code></td><td></td></tr>
 <tr><td><code>arm(): bool</code></td><td>Opt in to the driver&#039;s process-global side effects.</td></tr>
 <tr><td><code>disarm(): bool</code></td><td>Undo arm() for this instance (m3: arming used to be a one-way door).</td></tr>
-<tr><td><code>read(): Event|ResizeEvent|null</code></td><td>Read the next resize event, or null if no resize has been detected.</td></tr>
+<tr><td><code>read(): Event|null</code></td><td>Read the next resize event, or null if no resize has been detected.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-input-driver-streaminputdriver"><code>StreamInputDriver</code> <small>final class</small></h4>

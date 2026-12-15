@@ -17,16 +17,14 @@ use SugarCraft\Input\Event;
  * decoded Events as 'data' events. This driver is suitable for use in
  * async ReactPHP event loops where blocking stream_select() is not appropriate.
  *
- * Usage:
- * ```php
- * $loop = React\EventLoop\Loop::get();
- * $stdin = new React\Stream\ReadableResourceStream(STDIN, $loop);
- * $driver = new ReactInputDriver($stdin);
+ * @example
+ *   $loop = React\EventLoop\Loop::get();
+ *   $stdin = new React\Stream\ReadableResourceStream(STDIN, $loop);
+ *   $driver = new ReactInputDriver($stdin);
  *
- * $driver->on('data', function (Event $event) {
- *     // handle key, mouse, focus, or paste event
- * });
- * ```
+ *   $driver->on('data', function (Event $event) {
+ *       // handle key, mouse, focus, or paste event
+ *   });
  *
  * @see ReadableStreamInterface
  * @see EscapeDecoder

@@ -2172,22 +2172,6 @@ final class EscapeDecoder
     }
 
     /**
-     * Resolve a modifyOtherKeys `keysym` field to a key name.
-     *
-     * The `CSI 27 ; <mods> ; <keysym> ~` report carries an X11 keysym, **not** a Kitty
-     * functional codepoint, so it must not be fed to kittyKeyCodeToName() blindly:
-     * keysyms below 0xE000 are character codes, and passing them through the text
-     * leg would name control-adjacent keysyms wrong. Printable ASCII (32..126) is
-     * reported as the literal character so typing '!', '"' or the space
-     * character (U+0020) under modifyOtherKeys=2 still reaches the app; the
-     * shared control keysyms keep their symbolic names; only the modern Kitty
-     * functional range (>= 0xE000, arrows etc.) falls back to the shared
-     * table. Anything else is unnamed -> null.
-     *
-     * @see xterm ctlseqs — "modifyOtherKeys".
-     * @see X11 keysym definitions (<X11/keysymdef.h>: XK_exclam = 0x21 = 33).
-     */
-    /**
      * X11 function-keysym block (0xFF00-0xFFFF) names for modifyOtherKeys
      * `CSI 27 ; <mods> ; <keysym> ~` frames. Only keysyms this lib already
      * has a house name for appear: function keys F1-F24 (0xFFBE-0xFFD5),
@@ -2244,6 +2228,22 @@ final class EscapeDecoder
         0xFFBD => 'KPEqual',
     ];
 
+    /**
+     * Resolve a modifyOtherKeys `keysym` field to a key name.
+     *
+     * The `CSI 27 ; <mods> ; <keysym> ~` report carries an X11 keysym, **not** a Kitty
+     * functional codepoint, so it must not be fed to kittyKeyCodeToName() blindly:
+     * keysyms below 0xE000 are character codes, and passing them through the text
+     * leg would name control-adjacent keysyms wrong. Printable ASCII (32..126) is
+     * reported as the literal character so typing '!', '"' or the space
+     * character (U+0020) under modifyOtherKeys=2 still reaches the app; the
+     * shared control keysyms keep their symbolic names; only the modern Kitty
+     * functional range (>= 0xE000, arrows etc.) falls back to the shared
+     * table. Anything else is unnamed -> null.
+     *
+     * @see xterm ctlseqs — "modifyOtherKeys".
+     * @see X11 keysym definitions (<X11/keysymdef.h>: XK_exclam = 0x21 = 33).
+     */
     private function modifyOtherKeysName(int $keysym): string|null
     {
         if ($keysym >= 32 && $keysym <= 126) {

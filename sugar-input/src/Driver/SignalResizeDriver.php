@@ -16,7 +16,7 @@ use SugarCraft\Input\Event;
  * Since signals are delivered asynchronously, read() returns null when no
  * resize has been detected since the last call.
  *
- * Usage:
+ * @example
  *   $driver = new SignalResizeDriver();
  *   $driver->arm();
  *   while (true) {
