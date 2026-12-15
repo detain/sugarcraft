@@ -23,6 +23,19 @@ namespace SugarCraft\Code\Media\Sd;
  * timeouts are the implementation's business; failures may be thrown as any
  * Throwable — every CALLER in this layer is fail-open by contract and catches
  * broadly, so throwing is the correct failure signal here.
+ *
+ * This seam deliberately OWNS its egress rather than riding sugar-mcp-client,
+ * whose framing loop (its private writeLine, the exchange lock, the id-paired
+ * pending-call table) is JSON-RPC machinery: single-frame NDJSON over a child
+ * the client itself spawned, with deadlines phrased per protocol call. Media
+ * egress is the opposite shape — REST against a UrlGuard-pinned configured
+ * origin, multipart generation POSTs that must never carry a total wall-clock
+ * ceiling (the $totalTimeoutSeconds law below), sdapi envelopes, auth headers.
+ * The timeout, retry and framing laws of the two stacks already read
+ * differently; consolidating them would let one protocol's edge cases dictate
+ * the other's transport. The near-duplication is a decision, not a missed
+ * reuse — do not re-litigate it. Dated 2026-12-15; the mirror note lives in
+ * sugar-mcp-client's README beside its LspExchangeLock note.
  */
 interface SdTransport
 {

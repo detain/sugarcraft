@@ -589,6 +589,16 @@ stderr is not locked — it is diagnostics only.
 > behaviour is a defect in this library's lock; each file locks what its
 > transport needs.
 
+> **A note on media egress.** candy-code's SD media stack (`src/Media/Sd/`)
+> keeps its own HTTP transport rather than reusing this library's
+> dial-and-frame loop. The near-duplication is deliberate, not a missed
+> reuse: the framing laws here — id-paired exchanges, the exchange lock,
+> single-frame NDJSON stdio, per-call deadlines — are MCP-protocol
+> machinery, while media egress is REST against a configured-origin pin
+> with generation requests that must carry no total wall-clock ceiling.
+> Each transport serves what its protocol needs. Dated 2026-12-15; the
+> matching note lives in candy-code's `SdTransport.php` docblock.
+
 ## Deliberate exclusions
 
 - **Downstream (product policy, not protocol):** contained/detached spawning
