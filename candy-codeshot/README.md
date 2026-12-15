@@ -305,7 +305,7 @@ Java, C, C++, Ruby, YAML, HTML and CSS** — sixteen grammars, each a
 keyword list plus per-language comment/string rules, lexed by one linear
 combined regex (sugar-core's shared `RegexHighlighter`). Every other
 detectable name — Markdown, XML, PowerShell, Perl, Lua, Swift, Kotlin,
-Scala, R, Tcl, Elixir, Erlang, Haskell among them — tokenises to a single
+Scala, R, Tcl, Elixir, Erlang, Haskell among them — tokenizes to a single
 Plain span and renders exactly as if no language had been named: color
 safe, highlight free. The research notes weighed bundling real TextMate
 grammars, and shelling out to a shiki/highlight.js process, and set both

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\CodeShot\Theme;
 
 /**
- * Hex colour normalisation shared by the theme loaders.
+ * Hex color normalization shared by the theme loaders.
  *
  * VS Code and flat-palette themes both ship #rgb/#rrggbb/#rrggbbaa values; the
  * loaders used to carry byte-identical private copies of the expansion
@@ -15,7 +15,7 @@ namespace SugarCraft\CodeShot\Theme;
 trait NormalizesHexColor
 {
     /**
-     * Normalize a hex colour to 6-digit lowercase #rrggbb.
+     * Normalize a hex color to 6-digit lowercase #rrggbb.
      *
      * Handles 3-digit #rgb and 8-digit #rrggbbaa formats.
      */
@@ -35,10 +35,10 @@ trait NormalizesHexColor
     }
 
     /**
-     * Accept only what a renderer can actually paint: a 6-digit hex colour.
+     * Accept only what a renderer can actually paint: a 6-digit hex color.
      * Anything else (CSS names, half-written values, junk) returns null so
      * the caller falls back to its documented default instead of carrying
-     * garbage into an SVG `fill` or a GD colour allocation.
+     * garbage into an SVG `fill` or a GD color allocation.
      */
     private static function isValidHexColor(string $normalized): bool
     {

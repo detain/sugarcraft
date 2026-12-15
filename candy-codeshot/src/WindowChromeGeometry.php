@@ -10,7 +10,7 @@ namespace SugarCraft\CodeShot;
  * renderer only implements the primitive-drawing loop.
  *
  * Mirrors charmbracelet/freeze's window-chrome dimensions — the
- * traffic-light placement (centre line, first-button offset, radius, gap)
+ * traffic-light placement (center line, first-button offset, radius, gap)
  * and the square title-bar band are measured from freeze's rendered output.
  */
 final class WindowChromeGeometry

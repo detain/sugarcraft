@@ -22,13 +22,13 @@ use SugarCraft\Vterm\Sgr\Sgr;
  *
  * The state machine itself is sugar-ansi-parser's (the port of
  * charmbracelet/x/ansi); the rendition pen is sugar-vterm's {@see Sgr}
- * (P3-1c): every attribute arm, 16-colour paint and extended-colour paint
+ * (P3-1c): every attribute arm, 16-color paint and extended-color paint
  * walks through {@see Sgr::applyParams()}, and the 256-entry table resolves
  * through {@see Palette}. What stays here is the legacy malformed-parameter
- * READING this lib pins (flat cross-boundary colour fallback, non-38/48
+ * READING this lib pins (flat cross-boundary color fallback, non-38/48
  * colon groups riding on as independent SGRs — findings/candy-codeshot.md
  * item 30), canonicalized before the library sees it. SGR meaning follows
- * ECMA-48 §14.1.1 and xterm's ctlseqs for the extended colour spellings
+ * ECMA-48 §14.1.1 and xterm's ctlseqs for the extended color spellings
  * (candy-codeshot-083 retired the phantom upstream cite years before the
  * real dependency landed). This is a plain token handler: it accumulates
  * SGR state and forwards styled segments through the callback given to its
@@ -168,7 +168,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
 
         // Count cells without flushing: the pad joins the pending text so
         // the run keeps one segment and the current SGR attributes (xterm
-        // paints tabs in the colour in force). The count itself is O(1) —
+        // paints tabs in the color in force). The count itself is O(1) —
         // printChar has already advanced it rune by rune.
         $pad = TabStops::pad($this->currentColumn());
         $this->committedCells += $pad;
@@ -230,8 +230,8 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * Fold the dispatched parameter list into the canonical form the vterm
      * pen walk can apply without changing a byte.
      *
-     * Every well-formed reading — attribute arms, 16-colour paints, extended
-     * colour forms, the empty-list reset — is left to {@see Sgr::applyParams()}.
+     * Every well-formed reading — attribute arms, 16-color paints, extended
+     * color forms, the empty-list reset — is left to {@see Sgr::applyParams()}.
      * Two historic shapes this lib pins are malformed-parameter readings the
      * library deliberately does NOT reproduce (its docblock: `38;7` must not
      * replay 7 as an independent SGR), so they are translated here, before
@@ -278,7 +278,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
                 // through the same flat walk (the pinned matrix `58:2:1:2:3:4`
                 // reads 2,1,2,3,4 as attributes; `58:48:3` reaches the 48 root).
                 // vterm's 58 consumes its extended form and its 59 resets an
-                // underline colour the pen cannot carry here, so both
+                // underline color the pen cannot carry here, so both
                 // introducers are replaced by an inert parameter instead of
                 // dropped.
                 $walk[] = self::INERT_PARAMETER;
@@ -300,7 +300,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
 
     /**
      * Resolve a 38/48 root into vterm's canonical flat spelling plus the
-     * index the historic scan reached. An empty token means "no colour
+     * index the historic scan reached. An empty token means "no color
      * change" — the walk resumes after $reached exactly as the historic loop
      * continued from the old scanner's reached index, so unconsumed tail
      * slots re-read as independent SGRs.
@@ -348,7 +348,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * xterm's count rule, unchanged: four values mean `CS:R:G:B`, three mean
      * a bare `R:G:B`, and an index mode takes its first non-negative slot.
      * null falls through to the flat reading (the pinned cross-boundary
-     * fallback), never to a guessed colour.
+     * fallback), never to a guessed color.
      *
      * @param list<int> $group `38` (or `48`) followed by its sub-parameters
      *
@@ -372,13 +372,13 @@ final class SgrStateHandler implements SubparamsAwareHandler
             return null;
         }
 
-        // Skip the colour-space id slot first; senders that leave it out
+        // Skip the color-space id slot first; senders that leave it out
         // entirely still resolve, because the fallback reads the same tail.
         return self::triple(array_slice($tail, 1)) ?? self::triple($tail);
     }
 
     /**
-     * The first three supplied components of a direct-colour tail, each
+     * The first three supplied components of a direct-color tail, each
      * coerced to 8 bits — the historic `rgbFrom()` + `hex()` pairing.
      *
      * @param list<int> $values
@@ -408,7 +408,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * a neighbour — cs-23/-066). Mode 2 consumes three components and coerces
      * each to 8 bits (the oversized `38;2;999;0;0` → #ff0000 pin). A
      * truncated group consumes nothing at all, so the walk re-reads the tail
-     * as independent SGRs — historic behaviour strict ECMA-48 would consume,
+     * as independent SGRs — historic behavior strict ECMA-48 would consume,
      * left untouched (the extendedColour docblock's honest exception).
      *
      * @param list<int> $params
@@ -427,7 +427,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
                 // indistinguishable from a bare `ESC[m` to vterm's
                 // full-reset rule, and the historic pen simply rode on
                 // this index (cs-23/-066; the out-of-table `38;5;999`
-                // keeps the previous colour instead of repainting).
+                // keeps the previous color instead of repainting).
                 return [[self::INERT_PARAMETER], $start + 2];
             }
             return [[$marker, 5, $index], $start + 2];
@@ -446,7 +446,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
         return [[], $start];
     }
 
-    /** A colour component is 8 bits; an omitted parameter defaults to 0. */
+    /** A color component is 8 bits; an omitted parameter defaults to 0. */
     private static function clampByte(int $value): int
     {
         return max(0, min(255, $value));
@@ -455,7 +455,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
     /**
      * This app's 256-entry xterm table, presented in vterm's resolution
      * shape: every `38;5;N` / `48;5;N` paint the walk performs resolves
-     * THROUGH {@see Palette::tryColor()} onto the pen as truecolour, so the
+     * THROUGH {@see Palette::tryColor()} onto the pen as truecolor, so the
      * table DATA stays consumer-owned (AnsiParser::xterm256ToHex(), public
      * and pinned) while the lookup is the library's (family iv of the
      * codeshot/vterm palette disagreement VT-PALETTE-1 documented).
@@ -498,7 +498,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
         );
     }
 
-    /** Hex string → pen colour; a carried `#rrggbb` becomes its truecolour. */
+    /** Hex string → pen color; a carried `#rrggbb` becomes its truecolor. */
     private static function colourForHex(?string $hex): Color
     {
         if ($hex === null) {
@@ -513,7 +513,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
     }
 
     /**
-     * Pen colour → the `#rrggbb` string the historic walk stored. Indexeds
+     * Pen color → the `#rrggbb` string the historic walk stored. Indexeds
      * resolve through THIS app's tables (ANSI16 for 0..15, the xterm cube for
      * 0..255) — never vterm's own Theme palette, whose index 1 is maroon
      * where codeshot's is #cd0000 (VT-PALETTE-1's documented disagreement).

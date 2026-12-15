@@ -8,7 +8,7 @@ use SugarCraft\Core\Concerns\Mutable;
 
 /**
  * One styled run produced by {@see AnsiParser::parse()}. Holds the
- * literal text plus the foreground colour, background colour, and
+ * literal text plus the foreground color, background color, and
  * attribute flags that were active when those bytes were emitted.
  */
 final class Segment

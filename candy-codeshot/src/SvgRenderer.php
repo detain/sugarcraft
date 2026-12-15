@@ -18,11 +18,11 @@ use SugarCraft\Core\Util\Width;
  *  - Optional rounded-corner frame
  *  - Optional drop shadow
  *  - Line numbers in the gutter
- *  - Inline ANSI SGR colour parsing — each styled run becomes its own
+ *  - Inline ANSI SGR color parsing — each styled run becomes its own
  *    `<text>` element carrying `fill` (plus `font-weight` / `font-style` /
- *    `text-decoration` when set), and background colours are painted as
+ *    `text-decoration` when set), and background colors are painted as
  *    per-segment `<rect>` bands behind the text. Bold, italic and
- *    underline attributes are honoured in the SVG output.
+ *    underline attributes are honored in the SVG output.
  *
  * Width and height are computed from the rendered text using a
  * monospace cell estimate (font size × 0.6 wide, font size × line
@@ -160,21 +160,21 @@ final class SvgRenderer
     }
 
     /**
-     * Highlight a range of lines with a background colour.
+     * Highlight a range of lines with a background color.
      *
      * @param int $start 1-based start line (inclusive)
      * @param int $end   1-based end line (inclusive)
-     * @param ?string $color hex colour of the family the library paints
+     * @param ?string $color hex color of the family the library paints
      *                       (#rgb / #rrggbb / #rrggbbaa); null (default)
      *                       resolves to the theme's
      *                       {@see Theme::$highlight} band, falling back to
-     *                       #fffbe6 on themes that carry no band colour.
+     *                       #fffbe6 on themes that carry no band color.
      *                       CSS names were the old documented promise and the
      *                       silent-failure door (candy-codeshot-067): any
      *                       non-hex string escaped into the fill and painted
      *                       nothing. The contract is hex-only now.
      *
-     * @throws \InvalidArgumentException on an impossible range or a colour
+     * @throws \InvalidArgumentException on an impossible range or a color
      *                                  outside the hex family.
      */
     public function withHighlight(int $start, int $end, ?string $color = null): self
@@ -187,10 +187,10 @@ final class SvgRenderer
         }
         // Trust boundary, not decoration: the bin refuses junk at parse time
         // (candy-codeshot-067), but the renderer is public API — a library
-        // caller may bypass it, and an escaped no-colour stripe is exactly
+        // caller may bypass it, and an escaped no-color stripe is exactly
         // the silent failure the finding named.
         if ($color !== null && preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $color) !== 1) {
-            throw new \InvalidArgumentException("Highlight colour must be a #rgb, #rrggbb or #rrggbbaa hex value, got {$color}");
+            throw new \InvalidArgumentException("Highlight color must be a #rgb, #rrggbb or #rrggbbaa hex value, got {$color}");
         }
         return $this->copy(highlight: ['range' => [$start, $end], 'color' => $color]);
     }
@@ -356,7 +356,7 @@ final class SvgRenderer
               . $ligatureAttr . ' xml:space="preserve">' . "\n";
 
         // cs-25 (-045): loop-invariants hoisted. The highlight band range,
-        // its resolved colour and the escape of it, the gutter pad width
+        // its resolved color and the escape of it, the gutter pad width
         // (which carries the strlen((string)count($lines)) walk), and the
         // escaped line-number fill are fixed for the whole document — the
         // old code recomputed every one of them for every line.
@@ -547,7 +547,7 @@ final class SvgRenderer
     {
         // -046 fast path: wholly-safe bytes are identity under the sweep
         // below (see XML_ESCAPE_SAFE), so skip five engine calls for the
-        // overwhelmingly common case — theme hex colours, plain ASCII code.
+        // overwhelmingly common case — theme hex colors, plain ASCII code.
         if (strspn($s, self::XML_ESCAPE_SAFE) === strlen($s)) {
             return $s;
         }

@@ -7,13 +7,13 @@ namespace SugarCraft\CodeShot\Theme;
 use SugarCraft\CodeShot\Theme;
 
 /**
- * Loads a flat JSON palette file and maps its token colours to a
+ * Loads a flat JSON palette file and maps its token colors to a
  * {@see Theme} that can be used by {@see \SugarCraft\CodeShot\SvgRenderer}.
  *
  * The palette schema is this library's OWN: a flat JSON object with
  * top-level `background`, `foreground`, `border`, `lineNumberColor` and
  * `fontFamily` keys plus a `colors` object of lowercase syntax-token
- * colours (e.g., {"comment": "#6A9955"}). It is deliberately NOT a
+ * colors (e.g., {"comment": "#6A9955"}). It is deliberately NOT a
  * `alecthomas/chroma` style-file export: chroma themes are Go structs
  * keyed PascalCase (`CommentPreproc`, `KeywordConstant`…) with bold/italic
  * fields this shape has no place for, so a real chroma export binds
@@ -29,7 +29,7 @@ final class FlatPaletteThemeLoader
 
     /**
      * Maps flat-palette token names to Theme syntax-token slots (cs-07) — never
-     * to chrome colours: a `keyword` token tinting the traffic lights was
+     * to chrome colors: a `keyword` token tinting the traffic lights was
      * the same mis-mapping the VS Code loader carried.
      *
      * A flat palette's `colors` object has no cascade order (each key is
@@ -62,7 +62,7 @@ final class FlatPaletteThemeLoader
      * FIFOs and sockets, whose untimed read would block forever (candy-codeshot-049).
      * The read carries a 10 s stream timeout — an honest backstop only for
      * stream-wrapper paths (a hung NFS regular file cannot be interrupted by
-     * it, which is exactly why the is_file door above is the real defence) —
+     * it, which is exactly why the is_file door above is the real defense) —
      * and is capped at 1 MB; a larger file is truncated, and the truncated
      * JSON then fails to parse (JsonException) rather than silently loading
      * half a palette.
@@ -177,9 +177,9 @@ final class FlatPaletteThemeLoader
     }
 
     /**
-     * Return a valid 6-digit hex colour string or null.
+     * Return a valid 6-digit hex color string or null.
      *
-     * The guard checks the normalised value honestly: normalizeHex always
+     * The guard checks the normalized value honestly: normalizeHex always
      * prefixes '#', so the old `str_starts_with(..., '#')` test was
      * tautological and let CSS names and junk through into renderers.
      */

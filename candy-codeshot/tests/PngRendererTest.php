@@ -204,7 +204,7 @@ final class PngRendererTest extends TestCase
         );
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("PNG colour must be a 6-digit #rrggbb hex string, got 'oops'");
+        $this->expectExceptionMessage("PNG color must be a 6-digit #rrggbb hex string, got 'oops'");
 
         (new PngRenderer($theme))->withWindow(false)->withShadow(false)->render("x\n");
     }
@@ -345,7 +345,7 @@ final class PngRendererTest extends TestCase
         $allocate('#ff5f56');
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("PNG colour must be a 6-digit #rrggbb hex string, got 'oops'");
+        $this->expectExceptionMessage("PNG color must be a 6-digit #rrggbb hex string, got 'oops'");
         $allocate('oops');
     }
 }

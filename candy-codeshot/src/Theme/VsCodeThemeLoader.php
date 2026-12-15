@@ -29,7 +29,7 @@ final class VsCodeThemeLoader
      * The tokenColors array cascades last-wins (see buildPropertyMap),
      * which is VS Code's own documented precedence, so a theme repeating
      * or broadening a scope overrides itself as the editor would. Nothing
-     * maps to the window/chrome colours any more: a `keyword` scope
+     * maps to the window/chrome colors any more: a `keyword` scope
      * tinting the traffic lights was the bug this split closes.
      */
     private const SCOPE_MAP = [
@@ -46,7 +46,7 @@ final class VsCodeThemeLoader
         'error'            => 'keyword',
         // 'variable', 'operator', 'entity', 'punctuation' are not in SCOPE_MAP
         // so they fall through to the foreground fallback. This preserves
-        // editor.foreground as the base text colour.
+        // editor.foreground as the base text color.
     ];
 
     /**
@@ -56,7 +56,7 @@ final class VsCodeThemeLoader
      * FIFOs and sockets, whose untimed read would block forever (candy-codeshot-049).
      * The read carries a 10 s stream timeout — an honest backstop only for
      * stream-wrapper paths (a hung NFS regular file cannot be interrupted by
-     * it, which is exactly why the is_file door above is the real defence) —
+     * it, which is exactly why the is_file door above is the real defense) —
      * and is capped at 1 MB; a larger file is truncated, and the truncated
      * JSON then fails to parse (JsonException) rather than silently loading
      * half a theme.
@@ -105,8 +105,8 @@ final class VsCodeThemeLoader
         // cs-11 (FUZZ-03): a VS Code theme is third-party JSON and scalar
         // shapes were live TypeErrors past the documented @throws —
         // {"colors":42} crashed resolveColor's array parameter. Mirror the
-        // Flat-palette loader's total-function behaviour: a section that is not
-        // an array carries no colours, and the documented fallbacks answer.
+        // Flat-palette loader's total-function behavior: a section that is not
+        // an array carries no colors, and the documented fallbacks answer.
         $colors = is_array($data['colors'] ?? null) ? $data['colors'] : [];
         $tokenColors = is_array($data['tokenColors'] ?? null) ? $data['tokenColors'] : [];
 
@@ -126,7 +126,7 @@ final class VsCodeThemeLoader
 
         // Token scopes now feed only the syntax slots; chrome comes from UI
         // keys alone (cs-07). The gutter still backs off to the theme's
-        // comment colour when the theme carries no editorLineNumber key —
+        // comment color when the theme carries no editorLineNumber key —
         // reading chrome and code in one hue is the older house default, and
         // a UI key always wins over that fallback.
         $propertyMap = self::buildPropertyMap($tokenColors);
@@ -158,8 +158,8 @@ final class VsCodeThemeLoader
     }
 
     /**
-     * Extract a colour value from the colours map, trying multiple keys.
-     * Values that are not 6-digit hex after normalisation are treated as
+     * Extract a color value from the colors map, trying multiple keys.
+     * Values that are not 6-digit hex after normalization are treated as
      * absent — the next key (or the fallback) answers instead.
      *
      * @param array<string, string> $colors
@@ -180,7 +180,7 @@ final class VsCodeThemeLoader
 
     /**
      * Walk tokenColors entries and build a flat property map from
-     * TextMate scope roots to syntax-token colour values.
+     * TextMate scope roots to syntax-token color values.
      *
      * Later entries win: VS Code applies tokenColors top-to-bottom, so a
      * theme that repeats or broadens a scope overrides its earlier value.
@@ -188,7 +188,7 @@ final class VsCodeThemeLoader
      * lights tinting from `keyword` was the same mis-mapping's other face.)
      *
      * Foreground is NOT mapped from tokenColors — editor.foreground in
-     * the colors array is the authoritative base text colour.
+     * the colors array is the authoritative base text color.
      *
      * @param list<array<string, mixed>> $tokenColors
      * @return array<string, string>
@@ -228,7 +228,7 @@ final class VsCodeThemeLoader
                         $map[self::SCOPE_MAP[$root]] = $hex;
                     }
                     // Note: we intentionally do NOT fall through to set 'foreground'
-                    // from tokenColors — editor.foreground is the base text colour.
+                    // from tokenColors — editor.foreground is the base text color.
                 }
             }
 

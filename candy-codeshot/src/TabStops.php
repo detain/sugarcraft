@@ -29,7 +29,7 @@ final class TabStops
      * Cells a tab advances from a zero-based painted column.
      *
      * The answer is always in 1..CELL_COUNT: a tab on an exact stop advances
-     * the full width (xterm behaviour, pinned by AnsiParserTest and
+     * the full width (xterm behavior, pinned by AnsiParserTest and
      * LayoutCalculatorTest from both sides of the pair).
      */
     public static function pad(int $column): int

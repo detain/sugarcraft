@@ -21,15 +21,15 @@ use SugarCraft\Core\Util\Width;
  *    announces --border-radius as dropped in PNG mode)
  *  - Optional drop shadow
  *  - Line numbers in the gutter
- *  - Inline ANSI SGR colour parsing — foreground colours from the
- *    rendered tokens become coloured text segments, and background
- *    colours are painted as bands behind them. Attribute flags (bold,
- *    italic, underline) cannot be honoured: the built-in bitmap font
+ *  - Inline ANSI SGR color parsing — foreground colors from the
+ *    rendered tokens become colored text segments, and background
+ *    colors are painted as bands behind them. Attribute flags (bold,
+ *    italic, underline) cannot be honored: the built-in bitmap font
  *    has no such variants.
  *
  * Uses GD's built-in bitmap fonts (imagestring) for portability — no
  * TTF font file required. Because the bitmap font is fixed, the theme's
- * `fontSize`/`lineHeight` are not honoured here (SVG only), and there is
+ * `fontSize`/`lineHeight` are not honored here (SVG only), and there is
  * no PNG equivalent of font embedding, ligatures or line highlighting;
  * the CLI announces those drops on stderr instead of ignoring them.
  *
@@ -71,7 +71,7 @@ final class PngRenderer
     /** Down/right offset (px) of the shadow rect from the frame corner. */
     private const SHADOW_OFFSET = 6;
 
-    /** @var \WeakMap<\GdImage, array<string, int>> Per-image colour cache */
+    /** @var \WeakMap<\GdImage, array<string, int>> Per-image color cache */
     private \WeakMap $colorCache;
 
     public function __construct(
@@ -271,12 +271,12 @@ final class PngRenderer
     }
 
     /**
-     * Allocate a GD colour from a hex string, reusing cached allocations
+     * Allocate a GD color from a hex string, reusing cached allocations
      * per image to avoid leaks.
      *
      * @param \GdImage $img
-     * @param string $hex Hex colour like '#0d1117'
-     * @return int GD colour index
+     * @param string $hex Hex color like '#0d1117'
+     * @return int GD color index
      */
     private function allocateColor(\GdImage $img, string $hex): int
     {
@@ -290,7 +290,7 @@ final class PngRenderer
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $hex)) {
             // hexdec(substr(...)) on malformed input silently yielded 0 —
             // a black-on-black invisibility bug. Name the bad value instead.
-            throw new \InvalidArgumentException("PNG colour must be a 6-digit #rrggbb hex string, got '{$hex}'");
+            throw new \InvalidArgumentException("PNG color must be a 6-digit #rrggbb hex string, got '{$hex}'");
         }
 
         if (!isset($this->colorCache[$img])) {
@@ -312,7 +312,7 @@ final class PngRenderer
             // type TypeError'd hundreds of calls from the real cause. Loud
             // and descriptive, at the failing call, instead.
             throw new \RuntimeException(
-                "GD ran out of palette entries and could not even allocate the white fallback (colour '{$hex}')"
+                "GD ran out of palette entries and could not even allocate the white fallback (color '{$hex}')"
             );
         }
 

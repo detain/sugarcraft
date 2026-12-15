@@ -11,22 +11,22 @@ use SugarCraft\Core\Util\Palettes;
 /**
  * Plaintext syntax highlighter for {@see SvgRenderer} / {@see PngRenderer}.
  *
- * candy-codeshot already colours code from ANSI SGR present in its input; this
+ * candy-codeshot already colors code from ANSI SGR present in its input; this
  * class fills the OTHER gap — raw, unstyled source. It delegates lexing to
  * sugar-core's shared {@see RegexHighlighter} primitive and maps each returned
- * {@see \SugarCraft\Core\Syntax\TokenSpan} onto a hex colour, emitting a
+ * {@see \SugarCraft\Core\Syntax\TokenSpan} onto a hex color, emitting a
  * truecolor-SGR-annotated string. That string flows through the existing
  * {@see AnsiParser} → SVG/PNG path unchanged, so the two renderers need no
  * per-token awareness of their own.
  *
  * No single class is mirrored (candy-codeshot-059): upstream, this job is
  * alecthomas/chroma's, reached through freeze via glamour; here the lexer is
- * sugar-core's shared primitive and the colour map is this library's.
+ * sugar-core's shared primitive and the color map is this library's.
  *
  * The feature is strictly OPT-IN: {@see self::highlight()} leaves
  * {@see TokenKind::Plain} spans (gap/tail text, and the whole input for an
  * unknown/empty language) completely un-annotated, so highlighting an
- * unrecognised language returns the input byte-for-byte. Plain text therefore
+ * unrecognized language returns the input byte-for-byte. Plain text therefore
  * inherits the renderer's foreground fill exactly as un-highlighted input does.
  *
  * The default palette is Dracula-ish, sourced from sugar-core's
@@ -46,7 +46,7 @@ final class CodeHighlighter
     ];
 
     public function __construct(
-        /** Colour for {@see TokenKind::Plain} spans — normally the renderer foreground. */
+        /** Color for {@see TokenKind::Plain} spans — normally the renderer foreground. */
         public readonly string $foreground = Palettes::DRACULA['foreground'],
         public readonly string $keyword    = Palettes::DRACULA['pink'],
         public readonly string $string     = Palettes::DRACULA['yellow'],
@@ -55,9 +55,9 @@ final class CodeHighlighter
     ) {}
 
     /**
-     * Memoised `$hex => opening SGR` (cs-24, -042). Keyed by the colour itself,
+     * Memoized `$hex => opening SGR` (cs-24, -042). Keyed by the color itself,
      * so a shared preset instance can never hand one theme's opener to another:
-     * equal keys mean equal bytes by construction. Empty string marks a colour
+     * equal keys mean equal bytes by construction. Empty string marks a color
      * too malformed to wrap.
      *
      * @var array<string,string>
@@ -65,7 +65,7 @@ final class CodeHighlighter
     private array $sgrOpenCache = [];
 
     /**
-     * Build a highlighter whose {@see TokenKind::Plain} colour tracks the given
+     * Build a highlighter whose {@see TokenKind::Plain} color tracks the given
      * theme's foreground. Syntax accents come from the theme's own token slots
      * when it carries them (imported VS Code / flat-palette themes repaint CODE from
      * their tokenColors); slots that are null fall back to accents that stay
@@ -87,7 +87,7 @@ final class CodeHighlighter
 
     /**
      * Simple channel-mean brightness of a #rrggbb background; unparseable
-     * colours count as dark (keep the existing accents).
+     * colors count as dark (keep the existing accents).
      */
     private static function isLightBackground(string $hex): bool
     {
@@ -102,7 +102,7 @@ final class CodeHighlighter
     }
 
     /**
-     * The hex colour this highlighter paints a given token class with.
+     * The hex color this highlighter paints a given token class with.
      */
     public function colorFor(TokenKind $kind): string
     {
@@ -116,11 +116,11 @@ final class CodeHighlighter
     }
 
     /**
-     * Tokenise raw `$code` in `$language` and return it with truecolor SGR
-     * wrapping each recognised token.
+     * Tokenize raw `$code` in `$language` and return it with truecolor SGR
+     * wrapping each recognized token.
      *
      * {@see TokenKind::Plain} spans are emitted verbatim (no SGR), so an
-     * unknown/empty language — which sugar-core tokenises as a single Plain
+     * unknown/empty language — which sugar-core tokenizes as a single Plain
      * span — round-trips the input unchanged. Concatenating every span's text
      * reproduces the original bytes, so the added SGR is purely additive.
      */
@@ -132,7 +132,7 @@ final class CodeHighlighter
         foreach ($spans as $span) {
             if ($span->kind === TokenKind::Plain) {
                 // Un-annotated: inherits the renderer foreground, and keeps the
-                // opt-in guarantee that unrecognised input is byte-identical.
+                // opt-in guarantee that unrecognized input is byte-identical.
                 $out .= $span->text;
                 continue;
             }
@@ -144,17 +144,17 @@ final class CodeHighlighter
 
     /**
      * Wrap `$text` in a truecolor SGR foreground + reset. Each newline-delimited
-     * fragment is wrapped independently so a token keeps its colour without
+     * fragment is wrapped independently so a token keeps its color without
      * relying on the renderer's own SGR carry ({@see SvgRenderer} now threads the
      * parsed SGR state across its line split) — the highlight is self-contained
      * per line, so a multi-line token (block comment, backtick string) stays
-     * coloured on every fragment. Empty fragments stay bare to preserve the exact
+     * colored on every fragment. Empty fragments stay bare to preserve the exact
      * newline structure.
      */
     private function wrap(string $hex, string $text): string
     {
         // cs-24 (-042): the SGR opener depends only on $hex, so it is built
-        // once per colour and memoised; single-line tokens (the overwhelming
+        // once per color and memoized; single-line tokens (the overwhelming
         // majority) skip explode/implode entirely. Byte-identical output —
         // the corpus snapshot pins prove it.
         if (!isset($this->sgrOpenCache[$hex])) {
@@ -185,7 +185,7 @@ final class CodeHighlighter
 
     /**
      * Parse `#rgb` / `#rrggbb` into `[r, g, b]`, or null for anything else so
-     * the caller degrades to un-coloured text rather than emitting garbage SGR.
+     * the caller degrades to un-colored text rather than emitting garbage SGR.
      *
      * @return array{0:int,1:int,2:int}|null
      */

@@ -61,7 +61,7 @@ final class FileOutputWriter implements OutputWriter
         // below follows the link too — a path that IS a symlink would pass
         // all of them while truncating whatever it points at, anywhere the
         // process can write. The output directory being writable is no
-        // defence when the victim lives outside it, so refuse the link
+        // defense when the victim lives outside it, so refuse the link
         // itself before anything dereferences it.
         if (is_link($path)) {
             throw new \RuntimeException("Failed to open file for writing: {$path} (path is a symbolic link)");

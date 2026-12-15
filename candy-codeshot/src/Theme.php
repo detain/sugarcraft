@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Palettes;
 
 /**
  * Visual theme shared by {@see SvgRenderer} and {@see PngRenderer}.
- * Carries the colours of every surface the renderers paint
+ * Carries the colors of every surface the renderers paint
  * (background, foreground, frame chrome, window controls, line
  * highlight band), plus
  * typographic settings (font family, size, line height). The active
@@ -25,7 +25,7 @@ use SugarCraft\Core\Util\Palettes;
  * border and gutter are chrome, and imported themes may only paint the
  * syntax slots — {@see \SugarCraft\CodeShot\Theme\VsCodeThemeLoader} and
  * {@see \SugarCraft\CodeShot\Theme\FlatPaletteThemeLoader} route token scopes
- * here, never onto the window colours, so a `keyword` scope can no
+ * here, never onto the window colors, so a `keyword` scope can no
  * longer tint the traffic lights. Null token slots fall back to the
  * contrast heuristic in {@see CodeHighlighter::forTheme()}.
  */
@@ -45,7 +45,7 @@ final class Theme
         public readonly float  $lineHeight   = 1.4,
         public readonly ?string $highlight = null,
         /**
-         * Syntax-token colours a theme carries for code text (the loaders'
+         * Syntax-token colors a theme carries for code text (the loaders'
          * own vocabularies). Null means "the theme says nothing about this
          * token" and {@see CodeHighlighter::forTheme()} falls back to its
          * contrast heuristic. The renderers never paint chrome from these.
@@ -94,7 +94,7 @@ final class Theme
             background:   Palettes::DRACULA['background'],
             foreground:   Palettes::DRACULA['foreground'],
             border:       Palettes::DRACULA['currentLine'],
-            shadow:       'rgba(0, 0, 0, 0.5)', // not a Dracula palette colour — keep as literal
+            shadow:       'rgba(0, 0, 0, 0.5)', // not a Dracula palette color — keep as literal
             lineNumber:   Palettes::DRACULA['comment'],
             windowRed:    Palettes::DRACULA['red'],
             // Candy-codeshot deliberately uses Dracula 'yellow' for the window button;

@@ -10,15 +10,15 @@ use SugarCraft\AnsiParser\Parser\Parser;
  * Splits a single line of ANSI-styled text into typed {@see Segment}s
  * for {@see SvgRenderer} and {@see PngRenderer}.
  *
- * Handles SGR foreground and background colours (16-color / 256-color
+ * Handles SGR foreground and background colors (16-color / 256-color
  * / 24-bit RGB) and the standard attribute flags (bold, italic,
- * underline). Background colours are passed through to segments for
+ * underline). Background colors are passed through to segments for
  * per-segment rendering.
  *
- * Both separator spellings are understood for the extended colours — the
+ * Both separator spellings are understood for the extended colors — the
  * flat `38;2;R;G;B` and the ECMA-48 §14.1.1 grouped `38:2::R:G:B` form xterm
- * documents — because the colour-space id slot in the grouped form is not a
- * colour component.
+ * documents — because the color-space id slot in the grouped form is not a
+ * color component.
  *
  * Other ANSI sequences (CSI cursor moves, OSC, DCS, etc.) are dropped
  * silently — they have no visible effect in a static image.
@@ -42,7 +42,7 @@ final class AnsiParser
 
     /**
      * The six xterm cube intensities (cs-24, -043). A class constant, not a
-     * per-call local: the 6..231 colour band is a hot path and the table is
+     * per-call local: the 6..231 color band is a hot path and the table is
      * pure data.
      *
      * @var list<int>
@@ -53,7 +53,7 @@ final class AnsiParser
      * Parse one line of ANSI text into a list of styled segments.
      *
      * Adjacent runs that end up carrying the *same* style merge into one
-     * segment (cs-25, -047): a sender that re-emits an unchanged colour —
+     * segment (cs-25, -047): a sender that re-emits an unchanged color —
      * `SGR 32` after `SGR 32`, or any no-op parameter in between — used to
      * inflate the markup 5-15x with per-token repaint elements that paint
      * exactly what one element paints. The merge is style-exact (fg, bg,
@@ -107,11 +107,11 @@ final class AnsiParser
 
         // Feed a UTF-8-clean line so the strict parser replaces malformed
         // bytes instead of forwarding them verbatim into the document (M12).
-        // The door is the line-level normalise above: once mb_check_encoding
+        // The door is the line-level normalize above: once mb_check_encoding
         // passes (or mb_convert_encoding has substituted), every rune in the
         // line is well-formed, so the parser's per-rune re-validation is pure
-        // duplicate work — cs-24 (-039) turns it off. U+FFFD tail behaviour is
-        // unchanged: the normalise above already owns it.
+        // duplicate work — cs-24 (-039) turns it off. U+FFFD tail behavior is
+        // unchanged: the normalize above already owns it.
         if (!mb_check_encoding($line, 'UTF-8')) {
             $line = mb_convert_encoding($line, 'UTF-8', 'UTF-8');
         }
@@ -133,7 +133,7 @@ final class AnsiParser
     }
 
     /**
-     * The colour at xterm-256 palette index `$i`.
+     * The color at xterm-256 palette index `$i`.
      *
      * The contract is the table itself: indices 0..255, nothing else. An
      * out-of-table index is a CALLER ERROR, not a lookup to be guessed at
