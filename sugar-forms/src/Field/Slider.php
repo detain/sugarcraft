@@ -23,9 +23,15 @@ use SugarCraft\Forms\Lang;
 use SugarCraft\Forms\Validator\Validator;
 
 /**
- * Horizontal handle slider. Mirrors
- * charmbracelet/bubbles' slider: a `[███◆░░░]` track over an inclusive
+ * Horizontal handle slider. The antecedent is charmbracelet/huh's Range
+ * field — `NewRange` (range.go): a `[███◆░░░]` track over an inclusive
  * numeric range with a fixed step lattice.
+ *
+ * NAME SHIFT: this field maps to charmbracelet/huh Range — sugar-forms
+ * Slider is huh Range. The pairing is counter-intuitive (the mirrored
+ * widget is huh's Range field, not a standalone upstream slider), so, per
+ * the Input↔Text / Text↔Textarea precedent (`Field/Input.php`,
+ * `Field/Text.php`), map by role, not by name.
  *
  * The value is parsed at the boundary: {@see normalise()} is the ONE
  * place a number is normalised — clamped into [min, max] and snapped onto
@@ -288,7 +294,7 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     /**
      * Title / description, then the track: '[' + filled blocks + handle +
      * empty blocks + ']' followed by the value label. The glyphs are the
-     * bubbles look (U+2588 / U+2591) with a U+25C6 diamond handle, unpainted
+     * U+2588 / U+2591 block pair with a U+25C6 diamond handle, unpainted
      * like Confirm's raw-reverse pills — these widgets carry no themeable
      * style slots (rationale).
      */
@@ -379,8 +385,9 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * value into range before dividing, and every stored value is already a
      * lattice point, so floor(q + 0.5) is exactly half-up.
      *
-     * Mirrors charmbracelet/bubbles' slider snapping, and deliberately does
-     * NOT call round(): through PHP 8.3 round() "pre-rounded" — it nudged
+     * Mirrors charmbracelet/huh's Range snapping (`NewRange`, range.go),
+     * and deliberately does NOT call round(): through PHP 8.3 round()
+     * "pre-rounded" — it nudged
      * values within ~1e-9 of a tie over it, silently implementing this rule
      * by accident. PHP 8.4 removed that pre-round as a bug fix (see
      * migration84.other-changes: 0.49999999999999994 now rounds to 0, not

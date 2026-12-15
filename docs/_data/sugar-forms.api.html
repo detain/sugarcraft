@@ -962,7 +962,7 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-forms-field-slider"><code>Slider</code> <small>final class</small></h4>
-<p>Horizontal handle slider. Mirrors charmbracelet/bubbles&#039; slider: a <code>[███◆░░░]</code> track over an inclusive numeric range with a fixed step lattice.</p>
+<p>Horizontal handle slider. The antecedent is charmbracelet/huh&#039;s Range field — <code>NewRange</code> (range.go): a <code>[███◆░░░]</code> track over an inclusive numeric range with a fixed step lattice.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -991,7 +991,7 @@
 <tr><td><code>blur(): Field</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
 <tr><td><code>handleZoneMouse(MouseMsg $msg, int $zoneLeft, int $zoneWidth): ?self</code></td><td>Host-callable zone drag (crush_media W3.2, plan:417-431). This is the Shape-A-vs-B of widget mouse support and the ruling lands on B-plus-A: Slider stays dependency-free — it types sugar-core&#039;s own <code>MouseMsg</code> (already a required sibling, zero new composer requires), so a host on the TEA channel just forwards messages to update(), while a host that owns the layout geometry (candy-code runs sugar-mouse and knows the track&#039;s absolute screen rect) hit-tests itself and calls THIS method with the zone it computed.</td></tr>
-<tr><td><code>view(bool $showErrors = true, ?Theme $theme = null): string</code></td><td>Title / description, then the track: &#039;[&#039; + filled blocks + handle + empty blocks + &#039;]&#039; followed by the value label. The glyphs are the bubbles look (U+2588 / U+2591) with a U+25C6 diamond handle, unpainted like Confirm&#039;s raw-reverse pills — these widgets carry no themeable style slots (rationale).</td></tr>
+<tr><td><code>view(bool $showErrors = true, ?Theme $theme = null): string</code></td><td>Title / description, then the track: &#039;[&#039; + filled blocks + handle + empty blocks + &#039;]&#039; followed by the value label. The glyphs are the U+2588 / U+2591 block pair with a U+25C6 diamond handle, unpainted like Confirm&#039;s raw-reverse pills — these widgets carry no themeable style slots (rationale).</td></tr>
 <tr><td><code>isFocused(): bool</code></td><td></td></tr>
 <tr><td><code>getTitle(): string</code></td><td>NOTE (accessor era, 2026-10-24): this getTitle() read cannot lose its get* prefix — the bare title() slot is a live fluent setter defined above, and PHP admits one method per name. Treated as the documented legal exception (sugar-style precedent); owner-pending and rostered in tests/AccessorDeprecationTest.php until a vocabulary ruling lands.</td></tr>
 <tr><td><code>description(): string</code></td><td>Static description, same shape as getTitle().</td></tr>
