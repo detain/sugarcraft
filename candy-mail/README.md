@@ -202,8 +202,9 @@ in the preview returns to editing). Address fields are
 comma-separated; the Attachments field takes comma-separated file paths. Flags and
 `CANDY_MAIL_*` env prefill the form; the transport is resolved at send time, so a
 missing credential shows in the status line rather than blocking the form. A bare
-`candy-mail` with piped stdin/stdout keeps the classic usage refusal. `--html` and
-`--reply-to` are not editable in the form (use the one-shot CLI).
+`candy-mail` with piped stdin/stdout keeps the classic usage refusal. The HTML body
+and Reply-To are form fields like the rest: edit them in the compose form, or pass
+`--html` / `--reply-to` on the one-shot CLI.
 
 ### SMTP
 
