@@ -159,13 +159,18 @@ final class Buttons
         return ['askId' => $parts[1], 'verdict' => $verdict, 'nonce' => $parts[3] ?? ''];
     }
 
-    /** Same-chat text fallback (docs/SPEC.md §7.5): `/approve <askId> [once|always|deny]`. */
+    /**
+     * Same-chat text fallback (docs/SPEC.md §7.5): `/approve <askId> <once|always|deny>`.
+     * D-3(b) (candy-discord-031): the verdict word is REQUIRED — a bare
+     * `/approve <askId>` is not an answer, so this parser refuses the shape
+     * and the router announces the usage line instead of defaulting to `once`.
+     */
     public static function parseTextApprove(string $text): ?array
     {
-        if (\preg_match('#^/approve\s+(\S+)(?:\s+(once|always|deny))?$#i', \trim($text), $m) !== 1) {
+        if (\preg_match('#^/approve\s+(\S+)\s+(once|always|deny)$#i', \trim($text), $m) !== 1) {
             return null;
         }
-        $verdict = self::VERDICTS[\strtolower($m[2] ?? 'once')] ?? null;
+        $verdict = self::VERDICTS[\strtolower($m[2])] ?? null;
 
         return $verdict === null ? null : ['askId' => $m[1], 'verdict' => $verdict];
     }

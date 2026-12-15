@@ -234,7 +234,7 @@ accepts the same words as text in a served conversation:
 | --- | --- |
 | `/new [name]` | Start a fresh session for this conversation. |
 | `/stop` | Stop the running turn. |
-| `/approve <askId> [once\|always\|deny]` | Answer an open approval by id. |
+| `/approve <askId> <once\|always\|deny>` | Answer an open approval by id. The verdict word is required; a bare `/approve <askId>` is refused with the usage line (owner ruling D-3). |
 | `/queue <text>` | Queue a message behind the running turn (see `queue`). |
 | `/model [name]` | Show or change the model for this session. |
 | `/pair action:grant\|list [code]` | Approver pairing commands (`list` is DM-only). |

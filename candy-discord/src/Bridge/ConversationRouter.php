@@ -75,6 +75,35 @@ final class ConversationRouter extends ConversationRouterCore
     }
 
     /**
+     * D-3(b) (candy-discord-031): an answer is a verdict, not a default. The
+     * core resolves a missing verdict word to `once`, which silently answers
+     * in the affirmative; the owner ruling requires the verdict instead. A
+     * `/approve <askId>` carrying an id but NO verdict word is refused with
+     * the usage line on both faces (text and slash flatten to the same args
+     * list, so one guard covers both). A bare `/approve` with no id and an
+     * unrecognised verdict word still fall through to the core's usage arm —
+     * same refusal, different reason.
+     *
+     * @param array{name:string, args:list<string>} $command
+     */
+    public function runCommand(string $platform, string $key, array $ref, array $command): void
+    {
+        if ($command['name'] === 'approve'
+            && (string) ($command['args'][0] ?? '') !== ''
+            && (string) ($command['args'][1] ?? '') === ''
+        ) {
+            $channel = $this->channelFor($key);
+            if ($channel !== null) {
+                $this->deliver($channel, $ref, $this->t('approve.usage'));
+            }
+
+            return;
+        }
+
+        parent::runCommand($platform, $key, $ref, $command);
+    }
+
+    /**
      * D-1(b): in the fail-closed posture nobody answers. `once`, `always`
      * and `deny` alike are refused LOUD and visibly in the ask's own
      * presentation conversation, and the permission wire is NOT touched —

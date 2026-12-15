@@ -350,10 +350,10 @@ final class DiscordAccountTest extends TestCase
         self::assertStringNotContainsString('/approve', $atCeiling, 'the dead-ask arm carries no answer promise');
 
         // A short window retires the card while the core ask lives on:
-        // the canonical bracketed instruction is honest copy.
+        // the canonical explicit-verdict instruction is honest copy.
         $this->buildFace(['approvals' => ['ttlMinutes' => 5]]);
         $early = $this->face->approvalExpiryNotice();
-        self::assertStringContainsString('/approve <askId> [once|always|deny]', $early, 'the early arm keeps the canonical hint');
+        self::assertStringContainsString('/approve <askId> <once|always|deny>', $early, 'the early arm keeps the canonical hint');
     }
 
     public function testTheThreadProbeArchivesOnlyRealThreads(): void

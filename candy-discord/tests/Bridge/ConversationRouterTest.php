@@ -210,7 +210,35 @@ final class ConversationRouterTest extends TestCase
         $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
 
         self::assertSame([], $this->face->prompted, 'buttons must not render when approvals are disabled');
-        self::assertContains('/approve ask_9 [once|always|deny]', $this->face->delivered);
+        self::assertContains('/approve ask_9 <once|always|deny>', $this->face->delivered);
+    }
+
+    public function testABareApproveIsRefusedWithUsageAndAnExplicitVerdictAnswers(): void
+    {
+        // Owner ruling D-3(b) (candy-discord-031): the verdict word is part
+        // of an answer, never a default. The bare form must not reach the
+        // gate; the explicit form still does, in the open posture where a
+        // same-conversation text `once` is entitled to answer.
+        $this->boot(['approvals' => ['open' => true]]);
+        $this->inboundDm('bind me', false, 'm-1');
+
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+
+        $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9', '__actor' => ['userId' => 'peer-1', 'name' => 'P']], ['name' => 'approve', 'args' => ['ask_9']]);
+        self::runFor($this->loop, 300);
+
+        self::assertSame(0, $this->serve->respondSeen, 'a bare /approve <askId> must not answer the ask (owner ruling D-3(b))');
+        self::assertContains(
+            'Usage: `/approve <askId> <once|always|deny>` (the id is in the approval message).',
+            $this->face->delivered,
+            'the refusal announces the explicit-verdict usage line',
+        );
+
+        $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9', '__actor' => ['userId' => 'peer-1', 'name' => 'P']], ['name' => 'approve', 'args' => ['ask_9', 'once']]);
+        self::runFor($this->loop, 300);
+
+        self::assertSame(1, $this->serve->respondSeen, 'the explicit verdict still passes through to the gate');
+        self::assertSame('once', $this->serve->lastReply);
     }
 
     public function testTheTargetDoorKeepsChannelAsksQuietWhenDmOnly(): void
