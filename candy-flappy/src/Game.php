@@ -445,10 +445,6 @@ final class Game implements Model
     }
 
     /**
-     * Return a NEW Game with $score merged into the high-scores list
-     * IF it qualifies as a new record. Does NOT write to disk.
-     */
-    /**
      * Merge a finished run into the leaderboard.
      *
      * flappy-38 (finding -012): the true top-N law — a run earns a slot

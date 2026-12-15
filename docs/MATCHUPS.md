@@ -1,7 +1,7 @@
 # SugarCraft library & app status
 
 The authoritative index of every package in the SugarCraft project —
-**48 libraries and 22 apps (70 packages total)** — with its status at a
+**42 libraries and 22 apps (64 packages total)** — with its status at a
 glance. The final section,
 [Inspirational reference projects](#inspirational-reference-projects),
 maps each package back to its Go upstream.
@@ -55,7 +55,7 @@ ships as `App\` — called out in the table below.
 | **SugarImage** (`sugar-image/`) | 🟢 ready | Image-to-cell renderer (Sixel, Kitty, iTerm2, Unicode half-block, coverage-class symbol map: braille/sextant/octant/block glyphs via Hamming-distance candidate search — the chafa symbol engine ported); Mosaic facade (the ratatui-image 'Picker' counterpart); ext-gd. |
 | **SugarAnimation** (`sugar-animation/`) | 🟢 ready | ANSI/GIF animation toolkit — GIF decode + frame playback (antecedent: gifterm) and `.ansi` art playback (`AnsiArt` / `ArtLibrary` / `ArtLoop`); solid + density render presets; ext-gd for GIFs. The viewer CLI lives in candy-gifview. |
 | **SugarVideo** (`sugar-video/`) | 🟢 ready | Terminal video player (mp4/webm/avi/gif/webp(animated) → ascii/ansi/half-block/quarterblock/sixel/kitty/iTerm2) — ffmpeg pipe + pure-PHP GIF and animated-WebP decode (no ffmpeg child for those routes), delta repaint, seek, speed, audio companion. |
-| **SugarVterm** (`sugar-vterm/`) | 🟢 ready | In-memory virtual terminal emulator; ANSI byte stream → cell grid + cursor + mode state. The byte stream is modelled as hostile input: parser caps are enforced on ingest, and consumers that print cells carry their own sanitize duties. Done as of 2026-11-05: fully typed `src/`, 90-file suite (fuzzer and differential tests, golden fixtures), PHPStan at max, `.vhs` demo wired into the render matrix, a generated in-sync site page, and a production consumer in candy-vcr; zero TODO/FIXME markers. |
+| **SugarVterm** (`sugar-vterm/`) | 🟢 ready | In-memory virtual terminal emulator; ANSI byte stream → cell grid + cursor + mode state. The byte stream is modelled as hostile input: parser caps are enforced on ingest, and consumers that print cells carry their own sanitize duties. Done as of 2026-11-05: fully typed `src/`, 68-file suite (fuzzer and differential tests, golden fixtures), PHPStan at max, `.vhs` demo wired into the render matrix, a generated in-sync site page, and a production consumer in candy-vcr; zero TODO/FIXME markers. |
 | **SugarAnsiParser** (`sugar-ansi-parser/`) | 🟢 ready | ANSI escape-sequence parser and state machine (SGR, cursor, erase, DEC modes); feeds into SugarVterm for cell-grid rendering. |
 | **SugarCellbuffer** (`sugar-cellbuffer/`) | 🟢 ready | Cell-grid value objects — Buffer (2-D cell grid) and Cell (rune/style/link/width); shared foundation for all rendering, with minimal-repaint diffs via `Buffer::diff()`. |
 | **SugarPty** (`sugar-pty/`) | 🟢 ready | PTY primitive (Linux + macOS + Windows) — contract interfaces (`PtySystem` / `MasterPty` / `SlavePty` / `Child` / `Process` / `Pump` / `Termios`) + POSIX implementations over FFI to libc, with sanctioned `stty(1)` shell-out fallbacks on macOS (winsize read/write both directions) and a `posix_kill`-preferring kill path; opt-in controlling-terminal support. The legacy `Pty` facade has been deleted (use `PosixPtySystem` / `PtySystemFactory::new()`); the legacy `Child` base has been folded into `Posix\PosixChild`; `Spawn` is @internal live plumbing. Windows ConPTY landed (`Windows\ConPtySystem` over FFI primitives: Windows 10 1809+ / PHP 8.4+; no ctty/signals/fd — POSIX keeps those). |
@@ -135,7 +135,7 @@ entry that does not exist.
 ## Channel bundles (outside the package matrix)
 
 Two further directories ship channel plugins for `candy-code serve` rather
-than packages in the 48 + 22 matrix above: [`candy-discord/`](../candy-discord/)
+than packages in the 42 + 22 matrix above: [`candy-discord/`](../candy-discord/)
 (Discord bot conversations become served sessions) and
 [`candy-msteams/`](../candy-msteams/) (Teams chats and channels do the same).
 Each publishes as its own `sugarcraft/*` composer library, and the root
@@ -259,7 +259,7 @@ maps each package to its upstream.
 | SugarVterm (sugar-vterm/) | [x/vt](https://github.com/charmbracelet/x/tree/main/vt) |
 | SugarWidgets (sugar-widgets/) | [bubbles](https://github.com/charmbracelet/bubbles) |
 
-The table above lists every package in the two status tables — 48
-libraries and 22 apps, 70 rows total. Several projects outside Charm's
+The table above lists every package in the two status tables — 42
+libraries and 22 apps, 64 rows total. Several projects outside Charm's
 orbit inspired individual packages; each package's README carries its own
 attribution.
