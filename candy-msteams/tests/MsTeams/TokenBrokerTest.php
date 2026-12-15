@@ -123,6 +123,111 @@ final class TokenBrokerTest extends TestCase
         self::assertFalse($broker->hasFreshToken());
     }
 
+    public function testAFailedExchangeOpensTheBackoffWindowWithOneTransportHit(): void
+    {
+        $now = 1_000.0;
+        $clock = static function () use (&$now): float {
+            return $now;
+        };
+        $broker = new TokenBroker(['appId' => 'a', 'appPassword' => 'super-secret-pw', 'tenantId' => 't'], Log::silent(), $this->base, $clock);
+        $this->api->failNextWith = 401;
+
+        $first = null;
+        $broker->token()->then(null, static function (\Throwable $e) use (&$first): void {
+            $first = $e;
+        });
+        self::runFor($this->loop, 400);
+        self::assertInstanceOf(RestException::class, $first);
+        self::assertSame(1, $this->tokenDials(), 'the failing exchange dialled once');
+
+        $second = null;
+        $broker->token()->then(null, static function (\Throwable $e) use (&$second): void {
+            $second = $e;
+        });
+        self::assertNotNull($second, 'the window refuses synchronously, no pending round-trip');
+        self::runFor($this->loop, 100);
+
+        self::assertInstanceOf(RestException::class, $second);
+        self::assertSame(1, $this->tokenDials(), 'inside the window the retry never dials');
+        self::assertStringContainsString('in backoff', $second->getMessage());
+        self::assertStringContainsString('retry after 60s', $second->getMessage(), 'a synthesized retry-after names the remaining window');
+        self::assertStringNotContainsString('super-secret-pw', $second->getMessage());
+        self::assertFalse($broker->hasFreshToken());
+    }
+
+    public function testTheBackoffWindowExpiresAndTheNextCallReAttempts(): void
+    {
+        $now = 1_000.0;
+        $clock = static function () use (&$now): float {
+            return $now;
+        };
+        $broker = new TokenBroker(['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't'], Log::silent(), $this->base, $clock);
+        $this->api->failNextWith = 401;
+        $broker->token()->then(null, static function (): void {
+        });
+        self::runFor($this->loop, 400);
+        self::assertSame(1, $this->tokenDials());
+
+        $now += TokenBroker::FAILURE_BACKOFF_SECONDS - 1;
+        $inside = null;
+        $broker->token()->then(null, static function (\Throwable $e) use (&$inside): void {
+            $inside = $e;
+        });
+        self::assertNotNull($inside);
+        self::assertSame(1, $this->tokenDials(), 'still inside the window — still no dial');
+
+        $now += 2; // past the 60 s boundary
+        $token = null;
+        $broker->token()->then(static function (string $t) use (&$token): void {
+            $token = $t;
+        });
+        self::runFor($this->loop, 400);
+
+        self::assertSame('bot-tok-1', $token, 'the window expiring re-attempts the exchange');
+        self::assertSame(2, $this->tokenDials());
+        self::assertTrue($broker->hasFreshToken());
+
+        $now += 1;
+        $again = null;
+        $broker->token()->then(static function (string $t) use (&$again): void {
+            $again = $t;
+        });
+        self::assertSame('bot-tok-1', $again, 'a successful mint clears the failure window');
+        self::assertSame(2, $this->tokenDials());
+    }
+
+    public function testInvalidationClearsTheBackoffWindow(): void
+    {
+        $now = 1_000.0;
+        $clock = static function () use (&$now): float {
+            return $now;
+        };
+        $broker = new TokenBroker(['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't'], Log::silent(), $this->base, $clock);
+        $this->api->failNextWith = 401;
+        $broker->token()->then(null, static function (): void {
+        });
+        self::runFor($this->loop, 400);
+
+        $broker->invalidate();
+        $token = null;
+        $broker->token()->then(static function (string $t) use (&$token): void {
+            $token = $t;
+        });
+        self::runFor($this->loop, 400);
+
+        self::assertSame('bot-tok-1', $token, 'invalidate() is a demand to dial again immediately');
+        self::assertSame(2, $this->tokenDials());
+    }
+
+    /** @return int POSTs the fake saw on the token endpoint, success or refusal */
+    private function tokenDials(): int
+    {
+        return \count(\array_filter(
+            $this->api->calls,
+            static fn (array $call): bool => $call['method'] === 'POST' && \str_contains($call['path'], '/oauth2/v2.0/token'),
+        ));
+    }
+
     private static function runFor(LoopInterface $loop, int $ms): void
     {
         $timer = $loop->addTimer($ms / 1000.0, static function () use ($loop): void {
