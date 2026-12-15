@@ -171,8 +171,9 @@ format disagree.
 The CLI speaks 16 languages for its messages: the catalogs live under
 `lang/` — the English baseline `en.php` plus 15 translations (Arabic,
 Czech, German, Spanish, French, Italian, Japanese, Korean, Dutch,
-Polish, Portuguese, Brazilian Portuguese — currently a copy of `pt`
-until a genuine revision lands — Russian, Turkish, Simplified Chinese). Which catalog is chosen
+Polish, Portuguese, Brazilian Portuguese — forked from `pt` on
+2026-10-16 and revised independently since (it is no longer a copy) —
+Russian, Turkish, Simplified Chinese). Which catalog is chosen
 is decided once at startup by `T::detect()` (sugar-core): it probes
 `LC_ALL`, then `LC_MESSAGES`, then `LANG`, in that order, skipping values
 that are empty or `C` / `POSIX`; the winning value has its encoding
