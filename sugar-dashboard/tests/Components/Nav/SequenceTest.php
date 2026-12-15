@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Tests\Components\Nav;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Components\Nav\Sequence;
 use SugarCraft\Dashboard\Components\Nav\SequenceParticipant;
 use SugarCraft\Dashboard\Components\Nav\SequenceMessage;
@@ -176,5 +178,55 @@ final class SequenceTest extends TestCase
         $this->assertTrue($reply->isReply);
         $this->assertEquals('server', $reply->from);
         $this->assertEquals('client', $reply->to);
+    }
+
+    public function testWideMultiCellParticipantLabelsRenderWithoutCrash(): void
+    {
+        // sugar-dashboard-003: the box width was strlen (BYTES), so emoji/CJK
+        // labels pushed the centered padding negative and str_repeat(' ', $n)
+        // threw a ValueError. Cell-based widths clamped to the column render
+        // every row instead of crashing.
+        $sequence = Sequence::new()->setSize(70, 20)
+            ->withParticipant(SequenceParticipant::actor('a', 'コールバック・ハンドラ'))
+            ->withParticipant(SequenceParticipant::actor('b', 'Client 🚀'))
+            ->withParticipant(SequenceParticipant::actor('c', 'サーバー'))
+            ->withParticipant(SequenceParticipant::actor('d', 'リクエスト応答'))
+            ->withParticipant(SequenceParticipant::actor('e', 'Database 🐘'))
+            ->withParticipant(SequenceParticipant::actor('f', 'Cache'));
+
+        $rows = explode("\n", $sequence->render());
+        $this->assertNotSame([''], $rows);
+        foreach ($rows as $i => $row) {
+            $this->assertSame(70, Width::of($row), 'row ' . $i . ' exceeds or falls short of the pane width');
+        }
+    }
+
+    public function testRightBorderStaysAlignedWithStyledWideMessageLabels(): void
+    {
+        // sugar-dashboard-003: the styled label row was padded with str_pad,
+        // which counts the SGR escape's BYTES as screen cells — the right
+        // border drifted inward on every colored label (CALIBER bug #1). With
+        // a styled, wide label the row must still be exactly the pane width
+        // and close on the border glyph.
+        $sequence = Sequence::new()->setSize(70, 20)
+            ->withMessageColor(Color::hex('#F38BA8'))
+            ->withParticipant(SequenceParticipant::actor('client', 'Client'))
+            ->withParticipant(SequenceParticipant::actor('server', 'Server 🚀'))
+            ->addMessage('1', 'client', 'server', 'リクエスト・ペイロード 🚀 検証')
+            ->addReply('2', 'server', 'client', '応答');
+
+        $rendered = $sequence->render();
+        $rows = explode("\n", $rendered);
+        foreach ($rows as $i => $row) {
+            $this->assertSame(70, Width::of($row), 'row ' . $i . ' drifted from the pane width');
+        }
+        $this->assertStringEndsWith('╮', $rows[0]);
+        $this->assertStringEndsWith('╯', $rows[count($rows) - 1]);
+
+        $labelRows = array_values(array_filter($rows, static fn (string $r): bool => str_contains($r, 'リクエスト')));
+        $this->assertNotEmpty($labelRows, 'styled message label was not rendered');
+        foreach ($labelRows as $labelRow) {
+            $this->assertStringEndsWith('│', $labelRow);
+        }
     }
 }
