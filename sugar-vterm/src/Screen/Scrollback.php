@@ -12,13 +12,23 @@ use SugarCraft\Vterm\Cell;
  * Each slot holds a complete row: `array<int, Cell>` — matching the
  * representation used internally by Buffer's grid.
  *
- * Capacity is fixed at construction. Once full, new pushes overwrite
- * the oldest entry. Iteration yields rows from oldest to newest.
+ * Capacity is fixed at construction; slot storage is NOT. The ring grows
+ * lazily as rows are pushed, so the cost of a ring scales with what it has
+ * actually held, never with the configured cap. Once full, new pushes
+ * overwrite the oldest entry. Iteration yields rows from oldest to newest.
  */
 final class Scrollback
 {
-    /** @var array<int, array<int, Cell>|null> */
-    private array $rows;
+    /**
+     * Slot storage is sparse: keys exist only for slots written since
+     * construction (or the last `clear()`), so the array's cost tracks
+     * occupancy, never the configured cap. Reads inside the count bounds
+     * always hit populated keys; the `?? null` fallbacks keep a missed
+     * invariant loud-safe instead of warning-shaped.
+     *
+     * @var array<int, array<int, Cell>>
+     */
+    private array $rows = [];
 
     /** Next write position (0-indexed into $rows). */
     private int $head = 0;
@@ -36,8 +46,9 @@ final class Scrollback
      *
      * The invariant lives here because every ring index is computed
      * `% $this->maxSize` (push/all/at) — a zero capacity is a latent
-     * DivisionByZeroError on first push, a negative one an opaque
-     * array_fill() ValueError. Throw rather than clamp: this is a
+     * DivisionByZeroError on first push, a negative one silently corrupts
+     * the modulo walk (PHP's % keeps the sign of the dividend) so rows
+     * would never be read back. Throw rather than clamp: this is a
      * programmer error with no coherent fallback, and the sibling entry
      * point `Terminal::withScrollbackSize()` (src/Terminal/Terminal.php) already
      * rejects the same input with InvalidArgumentException — clamping
@@ -50,7 +61,6 @@ final class Scrollback
         if ($maxSize < 1) {
             throw new \InvalidArgumentException('maxSize must be >= 1');
         }
-        $this->rows = array_fill(0, $maxSize, null);
     }
 
     /**
@@ -96,10 +106,11 @@ final class Scrollback
         $start = $this->count < $this->maxSize ? 0 : $this->tail;
 
         for ($i = 0; $i < $this->count; $i++) {
-            $row = $this->rows[($start + $i) % $this->maxSize];
-            // The count bounds only populated (array) slots; the null
-            // check narrows the declared slot type for static analysis
-            // and can never fire — push() only ever stores arrays.
+            $row = $this->rows[($start + $i) % $this->maxSize] ?? null;
+            // The count bounds only populated (array) slots; the `?? null`
+            // and the check together keep a sparse-slot invariant miss
+            // loud-safe — push() only ever stores arrays, so this can
+            // never fire.
             if ($row !== null) {
                 yield $row;
             }
@@ -121,7 +132,7 @@ final class Scrollback
         $start = $this->count < $this->maxSize ? 0 : $this->tail;
         $idx = ($start + $offset) % $this->maxSize;
 
-        return $this->rows[$idx];
+        return $this->rows[$idx] ?? null;
     }
 
     public function count(): int
@@ -133,10 +144,15 @@ final class Scrollback
      * Drop every stored row (ED 3 — "clear scrollback", xterm ctlseqs
      * CSI 3 J). The ring keeps its capacity; head/tail/count rewind to a
      * pristine state so subsequent pushes append from the start again.
+     *
+     * Slot storage is sparse, so discarding it is proportional to what is
+     * actually held (the occupied span) — never to the configured cap.
+     * A fresh bounded `[]` also drops any wrap-around tail rows in O(1)
+     * without walking the ring.
      */
     public function clear(): void
     {
-        $this->rows = array_fill(0, $this->maxSize, null);
+        $this->rows = [];
         $this->head = 0;
         $this->tail = 0;
         $this->count = 0;

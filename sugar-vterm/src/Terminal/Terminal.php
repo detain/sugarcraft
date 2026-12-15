@@ -52,10 +52,11 @@ final class Terminal
     public const MAX_ROWS = 4096;
 
     /**
-     * Intake ceiling for the scrollback ring. {@see Scrollback} eager-fills
-     * its slot array at construction, so the size argument is a direct
-     * memory commitment from caller-supplied input. One million rows bounds
-     * a single ring's slot array well below any consumer's working set.
+     * Intake ceiling for the scrollback ring. {@see Scrollback} allocates
+     * its slot storage lazily, so the size argument is a worst-case bound,
+     * not an upfront commitment from caller-supplied input. One million
+     * rows still bounds a fully-used ring's footprint well below any
+     * consumer's working set.
      */
     public const MAX_SCROLLBACK = 1_000_000;
 

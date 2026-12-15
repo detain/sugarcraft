@@ -378,4 +378,49 @@ final class ScrollbackTest extends TestCase
         $this->expectException(\Exception::class);
         $iter->rewind();
     }
+
+    /**
+     * sugar-vterm-029: construction cost must track use, not the
+     * configured cap. A ring created at the MAX_SCROLLBACK ceiling holds
+     * ZERO slot entries until rows are pushed (structural allocation pin;
+     * the previous eager array_fill pre-allocated all million slots).
+     */
+    public function testConstructionAtMaxCeilingAllocatesNoSlotStorage(): void
+    {
+        $sb = new Scrollback(Terminal::MAX_SCROLLBACK);
+
+        $slots = (new \ReflectionProperty(Scrollback::class, 'rows'))->getValue($sb);
+        $this->assertSame([], $slots, 'a fresh ring holds no slots regardless of cap');
+        $this->assertSame(Terminal::MAX_SCROLLBACK, $sb->maxSize(), 'the cap itself is unchanged');
+
+        $sb->push($this->makeRow('AAA'));
+        $sb->push($this->makeRow('BBB'));
+
+        $slots = (new \ReflectionProperty(Scrollback::class, 'rows'))->getValue($sb);
+        $this->assertCount(2, $slots, 'storage grows with occupancy only');
+        $this->assertCount(2, iterator_to_array($sb->all()));
+    }
+
+    /**
+     * sugar-vterm-029: clear() discards only the occupied span — the slot
+     * array comes back empty (O(occupied), never a capacity-sized refill)
+     * and the ring rewinds pristine so later pushes append from zero.
+     */
+    public function testClearDropsOnlyTheOccupiedSpan(): void
+    {
+        $sb = new Scrollback(500);
+        for ($i = 0; $i < 3; $i++) {
+            $sb->push($this->makeRow("ROW$i"));
+        }
+        $this->assertCount(3, (new \ReflectionProperty(Scrollback::class, 'rows'))->getValue($sb));
+
+        $sb->clear();
+
+        $this->assertSame([], (new \ReflectionProperty(Scrollback::class, 'rows'))->getValue($sb));
+        $this->assertSame(0, $sb->count());
+        $this->assertSame(500, $sb->maxSize(), 'the ring keeps its capacity across clear()');
+
+        $sb->push($this->makeRow('NEW'));
+        $this->assertSame('NEW', $this->rowToString($sb->at(0)), 'post-clear pushes append from the start');
+    }
 }
