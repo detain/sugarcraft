@@ -49,7 +49,7 @@ use SugarCraft\Code\Usage;
 
 /**
  * The model-callable Task tool: delegate one bounded task to a sub-agent from
- * the session's agent roster and return the sub-agent's final text (P8.13).
+ * the session's agent roster and return the sub-agent's final text.
  *
  * This is the model's one way into the sub-agent machinery:
  * {@see AgentManager::createSubAgent()} builds the run's row and this tool
@@ -206,8 +206,8 @@ use SugarCraft\Code\Usage;
  * relay the forking parent drains ({@see RelaysSubAgentActivity}), since the
  * bound emitter only writes from the turn process.
  *
- * Mirrors the delegation role of candy-code's plan P8.13 (`Task` tool) over
- * the in-tree {@see AgentManager}/{@see AgentWorkerPool} machinery; see
+ * Mirrors the delegation role of the `Task` tool over the in-tree
+ * {@see AgentManager}/{@see AgentWorkerPool} machinery; see
  * {@see AgentWorkerPool::executeAll()} for what a dispatched worker actually
  * carries across the fork.
  */

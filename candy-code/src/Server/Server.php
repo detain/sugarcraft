@@ -686,11 +686,12 @@ final class Server
     }
 
     /**
-     * The per-address in-flight cap (ISS-055): thirty-two sockets dribbling
-     * a body from one address used to occupy the whole global pool and starve
-     * `/api/health` and new upgrades behind them. Refused with 429 while the
-     * address is at its cap; the count is released the moment the request
-     * settles, however it settles.
+     * The per-address in-flight cap (ISS-055): one address dribbling bodies
+     * used to be able to occupy the whole global pool
+     * ({@see ServerConfig::MAX_CONCURRENT_REQUESTS}) and starve `/api/health`
+     * and new upgrades behind them. Refused with 429 while the address is at
+     * {@see MAX_CONCURRENT_PER_ADDRESS}; the count is released the moment the
+     * request settles, however it settles.
      */
     private function perAddressCap(ServerRequestInterface $request, callable $next): mixed
     {
