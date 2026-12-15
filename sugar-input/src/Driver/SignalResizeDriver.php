@@ -248,9 +248,11 @@ final class SignalResizeDriver implements InputDriver
      * the probe only forks on the tput last-resort arm: the Tty ioctl/env
      * legs are in-process (see probeDimensions).
      *
-     * @return ResizeEvent|null
+     * @return Event|null the ResizeEvent when a SIGWINCH-driven resize is
+     *         delivered, or null (union collapsed: ResizeEvent implements Event,
+     *         so the wider declaration was redundant — matches InputDriver::read)
      */
-    public function read(): Event|ResizeEvent|null
+    public function read(): Event|null
     {
         if (!function_exists('pcntl_signal')) {
             return null;

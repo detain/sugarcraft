@@ -20,6 +20,22 @@ final class SignalResizeDriverTest extends TestCase
         $this->assertInstanceOf(\SugarCraft\Input\InputDriver::class, $driver);
     }
 
+    public function testReadNarrowsToTheEventInterfaceNotTheRedundantUnion(): void
+    {
+        $returnType = (new \ReflectionMethod(SignalResizeDriver::class, 'read'))->getReturnType();
+
+        $this->assertInstanceOf(\ReflectionNamedType::class, $returnType);
+        $this->assertSame('?SugarCraft\Input\Event', (string) $returnType);
+        // A re-widened `Event|ResizeEvent|null` declaration would stringify as a
+        // ReflectionUnionType and redden the two asserts above: ResizeEvent
+        // implements Event, so the union member is redundant and the interface
+        // spelling (InputDriver::read, StreamInputDriver::read) is the one kept.
+        $this->assertSame(
+            (string) (new \ReflectionMethod(\SugarCraft\Input\InputDriver::class, 'read'))->getReturnType(),
+            (string) $returnType,
+        );
+    }
+
     public function testReadReturnsNullWhenNoSignal(): void
     {
         $driver = new SignalResizeDriver();
