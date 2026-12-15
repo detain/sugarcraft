@@ -469,10 +469,12 @@ final class TerminalReplyDrainTest extends TestCase
 
     public function testKeypadOperatorSs3FinalsDecode(): void
     {
-        // DECKPAM operator finals: multiply, add, decimal and divide (same as core).
+        // DECKPAM operator finals: multiply, add, separator, divide. On is
+        // KPSeparator here, not the KpDecimal sugar-core's legacy SS3 table
+        // still folds it onto (sugar-input-030 reconciliation).
         $events = $this->decoder->decode("\x1bOj\x1bOk\x1bOn\x1bOo");
         $this->assertSame(
-            ['KPMultiply', 'KPAdd', 'KPDecimal', 'KPDivide'],
+            ['KPMultiply', 'KPAdd', 'KPSeparator', 'KPDivide'],
             array_map(static fn(Event $e): string => $e instanceof KeyEvent ? $e->key : '?', $events),
         );
     }

@@ -95,8 +95,8 @@ final class EscapeDecoder
         'M' => 'Enter',
         // Application-keypad mode (DECKPAM, `ESC =`) sends the whole numeric
         // keypad as SS3 letters: Op..Oy are digits 0..9, Ol the decimal
-        // separator (labelled "COMMA on keypad" on the VT100, the modern
-        // kp_decimal), Om minus.
+        // point, Om minus; the VT100 "COMMA on keypad" separator key is a
+        // distinct wire final — see `n` below.
         'p' => 'KP0',
         'q' => 'KP1',
         'r' => 'KP2',
@@ -111,7 +111,13 @@ final class EscapeDecoder
         'm' => 'KPSubtract',
         'j' => 'KPMultiply',
         'k' => 'KPAdd',
-        'n' => 'KPDecimal',
+        // On is the VT comma/period key (labelled "COMMA on keypad" on the
+        // VT100), distinct from Ol: xterm folds Ol onto kp_decimal and never
+        // emits On for it, and the house vocabulary already carries the
+        // separator name (Kitty 57416, X keysym 0xFFAC). sugar-core's legacy
+        // SS3 table still folds On onto KpDecimal (sugar-input-030,
+        // sugar-input-STEP-10, 2026-12-15).
+        'n' => 'KPSeparator',
         'o' => 'KPDivide',
     ];
 

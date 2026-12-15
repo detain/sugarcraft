@@ -2880,6 +2880,20 @@ final class EscapeDecoderTest extends TestCase
         $this->assertSame('KPSubtract', $minus[0]->key);
     }
 
+    public function testKeypadSeparatorDistinctFromDecimal(): void
+    {
+        // The sugar-input-STEP-10 decision (finding sugar-input-030): the
+        // two wire finals that both used to claim KPDecimal now carry their
+        // own names — Ol is the decimal point, On is the VT comma/period
+        // separator key, matching the KPSeparator name this table already
+        // uses for Kitty 57416 and X keysym 0xFFAC.
+        $sep = $this->decoder->decode("\x1bOn");
+        $this->assertSame('KPSeparator', $sep[0]->key);
+        $dec = $this->decoder->decode("\x1bOl");
+        $this->assertSame('KPDecimal', $dec[0]->key);
+        $this->assertNotSame($dec[0]->key, $sep[0]->key);
+    }
+
     public function testKeypadEnterStillPlainEnter(): void
     {
         // Keypad Enter is the documented exception to the one-name law:
