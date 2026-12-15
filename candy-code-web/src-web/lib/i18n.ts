@@ -13,7 +13,7 @@
 import { shallowRef } from 'vue'
 import { WEB_STRINGS_EN } from './strings.en.generated'
 
-/** Keys arrive in `web.chrome.<area>.<name>` form; anything else is passed through. */
+/** The enforced law is the `web.` prefix; area segments are not a fixed grammar (`web.chrome.<area>.<name>` is the dominant shape, others coexist per README); anything else is passed through. */
 export type WebStringKey = string
 
 type Params = Record<string, string | number>
