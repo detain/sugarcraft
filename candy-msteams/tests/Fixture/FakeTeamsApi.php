@@ -42,9 +42,6 @@ final class FakeTeamsApi
 
     private string $failBody = '{"error":"throttled"}';
 
-    /** @var array<string,mixed>|null JWKS body served at /keys */
-    public ?array $keys = null;
-
     public string $mediaBytes = 'FAKEPNGBYTES';
 
     private ?SocketServer $server = null;
@@ -121,11 +118,6 @@ final class FakeTeamsApi
                 'expires_in' => 3600,
                 'access_token' => 'bot-tok-' . $this->tokensMinted,
             ])));
-
-            return;
-        }
-        if ($method === 'GET' && $path === '/keys') {
-            $conn->end($this->frame(200, (string) \json_encode($this->keys ?? ['keys' => []])));
 
             return;
         }

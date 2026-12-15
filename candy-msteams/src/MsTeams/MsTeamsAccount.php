@@ -344,9 +344,21 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             return;
         }
         // Teams retries a slow POST: every activity id (commands and card
-        // answers included) is claimed once, before any dispatch.
+        // answers included) is claimed once, before any dispatch. An activity
+        // that carries NO id cannot enter the ledger at all, and routing it
+        // un-checked would reprocess every redelivery (finding
+        // candy-msteams-009) — so it is refused here, loudly, naming the
+        // conversation so the trace is actionable.
         $inboundId = (string) ($activity['id'] ?? '');
-        if ($inboundId !== '' && !$this->router->claimInbound('msteams', $inboundId)) {
+        if ($inboundId === '') {
+            $this->log->warn('msteams_activity_missing_id', [
+                'type' => $type,
+                'conversationId' => (string) ($activity['conversation']['id'] ?? ''),
+            ]);
+
+            return;
+        }
+        if (!$this->router->claimInbound('msteams', $inboundId)) {
             $this->log->debug('msteams_activity_duplicate', ['type' => $type]);
 
             return;

@@ -109,6 +109,37 @@ final class MsTeamsAccountTest extends TestCase
         self::assertStringContainsString('Could not open a session', (string) $body['text']);
     }
 
+    public function testAnIdlessActivityIsRefusedLoudlyAndNeverDispatched(): void
+    {
+        $this->store->writeMsteamsPairing('default', [], ['u1']);
+        $lines = [];
+        $log = new Log(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }, 'debug');
+        $this->buildFace(['dmPolicy' => 'pairing'], $log);
+        $first = $this->activity('u1', 'no id on this one');
+        unset($first['id']);
+        $this->face->handleActivity($first);
+        $this->settle();
+        self::assertSame([], $this->api->calls, 'an idless activity never reaches the router');
+        $second = $this->activity('u1', 'and again, still no id');
+        unset($second['id']);
+        $this->face->handleActivity($second);
+        $this->settle();
+        self::assertSame([], $this->api->calls, 'redelivered idless activities stop being processed every time');
+        $refusals = [];
+        foreach ($lines as $line) {
+            $row = (array) \json_decode($line, true);
+            if (($row['event'] ?? '') === 'msteams_activity_missing_id') {
+                $refusals[] = $row;
+            }
+        }
+        self::assertCount(2, $refusals, 'the skip is logged loudly, never silent');
+        self::assertSame('warn', $refusals[0]['level']);
+        self::assertSame('message', $refusals[0]['type']);
+        self::assertSame('conv-1', $refusals[0]['conversationId']);
+    }
+
     public function testOwnPostsForeignBotsAndUnlistedGroupsAreDroppedSilently(): void
     {
         $this->store->writeMsteamsPairing('default', [], ['u1', '28:other-bot']);
@@ -403,6 +434,50 @@ final class MsTeamsAccountTest extends TestCase
         $this->settle();
 
         self::assertSame(['No pending pairings.'], $this->postedTexts(), 'Teams retries a slow POST: the second delivery must be claimed away');
+    }
+
+    public function testAnActivityWithNoIdIsRefusedLoudlyAndNeverRouted(): void
+    {
+        $lines = [];
+        $this->store->writeMsteamsPairing('default', [], ['boss']);
+        $this->buildFace(['dmPolicy' => 'pairing', 'approvalRoster' => ['boss']], new Log(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }));
+        $faceless = $this->activity('boss', '/pair list');
+        unset($faceless['id']);
+        // The same id-less body delivered twice: without an id no claim can
+        // ever succeed, so routing it would reprocess every redelivery
+        // (finding candy-msteams-009). The loud refusal is the whole guard.
+        $this->face->handleActivity($faceless);
+        $this->face->handleActivity($faceless);
+        $this->settle();
+
+        self::assertSame([], $this->postedTexts(), 'an id-less activity must never reach the router');
+        self::assertSame(2, \substr_count(\implode("\n", $lines), 'msteams_activity_missing_id'), 'every redelivery of an id-less activity earns its own warning');
+        self::assertStringContainsString('conv-1', \implode("\n", $lines), 'the warning names the conversation so the trace is actionable');
+    }
+
+    public function testTypingPostsATypingActivityToTheConversation(): void
+    {
+        $this->buildFace([]);
+        $this->face->typing($this->dmRef());
+        $this->settle();
+
+        self::assertSame(1, $this->api->typingSent, 'typing() must earn exactly one POST to the conversation');
+        $bodies = \implode("\n", \array_map(
+            static fn (array $call): string => $call['method'] . ' ' . $call['path'] . ' ' . $call['body'],
+            $this->api->calls,
+        ));
+        self::assertStringContainsString('"type":"typing"', $bodies, 'the hint rides the activity body as type=typing');
+    }
+
+    public function testTypingStaysQuietWhenTheHintIsDisabled(): void
+    {
+        $this->buildFace(['typing' => false]);
+        $this->face->typing($this->dmRef());
+        $this->settle();
+
+        self::assertSame(0, $this->api->typingSent, 'typing=false must suppress the hint entirely');
     }
 
     public function testAForeignTenantIsRefusedBeforeAnyReply(): void
