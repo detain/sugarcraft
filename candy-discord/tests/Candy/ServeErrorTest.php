@@ -99,4 +99,13 @@ final class ServeErrorTest extends TestCase
         self::assertSame('session_not_found', $error->kind);
         self::assertSame(['kind' => 'session_not_found'], $error->data);
     }
+
+    public function testServeErrorIsFinalSoTheFailureShapeCannotBeSubclassed(): void
+    {
+        // The repo rule closes the exception vocabulary: public classes are
+        // final unless extension is a contract, and nothing in the bundle
+        // (or its tests) extends ServeError — the finding's grep. The
+        // ChannelBridge\Candy\ServeError under scripts/ is a different class.
+        self::assertTrue((new \ReflectionClass(ServeError::class))->isFinal());
+    }
 }

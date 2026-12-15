@@ -13,7 +13,7 @@ use SugarCraft\McpClient\Protocol\Refusal;
  * and for any other failure is `internal`. The in-process door produces no other kinds; the
  * message is what the log shows.
  */
-class ServeError extends \RuntimeException
+final class ServeError extends \RuntimeException
 {
     /** @param array<string, mixed> $data the RPC error's data object */
     public function __construct(
