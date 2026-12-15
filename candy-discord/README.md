@@ -341,7 +341,7 @@ Every row is one structured line in the channel log.
 
 | Event | Meaning | First remedy |
 | --- | --- | --- |
-| `channels.discord.missing_extension` | `ext-pdo_sqlite` is not loaded, so the session/pairing store cannot open. | Enable the extension and restart — nothing else starts. |
+| `channels.discord.missing_extension` | `ext-pdo_sqlite` is not loaded, so the session store cannot open (pairing rides the JSON `channels.json`). | Enable the extension and restart — nothing else starts. |
 | `channels.discord.account_without_credentials` | One named account booted without a token and was skipped (the `account` field names it). | Fill that account's `token` row in `channels.json`. |
 | `channels.discord.no_usable_accounts` | No token survived the account scan — including the plain no-credential boot (each skipped account first logs `account_without_credentials`). | Add the token(s); or leave `enabled: false` to stay dark on purpose. |
 | `channels.discord.serve_dial_failed` | The in-process hello to the serve was refused (the `error` field says why). | The bundle redials on a ladder: 0.25 s doubling, capped at 30 s. Check the serve's own log if it persists. |
