@@ -1876,23 +1876,139 @@ final class Table implements Model
 
     private function stepColumns(ScrollColumnMsg $intent): self
     {
-        $next = $this;
-        for ($i = \abs($intent->delta); $i > 0; --$i) {
-            $next = $intent->delta < 0 ? $next->scrollLeft() : $next->scrollRight();
+        if ($intent->delta === 0) {
+            return $this;
         }
 
-        return $next;
+        // sugar-table-067: one arithmetic pan replaces the per-column loop,
+        // which cloned the table once per unit through scrollLeft()/
+        // scrollRight() — ScrollColumnMsg(PHP_INT_MAX) was an effective hang.
+        // Endpoints are the loop's: left clamps at 0; right stops at the last
+        // scrollable column and, under withMaxTotalWidth(), at the first
+        // offset where nothing overflows right anymore. That overflow
+        // predicate is monotonic in scrollX (a window shifted right only
+        // drops columns from the budget scan), so the edge is computed once
+        // here; scrollRight() keeps its per-press check.
+        if ($intent->delta < 0) {
+            return $this->withScrollX(\max(0, $this->scrollX + $intent->delta));
+        }
+
+        $scrollable = \count($this->columns) - \count($this->frozenCols);
+        $target = $intent->delta >= $scrollable - 1 - $this->scrollX
+            ? $scrollable - 1
+            : $this->scrollX + $intent->delta;
+        if ($this->maxTotalWidth > 0) {
+            $target = \min($target, \max($this->scrollX, $this->firstFullyShownScrollX()));
+        }
+
+        return $target > $this->scrollX ? $this->withScrollX($target) : $this;
     }
 
     private function stepScrollBy(ScrollByMsg $intent): self
     {
-        $key = $intent->delta < 0 ? self::KEY_ARROW_UP : self::KEY_ARROW_DOWN;
-        $next = $this;
-        for ($i = \abs($intent->delta); $i > 0; --$i) {
-            $next = $next->handleScrollKey($key);
+        if ($intent->delta === 0) {
+            return $this;
         }
 
-        return $next;
+        // sugar-table-067: one arithmetic transition replaces the per-row
+        // loop — it cloned the table once per line, so ScrollByMsg
+        // (PHP_INT_MAX) from an uncapped wheel intent was an effective hang.
+        // Endpoints are the loop's, including withScrollY()'s cursor follow:
+        // with a viewport, that follow projects any position outside the
+        // cursor band [low, high] onto its nearest edge within the very first
+        // unit, and every later unit saturates inside the band — so the whole
+        // run folds into the clamped sums below. Without a viewport there is
+        // nothing to follow and the plain clamps are the loop's own.
+        $max = $this->maxScrollY();
+        if ($this->viewportHeight <= 0) {
+            if ($intent->delta < 0) {
+                return $this->withScrollY(\max(0, $this->scrollY + $intent->delta));
+            }
+
+            return $intent->delta >= $max - $this->scrollY
+                ? $this->withScrollY($max)
+                : $this->withScrollY($this->scrollY + $intent->delta);
+        }
+
+        $pageOffset = $this->pageSize > 0 ? $this->page * $this->pageSize : 0;
+        $slot = \max(0, $this->selectedIndex - $pageOffset);
+        $low = \max(0, $slot - $this->viewportHeight + 1);
+        $high = \min($slot, $max);
+
+        if ($intent->delta < 0) {
+            if ($this->scrollY > $high) {
+                // First unit drops onto the band's top edge; the rest walk
+                // down inside it.
+                $target = $intent->delta <= $low - $high - 1
+                    ? $low
+                    : $high + 1 + $intent->delta;
+            } else {
+                $target = \max($low, $this->scrollY + $intent->delta);
+            }
+
+            return $this->withScrollY($target);
+        }
+
+        if ($this->scrollY < $low) {
+            // Mirror of the above: first unit projects up onto the band's
+            // bottom edge, then saturating steps toward the top.
+            $target = $intent->delta >= $high - $low + 1
+                ? $high
+                : $low + $intent->delta - 1;
+        } else {
+            $base = \min($this->scrollY, $high);
+            $target = $intent->delta >= $high - $base
+                ? $high
+                : $base + $intent->delta;
+        }
+
+        return $this->withScrollY($target);
+    }
+
+    /**
+     * First scrollX at which the withMaxTotalWidth() window shows every
+     * remaining scrollable column — the point where overflowsRight() starts
+     * answering false and stays there. Derived from the same budget walk
+     * lastFittingColumn() performs (frozen columns always count, hidden ones
+     * never, and a lone scrollable column survives the narrow-budget guard),
+     * summed once backwards over the columns instead of re-scanned per step.
+     * Consumed only by the right-pan in stepColumns(); scrollRight() keeps
+     * checking overflowsRight() per press.
+     */
+    private function firstFullyShownScrollX(): int
+    {
+        $frozenCount = \count($this->frozenCols);
+        $frozenWidth = 0;
+        $frozenShown = 0;
+        foreach ($this->columns as $i => $col) {
+            if (\in_array($i, $this->hiddenCols, true)
+                || !\in_array($i, $this->frozenCols, true)) {
+                continue;
+            }
+            $frozenWidth += $col->width;
+            ++$frozenShown;
+        }
+
+        $remaining = 0;
+        $remainingWidth = 0;
+        $edge = \count($this->columns) - $frozenCount - 1;
+        for ($i = \count($this->columns) - 1; $i >= $frozenCount; --$i) {
+            if (!\in_array($i, $this->hiddenCols, true)
+                && !\in_array($i, $this->frozenCols, true)) {
+                ++$remaining;
+                $remainingWidth += $this->columns[$i]->width;
+            }
+
+            $shown = $frozenShown + $remaining;
+            $needed = $frozenWidth + $remainingWidth + \max(0, $shown - 1);
+            if ($remaining > 1 && $needed > $this->maxTotalWidth) {
+                break;
+            }
+
+            $edge = $i - $frozenCount;
+        }
+
+        return $edge;
     }
 
     // -------------------------------------------------------------------------
