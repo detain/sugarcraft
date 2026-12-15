@@ -258,6 +258,10 @@ foreach ($slugs as $slug) {
         exit(2);
     }
     $html = generate_one($slug, $types[$slug], $meta, $body, $nLib, $nApp);
+    // docs-002 (docs-STEP-02): every published page carries the SAME nav block
+    // as index.html — replicate the between-markers region so the nav cannot
+    // drift per surface (check-docs-assets compares them byte-for-byte).
+    $html = replicate_nav_region($html, index_nav_region($index, $nLib, $nApp, $navLib, $navApp));
     $target = "$libDir/$slug.html";
 
     if ($mode === '--check') {
@@ -281,6 +285,8 @@ foreach ($slugs as $slug) {
 // stub map), and in --check a missing or hand-edited stub is drift.
 foreach ($stubs as $old => $final) {
     $stubHtml = stub_html($old, $final);
+    // docs-STEP-02: the stubs carry the same derived nav as every page.
+    $stubHtml = replicate_nav_region($stubHtml, index_nav_region($index, $nLib, $nApp, $navLib, $navApp));
     $stubPath = "$libDir/$old.html";
 
     if ($mode === '--check') {
@@ -372,6 +378,47 @@ foreach ([$index => $indexShapes, "$docs/libraries.html" => $libraryShapes, "$do
     } elseif ($currentCounts !== $derived) {
         if (file_put_contents($counted, $derived) === false) {
             fwrite(STDERR, "gen-docs: cannot write $counted\n");
+            exit(2);
+        }
+        $written++;
+    }
+}
+
+// docs-002 (docs-STEP-02): the committed chrome copies (narrative pages, 404,
+// compare, cookbook index) must carry the SAME derived nav block as
+// index.html — check-docs-assets compares the between-markers regions
+// byte-for-byte across every page, so the nav can no longer be authored in
+// five places. Replicate the region here; --check fails closed on any drift.
+$indexNavRegion = index_nav_region($index, $nLib, $nApp, $navLib, $navApp);
+if ($indexNavRegion !== '') {
+    $chromePages = array_merge(glob("$docs/*.html") ?: [], ["$docs/cookbook/index.html"]);
+    foreach ($chromePages as $chrome) {
+        if (!is_file($chrome) || $chrome === $index) {
+            continue;
+        }
+        $chromeCurrent = (string) file_get_contents($chrome);
+        if (!str_contains($chromeCurrent, '<div class="nav-links">')) {
+            continue;
+        }
+        $rel = substr($chrome, strlen($docs) + 1);
+        if (!str_contains($chromeCurrent, '<!--nav:start-->')) {
+            if ($mode === '--check') {
+                fwrite(STDERR, "drift: nav: $rel has nav chrome but no nav markers\n");
+                $drift++;
+            }
+            continue;
+        }
+        $chromeNew = replicate_nav_region($chromeCurrent, $indexNavRegion);
+        if ($chromeNew === $chromeCurrent) {
+            continue;
+        }
+        if ($mode === '--check') {
+            fwrite(STDERR, "drift: nav: $rel differs from the index.html nav block\n");
+            $drift++;
+            continue;
+        }
+        if (file_put_contents($chrome, $chromeNew) === false) {
+            fwrite(STDERR, "gen-docs: cannot write $chrome\n");
             exit(2);
         }
         $written++;
@@ -1349,6 +1396,52 @@ function normalize_port_label(string $meta): string
  * @param list<string> $required
  * @param-out list<string> $zeroHits
  */
+/**
+ * docs-002 (docs-STEP-02): the index.html nav region (between the nav markers)
+ * after the same count + catalogue-list derivations the shapes loop applies.
+ * Cached for the whole run; '' when the page carries no markers, so fixture
+ * trees with minimal chrome keep byte-identical no-op replication.
+ */
+function index_nav_region(string $index, int $nLib, int $nApp, array $navLib, array $navApp): string
+{
+    static $region = null;
+    if ($region !== null) {
+        return $region;
+    }
+    if (!is_file($index)) {
+        return $region = '';
+    }
+    $current = (string) file_get_contents($index);
+    if (!str_contains($current, '<!--nav:start-->')) {
+        return $region = '';
+    }
+    $patched = patch_index_counts($current, $nLib, $nApp);
+    $patched = patch_nav_dropdowns($patched, $navLib, $navApp);
+    if (!preg_match('/<!--nav:start-->.*?<!--nav:end-->/s', $patched, $m)) {
+        return $region = '';
+    }
+
+    return $region = $m[0];
+}
+
+/**
+ * Replace the between-markers nav region with $region. No-op when the region
+ * is empty or the page does not carry exactly one marker pair.
+ */
+function replicate_nav_region(string $html, string $region): string
+{
+    if ($region === '' || substr_count($html, '<!--nav:start-->') !== 1 || substr_count($html, '<!--nav:end-->') !== 1) {
+        return $html;
+    }
+
+    return preg_replace_callback(
+        '/<!--nav:start-->.*?<!--nav:end-->/s',
+        static fn (array $m): string => $region,
+        $html,
+        1
+    );
+}
+
 function patch_index_counts(string $html, int $nLib, int $nApp, array $required = [], ?array &$zeroHits = null): string
 {
     $nTotal = $nLib + $nApp;
