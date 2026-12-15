@@ -353,6 +353,20 @@ All counts report what really landed:
 - The selection survives `r` (refresh) and `.` (hidden toggle) for entries that
   still exist, and `Escape` clears it.
 
+### Display semantics
+
+- The date column renders in the process timezone: the list rows print
+  `date('Y-m-d H:i')` and the info panel prints `date('Y-m-d H:i:s')`, and
+  nothing in this library pins a timezone, so the same file's clock text follows
+  the host's. Ordering is unaffected — the date sort rides the raw mtime
+  integers, so the timezone is display-only and no fixed-zone formatter is
+  needed to keep the listing stable.
+- Name ordering is a case-insensitive ASCII fold via `strcasecmp` (the
+  extension arms fall back to the same comparison), with code-point order for
+  everything else — deliberately not locale collation: `strcasecmp` is
+  deterministic across locales, which is exactly what makes the `s` Name cycle
+  reproducible on every host.
+
 ### Limits
 
 - Recursive copy is depth-capped at 256 (`AsyncOps::MAX_COPY_DEPTH`).
