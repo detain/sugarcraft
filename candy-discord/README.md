@@ -37,8 +37,9 @@ in `docs/MATCHUPS.md`.
   serve in process: it dials no socket, and it does not accept inbound
   connections from Discord.
 - Outbound HTTPS and WebSocket access to Discord's API and gateway.
-- `ext-pdo_sqlite`: the session and pairing stores are sqlite. Without the
-  extension the channel refuses to start with `channels.discord.missing_extension`.
+- `ext-pdo_sqlite`: the session store is sqlite (pairing codes and allowlists
+  ride the JSON `channels.json` document instead). Without the extension the
+  channel refuses to start with `channels.discord.missing_extension`.
   ReactPHP and Ratchet classes come from the host install; the bundle needs
   no other extensions of its own.
 

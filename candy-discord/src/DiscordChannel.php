@@ -118,10 +118,11 @@ final class DiscordChannel implements ChannelInterface, WritesCredentials
         });
 
         if (!\extension_loaded('pdo_sqlite')) {
-            // SessionMap and the pairing store open sqlite PDOs; name the
-            // missing extension instead of letting a raw PDOException
-            // surface mid-boot (candy-discord-047).
-            $this->log->warn('channels.discord.missing_extension', ['why' => 'ext-pdo_sqlite is not loaded; the session and pairing store cannot be opened']);
+            // SessionMap opens a sqlite PDO; the pairing store is a JSON
+            // document and needs no extension. Name the missing one instead
+            // of letting a raw PDOException surface mid-boot
+            // (candy-discord-047, candy-discord-032).
+            $this->log->warn('channels.discord.missing_extension', ['why' => 'ext-pdo_sqlite is not loaded; the session store cannot be opened, so the channel does not start']);
 
             return;
         }
