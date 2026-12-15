@@ -145,4 +145,76 @@ final class TrashDisclosureTest extends TestCase
         $this->assertStringContainsString('last-resort archive', $readme, 'crash residue is disclosed, not hidden');
         $this->assertStringContainsString('empty undo stack', $readme, 'relaunch says nothing carries over');
     }
+
+    /**
+     * candy-files-011 arm (a): the pid leg alone would let a REUSED pid
+     * squat a pre-planted trash root on a later run — the docblock's
+     * "collision-free across ... re-runs" claim rests on the entropy leg,
+     * so two fresh computations inside ONE process must never repeat.
+     */
+    public function testTwoFreshTrashRootComputationsNeverCollide(): void
+    {
+        $remembered = $this->readTrashRootProperty();
+
+        $first = $this->freshTrashRoot();
+        $second = $this->freshTrashRoot();
+
+        $this->writeTrashRootProperty($remembered);
+
+        $this->assertNotSame(
+            $first,
+            $second,
+            'a pid-only root would repeat verbatim after a static reset — the random suffix must not',
+        );
+    }
+
+    /**
+     * candy-files-011 arm (b): shape pin. The suffix must be exactly 16
+     * lowercase hex chars (bin2hex(random_bytes(8)) = 64 bits); that width
+     * IS the defense against pid reuse. Honest residual: a planted
+     * collision cannot be forced against an unguessable suffix, so this
+     * defense-in-depth is shape-pinned, not attack-pinned.
+     */
+    public function testTheTrashRootSuffixCarriesSixteenHexCharsOfEntropy(): void
+    {
+        $remembered = $this->readTrashRootProperty();
+
+        $root = $this->freshTrashRoot();
+
+        $this->writeTrashRootProperty($remembered);
+
+        $this->assertMatchesRegularExpression(
+            '#/candyfiles-trash-\d+-[0-9a-f]{16}$#',
+            $root,
+            'pid leg is digits, entropy leg is exactly 16 lowercase hex — a narrower random_bytes leg fails here',
+        );
+    }
+
+    /** Reset the memo and compute one fresh trashRoot() through the private static. */
+    private function freshTrashRoot(): string
+    {
+        $this->writeTrashRootProperty(null);
+
+        $method = new \ReflectionMethod(Manager::class, 'trashRoot');
+        $method->setAccessible(true);
+
+        /** @var string */
+        return $method->invoke(null);
+    }
+
+    private function readTrashRootProperty(): ?string
+    {
+        $property = new \ReflectionProperty(Manager::class, 'trashRoot');
+        $property->setAccessible(true);
+
+        /** @var ?string */
+        return $property->getValue(null);
+    }
+
+    private function writeTrashRootProperty(?string $value): void
+    {
+        $property = new \ReflectionProperty(Manager::class, 'trashRoot');
+        $property->setAccessible(true);
+        $property->setValue(null, $value);
+    }
 }
