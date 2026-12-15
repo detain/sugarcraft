@@ -117,6 +117,46 @@ final class BinGuardTest extends TestCase
     }
 
     /**
+     * STEP-05 (closes candy-files-005): the two raw stderr refusals now ride
+     * the catalogue — a German terminal is refused in German. The English
+     * sentence must be GONE once the locale resolves, which pins the swap
+     * itself: reverting either fwrite to raw prose reddens its arm here.
+     */
+    public function testTheTtyRefusalIsLocalized(): void
+    {
+        [$exit, $out, $err] = self::spawn([], ['LC_ALL' => '', 'LC_MESSAGES' => '', 'LANG' => 'de_DE.UTF-8']);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('benötigt ein interaktives Terminal', $err);
+        self::assertStringNotContainsString('this program needs an interactive terminal', $err);
+        self::assertSame('', $out);
+    }
+
+    public function testThePrintCdRefusalIsLocalized(): void
+    {
+        if (PHP_OS_FAMILY !== 'Linux' || !is_executable('/usr/bin/setsid')) {
+            self::markTestSkipped('the session-less launch probe needs Linux setsid');
+        }
+
+        $bin = realpath(__DIR__ . '/../bin/candy-files');
+        self::assertIsString($bin);
+        $spec = [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+        $env = array_merge(getenv(), ['LC_ALL' => '', 'LC_MESSAGES' => '', 'LANG' => 'de_DE.UTF-8']);
+        $proc = proc_open(['/usr/bin/setsid', PHP_BINARY, $bin, '--print-cd'], $spec, $pipes, sys_get_temp_dir(), $env);
+        self::assertIsResource($proc);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('benötigt ein Steuerterminal', $err);
+        self::assertStringNotContainsString('needs a controlling terminal', $err);
+        self::assertSame('', $out, 'no path line may escape a refused launch');
+    }
+
+    /**
      * @param list<string> $args
      * @param list<string> $extraEnv appended to the inherited environment
      * @return array{0:int, 1:string, 2:string} exit, stdout, stderr

@@ -117,6 +117,8 @@ return [
     'cli.dir_missing' => 'каталог ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'не существует',
     'cli.reason_unreadable' => 'не читается',
+    'cli.need_tty' => 'эта программа требует интерактивного терминала (stdout не является TTY); --version и --help работают через pipe',
+    'cli.printcd_need_tty' => '--print-cd требует терминала управления (/dev/tty), пока stdout выводит каталог; запускайте его в интерактивной оболочке',
     'status.deleted_trash_hint' => 'перемещено в корзину сеанса — будет удалено безвозвратно при выходе (до этого восстанавливается клавишей u)',
     'info.title' => 'Сведения о файле',
     'info.path' => 'Путь',

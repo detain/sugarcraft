@@ -117,6 +117,8 @@ return [
     'cli.dir_missing' => 'الدليل ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'غير موجود',
     'cli.reason_unreadable' => 'غير قابل للقراءة',
+    'cli.need_tty' => 'هذا البرنامج يحتاج إلى طرفية تفاعلية (stdout ليست TTY)؛ يعمل --version و--help عبر pipe',
+    'cli.printcd_need_tty' => 'يحتاج --print-cd إلى طرفية تحكم (/dev/tty) بينما تُخرج stdout الدليل؛ شغّله من shell تفاعلي',
     'status.deleted_trash_hint' => 'إلى سلة المهملات لهذه الجلسة — تُحذف نهائيًا عند الخروج (u يسترجع حتى ذلك الحين)',
     'info.title' => 'معلومات الملف',
     'info.path' => 'المسار',

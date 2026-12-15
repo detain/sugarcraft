@@ -74,7 +74,8 @@ final class LangCoverageTest extends TestCase
     {
         $translations = require __DIR__ . '/../lang/en.php';
         foreach (['size.dir', 'size.link', 'sort.name', 'sort.mtime', 'sort.size',
-            'cli.usage', 'cli.dir_missing', 'cli.reason_missing', 'cli.reason_unreadable'] as $key) {
+            'cli.usage', 'cli.dir_missing', 'cli.reason_missing', 'cli.reason_unreadable',
+            'cli.need_tty', 'cli.printcd_need_tty'] as $key) {
             $this->assertArrayHasKey($key, $translations);
         }
     }

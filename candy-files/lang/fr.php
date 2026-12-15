@@ -117,6 +117,8 @@ Utilisation :
     'cli.dir_missing' => 'répertoire ({side}) {reason} : {dir}',
     'cli.reason_missing' => 'n\'existe pas',
     'cli.reason_unreadable' => 'n\'est pas lisible',
+    'cli.need_tty' => 'ce programme nécessite un terminal interactif (stdout n\'est pas un TTY) ; --version et --help fonctionnent en pipe',
+    'cli.printcd_need_tty' => '--print-cd nécessite un terminal de contrôle (/dev/tty) pendant que stdout transmet le répertoire ; exécutez-le depuis un shell interactif',
     'status.deleted_trash_hint' => 'déplacé dans la corbeille de session — supprimé définitivement à la fermeture (u restaure jusque-là)',
     'info.title' => 'Informations sur le fichier',
     'info.path' => 'Chemin',

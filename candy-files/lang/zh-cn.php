@@ -117,6 +117,8 @@ return [
     'cli.dir_missing' => '{side}目录 {reason}：{dir}',
     'cli.reason_missing' => '不存在',
     'cli.reason_unreadable' => '不可读',
+    'cli.need_tty' => '此程序需要交互式终端 (stdout 不是 TTY)；--version 和 --help 可通过管道使用',
+    'cli.printcd_need_tty' => '--print-cd 在 stdout 输出目录的同时需要控制终端 (/dev/tty)；请在交互式 shell 中运行',
     'status.deleted_trash_hint' => '已移入会话回收站 — 退出后永久删除（在此之前可用 u 恢复）',
     'info.title' => '文件信息',
     'info.path' => '路径',

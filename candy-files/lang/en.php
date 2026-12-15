@@ -128,6 +128,8 @@ Usage:
     'cli.dir_missing' => '{side} directory {reason}: {dir}',
     'cli.reason_missing' => 'does not exist',
     'cli.reason_unreadable' => 'is not readable',
+    'cli.need_tty' => 'this program needs an interactive terminal (stdout is not a TTY); --version and --help work when piped',
+    'cli.printcd_need_tty' => '--print-cd needs a controlling terminal (/dev/tty) while stdout carries the directory; run it from an interactive shell',
     'status.deleted_trash_hint' => 'moved to session trash — deleted forever when you quit (u restores until then)',
     'info.title' => 'File information',
     'info.path' => 'Path',

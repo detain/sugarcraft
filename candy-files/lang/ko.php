@@ -117,6 +117,8 @@ return [
     'cli.dir_missing' => '{side} 디렉터리 {dir} {reason}',
     'cli.reason_missing' => '존재하지 않음',
     'cli.reason_unreadable' => '읽을 수 없음',
+    'cli.need_tty' => '이 프로그램은 대화형 터미널이 필요합니다 (stdout이 TTY가 아님). --version과 --help는 파이프에서도 동작합니다',
+    'cli.printcd_need_tty' => '--print-cd는 stdout이 디렉터리를 전달하는 동안 제어 터미널(/dev/tty)이 필요합니다. 대화형 셸에서 실행하세요',
     'status.deleted_trash_hint' => '세션 휴지통으로 이동 — 종료하면 영구 삭제됩니다 (그 전까지 u로 복원)',
     'info.title' => '파일 정보',
     'info.path' => '경로',

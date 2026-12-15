@@ -79,7 +79,7 @@ if (in_array('--help', $flags, true) || in_array('-h', $flags, true)) {
 // launcher gate is the house mirror; --version/--help stay piped-safe
 // above because packaging scripts and bug reports need them headless.
 if (!stream_isatty(STDOUT) && !$printCd) {
-    fwrite(STDERR, "candy-files: this program needs an interactive terminal (stdout is not a TTY); --version and --help work when piped\n");
+    fwrite(STDERR, 'candy-files: ' . Lang::t('cli.need_tty') . "\n");
     exit(1);
 }
 if ($printCd && !stream_isatty(STDOUT)) {
@@ -93,7 +93,7 @@ if ($printCd && !stream_isatty(STDOUT)) {
         ? (stream_isatty(STDIN) ? true : false)
         : @fopen('/dev/tty', 'r+');
     if ($probe === false) {
-        fwrite(STDERR, "candy-files: --print-cd needs a controlling terminal (/dev/tty) while stdout carries the directory; run it from an interactive shell\n");
+        fwrite(STDERR, 'candy-files: ' . Lang::t('cli.printcd_need_tty') . "\n");
         exit(1);
     }
     if (is_resource($probe)) {

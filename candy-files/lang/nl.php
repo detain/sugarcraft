@@ -117,6 +117,8 @@ Gebruik:
     'cli.dir_missing' => 'map ({side}) {reason}: {dir}',
     'cli.reason_missing' => 'bestaat niet',
     'cli.reason_unreadable' => 'is niet leesbaar',
+    'cli.need_tty' => 'dit programma heeft een interactieve terminal nodig (stdout is geen TTY); --version en --help werken via een pipe',
+    'cli.printcd_need_tty' => '--print-cd heeft een controlerende terminal (/dev/tty) nodig terwijl stdout de directory doorgeeft; voer het uit vanuit een interactieve shell',
     'status.deleted_trash_hint' => 'verplaatst naar de sessie-prullenmand — definitief verwijderd zodra u stopt (u herstelt tot dan)',
     'info.title' => 'Bestandsinformatie',
     'info.path' => 'Pad',
