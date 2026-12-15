@@ -8,7 +8,7 @@ Add a token to the game without teaching it here, and the suite goes red.
 ## Screen readers and non-terminal output
 
 The game refuses to play without a live terminal. A launch with no TTY —
-stdin or stdout a pipe or redirect, or `TERM=dumb` — is rejected before
+stdin or stdout a pipe or redirect, or `TERM=dumb` — is refused before
 anything paints: one plain line on stderr, zero escape bytes, exit code 1.
 A screen reader pointed at a redirected session therefore gets a clean
 sentence, never an escape-sequence soup.
