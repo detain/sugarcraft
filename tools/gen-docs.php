@@ -209,12 +209,19 @@ $nApp  = count(array_filter($types, static fn ($t) => $t === 'app'));
 $stubs = redirect_stubs($root, $dataDir);     // old slug => final target slug
 
 if ($mode === '--extract') {
+set_catalog_lists(
+    array_values(array_filter(array_keys($types), static fn(string $sl): bool => $types[$sl] === 'library')),
+    array_values(array_filter(array_keys($types), static fn(string $sl): bool => $types[$sl] === 'app')),
+);
     run_extract($libDir, $dataDir, $types, $stubs);
     exit(0);
 }
 
 // generate / check
 $slugs = data_slugs($dataDir);
+$navLib = array_values(array_filter(array_keys($types), static fn(string $sl): bool => $types[$sl] === 'library'));
+$navApp = array_values(array_filter(array_keys($types), static fn(string $sl): bool => $types[$sl] === 'app'));
+set_catalog_lists($navLib, $navApp);
 if ($slugs === []) {
     fwrite(STDERR, "no data store found — run: php tools/gen-docs.php --extract\n");
     exit(1);
@@ -347,13 +354,23 @@ foreach ([$index => $indexShapes, "$docs/libraries.html" => $libraryShapes, "$do
             fwrite(STDERR, "advisory: " . basename((string) $counted) . " count shape '$shape' matched nothing\n");
         }
     }
+    $derived = patch_nav_dropdowns($patchedCounts, $navLib, $navApp);
+    $pageName = basename((string) $counted);
+    if ($pageName === 'libraries.html') {
+        $derived = patch_card_region($derived, $dataDir, $navLib);
+    } elseif ($pageName === 'apps.html') {
+        $derived = patch_card_region($derived, $dataDir, $navApp);
+    }
     if ($mode === '--check') {
         if ($currentCounts !== $patchedCounts) {
             fwrite(STDERR, 'drift: ' . basename($counted) . " counts differ from computed $nLib/$nApp\n");
             $drift++;
+        } elseif ($patchedCounts !== $derived) {
+            fwrite(STDERR, 'drift: ' . basename($counted) . " nav/cards regions differ from the derived catalog lists\n");
+            $drift++;
         }
-    } elseif ($currentCounts !== $patchedCounts) {
-        if (file_put_contents($counted, $patchedCounts) === false) {
+    } elseif ($currentCounts !== $derived) {
+        if (file_put_contents($counted, $derived) === false) {
             fwrite(STDERR, "gen-docs: cannot write $counted\n");
             exit(2);
         }
@@ -879,6 +896,114 @@ function doc_toc_for(string $content): array
 }
 
 /**
+ * docs-STEP-02 (docs-002): the card and nav LISTS published on the catalogue
+ * pages are derived from the same single source the pages themselves come
+ * from - the MATCHUPS row order intersected with the docs/_data slug set -
+ * instead of hand-kept link runs that silently rot when a lib is added.
+ */
+
+/** @return array{0: list<string>, 1: list<string>} */
+function catalog_lists(?array $set = null): array
+{
+    static $lists = [[], []];
+    if ($set !== null) {
+        $lists = [array_values($set[0]), array_values($set[1])];
+    }
+    return $lists;
+}
+
+function set_catalog_lists(array $lib, array $app): void
+{
+    catalog_lists([$lib, $app]);
+}
+
+function nav_link_block(array $slugs, string $indent): string
+{
+    $lines = [];
+    foreach ($slugs as $slug) {
+        $lines[] = $indent . '<a href="/lib/' . $slug . '.html">' . $slug . '</a>';
+    }
+    return implode("\n", $lines);
+}
+
+/**
+ * Rewrites each 'All libraries/app' dropdown's link run in place, keeping the
+ * page's own indentation. The Docs dropdown has no nav-drop-all anchor and is
+ * never touched. A page with no anchor link run (GenDocsTest fixtures) passes
+ * through unchanged.
+ */
+function patch_nav_dropdowns(string $html, array $lib, array $app): string
+{
+    foreach ([['libraries', $lib], ['apps', $app]] as [$kind, $slugs]) {
+        $html = preg_replace_callback(
+            '~([ \t]*)<a class="nav-drop-all" href="/' . $kind . '\.html">All ' . $kind . ' \x{2192}</a>\n((?:[ \t]*<a href="/lib/[a-z0-9-]+\.html">[a-z0-9-]+</a>\n)*)~u',
+            static function (array $m) use ($kind, $slugs): string {
+                if ($m[2] === '') {
+                    return $m[0];
+                }
+                return $m[1] . '<a class="nav-drop-all" href="/' . $kind . '.html">All ' . $kind . ' →</a>' . "\n"
+                    . nav_link_block($slugs, $m[1]) . "\n";
+            },
+            $html
+        ) ?? $html;
+    }
+    return $html;
+}
+
+function build_new_card(string $dataDir, string $slug): string
+{
+    $json = json_decode((string) @file_get_contents($dataDir . '/' . $slug . '.json'), true);
+    if (!is_array($json)) {
+        throw new RuntimeException("cards region patch: missing docs/_data/{$slug}.json");
+    }
+    $title = htmlspecialchars((string) ($json['displayName'] ?? $slug), ENT_QUOTES);
+    $summary = htmlspecialchars((string) ($json['ogDescription'] ?? ($json['description'] ?? $slug)), ENT_QUOTES);
+    return "            <div class=\"lib-card\">\n"
+        . "                <div class=\"lib-icon-row\">\n"
+        . "                    <img class=\"lib-icon\" src=\"img/icons/{$slug}.png\" alt=\"\" aria-hidden=\"true\">\n"
+        . "                    <h3><a class=\"lib-card-title\" href=\"lib/{$slug}.html\">{$title}</a></h3>\n"
+        . "                    <a class=\"lib-github\" href=\"https://github.com/sugarcraft/{$slug}\" target=\"_blank\" rel=\"noopener\">GitHub →</a>\n"
+        . "                </div>\n"
+        . "                <p class=\"summary\">{$summary}</p>\n"
+        . "            </div>";
+}
+
+/**
+ * Rebuilds the marker-delimited card region on a catalogue page: existing
+ * hand-written card blocks are preserved verbatim (keyed by their card-title
+ * href slug), reordered to the derived list, and slugs without a committed
+ * card get an icon-row-only card built from docs/_data (the sugar-pty
+ * precedent: non-visual libs ship no preview gif).
+ */
+function patch_card_region(string $html, string $dataDir, array $ordered): string
+{
+    $startTok = "<!--cards:start-->\n";
+    $endTok = "<!--cards:end-->";
+    $start = strpos($html, $startTok);
+    $end = $start === false ? false : strpos($html, $endTok, $start);
+    if ($start === false || $end === false) {
+        return $html;
+    }
+    $bodyFrom = $start + strlen($startTok);
+    $body = substr($html, $bodyFrom, $end - $bodyFrom);
+    if (preg_match_all('~^ {12}<div class="lib-card">.*?^ {12}</div>~ms', $body, $m)) {
+        $blocks = [];
+        foreach ($m[0] as $block) {
+            $block = rtrim($block, "\r\n");
+            if (preg_match('~<a class="lib-card-title" href="lib/([a-z0-9-]+)\.html"~', $block, $mm)) {
+                $blocks[$mm[1]] = $block;
+            }
+        }
+        $out = [];
+        foreach ($ordered as $slug) {
+            $out[] = $blocks[$slug] ?? build_new_card($dataDir, $slug);
+        }
+        return substr($html, 0, $bodyFrom) . "\n" . implode("\n\n", $out) . "\n" . substr($html, $end);
+    }
+    return $html;
+}
+
+/**
  * Close the docs-body wrapper immediately before the body's own closing of
  * the template's container and section.
  *
@@ -923,6 +1048,10 @@ function wrap_docs_body(string $content, string $slug): string
 
 function build_prefix(string $slug, string $title, string $desc, string $ogTitle, string $ogDesc): string
 {
+    $lists = catalog_lists();
+    $sugarNav = nav_link_block($lists[0], '                            ');
+    $candyNav = nav_link_block($lists[1], '                            ');
+
     return <<<HTML
         <!doctype html>
         <html lang="en">
@@ -962,81 +1091,14 @@ function build_prefix(string $slug, string $title, string $desc, string $ogTitle
                         <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Libraries <span class="nav-caret" aria-hidden="true">▾</span></button>
                         <div class="nav-drop nav-drop-wide">
                             <a class="nav-drop-all" href="/libraries.html">All libraries →</a>
-                            <a href="/lib/sugar-core.html">sugar-core</a>
-                            <a href="/lib/sugar-style.html">sugar-style</a>
-                            <a href="/lib/sugar-cellbuffer.html">sugar-cellbuffer</a>
-                            <a href="/lib/sugar-async.html">sugar-async</a>
-                            <a href="/lib/sugar-spring.html">sugar-spring</a>
-                            <a href="/lib/sugar-mouse.html">sugar-mouse</a>
-                            <a href="/lib/sugar-widgets.html">sugar-widgets</a>
-                            <a href="/lib/sugar-charts.html">sugar-charts</a>
-                            <a href="/lib/sugar-forms.html">sugar-forms</a>
-                            <a href="/lib/sugar-markdown.html">sugar-markdown</a>
-                            <a href="/lib/sugar-cli.html">sugar-cli</a>
-                            <a href="/lib/sugar-ssh-server.html">sugar-ssh-server</a>
-                            <a href="/lib/sugar-metrics.html">sugar-metrics</a>
-                            <a href="/lib/sugar-log.html">sugar-log</a>
-                            <a href="/lib/sugar-image.html">sugar-image</a>
-                            <a href="/lib/sugar-animation.html">sugar-animation</a>
-                            <a href="/lib/sugar-video.html">sugar-video</a>
-                            <a href="/lib/sugar-colorprofile.html">sugar-colorprofile</a>
-                            <a href="/lib/sugar-ansi-parser.html">sugar-ansi-parser</a>
-                            <a href="/lib/sugar-vterm.html">sugar-vterm</a>
-                            <a href="/lib/sugar-pty.html">sugar-pty</a>
-                            <a href="/lib/sugar-focus.html">sugar-focus</a>
-                            <a href="/lib/sugar-gallery.html">sugar-gallery</a>
-                            <a href="/lib/sugar-treelist.html">sugar-treelist</a>
-                            <a href="/lib/sugar-constraints.html">sugar-constraints</a>
-                            <a href="/lib/sugar-panels.html">sugar-panels</a>
-                            <a href="/lib/sugar-overlay.html">sugar-overlay</a>
-                            <a href="/lib/sugar-navstack.html">sugar-navstack</a>
-                            <a href="/lib/sugar-dashboard.html">sugar-dashboard</a>
-                            <a href="/lib/sugar-quickpick.html">sugar-quickpick</a>
-                            <a href="/lib/sugar-input.html">sugar-input</a>
-                            <a href="/lib/sugar-fuzzy.html">sugar-fuzzy</a>
-                            <a href="/lib/sugar-flexbox.html">sugar-flexbox</a>
-                            <a href="/lib/sugar-toast.html">sugar-toast</a>
-                            <a href="/lib/sugar-datepicker.html">sugar-datepicker</a>
-                            <a href="/lib/sugar-readline.html">sugar-readline</a>
-                            <a href="/lib/sugar-table.html">sugar-table</a>
-                            <a href="/lib/sugar-diff.html">sugar-diff</a>
-                            <a href="/lib/sugar-mcp-client.html">sugar-mcp-client</a>
-                            <a href="/lib/sugar-releases.html">sugar-releases</a>
-                            <a href="/lib/sugar-ignore.html">sugar-ignore</a>
-                            <a href="/lib/sugar-serve-protocol.html">sugar-serve-protocol</a>
-                            <a href="/lib/sugar-ws-rpc.html">sugar-ws-rpc</a>
-                            <a href="/lib/sugar-jwt.html">sugar-jwt</a>
-                            <a href="/lib/sugar-codec.html">sugar-codec</a>
-                            <a href="/lib/sugar-clipboard.html">sugar-clipboard</a>
-                            <a href="/lib/sugar-testing.html">sugar-testing</a>
+                            {$sugarNav}
                         </div>
                     </li>
                     <li class="nav-item">
                         <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Apps <span class="nav-caret" aria-hidden="true">▾</span></button>
                         <div class="nav-drop nav-drop-wide">
                             <a class="nav-drop-all" href="/apps.html">All apps →</a>
-                            <a href="/lib/candy-starter.html">candy-starter</a>
-                            <a href="/lib/candy-scriptui.html">candy-scriptui</a>
-                            <a href="/lib/candy-codeshot.html">candy-codeshot</a>
-                            <a href="/lib/candy-mdview.html">candy-mdview</a>
-                            <a href="/lib/candy-ansi-inspect.html">candy-ansi-inspect</a>
-                            <a href="/lib/candy-ssh-launcher.html">candy-ssh-launcher</a>
-                            <a href="/lib/candy-kv.html">candy-kv</a>
-                            <a href="/lib/candy-mail.html">candy-mail</a>
-                            <a href="/lib/candy-git-server.html">candy-git-server</a>
-                            <a href="/lib/candy-tetris.html">candy-tetris</a>
-                            <a href="/lib/candy-files.html">candy-files</a>
-                            <a href="/lib/candy-code.html">candy-code</a>
-                            <a href="/lib/candy-code-web.html">candy-code-web</a>
-                            <a href="/lib/candy-vcr.html">candy-vcr</a>
-                            <a href="/lib/candy-git.html">candy-git</a>
-                            <a href="/lib/candy-sql.html">candy-sql</a>
-                            <a href="/lib/candy-codetime.html">candy-codetime</a>
-                            <a href="/lib/candy-minesweeper.html">candy-minesweeper</a>
-                            <a href="/lib/candy-gifview.html">candy-gifview</a>
-                            <a href="/lib/candy-image.html">candy-image</a>
-                            <a href="/lib/candy-top.html">candy-top</a>
-                            <a href="/lib/candy-flappy.html">candy-flappy</a>
+                            {$candyNav}
                         </div>
                     </li>
                     <li class="nav-item nav-item-drop-right">
