@@ -44,10 +44,10 @@ use SugarCraft\Constraints\Region;
  *     base size instead.
  *
  * The produced sub-regions tile the region exactly for every well-constrained
- * set, but two shapes deliberately fall off-grid ({@see LayoutSolver} carries
- * the carve-out): a set of nothing-but-fixed constraints under-constrains the
- * area and leaves an untiled gap, and compatibility mode's non-truncating
- * overflow lets demand exceed the area on purpose.
+ * set, but deliberate carve-outs fall off-grid: {@see LayoutSolver} carries
+ * the full list. Among them, a set of nothing-but-fixed constraints
+ * under-constrains the area and leaves an untiled gap, and compatibility
+ * mode's non-truncating overflow lets demand exceed the area on purpose.
  *
  * ── sugar-panels compatibility mode ────────────────────────────────────────
  * The default behaviour (floor split, rounding remainder handed to the FIRST
