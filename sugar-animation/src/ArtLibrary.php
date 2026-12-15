@@ -123,7 +123,14 @@ final class ArtLibrary
         return $library;
     }
 
-    /** Map a detected terminal colour profile onto this corpus's depth tags. */
+    /**
+     * Map a detected terminal colour profile onto this corpus's depth tags.
+     *
+     * The parameter type binds sugar-core's `@deprecated` CP-22 projection
+     * enum by design; CALIBER_LEARNINGS.md `[rider:cp22-projection-bind]`
+     * records the bind, the public-API break class, and the retirement-day
+     * migration path — read it before changing this signature.
+     */
     public static function profileTag(ColorProfile $profile): string
     {
         return match ($profile) {
