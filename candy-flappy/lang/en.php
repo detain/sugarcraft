@@ -10,7 +10,7 @@
  * (the '   ' record tails) stays call-site-side and is NOT baked in here.
  *
  * Value style mirrors candy-minesweeper: this file keeps the hint copy
- * lowercase where the game wrote it lowercase; capitalisation follows
+ * lowercase where the game wrote it lowercase; capitalization follows
  * target-language convention in each locale file.
  *
  * @return array<string, string>

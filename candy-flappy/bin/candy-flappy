@@ -101,7 +101,7 @@ if (in_array('--help', $flags, true) || in_array('-h', $flags, true)) {
     fwrite(STDOUT, $usage);
     exit(0);
 }
-// M14: the game takes no arguments at all. Anything unrecognised used to be
+// M14: the game takes no arguments at all. Anything unrecognized used to be
 // ignored while the TUI launched, so a typo'd flag "worked" silently (and a
 // CI leg passing --something got an interactive hang instead of an error).
 $unknown = array_values(array_diff($flags, ['--version', '--help', '-h']));
@@ -227,7 +227,7 @@ try {
 $program = new Program(
     $game,
     // flappy-13 (finding -011): one capability profile, probed once, gates
-    // both the alt-screen contract and the model's colour posture — the
+    // both the alt-screen contract and the model's color posture — the
     // candy-tetris bin shape. A TERM=dumb terminal is never switched to the
     // alternate screen and keeps its cursor; the in-band refusal frame then
     // quits through the Model (flappy-02).

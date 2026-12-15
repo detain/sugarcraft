@@ -31,7 +31,7 @@ if (preg_match_all("/private const ([A-Z]+) = '(#[0-9a-fA-F]{6})';/", $renderer,
 $surfaces = ['dark #1a1b26' => '#1a1b26', 'white #ffffff' => '#ffffff'];
 
 /**
- * WCAG 2.1 relative luminance of a #rrggbb colour.
+ * WCAG 2.1 relative luminance of a #rrggbb color.
  */
 function luminance(string $hex): float
 {

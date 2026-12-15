@@ -66,7 +66,7 @@ if ($unknown !== []) {
 \SugarCraft\Core\I18n\T::setLocale(\SugarCraft\Core\I18n\T::detect());
 
 // flappy-56 mirroring flappy-01: a pipe gets a plain refusal, not escape
-// bytes into a buffer. The colour force-rungs opt back in on purpose.
+// bytes into a buffer. The color force-rungs opt back in on purpose.
 $forceRung = static fn (string $name): bool => (string) (getenv($name) ?? '') !== ''
     && (string) (getenv($name) ?? '') !== '0'
     && strtolower((string) getenv($name)) !== 'false';
@@ -76,7 +76,7 @@ if (!stream_isatty(STDOUT) && !$forceRung('CLICOLOR_FORCE') && !$forceRung('FORC
 }
 
 // flappy-13: mirrors bin/candy-flappy — one profile, probed once, gating
-// the alt-screen contract and the colour posture together.
+// the alt-screen contract and the color posture together.
 $profile = ColorProfile::detect(null, STDOUT);
 $program = new Program(
     Game::start(),

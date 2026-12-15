@@ -63,7 +63,7 @@ declare(strict_types=1);
  * The archive root mirrors the package root (bin/, src/, vendor/, LICENSE) so the binary's
  * autoload guard resolves inside the archive with no composer-mode change,
  * and so every `__DIR__`-relative DATA read keeps the layout it was written
- * against: neither the app nor sugar-core reads any packaged data through `__DIR__` for this tool (no `lang/` catalogue; game state lives under the user's config dir), and `src/` carries no `glob()`, so nothing inside the archive is stream-wrapper-hostile.
+ * against: neither the app nor sugar-core reads any packaged data through `__DIR__` for this tool (no `lang/` catalog; game state lives under the user's config dir), and `src/` carries no `glob()`, so nothing inside the archive is stream-wrapper-hostile.
  *
  * The STUB is the source of bin/candy-flappy itself, byte-for-byte, with
  * `__HALT_COMPILER();` appended — not a generated `require
@@ -108,7 +108,7 @@ foreach (array_slice($argv, 1) as $arg) {
         $vendorMode = $candidate;
         continue;
     }
-    fwrite(STDERR, "build-phar: unrecognised option {$arg} (usage: php -d phar.readonly=0 tools/build-phar.php [--out=PATH] [--gz] [--version=X] [--vendor=published|monorepo])\n");
+    fwrite(STDERR, "build-phar: unrecognized option {$arg} (usage: php -d phar.readonly=0 tools/build-phar.php [--out=PATH] [--gz] [--version=X] [--vendor=published|monorepo])\n");
     exit(2);
 }
 

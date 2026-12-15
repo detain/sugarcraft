@@ -27,7 +27,7 @@ metadata, so the CLI runs a named launch preflight instead: it prints the
 missing extension(s) and exits 2 rather than dying mid-first-frame with an
 undefined-function error.
 
-The in-game text is localized through a `lang/` catalogue (16 locales;
+The in-game text is localized through a `lang/` catalog (16 locales;
 `lang/en.php` is the source of truth, and the active locale is picked up
 from `$LANG`/`$LC_ALL`). The CLI's own usage and refusal lines deliberately
 stay English so they remain parseable even when the locale is broken.
@@ -83,7 +83,7 @@ what you hold, not a cryptographic attestation of who built it.
 `bin/candy-flappy` takes exactly two diagnostic flags; the table also covers
 how other invocations behave (the game itself takes no arguments):
 
-| Invocation              | Behaviour                                       |
+| Invocation              | Behavior                                        |
 |-------------------------|-------------------------------------------------|
 | `--version`             | print the stamped version line, exit 0          |
 | `-h` / `--help`         | print usage, exit 0                             |
@@ -139,11 +139,11 @@ rows are simply unused.
   from its normal screen and its cursor stays visible.
 - **ASCII-only terminal** (`ColorProfile::Ascii`, e.g. `NO_COLOR` on a real
   tty) — same layout in plain glyphs: `+--+` borders, `#` pipes, no emoji,
-  no colour.
-- **Colour posture** — the detected `ColorProfile` only gates the refusal /
-  ASCII branch above. Once the game draws in colour, every styled cell emits
-  TrueColor SGR: there is no 16/256-colour degradation step (flappy never
-  calls `Style::setDefaultProfile()`), so a 16- or 256-colour terminal shows
+  no color.
+- **Color posture** — the detected `ColorProfile` only gates the refusal /
+  ASCII branch above. Once the game draws in color, every styled cell emits
+  TrueColor SGR: there is no 16/256-color degradation step (flappy never
+  calls `Style::setDefaultProfile()`), so a 16- or 256-color terminal shows
   whatever the emulator decides to do with the TrueColor bytes. The status
   hint collapses to a short form so no status line can exceed the window
   width.
@@ -175,7 +175,7 @@ tick redraws the whole playfield, so there is no stable text stream for a
 screen reader to follow — the game is played by sight. The refusal and
 too-small notices above are the only AT-tractable output, and they are plain,
 static, folded copy precisely so. There is no high-contrast posture (the
-measured ratios in the colour paragraph are the honest answer, not a gap the
+measured ratios in the color paragraph are the honest answer, not a gap the
 code hides), and there is no pause key: a run is live from the first flap to
 the crash — an unfocused window freezes the world until focus returns, but
 that is the loop standing down, not a control.
@@ -185,13 +185,13 @@ that is the loop standing down, not a control.
 | File            | Role                                                                           |
 |-----------------|--------------------------------------------------------------------------------|
 | `Bird.php`          | Wraps a SugarSpring `Projectile` — gravity pulls it down, `flap()` resets vertical velocity to a fixed kick, and fall speed is capped at terminal velocity. |
-| `Pipe.php`          | Single-column pipe pair; the open band is anchored on one centre row (`gapY`), so for even gap heights it tilts one row toward the floor (`collides()` anchors `top = gapY - intdiv(h-1,2)`, `bottom = gapY + intdiv(h,2)`). Slides left one cell per tick.     |
+| `Pipe.php`          | Single-column pipe pair; the open band is anchored on one center row (`gapY`), so for even gap heights it tilts one row toward the floor (`collides()` anchors `top = gapY - intdiv(h-1,2)`, `bottom = gapY + intdiv(h,2)`). Slides left one cell per tick.     |
 | `TickMsg.php`       | Frame-tick message fired by the `game-tick` subscription timer (`Game::TICK_SECONDS`, 1/30 s exactly). |
 | `Game.php` (Model)  | Pure-state world: bird + pipes + score + crashed flag. Injects PRNG closure for deterministic gap placements in tests. |
 | `Renderer.php`      | Pure view — single playfield walk, ANSI-styled glyphs, rounded border.         |
 | `PipeGenerator.php` | Generates pipes with variable gap height — gap shrinks as score increases, raising difficulty. Gap starts at 6 cells, shrinks by 1 every 5 points, floors at 3. |
 | `Support/Version.php` | App-side consumer façade: carries the `TAG_PREFIX`/`CURRENT` identity, hands the running phar's path to the vendored `sugar-releases` `PharVersion` — the family's single stamp grammar since P3-8c — and so answers `--version` in the bin and the example; `tools/build-phar.php` gates every stamp through the same reader. |
-| `Lang.php`          | i18n wrapper over the sugar-core base — every user-visible board string rides `Lang::t` through the 16-locale `lang/` catalogue (exact → base → `en` → raw). |
+| `Lang.php`          | i18n wrapper over the sugar-core base — every user-visible board string rides `Lang::t` through the 16-locale `lang/` catalog (exact → base → `en` → raw). |
 
 The PRNG is injected as a `Closure(int $maxInclusive): int` so unit tests can pin the pipe layout to a specific sequence — the standard SugarCraft pattern.
 
@@ -206,7 +206,7 @@ The pipe gap height adapts to the player's score:
 | 10–14       | 4 cells    |
 | 15+         | 3 cells    |
 
-Gap shrinks by 1 every 5 points, bottoming out at 3 cells to keep the game playable. This is implemented by `PipeGenerator::gapHeightForScore()` and applied automatically when `Game` spawns new pipes via `PipeGenerator::pipe()`. The gap's centre row is drawn from the injected PRNG inside `[3 + intdiv(h,2), HEIGHT - 3 - intdiv(h,2)]` (endpoints included), so a gap never touches the floor or ceiling rows.
+Gap shrinks by 1 every 5 points, bottoming out at 3 cells to keep the game playable. This is implemented by `PipeGenerator::gapHeightForScore()` and applied automatically when `Game` spawns new pipes via `PipeGenerator::pipe()`. The gap's center row is drawn from the injected PRNG inside `[3 + intdiv(h,2), HEIGHT - 3 - intdiv(h,2)]` (endpoints included), so a gap never touches the floor or ceiling rows.
 
 ## Bird physics & tuning
 
@@ -312,9 +312,9 @@ such a run is impossible.
   namespace `SugarCraft\Flap\` until the 2026-10 rename — under the same
   config base the game itself uses. The example runner does not migrate.
 - To reset the leaderboard: `rm ~/.config/.candy-flappy/scores.json`.
-- Colour posture follows `sugar-core`'s `ColorProfile::detect()`:
+- Color posture follows `sugar-core`'s `ColorProfile::detect()`:
   `NO_COLOR` forces the ASCII posture; `CLICOLOR_FORCE` / `FORCE_COLOR` can
-  force colour on where detection would otherwise withhold colour (and let the CLI draw into a
+  force color on where detection would otherwise withhold color (and let the CLI draw into a
   pipe on purpose); a non-TTY stdout is refused by the CLI before launch
   (stderr, exit 1), and a `TERM=dumb` terminal gets the plain refusal screen.
 

@@ -210,7 +210,7 @@ final class Game implements Model
 
     /**
      * P4-3c: the table this game actuates keys through — the caller's
-     * bindings when given, the shipped table otherwise. Memoised because
+     * bindings when given, the shipped table otherwise. Memoized because
      * update() consults it on every key.
      */
     private function keymap(): KeyBindings
@@ -438,7 +438,7 @@ final class Game implements Model
         return $this->mutate(['frameCols' => $cols, 'frameRows' => $rows]);
     }
 
-    /** The Program's detected colour capability (M7/M8). */
+    /** The Program's detected color capability (M7/M8). */
     private function withColorProfile(ColorProfile $profile): self
     {
         return $this->mutate(['colorProfile' => $profile]);
@@ -524,7 +524,7 @@ final class Game implements Model
             }
             return [$this->withFrameSize($msg->cols, $msg->rows), null];
         }
-        // M7/M8: the detected colour capability arrives once at startup.
+        // M7/M8: the detected color capability arrives once at startup.
         if ($msg instanceof ColorProfileMsg) {
             if ($msg->profile === $this->colorProfile) {
                 return [$this, null];
@@ -661,7 +661,7 @@ final class Game implements Model
                 return [$this, null];
             }
             // flappy-20: a tick that raced in before Program's reconcile
-            // cancelled the chain must not step a frozen (blurred) board.
+            // canceled the chain must not step a frozen (blurred) board.
             if ($this->blurred === true) {
                 return [$this, null];
             }
@@ -734,7 +734,7 @@ final class Game implements Model
         }
 
         // Collision: bird hits a pipe, hits the floor, or hits the top wall.
-        // M27 (comment truth only — behaviour is the game spec): PHP's round()
+        // M27 (comment truth only — behavior is the game spec): PHP's round()
         // rounds half AWAY from zero, so y = -0.5 rounds to -1 and CRASHES;
         // safe is y > -0.5 strictly (row() >= 0).
         // flappy-78 (finding -068): the cause is stored, not just the fact —
@@ -882,7 +882,7 @@ final class Game implements Model
         // stand-downs return null — the allocation-free shape (minesweeper
         // Game::subscriptions precedent): Program reconciles "no
         // subscriptions" exactly like the old empty set, so the cancel
-        // behaviour is unchanged and the null doubles as the dispatch-count
+        // behavior is unchanged and the null doubles as the dispatch-count
         // pin — with no subscription there is no source a TickMsg could ever
         // arrive from pre-start.
         if ($this->crashed === true || $this->tooSmall() === true

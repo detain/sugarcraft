@@ -6,7 +6,7 @@ namespace SugarCraft\Flappy;
 
 /**
  * One scrolling pipe pair. `gapHeight` is the number of OPEN rows
- * between the upper and lower sections (m25: it is not a centre
+ * between the upper and lower sections (m25: it is not a center
  * marker's symmetric radius). The band is anchored on `gapY` and,
  * for even heights, tilts one row toward the floor — see collides().
  * Mirrors the obstacles of kbrgl/flapioca `Model.Obstacles`

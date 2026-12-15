@@ -15,7 +15,7 @@ use SugarCraft\Style\Style;
  * Walks the playfield once, fills every cell, then frames it with a
  * rounded border.
  *
- * Posture dispatch (M6-M8, lib-reviews-1102): the coloured path is the
+ * Posture dispatch (M6-M8, lib-reviews-1102): the colored path is the
  * default and is byte-frozen by the fixtures/ goldens. A NoTty profile gets
  * a plain refusal (never escape codes into a dead pipe), a viewport under
  * Game::MIN_COLS x MIN_ROWS gets a notice screen instead of a corrupted
@@ -263,7 +263,7 @@ final class Renderer
     /**
      * Plain-glyph posture for ColorProfile::Ascii: same layout, no SGR, no
      * non-ASCII characters (M8). Goldens never hit this path — they run
-     * with a null profile (the default), which keeps the colour bytes.
+     * with a null profile (the default), which keeps the color bytes.
      */
     private static function renderPlain(Game $g): string
     {
@@ -357,7 +357,7 @@ final class Renderer
                 'file' => $g->quarantinedSave,
             ]), 38, breakWords: false)) . "\n ";
         }
-        // flappy-31 (finding -034): the plain posture now shares the colour
+        // flappy-31 (finding -034): the plain posture now shares the color
         // path's last line of defence — fit() clamps every row to the live
         // viewport. pickHint's budgeting is the reason nothing clips in
         // practice; fit() is the reason nothing SPILLS if the budgeting

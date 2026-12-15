@@ -11,7 +11,7 @@ declare(strict_types=1);
  * restart (r). The defaults reproduce the old gates token for token, so
  * the shipped keyboard experience is unchanged; the point of the table
  * is the user file {@see load()} that rebinds it — the keymap
- * customisation leg of UPSTREAM-PLAN §"candy-flappy".
+ * customization leg of UPSTREAM-PLAN §"candy-flappy".
  *
  * The file is deliberately permissive about WHICH ids appear (naming an
  * action the game does not dispatch is inert, not an error) and strict
