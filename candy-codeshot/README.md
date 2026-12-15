@@ -23,7 +23,9 @@ composer require sugarcraft/candy-codeshot:dev-master
 ```
 
 > **Stability:** this package requires its `sugarcraft/` siblings
-> (`sugarcraft/sugar-ansi-parser` and `sugarcraft/sugar-core`) at `dev-master`.
+> (`sugarcraft/sugar-ansi-parser`, `sugarcraft/sugar-core` and
+> `sugarcraft/sugar-vterm`, which supplies the SGR/color state behind the
+> syntax highlighter) at `dev-master`.
 > A Composer project left on the default `stable` minimum-stability cannot
 > resolve them — add `"minimum-stability": "dev", "prefer-stable": true` to the
 > consuming root (or pin the released `sugarcraft/*` tags once cut). The
