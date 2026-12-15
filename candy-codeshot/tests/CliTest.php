@@ -141,7 +141,7 @@ final class CliTest extends TestCase
         $result = $this->runCli(['--bogus']);
 
         $this->assertSame(2, $result['exitCode']);
-        $this->assertStringContainsString('unrecognised flag', $result['stderr']);
+        $this->assertStringContainsString('unrecognized flag', $result['stderr']);
     }
 
     public function testUnknownThemeExitsTwo(): void
@@ -925,7 +925,7 @@ final class CliTest extends TestCase
             $r = $this->runCli(['a.txt', 'b.txt'], null, $dir);
             $this->assertSame(2, $r['exitCode']);
             $this->assertStringContainsString("unexpected argument 'b.txt'", $r['stderr']);
-            $this->assertStringNotContainsString('unrecognised flag', $r['stderr']);
+            $this->assertStringNotContainsString('unrecognized flag', $r['stderr']);
         } finally {
             $this->rmTree($dir);
         }

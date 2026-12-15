@@ -78,7 +78,7 @@ candy-codeshot input.php \
 candy-codeshot notes.md --format png -o notes.png
 ```
 
-(That last one renders **without** syntax colour: detection names
+(That last one renders **without** syntax color: detection names
 `notes.md` as Markdown, the lexer has no Markdown grammar, and a name
 with no grammar renders plain — see [Language detection](#language-detection).)
 
@@ -86,11 +86,11 @@ with no grammar renders plain — see [Language detection](#language-detection).
 
 These are all the flags the parser accepts. Flag values are **separate arguments** —
 `--theme dracula`, not `--theme=dracula` (the `=` form is rejected as an
-unrecognised flag). A lone `-` names stdin; a lone `--` ends option parsing, so
+unrecognized flag). A lone `-` names stdin; a lone `--` ends option parsing, so
 every token after it is an operand (a second file argument is refused as an
 unexpected argument).
 
-- `--theme <name|file>` — colour palette: `dark` (default), `light`, `dracula`, `tokyo-night`, `nord` — or a path to a JSON theme file (VS Code or flat-palette; see [Themes](#themes)). Names match case-insensitively with `_` read as `-`, so `tokyo_night`, `Tokyo-Night` and `DARK` are all accepted. A value that looks like a path (contains a separator, or ends in `.json`) goes through the file route — confined like every other path argument — and refuses with exit 2 if it cannot be read or parsed.
+- `--theme <name|file>` — color palette: `dark` (default), `light`, `dracula`, `tokyo-night`, `nord` — or a path to a JSON theme file (VS Code or flat-palette; see [Themes](#themes)). Names match case-insensitively with `_` read as `-`, so `tokyo_night`, `Tokyo-Night` and `DARK` are all accepted. A value that looks like a path (contains a separator, or ends in `.json`) goes through the file route — confined like every other path argument — and refuses with exit 2 if it cannot be read or parsed.
 - `--padding <n>` — content padding inside the frame (default 24).
 - `--no-window` — drop the window chrome entirely (traffic lights, title bar).
 - `--no-shadow` — drop the drop-shadow.
@@ -101,7 +101,7 @@ unexpected argument).
 - `--ligatures` — enable ligatures (`font-variant-ligatures: normal`). **SVG only.** Freeze's spelling of this flag is renamed here; see [Ligatures](#ligatures).
 - `--font <path>` — embed a TTF/OTF/WOFF/WOFF2 font in the SVG. **SVG only.** The CLI validates the file's signature; the library-level `SvgRenderer::withFont()` only checks existence and falls back to `font/ttf` for unknown MIME at render time.
 - `--unsafe-paths` — allow input / `--font` / `--output` paths outside the CWD (see Path confinement).
-- `--highlight <start:end[:color]>` — highlight lines `start:end` with an optional colour (default: the theme's own highlight colour). Ranges are validated at parse time, whichever output format you chose: `start >= 1`, `end >= start`, else a friendly refusal, exit 2. The highlight itself is **SVG only.**
+- `--highlight <start:end[:color]>` — highlight lines `start:end` with an optional color (default: the theme's own highlight color). Ranges are validated at parse time, whichever output format you chose: `start >= 1`, `end >= start`, else a friendly refusal, exit 2. The highlight itself is **SVG only.**
 - `--format <svg|png>` — output format (default `svg`; `png` requires `ext-gd`). Upstream freeze also exports WebP; codeshot deliberately does not — the format vocabulary stays two deep.
 - `-t`, `--type <lang>` — force the syntax-highlighting language (default: filename, then shebang, then content detection). The value is not validated: any string is accepted, and a name with no grammar renders as plain text rather than erroring.
 - `-o`, `--output <path>` — write the screenshot to a file instead of stdout.
@@ -149,7 +149,7 @@ candy-codeshot script.php --theme dracula --format png -o shot.png
 ```
 
 PNG mode is more limited than SVG (see [Known limitations](#known-limitations)):
-theme `fontSize`/`lineHeight` are not honoured (GD's built-in bitmap font is
+theme `fontSize`/`lineHeight` are not honored (GD's built-in bitmap font is
 fixed-size) and fonts cannot be embedded. The SVG-only options `--ligatures`,
 `--font`, `--highlight` and `--border-radius` are dropped; when you pass any of
 them together with `--format png`, the CLI **announces each dropped option on
@@ -167,11 +167,11 @@ format disagree.
 
 ### Languages (CLI messages)
 
-The CLI speaks 16 languages for its messages: the catalogues live under
+The CLI speaks 16 languages for its messages: the catalogs live under
 `lang/` — the English baseline `en.php` plus 15 translations (Arabic,
 Czech, German, Spanish, French, Italian, Japanese, Korean, Dutch,
 Polish, Portuguese, Brazilian Portuguese — currently a copy of `pt`
-until a genuine revision lands — Russian, Turkish, Simplified Chinese). Which catalogue is chosen
+until a genuine revision lands — Russian, Turkish, Simplified Chinese). Which catalog is chosen
 is decided once at startup by `T::detect()` (sugar-core): it probes
 `LC_ALL`, then `LC_MESSAGES`, then `LANG`, in that order, skipping values
 that are empty or `C` / `POSIX`; the winning value has its encoding
@@ -209,31 +209,31 @@ $svg = SvgRenderer::dracula()
 file_put_contents('out.svg', $svg);
 ```
 
-ANSI input is honoured — SGR foreground **and background** colours (16 / 256 /
+ANSI input is honored — SGR foreground **and background** colors (16 / 256 /
 24-bit truecolor) plus **bold / italic / underline** become per-segment `<text>`
 elements (carrying `fill`, `font-weight`, `font-style` and `text-decoration`
-attributes) plus per-segment `<rect>` background fills. SVG honours these
-attributes; PNG paints only the foreground colour and background bands — bold /
+attributes) plus per-segment `<rect>` background fills. SVG honors these
+attributes; PNG paints only the foreground color and background bands — bold /
 italic / underline are silently dropped there (see [Known
 limitations](#known-limitations)). SGR state carries across lines: an
-unterminated colour sequence keeps painting the following lines, as in a
-terminal. Colours are read in both spellings xterm allows — the flat
+unterminated color sequence keeps painting the following lines, as in a
+terminal. Colors are read in both spellings xterm allows — the flat
 `38;2;R;G;B` and the grouped `38:2::R:G:B` (ECMA-48 sub-parameters, where the
-slot after the mode is a colour-space id and not the red component) — for
+slot after the mode is a color-space id and not the red component) — for
 foreground **and** background alike: `48;5;N` / `48:2::R:G:B` share the same
 reader and resolve the same way, and both spellings land on the same
 `#rrggbb`. The SGR codes the renderers deliberately do not map — `reverse` (7),
 `hidden` (8), `strikethrough` (9), `dim` (2), `blink` (5), `rapid blink` (6),
 `double underline` (21), `overlined` (53), among others — are parsed and
 ignored. The same doctrine covers an out-of-range palette index:
-`38;5;N` / `48;5;N` with N outside 0..255 changes no colour, matching xterm —
+`38;5;N` / `48;5;N` with N outside 0..255 changes no color, matching xterm —
 and the public table helper `AnsiParser::xterm256ToHex()` refuses such an
 index with `InvalidArgumentException` rather than clamping or guessing.
 
 ```php
 $svg = SvgRenderer::dark()->render("\x1b[31merror:\x1b[0m something broke");
 
-// With background colour
+// With background color
 $svg = SvgRenderer::dark()->render("\x1b[44m\x1b[37malert:\x1b[0m background highlight");
 ```
 
@@ -261,7 +261,7 @@ $png = PngRenderer::dracula()
 | `LanguageDetector` | Heuristic language detection from filename, shebang and content. |
 | `LayoutCalculator` | Canvas maths: content box, header band, shadow margin, totals. |
 | `Segment` | One styled run of text (text + fg/bg/style flags) produced by the parser/highlighter. |
-| `Theme\VsCodeThemeLoader` | Import a VS Code `themes/*.json` colour scheme into a `Theme`. |
+| `Theme\VsCodeThemeLoader` | Import a VS Code `themes/*.json` color scheme into a `Theme`. |
 | `Theme\FlatPaletteThemeLoader` | Import this library's flat JSON palette file into a `Theme`. |
 | `OutputWriter` (+ `StringOutputWriter`, `FileOutputWriter`) | Helpers that buffer or forward text handed to them chunk by chunk. Nothing internal uses them: the renderers return one complete string and the CLI writes it directly. |
 | `Lang` | i18n lookup wrapper (16 locales shipped under `lang/`). |
@@ -297,7 +297,7 @@ $lang = LanguageDetector::detect($code);        // "php", "bash", "python", ...
 The CLI applies these sources in this order for a file argument: **filename
 extension first** (so a Python file whose body has no distinctive markers still
 highlights as Python), then shebang, then content signatures for stdin or when
-the extension is unknown. Force a language explicitly with `-t/--type`. Input that already carries ANSI colour wins: the highlighter is skipped, and `-t/--type` cannot override embedded colour.
+the extension is unknown. Force a language explicitly with `-t/--type`. Input that already carries ANSI color wins: the highlighter is skipped, and `-t/--type` cannot override embedded color.
 
 What the lexer actually knows is a narrower set than what detection can
 name: **PHP, JavaScript, TypeScript, JSON, Python, Go, Bash, SQL, Rust,
@@ -306,7 +306,7 @@ keyword list plus per-language comment/string rules, lexed by one linear
 combined regex (sugar-core's shared `RegexHighlighter`). Every other
 detectable name — Markdown, XML, PowerShell, Perl, Lua, Swift, Kotlin,
 Scala, R, Tcl, Elixir, Erlang, Haskell among them — tokenises to a single
-Plain span and renders exactly as if no language had been named: colour
+Plain span and renders exactly as if no language had been named: color
 safe, highlight free. The research notes weighed bundling real TextMate
 grammars, and shelling out to a shiki/highlight.js process, and set both
 aside — grammar maintenance weight, and a mandatory external process for
@@ -316,7 +316,7 @@ in `docs/research/libraries/candy-codeshot-research.md` §6.2 and §6.4.
 Source details:
 - **Filename extension** — the richest source (`detectFromFilename`): `.php`, `.py`/`.pyw`, `.js`/`.mjs`/`.cjs`, `.ts`/`.tsx`, `.rb`, `.sh`, `.go`, `.rs`, `.c`, `.cpp`, `.java`, `.cs`, `.swift`, `.kt`, `.scala`, `.sql`, `.html`, `.css`/`.scss`/`.sass`, `.json`, `.yaml`/`.yml`, `.md`, `.xml`, and more.
 - **Shebang** — `#!/bin/bash`, `#!/usr/bin/env node`, `#!/usr/bin/env php`, etc.
-- **Content signatures** — a deliberately small list matched by `detect()`: php, javascript, python, ruby, bash, sql, html, css, json, yaml, markdown (TypeScript/Go/Rust are recognised **by extension only**, not by content).
+- **Content signatures** — a deliberately small list matched by `detect()`: php, javascript, python, ruby, bash, sql, html, css, json, yaml, markdown (TypeScript/Go/Rust are recognized **by extension only**, not by content).
 
 `detect()` returns `"text"` when no source matches.
 
@@ -331,10 +331,10 @@ SvgRenderer::nord();        // #2e3440
 ```
 
 Build a custom theme via the `Theme` constructor — set background / foreground
-/ border / shadow / line-number colour / window-control colours / font family
-/ size / line height / highlight band colour (the `Theme` `$highlight`
+/ border / shadow / line-number color / window-control colors / font family
+/ size / line height / highlight band color (the `Theme` `$highlight`
 property — `->highlight` — a nullable string and the default `--highlight`
-colour; all five bundled presets set their own). VS Code theme JSON and the library's flat-palette JSON can be
+color; all five bundled presets set their own). VS Code theme JSON and the library's flat-palette JSON can be
 imported straight from the CLI with `--theme <path.json>`: the path rides
 the same CWD confinement as every other file argument, VS Code files are
 sniffed by their `colors` / `tokenColors` keys and anything else is read
@@ -361,7 +361,7 @@ today:
 - **No config file** — freeze reads a persisted config; codeshot takes
   every option from the command line or the library call. A `--config`
   route has been considered and deliberately not shipped: a static
-  renderer's behaviour should be reproducible from the invocation alone.
+  renderer's behavior should be reproducible from the invocation alone.
 - **No `--execute`** — freeze can run a command and screenshot its
   output; codeshot renders text it is handed (file, stdin, string).
   Spawning a caller-named process is a surface this tool chooses not to
@@ -384,9 +384,9 @@ Matching the upstream surface: the five window styles (`macos`,
 
 - **PNG / GD bitmap fonts** — `PngRenderer` uses GD's built-in bitmap font: no
   Unicode beyond Latin-1, and the theme's `fontSize` / `lineHeight` are not
-  honoured. Font embedding, ligatures, `--highlight` and `--border-radius` (PNG corners
+  honored. Font embedding, ligatures, `--highlight` and `--border-radius` (PNG corners
   stay square) are SVG-only (the CLI announces what PNG drops). SGR background
-  bands are honoured in both formats; bold / italic / underline attributes are
+  bands are honored in both formats; bold / italic / underline attributes are
   dropped in PNG — they ride inside the input text, so no drop-announcement
   can name them.
 - **Shadow technique differs by format** — SVG uses an `feDropShadow` filter;
@@ -394,7 +394,7 @@ Matching the upstream surface: the five window styles (`macos`,
 - **`windows-terminal` chrome is deliberately dark** — its title bar uses the
   hard-coded `#1e1e1e` / `#303030` / `#444444` of the real Windows Terminal
   default theme and is not re-tinted by `--theme` (planned future work:
-  theme-derived chrome colours).
+  theme-derived chrome colors).
 - **Rounded title-bar clip** — the `windows-terminal` title-bar rects are
   clipped to the rounded frame, so a non-zero `--border-radius` shows rounded
   top corners; the `hyper` chrome receives the same rounded-frame clip.

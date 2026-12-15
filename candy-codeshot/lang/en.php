@@ -9,7 +9,7 @@
 declare(strict_types=1);
 
 return [
-    'cli.unknown_flag'          => "candy-codeshot: unrecognised flag '{flag}'",
+    'cli.unknown_flag'          => "candy-codeshot: unrecognized flag '{flag}'",
     'cli.unexpected_argument'   => "candy-codeshot: unexpected argument '{arg}' - at most one input file may be given",
     'cli.unknown_theme'         => "candy-codeshot: unknown theme '{name}'. Known: dark, light, dracula, tokyo-night, nord",
     'cli.theme_file_unreadable' => "candy-codeshot: theme file '{path}' could not be read as a valid JSON theme",
@@ -18,7 +18,7 @@ return [
     'cli.gd_required'           => 'candy-codeshot: ext-gd is required for PNG output',
     'cli.font_not_found'        => "candy-codeshot: font file not found: '{path}'",
     'cli.font_invalid'          => "candy-codeshot: '{path}' is not a valid font file (expected TTF, OTF, WOFF or WOFF2)",
-    'cli.bad_highlight'         => "candy-codeshot: invalid highlight format '{format}'. Use start:end (e.g. 3:7) or start:end:#colour (e.g. 3:7:#fffbe6)",
+    'cli.bad_highlight'         => "candy-codeshot: invalid highlight format '{format}'. Use start:end (e.g. 3:7) or start:end:#color (e.g. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot: failed to read input from '{path}'",
     'cli.read_failed_stdin'     => 'candy-codeshot: failed to read stdin',
     'cli.input_too_large'       => 'candy-codeshot: input exceeds the {limit}-byte limit (refusing to read)',
@@ -37,7 +37,7 @@ Usage:
   candy-codeshot input.txt --theme tokyo-night --no-window --line-numbers
 
 Flag values are separate arguments: "--theme dracula", not "--theme=dracula"
-(the "=" form is rejected as an unrecognised flag).
+(the "=" form is rejected as an unrecognized flag).
 
 Options:
   --theme <name|file>     Theme name (dark, light, dracula, tokyo-night, nord) or a JSON theme file (default: dark)
@@ -51,8 +51,8 @@ Options:
   --ligatures             Enable ligatures (font-variant-ligatures: normal; SVG only)
   --font <path>           Path to a TTF/OTF/WOFF/WOFF2 font file to embed in the SVG (SVG only)
   --unsafe-paths          Allow input/--font/--output paths outside the CWD
-  --highlight <start:end[:colour]>
-                          Highlight lines start:end with optional colour (default: the theme's highlight colour; SVG only)
+  --highlight <start:end[:color]>
+                          Highlight lines start:end with optional color (default: the theme's highlight color; SVG only)
   --format <svg|png>      Output format (default: svg; png requires ext-gd)
   -t, --type <lang>       Force language for syntax highlighting (default: filename, shebang, content)
   -o, --output <path>     Write output to file instead of stdout
