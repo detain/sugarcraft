@@ -200,11 +200,19 @@ The key table is fixed in the player model; keys are not rebindable.
   no check-then-read window for a growing file to slip through, and a host
   whose stat cannot express the size (32-bit over 2 GiB) fails closed, not
   open. FIFOs and devices are blocked by the `is_file()` gate ahead of the
-  open, with the engine's own refusal wording. A resident-cell budget
-  (`Cli::MAX_RESIDENT_CELLS`, 6 million frame cells for the current viewport)
-  bounds the other axis. The engine separately bounds the requested OUTPUT
-  grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the source GIF's own
-  canvas at 2 million pixels (`Decoder::MAX_TOTAL_PIXELS`).
+  open, with the engine's own refusal wording. The other axis is governed by
+  the engine's eager preflight: a total-cell budget of 2,000,000 frame cells
+  across the whole decoded window (`Decoder::MAX_TOTAL_CELLS`), checked from
+  the header before any frame drains. A file over it is refused with the
+  engine's wording relayed verbatim — `candy-gifview: could not play
+  '<file>': total cell budget exceeded (maximum 2000000 cells)` on stderr,
+  exit 1. The app's own resident-cell budget (`Cli::MAX_RESIDENT_CELLS`,
+  6 million frame cells for the current viewport) is checked while draining
+  and is defense-in-depth below that gate: any well-formed file the engine
+  accepts has already passed the smaller 2,000,000-cell ceiling, so the
+  6 million figure never binds first. The engine separately bounds the
+  requested OUTPUT grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the
+  source GIF's own canvas at 2 million pixels (`Decoder::MAX_TOTAL_PIXELS`).
 - `--watch`: the reload's decode runs synchronously inside the poll tick — a
   large replacement file can stall one tick — and a reload that trips any cap
   above keeps the stale frames rather than blanking the screen.
