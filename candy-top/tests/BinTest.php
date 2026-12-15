@@ -46,7 +46,13 @@ final class BinTest extends TestCase
         // the source-tree bin leg never did — this is that row.
         [$code, $out, $err] = self::invoke(['--version']);
         $this->assertSame(0, $code);
-        $this->assertSame(Help::version(), $out, 'child stdout equals the in-process version() byte for byte');
+        // The `(sha)` reference comes from a bounded git probe (2s, see Help.php).
+        // Under CI load the child's probe can time out where the in-process one
+        // succeeds, so the reference is stripped from both sides before the
+        // byte-for-byte comparison; the rest of the line must still match exactly.
+        $withoutRef = static fn (string $line): string => \preg_replace('/ \([0-9a-f]{7,40}(?:\+dirty)?\)/', '', $line) ?? $line;
+        $this->assertSame($withoutRef(Help::version()), $withoutRef($out), 'child stdout equals the in-process version() byte for byte, bar the optional git reference');
+        $this->assertMatchesRegularExpression('/^candy-top [^\n]+\n$/', $out);
         $this->assertSame('', $err, 'nothing on stderr; no host probe, no theme scan');
     }
 
