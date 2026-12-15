@@ -541,6 +541,64 @@ final class MsTeamsChannelTest extends TestCase
         }
     }
 
+    /** STEP-15: a landed hello opens an episode that closes with exactly one serve_lost. */
+    public function testADisposeAfterALandedHelloLogsOneServeLost(): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-lostpair', 'appPassword' => 'lost-secret', 'tenantId' => '9f8e7d6c-5b4a-4321-8765-4321fedcba09',
+        ]);
+        $host = new FakeServe($this->loop);
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }, $host));
+        $this->pump(50);
+
+        try {
+            self::assertStringContainsString('channels.msteams.serve_connected', implode("\n", $lines));
+            $channel->dispose();
+
+            self::assertSame(1, \substr_count(implode("\n", $lines), 'channels.msteams.serve_lost'));
+            // A second dispose must not reprint the marker: the episode already closed.
+            $channel->dispose();
+
+            self::assertSame(1, \substr_count(implode("\n", $lines), 'channels.msteams.serve_lost'));
+        } finally {
+            $channel->dispose();
+        }
+    }
+
+    /** STEP-15: an episode that never landed a hello closes with no serve_lost. */
+    public function testADisposeBeforeTheHelloLandsLogsNoServeLost(): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-nolost', 'appPassword' => 'nolost-secret', 'tenantId' => '9f8e7d6c-5b4a-4321-8765-4321fedcba09',
+        ]);
+        $host = new FakeServe($this->loop);
+        $host->refuseHello = true;
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }, $host));
+        $this->pump(50);
+
+        try {
+            $channel->dispose();
+            $log = implode("\n", $lines);
+
+            self::assertStringNotContainsString('channels.msteams.serve_lost', $log);
+            self::assertStringNotContainsString('channels.msteams.serve_connected', $log);
+        } finally {
+            $channel->dispose();
+        }
+    }
+
     /** PL-5d: a channel started with no host starts nothing and says so. */
     public function testWithoutAHostTheChannelStartsNothing(): void
     {

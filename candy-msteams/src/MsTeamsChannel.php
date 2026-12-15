@@ -136,6 +136,9 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
 
     private ?TimerInterface $dialTimer = null;
 
+    /** Whether a serve_connected is still awaiting its paired serve_lost (the open episode). */
+    private bool $serveEpisodeOpen = false;
+
     public function __construct()
     {
         $this->webhookLimit = new RateLimiter(30.0, 0.5);
@@ -384,6 +387,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             $this->dialTimer = null;
             $this->router?->adoptBindings();
             $this->log?->info('channels.msteams.serve_connected');
+            $this->serveEpisodeOpen = true;
         }, function (\Throwable $e): void {
             $this->dialTimer = null;
             $this->log?->warn('channels.msteams.serve_dial_failed', ['error' => $e->getMessage(), 'attempt' => $this->dialAttempts]);
@@ -533,6 +537,12 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         foreach ($this->faces as $face) {
             $face->cancelAllTimers();
             $face->stop();
+        }
+        // STEP-15: close the serve episode with its marker before the host door shuts —
+        // one serve_lost paired with the serve_connected that opened it, reason carried.
+        if ($this->serveEpisodeOpen) {
+            $this->serveEpisodeOpen = false;
+            $this->log?->info('channels.msteams.serve_lost', ['reason' => 'disposed']);
         }
         $this->host?->disconnect();
         $this->host = null;
