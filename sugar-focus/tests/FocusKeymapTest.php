@@ -62,6 +62,17 @@ final class FocusKeymapTest extends TestCase
         self::assertNull($map->actionFor('editor', 'tab'));
     }
 
+    public function testRegionSetMirrorsRegistrationOrderAsASetOfTrues(): void
+    {
+        $map = FocusKeymap::of('editor', 'preview', 'log')
+            ->removeRegion('preview')
+            ->addRegion('palette');
+
+        self::assertSame(array_fill_keys($map->regions(), true), $map->regionSet());
+        self::assertSame(['editor', 'log', 'palette'], array_keys($map->regionSet()));
+        self::assertSame([], FocusKeymap::new()->regionSet());
+    }
+
     public function testAddRegionRefusesEmptyName(): void
     {
         $this->expectException(InvalidArgumentException::class);
