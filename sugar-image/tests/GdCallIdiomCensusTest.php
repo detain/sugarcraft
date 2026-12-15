@@ -24,6 +24,14 @@ use SugarCraft\Image\PixelGrid;
  * through the single checked door {@see \SugarCraft\Image\Concerns\ForceTrueColor}.
  * This census greps the src tree so a new hand-rolled site goes red
  * at the test run, not at the next audit.
+ *
+ * 2026-12-15 (sugar-image-STEP-08, findings 008/081): the sixel, kitty
+ * and iterm2 render paths stopped hand-rolling their own decodes and
+ * acquire through {@see \SugarCraft\Image\DecodedImageCache::gd()}
+ * instead — one @-suppressed decode inside the cache now answers every
+ * repaint. Three direct sites folded in, so the anti-vacuity floor was
+ * re-derived from twelve seen sites to nine; the per-site law above is
+ * unchanged, and the cache's own site still rides it.
  */
 final class GdCallIdiomCensusTest extends TestCase
 {
@@ -51,7 +59,12 @@ final class GdCallIdiomCensusTest extends TestCase
             }
         }
 
-        $this->assertGreaterThan(10, $checked, 'the census must actually see the decode sites');
+        // Floor re-derived 2026-12-15 (sugar-image-STEP-08): the render paths
+        // folded three hand-rolled sites into the shared decode cache, so
+        // nine live sites remain to see. Still anti-vacuous — a census that
+        // sees nothing (or a new un-suppressed site that drops out of view)
+        // goes red here, not green.
+        $this->assertGreaterThan(8, $checked, 'the census must actually see the decode sites');
     }
 
     public function testPaletteConversionIsOnlyEverCalledByTheSharedDoor(): void

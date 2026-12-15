@@ -110,7 +110,6 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static gd(ImageSource $source): \GdImage</code></td><td>The decoded, truecolour handle for $source. A hit refreshes the entry&#039;s recency; a miss decodes once and evicts least recently used entries until both bounds hold again.</td></tr>
 <tr><td><code>static misses(): int</code></td><td>Number of decodes performed since the last reset(); a hit adds nothing.</td></tr>
 <tr><td><code>static size(): int</code></td><td>Entries currently held (never more than CAPACITY, nor more than BYTE_BUDGET bytes).</td></tr>
 <tr><td><code>static reset(): void</code></td><td>Drop every entry, zero the decode counter and clear the test budget seam (test isolation).</td></tr>

@@ -6,7 +6,7 @@ namespace SugarCraft\Image\Renderer;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
-use SugarCraft\Image\Concerns\ForceTrueColor;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\Dither;
 use SugarCraft\Image\Dither\Ditherer;
 use SugarCraft\Image\ImageSource;
@@ -282,18 +282,15 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
             ]));
         }
 
-        // Load and resize the image to the pixel canvas. GD raises a PHP warning on
-        // unrecognised bytes; the falsy result is the real signal and is turned into
-        // a typed exception below, so the warning is suppressed rather than sprayed
-        // across a terminal (this library's product is terminal bytes).
-        $src = @imagecreatefromstring($image->bytes);
-        if ($src === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($src);
+        // The shared decode lives in DecodedImageCache: GD raises a PHP warning
+        // on unrecognised bytes, the falsy result is the real signal, and the
+        // cache turns it into a typed exception below — so the warning is
+        // suppressed there rather than sprayed across a terminal (this
+        // library's product is terminal bytes). The handle is shared, so it is
+        // only ever read here; resizing draws onto a fresh canvas below.
+        $src = DecodedImageCache::gd($image);
         $resized = imagecreatetruecolor($pixelW, $pixelH);
         if ($resized === false) {
-            imagedestroy($src);
             throw new \RuntimeException(Lang::t('renderer.gd_resize_failed'));
         }
         // Carry the source alpha through the resample: with blending off the
@@ -307,7 +304,6 @@ final class SixelRenderer implements Renderer, ConfigFingerprintProvider
             $pixelW, $pixelH,
             imagesx($src), imagesy($src)
         );
-        imagedestroy($src);
 
         // Chafa's prepare_pixels pass runs on the RESIZED canvas
         // before any palette census, hole detection, or dither — so the

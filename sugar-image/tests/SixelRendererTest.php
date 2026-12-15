@@ -7,6 +7,7 @@ namespace SugarCraft\Image\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Image\Capability;
 use SugarCraft\Image\CellSize;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\Dither;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
@@ -524,5 +525,22 @@ final class SixelRendererTest extends TestCase
             $fingerprint,
             'the quirks verdict must survive the cell-size leg (and vice versa)',
         );
+    }
+
+    public function testTheDecodeIsSharedAcrossRepaints(): void
+    {
+        // Rank 76 (008): a still sixel pane repaints the same bytes; the
+        // second render must read the shared decode, not inflate the PNG
+        // again. reset() first so the count is this test's own, not the
+        // process's.
+        DecodedImageCache::reset();
+
+        $image = $this->red();
+        $first = $this->renderer->render($image, 8, 4);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the first render decodes once');
+
+        $second = $this->renderer->render($image, 8, 4);
+        $this->assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        $this->assertSame($first, $second, 'the shared handle answers with the same stream bytes');
     }
 }

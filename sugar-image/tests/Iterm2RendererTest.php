@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Renderer\Iterm2Renderer;
 
@@ -76,6 +77,30 @@ final class Iterm2RendererTest extends TestCase
         self::assertSame('', $stray, 'no raw PNG written to stdout during render');
         self::assertStringStartsWith("\x1b]1337;File=", $out);
         self::assertStringNotContainsString('IHDR', $out, 'raw PNG header not in the payload');
+    }
+
+    public function testTheNonPngDecodeIsSharedAcrossRepaints(): void
+    {
+        // Rank 76 (008): a still pane repaints the same bytes; the second
+        // render must be a cache hit, not a second GD inflate. reset() first
+        // so the count is this test's own, not the process's (the identical
+        // JPEG bytes could otherwise be cached by an earlier test).
+        DecodedImageCache::reset();
+
+        $jpeg = imagecreatetruecolor(8, 4);
+        imagefilledrectangle($jpeg, 0, 0, 8, 4, (int) imagecolorallocate($jpeg, 123, 45, 67));
+        ob_start();
+        imagejpeg($jpeg);
+        $jpegBytes = (string) ob_get_clean();
+        imagedestroy($jpeg);
+
+        $image = ImageSource::fromString($jpegBytes);
+        $first = $this->renderer->render($image, 8, 4);
+        self::assertSame(1, DecodedImageCache::misses(), 'the first render decodes once');
+
+        $second = $this->renderer->render($image, 8, 4);
+        self::assertSame(1, DecodedImageCache::misses(), 'the repaint of identical bytes is a cache hit');
+        self::assertSame($first, $second, 'the shared handle answers with the same payload');
     }
 
     public function testNameReturnsIterm2(): void

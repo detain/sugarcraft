@@ -6,7 +6,7 @@ namespace SugarCraft\Image\Renderer;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Image\Codec\RawRgba;
-use SugarCraft\Image\Concerns\ForceTrueColor;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\KittyOptions;
 use SugarCraft\Image\Lang;
@@ -466,11 +466,12 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
             throw new \RuntimeException(Lang::t('renderer.gd_unavailable'));
         }
 
-        $src = @imagecreatefromstring($image->bytes);
-        if ($src === false) {
-            throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-        }
-        ForceTrueColor::convert($src);
+        // The shared decode lives in DecodedImageCache: one GD inflate per
+        // distinct byte string, truecolour conversion applied at the store.
+        // The handle is shared, so it is only ever read here — imagepng()
+        // encodes out of it, nothing paints into it, and it is never
+        // destroyed by this consumer (rank 71/76).
+        $src = DecodedImageCache::gd($image);
 
         $tmp = @fopen('php://temp', 'w+b');
         if ($tmp === false) {
@@ -486,7 +487,6 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
             $bytes = stream_get_contents($tmp);
         } finally {
             fclose($tmp);
-            imagedestroy($src);
         }
 
         if ($ok === false || $bytes === false || $bytes === '') {

@@ -156,4 +156,30 @@ final class DecodedImageCacheTest extends TestCase
             $this->assertSame(0, DecodedImageCache::misses());
         }
     }
+
+    public function testASecondHitOnUnchangedBytesYieldsPixelIdenticalOutput(): void
+    {
+        // Rank 76 (081): the handle is shared mutable state, so the contract
+        // pin is the consumer-visible outcome — a hit on unchanged bytes costs
+        // no second decode and answers with the exact same pixels. A consumer
+        // that painted into the shared handle would poison every later reader,
+        // which is the behavior the @internal contract above refuses.
+        $source = $this->source(40);
+
+        $first = DecodedImageCache::gd($source);
+        $second = DecodedImageCache::gd($source);
+
+        $this->assertSame(1, DecodedImageCache::misses(), 'the second read is a hit, not a re-decode');
+
+        $grid = static function (\GdImage $image): array {
+            $pixels = [];
+            for ($y = 0; $y < imagesy($image); $y++) {
+                for ($x = 0; $x < imagesx($image); $x++) {
+                    $pixels[] = imagecolorat($image, $x, $y);
+                }
+            }
+            return $pixels;
+        };
+        $this->assertSame($grid($first), $grid($second), 'unchanged bytes answer with identical pixels on every hit');
+    }
 }

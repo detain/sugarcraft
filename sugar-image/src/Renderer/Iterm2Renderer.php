@@ -7,7 +7,7 @@ namespace SugarCraft\Image\Renderer;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Image\Codec\RawRgba;
 use SugarCraft\Image\Codec\TiffUncompressed;
-use SugarCraft\Image\Concerns\ForceTrueColor;
+use SugarCraft\Image\DecodedImageCache;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Lang;
 use SugarCraft\Image\Support\GdAvailability;
@@ -49,33 +49,31 @@ final class Iterm2Renderer implements Renderer
             if (!GdAvailability::available()) {
                 throw new \RuntimeException(Lang::t('renderer.gd_unavailable'));
             }
-            $img = @imagecreatefromstring($image->bytes);
-            if ($img === false) {
-                throw new \RuntimeException(Lang::t('renderer.gd_load_failed'));
-            }
-            ForceTrueColor::convert($img);
+            // The shared decode lives in DecodedImageCache: one GD inflate per
+            // distinct byte string, truecolour applied at the store. The
+            // handle is shared — imagepng() encodes out of it, nothing paints
+            // into it, and this consumer must NOT destroy it (rank 71/76).
+            $img = DecodedImageCache::gd($image);
             $ok = false;
             $pngBytes = '';
+            // imagepng() with no path writes to STDOUT and returns bool —
+            // capture the bytes via an output buffer instead (otherwise the
+            // raw PNG is dumped to the terminal and the image is empty).
+            // The buffer discard belongs in a finally, not in the straight
+            // line: an encode that THROWS mid-capture (a memory exhaustion
+            // inside the deflate, say) would otherwise leave the buffer open
+            // on the stack, where PHP flushes its half-PNG fragment into the
+            // caller's stream at shutdown — a corrupt frame as an output
+            // side effect of an error. Discard always; hand the exception
+            // back unchanged. (A shared-handle reap used to ride an outer
+            // finally here; the cache owns the handle now, so no outer
+            // frame remains.)
+            ob_start();
             try {
-                // imagepng() with no path writes to STDOUT and returns bool —
-                // capture the bytes via an output buffer instead (otherwise the
-                // raw PNG is dumped to the terminal and the image is empty).
-                // The reap belongs in a finally, not in the straight line: an
-                // encode that THROWS mid-capture (a memory exhaustion inside
-                // the deflate, say) would otherwise leave the buffer open on
-                // the stack, where PHP flushes its half-PNG fragment into the
-                // caller's stream at shutdown — a corrupt frame as an output
-                // side effect of an error. Discard always; hand the exception
-                // back unchanged.
-                ob_start();
-                try {
-                    $ok = imagepng($img);
-                    $pngBytes = (string) ob_get_contents();
-                } finally {
-                    ob_end_clean();
-                }
+                $ok = imagepng($img);
+                $pngBytes = (string) ob_get_contents();
             } finally {
-                imagedestroy($img);
+                ob_end_clean();
             }
             if ($ok === false || $pngBytes === '') {
                 throw new \RuntimeException(Lang::t('renderer.gd_encode_failed'));

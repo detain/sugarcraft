@@ -61,6 +61,14 @@ final class DecodedImageCache
      * recency; a miss decodes once and evicts least recently used entries until
      * both bounds hold again.
      *
+     * @internal This handle is SHARED MUTABLE state: every hit on the same
+     *           bytes receives the same GdImage object. A consumer that paints
+     *           into it (or destroys it) POISONS the cache for every later
+     *           reader, so callers must treat the handle as read-only — draw
+     *           onto a fresh canvas and copy out of the shared handle instead
+     *           (rank 71/76). Render and resolve paths inside this library
+     *           acquire through here rather than calling GD directly.
+     *
      * @throws \RuntimeException when GD cannot decode the bytes
      */
     public static function gd(ImageSource $source): \GdImage
