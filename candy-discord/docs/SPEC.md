@@ -95,9 +95,12 @@ skip is disclosed to the asker, names-only.
 Render-once: the bridge's presented-asks gate is upstream of the face. When an
 approver roster is configured it is stamped onto each button as
 `allowed_users` — a courtesy filter; the router-side check is the door. With
-an empty roster any paired user in the asking conversation may answer
-once/deny and `always` is refused. The text fallback line is never a silent
-bypass. The card's answer window self-clamps to the core expiry ceiling
+an empty roster and no `approvals.open: true` opt-in, approvals fail closed:
+every answer — bound click or text, once or deny — is refused with a notice to
+the asker, and the posture is announced once at boot (owner ruling D-1(b)).
+With the explicit `approvals.open: true` opt-in any paired user in the asking
+conversation may answer once/deny and `always` is refused. The text fallback
+line is never a silent bypass. The card's answer window self-clamps to the core expiry ceiling
 (§11.6).
 
 ## §7.10 — Slash deployment lifecycle
