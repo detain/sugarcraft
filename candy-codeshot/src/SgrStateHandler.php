@@ -60,12 +60,27 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * sides walk the same splitter (`Width::nextCluster()`): the merge
      * decision is made once per incoming codepoint, at the same boundary the
      * whole-buffer scan makes it, so paint-side pads stay byte-identical to
-     * the historic re-measure on every input — including combining marks,
-     * regional-indicator pairs, emoji modifiers and ZWJ sequences.
+     * the historic re-measure on every realistic cluster — combining marks,
+     * regional-indicator pairs, emoji modifiers and ZWJ sequences. The merge
+     * test is byte-capped (MAX_CLUSTER_MERGE_BYTES): a run past the cap
+     * splits into chunks whose cell charges sum to the same column total,
+     * and no single codepoint ever re-walks an unbounded tail.
      */
     private int $flushedCells = 0;
     private int $committedCells = 0;
     private string $lastCluster = '';
+
+    /**
+     * Upper bound (bytes) for a still-open merge candidate in advanceColumn().
+     * The cluster test re-walks the joined tail per printed codepoint, so an
+     * uncapped run of combining marks made every rune cost O(tail) — a mark
+     * barrage was quadratic before this bound. Past the cap the run commits
+     * and a fresh cluster opens; chunks after the first are mark-only and
+     * charge zero-width cells, so column totals stay identical on every
+     * realistic cluster (stacked diacritics, ZWJ families — all under the
+     * cap) while the pathological shape degrades to linear.
+     */
+    private const MAX_CLUSTER_MERGE_BYTES = 256;
 
     /**
      * ECMA-48 colon continuation flags the parser PUSHED for the sequence
@@ -141,10 +156,12 @@ final class SgrStateHandler implements SubparamsAwareHandler
     private function advanceColumn(string $rune): void
     {
         if ($this->lastCluster !== '') {
-            $merged = $this->lastCluster . $rune;
-            if (Width::nextCluster($merged, 0) === $merged) {
-                $this->lastCluster = $merged;
-                return;
+            if (strlen($this->lastCluster) <= self::MAX_CLUSTER_MERGE_BYTES) {
+                $merged = $this->lastCluster . $rune;
+                if (Width::nextCluster($merged, 0) === $merged) {
+                    $this->lastCluster = $merged;
+                    return;
+                }
             }
             $this->committedCells += Width::of($this->lastCluster);
         }

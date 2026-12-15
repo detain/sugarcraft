@@ -50,6 +50,26 @@ final class TabExpansionPerfTest extends TestCase
         self::assertSame('x' . str_repeat(' ', 160000 - 1), $text);
     }
 
+    public function testAHundredThousandCombiningMarksParseInsideTheWallClockBound(): void
+    {
+        // Machine-dependent bound, deliberately generous. The merge test used
+        // to re-walk the whole growing tail per rune, so 100k combining marks
+        // cost minutes on the auditing host — this leg REDDENS on the
+        // uncapped advanceColumn() and clears in milliseconds with the byte
+        // cap. The text legs pin the equivalence the cap argues: chunks after
+        // the first are mark-only (zero-width), so 'x' still owns one cell,
+        // the tab still pads seven, and no mark is dropped at a chunk seam.
+        $marks = str_repeat("\u{0301}", 100000);
+        $start = microtime(true);
+        $segments = AnsiParser::parse('x' . $marks . "\ty");
+        $elapsed = microtime(true) - $start;
+
+        self::assertLessThan(5.0, $elapsed, '100k marks must fold on a capped merge, not a re-walk');
+
+        $text = self::textOf($segments);
+        self::assertSame('x' . $marks . str_repeat(' ', 7) . 'y', $text);
+    }
+
     public function testEmojiModifierBeforeTabPadsLikeTheWholeBufferMeasure(): void
     {
         // 😀 + skin-tone modifier is ONE cluster two cells wide (the modifier
