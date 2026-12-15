@@ -449,7 +449,7 @@ the row cannot fit — `candy-tetris-086`).
 - **Modes**: VS is a second Model (`VsGame`) wrapping two `Game` instances —
   copy that pattern for a third mode rather than branching inside `Game`.
   `Game::mutate()` is `@internal` model plumbing: public in visibility
-  because `VsGame`'s seat bookkeeping calls it as a friend (~10 production
+  because `VsGame`'s seat bookkeeping calls it as a friend (8 production
   legs — epoch bumps, pause parity, over/canHold settle), while
   `VsGame::mutate()` itself stays private. Treat it as src/-only API; the
   tripwire in `tests/ConvHygieneTest.php` counts the friend legs, and

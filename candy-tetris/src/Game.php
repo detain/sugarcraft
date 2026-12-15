@@ -272,7 +272,7 @@ final class Game implements Model
      *   (candy-tetris-078). The one friend the visibility cannot hide from
      *   is {@see VsGame}: the versus wrapper bookkeeps the two seats it
      *   owns (epoch bumps, pause parity, over/canHold settle) through
-     *   ~10 production mutate calls, and PHP protected access would fatal
+     *   8 production mutate calls, and PHP protected access would fatal
      *   exactly those (VsGame is a sibling, not a subclass). Public with
      *   this contract beats six ad-hoc mutators dressed up as API — if a
      *   future change removes the friend access, protected is the answer.
