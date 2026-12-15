@@ -37,13 +37,20 @@ my-app/
 ├── .assets/icon.png      # icon for the docs site
 ├── bin/start             # entry point — Program(new Counter()) + stopSignal() exit tail (128+N)
 ├── src/
-│   └── Counter.php       # demo Model: up/down/quit, styled border
+│   ├── Counter.php       # demo Model: up/down/quit, styled border
+│   └── Lang.php          # i18n loader — copy it when forking and change NAMESPACE
+├── lang/                 # ar.php cs.php de.php en.php es.php fr.php it.php ja.php ko.php nl.php pl.php pt-br.php pt.php ru.php tr.php zh-cn.php — 16 locales mirroring the same two keys; en.php is the source
+├── examples/             # async-and-subscriptions.php (tick subscriptions + both promise doors, CI-runnable) and headless.php (no-terminal scripted reference)
 ├── tests/
+│   ├── AsyncSubscriptionExampleTest.php   # lints and runs the async example, pins its output and exit
+│   ├── BinStartExecutionTest.php          # runs the real bin under script(1) — readiness, quit keys, external SIGINT
 │   ├── BinStartExitTailTest.php           # pins the bin's stopSignal() exit tail (128+N)
 │   ├── CounterTest.php                    # pinned behavior matrix — the test-shape reference
+│   ├── LangTest.php                       # locale lookup, placeholder formatting, fallback to en
+│   ├── LocaleParityTest.php               # every locale ships the same key set — bump the pinned count when locales change
 │   ├── ModelContractDocumentationTest.php # README fence vs interface drift guard
 │   ├── ReadmeSnippetsTest.php             # lint+execute every README php fence
-│   └── SiteBodyTruthTest.php              # docs site body matches the README's claims
+│   └── SiteBodyTruthTest.php              # docs site body claims re-checked against the repo; README census vs tracked files
 └── .vhs/
     ├── start.tape        # CI gif recording of the running app
     └── start.gif         # the rendered demo (kept tracked by .gitignore's !.vhs/start.gif; CI regenerates)
