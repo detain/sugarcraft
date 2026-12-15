@@ -217,14 +217,17 @@ final class SgrWalker
         return \max(0, \min(255, $component));
     }
 
-    /** Base-16 palette hexes, matching Style::ansiColorToHex() — including
-     *  the bright-black special case: an SGR 90 (or 38;5;8) cell must carry
-     *  the exact 0x7f7f7f the diff model records, or a style-only change
-     *  diffs as a false no-op (xterm bright black is a fixed gray, not a
-     *  40% lift of black — which would stay 0x000000). */
-    /** @var list<int> Base-16 palette hexes (normal half), xterm defaults;
-     *  built once as a class constant, not per 16-color SGR parse
-     *  (sugar-overlay-078). */
+    /**
+     * Base-16 palette hexes (normal half), xterm defaults, matching
+     * Style::ansiColorToHex() — including the bright-black special case: an
+     * SGR 90 (or 38;5;8) cell must carry the exact 0x7f7f7f the diff model
+     * records, or a style-only change diffs as a false no-op (xterm bright
+     * black is a fixed gray, not a 40% lift of black — which would stay
+     * 0x000000). Built once as a class constant, not per 16-color SGR parse
+     * (sugar-overlay-078).
+     *
+     * @var list<int>
+     */
     private const PALETTE = [
         0x000000, 0xff0000, 0x00ff00, 0xffff00,
         0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,

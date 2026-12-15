@@ -47,13 +47,13 @@ final class Scale
         return \max(0.0, \min(1.0, $this->easing()->ease($progress)));
     }
 
-    /**
-     * Get the easing function, falling back to easeOut if not set.
-     */
     /** Memoized default curve (sugar-overlay-077): animation ticks news a
      *  driver per frame and each driver used to news this cubic afresh. */
     private static ?CubicBezier $defaultEasing = null;
 
+    /**
+     * Get the easing function, falling back to easeOut if not set.
+     */
     private function easing(): CubicBezier
     {
         return $this->easing ?? (self::$defaultEasing ??= CubicBezier::easeOut());
