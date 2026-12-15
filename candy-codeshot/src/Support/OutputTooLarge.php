@@ -34,4 +34,15 @@ final class OutputTooLarge extends \RuntimeException
             $this->format, $this->width, $this->height, $this->pixels, $this->cap,
         ));
     }
+
+    /**
+     * The cap as people read it. A pixel ceiling is not a MiB quantity, so the
+     * label digit-groups it ("40,000,000") instead of the bare wall of digits
+     * the English message interpolates; the CLI feeds this into
+     * cli.pixels_exceeded {cap} (candy-codeshot-033).
+     */
+    public function capLabel(): string
+    {
+        return number_format($this->cap);
+    }
 }

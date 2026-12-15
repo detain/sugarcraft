@@ -575,7 +575,12 @@ if ($text === false || $text === null) {
     exit(1);
 }
 if (strlen($text) > $maxInputBytes) {
-    fwrite(STDERR, Lang::t('cli.input_too_large', ['limit' => $maxInputBytes]) . "\n");
+    // candy-codeshot-033: the ceiling is announced in human magnitude —
+    // "32 MiB (33,554,432 bytes)" — never a bare 8-digit wall.
+    $limitLabel = $maxInputBytes % 1_048_576 === 0
+        ? intdiv($maxInputBytes, 1_048_576) . ' MiB (' . number_format($maxInputBytes) . ' bytes)'
+        : number_format($maxInputBytes) . ' bytes';
+    fwrite(STDERR, Lang::t('cli.input_too_large', ['limit' => $limitLabel]) . "\n");
     exit(2);
 }
 
@@ -695,7 +700,9 @@ try {
         'width'  => $e->width,
         'height' => $e->height,
         'pixels' => $e->pixels,
-        'cap'    => $e->cap,
+        // candy-codeshot-033: the cap reads digit-grouped, the pixels keep the
+        // raw actual — house shape is raw-actual + labeled ceiling.
+        'cap'    => $e->capLabel(),
     ]) . "\n");
     exit(2);
 } catch (\SugarCraft\CodeShot\Support\FontTooLarge $e) {

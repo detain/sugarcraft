@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: formato de resaltado inválido '{format}'. Use inicio:fin (p. ej. 3:7) o inicio:fin:#color (p. ej. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot: error al leer la entrada de '{path}'",
     'cli.read_failed_stdin'     => 'candy-codeshot: error al leer la entrada estándar (stdin)',
-    'cli.input_too_large'       => 'candy-codeshot: la entrada supera el límite de {limit} bytes (lectura rechazada)',
+    'cli.input_too_large'       => 'candy-codeshot: la entrada supera el límite de {limit}; lectura rechazada',
     'cli.path_outside_cwd'      => "candy-codeshot: la ruta '{path}' está fuera del directorio de trabajo actual (use --unsafe-paths para permitirlo)",
     'cli.write_failed'          => "candy-codeshot: error al escribir '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option} requiere un valor",

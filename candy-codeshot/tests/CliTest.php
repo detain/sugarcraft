@@ -878,7 +878,7 @@ final class CliTest extends TestCase
         $elapsed = microtime(true) - $started;
 
         $this->assertSame(2, $result['exitCode'], $result['stderr']);
-        $this->assertStringContainsString('input exceeds the 33554432-byte limit', $result['stderr']);
+        $this->assertStringContainsString('input exceeds the limit of 32 MiB (33,554,432 bytes)', $result['stderr']);
         $this->assertLessThan(10.0, $elapsed, 'refusal must be a bounded read, not a 66 s slurp');
     }
 

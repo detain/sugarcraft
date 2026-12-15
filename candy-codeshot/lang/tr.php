@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: geçersiz vurgu biçemi '{format}'. Kullanım: baş:bitiş (örn. 3:7) veya baş:bitiş:#renk (örn. 3:7:#fffbe6) kullanın",
     'cli.read_failed'           => "candy-codeshot: girdi okunamadı: '{path}'",
     'cli.read_failed_stdin'     => 'candy-codeshot: stdin okunamadı',
-    'cli.input_too_large'       => 'candy-codeshot: giriş {limit} bayt sınırını aşıyor (okuma reddedildi)',
+    'cli.input_too_large'       => 'candy-codeshot: giriş {limit} sınırını aşıyor; okuma reddedildi',
     'cli.path_outside_cwd'      => "candy-codeshot: '{path}' geçerli çalışma dizininin dışında (izin vermek için --unsafe-paths kullanın)",
     'cli.write_failed'          => "candy-codeshot: yazılamadı '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option} bir değer bekliyor",

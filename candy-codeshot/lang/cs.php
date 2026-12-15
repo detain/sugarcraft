@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: neplatný formát zvýraznění '{format}'. Použijte start:konec (např. 3:7) nebo start:konec:#barva (např. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot: nelze číst vstup ze souboru '{path}'",
     'cli.read_failed_stdin'     => 'candy-codeshot: nelze číst ze stdinu',
-    'cli.input_too_large'       => 'candy-codeshot: vstup překračuje limit {limit} bajtů (čtení zamítnuto)',
+    'cli.input_too_large'       => 'candy-codeshot: vstup překračuje limit {limit}; čtení zamítnuto',
     'cli.path_outside_cwd'      => "candy-codeshot: cesta '{path}' je mimo aktuální pracovní adresář (povolte pomocí --unsafe-paths)",
     'cli.write_failed'          => "candy-codeshot: nelze zapisovat do '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option} vyžaduje hodnotu",

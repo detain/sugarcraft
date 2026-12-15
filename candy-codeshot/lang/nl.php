@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: ongeldig markeringformaat '{format}'. Gebruik begin:einde (bijv. 3:7) of begin:einde:#kleur (bijv. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot: kan invoer uit '{path}' niet lezen",
     'cli.read_failed_stdin'     => 'candy-codeshot: kan stdin niet lezen',
-    'cli.input_too_large'       => 'candy-codeshot: invoer overschrijdt de limiet van {limit} bytes (lezen geweigerd)',
+    'cli.input_too_large'       => 'candy-codeshot: invoer overschrijdt de limiet van {limit}; lezen geweigerd',
     'cli.path_outside_cwd'      => "candy-codeshot: pad '{path}' valt buiten de huidige werkmap (gebruik --unsafe-paths om dit toe te staan)",
     'cli.write_failed'          => "candy-codeshot: kan niet schrijven naar '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option} vereist een waarde",

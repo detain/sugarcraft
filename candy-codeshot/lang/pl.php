@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: nieprawidłowy format podświetlenia '{format}'. Użyj start:koniec (np. 3:7) lub start:koniec:#kolor (np. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot: nie można odczytać danych wejściowych z pliku '{path}'",
     'cli.read_failed_stdin'     => 'candy-codeshot: nie można odczytać danych ze stdin',
-    'cli.input_too_large'       => 'candy-codeshot: dane wejściowe przekraczają limit {limit} bajtów (odczyt odrzucony)',
+    'cli.input_too_large'       => 'candy-codeshot: dane wejściowe przekraczają limit {limit}; odczyt odrzucony',
     'cli.path_outside_cwd'      => "candy-codeshot: ścieżka '{path}' jest poza bieżącym katalogiem roboczym (użyj --unsafe-paths, aby zezwolić)",
     'cli.write_failed'          => "candy-codeshot: nie można zapisać do '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option} wymaga wartości",

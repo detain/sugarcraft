@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: 잘못된 강조 형식 '{format}'. 시작:끝 (예: 3:7) 또는 시작:끝:#색 (예: 3:7:#fffbe6)을 사용하세요",
     'cli.read_failed'           => "candy-codeshot: '{path}' 입력을 읽지 못했습니다",
     'cli.read_failed_stdin'     => 'candy-codeshot: stdin을 읽지 못했습니다',
-    'cli.input_too_large'       => 'candy-codeshot: 입력이 제한값 {limit}바이트를 초과합니다(읽기 거부)',
+    'cli.input_too_large'       => 'candy-codeshot: 입력이 제한값 {limit}을 초과합니다(읽기 거부)',
     'cli.path_outside_cwd'      => "candy-codeshot: 경로 '{path}'가 현재 작업 디렉터리 밖에 있습니다 (허용하려면 --unsafe-paths 사용)",
     'cli.write_failed'          => "candy-codeshot: 쓰기 실패 '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option}에는 값이 필요합니다",

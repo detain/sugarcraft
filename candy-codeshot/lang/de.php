@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot: ungültiges Highlight-Format '{format}'. Format start:end (z. B. 3:7) oder start:end:#farbe (z. B. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot: Eingabe aus '{path}' konnte nicht gelesen werden",
     'cli.read_failed_stdin'     => 'candy-codeshot: Eingabe von stdin konnte nicht gelesen werden',
-    'cli.input_too_large'       => 'candy-codeshot: Eingabe überschreitet das Limit von {limit} Bytes (Lesen verweigert)',
+    'cli.input_too_large'       => 'candy-codeshot: Eingabe überschreitet das Limit von {limit}; Lesen verweigert',
     'cli.path_outside_cwd'      => "candy-codeshot: Pfad '{path}' liegt außerhalb des aktuellen Arbeitsverzeichnisses (mit --unsafe-paths erlauben)",
     'cli.write_failed'          => "candy-codeshot: Schreiben fehlgeschlagen '{path}'",
     'cli.missing_value'         => "candy-codeshot: {option} erwartet einen Wert",

@@ -21,7 +21,7 @@ return [
     'cli.bad_highlight'         => "candy-codeshot : format de surbrillance invalide '{format}'. Utiliser debut:fin (ex. 3:7) ou debut:fin:#couleur (ex. 3:7:#fffbe6)",
     'cli.read_failed'           => "candy-codeshot : impossible de lire la donnée depuis '{path}'",
     'cli.read_failed_stdin'     => "candy-codeshot : impossible de lire l'entrée standard",
-    'cli.input_too_large'       => "candy-codeshot : l'entrée dépasse la limite de {limit} octets (lecture refusée)",
+    'cli.input_too_large'       => "candy-codeshot : l'entrée dépasse la limite de {limit} ; lecture refusée",
     'cli.path_outside_cwd'      => "candy-codeshot : le chemin '{path}' est hors du répertoire de travail courant (utiliser --unsafe-paths pour autoriser)",
     'cli.write_failed'          => "candy-codeshot : impossible d'écrire '{path}'",
     'cli.missing_value'         => "candy-codeshot : {option} nécessite une valeur",
