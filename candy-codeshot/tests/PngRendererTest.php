@@ -348,4 +348,61 @@ final class PngRendererTest extends TestCase
         $this->expectExceptionMessage("PNG color must be a 6-digit #rrggbb hex string, got 'oops'");
         $allocate('oops');
     }
+
+    public function testTheWhiteFallbackIsBestEffortAndNeverCached(): void
+    {
+        // The fallback white is a one-shot answer, never a mapping. The old
+        // code fell through to the cache write at the bottom of
+        // allocateColor, so one exhaustion moment pinned the requested hex
+        // to white for the image's whole lifetime — the silent-substitute
+        // class the hex validator refuses at the door. A truecolor GD call
+        // cannot genuinely fail with a successful fallback beside it, so the
+        // shape is made reachable by a namespaced shadow in a FRESH child
+        // process (the in-process executor caches function resolution after
+        // the first real call — see the child's header).
+        $child = __DIR__ . '/Support/png_palette_poison_child.php';
+
+        // Mode 1: the requested allocation is refused while the white
+        // fallback succeeds. New code: an int answer, NO cache entry.
+        // Mutation proof: re-adding $cache[$hex] to the fallback branch
+        // flips 'cached' to true and reddens this leg (the old body fell
+        // through to the write outright).
+        $primary = $this->runPoisonChild($child, 'poisonPrimary');
+        $this->assertSame('int', $primary['allocate'], 'a refused allocation still answers the best-effort white');
+        $this->assertFalse($primary['cached'], 'the fallback white must never be cached under the requested hex');
+
+        // Mode 2: total exhaustion. The call fails loud at the failing
+        // point and the hex still never enters the cache.
+        $both = $this->runPoisonChild($child, 'poisonBoth');
+        $this->assertStringStartsWith('throw:GD ran out of palette entries', (string) $both['allocate']);
+        $this->assertStringContainsString('white fallback', (string) $both['allocate']);
+        $this->assertFalse($both['cached'], 'a thrown allocation must leave nothing cached');
+    }
+
+    /**
+     * @return array{allocate: string, cached: bool}
+     */
+    private function runPoisonChild(string $child, string $mode): array
+    {
+        $handle = proc_open(
+            [\PHP_BINARY, $child, $mode],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            null,
+            ['CANDY_CODESHOT_POISON_CHILD' => '1'],
+        );
+        $this->assertIsResource($handle, 'the poison child must launch');
+
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $status = proc_close($handle);
+
+        $this->assertSame(0, $status, "poison child {$mode} must exit 0; stderr: {$stderr}");
+        $decoded = json_decode((string) $stdout, true);
+        $this->assertIsArray($decoded, "poison child {$mode} must answer JSON; got: {$stdout}");
+
+        return $decoded;
+    }
 }

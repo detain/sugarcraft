@@ -304,16 +304,23 @@ final class PngRenderer
 
         $color = imagecolorallocate($img, $r, $g, $b);
         if ($color === false) {
-            $color = imagecolorallocate($img, 255, 255, 255);
-        }
-        if ($color === false) {
-            // The white fallback can itself return false — the old code
-            // cached that false and handed it out until the `: int` return
-            // type TypeError'd hundreds of calls from the real cause. Loud
-            // and descriptive, at the failing call, instead.
-            throw new \RuntimeException(
-                "GD ran out of palette entries and could not even allocate the white fallback (color '{$hex}')"
-            );
+            // A refused allocation answers with a best-effort white that is
+            // NOT a mapping: the old code fell through to the cache write at
+            // the bottom of this method, so one exhaustion moment pinned the
+            // requested hex to white for the image's whole lifetime — the
+            // exact silent-substitute class the hex validator above refuses.
+            // Returning uncached keeps every later request an honest fresh
+            // attempt. If the false was real exhaustion the white cannot
+            // succeed either, and the throw stays loud and descriptive at
+            // the failing call (never a cached false handed out until a
+            // `: int` TypeError miles from the cause).
+            $fallback = imagecolorallocate($img, 255, 255, 255);
+            if ($fallback === false) {
+                throw new \RuntimeException(
+                    "GD ran out of palette entries and could not even allocate the white fallback (color '{$hex}')"
+                );
+            }
+            return $fallback;
         }
 
         $cache[$hex] = $color;
