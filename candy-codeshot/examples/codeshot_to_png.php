@@ -43,7 +43,7 @@ foreach (['dark', 'light', 'dracula', 'tokyoNight', 'nord'] as $themeName) {
     echo "wrote $out/$themeName.png\n";
 }
 
-// Also demonstrate ANSI colours.
+// Also demonstrate ANSI colors.
 $ansi = PngRenderer::dark()
     ->withWindow(true)
     ->withPadding(16)

@@ -351,7 +351,7 @@ $format         = 'svg';
 $language       = null;
 $unsafePaths    = false;
 // Which SVG-only options the operator actually asked for — the PNG backend
-// cannot honour these, so we announce the drop loudly (stderr) instead of
+// cannot honor these, so we announce the drop loudly (stderr) instead of
 // silently rendering a PNG that ignored them.
 $sawLigatures = false;
 $sawFont      = false;
@@ -395,7 +395,7 @@ while (($arg = array_shift($argv)) !== null) {
             // and painted NOTHING (silent failure, zero diagnostics), while
             // 18-digit numbers saturated to PHP_INT_MAX and passed end>=start
             // by accident. Digits are capped at 9 (int-safe on every PHP
-            // build) and the colour slot must be a hex colour of the family
+            // build) and the color slot must be a hex color of the family
             // the library paints everywhere else (#rgb/#rrggbb/#rrggbbaa);
             // anything else is a refusal, not a blank stripe.
             if (!preg_match('/^(\d{1,9}):(\d{1,9})(?::([^:]+))?$/', $hlFormat, $m)) {
@@ -470,7 +470,7 @@ while (($arg = array_shift($argv)) !== null) {
             if ($inputPath === null && !str_starts_with($arg, '-')) {
                 $inputPath = $arg;
             } elseif (!str_starts_with($arg, '-')) {
-                // -056: a second operand was mis-named "unrecognised flag" —
+                // -056: a second operand was mis-named "unrecognized flag" —
                 // nothing about `notes.txt` looks like a flag.
                 fwrite(STDERR, Lang::t('cli.unexpected_argument', ['arg' => $arg]) . "\n");
                 exit(2);
@@ -581,10 +581,10 @@ if (strlen($text) > $maxInputBytes) {
 
 // Detect the language, then apply plaintext syntax highlighting — but only for
 // raw source. If the input already carries its own ANSI SGR (e.g. captured
-// terminal output) we pass it through untouched so pre-styled colours win and
-// the render stays byte-identical. Unrecognised / plain-text languages tokenise
+// terminal output) we pass it through untouched so pre-styled colors win and
+// the render stays byte-identical. Unrecognized / plain-text languages tokenize
 // to a single Plain span, so CodeHighlighter::highlight() returns the input
-// unchanged; the `!== 'text'` guard just skips the needless tokenise pass.
+// unchanged; the `!== 'text'` guard just skips the needless tokenize pass.
 //
 // When a file path is supplied, its extension names the language FIRST (the
 // README has always documented filename as a detection source, and content
