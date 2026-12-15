@@ -83,28 +83,37 @@ The rate spellings above (`--fps=N`, `--speed=N`, `--speed=Nfps`,
 writes one burst stream as fast as the scheduler allows and ignores the
 requested rate — see Requirements.
 
-Flags may appear before or after the positional `<gif>` and preset token.
-The two positionals themselves are ordered, though: the first is the file,
-the second the preset slot — `candy-gifview my.gif density` plays density,
-while `candy-gifview density my.gif` refuses with `unknown preset 'my.gif'`
-(the refusal always names the token sitting in the preset slot).
-The rate arithmetic runs on three slots. A **rate slot** is written by both
-`--fps=N` and the absolute form `--speed=Nfps` — they share the slot, so the
-last of *those* spellings wins. A **multiplier** (`--speed=N`) composes onto
-whatever the rate slot holds (the GIF's own nominal rate when the slot is
-empty), so it matters not at all whether the multiplier or the rate flag came
-first: `--fps=10 --speed=2` plays at 20 fps, and so does `--speed=2 --fps=10`.
-And a **max latch**: once any `--speed=max` has been seen it overrides
-everything else and is never cleared by a later flag — the gotcha is
-first-spelling-wins, so `--speed=max --speed=2` still burns at the ceiling,
-and `--fps=10 --speed=2 --speed=3fps` lands on 3 × 2 = 6 fps (the `Nfps`
-form overwrote the rate slot, the multiplier composed onto it). An unknown
-preset token (a typo like `densiy`) is refused with an explicit message — the
-two valid tokens are `solid` and `density`; a third positional argument is
-likewise refused. Stdin is not read: a bare `-` is treated as an ordinary
-file-path argument and is refused as `could not play '-'`. A standalone `--`
-ends option parsing outright: every token after it is an ordinary path, so a
-GIF literally named `-foo.gif` still gets its chance (`-- -foo.gif`).
+The flag grammar is one rule per bullet:
+
+- **Flag order** — flags may appear before or after the positional `<gif>`
+  and preset token.
+- **Positional order** — the two positionals themselves are ordered: the
+  first is the file, the second the preset slot. `candy-gifview my.gif
+  density` plays density, while `candy-gifview density my.gif` refuses with
+  `unknown preset 'my.gif'` (the refusal always names the token sitting in
+  the preset slot).
+- **Rate slot (`--fps=N` / the absolute form `--speed=Nfps`)** — the two
+  spellings share one slot, so the last of *those* spellings wins.
+- **Multiplier (`--speed=N`)** — a second slot: composes onto whatever the
+  rate slot holds (the GIF's own nominal rate when the slot is empty), so it
+  matters not at all whether the multiplier or the rate flag came first:
+  `--fps=10 --speed=2` plays at 20 fps, and so does `--speed=2 --fps=10`.
+- **Max latch (`--speed=max`)** — the third slot: once any `--speed=max` has
+  been seen it overrides everything else and is never cleared by a later
+  flag. Its precedence law is the opposite of the rate slot's — first
+  spelling wins, not last — so `--speed=max --speed=2` still burns at the
+  ceiling.
+- **Composition worked through** — `--fps=10 --speed=2 --speed=3fps` lands
+  on 3 × 2 = 6 fps (the `Nfps` form overwrote the rate slot, the multiplier
+  composed onto it).
+- **Unknown preset token** — a typo like `densiy` is refused with an
+  explicit message; the two valid tokens are `solid` and `density`. A third
+  positional argument is likewise refused.
+- **Stdin (`-`)** — stdin is not read: a bare `-` is treated as an ordinary
+  file-path argument and is refused as `could not play '-'`.
+- **Hatch (`--`)** — a standalone `--` ends option parsing outright: every
+  token after it is an ordinary path, so a GIF literally named `-foo.gif`
+  still gets its chance (`-- -foo.gif`).
 
 The loop count stored in the file is honored:
 
