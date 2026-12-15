@@ -87,11 +87,12 @@ final class Theme
      * the Go-side ancestor charmbracelet/fang's `colorprofile.Detect(w,
      * os.Environ())` is mirrored only in spirit: the ladder order lives in
      * sugar-core and is not re-implemented here: `CLICOLOR_FORCE` /
-     * `FORCE_COLOR` resolve first and outrank tty-ness and `TERM=dumb` (a
-     * forced stream keeps full colour even through a pipe), while
-     * `NO_COLOR` outranks the force vars and resolves to Ascii (colour
-     * dropped, bold/faint kept). An unforced non-tty stream resolves to
-     * NoTty (no escape bytes at all).
+     * `FORCE_COLOR` resolve first — explicit operator force declarations
+     * (DetectionChain steps 1-2) outrank tty-ness, `TERM=dumb` and
+     * `NO_COLOR` alike (a forced stream keeps full color even through a
+     * pipe), while `NO_COLOR`, a passive preference, resolves to Ascii
+     * only when unforced (color dropped, bold/faint kept). An unforced
+     * non-tty stream resolves to NoTty (no escape bytes at all).
      *
      * @param array<string,string>|null $env    environment to inspect;
      *                                          null = the process environment
