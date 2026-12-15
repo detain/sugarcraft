@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CodeShot\Tests;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\CodeShot\PngRenderer;
 use SugarCraft\CodeShot\Theme;
 use PHPUnit\Framework\TestCase;
@@ -404,5 +405,15 @@ final class PngRendererTest extends TestCase
         $this->assertIsArray($decoded, "poison child {$mode} must answer JSON; got: {$stdout}");
 
         return $decoded;
+    }
+
+    public function testTheFluentCarriersRideTheSharedMutableTrait(): void
+    {
+        // A hand-rolled copy() with positional legs drifts from the
+        // constructor the moment a knob is added; the shared sugar-core
+        // trait is the canonical carrier and the private copy() is gone
+        // (and with it the fontPath sentinel it needed).
+        self::assertTrue(in_array(Mutable::class, class_uses(PngRenderer::class), true));
+        self::assertFalse(method_exists(PngRenderer::class, 'copy'));
     }
 }
