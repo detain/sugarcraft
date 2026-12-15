@@ -141,8 +141,10 @@ composer global require sugarcraft/candy-mail
 | The forked fake-server test legs | `pcntl` (dev only) | dialogue suites skip (or fail loudly under `CANDY_MAIL_REQUIRE_DIALOGUE_TESTS=1`) |
 
 Check what your interpreter has: `php -m | grep -E 'curl|openssl'`. On Debian and
-Ubuntu the two ship as `sudo apt install php8.3-curl php8.3-openssl`
-(other distros carry the same extension names through their PHP package manager).
+Ubuntu, curl installs as `sudo apt install php8.3-curl`, while openssl needs no
+package of its own — it is compiled into the base PHP CLI (the `php8.3-common`
+package). Other distros carry curl under the same extension name through their
+PHP package manager.
 
 ## Quick Start
 
